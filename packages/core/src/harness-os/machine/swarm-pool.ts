@@ -7,7 +7,12 @@
  * drivers and test fakes, while the hosted-sandbox security gate remains a later concern.
  */
 import { createCommandMachineDriver, type CommandMachineDriverOptions } from "./command-driver.js";
-import { MachineError, machineIdentifier, type MachineDriver, type MachineHandle } from "./types.js";
+import {
+  MachineError,
+  machineIdentifier,
+  type MachineDriver,
+  type MachineHandle,
+} from "./types.js";
 
 export const SWARM_POOL_DRIVERS = ["e2b", "daytona", "modal", "omega", "docker", "byo"] as const;
 export type SwarmHostedPoolDriver = (typeof SWARM_POOL_DRIVERS)[number];
@@ -107,12 +112,19 @@ export function validateSwarmPoolSpec(spec: SwarmPoolSpec): SwarmPoolSpec {
   const min = poolBound(spec.min, "min");
   const max = poolBound(spec.max, "max");
   if (max < min) {
-    throw new MachineError("invalid_options", "Swarm pool max must be greater than or equal to min.");
+    throw new MachineError(
+      "invalid_options",
+      "Swarm pool max must be greater than or equal to min.",
+    );
   }
   const slots = spec.slots === undefined ? 1 : poolPositiveInteger(spec.slots, "slots");
   const labels = validateLabels(spec.labels);
-  const template = spec.template === undefined ? DEFAULT_WORKER_TEMPLATE : machineIdentifier(spec.template, "template");
-  const region = spec.region === undefined ? DEFAULT_WORKER_REGION : machineIdentifier(spec.region, "region");
+  const template =
+    spec.template === undefined
+      ? DEFAULT_WORKER_TEMPLATE
+      : machineIdentifier(spec.template, "template");
+  const region =
+    spec.region === undefined ? DEFAULT_WORKER_REGION : machineIdentifier(spec.region, "region");
   return {
     driver,
     min,
@@ -120,14 +132,17 @@ export function validateSwarmPoolSpec(spec: SwarmPoolSpec): SwarmPoolSpec {
     slots,
     ...(Object.keys(labels).length === 0 ? {} : { labels }),
     template,
-    region
+    region,
   };
 }
 
 export function desiredSwarmPoolSize(spec: SwarmPoolSpec, workload: SwarmPoolWorkload): number {
   const validated = validateSwarmPoolSpec(spec);
   const pressure = validateWorkload(workload);
-  return Math.min(validated.max, Math.max(validated.min, Math.ceil((pressure.queued + pressure.leased) / validated.slots!)));
+  return Math.min(
+    validated.max,
+    Math.max(validated.min, Math.ceil((pressure.queued + pressure.leased) / validated.slots!)),
+  );
 }
 
 /**
@@ -144,12 +159,14 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
     if (workers.has(workerId)) {
       throw new MachineError("invalid_id", `Duplicate swarm worker ${workerId}.`);
     }
-    const startedAtMs = Number.isFinite(worker.startedAtMs) ? (worker.startedAtMs as number) : clock();
+    const startedAtMs = Number.isFinite(worker.startedAtMs)
+      ? (worker.startedAtMs as number)
+      : clock();
     workers.set(workerId, {
       ...worker,
       workerId,
       startedAtMs,
-      labels: { ...spec.labels, ...worker.labels }
+      labels: { ...spec.labels, ...worker.labels },
     });
   }
   if (workers.size > spec.max) {
@@ -172,7 +189,7 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
           desired: workers.size,
           current: workers.size,
           actions: [],
-          skippedOverlap: true
+          skippedOverlap: true,
         };
       }
       const pressure = validateWorkload(workload);
@@ -189,7 +206,7 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
               detail:
                 spec.driver === "byo"
                   ? "byo pools do not provision workers; run workerCommand() on operator-owned machines"
-                  : `No driver is registered for swarm pool driver '${spec.driver}'.`
+                  : `No driver is registered for swarm pool driver '${spec.driver}'.`,
             });
           } else {
             let nextIndex = workers.size;
@@ -201,14 +218,16 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
                 if (worker.workerId !== workerId) {
                   throw new MachineError(
                     "protocol_violation",
-                    `Swarm pool driver returned worker ${worker.workerId} for requested worker ${workerId}.`
+                    `Swarm pool driver returned worker ${worker.workerId} for requested worker ${workerId}.`,
                   );
                 }
-                const startedAtMs = Number.isFinite(worker.startedAtMs) ? (worker.startedAtMs as number) : clock();
+                const startedAtMs = Number.isFinite(worker.startedAtMs)
+                  ? (worker.startedAtMs as number)
+                  : clock();
                 workers.set(workerId, {
                   ...worker,
                   startedAtMs,
-                  labels: { ...spec.labels, ...worker.labels }
+                  labels: { ...spec.labels, ...worker.labels },
                 });
                 actions.push({ workerId, action: "provision", outcome: "started" });
               } catch (error) {
@@ -216,7 +235,7 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
                   workerId,
                   action: "provision",
                   outcome: "failed",
-                  detail: error instanceof Error ? error.message : String(error)
+                  detail: error instanceof Error ? error.message : String(error),
                 });
                 // A failed provision must not prevent a later timer tick from retrying it, but a
                 // tight loop would retry the same failure forever in this pass.
@@ -227,19 +246,27 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
         }
         if (workers.size > desired) {
           const excess = [...workers.values()]
-            .sort((left, right) => (right.startedAtMs ?? 0) - (left.startedAtMs ?? 0) || right.workerId.localeCompare(left.workerId))
+            .sort(
+              (left, right) =>
+                (right.startedAtMs ?? 0) - (left.startedAtMs ?? 0) ||
+                right.workerId.localeCompare(left.workerId),
+            )
             .slice(0, workers.size - desired);
           for (const worker of excess) {
             try {
               if (options.driver !== undefined) await options.driver.terminate(worker);
               workers.delete(worker.workerId);
-              actions.push({ workerId: worker.workerId, action: "terminate", outcome: "terminated" });
+              actions.push({
+                workerId: worker.workerId,
+                action: "terminate",
+                outcome: "terminated",
+              });
             } catch (error) {
               actions.push({
                 workerId: worker.workerId,
                 action: "terminate",
                 outcome: "failed",
-                detail: error instanceof Error ? error.message : String(error)
+                detail: error instanceof Error ? error.message : String(error),
               });
             }
           }
@@ -250,7 +277,7 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
           desired,
           current: workers.size,
           actions,
-          skippedOverlap: false
+          skippedOverlap: false,
         };
       } finally {
         inFlight = false;
@@ -274,7 +301,7 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
         .map(([key, value]) => ` --labels ${shellQuote(`${key}=${value}`)}`)
         .join("");
       return `omega worker --swarm ${shellQuote(url)} --join-token ${shellQuote(token)} --slots ${spec.slots}${labels}`;
-    }
+    },
   };
 }
 
@@ -284,10 +311,17 @@ export const createSwarmPool = createSwarmWorkerPool;
 /** Adapt the existing machine driver seam to the worker-pool seam. */
 export function createMachineSwarmPoolDriver(
   machineDriver: MachineDriver,
-  options: { readonly ownershipNonce: string; readonly template?: string; readonly region?: string } = { ownershipNonce: "omega-swarm" }
+  options: {
+    readonly ownershipNonce: string;
+    readonly template?: string;
+    readonly region?: string;
+  } = { ownershipNonce: "omega-swarm" },
 ): SwarmPoolDriver {
   if (machineDriver === null || typeof machineDriver !== "object") {
-    throw new MachineError("invalid_options", "createMachineSwarmPoolDriver requires a machine driver.");
+    throw new MachineError(
+      "invalid_options",
+      "createMachineSwarmPoolDriver requires a machine driver.",
+    );
   }
   const ownershipNonce = machineIdentifier(options.ownershipNonce, "ownershipNonce");
   const handles = new Map<string, MachineHandle>();
@@ -300,9 +334,9 @@ export function createMachineSwarmPoolDriver(
         spec: {
           templateId: request.pool.template ?? options.template ?? DEFAULT_WORKER_TEMPLATE,
           region: request.pool.region ?? options.region ?? DEFAULT_WORKER_REGION,
-          ...(request.pool.labels === undefined ? {} : { labels: request.pool.labels })
+          ...(request.pool.labels === undefined ? {} : { labels: request.pool.labels }),
         },
-        ...(request.signal === undefined ? {} : { signal: request.signal })
+        ...(request.signal === undefined ? {} : { signal: request.signal }),
       });
       handles.set(request.workerId, handle);
       return {
@@ -311,28 +345,36 @@ export function createMachineSwarmPoolDriver(
         ...(handle.endpoint === undefined ? {} : { endpoint: handle.endpoint }),
         startedAtMs: Date.now(),
         labels: { ...request.pool.labels },
-        handle
+        handle,
       };
     },
     async terminate(worker) {
       const handle = worker.handle ?? handles.get(worker.workerId);
-      if (handle === undefined) throw new MachineError("unknown_machine", `No machine for swarm worker ${worker.workerId}.`);
+      if (handle === undefined)
+        throw new MachineError(
+          "unknown_machine",
+          `No machine for swarm worker ${worker.workerId}.`,
+        );
       await machineDriver.terminate(handle);
       handles.delete(worker.workerId);
-    }
+    },
   };
 }
 
 /** Resolve the operator-script form (`command:<script>`) without importing a cloud SDK. */
 export function createCommandSwarmPoolDriver(
   spec: Pick<SwarmPoolSpec, "driver">,
-  options: Omit<CommandMachineDriverOptions, "command"> & { readonly ownershipNonce: string }
+  options: Omit<CommandMachineDriverOptions, "command"> & { readonly ownershipNonce: string },
 ): SwarmPoolDriver {
   if (!spec.driver.startsWith("command:")) {
-    throw new MachineError("invalid_options", "createCommandSwarmPoolDriver requires a command:<script> driver.");
+    throw new MachineError(
+      "invalid_options",
+      "createCommandSwarmPoolDriver requires a command:<script> driver.",
+    );
   }
   const command = spec.driver.slice("command:".length).trim();
-  if (command.length === 0) throw new MachineError("invalid_options", "command:<script> needs a non-empty script.");
+  if (command.length === 0)
+    throw new MachineError("invalid_options", "command:<script> needs a non-empty script.");
   const machineDriver = createCommandMachineDriver({ ...options, command });
   return createMachineSwarmPoolDriver(machineDriver, { ownershipNonce: options.ownershipNonce });
 }
@@ -348,20 +390,27 @@ function poolDriverName(value: unknown): SwarmPoolDriverName {
     }
     return driver as `command:${string}`;
   }
-  if ((SWARM_POOL_DRIVERS as readonly string[]).includes(driver)) return driver as SwarmHostedPoolDriver;
+  if ((SWARM_POOL_DRIVERS as readonly string[]).includes(driver))
+    return driver as SwarmHostedPoolDriver;
   throw new MachineError("invalid_options", `Unknown swarm pool driver '${driver}'.`);
 }
 
 function poolBound(value: unknown, field: string): number {
   if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > 10_000) {
-    throw new MachineError("invalid_options", `Swarm pool ${field} must be an integer from 0 to 10000.`);
+    throw new MachineError(
+      "invalid_options",
+      `Swarm pool ${field} must be an integer from 0 to 10000.`,
+    );
   }
   return value as number;
 }
 
 function poolPositiveInteger(value: unknown, field: string): number {
   if (!Number.isInteger(value) || (value as number) <= 0 || (value as number) > 10_000) {
-    throw new MachineError("invalid_options", `Swarm pool ${field} must be a positive integer no greater than 10000.`);
+    throw new MachineError(
+      "invalid_options",
+      `Swarm pool ${field} must be a positive integer no greater than 10000.`,
+    );
   }
   return value as number;
 }
@@ -372,27 +421,40 @@ function validateWorkload(workload: SwarmPoolWorkload): SwarmPoolWorkload {
   }
   return {
     queued: nonNegativeInteger(workload.queued, "queued"),
-    leased: nonNegativeInteger(workload.leased, "leased")
+    leased: nonNegativeInteger(workload.leased, "leased"),
   };
 }
 
 function nonNegativeInteger(value: unknown, field: string): number {
   if (!Number.isInteger(value) || (value as number) < 0) {
-    throw new MachineError("invalid_options", `Swarm pool workload ${field} must be a non-negative integer.`);
+    throw new MachineError(
+      "invalid_options",
+      `Swarm pool workload ${field} must be a non-negative integer.`,
+    );
   }
   return value as number;
 }
 
-function validateLabels(value: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> {
+function validateLabels(
+  value: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> {
   if (value === undefined) return {};
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new MachineError("invalid_options", "Swarm pool labels must be an object.");
   }
   const entries = Object.entries(value);
-  if (entries.length > MAX_LABELS) throw new MachineError("invalid_options", `Swarm pool labels may contain at most ${MAX_LABELS} entries.`);
+  if (entries.length > MAX_LABELS)
+    throw new MachineError(
+      "invalid_options",
+      `Swarm pool labels may contain at most ${MAX_LABELS} entries.`,
+    );
   const labels: Record<string, string> = {};
   for (const [key, raw] of entries) {
-    if (!LABEL_KEY.test(key) || typeof raw !== "string" || Buffer.byteLength(raw, "utf8") > MAX_LABEL_VALUE_BYTES) {
+    if (
+      !LABEL_KEY.test(key) ||
+      typeof raw !== "string" ||
+      Buffer.byteLength(raw, "utf8") > MAX_LABEL_VALUE_BYTES
+    ) {
       throw new MachineError("invalid_options", "Swarm pool labels have invalid keys or values.");
     }
     labels[key] = raw;
@@ -403,7 +465,7 @@ function validateLabels(value: Readonly<Record<string, string>> | undefined): Re
 function uniqueWorkerId(
   idFactory: (index: number) => string,
   start: number,
-  workers: ReadonlyMap<string, SwarmPoolWorker>
+  workers: ReadonlyMap<string, SwarmPoolWorker>,
 ): string {
   for (let index = start; index < start + 10_001; index += 1) {
     const candidate = machineIdentifier(idFactory(index), "workerId");

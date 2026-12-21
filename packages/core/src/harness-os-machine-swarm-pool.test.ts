@@ -5,7 +5,7 @@ import {
   createSwarmPoolReconciler,
   labelsMatchPool,
   selectPoolForRequirements,
-  type SwarmPoolDriver
+  type SwarmPoolDriver,
 } from "./harness-os-machine.js";
 
 function fakeDriver() {
@@ -19,12 +19,12 @@ function fakeDriver() {
         workerId,
         providerRef: `fake-${workerId}`,
         startedAtMs: started.length,
-        labels: { ...pool.labels }
+        labels: { ...pool.labels },
       };
     },
     async terminate(worker) {
       terminated.push(worker.workerId);
-    }
+    },
   };
   return { driver, started, terminated };
 }
@@ -34,7 +34,7 @@ describe("swarm worker pools", () => {
     const fake = fakeDriver();
     const pool = createSwarmPool({
       spec: { driver: "docker", min: 1, max: 4, slots: 2, labels: { zone: "test" } },
-      driver: fake.driver
+      driver: fake.driver,
     });
 
     expect(pool.desiredCount({ queued: 0, leased: 0 })).toBe(1);
@@ -42,7 +42,12 @@ describe("swarm worker pools", () => {
     expect((await pool.reconcile({ queued: 5, leased: 0 })).current).toBe(3);
     expect((await pool.reconcile({ queued: 20, leased: 2 })).current).toBe(4);
     expect((await pool.reconcile({ queued: 0, leased: 0 })).current).toBe(1);
-    expect(fake.started).toEqual(["swarm-worker-1", "swarm-worker-2", "swarm-worker-3", "swarm-worker-4"]);
+    expect(fake.started).toEqual([
+      "swarm-worker-1",
+      "swarm-worker-2",
+      "swarm-worker-3",
+      "swarm-worker-4",
+    ]);
     expect(fake.terminated).toHaveLength(3);
     expect(pool.workers()).toHaveLength(1);
   });
@@ -51,13 +56,13 @@ describe("swarm worker pools", () => {
     const pool = createSwarmPool({
       spec: { driver: "byo", min: 0, max: 10, slots: 8, labels: { team: "research" } },
       swarmUrl: "https://hub.example/swarm/v1",
-      joinToken: "token-with'quote"
+      joinToken: "token-with'quote",
     });
 
     const report = await pool.reconcile({ queued: 1, leased: 0 });
     expect(report.actions[0]?.outcome).toBe("failed");
     expect(pool.workerCommand()).toBe(
-      "omega worker --swarm 'https://hub.example/swarm/v1' --join-token 'token-with'\\''quote' --slots 8 --labels 'team=research'"
+      "omega worker --swarm 'https://hub.example/swarm/v1' --join-token 'token-with'\\''quote' --slots 8 --labels 'team=research'",
     );
   });
 
@@ -72,10 +77,13 @@ describe("swarm worker pools", () => {
       async provision(request) {
         await gate;
         return fake.driver.provision(request);
-      }
+      },
     };
     const pool = createSwarmPool({ spec: { driver: "docker", min: 0, max: 2 }, driver: slow });
-    const reconciler = createSwarmPoolReconciler({ pools: [pool], workload: { queued: 1, leased: 0 } });
+    const reconciler = createSwarmPoolReconciler({
+      pools: [pool],
+      workload: { queued: 1, leased: 0 },
+    });
     const first = reconciler.reconcile();
     const second = await reconciler.reconcile();
     expect(second.skippedOverlap).toBe(true);
@@ -89,12 +97,11 @@ describe("swarm worker pools", () => {
     const decision = selectPoolForRequirements(
       [
         { poolId: "pool-z", labels: { gpu: "a10" } },
-        { poolId: "pool-a", labels: { gpu: "a10", region: "us" } }
+        { poolId: "pool-a", labels: { gpu: "a10", region: "us" } },
       ],
-      { gpu: "a10" }
+      { gpu: "a10" },
     );
     expect(decision.selected?.poolId).toBe("pool-a");
     expect(decision.candidates.every((candidate) => candidate.eligible)).toBe(true);
   });
 });
-
