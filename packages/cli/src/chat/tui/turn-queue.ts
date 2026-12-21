@@ -34,6 +34,8 @@ export interface TuiTurnQueueDrainedItem {
 
 export interface TuiTurnQueueAddOptions {
   readonly echoOnDrain?: boolean;
+  /** The scheduled task whose fire this item is, so cancelling the task can take it back out. */
+  readonly scheduledTaskId?: string;
 }
 
 export const TUI_TURN_QUEUE_MAX_ITEMS = 100;
@@ -71,6 +73,8 @@ export interface TuiTurnQueue {
   readonly remove: (id: number) => ChatActiveTurnQueueMutationReceipt;
   readonly edit: (id: number, text: string) => ChatActiveTurnQueueMutationReceipt;
   readonly clear: () => ChatActiveTurnQueueMutationReceipt;
+  /** Remove the items queued as fires of scheduled task `taskId`; returns what was removed. */
+  readonly removeScheduled: (taskId: string) => readonly ChatActiveTurnQueueItem[];
   /** Mirror the App's busy flag so snapshot.activeTurn/status stay honest for /queue. */
   readonly noteTurnActive: (active: boolean) => void;
   /** Subscribe to item changes (add/drain/pop/remove/edit/clear); returns unsubscribe. */
@@ -83,6 +87,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   // the items so the /queue snapshot shape stays byte-identical to the line-mode contract.
   const displays = new Map<number, string>();
   const suppressDrainEcho = new Set<number>();
+  const scheduledTaskOf = new Map<number, string>();
   const listeners = new Set<(snapshot: ChatActiveTurnQueueSnapshot) => void>();
   let queuedPayloadBytes = 0;
   let nextId = 1;
@@ -150,6 +155,9 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       if (options?.echoOnDrain === false) {
         suppressDrainEcho.add(item.id);
       }
+      if (options?.scheduledTaskId !== undefined) {
+        scheduledTaskOf.set(item.id, options.scheduledTaskId);
+      }
       notify();
       return { accepted: true, item };
     },
@@ -161,6 +169,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(item.input);
       const display = displays.get(item.id) ?? item.input;
       displays.delete(item.id);
+      scheduledTaskOf.delete(item.id);
       const echoOnDrain = suppressDrainEcho.delete(item.id) ? false : undefined;
       notify();
       return { payload: item.input, display, ...(echoOnDrain === false ? { echoOnDrain } : {}) };
@@ -173,6 +182,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(item.input);
       displays.delete(item.id);
       suppressDrainEcho.delete(item.id);
+      scheduledTaskOf.delete(item.id);
       notify();
       return item.input;
     },
@@ -190,6 +200,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(removed[0]?.input ?? "");
       displays.delete(id);
       suppressDrainEcho.delete(id);
+      scheduledTaskOf.delete(id);
       const out = receipt({ action: "remove", status: "removed", requestedId: id, removed, before });
       notify();
       return out;
@@ -218,6 +229,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes += nextBytes - currentBytes;
       displays.delete(id);
       suppressDrainEcho.delete(id);
+      scheduledTaskOf.delete(id);
       const out = receipt({ action: "edit", status: "edited", requestedId: id, removed: [], edited: [edited], before });
       notify();
       return out;
@@ -228,11 +240,27 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes = 0;
       displays.clear();
       suppressDrainEcho.clear();
+      scheduledTaskOf.clear();
       const out = receipt({ action: "clear", status: removed.length > 0 ? "cleared" : "empty", removed, before });
       if (removed.length > 0) {
         notify();
       }
       return out;
+    },
+    removeScheduled(taskId) {
+      const removed = items.filter((item) => scheduledTaskOf.get(item.id) === taskId);
+      if (removed.length === 0) {
+        return [];
+      }
+      for (const item of removed) {
+        items.splice(items.indexOf(item), 1);
+        queuedPayloadBytes -= utf8ByteLength(item.input);
+        displays.delete(item.id);
+        suppressDrainEcho.delete(item.id);
+        scheduledTaskOf.delete(item.id);
+      }
+      notify();
+      return removed;
     },
     noteTurnActive(active) {
       turnActive = active;

@@ -72,6 +72,11 @@ export function formatSteerEmptyNotice(): string {
   return "· nothing to steer with — type the correction first, then ⌃S (or /steer <text>).";
 }
 
+/** Ctrl-S at an approval card: the turn is waiting on the card, so nothing is steered and the text stays put. */
+export function formatSteerAtApprovalNotice(): string {
+  return "⌃S cannot steer while this card waits. Answer it first; anything you typed stays in the composer.";
+}
+
 /**
  * What ⌃S is advertised as doing right now. Every surface that names the key renders THIS, so the
  * composer footer and the queue preview panel cannot promise different things about one keystroke.

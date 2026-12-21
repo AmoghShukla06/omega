@@ -8,6 +8,7 @@ import {
   safeDefaultIndex
 } from "../consent-gesture.js";
 import { approvalEnterDefault, type ApprovalTierInput } from "./approval-default-tier.js";
+import { formatSteerAtApprovalNotice } from "../busy-input-policy.js";
 
 /**
  * What each key means at an approval card — one concern, no Ink and no React: the option menu and its
@@ -265,10 +266,14 @@ export function approvalAction(
   scriptLetters = false
 ): ApprovalAction {
   // A control chord is never the user's text and never a consent gesture: Ctrl-C stops, every other
-  // chord (Ctrl-S steer, Ctrl-T pager, …) is inert here rather than a letter in the draft. Ctrl-C is
+  // chord (Ctrl-T pager, …) is inert here rather than a letter in the draft; Ctrl-S only says it cannot steer. Ctrl-C is
   // NOT held by the arrival barrier: its outcome is deny + stop, the safe direction whatever it was
   // aimed at, and making "stop" take two presses is the trap the barrier exists to avoid.
   if (key.ctrl === true) {
+    if (ch === "s") {
+      // OMEGA-QA-003 — every ⌃S outcome is visible: say why nothing was steered.
+      return { kind: "refuse", reason: formatSteerAtApprovalNotice() };
+    }
     return ch === "c" ? { kind: "interrupt" } : ch === "o" ? { kind: "expand" } : { kind: "noop" };
   }
   if (sessionChord && key.tab === true && key.shift === true && opts.includes("session")) {

@@ -5094,7 +5094,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Phase V — scheduler: a deps-injected service (file-backed) + a wall-clock tick + the App-supplied fire handler
   // (which enqueues the prompt as a real turn). Lazily built so the controller's scheduler methods work pre-start.
   let schedulerService: SchedulerService | undefined;
-  let scheduledFireHandler: ((prompt: string, origin: "scheduled") => void) | undefined;
+  let scheduledFireHandler: ((prompt: string, origin: "scheduled", taskId: string) => void) | undefined;
   // GATE-CT-018 — prompts a scheduled task handed to the App to run as a turn (directly or through its
   // queue). Such a turn is the HOST speaking, not the operator: `submit` must not let it lift the
   // declined writes of earlier turns (a model can schedule a prompt). Consumed when the turn starts.
@@ -5164,7 +5164,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (scheduledFireHandler !== undefined) {
             const key = task.prompt.trim();
             scheduledTurnInputs.set(key, (scheduledTurnInputs.get(key) ?? 0) + 1);
-            scheduledFireHandler(task.prompt, "scheduled");
+            scheduledFireHandler(task.prompt, "scheduled", task.id);
           }
         },
         // Monitor evaluator: V.2a file existence (read-only); V.2b a command's success via the GOVERNED sandbox
@@ -14535,7 +14535,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return getScheduler().list();
     },
     cancelScheduledTask(id: string) {
-      return getScheduler().cancel(id);
+      const cancelled = getScheduler().cancel(id);
+      // A fire already waiting in the queue is part of the task: it goes too, and its prompt no
+      // longer counts as a scheduled turn (the App keeps at most one queued copy per prompt).
+      for (const item of turnQueue.removeScheduled(id)) scheduledTurnInputs.delete(item.input.trim());
+      return cancelled;
+    },
+    schedulesSessionOnly() {
+      return !omegaStoresTrusted();
     },
 
     cancelBackgroundTask(id: string) {
@@ -14587,7 +14594,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     storeMcpSecret(envVarName: string, value: string) {
       setMcpSecret(envVarName, value, options.io.env ?? process.env);
     },
-    onScheduledFire(cb: (prompt: string, origin: "scheduled") => void) {
+    onScheduledFire(cb: (prompt: string, origin: "scheduled", taskId: string) => void) {
       scheduledFireHandler = cb;
     }
   };
