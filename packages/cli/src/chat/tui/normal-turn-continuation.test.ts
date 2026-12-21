@@ -2,15 +2,40 @@ import { describe, expect, it } from "vitest";
 import {
   NORMAL_TURN_CONTINUATION_ENV,
   NORMAL_TURN_GOAL_MET_MARKER,
+  NORMAL_TURN_GOAL_OPEN_MARKER,
   assessNormalTurnContinuation,
   formatNormalTurnContinuationStop,
   normalTurnContinuationEnabled,
   normalTurnContinuationGoalMet,
   normalTurnContinuationInstruction,
+  settleNormalTurnContinuation,
   stripNormalTurnContinuationMarker,
 } from "./normal-turn-continuation.js";
 
 describe("normal-turn continuation", () => {
+  it("does not continue a finished answer that uses everyday progress words", () => {
+    for (const answer of [
+      "Fixed it; no remaining failures, steps 1 and 2 are done.",
+      "All remaining tests pass.",
+      "Done. We still have the old fixture around, but nothing else changed.",
+      "There is no remaining work and no unfinished step.",
+      "Finished step 3 of 3: the release notes are written.",
+    ]) {
+      expect(assessNormalTurnContinuation("Fix the failing test.", answer)).toEqual({ shouldContinue: false });
+    }
+    expect(assessNormalTurnContinuation("Fix the failing test.", "Step 2 of 3 is done; the last step is next."))
+      .toMatchObject({ shouldContinue: true, reason: "unfinished-steps" });
+  });
+
+  it("reports cap reached when the pass ends with the open marker, and a failed pass as failed", () => {
+    const open = `I updated the parser.\n${NORMAL_TURN_GOAL_OPEN_MARKER}`;
+    expect(normalTurnContinuationGoalMet(open)).toBe(false);
+    expect(settleNormalTurnContinuation({ answer: open, pass: 1, cap: 1, failed: false }))
+      .toEqual({ answer: "I updated the parser.", receipt: "stopped: cap reached, /continue to go on (1/1)." });
+    expect(settleNormalTurnContinuation({ answer: "The parser is fixed.", pass: 1, cap: 1, failed: true }).receipt)
+      .toContain("continuation pass failed");
+  });
+
   it("recognizes an answer that explicitly stops before a requested step", () => {
     expect(
       assessNormalTurnContinuation(

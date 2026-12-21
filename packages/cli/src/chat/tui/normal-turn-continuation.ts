@@ -22,16 +22,28 @@ export interface NormalTurnContinuationStop {
 const ACTIONABLE_TASK =
   /\b(?:add|analy[sz]e|build|change|complete|create|debug|do|fix|implement|make|migrate|modify|prepare|refactor|repair|replace|research|run|solve|update|write)\b/iu;
 const NON_ACTIONABLE_TASK = /^(?:please\s+)?(?:explain|list|plan|suggest|what|which|why|how)\b/iu;
-const UNFINISHED_STEP =
-  /\b(?:remaining|unfinished|incomplete|not\s+(?:yet\s+)?(?:done|complete|completed|finished)|still\s+(?:need|needs|have|has|remain)|left\s+to\s+(?:do|finish)|couldn['’]?t\s+(?:complete|finish)|unable\s+to\s+(?:complete|finish)|step\s+\d+\s+(?:remains?|is\s+(?:still\s+)?(?:open|pending|unfinished)))\b/iu;
-const OPEN_WORK =
-  /\b(?:open|pending|remaining|outstanding|unresolved)\s+(?:work|task|step|item|todo|todo item|plan|change|request)s?\b/iu;
+// A finished answer says "no remaining failures" or "all remaining tests pass", so bare words such as
+// `remaining` are not a signal, and a negated phrase ("no unfinished work") is not one either.
+const NOT_NEGATED = String.raw`(?<!\b(?:no|zero|nothing|none|without)\s+)`;
+const UNFINISHED_STEP = new RegExp(
+  String.raw`${NOT_NEGATED}\b(?:unfinished|incomplete|not\s+(?:yet\s+)?(?:done|complete|completed|finished)|still\s+(?:need|needs|remain)|left\s+to\s+(?:do|finish)|couldn['’]?t\s+(?:complete|finish)|unable\s+to\s+(?:complete|finish)|step\s+\d+\s+(?:remains?|is\s+(?:still\s+)?(?:open|pending|unfinished)))\b`,
+  "iu",
+);
+const OPEN_WORK = new RegExp(
+  String.raw`${NOT_NEGATED}\b(?:open|pending|remaining|outstanding|unresolved)\s+(?:work|task|step|item|todo|todo item|plan|change|request)s?\b`,
+  "iu",
+);
 const CHECKBOX = /(?:^|\n)\s*[-*+]\s*\[\s\]\s+\S/;
 const TODO_HEADING =
   /(?:^|\n)\s*(?:todo|to-do|next\s+steps?|remaining\s+(?:work|steps?))\s*:?\s*$/imu;
 const PLAN_HEADING = /(?:^|\n)\s*(?:implementation\s+)?plan\s*:?\s*$/imu;
 const NUMBERED_OPEN_STEP = /(?:^|\n)\s*\d+[.)]\s+[^\n]+(?:\n\s*\d+[.)]\s+[^\n]+)+/u;
-const STEP_PROGRESS = /\b(?:step|steps)\s+(?:\d+\s*(?:of|\/)|\d+\s*(?:and|,))\s*\d*/iu;
+const STEP_PROGRESS = /\bsteps?\s+(\d+)\s*(?:of|\/)\s*(\d+)/giu;
+
+/** "step 2 of 5" is progress only while the step is below the total; "step 5 of 5" is the last one. */
+function stepInProgress(text: string): boolean {
+  return [...text.matchAll(STEP_PROGRESS)].some((match) => Number(match[1]) < Number(match[2]));
+}
 
 function clean(text: string): string {
   return text.replace(/\r\n/gu, "\n").trim();
@@ -68,7 +80,7 @@ export function assessNormalTurnContinuation(
   if (!actionableTask(normalizedTask) || normalizedAnswer.length === 0) {
     return { shouldContinue: false };
   }
-  if (UNFINISHED_STEP.test(normalizedAnswer) || STEP_PROGRESS.test(normalizedAnswer)) {
+  if (UNFINISHED_STEP.test(normalizedAnswer) || stepInProgress(normalizedAnswer)) {
     return {
       shouldContinue: true,
       reason: "unfinished-steps",
@@ -144,8 +156,29 @@ export function stripNormalTurnContinuationMarker(answer: string): string {
 
 export function normalTurnContinuationGoalMet(answer: string): boolean {
   const normalized = clean(answer);
+  // The model's own report wins over the wording heuristic, and "still open" wins over "met".
+  if (normalized.includes(NORMAL_TURN_GOAL_OPEN_MARKER)) return false;
   if (normalized.includes(NORMAL_TURN_GOAL_MET_MARKER)) return true;
   return !assessNormalTurnContinuation("complete the requested work", normalized).shouldContinue;
+}
+
+/** The answer to show and the stop receipt once the bounded pass settled, ran to the end or failed. */
+export function settleNormalTurnContinuation(input: {
+  readonly answer: string;
+  readonly pass: number;
+  readonly cap: number;
+  readonly failed: boolean;
+}): { readonly answer: string; readonly receipt: string } {
+  const goalMet = !input.failed && normalTurnContinuationGoalMet(input.answer);
+  return {
+    answer: stripNormalTurnContinuationMarker(input.answer),
+    receipt: formatNormalTurnContinuationStop({
+      pass: input.pass,
+      cap: input.cap,
+      goalMet,
+      ...(input.failed ? { failed: true } : {}),
+    }),
+  };
 }
 
 export function formatNormalTurnContinuationStart(input: {

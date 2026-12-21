@@ -271,11 +271,9 @@ import {
   NORMAL_TURN_CONTINUATION_MAX_PASSES,
   assessNormalTurnContinuation,
   formatNormalTurnContinuationStart,
-  formatNormalTurnContinuationStop,
   normalTurnContinuationEnabled,
-  normalTurnContinuationGoalMet,
   normalTurnContinuationInstruction,
-  stripNormalTurnContinuationMarker,
+  settleNormalTurnContinuation,
 } from "./normal-turn-continuation.js";
 import {
   createBrowserGroundingLedger,
@@ -11558,7 +11556,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (assessment.shouldContinue && assessment.reason !== undefined) {
               const pass = 1;
               const cap = NORMAL_TURN_CONTINUATION_MAX_PASSES;
-              const continuationRan = await runAutomaticContinuation({
+              const continuation = await dispatchAutomaticContinuation({
                 id: "normal-turn-goal-continuation",
                 statusLabel: "continuing toward the goal",
                 visibleReceipt: formatNormalTurnContinuationStart({ pass, cap, reason: assessment.reason }),
@@ -11573,14 +11571,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 labelShownAnswerAsProgress: true,
                 showVisibleReceipt: true,
               });
-              if (continuationRan && out !== undefined) {
-                const continuationText = textOf(out.content);
-                const goalMet = normalTurnContinuationGoalMet(continuationText);
-                out = { ...out, content: stripNormalTurnContinuationMarker(continuationText) };
+              if (continuation.ran && continuation.firstOut !== undefined) {
+                // A failed pass keeps the first answer; its receipt says the pass failed, not "goal met".
+                const failed = continuation.failed === true;
+                const settledOut = failed
+                  ? runOutputWithRecoveredToolTrace(continuation.firstOut, turnToolTraceResults)
+                  : mergeAutomaticContinuationOutput(continuation.firstOut, continuation.continuationOut);
+                const settled = settleNormalTurnContinuation({ answer: textOf(settledOut.content), pass, cap, failed });
+                out = { ...settledOut, content: settled.answer };
                 h.onMessage({
                   id: `normal-turn-goal-stop-${turn}-${createIdentifierSuffix()}`,
                   role: "system",
-                  text: formatNormalTurnContinuationStop({ pass, cap, goalMet }),
+                  text: settled.receipt,
                 });
               }
             }
