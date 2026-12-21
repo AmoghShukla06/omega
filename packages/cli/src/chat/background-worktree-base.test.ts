@@ -8,6 +8,7 @@ import {
   backgroundMergeWorkspaceNote,
   commitTaskTreeLaneBase,
   formatBackgroundMergeOutsideLines,
+  previewBackgroundMergeBatch,
   taskTreeLaneAgentId,
   taskTreeLaneBaseFor,
   taskTreeNewFilesMissingReason,
@@ -87,6 +88,29 @@ describe("F-TREE-08: a dependent task-tree lane starts from its dependencies' wo
     expect(git(draft.path, ["rev-parse", "HEAD"])).toBe(headBefore);
     // The main checkout did not change either.
     expect(existsSync(path.join(repo, "NOTE.md"))).toBe(false);
+  });
+
+  it("previews clean lanes in order and leaves a conflicting lane for separate review", async () => {
+    const first = await laneCheckout("bg-1");
+    const second = await laneCheckout("bg-2");
+    const conflict = await laneCheckout("bg-3");
+    writeFileSync(path.join(first.path, "first.md"), "first\n");
+    writeFileSync(path.join(first.path, "a.txt"), "one\nfirst\nthree\n");
+    writeFileSync(path.join(second.path, "second.md"), "second\n");
+    writeFileSync(path.join(conflict.path, "a.txt"), "one\nconflict\nthree\n");
+    const previews = await previewBackgroundMergeBatch({
+      workspaceRoot: repo,
+      tasks: [
+        doneLane("bg-1", node("first", []), first),
+        doneLane("bg-2", node("second", []), second),
+        doneLane("bg-3", node("conflict", []), conflict)
+      ]
+    });
+    expect(previews[0]).toMatchObject({ taskId: "bg-1", status: "clean" });
+    expect(previews[1]).toMatchObject({ taskId: "bg-2", status: "clean" });
+    expect(previews[2]).toMatchObject({ taskId: "bg-3", status: "conflict" });
+    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("one\ntwo\nthree\n");
+    expect(existsSync(path.join(repo, "first.md"))).toBe(false);
   });
 
   it("two dependencies are combined; two that changed the same line refuse the lane with dependency_base_conflict", async () => {

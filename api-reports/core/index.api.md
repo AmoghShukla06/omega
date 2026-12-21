@@ -3798,6 +3798,11 @@ export interface AgentMailboxDeliveryOptions {
 }
 
 // @public (undocumented)
+export interface AgentMailboxReadOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+}
+
+// @public (undocumented)
 export type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "blocked" | "failed" | "cancelled" | "expired";
 
 // @public (undocumented)
@@ -4004,17 +4009,17 @@ export interface AgentMailboxStore {
     // (undocumented)
     closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
     // (undocumented)
-    getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
+    getDelivery(id: string, options?: AgentMailboxReadOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
     getSession(id: string): Promise<AgentMailboxSession | undefined>;
     // (undocumented)
-    listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
+    listDeliveries(filter?: AgentMailboxDeliveryFilter, options?: AgentMailboxReadOptions): Promise<AgentMailboxDelivery[]>;
     // (undocumented)
     listSessions(filter?: AgentMailboxSessionFilter): Promise<AgentMailboxSession[]>;
     // (undocumented)
     saveSession(input: CreateAgentMailboxSessionInput | AgentMailboxSession): Promise<AgentMailboxSession>;
     // (undocumented)
-    snapshot(sessionId: string): Promise<AgentMailboxSnapshot>;
+    snapshot(sessionId: string, options?: AgentMailboxReadOptions): Promise<AgentMailboxSnapshot>;
 }
 
 // @public (undocumented)
@@ -34571,17 +34576,17 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
     // (undocumented)
-    getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
+    getDelivery(id: string, options?: AgentMailboxReadOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
     getSession(id: string): Promise<AgentMailboxSession | undefined>;
     // (undocumented)
-    listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
+    listDeliveries(filter?: AgentMailboxDeliveryFilter, options?: AgentMailboxReadOptions): Promise<AgentMailboxDelivery[]>;
     // (undocumented)
     listSessions(filter?: AgentMailboxSessionFilter): Promise<AgentMailboxSession[]>;
     // (undocumented)
     saveSession(input: CreateAgentMailboxSessionInput | AgentMailboxSession): Promise<AgentMailboxSession>;
     // (undocumented)
-    snapshot(sessionId: string): Promise<AgentMailboxSnapshot>;
+    snapshot(sessionId: string, options?: AgentMailboxReadOptions): Promise<AgentMailboxSnapshot>;
 }
 
 // @public (undocumented)
@@ -40770,17 +40775,17 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     closeSession(id: string, options?: AgentMailboxCloseOptions): Promise<AgentMailboxSession>;
     // (undocumented)
-    getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
+    getDelivery(id: string, options?: AgentMailboxReadOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
     getSession(id: string): Promise<AgentMailboxSession | undefined>;
     // (undocumented)
-    listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
+    listDeliveries(filter?: AgentMailboxDeliveryFilter, options?: AgentMailboxReadOptions): Promise<AgentMailboxDelivery[]>;
     // (undocumented)
     listSessions(filter?: AgentMailboxSessionFilter): Promise<AgentMailboxSession[]>;
     // (undocumented)
     saveSession(input: CreateAgentMailboxSessionInput | AgentMailboxSession): Promise<AgentMailboxSession>;
     // (undocumented)
-    snapshot(sessionId: string): Promise<AgentMailboxSnapshot>;
+    snapshot(sessionId: string, options?: AgentMailboxReadOptions): Promise<AgentMailboxSnapshot>;
 }
 
 // @public (undocumented)
@@ -69438,7 +69443,7 @@ export interface OmegaWorkerRecoveryMailboxPort {
     // (undocumented)
     appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
+    getDelivery(id: string, options?: AgentMailboxReadOptions): Promise<AgentMailboxDelivery | undefined>;
 }
 
 // @public (undocumented)

@@ -15,7 +15,7 @@ import {
   type ModelResponse,
   type ModelStreamEvent
 } from "@omega/core";
-import { createLiveTuiController } from "./live-controller.js";
+import { approvalAuditActor, createLiveTuiController } from "./live-controller.js";
 import { approvalEnterDefault } from "./components/approval-default-tier.js";
 import type { ChatTuiController, TuiApprovalDenyCause, TuiApprovalRequest, TuiEventHandlers, TuiStatus, TuiTool } from "./types.js";
 
@@ -171,6 +171,12 @@ describe("live controller — edit approval card (F4)", () => {
     expect(approvalEnterDefault(approvals[0]!)).toBe("deny");
     expect(await readFile(path.join(ws, "fixture.txt"), "utf8")).toBe("preserve fixture\n");
   }, 30_000);
+
+  it("audits a timed-out or interrupted approval as the system, not the operator", () => {
+    expect(approvalAuditActor(undefined)).toBe("operator");
+    expect(approvalAuditActor("timed_out")).toBe("system");
+    expect(approvalAuditActor("interrupted")).toBe("system");
+  });
 
   // Honest decline copy, end to end: what the card's answer was is what the model and the tool card
   // are told — the operator's deny, or no answer at all (here: the unattended auto-deny timer).

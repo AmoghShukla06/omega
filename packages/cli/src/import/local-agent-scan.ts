@@ -21,11 +21,14 @@ import { readClaudeCodeImportables } from "./claude-code-reader.js";
 import { readCodexImportables } from "./codex-reader.js";
 import { readGeminiImportables } from "./gemini-reader.js";
 import { readCursorImportables } from "./cursor-reader.js";
+import { readAntigravityImportables } from "./antigravity-reader.js";
 import type { AgentImportables, LocalAgentScan, LocalAgentScanEntry } from "./types.js";
 
 export interface ScanLocalAgentsOptions {
   /** The home directory to probe (test seam / explicit isolation boundary). Defaults to `os.homedir()`. */
   readonly home?: string;
+  /** Optional workspace root for workspace-scoped agent files such as Antigravity's `.agents/`. */
+  readonly workspace?: string;
   /** Ambient environment (Codex `$CODEX_HOME`, Gemini key names). Defaults to `process.env`. */
   readonly env?: Record<string, string | undefined>;
   /** Injectable read-only filesystem port (test seam). Defaults to the node-backed port. */
@@ -47,7 +50,9 @@ export function collectLocalAgentImportables(options: ScanLocalAgentsOptions = {
     safeRead(() => readClaudeCodeImportables({ home, fs }), "claude-code", "Claude Code", `${home}/.claude`),
     safeRead(() => readCodexImportables({ home, fs, env, homeExplicit }), "codex", "Codex", `${home}/.codex`),
     safeRead(() => readGeminiImportables({ home, fs, env }), "gemini-cli", "Gemini CLI", `${home}/.gemini`),
-    safeRead(() => readCursorImportables({ home, fs }), "cursor", "Cursor", `${home}/.cursor`)
+    safeRead(() => readCursorImportables({ home, fs }), "cursor", "Cursor", `${home}/.cursor`),
+    // Without an injected port the reader reads the workspace's own files symlink-confined.
+    safeRead(() => readAntigravityImportables({ home, ...(options.workspace !== undefined ? { workspace: options.workspace } : {}), ...(options.fs !== undefined ? { fs: options.fs } : {}) }), "antigravity", "Antigravity", `${home}/.gemini/antigravity`)
   ];
 }
 

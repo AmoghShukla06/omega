@@ -48,6 +48,8 @@ export interface SocietySpendSession {
   readonly blockReason: (own: UsageTotals) => string | undefined;
   /** Told once when the society turn ended stopped by the budget, with the budget's reason (line mode prints it). */
   readonly stopped?: (reason: string) => void;
+  /** Price one model response when the route has a trustworthy USD figure; absent means unpriced. */
+  readonly price?: (usage: ModelUsage) => number | undefined;
 }
 
 /** Thrown in place of a member call the session budget refused. The member's subtask fails with this message. */
@@ -64,10 +66,14 @@ export class SocietySpendBudgetError extends Error {
 export type SocietyLedgerProvider = UsageCountingProvider & { readonly ledger: SocietyUsageLedger };
 
 export interface SocietyUsageLedger {
+  /** Observe each recorded response, including the participant identity needed by the live roster. */
+  observeUsage(observer: (participant: string, role: SocietyUsageRole, usage: ModelUsage | undefined, costUsd?: number) => void): void;
+  /** Price one response when the route exposes a trustworthy USD figure. */
+  costUsd(usage: ModelUsage | undefined): number | undefined;
   /** Wrap `inner`: each call is recorded for the participant its request names (see `attributeSocietyCall`). */
   provider(inner: ModelProvider): SocietyLedgerProvider;
   /** Wrap `inner`: each call is recorded for `participant` as `role`; a member call is refused past the budget. */
-  providerFor(inner: ModelProvider, participant: string, role: SocietyUsageRole): ModelProvider;
+  providerFor(inner: ModelProvider, participant: string, role: SocietyUsageRole, onUsage?: (usage: ModelUsage | undefined, costUsd?: number) => void): ModelProvider;
   /** Record usage spent outside a provider this ledger wraps (one member run). */
   record(participant: string, role: SocietyUsageRole, usage: ModelUsage | undefined): void;
   /**
@@ -76,7 +82,7 @@ export interface SocietyUsageLedger {
    */
   fixedMemberRunner(runner: FixedSocietyMemberRunner): FixedSocietyMemberRunner;
   /** Wrap an elastic member runner for one member: the budget is checked before the run and each response recorded. */
-  elasticMemberRunner(runner: ElasticMemberRunner, participant: string): ElasticMemberRunner;
+  elasticMemberRunner(runner: ElasticMemberRunner, participant: string, onUsage?: (usage: ModelUsage | undefined, costUsd?: number) => void): ElasticMemberRunner;
   /** Everything recorded so far. */
   totals(): UsageTotals;
   /** Per participant and kind, in first-recorded order. */
@@ -115,6 +121,7 @@ export function attributeSocietyCall(request: Pick<ModelRequest, "agent">): { re
 /** The ledger of one society turn. `session` carries the session budget in and, with `add`, the spend out. */
 export function createSocietyUsageLedger(options: { readonly session?: SocietySpendSession } = {}): SocietyUsageLedger {
   const entries = new Map<string, { participant: string; role: SocietyUsageRole; calls: number; inputTokens: number; outputTokens: number }>();
+  let usageObserver: ((participant: string, role: SocietyUsageRole, usage: ModelUsage | undefined, costUsd?: number) => void) | undefined;
   let inputTokens = 0;
   let outputTokens = 0;
   let cacheReadInputTokens = 0;
@@ -143,6 +150,11 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
     reasoningTokens += finiteTokens(usage?.reasoningTokens);
     // Preserve the usage object and its cache/thinking fields for route-aware pricing, including gateway identity.
     if (usage !== undefined && (input > 0 || output > 0 || finiteTokens(usage.reasoningTokens) > 0)) options.session?.add?.(usage);
+    usageObserver?.(participant, role, usage, costUsd(usage));
+  };
+  const costUsd = (usage: ModelUsage | undefined): number | undefined => {
+    const value = usage === undefined ? undefined : options.session?.price?.(usage);
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
   };
   let firstBlock: string | undefined;
   const blockReason = (): string | undefined => {
@@ -157,6 +169,8 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
   };
   let runnerReported = false; const memberOutputs = new Map<string, string>();
   const ledger: SocietyUsageLedger = { memberOutputs: () => memberOutputs,
+    observeUsage(observer) { usageObserver = observer; },
+    costUsd,
     provider(inner) {
       const counted = createUsageCountingProvider(inner, (usage, request, response) => {
         const who = attributeSocietyCall(request);
@@ -164,8 +178,11 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
       }, (request) => refuseMemberPastBudget(attributeSocietyCall(request).role));
       return Object.assign(counted, { totals, ledger });
     },
-    providerFor(inner, participant, role) {
-      return createUsageCountingProvider(inner, (usage) => record(participant, role, usage), () => refuseMemberPastBudget(role));
+    providerFor(inner, participant, role, onUsage) {
+      return createUsageCountingProvider(inner, (usage) => {
+        record(participant, role, usage);
+        onUsage?.(usage, costUsd(usage));
+      }, () => refuseMemberPastBudget(role));
     },
     record,
     fixedMemberRunner(runner) {
@@ -181,7 +198,7 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
         });
       };
     },
-    elasticMemberRunner(runner, participant) {
+    elasticMemberRunner(runner, participant, onUsage) {
       return async (input) => {
         refuseMemberPastBudget("member");
         return await runner({
@@ -189,6 +206,7 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
           onUsage: (usage) => {
             runnerReported = true;
             record(participant, "member", usage);
+            onUsage?.(usage, costUsd(usage));
             input.onUsage?.(usage);
           },
         });

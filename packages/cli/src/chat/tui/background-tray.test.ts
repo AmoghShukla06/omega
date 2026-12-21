@@ -93,6 +93,15 @@ describe("advanceTray", () => {
     expect(expireTray(done, T0 + 65_000 + TRAY_LINGER_MS).entries).toEqual([]);
   });
 
+  it("keeps a parked reply lane visible and labels it waiting", () => {
+    const entries = trayEntriesFromProcesses([lane("waiting")], T0);
+    expect(entries[0]).toMatchObject({ status: "waiting", label: "research the auth flow · waiting for reply" });
+    const state = advanceTray(EMPTY_TRAY, entries, T0);
+    expect(trayView(state, T0 + 5_000, 80).rows[0]).toMatchObject({ tone: "waiting", time: "waiting for reply" });
+    expect(trayView(state, T0 + 5_000, 80).footer).toBe("1 active in background · /ps to see or stop (k)");
+    expect(advanceTray(state, [], T0 + 5_000).entries[0]).toMatchObject({ status: "done" });
+  });
+
   it("shows a failure as ✗ and a resumable stop as ↻", () => {
     const running = advanceTray(
       EMPTY_TRAY,
@@ -132,6 +141,20 @@ describe("advanceTray", () => {
     expect(advanceTray(once, trayEntriesFromProcesses([lane("running")], T0), T0 + 1_000)).toBe(
       once,
     );
+  });
+});
+
+describe("stalled lanes", () => {
+  it("keeps a stalled lane live and tells the operator how long it has been quiet", () => {
+    const observed = trayEntriesFromProcesses([{
+      ...lane("running"),
+      stalled: true,
+      stalledForMs: 5 * 60 * 1_000 + 1_000,
+    }], T0);
+    expect(observed[0]).toMatchObject({ status: "stalled", stalledForMs: 301_000 });
+    const view = trayView({ entries: observed }, T0, 80);
+    expect(view.rows[0]).toMatchObject({ glyph: "!", tone: "stalled", time: "stalled 5m 01s" });
+    expect(view.footer).toContain("1 stalled");
   });
 });
 

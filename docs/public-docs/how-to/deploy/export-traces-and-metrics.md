@@ -1,12 +1,13 @@
 # Export traces and runtime metrics
 <!-- page: type=how-to status=ready backed-by=examples/docs/how-to/deploy/export-traces-and-metrics.ts applies-to=sdk -->
 
-Send a deployed agent's run traces and front-server runtime readings to your own OpenTelemetry receiver.
+Send a deployed agent's run traces, structured logs and front-server runtime readings to your own OpenTelemetry receiver.
 
 ## When to use
 
 - **You already collect OpenTelemetry** and want Omega's run spans beside your other services.
 - **You need replica-level CPU, memory, worker and HTTP readings** pushed, not scraped.
+- **You need a standard log stream** beside traces, with run, trace and session correlation.
 - **Your backend is Datadog.** Send to a Datadog Agent or an OpenTelemetry Collector; Omega has no Datadog API client.
 
 ## When not to use
@@ -26,11 +27,15 @@ Send a deployed agent's run traces and front-server runtime readings to your own
 <!-- steps -->
 ### Choose the collector addresses
 
-Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the receiver's base URL, such as `http://127.0.0.1:4318`; Omega appends `/v1/traces` and `/v1/metrics`. A container's loopback address is its own, not the host's. For separate receivers, use the per-signal endpoint URLs in [Configuration](#configuration).
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the receiver's base URL, such as `http://127.0.0.1:4318`; Omega appends `/v1/traces`, `/v1/logs` and `/v1/metrics`. A container's loopback address is its own, not the host's. For separate receivers, use the per-signal endpoint URLs in [Configuration](#configuration).
 
 ### Enable run traces
 
 Keep the app's default trace sink and automatic tracing, as `createOmega()` does in the example; an in-memory-only sink does not export. The server passes its environment to the project worker, which records the run's events.
+
+### Enable structured logs
+
+Set `OTEL_LOGS_EXPORTER=otlp` to send one structured OTLP log record per trace event. Logs are independent of trace sampling and include a redacted message, `INFO`/`WARN`/`ERROR` severity, run and trace ids, and a session id when the run has one. Use `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` for a separate receiver; otherwise the common endpoint gets `/v1/logs`.
 
 ### Enable runtime metrics separately
 
@@ -145,6 +150,18 @@ Trace settings, read by the default OTLP trace exporter in the project worker:
 | `OMEGA_OTEL_MAX_TRACE_AGE_MS` | Maximum-age backstop in milliseconds; defaults to **300000**. An older trace is sent unfinished, and the batch with its run's end sends the root span again, finished. |
 | `OMEGA_TRACE_EXPORT_MODE` | Only the exact value `off` disables automatic export. Both endpoint variables and `OMEGA_TRACE_FILE` must then be **unset**, not empty, or startup refuses the configuration. |
 
+Logs settings, read by the default OTLP exporter in the project worker:
+
+| Variable | Effect |
+| --- | --- |
+| `OTEL_LOGS_EXPORTER` | Set to `otlp`, alone or as one trimmed item in the list, to enable structured log records. |
+| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | Nonempty complete logs URL; takes precedence over the common endpoint. |
+| `OTEL_EXPORTER_OTLP_LOGS_HEADERS` | Log-specific headers; an explicitly empty value suppresses common headers. |
+| `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL` | Must be exactly `http/json`; unsupported values disable logs with a warning naming only the variable. |
+| `OTEL_EXPORTER_OTLP_LOGS_TIMEOUT` | Per-POST timeout; takes precedence over the common timeout. |
+
+Log messages are redacted and bounded. Event data uses the same closed attribute allowlist as spans; unsupported values are omitted and counted. Log records are best effort and share the trace sink's bounded queue and retry policy.
+
 Queue, batch, timeout and interval values are positive integers; the sampler is a finite ratio in range. An invalid selected value uses its default, not a lower-priority variable. A completed agent run starts delivery; other traces leave on idle flush, the maximum-age backstop or an explicit flush. `OMEGA_TRACE_FILE` writes a local trace file independently of OTLP.
 
 Metrics settings, read by the front server:
@@ -177,7 +194,7 @@ Default transport selection and the off policy: `packages/core/src/default-trace
 
 ## What arrives at the collector
 
-Traces carry `service.name`, `service.version` and `telemetry.sdk.name`, and an `@omega/core` scope. Model calls, tool calls and supported runtime events become spans, and `omega.run.id` correlates them with the served run. Metrics carry `service.name` and `service.instance.id`, and an `@omega/agent-server` scope. Unavailable worker or cgroup readings are omitted.
+Traces carry `service.name`, `service.version` and `telemetry.sdk.name`, and an `@omega/core` scope. Model calls, tool calls and supported runtime events become spans, and `omega.run.id` correlates them with the served run. Logs carry the same resource and an `@omega/core` scope; each record has a redacted event message, severity, `omega.run.id`, `omega.trace.id`, `omega.event.kind`, and `session.id` when available. Metrics carry `service.name` and `service.instance.id`, and an `@omega/agent-server` scope. Unavailable worker or cgroup readings are omitted.
 
 | OTLP metric | Meaning |
 | --- | --- |
@@ -196,6 +213,8 @@ Traces carry `service.name`, `service.version` and `telemetry.sdk.name`, and an 
 | `omega_container_cpu_quota_cores` | cgroup v2 CPU quota divided by its period. |
 | `omega_container_cpu_usage_seconds_total` / `omega_container_cpu_throttled_seconds_total` | Cumulative cgroup v2 CPU and throttled seconds. |
 | `omega_metrics_export_failures_total` | Failed metrics POSTs; absent before the first failure. |
+| `omega_otel_logs_exported_total` | Structured OTLP log records acknowledged by this process. |
+| `omega_otel_logs_dropped_total` | Structured OTLP log records dropped before or after failed delivery. |
 
 With `OTEL_METRICS_EXPORTER=otlp`, the project worker also exports two GenAI client histograms, one observation per completed model call, counted before trace sampling:
 

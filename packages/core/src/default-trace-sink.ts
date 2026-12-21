@@ -201,6 +201,14 @@ function egressCacheKey(env: Readonly<Record<string, string | undefined>>): stri
     // same value in each names two different collectors.
     env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ?? "",
     env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "",
+    env.OTEL_LOGS_EXPORTER ?? "",
+    env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ?? "",
+    env.OTEL_EXPORTER_OTLP_LOGS_HEADERS !== undefined,
+    env.OTEL_EXPORTER_OTLP_LOGS_HEADERS ?? "",
+    env.OTEL_EXPORTER_OTLP_LOGS_PROTOCOL !== undefined,
+    env.OTEL_EXPORTER_OTLP_LOGS_PROTOCOL ?? "",
+    env.OTEL_EXPORTER_OTLP_LOGS_TIMEOUT !== undefined,
+    env.OTEL_EXPORTER_OTLP_LOGS_TIMEOUT ?? "",
     env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? "",
     env.OTEL_EXPORTER_OTLP_TIMEOUT ?? "",
     env.OTEL_SERVICE_NAME ?? "",
@@ -271,16 +279,16 @@ function fileSinkFor(filePath: string): FileTraceSink {
 export function resolveDefaultTraceSinkDetail(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): DefaultTraceSinkResolution {
-  if (traceExportOff(env)) return { sink: new InMemoryTraceSink({ maxEvents: DEFAULT_TRACE_SINK_MAX_EVENTS }), otlp: false, file: undefined, egress: undefined }; const key = egressCacheKey(env);
-  let egress = egressByConfig.get(key);
-  if (egress === undefined) {
+  if (traceExportOff(env)) return { sink: new InMemoryTraceSink({ maxEvents: DEFAULT_TRACE_SINK_MAX_EVENTS }), otlp: false, file: undefined, egress: undefined }; const key = egressCacheKey(env); const remote = !localOnlyTraceMode(env);
+  let egress = remote ? egressByConfig.get(key) : undefined;
+  if (egress === undefined && remote) {
     egress = resolveOtelEgressFromEnv(env);
     if (egress !== undefined) egressByConfig.set(key, egress);
   }
 
   const filePath = env.OMEGA_TRACE_FILE?.trim();
   const hasFile = filePath !== undefined && filePath !== "";
-  const traject = resolveTrajectEgress(env);
+  const traject = remote ? resolveTrajectEgress(env) : undefined;
   const sinks: TraceSink[] = [];
   // OTLP and TrajectDB egress sinks are write-only. Alone they would leave the runtime with a sink
   // that cannot `list`, and every trace reader (evals, workflow evals, simulation) would score an
@@ -368,15 +376,15 @@ export function resolveEgressOnlyTraceSink(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): TraceSink {
   if (traceExportOff(env)) return NOOP_TRACE_SINK;
-  const key = egressCacheKey(env);
-  let egress = egressByConfig.get(key);
-  if (egress === undefined) {
+  const key = egressCacheKey(env); const remote = !localOnlyTraceMode(env);
+  let egress = remote ? egressByConfig.get(key) : undefined;
+  if (egress === undefined && remote) {
     egress = resolveOtelEgressFromEnv(env);
     if (egress !== undefined) egressByConfig.set(key, egress);
   }
   const filePath = env.OMEGA_TRACE_FILE?.trim();
   const hasFile = filePath !== undefined && filePath !== "";
-  const traject = resolveTrajectEgress(env);
+  const traject = remote ? resolveTrajectEgress(env) : undefined;
   const sinks: TraceSink[] = [];
   if (egress !== undefined) sinks.push(egress);
   if (traject !== undefined) sinks.push(traject.sink);
@@ -429,13 +437,13 @@ function traceExportOff(env: Readonly<Record<string, string | undefined>>): bool
   const mode = (procMode !== undefined && procMode !== "") ? procMode : (envMode !== undefined && envMode !== "") ? envMode : undefined;
   if (mode === undefined) return false;
   if (mode !== "off") traceExportPolicyRefusal("OMEGA_TRACE_EXPORT_MODE");
-  for (const variable of ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT", "OMEGA_TRACE_FILE"] as const) {
+  for (const variable of ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_LOGS_EXPORTER", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "OMEGA_TRACE_FILE"] as const) {
     if (ownField(process.env, variable) !== undefined || ownField(env, variable) !== undefined) traceExportPolicyRefusal(variable);
   }
   return true;
 }
 
-function traceExportPolicyRefusal(variable: "OMEGA_TRACE_EXPORT_MODE" | "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" | "OTEL_EXPORTER_OTLP_ENDPOINT" | "OMEGA_TRACE_FILE"): never {
+function traceExportPolicyRefusal(variable: "OMEGA_TRACE_EXPORT_MODE" | "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" | "OTEL_EXPORTER_OTLP_ENDPOINT" | "OTEL_LOGS_EXPORTER" | "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT" | "OMEGA_TRACE_FILE"): never {
   const message = variable === "OMEGA_TRACE_EXPORT_MODE"
     ? "invalid_trace_export_policy: OMEGA_TRACE_EXPORT_MODE must be unset or exactly off (lowercase, no surrounding whitespace)."
     : `invalid_trace_export_policy: ${variable} is set while OMEGA_TRACE_EXPORT_MODE=off; unset it to run with automatic trace export off.`;
@@ -444,3 +452,11 @@ function traceExportPolicyRefusal(variable: "OMEGA_TRACE_EXPORT_MODE" | "OTEL_EX
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ownField } from "./own-fields.js";
+
+/** `OMEGA_LOCAL_ONLY` (any value but "", 0, false, off or no, as in the CLI) keeps traces and logs on this machine. */
+function localOnlyTraceMode(env: Readonly<Record<string, string | undefined>>): boolean {
+  return [ownField(process.env, "OMEGA_LOCAL_ONLY"), ownField(env, "OMEGA_LOCAL_ONLY")].some((raw) => {
+    const value = raw?.trim().toLowerCase();
+    return value !== undefined && !["", "0", "false", "off", "no"].includes(value);
+  });
+}

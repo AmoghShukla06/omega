@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { otelLogsStats } from "@omega/core";
 
 export interface RuntimeMetricsOptions {
   readonly worker?: () => { readonly state: string; readonly generation: number; readonly inFlight: number };
@@ -105,10 +106,13 @@ export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {
       const cpu = process.cpuUsage();
       const memory = process.memoryUsage();
       const worker = options.worker?.();
+      const logs = otelLogsStats();
       return {
         omega_process_cpu_user_seconds_total: cpu.user / 1_000_000,
         omega_process_cpu_system_seconds_total: cpu.system / 1_000_000,
         omega_process_resident_memory_bytes: memory.rss,
+        omega_otel_logs_exported_total: logs.exported,
+        omega_otel_logs_dropped_total: logs.dropped,
         omega_process_heap_used_bytes: memory.heapUsed,
         omega_process_heap_total_bytes: memory.heapTotal,
         omega_http_response_duration_seconds_count: count,
@@ -131,6 +135,8 @@ export type RuntimeMetricsSnapshot = ReturnType<ReturnType<typeof createRuntimeM
 
 export const HELP = {
   omega_process_cpu_user_seconds_total: ["counter", "Cumulative user-mode CPU seconds for the front Node process, not its child workers."],
+  omega_otel_logs_exported_total: ["counter", "Structured OTLP log records acknowledged by the process's collector."],
+  omega_otel_logs_dropped_total: ["counter", "Structured OTLP log records dropped after log delivery failed."],
   omega_process_cpu_system_seconds_total: ["counter", "Cumulative kernel-mode CPU seconds for the front Node process, not its child workers."],
   omega_process_resident_memory_bytes: ["gauge", "Current front-process resident memory in bytes, not container memory."],
   omega_process_heap_used_bytes: ["gauge", "Current front-process V8 heap usage in bytes."],

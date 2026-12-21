@@ -62,15 +62,17 @@ export function BackgroundTray({
                 ? theme.success
                 : row.tone === "failed"
                   ? theme.danger
-                  : row.tone === "stale"
+                  : row.tone === "stale" || row.tone === "stalled"
                     ? theme.warn
-                    : theme.accent
+                    : row.tone === "waiting"
+                      ? theme.warn
+                      : theme.accent
             }
           >
             {row.glyph}
           </Text>
           <Text color={theme.dim}>{row.tag.length > 0 ? ` ${row.tag}` : ""}</Text>
-          <Text color={row.tone === "running" ? theme.muted : theme.dim}>{` ${row.text}`}</Text>
+          <Text color={row.tone === "running" || row.tone === "waiting" ? theme.muted : theme.dim}>{` ${row.text}`}</Text>
           <Text color={theme.dim} dimColor>{` · ${row.time}`}</Text>
         </Text>
       ))}

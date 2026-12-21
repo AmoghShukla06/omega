@@ -59,6 +59,7 @@ export type TuiSlashAction =
   | TuiWorkflowSlashAction
   | { readonly kind: "societyMode"; readonly mode: "toggle" | "on" | "off" | "auto" | "elastic" }
   | { readonly kind: "talk"; readonly target?: string }
+  | { readonly kind: "room" }
   | { readonly kind: "processes" }
   | { readonly kind: "memory" }
   | { readonly kind: "memorySearch"; readonly query?: string }
@@ -78,6 +79,7 @@ export type TuiSlashAction =
   | { readonly kind: "tools"; readonly query?: string }
   | { readonly kind: "mcpAdd"; readonly argv: readonly string[] }
   | { readonly kind: "mcpReconnect"; readonly target?: string }
+  | { readonly kind: "mcpLogs"; readonly target: string }
   | { readonly kind: "mcpToggle"; readonly enable: boolean; readonly target: string }
   | { readonly kind: "mcpKey"; readonly envVar: string }
   | { readonly kind: "schedule"; readonly argv: readonly string[] }
@@ -138,6 +140,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/workflow", summary: "choose how tasks run — quick answer or a team of agents", aliases: ["/workflow-mode", "/route", "/routing"] },
   { name: "/society-mode", summary: "have a team of agents work on each reply — on, off, or auto", aliases: ["/societymode", "/society_mode"] },
   { name: "/talk", summary: "talk to one agent on the team — /talk researcher", aliases: ["/address"] },
+  { name: "/room", summary: "open one live room for member state, approvals, spend, and routing" },
   { name: "/processes", summary: "show and manage running work (also /ps)", aliases: ["/ps"] },
   { name: "/memory", summary: "project memory — facts, conventions, session notes — /memory search <q>", aliases: ["/memories"] },
   { name: "/recall", summary: "list project memory, or /recall <query> to search" },
@@ -147,6 +150,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/evolve", summary: "run or preview a governed self-improvement & living reconciliation cycle (/evolve [--dry-run|--apply|status])" },
   { name: "/trajectdb", summary: "inspect recorded trajectories, search past runs, and toggle TrajectDB recall (/trajectdb [status|recent|search|inspect|connect|recall])", aliases: ["/traces"] },
   { name: "/skills", summary: "inspect stored custom tools and loaded skill entries", aliases: ["/forged"] },
+  { name: "/skill", summary: "run a loaded skill by name — /skill <name> [arguments]", usage: "/skill <name> [arguments]", acceptsArgs: true },
   { name: "/society-config", summary: "set how many agents the team can use and how deeply it splits work", aliases: ["/societyconfig", "/society-settings"] },
   { name: "/overview", summary: "session at a glance — model · memory · skills · tasks (also /glance)", aliases: ["/glance"] },
   { name: "/schedule", summary: "run a prompt later or on a schedule — in 5m <p> | every 1h <p> | at <iso> <p> | list | cancel <id>", aliases: ["/schedules"] },
@@ -215,6 +219,7 @@ const REMOTE_LOCAL_UI_COMMANDS = new Set([
   "/q",
   "/stop",
   "/cancel",
+  "/room",
   "/sessions",
   "/resume",
   "/theme",
@@ -803,6 +808,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       const target = slashArgTail(trimmed);
       return target.length > 0 ? { kind: "talk", target } : { kind: "talk" };
     }
+    case "/room":
+      return slashArgWords(trimmed).length === 0 ? { kind: "room" } : usageAction("/room", trimmed);
     case "/processes":
     case "/ps":
       return { kind: "processes" };
@@ -854,6 +861,9 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         : { kind: "correction", command: token as "/correct" | "/learn" };
     }
     case "/skills":
+      // Lifecycle operations belong to the shared backend surface. Only the bare status view is
+      // TUI-local; otherwise `/skills activate|deactivate|add|rollback` used to list skills.
+      return slashArgWords(trimmed).length > 0 ? { kind: "passthrough", text: trimmed } : { kind: "skills" };
     case "/forged":
       return { kind: "skills" };
     case "/overview":
@@ -963,6 +973,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       if (parts[1]?.toLowerCase() === "reconnect") {
         const target = parts[2]?.trim();
         return target !== undefined && target.length > 0 ? { kind: "mcpReconnect", target } : { kind: "mcpReconnect" };
+      }
+      if (parts[1]?.toLowerCase() === "logs") {
+        const target = parts[2]?.trim();
+        if (target !== undefined && target.length > 0) return { kind: "mcpLogs", target };
       }
       // W1-08 — `/mcp enable|disable <name>`: a REAL live toggle (config kept either way) — disable
       // unloads the server's bridged tools from this session, enable hot re-bridges them (no restart).
@@ -1085,6 +1099,8 @@ export interface TuiSubmitHandlers {
   readonly societyMode: (mode: "toggle" | "on" | "off" | "auto" | "elastic") => void;
   /** Address a solver (or list/clear) — routes society turns to a role; still 1-in/1-out. */
   readonly talk: (target?: string) => void;
+  /** Open the unified live agent-room view. */
+  readonly room?: () => void;
   /** Open the running-process / task manager (Phase U). */
   readonly processes: () => void;
   /** Show what Omega remembers about the user (R14) — the governed-memory differentiator, made inspectable. */
@@ -1125,6 +1141,7 @@ export interface TuiSubmitHandlers {
   readonly mcpAdd: (argv: readonly string[]) => void;
   /** MCP.4 — `/mcp reconnect [name]`: load a configured server's tools into THIS session (no restart). */
   readonly mcpReconnect: (target: string | undefined) => void;
+  readonly mcpLogs?: (target: string) => void;
   /**
    * W1-08 — `/mcp enable|disable <name>`: flip the server's `enabled` config flag (kept, never removed)
    * and apply it to THIS session (disable unloads its tools live; enable hot re-bridges). Optional like
@@ -1201,6 +1218,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "workflowMode": handlers.workflowMode(action.mode); return "workflowMode";
     case "societyMode": handlers.societyMode(action.mode); return "societyMode";
     case "talk": handlers.talk(action.target); return "talk";
+    case "room": handlers.room?.(); return "room";
     case "mode": handlers.mode(action.target); return "mode";
     case "browserMode": handlers.browserMode(action.target); return "browserMode";
     case "login": if (action.requested !== undefined) { handlers.login(action.requested); } else { handlers.login(); } return "login";
@@ -1212,6 +1230,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "modelRegistry": if (handlers.modelRegistry !== undefined) { handlers.modelRegistry(action.argv); } else { handlers.backendSlash(`/${action.argv[0] === "models" ? "model" : "provider"} ${action.argv.slice(1).join(" ")}`); } return "modelRegistry";
     case "mcpAdd": handlers.mcpAdd(action.argv); return "mcpAdd";
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
+    case "mcpLogs": handlers.mcpLogs?.(action.target); return "mcpLogs";
     case "mcpToggle": handlers.mcpToggle?.(action.enable, action.target); return "mcpToggle";
     case "mcpKey": handlers.mcpKey(action.envVar); return "mcpKey";
     case "schedule": handlers.schedule(action.argv); return "schedule";
@@ -1451,7 +1470,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/onboard", "/login", "/logout", "/credits"].includes(name)) {
     return "setup";
   }
-  if (["/workflow", "/society-mode", "/talk", "/society-config", "/processes", "/schedule", "/import", "/diff", "/undo", "/redo"].includes(name)) {
+  if (["/workflow", "/society-mode", "/talk", "/room", "/society-config", "/processes", "/schedule", "/import", "/diff", "/undo", "/redo"].includes(name)) {
     return "workflow";
   }
   if (["/memory", "/recall", "/remember", "/forget", "/dream", "/evolve", "/trajectdb", "/skills"].includes(name)) {
@@ -1493,6 +1512,8 @@ function tuiNativeUsage(name: string): string {
       return "/society-mode elastic|on|auto|off";
     case "/talk":
       return "/talk [role|all]";
+    case "/room":
+      return "/room";
     case "/memory":
       return "/memory | /memory search <query>";
     case "/recall":

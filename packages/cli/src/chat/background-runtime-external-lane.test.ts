@@ -61,6 +61,36 @@ describe("external background lanes", () => {
     expect(durable?.status).toBe("cancelled");
   });
 
+  it("cancelBackgroundTask all aborts every running external lane and returns a summary", async () => {
+    const fixture = await createLaneFixture({ provider: new ScriptedProvider([]) });
+    const signals: AbortSignal[] = [];
+    const run = (ctx: ChatBackgroundExternalLaneContext) => new Promise<never>((_resolve, reject) => {
+      signals.push(ctx.signal);
+      ctx.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    });
+    await fixture.runtime.startExternalLane({ target: "workflow", task: "/release-notes one", workflowRun: ref(), run });
+    await fixture.runtime.startExternalLane({ target: "workflow", task: "/release-notes two", workflowRun: ref(), run });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const receipt = await fixture.runtime.cancelBackgroundTask("all", true);
+
+    expect(JSON.parse(receipt)).toMatchObject({
+      cancelTask: {
+        protocol: "omega-chat-background-lane/v0",
+        ok: true,
+        scope: "all",
+        count: 2,
+        cancelled: [
+          { id: "bg-1", previousStatus: "running" },
+          { id: "bg-2", previousStatus: "running" }
+        ]
+      }
+    });
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    await settle(fixture.runtime);
+    expect(fixture.runtime.tasks.map((task) => task.status)).toEqual(["cancelled", "cancelled"]);
+  });
+
   it("an external lane's workflowRun ref is persisted and restored", async () => {
     const fixture = await createLaneFixture({ provider: new ScriptedProvider([]) });
     const parked = deferred<void>();

@@ -59,6 +59,8 @@ export interface ChatCommandIo {
   readonly readControlLine?: () => Promise<string | undefined>;
   readonly withControlPrompt?: WithControlPrompt;
   readonly getControlPromptSignal?: () => AbortSignal | undefined;
+  /** The full-screen chat posts what a running command has printed so far (a live `/task --follow`). */
+  readonly flushCommandProgress?: () => void;
   readonly copyText?: (text: string) => void | Promise<void>;
   /**
    * Test seam: the host probes behind the network-"none" first-run notice and the `/sandbox` and
@@ -83,6 +85,8 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
   readonly hasHiddenControlCharacters?: boolean;
   /** Display-only count of sensitive spans already masked in the preview body, so surfaces disclose the redaction. */
   readonly maskedSpanCount?: number;
+  /** Core tool-call id, when this approval came from a model tool invocation. */
+  readonly callId?: string;
   readonly command: string;
   readonly risk: OmegaCommandRiskLevel;
   readonly factor?: string;

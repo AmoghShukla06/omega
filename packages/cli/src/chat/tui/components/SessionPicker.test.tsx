@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Box } from "ink";
 import { render } from "ink-testing-library";
-import { SessionPicker, relativeAge, sessionPickerRowTexts, shortSessionId, sessionIdLabels, splitPickerChunk } from "./SessionPicker.js";
+import { SessionPicker, filterSessions, relativeAge, sessionPickerRowTexts, shortSessionId, sessionIdLabels, splitPickerChunk } from "./SessionPicker.js";
 import { defaultTuiTheme } from "../theme.js";
 import { PASTE_STALE_MS } from "../terminal-input-guard.js";
 import type { ChatSessionSummary } from "../../session-controls.js";
@@ -70,6 +70,14 @@ describe("shortSessionId", () => {
 });
 
 describe("SessionPicker (render + keys)", () => {
+  it("filters by status and renders each session status", () => {
+    const withStatus = sessions.map((session, index) => ({ ...session, status: index === 0 ? "failed" as const : "active" as const }));
+    expect(filterSessions(withStatus, "status:failed").map((session) => session.id)).toEqual([sessions[0]!.id]);
+    const { lastFrame } = render(<SessionPicker theme={defaultTuiTheme} sessions={withStatus} now={NOW} onResume={() => {}} onCancel={() => {}} />);
+    expect(lastFrame() ?? "").toContain("failed");
+    expect(lastFrame() ?? "").toContain("active");
+  });
+
   it("lists sessions with turns, age and the current marker", () => {
     const { lastFrame } = render(
       <SessionPicker theme={defaultTuiTheme} sessions={sessions} now={NOW} onResume={() => {}} onCancel={() => {}} />
@@ -288,8 +296,8 @@ describe("resume picker rows say what each session was about (TUI-B04 X31)", () 
     const frame = lastFrame() ?? "";
     const rows = rowLines(frame);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatch(/▸\s+1\. just now\s+· launch planning for the beta\s+· 1 turn\s+chat-0ca/);
-    expect(rows[1]).toMatch(/2\. 2m ago\s+· first question about the retry policy · 2 turns\s+chat-3e9/);
+    expect(rows[0]).toMatch(/▸\s+1\. just now\s+· launch planning for the beta\s+· idle\s+· 1 turn\s+chat-0ca/);
+    expect(rows[1]).toMatch(/2\. 2m ago\s+· first question about the retry …\s+· idle\s+· 2 turns\s+chat-3e9/);
     expect(frame).not.toContain("chat-47e");
     expect(frame).not.toContain("0 turns");
     expect(frame).not.toContain("● current");
@@ -339,7 +347,8 @@ describe("resume picker rows say what each session was about (TUI-B04 X31)", () 
     const rows = rowLines(frame);
     // One line for the one session: the age, the cut message, the turns and the id all on it.
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toContain("10m ago · please go through every failing test");
+    expect(rows[0]).toContain("10m ago · please go through every failing");
+    expect(rows[0]).toContain("· idle · 12 turns");
     expect(rows[0]).toContain("…");
     expect(rows[0]).toContain("12 turns");
     expect(rows[0]).toContain("chat-lon");

@@ -50,4 +50,18 @@ describe("createBackgroundTaskTool", () => {
     expect(calls).toEqual([{ agentId: "researcher", task: "inspect docs" }]);
     expect(await tool.execute({ task: "   " }, {} as never)).toMatchObject({ ok: false });
   });
+
+  it("builds the agent enum from the live roster", () => {
+    const tool = createBackgroundTaskTool(
+      () => ({ ok: true, id: "bg-1" }),
+      () => [
+        { id: "researcher", name: "Researcher", instructions: "", scope: "read-only" },
+        { id: "coder", name: "Coder", instructions: "", scope: "all" },
+        { id: "reviewer", name: "Reviewer", instructions: "", scope: "read-only", source: "workspace" },
+      ],
+    );
+
+    expect((tool.inputSchema as { properties: { agent: { enum: string[] } } }).properties.agent.enum)
+      .toEqual(["researcher", "coder", "reviewer"]);
+  });
 });

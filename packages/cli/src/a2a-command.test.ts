@@ -63,6 +63,30 @@ describe("a2a CLI command", () => {
     }
   });
 
+  it("deduplicates push verification across CLI invocations with the durable ledger", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "omega-a2a-cli-ledger-"));
+    const ledger = path.join(directory, "deliveries.json");
+    const payload = JSON.stringify({ task: { kind: "task", id: "task_push", status: { state: "completed" } } });
+    const args = [
+      "push", "verify-payload", "--payload", payload, "--task-id", "task_push", "--delivery-id", "delivery-cli",
+      "--delivery-ledger", ledger, "--header", `Authorization=Bearer ${CREDENTIALS}`,
+      "--auth-scheme", "Bearer", "--auth-credentials", CREDENTIALS, "--json"
+    ];
+    const { output, restore } = captureStdout();
+    try {
+      await expect(a2aCommand(args)).resolves.toBe(0);
+      const first = JSON.parse(output());
+      const secondStart = output().length;
+      await expect(a2aCommand(args)).resolves.toBe(0);
+      const second = JSON.parse(output().slice(secondStart));
+      expect(first.report).toMatchObject({ ok: true, duplicate: false, acknowledged: true });
+      expect(second.report).toMatchObject({ ok: false, duplicate: true, acknowledged: true, recommendedStatus: 202 });
+    } finally {
+      restore();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("push verify-payload refuses by default a delivery that no --token or --auth-credentials authenticates", async () => {
     const payload = JSON.stringify({ task: { kind: "task", id: "task_push", status: { state: "completed" } } });
     const { output, restore } = captureStdout();

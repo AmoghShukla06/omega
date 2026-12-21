@@ -72,7 +72,7 @@ export function sessionIdLabels(ids: readonly string[]): readonly string[] {
 /** How many sessions the picker shows at once — the rest stays reachable by typing to filter (QA #18). */
 export const SESSION_PICKER_MAX_VISIBLE = 20;
 
-/** Sessions (order kept) whose id, title or first message matches the typed filter (pure — unit-testable). */
+/** Sessions (order kept) whose id, title, first message or status matches the typed filter (pure — unit-testable). */
 export function filterSessions(
   sessions: readonly ChatSessionSummary[],
   query: string
@@ -80,6 +80,11 @@ export function filterSessions(
   const q = query.trim().toLowerCase();
   if (q.length === 0) {
     return sessions;
+  }
+  const statusQuery = q.startsWith("status:") ? q.slice("status:".length) : q;
+  const statuses = new Set(["active", "waiting", "idle", "failed"]);
+  if (statuses.has(statusQuery)) {
+    return sessions.filter((s) => (s.status ?? "idle") === statusQuery);
   }
   return sessions.filter((s) =>
     s.id.toLowerCase().includes(q) ||
@@ -194,6 +199,8 @@ function turnsLabel(session: Pick<ChatSessionSummary, "turns" | "turnsUnknown">)
 export interface SessionPickerRowText {
   readonly age: string;
   readonly summary: string;
+  /** active, waiting, idle or failed, padded across visible rows. */
+  readonly status: string;
   /** `N turns` padded, or only spaces when the turn count is unknown. */
   readonly turns: string;
   /**
@@ -216,15 +223,17 @@ export function sessionPickerRowTexts(
   now: number
 ): readonly SessionPickerRowText[] {
   const ages = visible.map((s) => relativeAge(s.updatedAt ?? s.createdAt, now));
+  const statuses = visible.map((s) => s.status ?? "idle");
   const turns = visible.map(turnsLabel);
   const suffixes = visible.map((s, i) => (s.current ? SESSION_PICKER_CURRENT_MARK : labels[i] ?? shortSessionId(s.id)));
   const summaries = visible.map(sessionSummaryText);
   const widest = (values: readonly string[]): number => values.reduce((max, value) => Math.max(max, receiptCellWidth(value)), 0);
   const ageWidth = widest(ages);
+  const statusWidth = widest(statuses);
   const turnsWidth = widest(turns);
   const suffixWidth = widest(suffixes);
-  // Border (2) + padding (2), the "▸ " marker (2), the "NN. " index (4), and two " · " separators.
-  const fixed = 4 + 2 + 4 + ageWidth + 3 + 3 + turnsWidth;
+  // Border (2) + padding (2), the "▸ " marker (2), the "NN. " index (4), and three " · " separators.
+  const fixed = 4 + 2 + 4 + ageWidth + 3 + statusWidth + 3 + 3 + turnsWidth;
   let showSuffix = true;
   let budget = columns - fixed - 2 - suffixWidth;
   // The fewest cells a summary is ever cut to; the current session's narrow mark comes out of it.
@@ -242,6 +251,7 @@ export function sessionPickerRowTexts(
   return visible.map((s, i) => ({
     age: padCells(ages[i] ?? "", ageWidth),
     summary: padCells(cut[i] ?? "", summaryWidth),
+    status: padCells(statuses[i] ?? "idle", statusWidth),
     turns: padCells(turns[i] ?? "", turnsWidth),
     suffix: showSuffix ? suffixes[i] ?? "" : s.current ? SESSION_PICKER_CURRENT_MARK_NARROW : ""
   }));
@@ -484,6 +494,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
                   {/* S15: pad the index so 1-9 and 10+ share a column (every column stays aligned). */}
                   {`${String(i + 1).padStart(2)}. ${row?.age ?? ""} · ${row?.summary ?? ""}`}
                 </Text>
+                <Text color={theme.muted}>{` · ${row?.status ?? "idle"}`}</Text>
                 {/* No turn count (a hosted conversation): blank, the separator too, so columns still align. */}
                 <Text color={theme.muted}>{`${row !== undefined && row.turns.trim().length > 0 ? " · " : "   "}${row?.turns ?? ""}`}</Text>
                 {row !== undefined && row.suffix.length > 0 ? (

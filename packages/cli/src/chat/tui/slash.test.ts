@@ -40,6 +40,12 @@ describe("resolveTuiSlash", () => {
     expect(a).toEqual({ kind: "passthrough", text: "fix the bug in foo.ts" });
   });
 
+  it("routes /skills lifecycle operations to the backend while keeping bare /skills local", () => {
+    expect(resolveTuiSlash("/skills")).toEqual({ kind: "skills" });
+    expect(resolveTuiSlash("/skills activate release-notes")).toEqual({ kind: "passthrough", text: "/skills activate release-notes" });
+    expect(resolveTuiSlash("/skills rollback --json")).toEqual({ kind: "passthrough", text: "/skills rollback --json" });
+  });
+
   it("passes an unknown backend slash command through (to be routed to the registry)", () => {
     const a = resolveTuiSlash("/review --uncommitted");
     expect(a).toEqual({ kind: "passthrough", text: "/review --uncommitted" });
@@ -116,6 +122,12 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/address critic").kind).toBe("talk");
   });
 
+  it("opens the unified room view without shadowing the backend society command", () => {
+    expect(resolveTuiSlash("/room")).toEqual({ kind: "room" });
+    expect(resolveTuiSlash("/room researcher").kind).toBe("usage");
+    expect(shouldDispatchSlashToRemoteController("/room")).toBe(false);
+  });
+
   it("does NOT intercept the bare /society backend command (must reach the slash registry)", () => {
     // Regression guard: /society is a real backend command (form/optimize/schedule-plan); the toggle is
     // /society-mode. Shadowing /society here would make the backend command unreachable from the TUI.
@@ -139,6 +151,7 @@ describe("resolveTuiSlash", () => {
     // `/mcp reconnect [name]` is now TUI-native (MCP.4 real in-session re-bridge), not receipt-only passthrough
     expect(resolveTuiSlash("/mcp reconnect gh")).toEqual({ kind: "mcpReconnect", target: "gh" });
     expect(resolveTuiSlash("/mcp reconnect")).toEqual({ kind: "mcpReconnect" }); // no name → all not-yet-loaded
+    expect(resolveTuiSlash("/mcp logs gh")).toEqual({ kind: "mcpLogs", target: "gh" });
     // read/inspect/control stay on the receipt-only backend surface
     expect(resolveTuiSlash("/mcp list")).toEqual({ kind: "passthrough", text: "/mcp list" });
     expect(resolveTuiSlash("/mcp")).toEqual({ kind: "passthrough", text: "/mcp" });
@@ -404,7 +417,7 @@ import { routeChatSubmit, type TuiSubmitHandlers } from "./slash.js";
 function spyHandlers(): TuiSubmitHandlers & { calls: Record<string, unknown[]> } {
   const calls: Record<string, unknown[]> = {};
   const mk = (k: string) => (...a: unknown[]) => { calls[k] = a; };
-  return { calls, help: mk("help"), modelPicker: mk("modelPicker"), onboarding: mk("onboarding"), clear: mk("clear"), exit: mk("exit"), interrupt: mk("interrupt"), verbosity: mk("verbosity") as (m: "toggle" | "compact" | "verbose") => void, sessions: mk("sessions"), continueTurn: mk("continueTurn"), theme: mk("theme") as (n?: string) => void, skin: mk("skin") as (n?: string) => void, indicator: mk("indicator") as (n?: string) => void, keys: mk("keys"), workflowMode: mk("workflowMode") as (m?: "auto" | "direct" | "organism" | "society" | "elastic") => void, societyMode: mk("societyMode") as (m: "toggle" | "on" | "off" | "auto" | "elastic") => void, talk: mk("talk") as (t?: string) => void, processes: mk("processes"), memory: mk("memory"), memorySearch: mk("memorySearch") as (q?: string) => void, remember: mk("remember") as (f: string) => void, forget: mk("forget") as (q?: string) => void, correction: mk("correction") as (c: "/correct" | "/learn", p?: string) => void, skills: mk("skills"), societyConfig: mk("societyConfig") as (v?: "depth" | "agents", n?: number) => void, overview: mk("overview"), mode: mk("mode") as (t?: string) => void, browserMode: mk("browserMode") as (t?: "auto" | "approve" | "status" | "toggle") => void, login: mk("login"), mcpAdd: mk("mcpAdd") as (a: readonly string[]) => void, mcpReconnect: mk("mcpReconnect") as (t: string | undefined) => void, mcpKey: mk("mcpKey") as (e: string) => void, schedule: mk("schedule") as (a: readonly string[]) => void, importConfig: mk("importConfig") as (t?: string) => void, diff: mk("diff") as (a: readonly string[]) => void, undo: mk("undo"), redo: mk("redo"), backendSlash: mk("backendSlash") as (c: string) => void, task: mk("task") as (t: string) => void };
+  return { calls, help: mk("help"), modelPicker: mk("modelPicker"), onboarding: mk("onboarding"), clear: mk("clear"), exit: mk("exit"), interrupt: mk("interrupt"), verbosity: mk("verbosity") as (m: "toggle" | "compact" | "verbose") => void, sessions: mk("sessions"), continueTurn: mk("continueTurn"), theme: mk("theme") as (n?: string) => void, skin: mk("skin") as (n?: string) => void, indicator: mk("indicator") as (n?: string) => void, keys: mk("keys"), workflowMode: mk("workflowMode") as (m?: "auto" | "direct" | "organism" | "society" | "elastic") => void, societyMode: mk("societyMode") as (m: "toggle" | "on" | "off" | "auto" | "elastic") => void, talk: mk("talk") as (t?: string) => void, room: mk("room"), processes: mk("processes"), memory: mk("memory"), memorySearch: mk("memorySearch") as (q?: string) => void, remember: mk("remember") as (f: string) => void, forget: mk("forget") as (q?: string) => void, correction: mk("correction") as (c: "/correct" | "/learn", p?: string) => void, skills: mk("skills"), societyConfig: mk("societyConfig") as (v?: "depth" | "agents", n?: number) => void, overview: mk("overview"), mode: mk("mode") as (t?: string) => void, browserMode: mk("browserMode") as (t?: "auto" | "approve" | "status" | "toggle") => void, login: mk("login"), mcpAdd: mk("mcpAdd") as (a: readonly string[]) => void, mcpReconnect: mk("mcpReconnect") as (t: string | undefined) => void, mcpKey: mk("mcpKey") as (e: string) => void, schedule: mk("schedule") as (a: readonly string[]) => void, importConfig: mk("importConfig") as (t?: string) => void, diff: mk("diff") as (a: readonly string[]) => void, undo: mk("undo"), redo: mk("redo"), backendSlash: mk("backendSlash") as (c: string) => void, task: mk("task") as (t: string) => void };
 }
 
 describe("/cls — the TUI's own screen clear", () => {
@@ -564,6 +577,11 @@ describe("routeChatSubmit", () => {
     expect(h.calls.talk).toEqual(["researcher"]);
     routeChatSubmit("/talk", h);
     expect(h.calls.talk).toEqual([undefined]);
+  });
+  it("routes /room to the room handler", () => {
+    const h = spyHandlers();
+    expect(routeChatSubmit("/room", h)).toBe("room");
+    expect(h.calls.room).toEqual([]);
   });
 
   it("routes /mode to the mode handler with the parsed target (undefined = cycle)", () => {

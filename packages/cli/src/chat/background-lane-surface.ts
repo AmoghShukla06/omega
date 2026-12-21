@@ -6,6 +6,7 @@ import {
   formatBackgroundArtifact,
   formatBackgroundMergeUnavailable,
   formatBackgroundTasks,
+  type BackgroundTaskFilter,
   type ChatBackgroundTask
 } from "./background-tasks.js";
 import type { ChatBackgroundContinueRequest, ChatBackgroundContinueResult } from "./background-runtime.js";
@@ -26,6 +27,19 @@ export interface BackgroundMergeRoute {
   readonly taskId: string;
   readonly artifactId: string;
   readonly prompt: string;
+  readonly merges?: readonly {
+    readonly taskId: string;
+    readonly artifactId: string;
+    readonly paths: readonly string[];
+  }[];
+  readonly preview?: readonly {
+    readonly taskId: string;
+    readonly artifactId: string;
+    readonly status: "clean" | "conflict" | "unavailable";
+    readonly paths: readonly string[];
+    readonly conflicts?: readonly string[];
+    readonly reason?: string;
+  }[];
 }
 
 export interface BackgroundMergeUnavailable {
@@ -44,6 +58,8 @@ export interface BackgroundLaneSlashCommandsInput {
   readonly resumeBackgroundTask: (id: string, json: boolean) => Promise<string>;
   readonly cancelBackgroundTask: (id: string, json: boolean) => Promise<string>;
   readonly routeMergeTask: (id: string) => BackgroundMergeRoute | BackgroundMergeUnavailable;
+  /** `/merge-task all` previews and routes every completed coder lane in one governed turn. */
+  readonly routeMergeTaskBatch?: () => Promise<BackgroundMergeRoute | BackgroundMergeUnavailable>;
   /**
    * The chat's workspace. From a subfolder of the repository, `/merge-task` tells the merge turn how the lane's
    * paths read here and names the changes outside the subfolder, with the redo from the repository root.
@@ -58,6 +74,8 @@ export interface BackgroundLaneSlashCommandsInput {
    * answers: `not_found` for an unknown id, otherwise `background_runtime_not_ready`.
    */
   readonly continueBackgroundTask?: (request: ChatBackgroundContinueRequest) => Promise<ChatBackgroundContinueResult>;
+  /** Streams live lane activity into the command's own output surface. */
+  readonly followBackgroundTask?: (id: string, json: boolean, io: ChatCommandIo) => Promise<void>;
 }
 
 export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlashContext>(
@@ -98,7 +116,8 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
         }
         await input.waitForRunningBackgroundTasks(100);
         writeOut(input.io, formatBackgroundTasks(input.getBackgroundTasks(), parsed.json, {
-          ...(input.getLastWorkflowReceipt !== undefined ? { workflow: buildWorkflowCockpitSummary(input.getLastWorkflowReceipt()) } : {})
+          ...(input.getLastWorkflowReceipt !== undefined ? { workflow: buildWorkflowCockpitSummary(input.getLastWorkflowReceipt()) } : {}),
+          ...(parsed.filter !== undefined ? { filter: parsed.filter } : {})
         }));
       }
     },
@@ -119,7 +138,7 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
     {
       name: "/cancel-task",
       aliases: ["/stop-task"],
-      summary: "cancel a running or stale background lane \u2014 /cancel-task <id>",
+      summary: "cancel a running or stale background lane \u2014 /cancel-task <id|all>",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
@@ -138,9 +157,13 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
-        const parsed = parseOneIdBackgroundArgs(input, line, "/task");
+        const parsed = parseTaskBackgroundArgs(input, line, "/task");
         if (!parsed.ok) {
           writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/task")));
+          return;
+        }
+        if (parsed.follow && input.followBackgroundTask !== undefined) {
+          await input.followBackgroundTask(parsed.id, parsed.json, input.io);
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
@@ -159,7 +182,9 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
-        const routed = input.routeMergeTask(parsed.id);
+        const routed = parsed.id === "all" && input.routeMergeTaskBatch !== undefined
+          ? await input.routeMergeTaskBatch()
+          : input.routeMergeTask(parsed.id);
         if ("prompt" in routed) {
           const task = findBackgroundTask(input.getBackgroundTasks(), routed.taskId);
           const note = input.workspaceRoot !== undefined && task !== undefined
@@ -170,8 +195,10 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
             ? { outsideWorkspace: { repositoryRoot: note.repositoryRoot, paths: note.outside, continueCommand: note.continueCommand } }
             : {};
           writeOut(input.io, parsed.json
-            ? `${JSON.stringify({ mergeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, artifactId: routed.artifactId, taskId: routed.taskId, mode: "main_governed_turn", ...outside } })}\n`
-            : `\n  Routing ${routed.artifactId} from ${routed.taskId} through the main governed turn. Existing approval/diff gates still apply.\n${note !== undefined ? formatBackgroundMergeOutsideLines(routed.taskId, note) : ""}`);
+            ? `${JSON.stringify({ mergeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, artifactId: routed.artifactId, taskId: routed.taskId, mode: "main_governed_turn", ...(routed.preview !== undefined ? { preview: routed.preview } : {}), ...outside } })}\n`
+            : routed.preview !== undefined
+              ? formatBackgroundMergeBatchPreview(routed, note)
+              : `\n  Routing ${routed.artifactId} from ${routed.taskId} through the main governed turn. Existing approval/diff gates still apply.\n${note !== undefined ? formatBackgroundMergeOutsideLines(routed.taskId, note) : ""}`);
           return;
         }
         writeOut(input.io, formatBackgroundMergeUnavailable(routed.id, routed.task, parsed.json));
@@ -270,7 +297,8 @@ const CONTINUE_REFUSAL_COPY: Readonly<Record<string, string>> = {
   task_tree_lane: "task-tree lanes keep their governed retry rules",
   workflow_lane: "workflow lanes are driven by /workflow-approve",
   script_lane: "script lanes answer a journaled step and cannot accept follow-ups",
-  tool_budget_exhausted: "this turn has no tool-call budget left for another lane"
+  tool_budget_exhausted: "this turn has no tool-call budget left for another lane",
+  model_not_admitted: "the agent's model is not registered here or is blocked by policy"
 };
 
 function continueRefusalNext(result: Extract<BackgroundContinueReceiptResult, { readonly ok: false }>): string {
@@ -327,8 +355,28 @@ export function formatBackgroundContinueReceipt(result: BackgroundContinueReceip
   ].join("\n");
 }
 
+function formatBackgroundMergeBatchPreview(
+  routed: BackgroundMergeRoute,
+  note: Awaited<ReturnType<typeof backgroundMergeWorkspaceNote>>
+): string {
+  const rows = routed.preview ?? [];
+  const clean = rows.filter((row) => row.status === "clean");
+  const conflicts = rows.filter((row) => row.status === "conflict");
+  const unavailable = rows.filter((row) => row.status === "unavailable");
+  return [
+    "",
+    `  Previewing ${rows.length} coder lane${rows.length === 1 ? "" : "s"} through one governed turn.`,
+    ...(clean.length > 0 ? [`  clean      ${clean.map((row) => row.taskId).join(", ")}`] : []),
+    ...(conflicts.length > 0 ? [`  conflicts  ${conflicts.map((row) => `${row.taskId}${row.conflicts?.length ? ` (${row.conflicts.join(", ")})` : ""}`).join(", ")}`] : []),
+    ...(unavailable.length > 0 ? [`  unavailable ${unavailable.map((row) => `${row.taskId} (${row.reason ?? "unknown"})`).join(", ")}`] : []),
+    "  Clean lanes will be applied in listed order; conflicts and unavailable lanes remain for a later /merge-task <id> review.",
+    ...(note !== undefined ? [formatBackgroundMergeOutsideLines(routed.taskId, note).trimEnd()] : []),
+    ""
+  ].join("\n");
+}
+
 type ParsedBackgroundCommandArgs =
-  | { readonly ok: true; readonly json: boolean }
+  | { readonly ok: true; readonly json: boolean; readonly filter?: BackgroundTaskFilter }
   | {
       readonly ok: false;
       readonly json: boolean;
@@ -377,8 +425,18 @@ function parseJsonOnlyBackgroundArgs(
   const args = commandArgs(line, command);
   const control = parseJsonControlArgs(args);
   const json = input.json || control.json;
-  if (control.bodyArgs.length === 0) {
+  const body = control.bodyArgs;
+  const statuses = new Set<BackgroundTaskFilter>(["running", "waiting", "failed", "done"]);
+  if (body.length === 0) {
     return { ok: true, json };
+  }
+  const filter = body.length === 1 && statuses.has(body[0] as BackgroundTaskFilter)
+    ? body[0] as BackgroundTaskFilter
+    : body.length === 2 && body[0] === "--status" && statuses.has(body[1] as BackgroundTaskFilter)
+      ? body[1] as BackgroundTaskFilter
+      : undefined;
+  if (filter !== undefined) {
+    return { ok: true, json, filter };
   }
   return {
     ok: false,
@@ -386,7 +444,7 @@ function parseJsonOnlyBackgroundArgs(
     token: command,
     reason: "unexpected-arguments",
     args: args.join(" "),
-    detail: `${command} only accepts --json`
+    detail: `${command} only accepts --json and an optional status: running, waiting, failed or done`
   };
 }
 
@@ -419,6 +477,35 @@ function parseOneIdBackgroundArgs(
     args: args.join(" "),
     detail: `expected exactly one background task id`
   };
+}
+
+type ParsedTaskBackgroundArgs =
+  | (Extract<ParsedBackgroundIdArgs, { readonly ok: true }> & { readonly follow: boolean })
+  | Extract<ParsedBackgroundIdArgs, { readonly ok: false }>;
+
+function parseTaskBackgroundArgs(
+  input: Pick<BackgroundLaneSlashCommandsInput, "json">,
+  line: string,
+  command: string
+): ParsedTaskBackgroundArgs {
+  const args = commandArgs(line, command);
+  let follow = false;
+  const withoutFollow = args.filter((arg) => {
+    if (arg === "--follow") {
+      follow = true;
+      return false;
+    }
+    return true;
+  });
+  const control = parseJsonControlArgs(withoutFollow);
+  const json = input.json || control.json;
+  if (control.bodyArgs.length === 1) {
+    return { ok: true, json, id: control.bodyArgs[0] ?? "", follow };
+  }
+  if (control.bodyArgs.length === 0) {
+    return { ok: false, json, token: command, reason: "missing-arguments", args: args.join(" "), detail: "missing background task id" };
+  }
+  return { ok: false, json, token: command, reason: "unexpected-arguments", args: args.join(" "), detail: "expected exactly one background task id" };
 }
 
 function commandArgs(line: string, command: string): readonly string[] {
@@ -473,17 +560,17 @@ function commandUsage(
     case "/tasks":
       return {
         token,
-        usage: "/tasks [--json]",
-        valid: ["--json"],
-        examples: ["/tasks --json"],
+        usage: "/tasks [running|waiting|failed|done] [--json]",
+        valid: ["--json", "running", "waiting", "failed", "done", "--status <status>"],
+        examples: ["/tasks running", "/tasks --status waiting --json"],
         safeNextCommands: ["/tasks --json"]
       };
     case "/task":
       return {
         token,
-        usage: "/task <id> [--json]",
+        usage: "/task <id> [--follow] [--json]",
         valid: ["/task <id>", "/task <id> --json"],
-        examples: ["/task bg-1 --json"],
+        examples: ["/task bg-1 --follow", "/task bg-1 --follow --json"],
         safeNextCommands: ["/tasks --json"]
       };
     case "/resume-task":
@@ -497,9 +584,9 @@ function commandUsage(
     case "/cancel-task":
       return {
         token,
-        usage: "/cancel-task <id> [--json]",
-        valid: ["/cancel-task <id>", "/cancel-task <id> --json"],
-        examples: ["/cancel-task bg-1 --json"],
+        usage: "/cancel-task <id|all> [--json]",
+        valid: ["/cancel-task <id>", "/cancel-task all", "/cancel-task <id> --json", "/cancel-task all --json"],
+        examples: ["/cancel-task all --json"],
         safeNextCommands: ["/tasks --json"]
       };
     case "/merge-task":

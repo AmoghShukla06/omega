@@ -561,6 +561,8 @@ Flags not listed here are passed to each `chat` run, which also gets the deliver
 | `--to-kind <kind>` | `agent` | That recipient's kind. |
 | `--claimer <id>` (also `--claimer-id`) | the recipient | Who claims the delivery. |
 | `--claimer-kind <kind>` | `--to-kind`, then `agent` | The claimer's kind. |
+| `--caller <id>` | none | The authenticated identity reading the mailbox. A peer-policy mailbox shows and acknowledges only deliveries addressed to it. |
+| `--caller-kind <kind>` | `agent` | That caller's kind. |
 | `--lease-ms <n>` | the mailbox's default | How long a claim holds. |
 | `--thread-id <id>` | none | Claim only deliveries in this thread. |
 | `--now <time>` (also `--created-at`) | current time | The claim's timestamp. |

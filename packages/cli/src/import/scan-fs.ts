@@ -12,7 +12,7 @@
  * There is deliberately NO write/append/mkdir/rename here: this module cannot mutate a foreign tool's
  * files even by accident.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 export interface ScanFs {
@@ -67,6 +67,36 @@ export function nodeScanFs(): ScanFs {
         return false;
       }
     }
+  };
+}
+
+/**
+ * The node port confined to `root`: a path outside it, or one with a symlink at or below `root`, reads as
+ * missing. Used for a repository's own files, which a clone controls (`.agents/AGENTS.md -> ~/.aws/...`).
+ */
+export function confinedNodeScanFs(root: string): ScanFs {
+  const base = nodeScanFs();
+  const rootAbs = path.resolve(root);
+  const confined = (target: string): boolean => {
+    const rel = path.relative(rootAbs, path.resolve(target));
+    if (target.includes("\0") || rel.startsWith("..") || path.isAbsolute(rel)) return false;
+    let cursor = rootAbs;
+    try {
+      for (const part of rel.split(path.sep).filter((segment) => segment.length > 0)) {
+        cursor = path.join(cursor, part);
+        if (lstatSync(cursor).isSymbolicLink()) return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    readFile: (filePath) => (confined(filePath) ? base.readFile(filePath) : undefined),
+    readDir: (dirPath) => (confined(dirPath) ? base.readDir(dirPath) : []),
+    isFile: (filePath) => confined(filePath) && base.isFile(filePath),
+    isNonEmptyFile: (filePath) => confined(filePath) && base.isNonEmptyFile(filePath),
+    isDirectory: (dirPath) => confined(dirPath) && base.isDirectory(dirPath)
   };
 }
 

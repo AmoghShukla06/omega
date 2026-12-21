@@ -146,6 +146,45 @@ describe("TrajectDB bridge zero-config fallback, secret redaction, and remote sy
     expect(bridge.inspect(recorded.id.slice(0, 8))?.id).toBe(recorded.id);
   });
 
+  it("persists an auditable session chain with approvals, run/trace ids, checkpoints, and a diff artifact", async () => {
+    const ws = makeTempDir("omega-tdb-audit-ws-");
+    const storeFile = path.join(makeTempDir("omega-tdb-audit-store-"), "trajectories.jsonl");
+    const bridge = createTrajectDbBridge({ workspaceRoot: ws, storePath: storeFile, autoDetect: false });
+    const record = await bridge.recordTurn({
+      workspace: ws,
+      goal: "Audit a write request",
+      model: "m",
+      toolsUsed: ["file_write"],
+      toolCalls: [{ id: "call-1", name: "file_write", ok: true }],
+      filesChanged: ["src/a.ts"],
+      diff: "diff --git a/src/a.ts b/src/a.ts\n+change",
+      approvals: [{ id: "approval-1", tool: "file_write", command: "src/a.ts", decision: "once", actor: "operator", timestamp: "2026-12-21T00:00:00.000Z" }],
+      verifyVerdict: "pass",
+      status: "completed",
+      sessionId: "session-audit",
+      runId: "run-audit",
+      traceId: "trace-audit",
+      checkpointId: "checkpoint-audit"
+    });
+
+    expect(record.toolCalls).toEqual([{ id: "call-1", name: "file_write", ok: true }]);
+    expect(record.approvals?.[0]?.decision).toBe("once");
+    expect(record.runId).toBe("run-audit");
+    expect(record.traceId).toBe("trace-audit");
+    expect(record.checkpointId).toBe("checkpoint-audit");
+    expect(record.diffRef?.sha256).toMatch(/^[a-f0-9]{64}$/u);
+    expect(readFileSync(path.join(path.dirname(storeFile), record.diffRef!.path), "utf8")).toContain("+change");
+    expect(bridge.auditSession("session-audit")).toEqual([record]);
+
+    const out = captureIo();
+    const registry = new ChatSlashRegistry<undefined>();
+    registry.register(createTrajectDbSlashCommand({ bridge, io: { stdout: out.stdout }, json: false }));
+    await registry.dispatch("/traces audit session session-audit --json", undefined);
+    const audit = JSON.parse(out.text()) as { trajectdb: { action: string; records: ChatTrajectoryRecord[] } };
+    expect(audit.trajectdb.action).toBe("audit");
+    expect(audit.trajectdb.records[0]?.traceId).toBe("trace-audit");
+  });
+
   it("connects to a live TrajectDB HTTP server, ingests spans/scores/memories, and degrades safely on offline probes", async () => {
     const home = makeTempDir("omega-tdb-live-home-");
     const ws = makeTempDir("omega-tdb-live-ws-");
@@ -526,6 +565,24 @@ describe("TrajectDB bridge chat-turn delivery under load", () => {
     await registry.dispatch("/trajectdb status --json", undefined);
     const json = JSON.parse(out.text().slice(p).trim()) as { trajectdb: { droppedRemoteRecords: number } };
     expect(json.trajectdb.droppedRemoteRecords).toBe(3);
+  });
+
+  it("keeps trajectory records on this machine under OMEGA_LOCAL_ONLY: no remote send, no probe", async () => {
+    const home = makeTempDir("omega-tdb-local-only-home-");
+    const ws = makeTempDir("omega-tdb-local-only-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_LOCAL_ONLY: "1", OMEGA_TRAJECTDB_URL: "https://trajectdb.example.test" };
+    const contacted: string[] = [];
+    const transport: TrajectDbRemoteTransport = {
+      health: async (url) => { contacted.push(`health ${url}`); return true; },
+      ingest: async (url) => { contacted.push(`ingest ${url}`); },
+      searchHybrid: async () => []
+    };
+    const bridge = createTrajectDbBridge({ workspaceRoot: ws, env, transport });
+    expect(await bridge.warmupAutoDetect()).toBe(false);
+    const record = await bridge.recordTurn(turn(ws, "Stay on this machine"));
+
+    expect(contacted).toEqual([]);
+    expect(bridge.listRecent(5).map((row) => row.id)).toContain(record.id);
   });
 
   it("does not spend the full retry budget again on every turn after a dropped send", async () => {

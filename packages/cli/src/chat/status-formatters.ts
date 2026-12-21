@@ -1,11 +1,13 @@
 import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
+import type { ChildStatus } from "./child-status.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
 import { chatSandboxReceipt } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
+import { formatChatProcessingLocation, type ChatProcessingLocation } from "./processing-location.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
@@ -79,10 +81,17 @@ export interface ChatStatusBackgroundTask {
   readonly id: string;
   readonly target: string;
   readonly task: string;
-  readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
+  readonly status: "running" | "waiting" | "done" | "failed" | "stale" | "cancelled";
+  readonly childStatus?: ChildStatus;
   readonly startedAt: string;
   readonly carriedTurns: number;
   readonly completedAt?: string;
+  readonly heartbeat?: {
+    readonly at: string;
+    readonly lastTool?: string;
+    readonly inputTokens?: number;
+    readonly outputTokens?: number;
+  };
   readonly result?: string;
   readonly error?: string;
   readonly executionReceipt?: BackgroundExecutionReceipt;
@@ -136,6 +145,10 @@ export interface ChatSubAgentStatusDescriptor {
   readonly id: string;
   readonly name: string;
   readonly scope: "read-only" | "all";
+  /** A workspace spec's own model; absent runs on the chat model. */
+  readonly model?: string;
+  /** Set for a remote A2A agent, which never runs on a local model. */
+  readonly remoteA2a?: unknown;
 }
 
 export const AGENT_CONTROL_PROTOCOL = "omega-chat-agent-control/v0";
@@ -1237,6 +1250,7 @@ export interface ChatHealthSnapshot {
   };
   readonly backgroundTasks: {
     readonly running: number;
+    readonly waiting: number;
     readonly done: number;
     readonly failed: number;
     readonly stale: number;
@@ -1949,6 +1963,8 @@ export interface ChatSessionStatus {
   /** The name typed for the session's model and the id it named; shown beside {@link model} while that id is current. */
   readonly requestedModel?: ChatRequestedModel | undefined;
   readonly provider: string;
+  /** Non-secret route location evidence for the current model. */
+  readonly processingLocation?: ChatProcessingLocation;
   readonly projectId: string;
   readonly workspaceRoot: string;
   readonly turns: number;
@@ -2066,6 +2082,7 @@ export function formatSessionStatus(
         model: status.model,
         ...(requestedModel !== undefined ? { requestedModel } : {}),
         provider: status.provider,
+        ...(status.processingLocation !== undefined ? { processingLocation: status.processingLocation } : {}),
         project: status.projectId,
         workspace: status.workspaceRoot,
         turns: status.cost.outcomes?.submitted ?? status.turns,
@@ -2091,6 +2108,7 @@ export function formatSessionStatus(
     "",
     `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
+    ...(status.processingLocation !== undefined ? [`  processing location: ${formatChatProcessingLocation(status.processingLocation)}`] : []),
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
     status.cost.outcomes ? `  ${outcomeLine(status.cost.outcomes)}\n  ${costLine}` : `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
@@ -3492,10 +3510,10 @@ export function formatProcessStatus(input: {
     return `\n  ps:\n    foreground  idle after ${input.turn} turn(s)\n${workflow}    background  none\n`;
   }
   const rows = tasks.map((task) => {
-    const cancel = task.status === "running" || task.status === "stale" ? ` · /cancel-task ${String(task.id)}` : "";
+    const cancel = task.status === "running" || task.status === "waiting" || task.status === "stale" ? ` · /cancel-task ${String(task.id)}` : "";
     return `    ${String(task.id).padEnd(6)} ${String(task.status).padEnd(9)} ${String(task.agent)} · ${String(task.task)}${cancel}`;
   }).join("\n");
-  return `\n  ps:\n    foreground  idle after ${input.turn} turn(s)\n${workflow}    background  ${backgroundCounts.running} running · ${backgroundCounts.done} done · ${backgroundCounts.failed} failed · ${backgroundCounts.stale} stale · ${backgroundCounts.cancelled} cancelled:\n${rows}\n`;
+  return `\n  ps:\n    foreground  idle after ${input.turn} turn(s)\n${workflow}    background  ${backgroundCounts.running} running · ${backgroundCounts.waiting} waiting · ${backgroundCounts.done} done · ${backgroundCounts.failed} failed · ${backgroundCounts.stale} stale · ${backgroundCounts.cancelled} cancelled:\n${rows}\n`;
 }
 
 export function formatAgentControlStatus(input: {
@@ -3909,6 +3927,7 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
     id: agent.id,
     name: agent.name,
     scope: agent.scope,
+    model: agent.remoteA2a !== undefined ? "remote-a2a" : agent.model ?? input.model,
     route: `/delegate ${agent.id} <task>`,
     backgroundRoute: `/background ${agent.id} <task>`
   }));
@@ -3927,7 +3946,7 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
     })}\n`;
   }
   const roster = agents
-    .map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name} · ${agent.route}`)
+    .map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name} · model ${agent.model} · ${agent.route}`)
     .join("\n");
   return [
     "",
@@ -4183,9 +4202,11 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     agent: task.target,
     task: task.task,
     status: task.status,
+    ...(task.childStatus !== undefined ? { childStatus: task.childStatus as unknown as JsonObject } : {}),
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
+    ...(task.heartbeat !== undefined ? { heartbeat: task.heartbeat as unknown as JsonObject } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt as unknown as JsonObject } : {}),
@@ -4207,6 +4228,7 @@ function workflowRunSnapshot(ref: import("./background-workflow-ref.js").ChatBac
 
 function backgroundTaskCounts(tasks: readonly ChatStatusBackgroundTask[]): {
   readonly running: number;
+  readonly waiting: number;
   readonly done: number;
   readonly failed: number;
   readonly stale: number;
@@ -4215,6 +4237,7 @@ function backgroundTaskCounts(tasks: readonly ChatStatusBackgroundTask[]): {
 } {
   const counts = {
     running: 0,
+    waiting: 0,
     done: 0,
     failed: 0,
     stale: 0,

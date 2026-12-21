@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +51,31 @@ describe("omega runs", () => {
     expect(await runsCommand(["get", queued, "--run-store", file, "--json"], one.io)).toBe(0);
     expect(JSON.parse(one.text()).run).toMatchObject({ id: queued, status: "queued" });
     expect(await runsCommand(["get", "run_missing", "--run-store", file], capture().io)).toBe(1);
+  });
+
+  it("exports filtered CSV with safe quoting and keeps JSONL as the default", async () => {
+    const { file, done } = await storeWithRuns();
+    await new FileDurableRunStore(file).update(done, { error: "=1+1, two" });
+    const csv = capture();
+    expect(await runsCommand(["export", "--run-store", file, "--format", "csv", "--error"], csv.io)).toBe(0);
+    const lines = csv.text().trimEnd().split("\r\n");
+    expect(lines[0]).toBe("source,id,status,agent_id,agent_name,model,session_id,trace_id,created_at,updated_at,started_at,ended_at,error,input,output,metadata");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(",succeeded,desk,Desk,echo,");
+    expect(lines[1]).toContain("\"'=1+1, two\"");
+
+    const jsonl = capture();
+    expect(await runsCommand(["export", "--run-store", file], jsonl.io)).toBe(0);
+    expect(JSON.parse(jsonl.text().trim().split("\n")[0]!).status).toBeDefined();
+  });
+
+  it("exports chat session records when requested", async () => {
+    const { file } = await storeWithRuns();
+    const store = new ChatSessionStoreV2(path.join(path.dirname(file), "chat-sessions.json"), { notify: () => undefined });
+    await store.create({ agent, input: { input: "hello" }, metadata: { chatSessionId: "chat-one", chatSessionProtocol: "omega-chat-session-transcript/v0" } });
+    const csv = capture();
+    expect(await runsCommand(["export", "--run-store", file, "--chat", "--format", "csv"], csv.io)).toBe(0);
+    expect(csv.text()).toContain("chat-one");
   });
 
   it("pauses, re-queues and cancels a run, and refuses a transition its status does not allow", async () => {

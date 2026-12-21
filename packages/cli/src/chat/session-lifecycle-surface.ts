@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AgentSpec, DurableRunRecord, DurableRunStore, Message } from "@omega/core";
+import type { AgentSpec, DurableRunRecord, DurableRunStore, InMemoryTraceSink, Message, RunOutput } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
 import {
@@ -46,6 +46,7 @@ import {
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
+import type { ChatEvalRecord } from "./eval-surface.js";
 
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
@@ -62,6 +63,10 @@ export interface SessionLifecycleSlashCommandInput {
   readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** The most recent completed local run and its per-turn trace, for evidence export. */
+  readonly getLastRunOutput?: () => RunOutput | undefined;
+  readonly getLastTraceSink?: () => InMemoryTraceSink | undefined;
+  readonly getEvalRecords?: () => readonly ChatEvalRecord[];
   readonly afterArchive: (archivedAt: string) => Promise<void>;
   readonly afterDelete: () => Promise<void>;
   readonly afterResume: (turns: number) => Promise<void>;
@@ -406,6 +411,70 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // Finding 31 — the exported provenance names the LIVE session (post-`/resume`/`/fork`
       // switch truth), matching the switch receipt, not the frozen startup id.
       const sessionId = liveSessionId(input);
+      if (parsed.evidence === true) {
+        const requestedPath = parsed.path ?? defaultEvidencePath(sessionId);
+        const target = resolveWorkspaceExportPath(input.workspaceRoot, requestedPath);
+        if (target === undefined) {
+          writeOut(input.io, formatExportArgumentError(line, requestedPath, parsed.json, "path-outside-workspace"));
+          return;
+        }
+        const exportHistory = filterExportableTranscriptHistory(input.history);
+        const lastRun = input.getLastRunOutput?.();
+        const lastTrace = input.getLastTraceSink?.();
+        const evidence = buildEvidenceBundle({
+          sessionId,
+          projectId: input.projectId,
+          history: exportHistory,
+          ...(lastRun !== undefined ? { run: lastRun } : {}),
+          ...(lastTrace !== undefined ? { trace: lastTrace } : {}),
+          evaluations: input.getEvalRecords?.() ?? []
+        });
+        const content = `${JSON.stringify(evidence, null, 2)}\n`;
+        let writeAttempted = false;
+        try {
+          await mkdir(path.dirname(target.absolutePath), { recursive: true });
+          writeAttempted = true;
+          await writeFile(target.absolutePath, content, {
+            encoding: "utf8",
+            mode: 0o600,
+            flag: parsed.force === true ? "w" : "wx"
+          });
+        } catch (error) {
+          const rawCode = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+          if (typeof rawCode !== "string" || !["EISDIR", "EACCES", "EPERM", "ENOTDIR", "EEXIST", "ENOENT", "EROFS", "ENAMETOOLONG", "ELOOP", "ENOSPC", "EDQUOT"].includes(rawCode)) throw error;
+          const isDirConflict = rawCode === "EEXIST" && await lstat(target.absolutePath).then((st) => st.isDirectory()).catch(() => false);
+          const code = isDirConflict ? "EISDIR" : rawCode;
+          writeOut(input.io, formatEvidenceReceipt({
+            json: parsed.json,
+            ok: false,
+            sessionId,
+            projectId: input.projectId,
+            path: target.relativePath,
+            absolutePath: target.absolutePath,
+            bytes: Buffer.byteLength(content),
+            run: evidence.run !== null,
+            traceEvents: evidence.trace.length,
+            evaluations: evidence.evaluations.length,
+            reason: code,
+            ...(error instanceof Error ? { diagnostic: error.message } : {}),
+            writeState: writeAttempted && (code === "ENOSPC" || code === "EDQUOT") ? "unknown" : "not-started"
+          }));
+          return;
+        }
+        writeOut(input.io, formatEvidenceReceipt({
+          json: parsed.json,
+          ok: true,
+          sessionId,
+          projectId: input.projectId,
+          path: target.relativePath,
+          absolutePath: target.absolutePath,
+          bytes: Buffer.byteLength(content),
+          run: evidence.run !== null,
+          traceEvents: evidence.trace.length,
+          evaluations: evidence.evaluations.length
+        }));
+        return;
+      }
       // SC-012 — filter internal harness guardrail prompts (`[tool convergence guard]`, etc.) so
       // exported Markdown contains only genuine user/assistant turns, matching resumed transcripts.
       const exportHistory = filterExportableTranscriptHistory(input.history);
@@ -917,7 +986,7 @@ function parseHistoryArgs(line: string, globalJson: boolean): ParsedHistoryArgs 
 }
 
 type ParsedExportArgs =
-  | { readonly ok: true; readonly json: boolean; readonly force?: boolean; readonly path?: string }
+  | { readonly ok: true; readonly json: boolean; readonly force?: boolean; readonly evidence?: boolean; readonly path?: string }
   | { readonly ok: false; readonly json: boolean; readonly args: string; readonly reason: "too-many-arguments" | "path-outside-workspace" | "unknown-option" };
 
 function parseExportArgs(line: string, globalJson: boolean): ParsedExportArgs {
@@ -934,8 +1003,10 @@ function parseExportArgs(line: string, globalJson: boolean): ParsedExportArgs {
       values.push(arg);
     }
   }
+  const evidence = values[0] === "evidence";
+  if (evidence) values.shift();
   if (values.length === 0) {
-    return { ok: true, json, ...(force ? { force: true } : {}) };
+    return { ok: true, json, ...(force ? { force: true } : {}), ...(evidence ? { evidence: true } : {}) };
   }
   if (values.some((value) => value.startsWith("-"))) {
     return { ok: false, json, args: args.join(" "), reason: "unknown-option" };
@@ -943,14 +1014,107 @@ function parseExportArgs(line: string, globalJson: boolean): ParsedExportArgs {
   if (values.length === 1) {
     const requestedPath = values[0];
     return requestedPath === undefined
-      ? { ok: true, json, ...(force ? { force: true } : {}) }
-      : { ok: true, json, ...(force ? { force: true } : {}), path: requestedPath };
+      ? { ok: true, json, ...(force ? { force: true } : {}), ...(evidence ? { evidence: true } : {}) }
+      : { ok: true, json, ...(force ? { force: true } : {}), ...(evidence ? { evidence: true } : {}), path: requestedPath };
   }
   return { ok: false, json, args: args.join(" "), reason: "too-many-arguments" };
 }
 
 function filterExportableTranscriptHistory(history: readonly Message[]): Message[] {
   return history.filter((message) => !(message.role === "user" && typeof message.content === "string" && isRuntimeSteeringText(message.content)));
+}
+
+function defaultEvidencePath(sessionId: string): string {
+  const safeId = sessionId.replace(/[^a-zA-Z0-9._-]/gu, "-").replace(/-+/gu, "-").replace(/^-|-$/gu, "") || "session";
+  return `.omega/evidence/${safeId}.json`;
+}
+
+function jsonValue(value: unknown): unknown {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) return value;
+  if (Array.isArray(value)) return value.map(jsonValue);
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, jsonValue(entry)]));
+  }
+  return String(value);
+}
+
+function buildEvidenceBundle(input: {
+  readonly sessionId: string;
+  readonly projectId: string;
+  readonly history: readonly Message[];
+  readonly run?: RunOutput;
+  readonly trace?: InMemoryTraceSink;
+  readonly evaluations: readonly ChatEvalRecord[];
+}): {
+  readonly protocol: "omega-chat-evidence/v0";
+  readonly sessionId: string;
+  readonly projectId: string;
+  readonly transcript: readonly Message[];
+  readonly run: unknown;
+  readonly trace: readonly unknown[];
+  readonly evaluations: readonly ChatEvalRecord[];
+} {
+  const run = input.run === undefined ? null : {
+    id: input.run.id,
+    agentId: input.run.agentId,
+    sessionId: input.run.sessionId,
+    content: jsonValue(input.run.content),
+    traceId: input.run.traceId,
+    toolResults: input.run.toolResults.map((result) => jsonValue(result)),
+    ...(input.run.usage !== undefined ? { usage: jsonValue(input.run.usage) } : {}),
+    ...(input.run.stopReason !== undefined ? { stopReason: input.run.stopReason } : {}),
+    ...(input.run.modelSelection !== undefined ? { modelSelection: jsonValue(input.run.modelSelection) } : {})
+  };
+  return {
+    protocol: "omega-chat-evidence/v0",
+    sessionId: input.sessionId,
+    projectId: input.projectId,
+    transcript: input.history.map((message) => jsonValue(message)) as Message[],
+    run,
+    trace: input.trace?.events.map((event) => jsonValue(event)) ?? [],
+    evaluations: input.evaluations.map((evaluation) => ({ ...evaluation }))
+  };
+}
+
+function formatEvidenceReceipt(input: {
+  readonly json: boolean;
+  readonly ok: boolean;
+  readonly sessionId: string;
+  readonly projectId: string;
+  readonly path: string;
+  readonly absolutePath: string;
+  readonly bytes: number;
+  readonly run: boolean;
+  readonly traceEvents: number;
+  readonly evaluations: number;
+  readonly reason?: string;
+  readonly diagnostic?: string;
+  readonly writeState?: "not-started" | "unknown";
+}): string {
+  const evidence = {
+    protocol: "omega-chat-evidence/v0",
+    command: "/export evidence",
+    ok: input.ok,
+    target: "workspace-file",
+    format: "json",
+    sessionId: input.sessionId,
+    projectId: input.projectId,
+    path: input.path,
+    absolutePath: input.absolutePath,
+    bytes: input.bytes,
+    run: input.run,
+    traceEvents: input.traceEvents,
+    evaluations: input.evaluations,
+    writes: input.writeState === "unknown" ? null : input.ok,
+    ...(input.writeState !== undefined ? { writeState: input.writeState } : {}),
+    ...(input.reason !== undefined ? { reason: input.reason } : {}),
+    ...(input.diagnostic !== undefined ? { diagnostic: input.diagnostic } : {}),
+    modelTurn: false
+  };
+  if (input.json) return `${JSON.stringify({ evidence })}\n`;
+  return input.ok
+    ? `\n  Exported evidence bundle to ${input.path} (${input.bytes} bytes; ${input.traceEvents} trace event(s), ${input.evaluations} evaluation(s)).\n`
+    : `\n  Could not export evidence bundle: ${input.reason ?? "unknown error"}.\n`;
 }
 
 function formatTranscriptMarkdown(input: {

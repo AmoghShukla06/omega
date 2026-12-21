@@ -389,7 +389,7 @@ describe("background lane slash surface", () => {
     for (const { line, token, valid } of [
       { line: "/task --json", token: "/task", valid: ["/task <id>", "/task <id> --json"] },
       { line: "/resume-task --json", token: "/resume-task", valid: ["/resume-task <id>", "/resume-task <id> --json"] },
-      { line: "/cancel-task --json", token: "/cancel-task", valid: ["/cancel-task <id>", "/cancel-task <id> --json"] },
+      { line: "/cancel-task --json", token: "/cancel-task", valid: ["/cancel-task <id>", "/cancel-task all", "/cancel-task <id> --json", "/cancel-task all --json"] },
       { line: "/merge-task --json", token: "/merge-task", valid: ["/merge-task <id>", "/merge-task <id> --json"] }
     ]) {
       const h = createHarness();
@@ -466,6 +466,16 @@ describe("background lane slash surface", () => {
     expect(h.calls.resumes).toEqual([]);
     expect(h.calls.routes).toEqual([]);
     expect(h.ctx.pendingTurnInput).toBeUndefined();
+  });
+
+  it("routes /cancel-task all as one cancellation request", async () => {
+    const h = createHarness();
+
+    await h.run("/cancel-task all --json");
+
+    expect(h.calls.cancels).toEqual([{ id: "all", json: true }]);
+    expect(h.calls.waits).toEqual([]);
+    expect(h.calls.lists).toBe(0);
   });
 
   // GATE-CT-003 / QA-0281 — the defect the gate verifier saw on screen. `/cancel-task` and
@@ -545,6 +555,17 @@ describe("background lane slash surface", () => {
     expect(commands("ready")).toEqual({ inspect: "/task ready", merge: "/merge-task ready" });
   });
 
+  it("filters /tasks to running, waiting, failed and done lanes", async () => {
+    const h = createHarness();
+    await h.run("/tasks running --json");
+    const parsed = JSON.parse(h.out.text()) as { filter: string; tasks: Array<{ status: string }> };
+    expect(parsed.filter).toBe("running");
+    expect(parsed.tasks.every((task) => task.status === "running")).toBe(true);
+    const invalid = createHarness();
+    await invalid.run("/tasks nope --json");
+    expect(jsonLines(invalid.out.text())[0]?.commandError).toBeDefined();
+  });
+
   it("includes aggregate counts and cancel commands in /tasks JSON", () => {
     const tasks: ChatBackgroundTask[] = [
       {
@@ -590,6 +611,39 @@ describe("background lane slash surface", () => {
       resume: "/resume-task bg-2"
     });
     expect(parsed.team.tasks.find((task) => task.id === "bg-3")?.commands.cancel).toBeUndefined();
+  });
+});
+
+describe("/merge-task all", () => {
+  it("routes the clean preview as one governed turn and reports lanes left behind", async () => {
+    const out = capture();
+    const ctx: BackgroundLaneSlashContext = { pendingTurnInput: undefined };
+    const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
+      io: { stdout: out.stdout },
+      json: false,
+      getBackgroundTasks: () => [],
+      waitForRunningBackgroundTasks: async () => undefined,
+      startBackgroundTask: async () => undefined,
+      resumeBackgroundTask: async () => "",
+      cancelBackgroundTask: async () => "",
+      routeMergeTask: () => ({ id: "unexpected" }),
+      routeMergeTaskBatch: async () => ({
+        taskId: "all",
+        artifactId: "background-merge-batch",
+        prompt: "merge all clean lanes",
+        merges: [{ taskId: "bg-1", artifactId: "art-bg-1", paths: ["a.ts"] }],
+        preview: [
+          { taskId: "bg-1", artifactId: "art-bg-1", status: "clean", paths: ["a.ts"] },
+          { taskId: "bg-2", artifactId: "art-bg-2", status: "conflict", paths: ["a.ts"], conflicts: ["a.ts"] },
+          { taskId: "bg-3", artifactId: "art-bg-3", status: "unavailable", paths: [], reason: "worktree_released" }
+        ]
+      })
+    });
+    await commands.find((command) => command.name === "/merge-task")!.run("/merge-task all", ctx);
+    expect(ctx.pendingTurnInput).toBe("merge all clean lanes");
+    expect(out.text()).toContain("clean      bg-1");
+    expect(out.text()).toContain("conflicts  bg-2 (a.ts)");
+    expect(out.text()).toContain("unavailable bg-3 (worktree_released)");
   });
 });
 

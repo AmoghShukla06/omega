@@ -18,6 +18,8 @@
 import type { SearchFetch, ToolDefinition } from "@omega/core";
 import { SEARCH_PROVIDER_AUTO_ORDER, createWebSearchTool, firstKeyedSearchProvider, resolveSearchProvider, searchProviderById } from "@omega/core";
 import { createSearchConnectorsTool } from "./chat/search-connectors-tool.js";
+import { isOmegaOffline } from "./chat/offline-network-tools.js";
+import { isLocalOnlyMode } from "./local-only.js";
 
 export interface PlatformAgentToolsOptions {
   /** Where the search keys and `OMEGA_SEARCH_PROVIDER` are read. Default `process.env`. */
@@ -122,19 +124,28 @@ function discoverWebSearch(
  * in `notes` and simply omitted from `tools`, so the agent keeps its full core toolkit either way.
  */
 export async function discoverPlatformAgentTools(options: PlatformAgentToolsOptions = {}): Promise<PlatformAgentTools> {
+  const env = searchEnv(options);
   const tools: ToolDefinition[] = [createSearchConnectorsTool()];
   const notes: string[] = ["search_connectors: enabled (bundled registry, offline)"];
+  if (isLocalOnlyMode(options.env ?? process.env)) {
+    notes.push("remote tools: disabled by OMEGA_LOCAL_ONLY=1");
+    return { tools, notes };
+  }
   let uploadAttachments: ChatUploadAttachmentStore | undefined;
   let browserProvider: PlatformBrowserProvider | undefined;
-  try {
-    const search = discoverWebSearch(searchEnv(options), options.fetchImpl);
-    if (search.tool) tools.push(search.tool);
-    notes.push(search.note);
-  } catch (err) {
-    notes.push(`web_search: unavailable (${maskCaughtErrorText(err, messageOf(err))})`);
+  if (isOmegaOffline(env)) {
+    notes.push("network tools: disabled (OMEGA_OFFLINE=1)");
+  } else {
+    try {
+      const search = discoverWebSearch(env, options.fetchImpl);
+      if (search.tool) tools.push(search.tool);
+      notes.push(search.note);
+    } catch (err) {
+      notes.push(`web_search: unavailable (${maskCaughtErrorText(err, messageOf(err))})`);
+    }
   }
 
-  if (options.enableBrowser !== false) {
+  if (!isOmegaOffline(env) && options.enableBrowser !== false) {
     try {
       const mod = await import("@omega/browser-tools-provider");
       if (!mod.chromiumExecutableAvailable()) {

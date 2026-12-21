@@ -7,7 +7,8 @@
  * there without further configuration, and that a process without them never contacts Future AGI.
  *
  *   - {@link resolveFutureAgiTracingConfig} reads the environment and returns `undefined` unless both
- *     keys are set and `OMEGA_FI_TRACING` is not `off`. Nothing else here builds a network client.
+ *     keys are set and `OMEGA_FI_TRACING` is not `off`. `OMEGA_LOCAL_ONLY=1` is a stronger
+ *     process-wide stop. Nothing else here builds a network client.
  *   - {@link FutureAgiTraceSink} is a `TraceSink` over `OtelEgressSink`: the same per-trace buffering,
  *     bounded queue, counted drops and exit flush, with the Future AGI request shape
  *     (`futureagi-spans.ts`), retry with backoff on transient failures, and a deadline per POST.
@@ -58,15 +59,20 @@ export interface FutureAgiTracingConfig {
 const OFF_VALUES = new Set(["off", "false", "0", "no", "disabled"]);
 const ON_VALUES = new Set(["on", "true", "1", "yes", "enabled"]);
 
+function localOnlyMode(env: Env): boolean {
+  const value = (env.OMEGA_LOCAL_ONLY ?? "").trim().toLowerCase();
+  return value.length > 0 && !OFF_VALUES.has(value);
+}
+
 /**
  * Reads the Future AGI tracing configuration from the environment.
  *
  * @param env - The environment to read. Defaults to `process.env`.
  * @returns The configuration, or `undefined` when `FI_API_KEY` or `FI_SECRET_KEY` is missing or blank,
- * or `OMEGA_FI_TRACING` is `off` (also `false`, `0`, `no`, `disabled`).
+ * or `OMEGA_FI_TRACING` is `off` (also `false`, `0`, `no`, `disabled`), or `OMEGA_LOCAL_ONLY=1`.
  */
 export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgiTracingConfig | undefined {
-  if (traceExportOff(env)) return undefined; const apiKey = env.FI_API_KEY?.trim();
+  if (traceExportOff(env) || localOnlyMode(env)) return undefined; const apiKey = env.FI_API_KEY?.trim();
   const secretKey = env.FI_SECRET_KEY?.trim();
   if (!apiKey || !secretKey) return undefined;
   if (OFF_VALUES.has((env.OMEGA_FI_TRACING ?? "").trim().toLowerCase())) return undefined;

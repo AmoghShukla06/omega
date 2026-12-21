@@ -136,9 +136,16 @@ export function classifyMcpFailure(
   catalog?: McpFailureCatalogHint,
   storedSecrets?: ReadonlySet<string>,
   surface: McpFailureHintSurface = "interactive",
-  shownError: string = rawError
+  shownError: string = rawError,
+  logCommand?: string
 ): McpFailureHint {
   const m = rawError.toLowerCase();
+  const build = (kind: McpFailureKind, headline: string, _name = server.name, _shownError = shownError): McpFailureHint => {
+    const hint = buildHint(kind, headline, _name, _shownError);
+    if (logCommand === undefined) return hint;
+    const details = `${hint.details}\n    logs: ${logCommand}`;
+    return { ...hint, details, note: `${hint.headline}\n${details}` };
+  };
   const transport = server.url !== undefined && server.url.length > 0 ? "http" : "stdio";
   const line = surface === "line";
   // The real "try again" action per surface: the TUI re-bridges live; line mode re-bridges at start.
@@ -148,7 +155,7 @@ export function classifyMcpFailure(
   const reserved = reservedToolNameShape(rawError);
   if (reserved !== undefined) {
     // Chat imports a server's tools as `<server>_<tool>`, so a new server name is the fix; a reconnect would refuse again.
-    return buildHint(
+    return build(
       "reserved-name",
       `  ⚠ MCP "${server.name}" not bridged — its tool "${reserved.mcpName}" would be named "${reserved.omegaName}", a name Omega reserves for its own tools · rename the server in your MCP config, then restart chat`,
       server.name,
@@ -161,7 +168,7 @@ export function classifyMcpFailure(
     const fix = catalog?.setupNote !== undefined
       ? `setup: ${catalog.setupNote} · ${thenRetry}`
       : line ? `install it, ${thenRetry}` : `install it, then /mcp reconnect ${server.name} (no restart needed)`;
-    return buildHint("spawn-missing", `  ⚠ MCP "${server.name}" — command "${command}" not found on PATH · ${fix}`, server.name, shownError);
+    return build("spawn-missing", `  ⚠ MCP "${server.name}" — command "${command}" not found on PATH · ${fix}`, server.name, shownError);
   }
 
   const auth = mcpServerAuthState(
@@ -180,7 +187,7 @@ export function classifyMcpFailure(
     const fastest = line
       ? `fastest: export ${first}=… in the shell that runs omega chat, then restart chat`
       : `fastest: /mcp key ${first} (input masked; saved locally for MCP authentication)`;
-    return buildHint(
+    return build(
       "needs-key",
       `  ⚠ MCP "${server.name}" needs its key — set ${auth.missingEnv.join(", ")} · ${fastest}`,
       server.name,
@@ -188,7 +195,7 @@ export function classifyMcpFailure(
     );
   }
   if (auth.state === "needs-oauth") {
-    return buildHint(
+    return build(
       "needs-oauth",
       `  ⚠ MCP "${server.name}" needs its OAuth login — run the server's login flow to authorize, ${thenRetry}`,
       server.name,
@@ -199,7 +206,7 @@ export function classifyMcpFailure(
     const fix = catalog?.setupNote !== undefined
       ? `${catalog.setupNote} · ${thenRetry}`
       : `finish its README setup, ${thenRetry}`;
-    return buildHint("local-setup", `  ⚠ MCP "${server.name}" needs local setup — ${fix}`, server.name, shownError);
+    return build("local-setup", `  ⚠ MCP "${server.name}" needs local setup — ${fix}`, server.name, shownError);
   }
 
   if (isAuthRejectionShape(m)) {
@@ -209,10 +216,10 @@ export function classifyMcpFailure(
         ? `${keyName} may be wrong or expired · update it: export ${keyName}=… in your shell, then restart chat`
         : `${keyName} may be wrong or expired · update it: /mcp key ${keyName} (input masked; saved locally for MCP authentication)`)
       : `update the key it uses, ${thenRetry}`;
-    return buildHint("needs-key", `  ⚠ MCP "${server.name}" rejected its credential — ${fix}`, server.name, shownError);
+    return build("needs-key", `  ⚠ MCP "${server.name}" rejected its credential — ${fix}`, server.name, shownError);
   }
   if (isTimeoutShape(m)) {
-    return buildHint(
+    return build(
       "timeout",
       `  ⚠ MCP "${server.name}" timed out before answering — check it is up and reachable · ${retries}`,
       server.name,
@@ -220,14 +227,14 @@ export function classifyMcpFailure(
     );
   }
   if (transport === "http" && isNotMcpShape(m)) {
-    return buildHint(
+    return build(
       "not-mcp",
       `  ⚠ MCP "${server.name}" — ${server.url} answered, but not with MCP (wrong endpoint path?) · fix the URL, ${thenRetry}`,
       server.name,
       shownError
     );
   }
-  return buildHint(
+  return build(
     "unavailable",
     `  ⚠ MCP "${server.name}" failed to connect · ${retries}`,
     server.name,

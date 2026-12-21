@@ -41,6 +41,7 @@ import { createTeamsChannelMount, resolveTeamsChannel, type TeamsChannelConfig }
 import { createTelegramChannelMount, resolveTelegramChannel, type TelegramChannelConfig } from "./mounts/channels-telegram.js";
 import { createWhatsAppChannelMount, resolveWhatsAppChannel, type WhatsAppChannelConfig } from "./mounts/channels-whatsapp.js";
 import { ChannelInbox } from "./mounts/channel-inbox.js"; import { channelRunControlSource } from "./mounts/channel-run-control.js";
+import { channelSpeechProviderFromEnv } from "../channels/channel-speech.js";
 import { CHANNEL_RUN_BODY_BYTES } from "./mounts/channel-run-body.js";
 import { deploymentStamp, readServeActivity, serveHealth } from "./health.js";
 import { ServeOriginPolicy } from "./origin-policy.js";
@@ -52,7 +53,7 @@ import { LAYOUT_H_WORKER_VARIABLE, frozenHostConfiguration, refuseJsWorkerUnderL
 import { readMemoryStoreConfig } from "./memory-store-config.js";
 import { readLangGraphHttp } from "./langgraph-http.js";
 import { readThreadTtlConfig, serveThreadTtl, type ThreadTtlTiming } from "./thread-ttl.js";
-import { FileMemoryStore, OUTPUT_TRUNCATION_ENV, outputTruncationLimitFromEnv, resolveOutputTruncationLimit, stripProviderCredentialEnv, type MemoryStore } from "@omega/core";
+import { FileMemoryStore, OUTPUT_TRUNCATION_ENV, outputTruncationLimitFromEnv, resolveOutputTruncationLimit, stripProviderCredentialEnv, type MemoryStore, type OmegaSpeechProvider } from "@omega/core";
 import { serveMemories } from "./memories-mount.js";
 import { createServeMemoryDreaming, type ServeMemoryDreaming, type ServeMemoryDreamingOptions } from "./memory-dreaming.js";
 import { resolveServeMaxConcurrentRuns, resolveServeOverloadRetryAfterSeconds } from "./overload-gate.js";
@@ -136,6 +137,8 @@ export interface AgentServerOptions {
   readonly telegram?: TelegramChannelConfig | readonly TelegramChannelConfig[];
   /** One WhatsApp business number per entry; entryIds must be unique within this channel kind. */
   readonly whatsapp?: WhatsAppChannelConfig | readonly WhatsAppChannelConfig[];
+  /** Host-held speech-to-text for Telegram and WhatsApp audio; unset uses OMEGA_SPEECH_BASE_URL when present, false disables it. */
+  readonly channelSpeechProvider?: OmegaSpeechProvider | false;
   /** Optional request authentication; when installed, replaces deployment-token admission without fallback. */
   readonly authenticate?: ServeAuthenticate;
   /** Optional payload-aware store policy, bounded by the authenticated user's storeNamespacePrefix. */
@@ -284,6 +287,9 @@ async function startWithProjectAuth(
     : [whatsappInput as WhatsAppChannelConfig];
   const whatsappConfigs = channelConfigs(whatsappList.map(config => ({ config,
     entryId: config !== null && typeof config === "object" ? Object.getOwnPropertyDescriptor(config, "entryId")?.value as string : "" }))).map(item => item.config);
+  const channelSpeechProvider = Object.hasOwn(options, "channelSpeechProvider")
+    ? options.channelSpeechProvider === false ? undefined : options.channelSpeechProvider
+    : channelSpeechProviderFromEnv(startEnv);
   const slackIsArray = Array.isArray(options.slack), slackEntryIds = slackConfigs.map(config => config.entryId);
   // Read once, before anything starts: the secret file is removed and every channel's credentials are held/registered.
   const runEvents = readServeRunEvents(options.env ?? process.env, { warn: (line) => { process.stderr.write(`${line}\n`); } });
@@ -300,7 +306,8 @@ async function startWithProjectAuth(
     ...gmailConfigs.flatMap(config => [config.clientIdRef.env, config.clientSecretRef.env, config.refreshTokenRef.env]),
     ...teamsConfigs.map(config => config.appPasswordRef.env),
     ...telegramFactories.flatMap(factory => factory.credentialEnvNames),
-    ...whatsappFactories.flatMap(factory => factory.credentialNames)
+    ...whatsappFactories.flatMap(factory => factory.credentialNames),
+    ...(channelSpeechProvider !== undefined && typeof startEnv.OMEGA_SPEECH_API_KEY === "string" ? ["OMEGA_SPEECH_API_KEY"] : [])
   ].map(name => name.toUpperCase()));
   for (const key of Object.keys(env)) if (credentialNames.has(key.toUpperCase())) delete env[key];
   // The worker's own load checks Layout H too (every generation, after a crash as well), from this one decision.
@@ -473,8 +480,10 @@ async function startWithProjectAuth(
     for (const factory of slackFactories) slack.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped, control }));
     for (const factory of gmailFactories) gmail.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped }));
     for (const factory of teamsFactories) teams.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped, control }));
-    for (const factory of telegramFactories) telegram.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped, control }));
-    for (const factory of whatsappFactories) whatsapp.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped }));
+    for (const factory of telegramFactories) telegram.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped, control,
+      ...(channelSpeechProvider === undefined ? {} : { channelSpeechProvider }) }));
+    for (const factory of whatsappFactories) whatsapp.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped,
+      ...(channelSpeechProvider === undefined ? {} : { channelSpeechProvider }) }));
     dreaming = await createServeMemoryDreaming({
       projectRoot: root,
       storePath: options.storePath,

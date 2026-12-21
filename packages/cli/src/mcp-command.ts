@@ -6,6 +6,7 @@ import type { McpProbeTarget } from "./chat/mcp-probe.js";
 import { connectHomeDir } from "./connect/store.js";
 import { defaultOpenBrowser } from "./auth-command.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
+import { formatMcpServerLog } from "./chat/mcp-log-store.js";
 import { ownField } from "./own-fields.js";
 import {
   McpOAuthError,
@@ -427,6 +428,34 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     return result.connected ? 0 : 1;
   }
 
+  // MCP observability — logs are local, bounded and never start or probe a server.
+  if (sub === "logs" || sub === "log") {
+    const unknown = unknownFlags(rest, MCP_LOGS_FLAGS);
+    if (unknown.length > 0) {
+      out(unknownFlagError("omega mcp logs", unknown, MCP_LOGS_FLAGS, "shown"));
+      return 2;
+    }
+    const json = rest.includes("--json");
+    const name = positionals(rest)[0];
+    if (!name) {
+      out(`usage: omega mcp logs <name> [--scope user|project] [--json]\n`);
+      return 2;
+    }
+    const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());
+    if (!entry) {
+      if (json) out(`${JSON.stringify({ protocol: "omega-mcp-logs/v1", scope, name: maskEchoedField(name), found: false })}\n`);
+      else out(`No MCP server '${maskEchoedField(name)}' in ${maskEchoedSpan(scope)} scope.\n`);
+      return 1;
+    }
+    const log = formatMcpServerLog(entry.name, io.env ?? process.env);
+    if (json) {
+      out(`${JSON.stringify({ protocol: "omega-mcp-logs/v1", scope, name: entry.name, found: true, log, bounded: true, serverAutoStart: false, secretValuesPrinted: false })}\n`);
+    } else {
+      out(log);
+    }
+    return 0;
+  }
+
   // W3-01 — `omega mcp login <name>`: run the server's OAuth 2.1 flow (PKCE loopback, or `--paste` for
   // headless), store the token 0600, and write a `grant` receipt. Restart-surviving: the bridge reads
   // the stored token as the bearer on the next chat. `omega mcp logout <name>` revokes it (+ receipt).
@@ -547,7 +576,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
   }
 
   {
-    const mcpSubs = ["list", "add", "add-json", "get", "enable", "disable", "test", "login", "logout", "remove", "serve"] as const;
+    const mcpSubs = ["list", "add", "add-json", "get", "enable", "disable", "test", "logs", "login", "logout", "remove", "serve"] as const;
     const target = sub.toLowerCase();
     let best: string | undefined;
     let bestDist = 3;
@@ -585,6 +614,7 @@ function mcpHelpText(): string {
       `  omega mcp enable <name> [--scope …]\n` +
       `  omega mcp disable <name> [--scope …]   (config kept; chat skips it until enabled)\n` +
       `  omega mcp test <name> [--scope …] [--json]   (live probe: transport/auth/latency/tool count)\n` +
+      `  omega mcp logs <name> [--scope …] [--json]   (bounded, redacted server stderr + bridge failures; never probes)\n` +
       `  omega mcp login <name> [--paste] [--scope …] [--json]   (OAuth 2.1: PKCE loopback, or --paste for headless)\n` +
       `  omega mcp logout <name> [--scope …] [--json]   (revoke the stored token; keeps the receipt trail)\n` +
       `  omega mcp remove <name> [--scope …] [--json]\n` + `  omega mcp serve --spec <file> [--http [--port <n>]] [--backend <vendor>]   (serve an agent to MCP clients; see 'omega mcp serve --help')\n\n` +
@@ -738,6 +768,8 @@ const MCP_REMOVE_FLAGS: readonly string[] = ["--scope", "--json"];
 const MCP_TOGGLE_FLAGS: readonly string[] = ["--scope"];
 /** W2-06 — `omega mcp test` probes read-only; it takes the same read-verb flag set. */
 const MCP_TEST_FLAGS: readonly string[] = ["--scope", "--json"];
+/** MCP observability — read-only bounded server diagnostics. */
+const MCP_LOGS_FLAGS: readonly string[] = ["--scope", "--json"];
 /** W3-01 — `omega mcp login` (PKCE loopback or `--paste`); logout takes `--json` too. */
 const MCP_LOGIN_FLAGS: readonly string[] = ["--scope", "--url", "--name", "--paste", "--json", ...MCP_OAUTH_FLAGS];
 const MCP_LOGOUT_FLAGS: readonly string[] = ["--scope", "--json"];

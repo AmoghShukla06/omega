@@ -1300,4 +1300,40 @@ describe("chat omega runtime wiring", () => {
       config: { enabled: true, source: "chat-flag" }
     });
   });
+
+  it("masks a session prompt only while the privacy toggle is enabled", async () => {
+    const maskedProvider = new RecordingProvider("pii-provider");
+    let enabled = true;
+    const runtime = createChatOmegaRuntime({
+      args: ["--lean"],
+      cfgArgs: [],
+      provider: maskedProvider,
+      model: maskedProvider.id,
+      tools: [],
+      memory: new InMemoryMemoryStore(),
+      approveTool,
+      sandboxFactory: () => new NoopSandbox(),
+      trace: new InMemoryTraceSink(),
+      isTty: false,
+      json: true,
+      piiMaskingEnabled: () => enabled,
+      io: {}
+    });
+    const agent = {
+      id: "privacy-probe",
+      name: "Privacy probe",
+      instructions: "Answer briefly.",
+      model: maskedProvider.id,
+      sandbox: { mode: "none" as const }
+    };
+    runtime.app.registerAgent({ spec: agent, tools: [] });
+
+    await runtime.app.runtime.run(agent, { input: "Email alice@example.com" });
+    expect(maskedProvider.requests[0]?.prompt).not.toContain("alice@example.com");
+    expect(maskedProvider.requests[0]?.prompt).toContain(".com");
+
+    enabled = false;
+    await runtime.app.runtime.run(agent, { input: "Email alice@example.com", sessionId: "privacy-off" });
+    expect(maskedProvider.requests[1]?.prompt).toContain("alice@example.com");
+  });
 });

@@ -115,6 +115,11 @@ describe("omega workflow run names the command that approves a run waiting at an
     expect(out).toContain("Status: waiting\n");
     const runs = await new FileWorkflowRunStore(storePath).list();
     expect(runs).toHaveLength(1);
+    expect(runs[0]!.run.checkpoints[0]).toMatchObject({
+      phase: "after_superstep",
+      superstep: -1,
+      nextNodeIds: ["input"]
+    });
     const id = runs[0]!.id;
     expect(out).toContain(`Waiting for approval ship at node gate. Approve: omega workflow approve ${id} --approval ship --run-store ${storePath}   Reject: add --reject --reason "<why>"\n`);
     vi.spyOn(process.stdout, "write").mockImplementation(() => true);

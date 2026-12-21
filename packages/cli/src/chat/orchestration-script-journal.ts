@@ -53,6 +53,9 @@ export function orchestrationAgentFingerprint(descriptor: ChatSubAgentDescriptor
     scope: descriptor.scope,
     toolNames: descriptor.toolNames ?? null,
     promptCaching: descriptor.promptCaching ?? null,
+    // Newer fields join only when set, so journals written before them still replay.
+    ...(descriptor.model !== undefined ? { model: descriptor.model } : {}),
+    ...(descriptor.remoteA2a !== undefined ? { remoteA2a: descriptor.remoteA2a } : {}),
     // The roster covers the entire descriptor; keep the existing call keys for journal replay.
     ...(purpose === "roster" ? { name: descriptor.name, source: descriptor.source ?? null, path: descriptor.path ?? null } : {})
   }));

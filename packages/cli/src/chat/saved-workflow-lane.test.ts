@@ -63,6 +63,21 @@ const SIMPLE = {
   ]
 };
 
+const REPLY_WAIT = {
+  id: "fixture-reply",
+  name: "Fixture reply",
+  entryNodeIds: ["input"],
+  nodes: [
+    { id: "input", kind: "input" },
+    { id: "reply", kind: "wait", label: "Reply", config: { resumeKey: "customer-reply" } },
+    { id: "final", kind: "output", config: { inputFrom: "nodes.reply.value" } }
+  ],
+  edges: [
+    { id: "input-reply", source: "input", target: "reply" },
+    { id: "reply-final", source: "reply", target: "final" }
+  ]
+};
+
 const APPROVAL = {
   id: "fixture-release",
   name: "Fixture release",
@@ -194,6 +209,22 @@ async function until(check: () => boolean, label: string): Promise<void> {
 }
 
 describe("saved workflow lanes", { timeout: 120_000 }, () => {
+  it("parks a reply wait as waiting and exposes the resume --value command", async () => {
+    const f = await fixture({ "fixture-reply": REPLY_WAIT });
+    await f.run("/fixture-reply");
+    const task = f.background.tasks[0]!;
+    await task.promise;
+
+    expect(task.status).toBe("waiting");
+    expect(task.workflowRun).toMatchObject({ phase: "waiting", resumeKeys: ["customer-reply"] });
+    const { formatBackgroundTasks } = await import("./background-tasks.js");
+    const text = formatBackgroundTasks(f.background.tasks as any[], false);
+    expect(text).toContain("1 waiting");
+    expect(text).toContain("reply   : omega workflow resume");
+    expect(text).toContain("--value <reply>");
+    expect(text).not.toContain("approve :");
+  });
+
   it("/<name> starts a background lane on the workflow runner and saves the run to .omega/workflow-runs.json", async () => {
     const f = await fixture({ "fixture-notes": SIMPLE });
     const receipt = await f.run("/fixture-notes v1.2");

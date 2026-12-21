@@ -44,6 +44,7 @@ export type ChatNotificationConnectionState =
 
 export type ChatNotificationBackgroundTaskStatus =
   | "running"
+  | "waiting"
   | "done"
   | "failed"
   | "stale"
@@ -761,7 +762,7 @@ function countBackgroundTasks(tasks: readonly ChatNotificationBackgroundTask[]):
     attention: 0
   };
   for (const task of tasks) {
-    counts[task.status] += 1;
+    counts[task.status === "waiting" ? "running" : task.status] += 1;
   }
   counts.attention = counts.failed + counts.stale;
   return counts;

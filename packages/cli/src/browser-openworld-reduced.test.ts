@@ -51,7 +51,9 @@ let stderr: string[] = [];
 beforeEach(() => {
   browser.opened.splice(0);
   stderr = [];
-  vi.stubEnv("OMEGA_OFFLINE", "1");
+  // No background model-list or TrajectDB probes; OMEGA_OFFLINE=1 would also remove the remote tools under test.
+  vi.stubEnv("OMEGA_MODELS_DEV_REFRESH", "0");
+  vi.stubEnv("OMEGA_TRAJECTDB_AUTODETECT", "0");
   const home = mkdtempSync(path.join(tmpdir(), "omega-browser-openworld-home-"));
   vi.stubEnv("OMEGA_HOME", path.join(home, "omega-home"));
   vi.stubEnv("HOME", home);

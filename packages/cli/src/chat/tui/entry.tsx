@@ -58,6 +58,7 @@ import {
   TUI_RELEASE_TURN_DIAGNOSTIC_KIND,
   TUI_RELEASE_TURN_DIAGNOSTIC_SUFFIX,
 } from "./release-runtime-evidence.js";
+import { createTuiLifecycleEventSink } from "./lifecycle-events.js";
 
 export {
   TUI_RELEASE_STARTUP_DIAGNOSTIC_KIND as TUI_TERMINAL_BENCH_STARTUP_DIAGNOSTIC_KIND,
@@ -514,8 +515,11 @@ export function installTuiUnhandledRejectionHandler(
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
+  const inline = args.find((token) => token.startsWith(`${flag}=`));
   const i = args.indexOf(flag);
-  const value = i >= 0 && i + 1 < args.length ? args[i + 1] : undefined;
+  const value = inline !== undefined
+    ? inline.slice(flag.length + 1)
+    : i >= 0 && i + 1 < args.length ? args[i + 1] : undefined;
   return value !== undefined && value.trim().length > 0 && !value.startsWith("-")
     ? value
     : undefined;
@@ -751,9 +755,19 @@ export async function prepareChatTuiLaunch(
     busy: false,
     statusLabel: demo ? DEMO_STATUS_LABEL : "ready"
   };
+  let activeController: ChatTuiController | undefined;
+  const lifecycleEventFile = valueAfter(args, "--events-file");
+  const lifecycleEventSink = lifecycleEventFile === undefined
+    ? undefined
+    : createTuiLifecycleEventSink({
+        filePath: lifecycleEventFile,
+        workspace: path.resolve(workspaceRoot),
+        sessionId: () => activeController?.currentSessionId?.(),
+      });
   const lifecycleObservers = [
     createTerminalBenchReleaseLifecycleObserver(trustEnv),
     createTuiSimulationLifecycleObserver(trustEnv),
+    lifecycleEventSink?.observe,
   ].filter((observer): observer is (event: LiveControllerLifecycleEvent) => void => observer !== undefined);
 
   const controller: ChatTuiController = demo
@@ -779,7 +793,23 @@ export async function prepareChatTuiLaunch(
               for (const observer of lifecycleObservers) observer(event);
             } }
           : {}),
-      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // the live view
+      });
+  activeController = controller;
+  if (lifecycleEventSink !== undefined) {
+    const start = controller.start.bind(controller);
+    controller.start = (handlers) => {
+      const result = start({
+        ...handlers,
+        onStatus: (status) => {
+          lifecycleEventSink.start();
+          handlers.onStatus(status);
+        },
+      });
+      lifecycleEventSink.start();
+      return result;
+    };
+  }
+  if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // the live view
 
   // W2-11 / X02 — resolve the terminal background BEFORE Ink attaches to stdin, so an OSC-11 answer
   // that arrives in time is read here and never reaches the composer as keystrokes (a late one is
@@ -841,7 +871,10 @@ export async function prepareChatTuiLaunch(
         unmountRenderer?.();
       } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
-    afterRestore: () => { if (exitText.length > 0) out.write(exitText); },
+    afterRestore: () => {
+      lifecycleEventSink?.close();
+      if (exitText.length > 0) out.write(exitText);
+    },
     output: out,
     input: process.stdin,
     alternateScreen: altScreen,

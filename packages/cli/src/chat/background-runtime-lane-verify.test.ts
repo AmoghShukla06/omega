@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -36,7 +37,7 @@ afterEach(() => {
   for (const workspace of workspaces.splice(0)) rmSync(workspace, { recursive: true, force: true });
 });
 
-async function runOneArtifactOnlyLane(env: Record<string, string>, exhaustion: "fail_closed" | "deliver_refuted" = "fail_closed") {
+async function runOneArtifactOnlyLane(env: Record<string, string>, exhaustion: "fail_closed" | "deliver_refuted" = "fail_closed", setting = false, coderInGitRepo = false) {
   const provider = new FixtureProvider();
   const memory = new InMemoryMemoryStore();
   let verifierCalls = 0;
@@ -62,8 +63,18 @@ async function runOneArtifactOnlyLane(env: Record<string, string>, exhaustion: "
   });
   const nonGitWorkspace = mkdtempSync(path.join(tmpdir(), "omega-lane-verify-"));
   workspaces.push(nonGitWorkspace);
+  if (coderInGitRepo) {
+    const git = (...args: string[]) => execFileSync("git", ["-C", nonGitWorkspace, ...args], { stdio: "ignore" });
+    git("init", "-q");
+    git("config", "user.email", "fixture@example.test");
+    git("config", "user.name", "fixture");
+    writeFileSync(path.join(nonGitWorkspace, "README.md"), "fixture\n");
+    git("add", ".");
+    git("commit", "-qm", "init");
+  }
   const runtime = await createChatBackgroundRuntime({
     browserOriginPolicy: browserOriginPolicyFromConfig({}),
+    ...(setting ? { backgroundLaneVerify: () => true } : {}),
     app,
     provider,
     memory,
@@ -81,12 +92,17 @@ async function runOneArtifactOnlyLane(env: Record<string, string>, exhaustion: "
     approvedCommandPrefixes: () => [],
     sleep: async () => {},
     maxRetries: 0,
-    subagents: [{ id: "researcher", name: "Researcher", scope: "read-only", instructions: "Research." }],
+    subagents: [
+      { id: "researcher", name: "Researcher", scope: "read-only", instructions: "Research." },
+      { id: "coder", name: "Coder", scope: "all", instructions: "Code." }
+    ],
   });
-  const started = await runtime.startBackgroundTaskFromTool({ agentId: "researcher", task: "summarize the README" });
-  expect(started).toMatchObject({ ok: true, artifactOnly: true });
+  const started = await runtime.startBackgroundTaskFromTool({ agentId: coderInGitRepo ? "coder" : "researcher", task: "summarize the README" });
+  expect(started).toMatchObject({ ok: true, ...(coderInGitRepo ? {} : { artifactOnly: true }) });
   await Promise.allSettled(runtime.tasks.map((task) => task.promise));
-  return { provider, verifierCalls, task: runtime.tasks[0] };
+  const task = runtime.tasks[0];
+  await runtime.shutdown();
+  return { provider, verifierCalls, task };
 }
 
 describe("background lanes and the interactive adversarial verifier", () => {
@@ -110,6 +126,19 @@ describe("background lanes and the interactive adversarial verifier", () => {
     // The repairs, then core's default 2 continuations (continueOnRefutation) on the refuted answer.
     expect(verifierCalls).toBe(6);
     expect(provider.calls).toBe(6);
-    expect(task).toMatchObject({ status: "done", result: "artifact text" });
+    expect(task).toMatchObject({ status: "done", result: "artifact text", executionReceipt: { verified: true } });
+  });
+
+  it("uses the visible setting and records verification in the lane receipt", async () => {
+    const { verifierCalls, task } = await runOneArtifactOnlyLane({}, "fail_closed", true);
+    expect(verifierCalls).toBe(4);
+    expect(task).toMatchObject({ status: "failed", executionReceipt: { verified: true } });
+  });
+
+  it("does not claim verification for an isolated-worktree lane, which runs without the completion check", async () => {
+    const { verifierCalls, task } = await runOneArtifactOnlyLane({}, "fail_closed", true, true);
+    expect(verifierCalls).toBe(0);
+    expect(task?.artifactOnly).not.toBe(true);
+    expect(task?.executionReceipt?.verified).toBe(false);
   });
 });

@@ -436,7 +436,7 @@ async function runSavedWorkflowLane(lane: {
       execution.settle();
       publish({ ...ref, executionReceipt: execution.snapshot() });
       ctx.notify(`${ctx.taskId} ${descriptor.command} is waiting for a reply — ${next}`);
-      return { status: "done", result: `Workflow run ${record.id} is waiting for a reply. Answer it with: ${next}`, workflowRun: ref };
+      return { status: "waiting", result: `Workflow run ${record.id} is waiting for a reply. Answer it with: ${next}`, workflowRun: ref };
     }
     ctx.notify(
       `${ctx.taskId} ${descriptor.command} is waiting for approval ${approvals.map(workflowLaneApprovalLabel).join(", ")} — ` +

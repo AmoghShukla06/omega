@@ -18,6 +18,7 @@ const SOURCE_LABELS: Readonly<Record<MigrationSourceId, string>> = {
   codex: "Codex CLI",
   cursor: "Cursor",
   windsurf: "Windsurf",
+  antigravity: "Antigravity",
   langgraph: "LangGraph",
   crewai: "CrewAI",
   mem0: "Mem0",
@@ -77,7 +78,8 @@ function readJsonSafe(filePath: string, allowedRoots?: readonly string[]): Recor
     // Allow simple JSONC comments without touching URLs.
     const stripped = raw
       .replace(/^\s*\/\/.*$/gm, "")
-      .replace(/\/\*[\s\S]*?\*\//g, "");
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/,\s*([}\]])/g, "$1");
     const parsed: unknown = JSON.parse(stripped);
     return isRecord(parsed) ? parsed : undefined;
   } catch {
@@ -135,7 +137,13 @@ function extractMcpServersFromRecord(
   const out: DetectedMcpServer[] = [];
   for (const [name, rawEntry] of Object.entries(container)) {
     if (!isRecord(rawEntry)) continue;
-    const url = typeof rawEntry["url"] === "string" ? rawEntry["url"].trim() : undefined;
+    const url = typeof rawEntry["url"] === "string"
+      ? rawEntry["url"].trim()
+      : typeof rawEntry["serverUrl"] === "string"
+        ? rawEntry["serverUrl"].trim()
+        : typeof rawEntry["server_url"] === "string"
+          ? rawEntry["server_url"].trim()
+          : undefined;
     const rawCmd = rawEntry["command"];
     let command: string | undefined;
     let args: string[] | undefined;
@@ -573,6 +581,105 @@ function detectCursorOrWindsurf(
   };
 }
 
+function listAntigravitySkillFiles(dirPath: string, allowedRoots: readonly string[]): string[] {
+  try {
+    const out: string[] = [];
+    if (!existsSync(dirPath) || !isConfinedNonSymlinkPath(dirPath, allowedRoots)) return out;
+    for (const name of readdirSync(dirPath).sort()) {
+      const packageDir = path.join(dirPath, name);
+      if (!isConfinedNonSymlinkPath(packageDir, allowedRoots) || !statSync(packageDir).isDirectory()) continue;
+      const direct = path.join(packageDir, "SKILL.md");
+      if (isConfinedNonSymlinkPath(direct, allowedRoots) && statSync(direct).isFile()) out.push(direct);
+      for (const version of readdirSync(packageDir).sort()) {
+        const versioned = path.join(packageDir, version, "SKILL.md");
+        if (isConfinedNonSymlinkPath(versioned, allowedRoots) && statSync(versioned).isFile()) out.push(versioned);
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function detectAntigravity(workspaceRoot: string, homeDir: string): DetectedMigrationSource {
+  const files: string[] = [];
+  const instructions: DetectedInstruction[] = [];
+  const mcpServers: DetectedMcpServer[] = [];
+  const rulesAndHooks: DetectedRuleOrHook[] = [];
+  const configRoot = path.join(homeDir, ".gemini", "config");
+  const workspaceRootAgents = path.join(workspaceRoot, ".agents");
+
+  for (const { filePath, root } of [
+    { filePath: path.join(configRoot, "mcp_config.json"), root: homeDir },
+    { filePath: path.join(workspaceRootAgents, "mcp_config.json"), root: workspaceRoot }
+  ]) {
+    const json = readJsonSafe(filePath, [root]);
+    if (!json) continue;
+    const servers = extractMcpServersFromRecord("antigravity", filePath, json["mcpServers"]);
+    if (servers.length > 0) {
+      files.push(filePath);
+      mcpServers.push(...servers);
+    }
+  }
+
+  const instructionRoots = [
+    { root: path.join(homeDir, ".gemini"), allowedRoot: homeDir, prefix: "Antigravity" },
+    { root: configRoot, allowedRoot: homeDir, prefix: "Antigravity Config" },
+    { root: workspaceRootAgents, allowedRoot: workspaceRoot, prefix: "Antigravity Workspace" }
+  ];
+  for (const { root, allowedRoot, prefix } of instructionRoots) {
+    for (const name of ["AGENTS.md", "GEMINI.md"]) {
+      const filePath = path.join(root, name);
+      const text = readTextSafe(filePath, [allowedRoot]);
+      if (text !== undefined && text.trim().length > 0) {
+        files.push(filePath);
+        instructions.push(makeInstruction("antigravity", filePath, `${prefix} ${name}`, text, workspaceRoot, homeDir));
+      }
+    }
+    for (const sub of ["rules", "workflows", "global_workflows"]) {
+      for (const filePath of listFilesWithExt(path.join(root, sub), ".md", [allowedRoot])) {
+        const text = readTextSafe(filePath, [allowedRoot]);
+        if (text === undefined || text.trim().length === 0) continue;
+        files.push(filePath);
+        const base = path.basename(filePath, ".md");
+        rulesAndHooks.push({
+          sourceId: "antigravity",
+          sourcePath: filePath,
+          kind: sub === "rules" ? "rule" : "command",
+          name: sub.endsWith("workflows") ? `/${base}` : base,
+          summary: `Antigravity ${sub} definition`,
+          payload: { sub, name: base, body: text.trim() }
+        });
+      }
+    }
+    for (const filePath of listAntigravitySkillFiles(path.join(root, "skills"), [allowedRoot])) {
+      const text = readTextSafe(filePath, [allowedRoot]);
+      if (text === undefined || text.trim().length === 0) continue;
+      files.push(filePath);
+      rulesAndHooks.push({
+        sourceId: "antigravity",
+        sourcePath: filePath,
+        kind: "rule",
+        name: path.basename(path.dirname(filePath)),
+        summary: "Antigravity skill definition",
+        payload: { sub: "skills", body: text.trim() }
+      });
+    }
+  }
+
+  return {
+    id: "antigravity",
+    label: SOURCE_LABELS.antigravity,
+    detected: files.length > 0,
+    files: [...new Set(files)],
+    instructions,
+    mcpServers,
+    rulesAndHooks,
+    providerPrefs: [],
+    frameworkConfigs: []
+  };
+}
+
 function detectFrameworkSource(
   id: "langgraph" | "crewai" | "mem0" | "composio",
   workspaceRoot: string,
@@ -677,6 +784,7 @@ export function detectMigrationSources(options: {
     detectCodex(workspaceRoot, homeDir),
     detectCursorOrWindsurf("cursor", workspaceRoot, homeDir),
     detectCursorOrWindsurf("windsurf", workspaceRoot, homeDir),
+    detectAntigravity(workspaceRoot, homeDir),
     detectFrameworkSource("langgraph", workspaceRoot, homeDir),
     detectFrameworkSource("crewai", workspaceRoot, homeDir),
     detectFrameworkSource("mem0", workspaceRoot, homeDir),

@@ -47,6 +47,18 @@ describe("foldSocietyTree (Phase C)", () => {
     expect(t.nodes.get("n")?.status).toBe("failed");
   });
 
+  it("folds model and per-member usage updates onto the matching agent", () => {
+    const t = foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "g" },
+      { kind: "agent.start", nodeId: "root", agentId: "m", label: "member", model: "fixture-model" },
+      { kind: "agent.usage", agentId: "m", inputTokens: 100, outputTokens: 25, costUsd: 0.001 },
+      { kind: "agent.usage", agentId: "m", inputTokens: 50, outputTokens: 10, costUsd: 0.0005 },
+    ]);
+    expect(t.nodes.get("root")?.agents[0]).toMatchObject({
+      model: "fixture-model", inputTokens: 150, outputTokens: 35, costUsd: 0.0015,
+    });
+  });
+
   it("folds agent.tool → bumps toolCount and records the tool name + ok (per-member badge)", () => {
     const t = foldSocietyTree([
       { kind: "plan", nodeId: "root", title: "do the thing" },
@@ -73,6 +85,21 @@ describe("foldSocietyTree (Phase C)", () => {
     expect(m.toolCount).toBe(1);
     expect(m.lastTool).toBe("run_command");
     expect(m.lastToolOk).toBe(false);
+  });
+
+  it("folds explicit waiting, retrying, timeout and failed-before-start states with reason codes", () => {
+    let tree = foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "g" },
+      { kind: "agent.start", nodeId: "root", agentId: "m", label: "m" },
+    ]);
+    tree = foldSocietyEvent(tree, { kind: "agent.state", nodeId: "root", agentId: "m", status: "waiting_for_input", reasonCode: "approval_required" });
+    expect(tree.nodes.get("root")?.agents[0]).toMatchObject({ status: "waiting_for_input", reasonCode: "approval_required" });
+    tree = foldSocietyEvent(tree, { kind: "agent.state", nodeId: "root", agentId: "m", status: "retrying", reasonCode: "provider_rate_limit" });
+    expect(tree.nodes.get("root")?.agents[0]).toMatchObject({ status: "retrying", reasonCode: "provider_rate_limit" });
+    tree = foldSocietyEvent(tree, { kind: "agent.state", nodeId: "root", agentId: "m", status: "timed_out", reasonCode: "deadline_exceeded", at: 42 });
+    expect(tree.nodes.get("root")?.agents[0]).toMatchObject({ status: "timed_out", reasonCode: "deadline_exceeded", endedAt: 42 });
+    tree = foldSocietyEvent(tree, { kind: "agent.state", nodeId: "root", agentId: "m", status: "failed_early", reasonCode: "before_start" });
+    expect(tree.nodes.get("root")?.agents[0]).toMatchObject({ status: "failed_early", reasonCode: "before_start" });
   });
 
   it("incremental fold equals batch fold (live UI == replay)", () => {

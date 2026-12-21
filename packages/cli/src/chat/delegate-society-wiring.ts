@@ -36,6 +36,7 @@ import {
   type ToolDefinition,
 } from "@omega/core";
 import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "../society/contract.js";
+import { childLifecycleState, normalizeChildReasonCode } from "./child-status.js";
 import { isConversationalTurn } from "../society/engagement-gate.js";
 import { foldSocietyEvent } from "../society/fold-tree.js";
 import {
@@ -158,6 +159,14 @@ function metaString(metadata: Record<string, JsonValue> | undefined, key: string
   return typeof value === "string" ? value : undefined;
 }
 
+function metadataChildState(metadata: Record<string, JsonValue> | undefined): ReturnType<typeof childLifecycleState> {
+  return childLifecycleState(metadata?.["status"] ?? metadata?.["state"]);
+}
+
+function metadataReason(metadata: Record<string, JsonValue> | undefined): string | undefined {
+  return normalizeChildReasonCode(metadata?.["reasonCode"]);
+}
+
 function createSocietyEventBridge(rootTitle: string, sink: (tree: SocietyTree) => void): SocietyEventBridge {
   let tree = EMPTY_SOCIETY_TREE;
   let rootId: string | undefined;
@@ -219,22 +228,31 @@ function createSocietyEventBridge(rootTitle: string, sink: (tree: SocietyTree) =
         }
         case "agent.task.progress": {
           const memberId = metaString(md, "memberId");
+          if (memberId === undefined) break;
+          const lifecycle = metadataChildState(md);
+          if (lifecycle !== undefined && lifecycle !== "running") {
+            emit({ kind: "agent.state", nodeId: event.nodeId, agentId: memberId, status: lifecycle, ...(metadataReason(md) !== undefined ? { reasonCode: metadataReason(md)! } : {}), ...(at !== undefined ? { at } : {}) });
+          }
           const text = metaString(md, "text");
-          if (memberId === undefined || text === undefined) break;
-          emit({ kind: "agent.delta", nodeId: event.nodeId, agentId: memberId, text });
+          if (text !== undefined) emit({ kind: "agent.delta", nodeId: event.nodeId, agentId: memberId, text });
           break;
         }
         case "agent.task.completed": {
           const memberId = metaString(md, "memberId");
           if (memberId === undefined) break;
-          emit({
-            kind: "agent.end",
-            nodeId: event.nodeId,
-            agentId: memberId,
-            ok: md?.["ok"] === true,
-            ...(metaString(md, "summary") !== undefined ? { summary: metaString(md, "summary")! } : {}),
-            ...(at !== undefined ? { at } : {}),
-          });
+          const lifecycle = metadataChildState(md);
+          if (lifecycle !== undefined && lifecycle !== "running") {
+            emit({ kind: "agent.state", nodeId: event.nodeId, agentId: memberId, status: lifecycle, ...(metadataReason(md) !== undefined ? { reasonCode: metadataReason(md)! } : {}), ...(at !== undefined ? { at } : {}) });
+          } else {
+            emit({
+              kind: "agent.end",
+              nodeId: event.nodeId,
+              agentId: memberId,
+              ok: md?.["ok"] !== false,
+              ...(metaString(md, "summary") !== undefined ? { summary: metaString(md, "summary")! } : {}),
+              ...(at !== undefined ? { at } : {}),
+            });
+          }
           break;
         }
         default:

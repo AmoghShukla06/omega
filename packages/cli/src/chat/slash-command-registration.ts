@@ -31,6 +31,7 @@ import {
   createRecapSlashCommand,
   type HandoffSlashCommandInput
 } from "./handoff-surface.js";
+import { createChatMailboxSlashCommand, type ChatMailboxSlashCommandInput } from "./chat-mailbox-surface.js";
 import {
   createTerminalSetupSlashCommand,
   type TerminalSetupSlashCommandInput
@@ -120,6 +121,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   /** Line-mode `/schedule` writes real tasks under this workspace root (the store the tick drains). */
   readonly scheduleWorkspaceRoot?: string;
   readonly projectInstructions: ProjectInstructionSlashCommandInput;
+  readonly mailbox: ChatMailboxSlashCommandInput;
   readonly handoff: HandoffSlashCommandInput;
   readonly terminalSetup: TerminalSetupSlashCommandInput;
   readonly connection: ConnectionSlashCommandInput;
@@ -245,6 +247,7 @@ export function createBuiltinSlashCommands<Ctx>(
     createScheduleSlashCommand<Ctx>({ io: input.help.io, json: input.help.json, ...(input.scheduleWorkspaceRoot !== undefined ? { workspaceRoot: input.scheduleWorkspaceRoot } : {}) }),
     createProfilesSlashCommand<Ctx>({ io: input.help.io, json: input.help.json }),
     createProjectInstructionSlashCommand<Ctx>(input.projectInstructions),
+    createChatMailboxSlashCommand<Ctx>(input.mailbox),
     createHandoffSlashCommand<Ctx>(input.handoff),
     createRecapSlashCommand<Ctx>(input.handoff),
     createTerminalSetupSlashCommand<Ctx>(input.terminalSetup),

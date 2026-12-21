@@ -471,6 +471,7 @@ export * from "./transport-common.js";
 export * from "./portable-trace-replay.js";
 export * from "./runtime-session-communication-evals.js";
 export * from "./a2a-client.js";
+export * from "./a2a-delivery-ledger.js";
 export { remoteA2aAgent, RemoteA2aConversationLimitError, type RemoteA2aAgentClient, type RemoteA2aAgentOptions, type RemoteA2aConversationSlot, type RemoteA2aConversationStore, type RemoteA2aRunRecord } from "./remote-a2a-agent.js";
 export * from "./builder.js";
 export * from "./connectors.js";
@@ -1484,6 +1485,7 @@ export * from "./trajectdb.js";
 export { ModelRequestTooLargeError, ONE_KEY_REQUEST_BODY_LIMIT_BYTES, estimateRequestBodyBytes, requestLimitRefusal, routeRequestBodyLimitBytes, type ModelRequestTooLargeDetails, type RequestLimitCause } from "./request-size-limit.js";
 export { OMEGA_RUN_IN_PROGRESS_ERROR_CODE, OmegaRunInProgressError, isOmegaRunInProgressError } from "./run-in-progress.js";
 export { envProxyFetch, isBypassedByNoProxy, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
+export { otelLogsStats } from "./otel-egress-stats.js";
 
 export { societyFiles, type SocietyFiles } from "./harness-os/runtime/society-file-paths.js";
 export {

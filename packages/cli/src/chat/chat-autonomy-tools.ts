@@ -12,6 +12,7 @@ import {
 } from "./background-merge-request-tool.js";
 import { createBackgroundContinueTool } from "./background-continue-tool.js";
 import { createBackgroundTaskInspectionTool } from "./background-task-inspection-tool.js";
+import { createDurableRunInspectionTool } from "./durable-run-inspection-tool.js";
 import { createBackgroundTaskTool } from "./background-task-tool.js";
 import { createTaskTreeAdvanceTool } from "./task-tree-advance-tool.js";
 import { createTaskTreeContinuationTool } from "./task-tree-continuation-tool.js";
@@ -126,6 +127,8 @@ export interface CreateChatAutonomyToolsOptions {
   readonly onTaskTreePlan?: TaskTreePlanObserver;
   /** The chat's workspace root: `run_task_tree` keeps a call's workstream contract only for a request about Omega there. */
   readonly workspaceRoot?: string | undefined;
+  /** Reads the live roster for the background-task tool, including admitted workspace agents. */
+  readonly getSubagents?: () => readonly ChatSubAgentDescriptor[];
   readonly orchestrationScripts?: ChatOrchestrationScriptsOption;
 }
 
@@ -298,7 +301,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
   tools = [
     createBackgroundTaskTool((spec) => backgroundRuntime === undefined
       ? { ok: false, reason: "background_runtime_not_ready" }
-      : backgroundRuntime.startBackgroundTaskFromTool(spec)),
+      : backgroundRuntime.startBackgroundTaskFromTool(spec), options.getSubagents),
     createBackgroundMergeRequestTool({
       getRuntime: () => backgroundRuntime,
       ...(options.mergeCoordinator !== undefined ? { coordinator: options.mergeCoordinator } : {}),
@@ -422,6 +425,9 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
         await backgroundRuntime?.waitForBackgroundTask?.(id, maxMs);
       },
     }),
+    ...(options.workspaceRoot !== undefined
+      ? [createDurableRunInspectionTool({ workspaceRoot: options.workspaceRoot })]
+      : []),
     // a model-issued follow-up is always framed as the main chat agent's, never the user's.
     createBackgroundContinueTool(async (request) => {
       const runtime = backgroundRuntime;

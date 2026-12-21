@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   InMemoryDurableRunStore,
+  InMemoryTraceSink,
   type AgentSpec,
   type DurableRunCheckpoint,
   type DurableRunCreate,
@@ -11,9 +12,11 @@ import {
   type DurableRunRecord,
   type DurableRunStatus,
   type DurableRunStore,
-  type Message
+  type Message,
+  type RunOutput
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import type { ChatEvalRecord } from "./eval-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
 import { orderedChatSessionIds } from "./session-controls.js";
 import { drainPendingSessionHandoffs, memorySessionHandoffStore, type SessionHandoffStore } from "./session-handoff.js";
@@ -80,6 +83,9 @@ interface HarnessOptions {
   readonly globalJson?: boolean;
   readonly workspaceRoot?: string;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  readonly getLastRunOutput?: () => RunOutput | undefined;
+  readonly getLastTraceSink?: () => InMemoryTraceSink | undefined;
+  readonly getEvalRecords?: () => readonly ChatEvalRecord[];
   readonly handoffStore?: SessionHandoffStore;
   readonly runnerArmed?: () => boolean;
 }
@@ -120,6 +126,15 @@ async function createHarness(options: boolean | HarnessOptions = false): Promise
     history,
     ...(typeof options !== "boolean" && options.getLastWorkflowReceipt !== undefined
       ? { getLastWorkflowReceipt: options.getLastWorkflowReceipt }
+      : {}),
+    ...(typeof options !== "boolean" && options.getLastRunOutput !== undefined
+      ? { getLastRunOutput: options.getLastRunOutput }
+      : {}),
+    ...(typeof options !== "boolean" && options.getLastTraceSink !== undefined
+      ? { getLastTraceSink: options.getLastTraceSink }
+      : {}),
+    ...(typeof options !== "boolean" && options.getEvalRecords !== undefined
+      ? { getEvalRecords: options.getEvalRecords }
       : {}),
     ...(typeof options !== "boolean" && options.handoffStore !== undefined
       ? { handoffStore: options.handoffStore }
@@ -434,6 +449,58 @@ describe("session lifecycle slash commands", () => {
         last: { available: true }
       }
     });
+  });
+
+  it("exports a local evidence bundle with transcript, run, trace, and evaluations", async () => {
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-chat-evidence-"));
+    try {
+      const trace = new InMemoryTraceSink();
+      trace.record({ id: "event-1", traceId: "trace-1", runId: "run-1", kind: "run.started", timestamp: "2026-12-21T00:00:00.000Z", data: {} });
+      const run = {
+        id: "run-1",
+        agentId: "omega-chat",
+        sessionId: "current-session",
+        content: "first reply",
+        messages: [],
+        toolResults: [{ id: "tool-1", name: "terminal_exec", ok: true, content: { stdout: "ok" } }],
+        learningItems: [],
+        memoriesWritten: [],
+        traceId: "trace-1"
+      } as RunOutput;
+      const h = await createHarness({
+        workspaceRoot,
+        getLastRunOutput: () => run,
+        getLastTraceSink: () => trace,
+        getEvalRecords: () => [{ protocol: "omega-chat-eval/v0", kind: "output.contains", criterion: "reply", passed: true, score: 1, modelTurn: false }]
+      });
+
+      await h.run("/export evidence --json");
+
+      const evidencePath = path.join(workspaceRoot, ".omega", "evidence", "current-session.json");
+      const receipt = jsonLines(h.output())[0] as { evidence: Record<string, unknown> };
+      expect(receipt.evidence).toMatchObject({
+        protocol: "omega-chat-evidence/v0",
+        command: "/export evidence",
+        ok: true,
+        format: "json",
+        path: ".omega/evidence/current-session.json",
+        run: true,
+        traceEvents: 1,
+        evaluations: 1,
+        modelTurn: false
+      });
+      const bundle = JSON.parse(await readFile(evidencePath, "utf8")) as Record<string, unknown>;
+      expect(bundle).toMatchObject({
+        protocol: "omega-chat-evidence/v0",
+        sessionId: "current-session",
+        projectId: "project-a",
+        run: { id: "run-1", traceId: "trace-1", toolResults: [{ id: "tool-1", name: "terminal_exec" }] },
+        trace: [{ id: "event-1", traceId: "trace-1" }],
+        evaluations: [{ criterion: "reply", passed: true }]
+      });
+    } finally {
+      await rm(workspaceRoot, { recursive: true, force: true });
+    }
   });
 
   it("exports the current transcript as markdown under a temporary workspace file", async () => {

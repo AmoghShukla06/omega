@@ -9,6 +9,7 @@ import {
   formatSessionImportResult,
   importForeignSessions,
   importedSessionId,
+  parseAntigravitySessionLog,
   parseClaudeCodeSessionLog,
   parseCodexSessionLog,
   scanForeignSessions
@@ -107,6 +108,21 @@ describe("session import parsers", () => {
     const legacy = parseCodexSessionLog(legacyCodexLog(), "/h/rollout-b.jsonl");
     expect(legacy.session).toMatchObject({ foreignId: "cx-legacy", title: "Rename the helper." });
     expect(legacy.session?.messages).toHaveLength(2);
+  });
+
+  it("parses readable Antigravity transcript turns and removes wrapper metadata", () => {
+    const parsed = parseAntigravitySessionLog(lines(
+      { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", created_at: "2026-12-03T10:00:00Z", content: "<USER_REQUEST>Fix the parser</USER_REQUEST><ADDITIONAL_METADATA>ignore</ADDITIONAL_METADATA>" },
+      { step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "I will inspect the parser." },
+      { step_index: 2, source: "MODEL", type: "GENERIC", content: "tool output" },
+      { step_index: 3, source: "SYSTEM", type: "CHECKPOINT", content: "old context" }
+    ), "/home/.gemini/antigravity-cli/brain/agy-123/.system_generated/logs/transcript_full.jsonl");
+    expect(parsed.session).toMatchObject({ source: "antigravity", foreignId: "agy-123", title: "Fix the parser" });
+    expect(parsed.session?.messages).toEqual([
+      { role: "user", content: "Fix the parser" },
+      { role: "assistant", content: "I will inspect the parser." }
+    ]);
+    expect(parsed.session?.skippedRecords).toBe(2);
   });
 
   it("refuses a log with no user turn", () => {

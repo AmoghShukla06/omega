@@ -34,6 +34,8 @@ import {
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
+import { appendMcpServerLog, recordMcpServerFailure } from "./mcp-log-store.js";
+import { isLocalOnlyMode } from "../local-only.js";
 
 /**
  * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
@@ -235,14 +237,23 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
       }
       // supervised dispatch: a live-transport throw (child died) is reported as a strike, then
       // rethrown unchanged so the model still sees the original tool error.
+      const started = Date.now();
       let result: ReturnType<ToolDefinition["execute"]>;
       try {
         result = run(input, context);
       } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (liveMcpStdioTools.has(mcpServerLiveKey(serverName))) {
+          appendMcpServerLog(serverName, `request failure: method=${tool.name} durationMs=${Date.now() - started} error=${message}\n`);
+        }
         reportMcpTransportError(serverName, error);
         throw error;
       }
       return Promise.resolve(result).catch((error: unknown): never => {
+        const message = error instanceof Error ? error.message : String(error);
+        if (liveMcpStdioTools.has(mcpServerLiveKey(serverName))) {
+          appendMcpServerLog(serverName, `request failure: method=${tool.name} durationMs=${Date.now() - started} error=${message}\n`);
+        }
         reportMcpTransportError(serverName, error);
         throw error;
       });
@@ -301,6 +312,8 @@ export interface ChatMcpBridgeOptions {
   readonly startupTimeoutMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
+  /** Under OMEGA_OFFLINE=1, skip remote HTTP MCP servers without probing or spawning them. */
+  readonly offline?: boolean;
 }
 
 export interface ChatMcpBridgeResult {
@@ -483,6 +496,8 @@ async function bridgeChatMcpServer(
     const raw = error instanceof Error ? error.message : String(error);
     const shown = describeMcpError(error);
     const detail = shown.slice(0, 120);
+    const persistDiagnostics = io.mcpClientFactory === undefined;
+    if (persistDiagnostics) recordMcpServerFailure(server.name, raw, env, Object.values(server.env ?? {}));
     options.supervisor?.observeFailure(server.name, detail);
     storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
     const hint = classifyMcpFailure(
@@ -498,7 +513,8 @@ async function bridgeChatMcpServer(
       mcpFailureCatalogHintFor(server.name),
       storedSecretNamesCache.value,
       options.hintSurface ?? "interactive",
-      shown
+      shown,
+      persistDiagnostics ? (options.hintSurface === "line" ? `omega mcp logs ${server.name}` : `/mcp logs ${server.name}`) : undefined
     );
     return {
       kind: "unavailable",
@@ -536,6 +552,9 @@ export async function loadChatMcpTools(
   const diagnostics: ChatMcpBridgeDiagnostic[] = [];
   const openedClients: McpClient[] = [];
   const env = io.env ?? process.env;
+  if (isLocalOnlyMode(env)) {
+    return { tools: [], notes: ["  · MCP and remote tools disabled by OMEGA_LOCAL_ONLY=1"], diagnostics: [] };
+  }
   const managed = loadManagedSettings(env);
   const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
   const serverByName = new Map(servers.map((s) => [s.name, s]));
@@ -556,11 +575,20 @@ export async function loadChatMcpTools(
     });
   }
   const activeServers = managedFiltered.allowed;
+  const offlineRemoteServers = options.offline === true
+    ? activeServers.filter((server) => ownField(server, "url") !== undefined)
+    : [];
+  const admittedServers = options.offline === true
+    ? activeServers.filter((server) => ownField(server, "url") === undefined)
+    : activeServers;
+  for (const server of offlineRemoteServers) {
+    notes.push(`  · ${server.name} disabled by OMEGA_OFFLINE=1 (remote MCP)`);
+  }
   // Config reloads, injected factories and disabled servers can bypass client creation. Admit all
   // inline values before any concurrent client or callback can persist them.
-  for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
+  for (const server of admittedServers) registerMcpEnvironmentValues(server.env ?? {});
   const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
-  const settled = await Promise.allSettled(activeServers.map((server) => bridgeChatMcpServer(
+  const settled = await Promise.allSettled(admittedServers.map((server) => bridgeChatMcpServer(
     server,
     io,
     options,
@@ -658,7 +686,8 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   return new McpStdioClient({
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
-    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {})
+    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
+    stderr: (chunk) => appendMcpServerLog(server.name, chunk, env, Object.values(resolvedEnv ?? {}))
   });
 }
 

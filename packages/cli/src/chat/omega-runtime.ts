@@ -76,6 +76,8 @@ import path from "node:path"; import { chatForgeGovernedWithoutForgeWarning, cre
 import { bindChatForgeReceipts } from "./chat-forge-receipts.js";
 import { createOrchestrationRefusalStopMiddleware } from "./orchestration-script-refusal-stop.js";
 import { ORCHESTRATION_SCRIPT_TOOL_NAME } from "./orchestration-script-tool.js";
+import { createOfflineNetworkToolsMiddleware, isOmegaOffline } from "./offline-network-tools.js";
+import { createChatPiiMaskingMiddleware } from "./chat-pii-masking.js";
 export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly args: readonly string[];
   readonly cfgArgs: readonly string[];
@@ -85,6 +87,8 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly getProvider?: () => ModelProvider;
   readonly model: string;
   readonly tools: readonly ToolDefinition[];
+  /** Normalized prefixes for remote MCP tools skipped under OMEGA_OFFLINE=1. */
+  readonly offlineMcpPrefixes?: readonly string[];
   /**
    * Tools the operator enabled explicitly (MCP servers, forged tools, simulator fixtures). The default
    * core tool surface always sends them; every other non-core tool in `tools` is deferred.
@@ -134,6 +138,8 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly turnReview?: ChatTurnReviewSource;
   readonly isTty: boolean;
   readonly json: boolean;
+  /** Session-local opt-in for masking PII in model input, tool I/O and model output. */
+  readonly piiMaskingEnabled?: () => boolean;
   readonly io: ChatCommandIo;
 }
 
@@ -1245,6 +1251,10 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
       })
     : undefined;
   const runtimeMiddleware: RuntimeMiddleware[] = [
+    ...(isOmegaOffline(options.io.env ?? process.env)
+      ? [createOfflineNetworkToolsMiddleware(options.offlineMcpPrefixes ?? [])]
+      : []),
+    ...(options.piiMaskingEnabled !== undefined ? [createChatPiiMaskingMiddleware(options.piiMaskingEnabled)] : []),
     ...(untrustedTurnRead !== undefined ? [untrustedTurnRead.middleware] : []),
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined

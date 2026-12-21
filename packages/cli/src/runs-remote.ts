@@ -225,6 +225,40 @@ function detailSummary(value: unknown): Record<string, unknown> {
   return { ...summary(value), ...Object.fromEntries(details.map((key) => [key, field(value, key)])),
     ...(agentRuns.size === 0 ? {} : { agentRuns: [...agentRuns.values()] }) };
 }
+
+const EXPORT_COLUMNS = ["source", "id", "status", "agent_id", "agent_name", "model", "session_id", "trace_id",
+  "created_at", "updated_at", "started_at", "ended_at", "error", "input", "output", "metadata"] as const;
+function exportCsvField(value: unknown): string {
+  const text = value === undefined || value === null ? "" : typeof value === "string" ? value : JSON.stringify(value);
+  const guarded = regExpTest(/^(?:\s*[=+\-@]|[\t\r])/, text) ? `'${text}` : text;
+  return regExpTest(/[",\r\n]/, guarded) ? `"${regExpReplace(guarded, /"/g, "\"\"")}"` : guarded;
+}
+function exportCsvRow(row: unknown): string {
+  const metadata = field(row, "metadata"), agentId = field(row, "agentId"), agentName = field(row, "agentName");
+  return ["run", field(row, "id"), field(row, "status"), agentId, agentName, field(row, "model") ?? field(metadata, "model"),
+    field(row, "sessionId"), field(row, "traceId"), field(row, "createdAt"), field(row, "updatedAt"), field(row, "startedAt"),
+    field(row, "endedAt"), field(row, "error"), field(row, "input"), field(row, "output"), metadata].map(exportCsvField).join(",");
+}
+function exportTime(value: string, flag: string): number {
+  if (!regExpTest(/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/, value)) {
+    throw new UsageError(`${flag} needs an ISO date or timestamp with timezone.`);
+  }
+  const day = splitDate(value), time = Date.parse(value);
+  if (!Number.isFinite(time) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value.slice(0, 10)) {
+    throw new UsageError(`${flag} needs a valid calendar date.`);
+  }
+  return time;
+}
+function splitDate(value: string): Date { return new Date(`${value.slice(0, 10)}T00:00:00.000Z`); }
+function matchesRemoteExport(row: unknown, since: number | undefined, until: number | undefined, agent: string | undefined,
+  model: string | undefined, failedOnly: boolean): boolean {
+  const started = field(row, "startedAt"), created = field(row, "createdAt");
+  const time = Date.parse(typeof started === "string" && started ? started : typeof created === "string" ? created : "");
+  return (since === undefined || time >= since) && (until === undefined || time < until)
+    && (agent === undefined || field(row, "agentId") === agent || field(row, "agentName") === agent)
+    && (model === undefined || field(row, "model") === model || field(field(row, "metadata"), "model") === model)
+    && (!failedOnly || (typeof field(row, "error") === "string" && (field(row, "error") as string).length > 0));
+}
 /** StudioRunCancellationReason in packages/studio-protocol/src/stream-modes.ts. */
 const CANCELLATION_REASONS = ["interrupted", "studio_restart_before_start", "studio_restart_queued"];
 /** `cancelled: <reason> — <message>` for a cancelled run with a known reason; an unknown reason shows nothing. */
@@ -596,9 +630,10 @@ export async function runsRemoteCommand(args: readonly string[], stdout: (text: 
     const profileServer = connection !== undefined && Object.hasOwn(connection, "studioServer") ? ownField(connection, "studioServer") : undefined;
     if (!flagged && envServer === undefined && profileServer === undefined) return undefined;
     requireValue(!runStore, "--run-store cannot be combined with a server connection.");
-    requireValue(action === "list" || action === "create" || ONE_RUN.includes(action ?? ""),
-      "Remote runs support list, get, create, join, stream, cancel, pause, resume and rerun; export is local-only.");
+    requireValue(action === "list" || action === "export" || action === "create" || ONE_RUN.includes(action ?? ""),
+      "Remote runs support list, export, get, create, join, stream, cancel, pause, resume and rerun.");
     const allowed = ["--server", "--token-file", "--json", ...(action === "list" ? ["--status", "--limit", ...(args.includes("--filter") ? FILTER_OPTIONS : [])] : [])
+      , ...(action === "export" ? ["--status", "--since", "--until", "--agent", "--model", "--error", "--limit", "--offset", "--out", "--format"] : [])
       , ...(action === "create" ? ["--entry", "--input", "--input-file", "--after-seconds", "--thread", "--idempotency-key", "--wait", "--timeout"] : [])
       , ...(action === "rerun" ? ["--idempotency-key"] : []), ...(action === "join" ? ["--timeout"] : []), ...(action === "stream" ? ["--max-events"] : [])
       , ...(action === "cancel" || action === "pause" || action === "resume" ? ["--reason"] : [])];
@@ -607,7 +642,7 @@ export async function runsRemoteCommand(args: readonly string[], stdout: (text: 
       const arg = args[i]!;
       if (!arg.startsWith("-")) { positional.push(arg); continue; }
       requireValue(allowed.includes(arg) && !options.has(arg), "Unknown or repeated remote option.");
-      const value = arg === "--json" || arg === "--ids" || (action === "create" && arg === "--wait") ? "true" : args[++i];
+      const value = arg === "--json" || arg === "--ids" || arg === "--error" || (action === "create" && arg === "--wait") ? "true" : args[++i];
       requireValue(value !== undefined && value.length > 0 && !value.startsWith("--"), `Missing value for ${arg}.`);
       options.set(arg, value);
     }
@@ -620,6 +655,12 @@ export async function runsRemoteCommand(args: readonly string[], stdout: (text: 
     const status = options.get("--status"), limit = options.get("--limit");
     requireValue(status === undefined || READ_STATUSES.includes(status) || status === "waiting_for_input", "Invalid --status for Studio runs.");
     requireValue(limit === undefined || (regExpTest(/^\d+(?![\s\S])/, limit) && Number.isSafeInteger(Number(limit)) && Number(limit) >= 1 && Number(limit) <= MAX_ROWS), "--limit must be an integer from 1 to 1000.");
+    if (action === "export") {
+      requireValue(!options.has("--json"), "--json is not valid for export; use --format jsonl or --format csv.");
+      requireValue(options.get("--format") === undefined || options.get("--format") === "jsonl" || options.get("--format") === "csv", "--format must be jsonl or csv.");
+      requireValue(options.get("--out") === undefined || options.get("--out")!.length > 0, "--out needs a <file>.");
+      requireValue(options.get("--since") === undefined || options.get("--until") === undefined || Date.parse(options.get("--since")!) <= Date.parse(options.get("--until")!), "--since must not be after --until.");
+    }
     // Every option is checked here, before any token or input file is read and before any request.
     const filterText = options.get("--filter");
     requireValue(!(options.has("--ids") && options.has("--json")), "Choose one: --json or --ids.");
@@ -721,6 +762,45 @@ export async function runsRemoteCommand(args: readonly string[], stdout: (text: 
       stderr(out);
       return 1;
     };
+    if (action === "export") {
+      const since = options.get("--since") === undefined ? undefined : exportTime(options.get("--since")!, "--since");
+      const until = options.get("--until") === undefined ? undefined : exportTime(options.get("--until")!, "--until");
+      requireValue(since === undefined || until === undefined || since <= until, "--since must not be after --until.");
+      const offsetText = options.get("--offset"), offset = offsetText === undefined ? 0 : Number(offsetText);
+      requireValue(offsetText === undefined || (regExpTest(/^\d+$/, offsetText) && Number.isSafeInteger(offset) && offset >= 0), "--offset must be a non-negative integer.");
+      const format = options.get("--format") ?? "jsonl", outputLimit = limit === undefined ? undefined : Number(limit);
+      const destination = options.get("--out");
+      const handle = destination === undefined ? undefined : await open(destination, "wx");
+      try {
+        const write = async (chunk: string): Promise<void> => {
+          if (bearer !== undefined && regExpTest(bearer, chunk)) throw new RemoteError("Run export withheld: it would contain the bearer token.");
+          const safe = redact(chunk);
+          if (Buffer.byteLength(safe, "utf8") > CAP) throw new RemoteError("Run export row exceeds 1 MiB; nothing was written.");
+          if (handle === undefined) stdout(safe); else await handle.write(safe, undefined, "utf8");
+        };
+        if (format === "csv") await write(`${EXPORT_COLUMNS.join(",")}\r\n`);
+        let serverOffset = 0, matched = 0, emitted = 0;
+        for (;;) {
+          const pageUrl = new URL(url.href); pageUrl.search = ""; pageUrl.pathname = `${path}/studio/v1/runs`;
+          if (status !== undefined) pageUrl.searchParams.set("status", status === "waiting_for_input" ? "waiting" : status);
+          pageUrl.searchParams.set("limit", String(MAX_ROWS)); pageUrl.searchParams.set("offset", String(serverOffset));
+          const page = validatePage(await request(pageUrl, token, { noun: "Run export" }), serverOffset, MAX_ROWS);
+          for (const row of page.rows) {
+            if (!matchesRemoteExport(row, since, until, options.get("--agent"), options.get("--model"), options.has("--error"))) continue;
+            if (matched++ < offset) continue;
+            if (format === "csv") await write(`${exportCsvRow(row)}\r\n`);
+            else await write(`${JSON.stringify(row)}\n`);
+            emitted += 1;
+            if (outputLimit !== undefined && emitted >= outputLimit) break;
+          }
+          if ((outputLimit !== undefined && emitted >= outputLimit) || page.nextOffset === null) break;
+          serverOffset = page.nextOffset;
+        }
+      } finally {
+        await handle?.close();
+      }
+      return 0;
+    }
     if (create !== undefined) {
       url.pathname = create.thread === undefined ? `${path}/studio/v1/runs` : `${path}/studio/v1/threads/${encodeURIComponent(create.thread)}/runs`;
       const input = create.inputFile === undefined ? create.input : await readInputFile(create.inputFile);

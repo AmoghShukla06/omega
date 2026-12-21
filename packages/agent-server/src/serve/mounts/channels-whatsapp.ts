@@ -1,6 +1,6 @@
 import { setPresetDecision } from "../preset-decision.js";
 import { createHash } from "node:crypto";
-import { registerKnownSecretValuesSource, type ContentPart } from "@omega/core";
+import { registerKnownSecretValuesSource, type ContentPart, type OmegaSpeechProvider } from "@omega/core";
 import { WHATSAPP_GRAPH_API_VERSION, createWhatsAppAdapter, formatChunks, decodeWhatsAppMessages, verifyWhatsAppSignature, whatsAppChallenge, type MessageEvent } from "@omega/gateway";
 import { findOperation } from "@omega/studio-protocol";
 import { StudioClient, StudioClientError } from "@omega/studio-protocol/client";
@@ -17,6 +17,7 @@ import { createChannelStopHold } from "./channel-stop-hold.js";
 import { createChannelRedrive } from "./channel-redrive.js";
 import { markChannelRunBody } from "./channel-run-body.js";
 import { MEDIA_REFUSAL, MediaRefusal, buildMediaParts, guardedFetch, mediaLimits, readCapped, readJson, type ChannelMediaOptions, type MediaFields, type MediaRef } from "./channel-media.js";
+import { ChannelSpeechRefusal, transcribeAudioParts } from "../../channels/channel-speech.js";
 
 /** A decoded message; one with attachments also carries their identifiers and caption (never bytes), which the inbox persists. */
 type WhatsAppEvent = MessageEvent & Partial<MediaFields>;
@@ -57,6 +58,8 @@ interface WhatsAppChannelOptions {
   readonly fetch?: typeof fetch;
   /** Lower the inbound media limits (10 MiB per item, 4 items per message, 30 s per download); a higher value is ignored. */
   readonly media?: ChannelMediaOptions;
+  /** Host-held speech-to-text for inbound audio parts; when absent, audio goes to the model unchanged. */
+  readonly channelSpeechProvider?: Pick<OmegaSpeechProvider, "transcribe">;
 }
 const fault = () => new Error("WhatsApp channel operation failed");
 /** The most of Meta's media-upload error message and details handed to the adapter to tell a type or size refusal. */
@@ -305,9 +308,11 @@ function whatsappMount(config: WhatsAppChannelConfig, verifyToken: string, appSe
     const current0 = inbox.get(item);
     let input: string | ContentPart[] = event.text;
     if (event.media !== undefined && current0 !== undefined && current0.runId === undefined && current0.runAttempted !== true) {
-      try { input = await buildMediaParts({ media: event.media, caption: event.caption ?? "" }, limits, download, closing.signal); }
-      catch (error) {
-        if (!(error instanceof MediaRefusal) || closing.signal.aborted) throw fault(); // Shutdown leaves the admission to be retried.
+      try {
+        input = await buildMediaParts({ media: event.media, caption: event.caption ?? "" }, limits, download, closing.signal);
+        input = await transcribeAudioParts(input, options.channelSpeechProvider, closing.signal);
+      } catch (error) {
+        if (!(error instanceof MediaRefusal || error instanceof ChannelSpeechRefusal) || closing.signal.aborted) throw fault(); // Shutdown leaves the admission to be retried.
         await deliver(item, MEDIA_REFUSAL, "notice"); return;
       }
     }

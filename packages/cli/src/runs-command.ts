@@ -1,7 +1,7 @@
-import { writeFile } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.js";
 import {
-  DurableRunController, summarizeDurableRun,
+  DurableRunController, isDurableRunRecord, summarizeDurableRun,
   InMemoryTraceSink, OmegaRuntime, ProviderRegistry,
   type DurableRunRecord,
   type DurableRunStatus,
@@ -55,8 +55,8 @@ export const RUNS_COMMAND_USAGE = [
   RUNS_SEARCH_REMOTE_USAGE,
   RUNS_COST_USAGE,
   RUNS_STATS_USAGE,
-  "omega runs list [--run-store .omega/runs.json|.omega/runs.sqlite] [--status queued|running|paused|waiting_for_input|succeeded|failed|cancelled] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--error] [--limit <n>] [--offset <n>] [--json]",
-  "omega runs export [--run-store <path>] [--status <s>] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--error] [--limit <n>] [--offset <n>] [--out <file>] [--format jsonl]",
+  "omega runs list [--run-store .omega/runs.json|.omega/runs.sqlite] [--status queued|running|paused|waiting_for_input|succeeded|failed|cancelled] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--model <id>] [--error] [--limit <n>] [--offset <n>] [--json]",
+  "omega runs export [--run-store <path>] [--status <s>] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--model <id>] [--error] [--chat] [--limit <n>] [--offset <n>] [--out <file>] [--format jsonl|csv]",
   "omega runs get <runId> [--run-store <path>] [--json]",
   "omega runs pause <runId> [--reason <text>] [--run-store <path>] [--json]",
   "omega runs resume <runId> [--reason <text>] [--run-store <path>] [--json]",
@@ -131,7 +131,7 @@ function field(value: unknown, key: string): unknown {
 }
 function runFilters(args: readonly string[]): (record: DurableRunRecord) => boolean {
   const options = new Map<string, string>();
-  const flags = ["--since", "--until", "--agent", "--error"];
+  const flags = ["--since", "--until", "--agent", "--model", "--error"];
   for (let i = 1; i < args.length; i++) {
     const flag = args[i]!;
     if (flags.some((name) => flag.startsWith(`${name}=`))) throw new Error("Filter options use separate values; --error takes no value.");
@@ -148,15 +148,66 @@ function runFilters(args: readonly string[]): (record: DurableRunRecord) => bool
   const since = options.has("--since") ? filterTime(options.get("--since")!, "--since") : undefined;
   const until = options.has("--until") ? filterTime(options.get("--until")!, "--until") : undefined;
   if (since !== undefined && until !== undefined && since > until) throw new Error("--since must not be after --until.");
-  const agent = options.get("--agent");
+  const agent = options.get("--agent"), model = options.get("--model");
   return (record) => {
     const started = field(record, "startedAt"), created = field(record, "createdAt");
     const time = Date.parse(typeof started === "string" && started ? started : typeof created === "string" ? created : "");
     if ((since !== undefined && !(time >= since)) || (until !== undefined && !(time < until))) return false;
     const identity = field(record, "agent"), error = field(record, "error");
     return (agent === undefined || field(identity, "id") === agent || field(identity, "name") === agent)
+      && (model === undefined || field(identity, "model") === model || field(field(record, "metadata"), "model") === model)
       && (!options.has("--error") || (typeof error === "string" && error.length > 0));
   };
+}
+
+const EXPORT_COLUMNS = ["source", "id", "status", "agent_id", "agent_name", "model", "session_id", "trace_id",
+  "created_at", "updated_at", "started_at", "ended_at", "error", "input", "output", "metadata"] as const;
+type ExportFormat = "jsonl" | "csv";
+
+function csvField(value: unknown): string {
+  const text = value === undefined || value === null ? "" : typeof value === "string" ? value : JSON.stringify(value);
+  const guarded = regExpTest(/^(?:\s*[=+\-@]|[\t\r])/, text) ? `'${text}` : text;
+  return regExpTest(/[",\r\n]/, guarded) ? `"${regExpReplace(guarded, /"/g, "\"\"")}"` : guarded;
+}
+
+function exportFields(record: DurableRunRecord): unknown[] {
+  const agent = record.agent, metadata = record.metadata;
+  const source = metadata?.["chatSessionProtocol"] === "omega-chat-session-transcript/v0" ? "chat" : "run";
+  return [source, record.id, record.status, agent.id, agent.name, agent.model, record.sessionId, record.traceId,
+    record.createdAt, record.updatedAt, record.startedAt, record.endedAt, record.error, record.input, record.output, metadata];
+}
+
+async function writeExport(records: readonly DurableRunRecord[], format: ExportFormat, destination: string | undefined,
+  out: (text: string) => void): Promise<void> {
+  const handle = destination === undefined ? undefined : await open(destination, "wx");
+  try {
+    const write = async (chunk: string): Promise<void> => {
+      if (handle === undefined) { out(chunk); return; }
+      await handle.write(chunk, undefined, "utf8");
+    };
+    if (format === "csv") await write(`${EXPORT_COLUMNS.join(",")}\r\n`);
+    for (const record of records) {
+      if (format === "jsonl") await write(`${JSON.stringify(record)}\n`);
+      else await write(`${exportFields(record).map(csvField).join(",")}\r\n`);
+    }
+  } finally {
+    await handle?.close();
+  }
+}
+
+async function readChatSessionExportRecords(storePath: string): Promise<DurableRunRecord[]> {
+  const recordsPath = path.join(path.dirname(storePath), "chat-sessions.v2", "records");
+  let names: string[];
+  try { names = (await readdir(recordsPath)).filter((name) => name.endsWith(".json")); }
+  catch { return []; }
+  const records: DurableRunRecord[] = [];
+  for (const name of names) {
+    try {
+      const value: unknown = JSON.parse(await readFile(path.join(recordsPath, name), "utf8"));
+      if (isDurableRunRecord(value)) records.push(value);
+    } catch { /* A concurrently written or corrupt session is not an exportable record. */ }
+  }
+  return records;
 }
 
 /** A controller for state changes only: pause and cancel never call the runtime, so it has no provider. */
@@ -216,7 +267,7 @@ async function runsAction(args: readonly string[], io: RunsCommandIo, given: Run
     return runsSearchRemote(args.slice(1), { stdout: out, stderr: err, ...(Object.hasOwn(io, "signal") && io.signal !== undefined ? { signal: io.signal } : {}) });
   }
   if (action !== undefined && action !== "help" && !args.includes("--help") && !args.includes("-h")) {
-    if (action === "list" || action === "get" || action === "cancel" || REMOTE_ONLY.includes(action) || ((action === "pause" || action === "resume") && hasRunConnectionFlag(args))) {
+    if (action === "list" || action === "export" || action === "get" || action === "cancel" || REMOTE_ONLY.includes(action) || ((action === "pause" || action === "resume") && hasRunConnectionFlag(args))) {
       // Ctrl-C ends a join, a stream or a create --wait with exit 130 instead of killing the process mid-line.
       let signal = Object.hasOwn(io, "signal") ? io.signal : undefined, stop: (() => void) | undefined;
       if (signal === undefined && (action === "join" || action === "stream" || (action === "create" && args.includes("--wait")))) {
@@ -299,8 +350,13 @@ async function runsAction(args: readonly string[], io: RunsCommandIo, given: Run
         return 2;
       }
     }
-    if (args.includes("--format") && valueAfter(args, "--format") !== "jsonl") {
-      out("error: --format must be jsonl\n");
+    const format = args.includes("--format") ? valueAfter(args, "--format") : "jsonl";
+    if (action === "export" && format !== "jsonl" && format !== "csv") {
+      out("error: --format must be jsonl or csv\n");
+      return 2;
+    }
+    if (action !== "export" && args.includes("--format")) {
+      out("error: --format is only valid for export\n");
       return 2;
     }
     const destination = valueAfter(args, "--out");
@@ -316,15 +372,20 @@ async function runsAction(args: readonly string[], io: RunsCommandIo, given: Run
     all.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const runs = all.slice(offset, limit === undefined ? undefined : offset + limit);
     if (action === "export") {
-      const text = runs.map((run) => `${JSON.stringify(run)}\n`).join("");
-      if (destination === undefined) out(text);
-      else {
-        try {
-          await writeFile(destination, text, { encoding: "utf8", flag: "wx" });
-        } catch (error) {
-          out(`error: --out could not create file: ${printable(error instanceof Error ? error.message : String(error))}\n`);
-          return 2;
-        }
+      const exportChat = args.includes("--chat");
+      if (exportChat && format === "jsonl") {
+        // Chat records are durable records too; --chat only broadens the source set.
+      }
+      const chat = exportChat ? (await readChatSessionExportRecords(storePath)).filter((record) =>
+        (status === undefined || record.status === status) && matches(record)) : [];
+      const selected = [...all, ...chat]
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .slice(offset, limit === undefined ? undefined : offset + limit);
+      try {
+        await writeExport(selected, format as ExportFormat, destination, out);
+      } catch (error) {
+        out(`error: --out could not create file: ${printable(error instanceof Error ? error.message : String(error))}\n`);
+        return 2;
       }
       return 0;
     }
@@ -334,7 +395,7 @@ async function runsAction(args: readonly string[], io: RunsCommandIo, given: Run
       out(runs.length > 0 ? `${runsTableLines(runs.map(listRow), tableWidth(given)).join("\n")}\n` :`(no durable runs in ${printable(storePath)})\n`);
       const remaining = all.length - offset - runs.length;
       if (limit !== undefined && remaining > 0) out(`${remaining} more; use --offset ${offset + runs.length}\n`);
-      if (offset === 0 && !["--status", "--since", "--until", "--agent", "--error"].some((flag) => args.includes(flag))) await chatSessionRows(storePath, out, err, all.length === 0);
+      if (offset === 0 && !["--status", "--since", "--until", "--agent", "--model", "--error"].some((flag) => args.includes(flag))) await chatSessionRows(storePath, out, err, all.length === 0);
     }
     return 0;
   }

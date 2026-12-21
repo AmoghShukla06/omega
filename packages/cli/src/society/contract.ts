@@ -5,7 +5,10 @@
  * boundary is what keeps UI ⇄ agent provably separated.
  */
 
-export type SocietyStatus = "running" | "ok" | "failed";
+import type { ChildStatusState } from "../chat/child-status.js";
+
+/** Society keeps `ok` for compatibility, while active/terminal child states use the shared vocabulary. */
+export type SocietyStatus = "ok" | Extract<ChildStatusState, "running" | "waiting_for_input" | "retrying" | "timed_out" | "failed_early" | "failed">;
 
 /**
  * One progress event from a society run. The adapter emits these as the engine works; the UI consumes only
@@ -15,8 +18,11 @@ export type SocietyStatus = "running" | "ok" | "failed";
  */
 export type SocietyEvent =
   | { readonly kind: "plan"; readonly nodeId: string; readonly parentId?: string; readonly title: string; readonly at?: number }
-  | { readonly kind: "agent.start"; readonly nodeId: string; readonly agentId: string; readonly label: string; readonly task?: string; readonly at?: number }
+  | { readonly kind: "agent.start"; readonly nodeId: string; readonly agentId: string; readonly label: string; readonly task?: string; readonly model?: string; readonly at?: number }
+  | { readonly kind: "agent.usage"; readonly nodeId?: string; readonly agentId: string; readonly inputTokens: number; readonly outputTokens: number; readonly costUsd?: number; readonly at?: number }
   | { readonly kind: "agent.delta"; readonly nodeId: string; readonly agentId: string; readonly text: string }
+  /** A lifecycle update from the adapter; reasonCode is stable machine-readable context. */
+  | { readonly kind: "agent.state"; readonly nodeId: string; readonly agentId: string; readonly status: Exclude<SocietyStatus, "ok">; readonly reasonCode?: string; readonly at?: number }
   | { readonly kind: "tool"; readonly nodeId: string; readonly agentId: string; readonly name: string; readonly state: SocietyStatus; readonly detail?: string }
   | { readonly kind: "agent.tool"; readonly nodeId: string; readonly agentId: string; readonly toolName: string; readonly ok: boolean; readonly executed?: boolean; readonly at?: number }
   | { readonly kind: "agent.end"; readonly nodeId: string; readonly agentId: string; readonly ok: boolean; readonly summary?: string; readonly at?: number }
@@ -53,8 +59,17 @@ export interface SocietyTreeAgent {
   readonly id: string;
   readonly label: string;
   readonly status: SocietyStatus;
+  /** The model this member is using, when the provider exposes it. */
+  readonly model?: string;
+  /** Stable machine-readable context for waiting/retry/timeout/failure states. */
+  readonly reasonCode?: string;
   /** Latest activity line (newest delta / tool detail), for the live row. */
   readonly activity?: string;
+  /** Cumulative prompt and completion tokens reported by this member's model calls. */
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  /** Cumulative billed USD when the active route exposes a price; absent means unpriced. */
+  readonly costUsd?: number;
   readonly toolCount: number;
   /** Name of the most recent tool this agent invoked — powers the per-member `⎿ <tool>` badge. Absent until one fires. */
   readonly lastTool?: string;

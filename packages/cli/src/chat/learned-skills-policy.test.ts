@@ -406,7 +406,7 @@ describe("ruling 330 (9): load_skill applies no allowedTools lease", () => {
     expect(session.code).toBe(0);
     const loaded = model.log.find((entry) => entry.request.callsSinceUser.at(-1) === LOAD_SKILL_TOOL_NAME)!;
     const result = JSON.parse(loaded.request.toolResultTexts.at(-1)!) as Record<string, unknown>;
-    expect(Object.keys(result).sort()).toEqual(["admission", "grants", "kind", "name", "provenance", "source", "text"]);
+    expect(Object.keys(result).sort()).toEqual(["admission", "grants", "kind", "name", "provenance", "signature", "source", "text", "version"]);
     expect(loaded.request.tools).toEqual(model.log[0]!.request.tools);
     expect(session.questions.some((q) => q.command.startsWith(LOAD_SKILL_TOOL_NAME))).toBe(false);
     expect(session.questions.some((q) => q.command.includes("notes.md"))).toBe(true);

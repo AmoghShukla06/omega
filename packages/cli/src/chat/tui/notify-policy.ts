@@ -16,7 +16,8 @@
  *
  * W2-15 extends the same policy with three more event kinds — lane-settled (a background lane
  * finished/failed), schedule-fired (a scheduled task's prompt just ran), merge-pending (done lane
- * work parked in a worktree, waiting for /merge-task review) — and per-event toggles. The toggles
+ * work parked in a worktree, waiting for /merge-task review) — and per-event toggles. Remote lanes
+ * add lane-stalled for a quota or rate-limit stop. The toggles
  * are DATA passed in by the caller (persisted by notify-sinks.ts); an event whose toggle is off
  * decides to nothing. Every kind defaults ON; a lane the operator cancelled stays silent (a cancel
  * is operator-initiated — they are at the keyboard).
@@ -30,6 +31,7 @@ export const NOTIFY_EVENT_KINDS = [
   "turn-failed",
   "approval",
   "lane-settled",
+  "lane-stalled",
   "schedule-fired",
   "merge-pending"
 ] as const;
@@ -72,11 +74,25 @@ export type TuiNotifyEvent =
       readonly hasHiddenControlCharacters?: boolean;
     }
   | {
-      /** W2-15 — a background lane settled (done/failed; a cancelled lane never notifies). */
+      /** A background lane changed state (done/waiting/failed; a cancelled or parked lane never notifies). */
       readonly kind: "lane-settled";
       readonly laneId: string;
-      readonly status: "done" | "failed" | "cancelled";
+      readonly status: "done" | "waiting" | "failed" | "cancelled";
       /** The lane's task text — clipped to a preview. */
+      readonly task: string;
+    }
+  | {
+      /** A live background lane crossed the no-progress threshold. */
+      readonly kind: "lane-stalled";
+      readonly laneId: string;
+      readonly stalledForMs: number;
+      /** The lane's task text — clipped to a preview. */
+      readonly task: string;
+    }
+  | {
+      /** A remote lane stopped on provider quota or rate limit. */
+      readonly kind: "lane-stalled";
+      readonly laneId: string;
       readonly task: string;
     }
   | {
@@ -119,12 +135,19 @@ export function decideTurnNotification(
     };
   }
   if (event.kind === "lane-settled") {
-    if (event.status === "cancelled") {
-      return undefined; // the operator cancelled it — they're at the keyboard
+    if (event.status === "cancelled" || event.status === "waiting") {
+      return undefined; // the operator cancelled it or it parked for a reply — no notification needed
     }
     const preview = oneLinePreview(event.task);
     return {
       message: `Omega — background ${oneLinePreview(event.laneId)} ${event.status}${preview.length > 0 ? `: ${preview}` : ""}`,
+      bell: false
+    };
+  }
+  if (event.kind === "lane-stalled") {
+    const preview = oneLinePreview(event.task);
+    return {
+      message: `Omega — background ${oneLinePreview(event.laneId)} ${"stalledForMs" in event ? `stalled after ${formatNotifyElapsed(event.stalledForMs)}` : "quota-stalled"}${preview.length > 0 ? `: ${preview}` : ""}`,
       bell: false
     };
   }
@@ -175,6 +198,13 @@ export function turnFailureHeadline(decoratedError: string): string {
 }
 
 /** Flatten to one clean line (shared sanitizer rule) and clip to the first 80 chars (+ "…"). */
+function formatNotifyElapsed(ms: number): string {
+  const seconds = Math.floor(Math.max(0, ms) / 1_000);
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3_600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(seconds / 3_600)}h ${String(Math.floor((seconds % 3_600) / 60)).padStart(2, "0")}m`;
+}
+
 function oneLinePreview(text: string): string {
   const flat = replaceControlCharsWithSpaces(text).replace(/ {2,}/g, " ").trim();
   if (flat.length <= NOTIFY_PREVIEW_CHARS) {

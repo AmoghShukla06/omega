@@ -61,6 +61,12 @@
       "reason": "The embodiment profile documents deterministic ids from the injected clock and its own write counter (unique within one profile); the profile is one JSON document persisted whole, so ids never meet another process's ids."
     },
     {
+      "file": "packages/cli/src/chat/mcp-log-store.ts",
+      "site": "`[${new Date().toISOString()}] ${safe}`",
+      "category": "log-line",
+      "reason": "Timestamp prefix on a line of a bounded, redacted MCP server log; it labels when the line was written and is never used as an identifier."
+    },
+    {
       "file": "packages/cli/src/runs-watch.ts",
       "site": "`+ ${time} ${run.id} ${run.entry} ${run.status}${suffix(shown)}`",
       "category": "log-line",

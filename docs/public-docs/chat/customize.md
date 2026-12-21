@@ -214,6 +214,30 @@ The settings file, the payload and the router are `packages/cli/src/chat/notify-
 
 </details>
 
+## Follow the live TUI lifecycle
+
+A supervisor or extension can observe the same full-screen session without scraping terminal output:
+
+```bash
+omega chat --events-file .omega/tui-events.jsonl
+```
+
+The file is append-only JSONL. Each record uses the versioned `omega-tui-lifecycle/v1` protocol and carries the current session id, workspace, and a process-local sequence number:
+
+```json
+{"protocol":"omega-tui-lifecycle/v1","event":"turn.accepted","at":"2026-12-21T12:00:00.000Z","sessionId":"chat-123","workspace":"/work/app","sequence":3}
+```
+
+`session.start` and `session.end` bracket the stream. Other event names are live TUI lifecycle stages, including turn acceptance and settlement, tool calls and results, memory recall, approvals, runtime work, and failures. The sink is best-effort: an unwritable path never interrupts the chat. Use `--events-file` only with the full-screen TUI; it is refused with `--json`, `--classic` or `--no-tui` unless `--tui` is explicit.
+
+The event schema is pinned in `packages/cli/src/chat/tui/lifecycle-events.ts` and `packages/cli/src/chat/tui/lifecycle-events.test.ts`.
+
+<details><summary>Source</summary>
+
+The flag is accepted by `packages/cli/src/chat-command/tui-routing.ts`, and the live controller stages are wired by `packages/cli/src/chat/tui/entry.tsx`.
+
+</details>
+
 ## The full-screen terminal's look and keys
 
 The full-screen terminal has its own display settings and saves them to `~/.omega/tui-preferences.json`. The names each command accepts, and what `/keymap set` does, read from the modules the full-screen terminal runs:

@@ -46,13 +46,15 @@ import {
 } from "./otel-egress-delivery.js";
 import { toOtelSpans } from "./otel-export.js";
 import { encodeOtlpProtobuf } from "./otel-protobuf.js";
-import type { OtlpKeyValue, OtlpSpan } from "./otel-export.js";
+import { genAiTextAttr } from "./otel-genai-spans.js";
+import type { OtlpAnyValue, OtlpKeyValue, OtlpSpan } from "./otel-export.js";
 import type { TraceEvent, TraceSink } from "./types.js";
 import { updateOpenCalls } from "./trace-call-lifecycle.js";
 import { continuationBatch, continuationSpan, forgetContinuations } from "./otel-egress-continuation.js";
 import { genAiContentBySpan, genAiEvaluationEventsBySpan } from "./otel-genai-content.js";
 import { registerTraceEventDetailConsumer, releaseTraceEventDetail } from "./trace-detail.js";
 import { startOtelGenAiMetrics } from "./otel-genai-metrics.js";
+import { recordOtelLogsDropped, recordOtelLogsExported } from "./otel-egress-stats.js";
 
 export type { OtelEgressEncodeContext, OtelEgressEncodedRequest, OtelEgressEncodedTrace, OtelEgressRetryPolicy };
 // Keep the custom encoder/retry JSON contract; only default OTLP requests carry binary bodies.
@@ -71,6 +73,29 @@ export interface OtlpTraceExportRequest {
       readonly spans: readonly OtlpSpan[];
     }[];
   }[];
+}
+
+/** The wire envelope a standard OTLP/HTTP collector accepts at `/v1/logs`. */
+export interface OtlpLogsExportRequest {
+  readonly resourceLogs: readonly {
+    readonly resource: { readonly attributes: readonly OtlpKeyValue[] };
+    readonly scopeLogs: readonly {
+      readonly scope: { readonly name: string; readonly version: string };
+      readonly logRecords: readonly OtlpLogRecord[];
+    }[];
+  }[];
+}
+
+/** One structured OTLP log record derived from one safe Omega trace event. */
+export interface OtlpLogRecord {
+  readonly timeUnixNano: string;
+  readonly observedTimeUnixNano: string;
+  readonly severityNumber: number;
+  readonly severityText: "INFO" | "WARN" | "ERROR";
+  readonly body: OtlpAnyValue;
+  readonly attributes: readonly OtlpKeyValue[];
+  readonly traceId: string;
+  readonly spanId: string;
 }
 
 /**
@@ -101,6 +126,10 @@ export interface OtelEgressStats {
   readonly queued: number;
   /** Span attributes withheld because they were not on {@link OTEL_SPAN_ATTRIBUTE_ALLOWLIST}; non-zero is normal: it counts what did NOT leave. */
   readonly attributesDropped: number;
+  /** Structured log records acknowledged by the collector. */
+  readonly logsExported: number;
+  /** Structured log records dropped after a failed log POST. */
+  readonly logsDropped: number;
 }
 
 /**
@@ -120,6 +149,14 @@ export interface OtelEgressOptions {
    * {@link OtelEgressOptions.appendTracesPath} is false.
    */
   readonly endpoint: string;
+  /** A signal-specific OTLP/HTTP logs URL. When set, `logsEnabled` is true unless explicitly disabled. */
+  readonly logsEndpoint?: string;
+  /** Whether to emit OTLP log records for the buffered trace events. */
+  readonly logsEnabled?: boolean;
+  /** Headers for the logs signal; defaults to `headers` when omitted. */
+  readonly logsHeaders?: Readonly<Record<string, string>>;
+  /** Whether `logsEndpoint` is a complete URL rather than a collector base URL. */
+  readonly appendLogsPath?: boolean;
   /**
    * Default OTLP encoding only; custom `encodeTrace` requests stay JSON.
    * @default "http/json"
@@ -387,6 +424,12 @@ export function resolveTracesUrl(endpoint: string): string {
   return trimmed.endsWith("/v1/traces") ? trimmed : `${trimmed}/v1/traces`;
 }
 
+/** Append the standard logs path to a collector base URL. */
+export function resolveLogsUrl(endpoint: string): string {
+  const trimmed = endpoint.replace(/\/+$/, "");
+  return trimmed.endsWith("/v1/logs") ? trimmed : `${trimmed}/v1/logs`;
+}
+
 /**
  * Deterministic per-TRACE sampling decision.
  *
@@ -417,8 +460,11 @@ export function traceIsSampled(traceId: string, ratio: number): boolean {
  */
 export class OtelEgressSink implements TraceSink {
   private readonly url: string;
+  private readonly logsUrl: string | undefined;
+  private readonly logsEnabled: boolean;
   private readonly protobuf: boolean;
   private readonly headers: Record<string, string>;
+  private readonly logsHeaders: Record<string, string>;
   private readonly batchSize: number;
   private readonly requestTimeoutMs: number;
   private readonly flushIntervalMs: number;
@@ -466,6 +512,8 @@ export class OtelEgressSink implements TraceSink {
   private exported = 0;
   private failedPosts = 0;
   private attributesDropped = 0;
+  private logsExported = 0;
+  private logsDropped = 0;
   private readonly drops: Record<OtelEgressDropReason, number> = { queue_full: 0, post_failed: 0, sampled_out: 0, kind_excluded: 0, closed: 0 };
   /** Same reasons as {@link drops}, but `post_failed` counts events too, so loss reads in the unit of `recorded`. */
   private readonly droppedEvents: Record<OtelEgressDropReason, number> = {
@@ -484,7 +532,11 @@ export class OtelEgressSink implements TraceSink {
   constructor(options: OtelEgressOptions) {
     // `appendTracesPath: false` posts to the endpoint verbatim, trailing slash included (OTel spec).
     this.url = options.appendTracesPath === false ? options.endpoint : resolveTracesUrl(options.endpoint);
+    this.logsUrl = options.logsEndpoint === undefined ? undefined
+      : options.appendLogsPath === false ? options.logsEndpoint : resolveLogsUrl(options.logsEndpoint);
+    this.logsEnabled = this.logsUrl !== undefined && (options.logsEnabled === true || options.logsEnabled === undefined);
     this.headers = { ...(options.headers ?? {}) };
+    this.logsHeaders = { ...(options.logsHeaders ?? options.headers ?? {}) };
     this.protobuf = options.protocol === "http/protobuf";
     this.batchSize = Math.max(1, Math.floor(options.batchSize ?? DEFAULT_BATCH_SIZE));
     const timeout = options.requestTimeoutMs;
@@ -552,7 +604,8 @@ export class OtelEgressSink implements TraceSink {
         this.pendingCount -= early.length;
         for (const held of early) if (sampled) this.record(held); else this.drop([held], "sampled_out");
       }
-      if (!sampled) {
+      // Logs are an independent OTel signal: trace sampling must not erase the operator's log stream.
+      if (!sampled && !this.logsEnabled) {
         this.drop([event], "sampled_out");
         return;
       }
@@ -613,6 +666,10 @@ export class OtelEgressSink implements TraceSink {
       this.samplingDecisions.set(traceId, { sampled, runId: "", completed: false });
       for (const event of held) if (sampled) this.record(event); else this.drop([event], "sampled_out");
     }
+  }
+
+  private isTraceSampled(traceId: string): boolean {
+    return this.samplingDecisions.get(traceId)?.sampled ?? traceIsSampled(traceId, this.sampleRatio);
   }
 
   /** `undefined`: parent-based and this trace's start has not arrived yet. */
@@ -682,6 +739,10 @@ export class OtelEgressSink implements TraceSink {
   /** Count events dropped before any encoding saw them, and tell `onDrop`. Never throws. */
   private drop(events: readonly TraceEvent[], reason: OtelEgressDropReason): void {
     this.drops[reason] += events.length; this.droppedEvents[reason] += events.length;
+    if (this.logsEnabled && reason !== "sampled_out") {
+      this.logsDropped += events.length;
+      recordOtelLogsDropped(events.length);
+    }
     if (this.releaseDetail) for (const event of events) releaseTraceEventDetail(event);
     if (reason === "queue_full" || reason === "closed") for (const event of events) this.detailRuns.delete(event.runId);
     if (this.onDrop === undefined || events.length === 0) return;
@@ -828,7 +889,8 @@ export class OtelEgressSink implements TraceSink {
       dropped: { ...this.drops },
       exportedEvents: this.exportedEvents, droppedEvents: { ...this.droppedEvents },
       failedPosts: this.failedPosts, queued: this.queuedCount,
-      attributesDropped: this.attributesDropped
+      attributesDropped: this.attributesDropped,
+      logsExported: this.logsExported, logsDropped: this.logsDropped
     };
   }
 
@@ -878,22 +940,40 @@ export class OtelEgressSink implements TraceSink {
     // Invariant 4: defer record's encoder work so the run returns first. Idle timers encode
     // immediately to return held starts before another event can take the trace's buffer.
     if (deferEncoding) await new Promise<void>((resolve) => setImmediate(resolve));
-    let requests: readonly OtelEgressEncodedRequest[]; let sentEvents = batch.length; // Held events count when sent.
+    const traceSampled = batch.length === 0 || this.isTraceSampled(batch[0]!.traceId);
+    let requests: readonly OtelEgressEncodedRequest[] = [];
+    let logBatch = batch;
+    let sentEvents = batch.length; // Held events count when sent.
+    let traceEncoded = true;
     try {
-      const encoded = this.encodeTrace !== undefined ? this.encodeTrace(batch, { final }) : this.encodeOtlp(batch);
-      const trace = Array.isArray(encoded) ? undefined : (encoded as OtelEgressEncodedTrace);
-      requests = trace === undefined ? (encoded as readonly OtelEgressEncodedRequest[]) : trace.requests;
-      if (!final && trace?.hold !== undefined && trace.hold.length > 0) { sentEvents = Math.max(0, batch.length - trace.hold.length); this.rebuffer(trace.hold, firstSeenMs); }
+      if (traceSampled && this.encodeTrace !== undefined) {
+        const encoded = this.encodeTrace(batch, { final });
+        const trace = Array.isArray(encoded) ? undefined : (encoded as OtelEgressEncodedTrace);
+        requests = trace === undefined ? (encoded as readonly OtelEgressEncodedRequest[]) : trace.requests;
+        if (!final && trace?.hold !== undefined && trace.hold.length > 0) {
+          const held = new Set(trace.hold);
+          logBatch = batch.filter((event) => !held.has(event));
+          sentEvents = logBatch.length;
+          this.rebuffer(trace.hold, firstSeenMs);
+        }
+      } else if (traceSampled) {
+        requests = this.encodeOtlp(batch);
+      }
     } catch {
-      // An unencodable batch is a drop, not a crash, and not an infinite retry.
-      this.drops.post_failed += batch.length; this.droppedEvents.post_failed += batch.length;
-      return;
+      // An unencodable batch is a drop, not a crash, and not an infinite retry. Logs still get
+      // their independent chance to reach the collector.
+      traceEncoded = false;
     } finally {
       if (this.releaseDetail) for (const event of batch) releaseTraceEventDetail(event);
     }
-    let allDelivered = true; // A trace that only partly arrived is a loss: its events count once, as failed.
+    let allDelivered = traceEncoded;
     for (const request of requests) if (request.spanCount > 0 && !(await this.post(request))) allDelivered = false;
-    if (allDelivered) this.exportedEvents += sentEvents; else this.droppedEvents.post_failed += sentEvents;
+    if (this.logsEnabled && this.logsUrl !== undefined && !(await this.postLogs(logBatch))) allDelivered = false;
+    if (allDelivered) this.exportedEvents += sentEvents;
+    else {
+      if (!traceEncoded) this.drops.post_failed += sentEvents;
+      this.droppedEvents.post_failed += sentEvents;
+    }
   }
 
   /**
@@ -942,6 +1022,86 @@ export class OtelEgressSink implements TraceSink {
     return outcome.delivered;
   }
 
+  /** Post the same bounded, redacted trace events as OTLP structured log records. */
+  private async postLogs(events: readonly TraceEvent[]): Promise<boolean> {
+    if (this.logsUrl === undefined || events.length === 0) return true;
+    const records = this.logRecords(events);
+    let allDelivered = true;
+    for (let start = 0; start < records.length; start += this.batchSize) {
+      const chunk = records.slice(start, start + this.batchSize);
+      const headers: Record<string, string> = { "content-type": "application/json", ...this.logsHeaders };
+      const outcome = await postWithRetry(this.logsUrl, headers, JSON.stringify(this.logsEnvelope(chunk)), {
+        fetch: this.doFetch,
+        retry: this.retry,
+        requestTimeoutMs: this.requestTimeoutMs,
+        sleep: this.sleep
+      });
+      this.failedPosts += outcome.failedAttempts;
+      if (outcome.delivered) {
+        this.logsExported += chunk.length;
+        recordOtelLogsExported(chunk.length);
+      } else {
+        this.logsDropped += chunk.length;
+        recordOtelLogsDropped(chunk.length);
+        allDelivered = false;
+      }
+    }
+    return allDelivered;
+  }
+
+  private logRecords(events: readonly TraceEvent[]): OtlpLogRecord[] {
+    const sessions = new Map<string, string>();
+    for (const event of events) {
+      const sessionId = event.data.sessionId;
+      if (typeof sessionId === "string" && sessionId !== "" && !sessions.has(event.runId)) sessions.set(event.runId, sessionId);
+    }
+    return events.map((event) => {
+      const message = logMessage(event);
+      const attributes: OtlpKeyValue[] = [];
+      const addAttribute = (key: string, value: OtlpAnyValue): void => {
+        if (this.attributeAllowlist.has(key)) attributes.push({ key, value });
+        else this.attributesDropped += 1;
+      };
+      addAttribute("omega.run.id", { stringValue: event.runId });
+      addAttribute("omega.trace.id", { stringValue: event.traceId });
+      addAttribute("omega.event.kind", { stringValue: event.kind });
+      if (sessions.has(event.runId)) addAttribute("session.id", { stringValue: sessions.get(event.runId)! });
+      for (const [key, value] of Object.entries(event.data)) {
+        if (!this.attributeAllowlist.has(key) || attributes.some((attribute) => attribute.key === key)) {
+          this.attributesDropped += 1;
+          continue;
+        }
+        const encoded = logAnyValue(value);
+        if (encoded !== undefined) attributes.push({ key, value: encoded });
+        else this.attributesDropped += 1;
+      }
+      const severity = logSeverity(event);
+      return {
+        timeUnixNano: isoToUnixNano(event.timestamp),
+        observedTimeUnixNano: epochMillisToUnixNano(this.now()),
+        severityNumber: severity.number,
+        severityText: severity.text,
+        body: { stringValue: message },
+        attributes,
+        traceId: toOtlpWireId(event.traceId, 32),
+        spanId: toOtlpWireId(event.id, 16)
+      };
+    });
+  }
+
+  private logsEnvelope(logRecords: readonly OtlpLogRecord[]): OtlpLogsExportRequest {
+    return {
+      resourceLogs: [{
+        resource: { attributes: [
+          { key: "service.name", value: { stringValue: this.serviceName } },
+          { key: "service.version", value: { stringValue: this.serviceVersion } },
+          { key: "telemetry.sdk.name", value: { stringValue: "omega" } }
+        ] },
+        scopeLogs: [{ scope: { name: "@omega/core", version: this.serviceVersion }, logRecords }]
+      }]
+    };
+  }
+
   /**
    * Put a span on the wire: normalize its ids into the OTLP formats, then strip every attribute
    * outside the allowlist and count what was stripped.
@@ -987,6 +1147,47 @@ export class OtelEgressSink implements TraceSink {
       ]
     };
   }
+}
+
+function logMessage(event: TraceEvent): string {
+  // Keep the body on the same closed, redaction-safe footing as span attributes. Event payloads can
+  // contain prompts, tool arguments and provider text; the kind is a stable operator-facing message.
+  return event.kind;
+}
+
+function logSeverity(event: TraceEvent): { readonly number: number; readonly text: "INFO" | "WARN" | "ERROR" } {
+  const kind = event.kind.toLowerCase();
+  if (kind.endsWith(".failed") || kind.includes("error") || Object.hasOwn(event.data, "error")) {
+    return { number: 17, text: "ERROR" };
+  }
+  if (kind.includes("warn") || kind.includes("blocked") || kind.includes("refused") || kind.includes("rejected") ||
+      kind.includes("denied") || kind.includes("fallback") || kind.includes("skipped") || kind.endsWith(".cancelled")) {
+    return { number: 13, text: "WARN" };
+  }
+  return { number: 9, text: "INFO" };
+}
+
+function logAnyValue(value: unknown, depth = 0): OtlpAnyValue | undefined {
+  if (typeof value === "string") {
+    const safe = genAiTextAttr(value, 2048);
+    return safe === undefined ? undefined : { stringValue: safe };
+  }
+  if (typeof value === "boolean") return { boolValue: value };
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Number.isInteger(value) && Number.isSafeInteger(value) ? { intValue: String(value) } : { doubleValue: value };
+  }
+  if (depth >= 2 || !Array.isArray(value)) return undefined;
+  const values = value.map((item) => logAnyValue(item, depth + 1)).filter((item): item is OtlpAnyValue => item !== undefined);
+  return values.length === value.length ? { arrayValue: { values } } : undefined;
+}
+
+function isoToUnixNano(value: string): string {
+  const milliseconds = Date.parse(value);
+  return Number.isNaN(milliseconds) ? "0" : (BigInt(milliseconds) * 1_000_000n).toString();
+}
+
+function epochMillisToUnixNano(value: number): string {
+  return Number.isFinite(value) ? (BigInt(Math.floor(value)) * 1_000_000n).toString() : "0";
 }
 
 /**
@@ -1098,9 +1299,24 @@ export function resolveOtelEgressFromEnv(
 ): OtelEgressSink | undefined {
   const tracesEndpoint = env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?.trim();
   const signalSpecific = tracesEndpoint !== undefined && tracesEndpoint !== "";
-  const endpoint = signalSpecific ? tracesEndpoint : env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
+  const baseEndpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
+  const tracesConfigured = signalSpecific || Boolean(baseEndpoint);
+  const logsRequested = env.OTEL_LOGS_EXPORTER?.split(",").some((name) => name.trim() === "otlp") === true &&
+    env.OTEL_SDK_DISABLED?.trim().toLowerCase() !== "true";
+  const logsSignalEndpoint = env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT?.trim();
+  const logsSignalSpecific = logsSignalEndpoint !== undefined && logsSignalEndpoint !== "";
+  const logsProtocolVariable = env.OTEL_EXPORTER_OTLP_LOGS_PROTOCOL !== undefined
+    ? "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL" : "OTEL_EXPORTER_OTLP_PROTOCOL";
+  const logsProtocol = env[logsProtocolVariable];
+  const logsProtocolSupported = logsProtocol === undefined || logsProtocol === "http/json";
+  if (logsRequested && !logsProtocolSupported) {
+    console.warn(`Unsupported ${logsProtocolVariable}; OTLP logs export requires http/json.`);
+  }
+  const logsEnabled = logsRequested && logsProtocolSupported && (logsSignalSpecific || Boolean(baseEndpoint));
+  const logsEndpoint = logsEnabled ? (logsSignalSpecific ? logsSignalEndpoint : baseEndpoint) : undefined;
   const metrics = startOtelGenAiMetrics(env, parseOtlpHeaders(env.OTEL_EXPORTER_OTLP_METRICS_HEADERS ?? env.OTEL_EXPORTER_OTLP_HEADERS));
-  if (!endpoint && !metrics) return undefined;
+  const metricsEndpoint = env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT?.trim();
+  if (!tracesConfigured && logsEndpoint === undefined && !metrics) return undefined;
   const sampler = resolveSampler(env);
   const protocolVariable = env.OTEL_EXPORTER_OTLP_TRACES_PROTOCOL !== undefined
     ? "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL" : "OTEL_EXPORTER_OTLP_PROTOCOL";
@@ -1108,12 +1324,20 @@ export function resolveOtelEgressFromEnv(
   if (protocol !== undefined && protocol !== "http/json" && protocol !== "http/protobuf") {
     console.warn(`Unsupported ${protocolVariable}; using the default JSON trace encoding.`);
   }
-  const resolvedRequestTimeoutMs = positiveInt(env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? env.OTEL_EXPORTER_OTLP_TIMEOUT, DEFAULT_REQUEST_TIMEOUT_MS);
+  const endpoint = signalSpecific ? tracesEndpoint! : baseEndpoint ?? metricsEndpoint ?? logsEndpoint!;
+  const resolvedRequestTimeoutMs = positiveInt(
+    env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? env.OTEL_EXPORTER_OTLP_LOGS_TIMEOUT ?? env.OTEL_EXPORTER_OTLP_TIMEOUT,
+    DEFAULT_REQUEST_TIMEOUT_MS
+  );
   const sink = new OtelEgressSink({
-    endpoint: endpoint || env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT!.trim(),
+    endpoint,
+    ...(logsEndpoint === undefined ? {} : { logsEndpoint }),
+    logsEnabled,
+    logsHeaders: parseOtlpHeaders(env.OTEL_EXPORTER_OTLP_LOGS_HEADERS ?? env.OTEL_EXPORTER_OTLP_HEADERS),
     protocol: protocol === "http/protobuf" ? "http/protobuf" : "http/json",
-    // The spec: the signal-specific variable is the full URL; only the base variable gets the path.
-    appendTracesPath: !signalSpecific,
+    // The spec: signal-specific variables are complete URLs; only the base variable gets a path.
+    appendTracesPath: !tracesConfigured ? false : !signalSpecific,
+    appendLogsPath: !logsSignalSpecific,
     headers: parseOtlpHeaders(env.OTEL_EXPORTER_OTLP_HEADERS),
     serviceName: env.OTEL_SERVICE_NAME ?? DEFAULT_OTEL_SERVICE_NAME,
     captureMessageContent: env.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT === "true",
@@ -1130,9 +1354,9 @@ export function resolveOtelEgressFromEnv(
       retryOn: "transient"
     },
     ...overrides,
-    ...(!endpoint ? { sampleRatio: 0 } : {}) // A metrics-only destination must not receive traces.
+    ...(!tracesConfigured ? { sampleRatio: 0 } : {}) // Logs and metrics destinations must not receive traces.
   });
-  if (endpoint && sampler.parentBased) parentBasedSinks.add(sink);
+  if (tracesConfigured && sampler.parentBased) parentBasedSinks.add(sink);
   if (metrics) genAiMetrics.set(sink, metrics);
   return sink;
 }

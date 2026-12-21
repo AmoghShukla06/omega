@@ -336,7 +336,7 @@ task cancel: exit 1
 push verify-payload: exit 0 with the token, 1 without
 ```
 
-`send` and `task get` print the peer's latest answer as `Response:`. `--auth-policy enforce` refuses before sending, `--json` prints the exchange, and `--trace-out <file>` writes redacted trace events. JSON-RPC and HTTP errors exit 1. `push verify-payload` keeps no record (pass `--seen-delivery-id <id>`) and refuses a delivery with nothing to check it against unless `--allow-unauthenticated`. Every flag is in the [CLI reference](../../reference/cli/a2a.md).
+`send` and `task get` print the peer's latest answer as `Response:`. `--auth-policy enforce` refuses before sending, `--json` prints the exchange, and `--trace-out <file>` writes redacted trace events. JSON-RPC and HTTP errors exit 1. `push verify-payload` atomically records valid task/delivery pairs in `.omega/a2a-delivery-ledger.json` before acknowledging them; pass `--delivery-ledger <file>` to share the ledger on a mounted filesystem. A repeated delivery is acknowledged without being acted on. It refuses a delivery with nothing to check it against unless `--allow-unauthenticated`. Every flag is in the [CLI reference](../../reference/cli/a2a.md).
 
 `--header` goes to the agent's endpoint, and to the card fetch only when `--endpoint` is on the card's origin. A card behind its own credential takes `--card-header Name=value`.
 

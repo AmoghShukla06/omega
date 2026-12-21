@@ -23,6 +23,7 @@ import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import type { PendingLoginInfo } from "./pending-login.js";
 import type { DiffSummary } from "./markdown-format.js";
+import type { ChatActionReceipt } from "../action-receipt.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
 
@@ -44,6 +45,8 @@ export interface TuiToolCard {
   readonly diffTotalLines?: number;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
+  /** Exact instruction, skill and permission provenance for this action. */
+  readonly actionReceipt?: ChatActionReceipt;
 }
 
 export interface TuiCompactionSummary {
@@ -107,6 +110,8 @@ export interface TuiTool {
   readonly elapsedMs?: number;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
+  /** Exact instruction, skill and permission provenance for this action. */
+  readonly actionReceipt?: ChatActionReceipt;
 }
 
 export type TuiWorkflowMode = ChatWorkflowMode;
@@ -545,6 +550,8 @@ export interface ChatTuiController {
   probeAddMcpServer?(entry: McpServerEntry): Promise<McpAddProbeOutcome>;
   /** MCP.4 — hot-reconnect: load a configured server's tools into THIS session (no restart). Omit target = all not-yet-loaded. */
   reconnectMcp?(target?: string): Promise<{ readonly ok: boolean; readonly note: string }>;
+  /** Show the bounded, redacted stderr and failure log for one configured MCP server. */
+  showMcpLogs?(target: string): string;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
@@ -650,6 +657,8 @@ export interface ChatTuiController {
   listForgedSkills?(): readonly { readonly name: string; readonly description: string }[];
   /** SW-TOOLS-11: the `/skills` rows of the learned skills and runbooks this session loaded (each marked LEARNED, with its source and admission), and those a store holds that did not load. */
   listLearnedSkills?(): readonly string[];
+  /** Names available to the deterministic `@skill` shorthand (learned, SKILL.md and signed entries). */
+  listLoadedSkills?(): readonly string[];
   /** The current named permission mode (Phase Y): default | auto-edit | plan | full-access. */
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */

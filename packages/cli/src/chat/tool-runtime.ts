@@ -33,6 +33,7 @@ import { chatTools } from "./agent-runtime.js"; import { chatBenchmarkHardIsolat
 import { flushWorkspaceInventories } from "./context-files.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
+import type { ChatMailbox } from "./chat-mailbox.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
 import { createHttpWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { loadChatConfig, type ChatConfig } from "./config.js";
@@ -47,9 +48,11 @@ import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.
 import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
+import { filterLocalOnlyTools, isLocalOnlyMode } from "../local-only.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
 import { resolveTerminalBenchReleasePolicy } from "../terminal-bench-release-policy.js";
+import { filterOfflineNetworkTools, isOmegaOffline, offlineMcpToolPrefix } from "./offline-network-tools.js";
 
 export interface ChatToolRuntime {
   /** The browser origin policy this runtime's browser tools were built with: one object, captured at creation. */
@@ -60,6 +63,8 @@ export interface ChatToolRuntime {
   readonly mcpNotes: readonly string[];
   readonly mcpDiagnostics: readonly ChatMcpBridgeDiagnostic[];
   readonly platformNotes: readonly string[];
+  /** Normalized prefixes for remote MCP servers skipped by OMEGA_OFFLINE=1, used to refuse stale calls clearly. */
+  readonly offlineMcpPrefixes: readonly string[];
   readonly sandboxFactory: SandboxFactory;
   /** Present only for hard-isolated benchmark chat, where the sandbox can stage disposable verifier attempts. */
   readonly executedVerifierSandboxFactory?: ChatExecutedVerifierSandboxFactory;
@@ -121,6 +126,7 @@ export interface CreateChatToolRuntimeOptions {
    * default base-tool builder; an explicitly supplied builder remains authoritative.
    */
   readonly delegateSociety?: ChatDelegateSocietyWiring;
+  readonly chatMailbox?: ChatMailbox;
   readonly getExtraReadDirs?: () => readonly string[];
   readonly beforeStatusWrite?: () => void;
   /** Extra tools to merge into the base set (e.g. the agent-callable schedule tool wired to the live scheduler). */
@@ -901,7 +907,7 @@ async function discoverBenchmarkPlatformTools(
     ...(fetchImpl === undefined ? {} : { fetchImpl }),
     enableBrowser: false
   });
-  if (config.browserOrigins.length === 0) return platform;
+  if (isOmegaOffline(env) || config.browserOrigins.length === 0) return platform;
 
   try {
     const mod = await import("@omega/browser-tools-provider");
@@ -1339,7 +1345,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
       defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
-      ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
+      ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {}),
+      ...(options.chatMailbox !== undefined ? { chatMailbox: options.chatMailbox } : {})
     }));
 
   // Installed `omega plugins` contribute their declared MCP servers here, alongside the operator's own.
@@ -1349,6 +1356,12 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const pluginServers = benchmarkIsolation === undefined
     ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv })
     : undefined;
+  const offline = isOmegaOffline(runtimeEnv);
+  const offlineMcpPrefixes = offline
+    ? (pluginServers?.servers ?? [])
+      .filter((server) => server.url !== undefined)
+      .map((server) => offlineMcpToolPrefix(server.name))
+    : [];
   // Every client the startup bridge opens, kept so `dispose()` can stop the stdio children.
   const openMcpClients = new Set<McpClient>();
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
@@ -1356,6 +1369,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     options.io,
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
+      offline,
       onClient: (client) => { openMcpClients.add(client); },
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
@@ -1371,21 +1385,28 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
   }
 
+  const localOnly = isLocalOnlyMode(runtimeEnv);
   const baseTools = filterBenchmarkIsolationTools(
-    [
+    filterLocalOnlyTools([
       ...buildBaseTools(options.provider),
       ...mcp.tools,
       ...platform.tools,
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
-    ],
+    ], runtimeEnv),
     runtimeEnv
   ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool));
+  if (offline) {
+    const filtered = filterOfflineNetworkTools(baseTools);
+    baseTools.splice(0, baseTools.length, ...filtered.tools);
+  }
   // Phase X: ensure a default `web_search` is ALWAYS available (DuckDuckGo keyless out-of-box; a keyed provider when keyed).
   // Dedup-safe: agent-platform-tools already pushes a web_search when a provider's key is set, so only
   // fill the gap — exactly one web_search, working with no key.
   const benchmarkAllowsDefaultWebSearch = benchmarkIsolation !== undefined &&
     toolNameAllowed("web_search", benchmarkIsolation.allowedTools);
   if (
+    !offline &&
+    !localOnly &&
     (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebSearch) &&
     !baseTools.some((tool) => tool.name === "web_search")
   ) {
@@ -1405,6 +1426,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const benchmarkAllowsDefaultWebFetch = benchmarkIsolation !== undefined &&
     toolNameAllowed("web_fetch", benchmarkIsolation.allowedTools);
   if (
+    !offline &&
+    !localOnly &&
     (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebFetch) &&
     !baseTools.some((tool) => tool.name === "web_fetch")
   ) {
@@ -1448,7 +1471,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       return;
     }
     let receiptChanged = false;
-    for (const tool of filterBenchmarkIsolationTools(lateTools, runtimeEnv)) {
+    for (const tool of filterBenchmarkIsolationTools(filterLocalOnlyTools(lateTools, runtimeEnv), runtimeEnv)) {
       if (searchableToolNames.has(tool.name)) {
         continue;
       }
@@ -1557,6 +1580,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     mcpToolNames,
     mcpNotes: mcp.notes,
     mcpDiagnostics: mcp.diagnostics,
+    offlineMcpPrefixes,
     pluginMcpServers: pluginServers?.plugins.servers ?? [],
     getShellReadinessFailure: () => lastShellReadinessFailure,
     mcpSmartRouting: mcp.smartRouting ?? computeMcpSmartRoutingPlan({
@@ -1606,6 +1630,8 @@ export interface ChatToolRuntime {
   readonly uploadAttachments?: ChatUploadAttachmentStore;
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan for bridged MCP tools. */
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
+  /** Normalized prefixes for remote MCP servers skipped by OMEGA_OFFLINE=1. */
+  readonly offlineMcpPrefixes: readonly string[];
   /** MCP servers contributed by installed `omega plugins` packages (each tagged with `pluginId`). */
   readonly pluginMcpServers?: readonly ChatMcpServerConfig[];
   /** Most recent fail-closed sandbox shell readiness refusal in this session; cleared after a successful shell command. */

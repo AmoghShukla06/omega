@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { registerLiveSession } from "./chat/live-sessions.js";
-import { sessionsCommand } from "./sessions-command.js";
+import { sessionsCommand, watchLiveSessions } from "./sessions-command.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -52,6 +52,44 @@ describe("omega sessions", () => {
     live.close();
   });
 
+  it("refreshes the live dashboard until its signal is aborted", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-watch-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega") };
+    const live = registerLiveSession({ sessionId: "chat-watch", workspace: "/work/watch", surface: "line", env, pid: process.pid });
+    const io = capture();
+    const controller = new AbortController();
+    expect(await sessionsCommand(["--live", "--watch"], {
+      ...io,
+      env,
+      watch: {
+        signal: controller.signal,
+        sleep: async () => { controller.abort(); }
+      }
+    })).toBe(0);
+    expect(io.out()).toContain("Waiting on you first");
+    expect(io.out()).toContain("cd /work/watch && omega chat --resume chat-watch");
+    live.close();
+  });
+
+  it("clears a real terminal before each live dashboard frame", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-tty-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega") };
+    const writes: string[] = [];
+    const controller = new AbortController();
+    await watchLiveSessions({
+      env,
+      out: { isTTY: true, write: (text: string) => writes.push(text) },
+      signal: controller.signal,
+      intervalMs: 10,
+      clearScreen: true,
+      sleep: async () => { controller.abort(); }
+    });
+    expect(writes[0]?.startsWith("\u001b[2J\u001b[H")).toBe(true);
+    expect(writes[0]).not.toContain("\\u001b");
+  });
+
   it("explains usage errors", async () => {
     const io = capture();
     expect(await sessionsCommand(["import"], io)).toBe(2);
@@ -59,8 +97,11 @@ describe("omega sessions", () => {
     const other = capture();
     expect(await sessionsCommand(["import", "--from", "cursor"], other)).toBe(2);
     expect(other.err()).toContain("cannot read \"cursor\"");
+    const watchJson = capture();
+    expect(await sessionsCommand(["--live", "--watch", "--json"], watchJson)).toBe(2);
+    expect(watchJson.err()).toContain("cannot combine --json and --watch");
     const help = capture();
     expect(await sessionsCommand(["--help"], help)).toBe(0);
-    expect(help.out()).toContain("omega sessions import --from claude-code|codex");
+    expect(help.out()).toContain("omega sessions --live [--json] [--watch]");
   });
 });

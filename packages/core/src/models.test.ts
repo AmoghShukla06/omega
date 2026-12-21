@@ -831,6 +831,43 @@ describe("ChatCompletionsCompatibleProvider", () => {
     });
   });
 
+  it("streams Chat Completions reasoning_content as separate reasoning events", async () => {
+    const provider = new ChatCompletionsCompatibleProvider({
+      id: "chat-completions",
+      model: "reasoning-test",
+      baseUrl: "https://example.test/v1",
+      fetch: async () => new Response(
+        sse([
+          { id: "chatcmpl_reasoning", choices: [{ index: 0, delta: { reasoning_content: "First, inspect. " }, finish_reason: null }] },
+          { id: "chatcmpl_reasoning", choices: [{ index: 0, delta: { reasoning_content: "Then answer." }, finish_reason: null }] },
+          { id: "chatcmpl_reasoning", choices: [{ index: 0, delta: { content: "Done." }, finish_reason: "stop" }] }
+        ]),
+        { status: 200, headers: { "content-type": "text/event-stream" } }
+      )
+    });
+
+    const events: ModelStreamEvent[] = [];
+    for await (const event of provider.stream({
+      agent,
+      messages: [{ role: "user", content: "Inspect this." }],
+      tools: [],
+      modalities: ["text"]
+    })) {
+      events.push(event);
+    }
+
+    expect(events.filter((event) => event.kind === "model.stream.reasoning").map((event) => event.content)).toEqual([
+      "First, inspect. ",
+      "Then answer."
+    ]);
+    expect(events.filter((event) => event.kind === "model.stream.delta").map((event) => event.content)).toEqual(["Done."]);
+    expect(events.find((event) => event.kind === "model.stream.reasoning")?.metadata).toMatchObject({
+      source: "chat.completions.reasoning",
+      choiceIndex: 0
+    });
+    expect((await collectModelStream(events)).content).toBe("Done.");
+  });
+
   it("defaults stream_options to include_usage and lets streamOptions:null opt out", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     const makeProvider = (streamOptions: Record<string, unknown> | null | undefined) =>

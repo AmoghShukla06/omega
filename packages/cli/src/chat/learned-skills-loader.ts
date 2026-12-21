@@ -74,6 +74,9 @@ export interface LearnedSkillEntry {
   readonly source: string;
   /** Why it was admitted: the applied review, the verified signature, or the skill folder it was read from. */
   readonly admission: string;
+  /** Stable skill identity included in action receipts when the source provides one. */
+  readonly version?: string;
+  readonly signature?: string;
   /** A skill file's scope: a user folder, or a project folder that directory trust allows. */
   readonly scope?: SkillFileScope;
   /** A skill file's root folder, as shown. */
@@ -166,7 +169,15 @@ export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Pr
       const name = oneLine(record.manifest.name, 80);
       if (!verdict.ok) { skipped.push({ name, kind: "learned skill", source, reason: verdict.reason }); continue; }
       const body = record.manifest.instructions ?? record.manifest.description;
-      entries.push({ name, kind: "learned skill", description: oneLine(record.manifest.description, DESCRIPTION_MAX_CHARS), body, source, admission: verdict.admission });
+      entries.push({
+        name,
+        kind: "learned skill",
+        description: oneLine(record.manifest.description, DESCRIPTION_MAX_CHARS),
+        body,
+        source,
+        admission: verdict.admission,
+        ...(typeof record.manifest.version === "string" ? { version: record.manifest.version } : {}),
+      });
     }
     const runbookFile = path.join(root, DEFAULT_LEARNING_RUNBOOK_STORE);
     for (const record of await readList(() => new FileLearningRunbookStore(runbookFile).list({}), unreadable(runbookFile, "runbook"))) {
@@ -185,7 +196,17 @@ export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Pr
         skipped.push({ name, kind: "signed skill", source, reason: pack.record.active ? `its signature does not verify here: ${pack.verification.blockedReason ?? "unverified"}` : "it is deactivated" });
         continue;
       }
-      entries.push({ name, kind: "signed skill", description: oneLine(skill.description, DESCRIPTION_MAX_CHARS), body: skill.instructions ?? skill.description, source, admission: `signature verified (key ${ownField(pack.record.artifact, "provenance")?.keyFingerprint ?? "?"})` });
+      const signature = ownField(pack.record.artifact, "provenance")?.keyFingerprint;
+      entries.push({
+        name,
+        kind: "signed skill",
+        description: oneLine(skill.description, DESCRIPTION_MAX_CHARS),
+        body: skill.instructions ?? skill.description,
+        source,
+        admission: `signature verified (key ${signature ?? "?"})`,
+        ...(typeof skill.version === "string" ? { version: skill.version } : {}),
+        ...(typeof signature === "string" ? { signature } : {}),
+      });
     }
   }
   // Folder text reaches the prompt and the rows on one line: C0, C1 and line-separator characters are folded away.
@@ -616,6 +637,8 @@ export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], optio
           scope,
           source: entry.source,
           admission: entry.admission,
+          ...(entry.version !== undefined ? { version: entry.version } : {}),
+          ...(entry.signature !== undefined ? { signature: entry.signature } : {}),
           ignoredKeys: [...(entry.ignoredKeys ?? [])],
           grants: "nothing: this text is guidance; it adds no tool and changes no approval, mode or tool list",
           text: entry.body
@@ -628,6 +651,8 @@ export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], optio
         provenance: "learned",
         source: entry.source,
         admission: entry.admission,
+        ...(entry.version !== undefined ? { version: entry.version } : {}),
+        ...(entry.signature !== undefined ? { signature: entry.signature } : {}),
         grants: "nothing: this text is guidance; it adds no tool and changes no approval, mode or tool list",
         text: cut ? `${entry.body.slice(0, LEARNED_SKILL_BODY_MAX_CHARS)}\n[cut at ${LEARNED_SKILL_BODY_MAX_CHARS} characters]` : entry.body
       };

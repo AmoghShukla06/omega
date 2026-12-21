@@ -1,9 +1,21 @@
-import type { OmegaAgent, ToolDefinition } from "@omega/core"; import { countsAsReadOnlyTool } from "./approval-tool-source.js";
+import type { AgentSpec, JsonObject, OmegaAgent, ToolDefinition } from "@omega/core"; import { countsAsReadOnlyTool } from "./approval-tool-source.js";
 
 /**
  * The chat agent's focused sub-agents — the allowlist for `/delegate` and `/background`.
  * Unknown targets are denied by callers; read-only agents only receive read-only tools whose claim counts (`countsAsReadOnlyTool`).
  */
+export interface ChatRemoteA2aReceipt {
+  readonly taskId?: string;
+  readonly contextId?: string;
+  readonly state?: string;
+}
+
+export interface ChatRemoteA2aConfig {
+  readonly agentCardUrl: string;
+  readonly endpointUrl?: string;
+  readonly auth?: { readonly bearerTokenEnv: string };
+}
+
 export interface ChatSubAgentDescriptor {
   readonly id: string;
   readonly name: string;
@@ -16,8 +28,14 @@ export interface ChatSubAgentDescriptor {
   readonly source?: "workspace";
   /** The workspace-relative spec file of a workspace subagent. */
   readonly path?: string;
+  /** A workspace spec's model/provider id; overlays the chat base model when set. */
+  readonly model?: string;
   /** A workspace spec's explicit `promptCaching` choice; overlays the chat base spec when set (absent keeps the base's). */
   readonly promptCaching?: boolean;
+  /** A host-built remote A2A AgentSpec. The config is the secret-free roster/fingerprint representation. */
+  readonly remoteA2a?: ChatRemoteA2aConfig;
+  /** The runner-bearing AgentSpec used by the runtime; never read from or written to the workspace file. */
+  readonly remoteSpec?: AgentSpec;
 }
 
 export interface ChatTeamCommandReference {
@@ -77,6 +95,7 @@ export function buildChatSubAgent(
   base: OmegaAgent["spec"],
   tools: readonly ToolDefinition[]
 ): { spec: OmegaAgent["spec"]; tools: ToolDefinition[] } {
+  if (descriptor.remoteSpec !== undefined) return { spec: descriptor.remoteSpec, tools: [] };
   const named = descriptor.toolNames === undefined ? tools : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));
   const scopedTools =
     descriptor.scope === "read-only" ? named.filter((tool) => countsAsReadOnlyTool(tool)) : [...named]; // a read-only claim counts only from its source
@@ -85,11 +104,27 @@ export function buildChatSubAgent(
     id: `chat-sub-${descriptor.id}`,
     name: descriptor.name,
     instructions: descriptor.instructions,
+    ...(descriptor.model === undefined ? {} : { model: descriptor.model }),
     tools: scopedTools.map((tool) => tool.name),
     ...(descriptor.scope === "read-only" ? { toolConcurrency: 4 } : {}),
     ...(descriptor.promptCaching === undefined ? {} : { promptCaching: descriptor.promptCaching })
   };
   return { spec, tools: scopedTools };
+}
+
+/** Keep only the remote ids that the host may show in a delegation/background receipt. */
+export function remoteA2aReceiptFromRun(output: { readonly metadata?: JsonObject }): ChatRemoteA2aReceipt | undefined {
+  const value = output.metadata?.remoteA2a;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const fields = value as Record<string, unknown>;
+  const taskId = typeof fields.taskId === "string" && fields.taskId.length > 0 ? fields.taskId : undefined;
+  const contextId = typeof fields.contextId === "string" && fields.contextId.length > 0 ? fields.contextId : undefined;
+  const state = typeof fields.state === "string" && fields.state.length > 0 ? fields.state : undefined;
+  return taskId === undefined && contextId === undefined && state === undefined ? undefined : {
+    ...(taskId !== undefined ? { taskId } : {}),
+    ...(contextId !== undefined ? { contextId } : {}),
+    ...(state !== undefined ? { state } : {})
+  };
 }
 
 /** A governed delegation receipt — visible, reviewable, never a silent spawn. */
@@ -99,17 +134,21 @@ export function formatDelegationCard(
   carriedTurns: number,
   model: string,
   resultText: string,
-  returnAgentId = "omega-chat"
+  returnAgentId = "omega-chat",
+  remoteA2a?: ChatRemoteA2aReceipt
 ): string {
   const body = resultText
     .trim()
     .split("\n")
     .map((line) => `  │  ${line}`)
     .join("\n");
+  const runtimeAgentId = descriptor.remoteA2a === undefined ? `chat-sub-${descriptor.id}` : descriptor.id;
+  const remoteLine = remoteA2a?.taskId === undefined ? "" : `  │  remote task: ${remoteA2a.taskId}\n`;
   return (
-    `\n  ┌─ delegated → ${descriptor.name} (chat-sub-${descriptor.id})\n` +
+    `\n  ┌─ delegated → ${descriptor.name} (${runtimeAgentId})\n` +
     `  │  task: ${task}\n` +
     `  │  carried: ${carriedTurns} turn(s) of context · model: ${model} · scope: ${descriptor.scope}\n` +
+    remoteLine +
     `  │\n${body}\n` +
     `  └─ returned to ${returnAgentId}\n\n`
   );

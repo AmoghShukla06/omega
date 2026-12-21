@@ -79,6 +79,18 @@ describe("default trace sink — a configured transport stays listable (F-014)",
     expect((await new FileTraceSink(path.join(dir, "trace.json")).list("trace_tee_file")).length).toBe(3);
   });
 
+  it("OMEGA_LOCAL_ONLY keeps OTLP trace and log export off, and only a falsy value turns it back on", async () => {
+    const endpoint = uniqueEndpoint();
+    for (const value of ["1", "true", "yes"]) {
+      const env = { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_LOGS_EXPORTER: "otlp", OMEGA_LOCAL_ONLY: value };
+      expect(resolveDefaultTraceSinkDetail(env)).toMatchObject({ otlp: false, egress: undefined });
+      const local = new InMemoryTraceSink();
+      expect(teeWithDefaultTraceEgress(local, env)).toBe(local);
+    }
+    expect(resolveDefaultTraceSinkDetail({ OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OMEGA_LOCAL_ONLY: "0" }).otlp).toBe(true);
+    expect(posted).toEqual([]);
+  });
+
   it("the OTLP-only resolution lists what it recorded (the SDK runtime default)", async () => {
     const resolution = resolveDefaultTraceSinkDetail({ OTEL_EXPORTER_OTLP_ENDPOINT: uniqueEndpoint() });
     expect(resolution.otlp).toBe(true);

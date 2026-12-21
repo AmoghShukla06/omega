@@ -98,11 +98,20 @@ describe("decideTurnNotification (W2-15 routed events)", () => {
     expect(decideTurnNotification({ kind: "lane-settled", laneId: "bg-3", status: "cancelled", task: "x" })).toBeUndefined();
   });
 
+  it("stays silent when a workflow parks waiting for a reply", () => {
+    expect(decideTurnNotification({ kind: "lane-settled", laneId: "bg-4", status: "waiting", task: "reply" })).toBeUndefined();
+  });
+
   it("notifies a fired schedule with the prompt preview, clipped like every other preview", () => {
     const out = decideTurnNotification({ kind: "schedule-fired", taskId: "sch-1", prompt: "p".repeat(200) });
     expect(out?.message).toBe(`Omega — schedule fired: ${"p".repeat(NOTIFY_PREVIEW_CHARS)}…`);
     expect(out?.bell).toBe(false);
     expect(out?.title).toBeUndefined();
+  });
+
+  it("notifies a stalled lane with its quiet duration", () => {
+    const out = decideTurnNotification({ kind: "lane-stalled", laneId: "bg-7", stalledForMs: 301_000, task: "inspect the repo" });
+    expect(out?.message).toBe("Omega — background bg-7 stalled after 5m 01s: inspect the repo");
   });
 
   it("notifies merge-pending with the real /merge-task review command", () => {
@@ -152,7 +161,7 @@ describe("per-event toggles (W2-15)", () => {
 
   it("lists every event kind exactly once (the /notifications toggle surface iterates this)", () => {
     expect(NOTIFY_EVENT_KINDS).toEqual([
-      "turn-complete", "turn-failed", "approval", "lane-settled", "schedule-fired", "merge-pending"
+      "turn-complete", "turn-failed", "approval", "lane-settled", "lane-stalled", "schedule-fired", "merge-pending"
     ]);
     expect(new Set(NOTIFY_EVENT_KINDS).size).toBe(NOTIFY_EVENT_KINDS.length);
   });

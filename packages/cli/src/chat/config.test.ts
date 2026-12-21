@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as directoryTrust from "./directory-trust.js";
 import {
   augmentArgsWithConfig,
+  formatChatConfigDiagnostics,
   pickChatConfig,
+  pickChatConfigWithDiagnostics,
   loadChatConfigWithDiagnostics,
   mergeChatConfigs,
   projectChatConfigPath,
@@ -19,6 +21,79 @@ import { collectProjectInstructions } from "./project-instructions.js";
 import { buildChatSetupApply, runChatSetupWizard } from "./setup-wizard.js";
 
 const workspaces: string[] = [];
+
+describe("chat config diagnostics", () => {
+  it("reports unknown keys with a did-you-mean hint and invalid values without changing valid config", () => {
+    const picked = pickChatConfigWithDiagnostics({
+      chat: {
+        backend: "echo",
+        gateway: { contextWinodw: 1000, contextWindow: "too-small" },
+        unknownSetting: true
+      }
+    }, { source: "user", file: "/tmp/config.json" });
+
+    expect(picked.config.backend).toBe("echo");
+    expect(picked.config.gateway).toBeUndefined();
+    expect(picked.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "unknown-key", path: "chat.gateway.contextWinodw", file: "/tmp/config.json", message: expect.stringContaining("contextWindow") }),
+      expect.objectContaining({ code: "invalid-value", path: "chat.gateway.contextWindow", file: "/tmp/config.json" }),
+      expect.objectContaining({ code: "unknown-key", path: "chat.unknownSetting", file: "/tmp/config.json" })
+    ]));
+  });
+
+  it("does not mistake Connect metadata in the flat user config for chat keys", () => {
+    const picked = pickChatConfigWithDiagnostics({
+      version: 1,
+      tosAcknowledged: true,
+      credentials: {},
+      backend: "echo"
+    }, { source: "user", file: "/tmp/config.json" });
+
+    expect(picked.config.backend).toBe("echo");
+    expect(picked.diagnostics).toEqual([]);
+  });
+
+  it("prints repo-controlled unknown keys without terminal controls", () => {
+    const picked = pickChatConfigWithDiagnostics({
+      "\u001b]52;c;cHduZWQ=\u0007x": true,
+      "\u001b[2Jclear\u202ename": true,
+      [`long${"k".repeat(200)}`]: true
+    }, { source: "project", file: "/w/.omega/chat.config.json" });
+    const printed = formatChatConfigDiagnostics(picked.diagnostics, { json: false });
+    expect(picked.diagnostics).toHaveLength(3);
+    expect(printed).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u);
+    for (const diagnostic of picked.diagnostics) expect(diagnostic.path?.length ?? 0).toBeLessThanOrEqual(80);
+    expect(printed).toContain('Unknown chat config key "clearname"');
+  });
+
+  it("accepts the keys Omega itself writes to the user config", async () => {
+    const home = makeWorkspace();
+    const { savePersistedThemeToConfig } = await import("./tui/themes.js");
+    expect(savePersistedThemeToConfig("nord-frost", { OMEGA_HOME: home }).ok).toBe(true);
+    const written = JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")) as Record<string, unknown>;
+    expect(pickChatConfigWithDiagnostics(written, { source: "user" }).diagnostics).toEqual([]);
+    expect(pickChatConfigWithDiagnostics({ chat: { backend: "echo" }, theme: "nord-frost" }, { source: "user" }).diagnostics).toEqual([]);
+  });
+
+  it("knows setup.verificationCommands", () => {
+    expect(pickChatConfigWithDiagnostics({ setup: { verificationCommands: ["pnpm test"] } }, { source: "project" }).diagnostics).toEqual([]);
+    expect(pickChatConfigWithDiagnostics({ setup: { verificationCommands: "pnpm test" } }, { source: "project" }).diagnostics)
+      .toEqual([expect.objectContaining({ code: "invalid-value", path: "setup.verificationCommands" })]);
+  });
+
+  it("loads file diagnostics for the TUI startup warning path", () => {
+    const workspace = makeWorkspace();
+    const home = makeWorkspace();
+    mkdirSync(path.join(workspace, ".omega"), { recursive: true });
+    writeFileSync(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ gateway: { contextWindow: 0 } }), "utf8");
+
+    const loaded = loadChatConfigWithDiagnostics(workspace, { OMEGA_HOME: home }, { migrate: false });
+
+    expect(loaded.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: "project", path: "gateway.contextWindow", file: path.join(workspace, ".omega", "chat.config.json"), code: "invalid-value" })
+    ]));
+  });
+});
 
 describe("chat config setup policy fields", () => {
   afterEach(() => {
@@ -129,6 +204,21 @@ describe("chat config setup policy fields", () => {
       notificationPolicy: "permissions-watch-notify",
       smokePreference: "live-explicit",
       sandboxRoots: [".", "packages/cli"]
+    });
+  });
+
+  it("keeps user-declared verification commands and drops non-string entries", () => {
+    const picked = pickChatConfig({
+      chat: {
+        setup: {
+          commands: { test: "pnpm test", lint: "pnpm lint" },
+          verificationCommands: ["pnpm typecheck", 7, ""]
+        }
+      }
+    });
+    expect(picked.setup).toMatchObject({
+      commands: { test: "pnpm test", lint: "pnpm lint" },
+      verificationCommands: ["pnpm typecheck"]
     });
   });
 

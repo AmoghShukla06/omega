@@ -1,6 +1,6 @@
 import type { ChatBackgroundTask } from "./background-tasks.js";
 
-export type ChatBackgroundTaskSettlementStatus = "done" | "failed" | "cancelled";
+export type ChatBackgroundTaskSettlementStatus = "done" | "waiting" | "failed" | "cancelled";
 
 export interface ChatBackgroundTaskSettlementEvent {
   readonly task: ChatBackgroundTask;

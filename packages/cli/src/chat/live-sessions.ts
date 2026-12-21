@@ -21,6 +21,8 @@ export interface LiveSessionEntry {
   readonly protocol: typeof LIVE_SESSION_PROTOCOL;
   readonly pid: number;
   readonly sessionId: string;
+  /** Address used by the durable local chat mailbox; normally the current session id. */
+  readonly mailboxAddress: string;
   readonly workspace: string;
   readonly surface: "line" | "fullscreen";
   readonly startedAt: string;
@@ -38,6 +40,7 @@ export interface LiveSessionEntry {
 
 export interface LiveSessionUpdate {
   readonly sessionId?: string;
+  readonly mailboxAddress?: string;
   readonly state?: LiveSessionState;
   readonly costUsd?: number;
   readonly costPriced?: boolean;
@@ -65,6 +68,7 @@ export interface RegisterLiveSessionInput {
   readonly pid?: number;
   readonly now?: () => Date;
   readonly model?: string;
+  readonly mailboxAddress?: string;
   readonly worktree?: string;
   readonly approvalsTracked?: boolean;
 }
@@ -85,6 +89,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     protocol: LIVE_SESSION_PROTOCOL,
     pid,
     sessionId: input.sessionId,
+    mailboxAddress: input.mailboxAddress ?? input.sessionId,
     workspace: path.resolve(input.workspace),
     surface: input.surface,
     startedAt,
@@ -114,6 +119,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
     const next: LiveSessionEntry = {
       ...entry,
       ...(changedSessionId !== undefined ? { sessionId: changedSessionId } : {}),
+      mailboxAddress: change.mailboxAddress ?? (changedSessionId ?? entry.mailboxAddress),
       ...(change.state !== undefined ? { state: change.state } : {}),
       ...(change.costUsd !== undefined && Number.isFinite(change.costUsd) ? { costUsd: change.costUsd } : {}),
       ...(change.costPriced !== undefined ? { costPriced: change.costPriced } : {}),
@@ -142,7 +148,7 @@ export function registerLiveSession(input: RegisterLiveSessionInput): LiveSessio
 }
 
 function sameEntry(left: LiveSessionEntry, right: LiveSessionEntry): boolean {
-  return left.sessionId === right.sessionId && left.state === right.state && left.costUsd === right.costUsd &&
+  return left.sessionId === right.sessionId && left.mailboxAddress === right.mailboxAddress && left.state === right.state && left.costUsd === right.costUsd &&
     left.costPriced === right.costPriced && left.pendingApprovals === right.pendingApprovals && left.model === right.model;
 }
 
@@ -203,6 +209,7 @@ function readEntry(file: string): LiveSessionEntry | undefined {
       protocol: LIVE_SESSION_PROTOCOL,
       pid: parsed.pid,
       sessionId,
+      mailboxAddress: typeof parsed.mailboxAddress === "string" ? parsed.mailboxAddress : sessionId,
       workspace: parsed.workspace,
       surface: ownField(parsed, "surface") === "fullscreen" ? "fullscreen" : "line",
       startedAt: typeof parsed.startedAt === "string" ? parsed.startedAt : "",
@@ -234,7 +241,8 @@ export function formatLiveSessions(entries: readonly LiveSessionEntry[], options
     const cost = entry.costPriced ? `$${entry.costUsd.toFixed(entry.costUsd < 1 ? 4 : 2)}` : entry.costUsd > 0 ? `$${entry.costUsd.toFixed(4)}` : "—";
     const approvals = entry.approvalsTracked === false ? "inline" : entry.pendingApprovals > 0 ? `${entry.pendingApprovals} waiting` : "none";
     const mark = entry.pid === options.currentPid ? "*" : " ";
-    return `${mark} ${String(entry.pid).padEnd(7)} ${entry.state.padEnd(16)} ${cost.padEnd(9)} ${approvals.padEnd(10)} ${since(entry.startedAt, now).padEnd(8)} ${entry.sessionId}  ${entry.workspace}${entry.worktree !== undefined ? ` (worktree ${entry.worktree})` : ""}`;
+    const address = entry.mailboxAddress === entry.sessionId ? entry.sessionId : `${entry.sessionId} [${entry.mailboxAddress}]`;
+    return `${mark} ${String(entry.pid).padEnd(7)} ${entry.state.padEnd(16)} ${cost.padEnd(9)} ${approvals.padEnd(10)} ${since(entry.startedAt, now).padEnd(8)} ${address}  ${entry.workspace}${entry.worktree !== undefined ? ` (worktree ${entry.worktree})` : ""}`;
   });
   return [
     `Running chat sessions on this machine (${entries.length}):`,
@@ -244,6 +252,53 @@ export function formatLiveSessions(entries: readonly LiveSessionEntry[], options
     ...(entries.some((entry) => entry.approvalsTracked === false) ? ["  inline: a line-mode chat asks for approval in its own terminal"] : []),
     ""
   ].join("\n");
+}
+
+/**
+ * A continuously refreshed dashboard for supervising independent local chats. Waiting approvals stay at the top,
+ * and every row includes a copyable command that resumes the exact session in its workspace.
+ */
+export function formatLiveSessionsWatch(
+  entries: readonly LiveSessionEntry[],
+  options: { readonly currentPid?: number; readonly now?: Date; readonly intervalMs?: number } = {}
+): string {
+  const now = options.now ?? new Date();
+  const ordered = [...entries].sort(compareLiveSessionAttention);
+  const interval = Math.max(1, Math.round((options.intervalMs ?? 2_000) / 1_000));
+  const lines = [
+    `Omega live sessions (${ordered.length})`,
+    `Waiting on you first · refreshes every ${interval}s · Ctrl-C to exit`,
+    ""
+  ];
+  if (ordered.length === 0) {
+    lines.push("No Omega chat sessions are running on this machine.");
+  } else {
+    lines.push("  STATE              UP       COST       APPROVALS    FOLDER");
+    for (const entry of ordered) {
+      const cost = entry.costPriced ? `$${entry.costUsd.toFixed(entry.costUsd < 1 ? 4 : 2)}` : entry.costUsd > 0 ? `$${entry.costUsd.toFixed(4)}` : "—";
+      const approvals = entry.approvalsTracked === false ? "inline" : entry.pendingApprovals > 0 ? `${entry.pendingApprovals} waiting` : "none";
+      const mark = entry.pid === options.currentPid ? "*" : " ";
+      lines.push(`${mark} ${entry.state.padEnd(18)} ${since(entry.startedAt, now).padEnd(8)} ${cost.padEnd(10)} ${approvals.padEnd(12)} ${entry.workspace}`);
+      lines.push(`    cd ${shellQuote(entry.workspace)} && omega chat --resume ${shellQuote(entry.sessionId)}`);
+    }
+  }
+  lines.push("", "Changes are read from each chat's local live-session file; no chat content is shown.", "");
+  return lines.join("\n");
+}
+
+function compareLiveSessionAttention(left: LiveSessionEntry, right: LiveSessionEntry): number {
+  const rank = (entry: LiveSessionEntry): number => entry.pendingApprovals > 0 || entry.state === "waiting-approval"
+    ? 0
+    : entry.state === "working"
+      ? 1
+      : entry.state === "starting"
+        ? 2
+        : 3;
+  return rank(left) - rank(right) || right.updatedAt.localeCompare(left.updatedAt) || right.startedAt.localeCompare(left.startedAt);
+}
+
+function shellQuote(value: string): string {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function since(iso: string, now: Date): string {

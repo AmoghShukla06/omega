@@ -60,7 +60,7 @@
     "--summary": "A short summary of the outcome.",
     "--evidence-ref": "A reference to the evidence for the outcome.",
     "--takeover-reason": "Why this participant acknowledges a delivery another participant claimed.",
-    "--caller": "The caller identity authenticated by the adapter. For a peer-policy session, it must match the requested sender, claimant or acknowledger; --from/--claimer/--by are not authentication."
+    "--caller": "The caller identity authenticated by the adapter. For a peer-policy session, it must match the requested sender, claimant, acknowledger or inbox recipient; --from/--claimer/--by are not authentication."
   },
   "arguments": {
     "sessionId": "The session's id. `omega agent-mailbox list` shows them.",

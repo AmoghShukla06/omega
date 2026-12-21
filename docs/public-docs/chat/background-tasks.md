@@ -72,7 +72,7 @@ The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/sr
 
 | Command | What it does |
 | --- | --- |
-| `/background [researcher\|coder] <task>` | Start a lane (default: read-only researcher). |
+| `/background [researcher\|coder] <task>` | Start a lane (default: read-only researcher). Write `@name` to require an agent; an unknown `@name` is refused with `unknown_agent:<name>`. |
 | `/tasks`, `/task <id>` | List statuses, attempts, tool counts and results; inspect a lane's artifact and worktree or a saved workflow's steps and run ID. |
 | `/merge-task <id>` | Merge a lane's artifact through a governed turn. See [Dependent lanes](#dependent-lanes) for the `outside` and `continue` lines from a repository subfolder. |
 | `/resume-task <id>` | Resume a stalled lane. This command refuses script lanes with `script_lane`; [resume the orchestration run](orchestration-script-run-checks.md#resume-a-failed-or-paused-orchestration-script) instead. |
@@ -84,6 +84,22 @@ The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/sr
 | `/ps` | Show the foreground turn and every lane. |
 
 In the full-screen chat, running lanes also show in a tray above the status line, oldest first, with how long each has run: `◦ task  research the auth flow · 1m 04s`. The tray also lists the chat's own shell commands, MCP servers that are still connecting, and loading a session or connecting an MCP server once it takes more than a moment. A lane that stops stays a few seconds as `✓ done after 1m 12s`, `✗ failed after 8s` or `↻ stopped, resumable`. The footer says how many are running and how to stop one: `/ps` opens the process panel, where ↑ ↓ pick a row and `k` stops it. With nothing running in the background the tray takes no room.
+
+### Foreground and lane contract
+
+A background lane is not a second copy of the foreground chat. It starts with its own lane context and policy snapshot, then keeps its own transcript. Set lane verification explicitly with `/config background-verify=on` (or `off`) before launching a lane; the default is off so unattended lanes do not silently spend extra model calls. The legacy `OMEGA_BACKGROUND_LANE_VERIFY=1` environment variable remains supported for headless callers.
+
+| Concern | Foreground chat | Background lane |
+| --- | --- | --- |
+| Trust | Uses the current workspace trust decision. | Uses the same workspace trust decision, but cannot widen it or inherit a foreground grant after launch. |
+| Approvals | Foreground approval channel and its session grants. | A lane-scoped approval origin; foreground grants and saved command rules are not inherited. |
+| Sandbox | Foreground tools use the session sandbox. | A coder lane gets its own worktree and sandbox; an artifact-only lane stays proposal-only. |
+| Tool scope | The foreground tool surface. | The sub-agent's strict allowlist; foreground orchestration and merge controls are withheld. |
+| Cancel | Stops the active foreground turn. | `/cancel-task` aborts that lane and records its terminal state; an exit can leave it resumable as `stale`. |
+| Cache and context | The next foreground turn uses the current conversation context. | The lane has an independent transcript and context snapshot; later foreground history changes do not change an already-running lane. Provider cache reuse is not a correctness contract between the two surfaces. |
+| Verification | The foreground verifier follows the chat's normal policy. | Controlled by `/config background-verify=on|off` at launch for an artifact-only lane. A coder lane in its own worktree has no completion check, so its receipt says off. `/tasks` and `/task <id>` print `verification=on|off`; JSON receipts expose `executionReceipt.verified`. |
+
+This setting affects newly launched or continued lane runs. It does not retroactively verify a completed attempt; inspect the receipt before treating its result as verified.
 
 ### Find and run a saved workflow
 
@@ -159,7 +175,7 @@ Read the notice or `/tasks`, then inspect the task ID and decide:
 
 ### Lane tools and permissions
 
-Lanes use a strict tool allowlist. `OMEGA_BACKGROUND_LANE_VERIFY=1` opts into the [completion-claim check](index.md#answer-display-and-check-calls) if a verifier is available; objections can trigger repair and recheck calls.
+Lanes use a strict tool allowlist. `/config background-verify=on` opts into the [completion-claim check](index.md#answer-display-and-check-calls) if a verifier is available; `/config background-verify=off` disables it. `OMEGA_BACKGROUND_LANE_VERIFY=1` remains an equivalent headless fallback. Objections can trigger repair and recheck calls.
 
 | Lane rule | Detail |
 | --- | --- |
@@ -171,7 +187,7 @@ Lanes use a strict tool allowlist. `OMEGA_BACKGROUND_LANE_VERIFY=1` opts into th
 | Tools withheld from lanes | Worktree lanes, artifact-only lanes and saved-workflow agent steps cannot call `start_background_task`, `continue_background_task`, task-tree execution and retry tools (including `advance_task_tree`), `request_background_merge`, `schedule_task`, `delegate_to_society`, `forge_tool` or `improve_tool`. Foreground chat and operator commands still control that work. Planning and inspection can be offered. A prompt that a lane's settle event starts, such as a scheduled `on-event background:done` prompt, runs as your own turn. |
 | Lane tool refusal | If the runtime allowlist refuses a withheld lane tool, the tool does not run. Text views show the name and code, for example `schedule_task (inside_background_lane)`. In JSON, look for `reason: "inside_background_lane"` in the lane’s `executionReceipt.tools`, or in `workflowRun.executionReceipt.tools` for a saved workflow. Continued lanes keep prior recorded refusals in the receipt’s `attempts[].tools`. The `continue_background_task`, `schedule_task`, and `delegate_to_society` handlers also refuse lane calls with `inside_background_lane`. |
 | Follow-up arguments | If the task ID or message is missing, `/continue-task --json` reports `commandError.reason: "missing-arguments"`. `missing_message` is an empty-message refusal from the tool or runtime, not a slash-command argument error. |
-| Follow-up refusals | `not_found`, `missing_message`, `worktree_released` (a coder lane whose worktree was released; start a new one with `/background coder <task>`), `task_tree_lane` (task-tree lanes keep their own retry rules), `workflow_lane` (use `/workflow-approve`), `cancelled` (a cancelled lane; start a new one), `unknown_agent`, `tool_budget_exhausted` and `background_runtime_shutdown`. |
+| Follow-up refusals | `not_found`, `missing_message`, `worktree_released` (a coder lane whose worktree was released; start a new one with `/background coder <task>`), `task_tree_lane` (task-tree lanes keep their own retry rules), `workflow_lane` (use `/workflow-approve`), `cancelled` (a cancelled lane; start a new one), `unknown_agent`, `model_not_admitted` (managed settings or the org policy block the agent's own model), `tool_budget_exhausted` and `background_runtime_shutdown`. |
 | Saved workflow names | A lower-case letter followed by up to 47 lower-case letters, digits or hyphens; a file over 512 KiB is skipped, by its size before it is read, and a symlink (`symlink`) or anything that is not a regular file, such as a FIFO (`not_regular_file`), is skipped without being read. A workspace file wins over a user file of the same name. A name that a built-in command, an alias, an extension, a palette entry or a full-screen command claims is skipped with a note, and a skill of the same name loses to the workflow. |
 | Saved workflow trust | Workspace files need directory trust at load and launch; `--trust-directory reduced` admits none. The Omega home `workflows` folder loads either way. |
 | Saved workflow isolation | Workflows run in your checkout under chat's gate, not in a worktree. Runs use `.omega/workflow-runs.json`. |
@@ -511,6 +527,7 @@ The read-only member runner offers the ask as the `ask_member` tool, in line mod
 
 - Unknown sub-agents are refused: `/delegate reviewer <task>` returns `status: "unknown-agent"` with valid agent names.
 - Valid AgentSpec JSON files in `.omega/agents` join the roster under their `id` (listed by `/agents`, `/society`, `/society plan`, `/society form`). They share chat's model and sandbox, read-only unless `tools` names chat tools (which keep the approval gate). Duplicate `id`s are skipped, `.claude/agents` files are listed only, and loading requires a trusted directory.
+- A remote A2A roster entry can use `{"kind":"remote-a2a","id":"research-peer","name":"Research peer","instructions":"...","a2a":{"agentCardUrl":"https://example.test/.well-known/agent-card.json","endpointUrl":"https://example.test/a2a","auth":{"bearerTokenEnv":"RESEARCH_PEER_TOKEN"}}}`. The token stays in the host environment; the card is fetched and validated by the A2A client before dispatch, and the normal approval gate applies. Remote entries are read-only and can be used with `/delegate`, `/background` and society rosters. `/task --json` includes the remote task and context identifiers when the peer returns them.
 - Outside git, coder lanes run read-only (`worktreeUnavailableReason: "not_git_workspace"`, suggesting `git init`) and still need merge review.
 - Disallowed lane tool calls record `ok: false` with a reason (such as `approval`) while the lane continues.
 - Invalid planner output (non-JSON, under two nodes, unknown dependency, cycle) falls back to a minimal inspect-then-integrate tree.

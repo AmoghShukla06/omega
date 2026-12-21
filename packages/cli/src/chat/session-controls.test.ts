@@ -830,12 +830,25 @@ describe("session summaries carry last activity and the first user message (TUI-
     expect(rows.find((row) => row.id === "chat-empty")).not.toHaveProperty("firstMessage");
   });
 
+  it("annotates live and last-turn status and filters the session list", () => {
+    const records = [
+      { ...chatRecord("chat-active", [{ role: "user", content: "work" }], { createdAt: "2026-10-24T10:00:00.000Z", updatedAt: "2026-10-24T10:07:00.000Z" }), metadata: { chatSessionId: "chat-active", projectId: "project-a", transcript: [{ role: "user", content: "work" }] } },
+      { ...chatRecord("chat-failed", [{ role: "user", content: "broken" }], { createdAt: "2026-10-24T09:00:00.000Z", updatedAt: "2026-10-24T09:07:00.000Z" }), metadata: { chatSessionId: "chat-failed", projectId: "project-a", transcript: [{ role: "user", content: "broken" }], chatSessionStatus: "failed" } }
+    ];
+    const rows = chatSessionSummaries(records, "project-a", "", undefined, {
+      liveSessions: [{ sessionId: "chat-active", state: "working" }]
+    });
+    expect(rows.map((row) => [row.id, row.status])).toEqual([["chat-active", "active"], ["chat-failed", "failed"]]);
+    expect(formatSessionList(records, "project-a", "", false, { status: "failed" })).toContain("chat-failed");
+    expect(formatSessionList(records, "project-a", "", false, { status: "failed" })).not.toContain("chat-active");
+  });
+
   it("keeps the /sessions --json rows as they were: no message text in the listing", () => {
     const records = [
       chatRecord("chat-real", [{ role: "user", content: "a private first message" }], { createdAt: "2026-10-24T10:00:00.000Z", updatedAt: "2026-10-24T10:07:00.000Z" })
     ];
     const parsed = JSON.parse(formatSessionList(records, "project-a", "chat-real", true)) as { sessions: Record<string, unknown>[] };
-    expect(parsed.sessions).toEqual([{ id: "chat-real", turns: 1, createdAt: "2026-10-24T10:00:00.000Z", current: true }]);
+    expect(parsed.sessions).toEqual([{ id: "chat-real", turns: 1, createdAt: "2026-10-24T10:00:00.000Z", current: true, status: "active" }]);
   });
 });
 

@@ -62,8 +62,10 @@ import { ApprovalOverlay, approvalTimeoutFromEnv } from "./components/ApprovalOv
 import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker } from "./components/ModelPicker.js";
+import { resolveChatProcessingLocation } from "../processing-location.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
 import { answerLinks } from "./answer-links.js";
+import { resolveSkillMention } from "./skill-mention.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
@@ -72,6 +74,7 @@ import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
 import { SocietyActivityPanel } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
 const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay })));
+const SocietyRoomOverlay = lazy(() => import("./components/SocietyRoomOverlay.js").then((m) => ({ default: m.SocietyRoomOverlay })));
 import { EMPTY_WATCH_LEDGER, foldSocietyWatch, type SocietyWatchLedger } from "./society-watch-ledger.js";
 import { CrewStrip } from "./components/CrewStrip.js";
 import { buildCrewStrip } from "./crew-strip.js";
@@ -232,6 +235,7 @@ import {
 } from "../steer-delivery.js";
 import { collapsePaste, expandPastePlaceholders, type CollapsedPaste } from "./paste-collapse.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
+import { formatTurnFailureBugReport, formatTurnFailureDetails, readTurnFailureBundle, readLatestTurnFailureBundle } from "./turn-failure-bundle.js";
 import { useLiveState } from "./live-state.js";
 import {
   fileTuiInputHistoryStore,
@@ -688,6 +692,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // gets the auto-deny + countdown.
   const approvalTimeoutMs = approvalTimeoutFromEnv(env ?? process.env);
   const [state, dispatch] = useReducer(applyTuiEvent, undefined, () => initialTuiState(initialStatus, onboarding));
+  const currentProcessingLocation = useMemo(() => resolveChatProcessingLocation({
+    backend: state.status.vendor ?? state.status.providerId,
+    provider: state.status.vendor ?? state.status.providerId,
+    env: env ?? process.env
+  }), [env, state.status.providerId, state.status.vendor]);
   // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
   const liveActivity = useLiveActivity({ listProcesses: controller.listProcesses !== undefined ? () => controller.listProcesses!().map(safeProcessRow) : undefined, busy: state.status.busy, bgTasks: state.status.bgTasks, env: env ?? process.env });
   const activeApproval = state.approvals[0];
@@ -1162,16 +1171,47 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // folding EACH throttled society-tree snapshot (a lone snapshot only holds a member's LATEST line);
   // it resets when the run clears. Mounted like every overlay.
   const [societyWatchOpen, setSocietyWatchOpen] = useState(false);
+  const [societyRoomOpen, setSocietyRoomOpen] = useState(false);
   const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
   useEffect(() => {
     const tree = state.societyTree;
     if (tree?.rootId === undefined) {
       setSocietyWatch(EMPTY_WATCH_LEDGER);
       setSocietyWatchOpen(false);
+      setSocietyRoomOpen(false);
       return;
     }
     setSocietyWatch((prev) => foldSocietyWatch(prev, tree));
   }, [state.societyTree]);
+  // The room view reuses the same addressee seam as `/talk`, so selecting a member is a real routing
+  // change rather than a copyable label. It deliberately reports the same honest fallback when a
+  // managed/remote controller cannot route to a named member.
+  const addressRoomMember = (target?: string): void => {
+    const normalized = target?.trim().toLowerCase();
+    if (normalized === undefined || ["all", "off", "none", "everyone", "clear"].includes(normalized)) {
+      setAddresseeState(undefined);
+      controller.setAddressee?.(undefined);
+      dispatch({ type: "system", text: "↩ addressing the whole society again (1 input, 1 answer)." });
+      return;
+    }
+    if (controller.setAddressee === undefined || controller.setSocietyMode === undefined) {
+      dispatch({ type: "system", text: "targeted Society routing is unavailable in this session; managed runs select autonomous delegation per task." });
+      return;
+    }
+    setAddresseeState(normalized);
+    controller.setAddressee(normalized);
+    let note = `✓ talking to ${normalized} — your next messages route to the ${normalized} (the society still returns one answer).`;
+    if (!societyMode) {
+      setSocietyMode(true);
+      setSocietyAuto(false);
+      controller.setSocietyMode(true);
+      note += " (society mode ON.)";
+    }
+    if (!SOCIETY_ROLES.includes(normalized)) {
+      note += `\nnote: "${normalized}" isn't a standing role (${SOCIETY_ROLES.join(", ")}) — it'll be used as a hint.`;
+    }
+    dispatch({ type: "system", text: note });
+  };
   // W3-02 — the open MCP elicitation, if any. Mounted like every overlay (local state, not the
   // reducer). The controller both durably queues the request and surfaces it here; answering in the
   // form and answering out-of-band via `omega permissions` are two doors onto one queue record.
@@ -2049,7 +2089,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || societyRoomOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2144,7 +2184,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // barrier that spends the first non-text key on handing the keys over.
   const approvalOverOtherOverlay = approvalShown && (state.showCommandPalette || state.showModelPicker || sessionPickerOpen
     || processPanelOpen || configurator !== undefined || authOverlayOpen || termsCard !== undefined || elicitation !== undefined || pagerOpen
-    || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined));
+    || quickHelpOpen || societyWatchOpen || societyRoomOpen || (trustCeremonyOpen && trustCeremony !== undefined));
   // Only the FIRST card of a takeover is behind the barrier. The overlay underneath stays open (so it
   // comes back after the cards), and without this every card queued behind the first also opened
   // behind the barrier and ate the first key the person aimed at IT — Ctrl-C included, so stopping
@@ -2185,7 +2225,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // close (dependency flips false) and unmount, guaranteeing the disable sequence is always emitted.
   // P2 — an approval that preempts the pager/pickers turns the pointer OFF: left on, wheel reports reached
   // the card as `[<65;10;5M` text and landed in the draft that is sent to the model.
-  const mouseOverlayActive = !approvalShown && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
+  const mouseOverlayActive = !approvalShown && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || societyRoomOpen || fullscreenWheel);
   mouseOverlayActiveRef.current = mouseOverlayActive;
   useEffect(() => {
     // Write the mode-set sequences straight to process.stdout (the same channel entry.tsx uses for the
@@ -3043,6 +3083,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       sendAsMessage(line, full);
       return;
     }
+    // A known loaded skill can be invoked without remembering the slash spelling. File-shaped @mentions
+    // remain ordinary prompt context; only a bare @name whose name is in the live skill index dispatches.
+    const mentionedSkill = resolveSkillMention(line, controller.listLoadedSkills?.() ?? []);
+    if (mentionedSkill !== undefined && controller.dispatchSlash !== undefined) {
+      dispatch({ type: "localEcho", text: line });
+      controller.dispatchSlash(`/skill ${mentionedSkill.name}${mentionedSkill.args !== undefined ? ` ${mentionedSkill.args}` : ""}`);
+      return;
+    }
     // `!cmd` quick-shell (Gemini CLI / Claude Code parity): run through the governed sandbox.
     if (line.startsWith("!") && line.length > 1) {
       const cmd = full.slice(1).trim();
@@ -3065,6 +3113,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (line.trim() === "/paste") {
       dispatch({ type: "localEcho", text: line });
       pasteClipboardIntoPrompt();
+      return;
+    }
+    const failureCommand = /^\/failure(?:\s+(\S+))?(?:\s+(--copy))?\s*$/u.exec(line);
+    if (failureCommand !== null) {
+      dispatch({ type: "localEcho", text: line });
+      const failureId = failureCommand[1] ?? "last";
+      const failureWorkspaceRoot = workspaceRoot ?? process.cwd();
+      const ref = failureId === "last"
+        ? readLatestTurnFailureBundle(failureWorkspaceRoot)
+        : readTurnFailureBundle(failureWorkspaceRoot, failureId);
+      if (ref === undefined) {
+        dispatch({ type: "system", text: "No failure bundle found. Usage: /failure [last|failure-id] [--copy]." });
+      } else if (failureCommand[2] === "--copy") {
+        const delivery = deliverCopy(formatTurnFailureBugReport(ref.bundle));
+        const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
+        dispatch({ type: "system", text: `${result} failure bundle ${ref.id}.` });
+      } else {
+        dispatch({ type: "system", text: formatTurnFailureDetails(ref) });
+      }
       return;
     }
     if (/^\/links(?:\s|$)/u.test(line)) {
@@ -3689,6 +3756,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({ type: "system", text: note });
       },
+      room: () => {
+        dispatch({ type: "localEcho", text: line });
+        setSocietyRoomOpen(true);
+      },
       processes: () => {
         selectProcessRow(refreshProcesses()[0]?.id); // the first row on open, as before
         setProcessPanelOpen(true);
@@ -4276,6 +4347,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         const res = controller.addMcpServer(parsed.entry);
         dispatch({ type: "system", text: safeTuiText(res.note ?? (res.ok ? "MCP server added." : "could not add MCP server.")) });
+      },
+      mcpLogs: (target) => {
+        dispatch({ type: "localEcho", text: `/mcp logs ${target}` });
+        const logs = controller.showMcpLogs?.(target);
+        dispatch({ type: "system", text: logs ?? `MCP logs are unavailable for "${target}".` });
       },
       mcpReconnect: (target) => {
         // MCP.4 — `/mcp reconnect [name]`: a REAL in-session re-bridge via the controller (no restart). Async
@@ -5121,6 +5197,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // selectable (CT-14). Explicit bindings still open on the current vendor (F31).
           currentVendor={state.status.keylessFallback === true ? "" : (state.status.vendor ?? state.status.providerId ?? "")}
           currentModel={state.status.model}
+          currentProcessingLocation={currentProcessingLocation}
           autoModel={state.status.autoModel === true}
           {...(controller.setAutoModel !== undefined ? {
             onSelectAuto: () => {
@@ -5643,6 +5720,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The sheet opens only over an EMPTY composer, so what was typed becomes the draft.
           onType={(text) => setInput(text)}
         />
+      ) : societyRoomOpen ? (
+        // One operator room gathers live member state, the approval queue, session spend,
+        // and the real addressee seam. It is a focused slice of the larger room lifecycle surface.
+        <Suspense fallback={null}><SocietyRoomOverlay
+          theme={theme}
+          ledger={societyWatch}
+          {...(state.societyTree?.startedAt !== undefined ? { startedAt: state.societyTree.startedAt } : {})}
+          sessionCostUsd={state.status.costUsd}
+          inputTokens={state.status.inputTokens}
+          outputTokens={state.status.outputTokens}
+          pendingApprovals={state.approvals.length}
+          {...(addressee !== undefined ? { addressee } : {})}
+          motion={motionLevel}
+          onClose={() => setSocietyRoomOpen(false)}
+          onAddress={addressRoomMember}
+        /></Suspense>
       ) : societyWatchOpen ? (
         // CALM-B — the ⌃A Society Watch drill-in: per-member subtask · tools · narration · join markers,
         // from the accumulated ledger. Same overlay grammar as the pager (bordered card, ↑↓/jk, q/Esc/⌃A).

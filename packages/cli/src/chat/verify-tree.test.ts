@@ -8,6 +8,8 @@ import { createRewindCheckpointStore } from "./rewind-checkpoints.js";
 import { createVerificationSlashCommand } from "./verification-surface.js";
 import {
   collectWorkspaceDiffStats,
+  configuredGatesPassed,
+  configuredVerifyTreeAcceptanceChecks,
   countLineDiff,
   createRewindCheckpointDriver,
   createVerifyTreeController,
@@ -81,6 +83,89 @@ describe("OMEGA-VERIFY-TREE launch flags and mode resolution", () => {
       env: { OMEGA_VERIFY_TREE_MODE: "deep" },
       config: { verifyMode: "off" }
     })).toBe("fast");
+  });
+});
+
+describe("configured acceptance gates", () => {
+  it("turns only the explicit verificationCommands into deduplicated executable checks", () => {
+    const checks = configuredVerifyTreeAcceptanceChecks({
+      setup: {
+        commands: { test: "pnpm test", lint: "pnpm lint", build: "  " },
+        verificationCommands: ["pnpm typecheck", "pnpm test", "pnpm typecheck", ""]
+      }
+    });
+    expect(checks.map((check) => check.id)).toEqual(["config:gate-1", "config:gate-2"]);
+    expect(checks.map((check) => check.command)).toEqual(["pnpm typecheck", "pnpm test"]);
+    expect(configuredVerifyTreeAcceptanceChecks({ setup: { commands: { test: "pnpm test" } } })).toEqual([]);
+  });
+
+  it("runs no configured command in fast mode, or in deep mode while the gates are inactive", async () => {
+    const ws = makeTempDir("omega-vt-config-gates-off-");
+    const checks = configuredVerifyTreeAcceptanceChecks({ setup: { verificationCommands: ["pnpm test"] } });
+    const ran: string[] = [];
+    const runCommand = async (command: string) => { ran.push(command); return { passed: true, exitCode: 0 }; };
+    for (const controller of [
+      createVerifyTreeController({ initialMode: "fast", acceptanceChecks: checks }),
+      createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks, acceptanceChecksActive: () => false })
+    ]) {
+      await controller.evaluateTurn({ workspaceRoot: ws, goal: "edit", filesChanged: ["src/a.ts"], runCommand });
+    }
+    expect(ran).toEqual([]);
+  });
+
+  it("does not run a gate unreviewed when the turn changed the file that defines it", async () => {
+    const ws = makeTempDir("omega-vt-config-gates-defined-");
+    const checks = configuredVerifyTreeAcceptanceChecks({ setup: { verificationCommands: ["pnpm test"] } });
+    const ran: string[] = [];
+    const controller = createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks });
+    const receipt = await controller.evaluateTurn({
+      workspaceRoot: ws,
+      goal: "edit",
+      filesChanged: ["package.json"],
+      runCommand: async (command) => { ran.push(command); return { passed: true, exitCode: 0 }; }
+    });
+    expect(ran).toEqual([]);
+    expect(receipt.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "config:gate-1", passed: false, detail: expect.stringContaining("package.json") })
+    ]));
+    expect(configuredGatesPassed(receipt)).toBe(false);
+
+    // The next iteration of the same goal does not run the edited script either.
+    const next = await controller.evaluateTurn({
+      workspaceRoot: ws,
+      goal: "edit",
+      filesChanged: ["src/a.ts"],
+      runCommand: async (command) => { ran.push(command); return { passed: true, exitCode: 0 }; }
+    });
+    expect(ran).toEqual([]);
+    expect(configuredGatesPassed(next)).toBe(false);
+  });
+
+  it("reports gates as undecided for a turn where none ran, and as passed when they pass beside a warning", () => {
+    const receipt = (verdict: "pass" | "warn" | "fail" | "skipped", checks: Array<{ id: string; passed: boolean }>) =>
+      ({ verdict, checks: checks.map((check) => ({ ...check, description: check.id, durationMs: 1 })) }) as unknown as Parameters<typeof configuredGatesPassed>[0];
+    expect(configuredGatesPassed(undefined)).toBeUndefined();
+    expect(configuredGatesPassed(receipt("skipped", []))).toBeUndefined();
+    expect(configuredGatesPassed(receipt("warn", [{ id: "config:gate-1", passed: true }, { id: "hygiene:diff-budget", passed: false }]))).toBe(true);
+    expect(configuredGatesPassed(receipt("fail", [{ id: "config:gate-1", passed: false }]))).toBe(false);
+  });
+
+  it("runs configured checks through the deep controller and exposes their receipt", async () => {
+    const ws = makeTempDir("omega-vt-config-gates-");
+    writeFileSync(`${ws}/index.ts`, "export const ok = true;\n", "utf8");
+    const checks = configuredVerifyTreeAcceptanceChecks({ setup: { verificationCommands: ["pnpm typecheck"] } });
+    const controller = createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks });
+    const receipt = await controller.evaluateTurn({
+      workspaceRoot: ws,
+      goal: "fix the implementation",
+      filesChanged: ["index.ts"],
+      diffStats: [{ path: "index.ts", added: 1, removed: 0 }],
+      runCommand: async (command) => ({ passed: command === "pnpm typecheck", exitCode: 0, detail: "ok" })
+    });
+    expect(receipt.verdict).toBe("pass");
+    expect(receipt.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "config:gate-1", description: "configured acceptance gate 1", passed: true })
+    ]));
   });
 });
 

@@ -39,7 +39,7 @@ async function* scriptedLines(lines: readonly string[]): AsyncIterable<string> {
  * the surface uses to say WHY it answered "no") — so assertions compare what the operator SEES.
  */
 function promptOf(request: ChatConfirmRequest): ChatConfirmRequest {
-  const { reportDecline: _channel, ...card } = request;
+  const { reportDecline: _channel, callId: _callId, ...card } = request;
   return card;
 }
 

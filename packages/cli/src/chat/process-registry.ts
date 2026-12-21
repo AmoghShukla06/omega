@@ -12,6 +12,9 @@
  * controller translates at the seam (see the integration hook in the slice report).
  */
 
+import type { ChildStatus } from "./child-status.js";
+import { formatChildStatus } from "./child-status.js";
+
 /** The kinds of work surfaced in the process panel. */
 export type ProcessKind = "background-task" | "shell" | "society" | "scheduled" | "mcp";
 
@@ -22,11 +25,13 @@ export type ProcessKind = "background-task" | "shell" | "society" | "scheduled" 
 export type McpLifecycleState = "starting" | "ready" | "degraded" | "restarting" | "dead";
 
 /**
- * The 4-value display status. The aggregator maps every richer source status into exactly one of
- * these. W2-05: "stale" is its OWN state — a lane whose process died but whose durable record can
- * resume (`/resume-task`) is not a failure and must not wear the ✗ glyph.
+ * The display status. The aggregator preserves a parked workflow's "waiting" state so it is
+ * visibly distinct from both active work and completed work.
  */
-export type ProcessStatus = "running" | "done" | "stale" | "failed";
+export type ProcessStatus = "running" | "waiting" | "done" | "stale" | "failed";
+
+/** A live lane with no observable event for this long is called stalled, not failed. */
+export const LANE_STALL_NOTICE_MS = 5 * 60 * 1_000;
 
 /** One normalized row in the process panel. */
 export interface RunningProcess {
@@ -38,6 +43,14 @@ export interface RunningProcess {
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
   readonly detail?: string;
+  /** Last observable event for a background lane, in epoch milliseconds. */
+  readonly lastActivityAt?: number;
+  /** True when a live lane has crossed {@link LANE_STALL_NOTICE_MS} without an event. */
+  readonly stalled?: boolean;
+  /** Elapsed time since the last heartbeat, when the lane is stalled. */
+  readonly stalledForMs?: number;
+  /** Shared child lifecycle state, retained for /ps and the tray. */
+  readonly childStatus?: ChildStatus;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -48,6 +61,12 @@ export interface SnapshotBackgroundTask {
   readonly state: string;
   readonly startedAt?: string;
   readonly detail?: string;
+  /** Last model/tool event observed by the lane. */
+  readonly heartbeatAt?: string;
+  readonly lastTool?: string;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly childStatus?: ChildStatus;
 }
 
 /** A governed `!cmd` / shell job in a snapshot. */
@@ -99,6 +118,8 @@ export interface SnapshotMcpServer {
  * (no background work, society off, no MCP) produces an empty list rather than throwing.
  */
 export interface ProcessSnapshot {
+  /** Observation time used to derive live stalled state; defaults to the current clock. */
+  readonly now?: number;
   readonly backgroundTasks?: readonly SnapshotBackgroundTask[];
   readonly shellJobs?: readonly SnapshotShellJob[];
   /** True while a society turn is in flight (Phase F). */
@@ -129,14 +150,13 @@ export const PROCESS_KIND_ORDER: readonly ProcessKind[] = [
   "mcp"
 ];
 
-/** Status sort weight: running sorts before done before stale before failed. */
-const STATUS_WEIGHT: Readonly<Record<ProcessStatus, number>> = { running: 0, done: 1, stale: 2, failed: 3 };
+/** Status sort weight: live work, parked work, then terminal rows. */
+const STATUS_WEIGHT: Readonly<Record<ProcessStatus, number>> = { running: 0, waiting: 1, done: 2, stale: 3, failed: 4 };
 
 /**
- * Map any source status string into the 4-value display domain. This is the seam's core normalization:
- * the runtime's wider status set (`running|done|failed|stale|cancelled`) collapses deterministically —
- * `stale` keeps its identity (W2-05: resumable, not failed); `cancelled`/anything-unknown → `failed`
- * (terminal, not-success); unset/empty → `running` (a live job that hasn't reported a terminal state yet).
+ * Map any source status string into the display domain. This is the seam's core normalization:
+ * `waiting` is a parked workflow lane awaiting an external reply; `stale` keeps its identity
+ * (W2-05: resumable, not failed); `cancelled`/anything-unknown → `failed`; unset/empty → `running`.
  */
 export function normalizeStatus(raw: string | undefined): ProcessStatus {
   switch ((raw ?? "running").toLowerCase()) {
@@ -144,6 +164,8 @@ export function normalizeStatus(raw: string | undefined): ProcessStatus {
     case "active":
     case "pending":
       return "running";
+    case "waiting":
+      return "waiting";
     case "done":
     case "ok":
     case "complete":
@@ -172,6 +194,8 @@ export function processStatusGlyph(status: ProcessStatus): string {
       return "✗";
     case "stale":
       return "↻";
+    case "waiting":
+      return "…";
     default:
       return "⟳";
   }
@@ -212,6 +236,25 @@ function kindRank(kind: ProcessKind): number {
   return i === -1 ? PROCESS_KIND_ORDER.length : i;
 }
 
+function heartbeatAt(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? at : undefined;
+}
+
+function formatElapsed(ms: number): string {
+  const seconds = Math.floor(Math.max(0, ms) / 1_000);
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3_600) return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(seconds / 3_600)}h ${String(Math.floor((seconds % 3_600) / 60)).padStart(2, "0")}m`;
+}
+
+function formatTokens(inputTokens: number | undefined, outputTokens: number | undefined): string | undefined {
+  const total = (inputTokens ?? 0) + (outputTokens ?? 0);
+  if (!Number.isFinite(total) || total <= 0) return undefined;
+  return `~${total < 1_000 ? total : total < 10_000 ? `${(total / 1_000).toFixed(1)}k` : `${Math.round(total / 1_000)}k`} tokens`;
+}
+
 /**
  * Normalize a heterogeneous snapshot into one sorted `RunningProcess[]`. Deterministic and total: rows sort
  * by status (running → done → failed), then by kind (per `PROCESS_KIND_ORDER`), then by id, so the same
@@ -219,21 +262,35 @@ function kindRank(kind: ProcessKind): number {
  */
 export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] {
   const out: RunningProcess[] = [];
+  const now = snapshot.now ?? Date.now();
 
   for (const task of snapshot.backgroundTasks ?? []) {
     const status = normalizeStatus(task.state);
+    const lastActivityAt = heartbeatAt(task.heartbeatAt);
+    const stalledForMs = status === "running" && lastActivityAt !== undefined
+      ? Math.max(0, now - lastActivityAt)
+      : undefined;
+    const stalled = stalledForMs !== undefined && stalledForMs >= LANE_STALL_NOTICE_MS;
     // W2-05 — a stale lane is resumable, and the row says so (the real command: /resume-task <id>).
     const resumeHint = status === "stale" ? `resumable — /resume-task ${task.id}` : undefined;
-    const detail = task.detail !== undefined
-      ? resumeHint !== undefined ? `${task.detail} · ${resumeHint}` : task.detail
-      : resumeHint;
+    const tokens = formatTokens(task.inputTokens, task.outputTokens);
+    const activity = status === "running" && task.lastTool !== undefined ? `using ${task.lastTool}` : undefined;
+    const stalledHint = stalled ? `no progress for ${formatElapsed(stalledForMs!)}` : undefined;
+    const waitingHint = status === "waiting" ? "waiting for reply" : undefined;
+    const statusDetail = task.childStatus === undefined ? undefined : formatChildStatus(task.childStatus);
+    const detail = [task.detail, statusDetail, waitingHint, activity, tokens, stalledHint, resumeHint].filter(
+      (part): part is string => part !== undefined && part.length > 0,
+    ).join(" · ");
     out.push({
       id: task.id,
       kind: "background-task",
       label: task.label,
       status,
       ...(task.startedAt !== undefined ? { startedAt: task.startedAt } : {}),
-      ...(detail !== undefined ? { detail } : {})
+      ...(detail.length > 0 ? { detail } : {}),
+      ...(lastActivityAt !== undefined ? { lastActivityAt } : {}),
+      ...(stalled ? { stalled: true, stalledForMs: stalledForMs! } : {}),
+      ...(task.childStatus !== undefined ? { childStatus: task.childStatus } : {}),
     });
   }
 
@@ -323,7 +380,7 @@ export function summarizeProcesses(list: readonly RunningProcess[]): ProcessSumm
   let running = 0;
   for (const p of list) {
     byKind[p.kind] += 1;
-    if (p.status === "running") running += 1;
+    if (p.status === "running" || p.status === "waiting") running += 1;
   }
   return { total: list.length, running, byKind };
 }

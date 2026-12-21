@@ -2,6 +2,7 @@
  * Society tree reducer (Phase C) — pure fold of a `SocietyEvent` stream into a `SocietyTree`. The SAME
  * function powers the live UI (fed event-by-event) and tests (fed a recorded log). No engine/ui imports.
  */
+import { normalizeChildReasonCode } from "../chat/child-status.js";
 import {
   EMPTY_SOCIETY_TREE,
   NOTHING_RUNNABLE_REASON,
@@ -24,19 +25,41 @@ function makeNode(id: string, title: string, opts: { parentId?: string; status?:
   };
 }
 
-function makeAgent(id: string, label: string, opts: { status?: SocietyStatus; activity?: string; toolCount?: number; startedAt?: number } = {}): SocietyTreeAgent {
+function makeAgent(id: string, label: string, opts: {
+  status?: SocietyStatus;
+  reasonCode?: string;
+  activity?: string;
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  costUsd?: number;
+  toolCount?: number;
+  startedAt?: number;
+} = {}): SocietyTreeAgent {
   return {
     id,
     label,
     status: opts.status ?? "running",
     toolCount: opts.toolCount ?? 0,
+    ...(opts.model !== undefined ? { model: opts.model } : {}),
+    ...(opts.inputTokens !== undefined ? { inputTokens: opts.inputTokens } : {}),
+    ...(opts.outputTokens !== undefined ? { outputTokens: opts.outputTokens } : {}),
+    ...(opts.costUsd !== undefined ? { costUsd: opts.costUsd } : {}),
+    ...(opts.reasonCode !== undefined ? { reasonCode: opts.reasonCode } : {}),
     ...(opts.activity !== undefined ? { activity: opts.activity } : {}),
     ...(opts.startedAt !== undefined ? { startedAt: opts.startedAt } : {}),
   };
 }
 
 function nodeStatusFromAgents(node: SocietyTreeNode): SocietyStatus {
-  return node.agents.some((a) => a.status === "failed") ? "failed" : "ok";
+  const statuses = node.agents.map((agent) => agent.status);
+  if (statuses.includes("timed_out")) return "timed_out";
+  if (statuses.includes("failed_early")) return "failed_early";
+  if (statuses.includes("failed")) return "failed";
+  if (statuses.includes("waiting_for_input")) return "waiting_for_input";
+  if (statuses.includes("retrying")) return "retrying";
+  if (statuses.includes("running")) return "running";
+  return "ok";
 }
 
 /** Fold ONE event over a tree (immutable). Exported for incremental UI updates. */
@@ -57,6 +80,13 @@ export function foldSocietyEvent(tree: SocietyTree, event: SocietyEvent): Societ
       return;
     }
     nodes.set(nodeId, { ...node, agents: node.agents.map((a) => (a.id === agentId ? fn(a) : a)) });
+  };
+  const updateAgentEverywhere = (agentId: string, fn: (a: SocietyTreeAgent) => SocietyTreeAgent): void => {
+    for (const [nodeId, node] of nodes) {
+      if (node.agents.some((a) => a.id === agentId)) {
+        nodes.set(nodeId, { ...node, agents: node.agents.map((a) => (a.id === agentId ? fn(a) : a)) });
+      }
+    }
   };
 
   switch (event.kind) {
@@ -82,12 +112,39 @@ export function foldSocietyEvent(tree: SocietyTree, event: SocietyEvent): Societ
       const node = nodes.get(event.nodeId) ?? makeNode(event.nodeId, event.nodeId);
       if (rootId === undefined) { rootId = event.nodeId; }
       if (!node.agents.some((a) => a.id === event.agentId)) {
-        nodes.set(event.nodeId, { ...node, agents: [...node.agents, makeAgent(event.agentId, event.label, { ...(event.task !== undefined ? { activity: event.task } : {}), ...(event.at !== undefined ? { startedAt: event.at } : {}) })] });
+        nodes.set(event.nodeId, { ...node, agents: [...node.agents, makeAgent(event.agentId, event.label, {
+          ...(event.task !== undefined ? { activity: event.task } : {}),
+          ...(event.model !== undefined ? { model: event.model } : {}),
+          ...(event.at !== undefined ? { startedAt: event.at } : {}),
+        })] });
       } else {
         nodes.set(event.nodeId, node);
       }
       break;
     }
+    case "agent.usage": {
+      const update = (a: SocietyTreeAgent): SocietyTreeAgent => ({
+        ...a,
+        inputTokens: (a.inputTokens ?? 0) + event.inputTokens,
+        outputTokens: (a.outputTokens ?? 0) + event.outputTokens,
+        ...(event.costUsd !== undefined ? { costUsd: (a.costUsd ?? 0) + event.costUsd } : {}),
+      });
+      if (event.nodeId !== undefined) updateAgent(event.nodeId, event.agentId, update);
+      else updateAgentEverywhere(event.agentId, update);
+      break;
+    }
+    case "agent.state":
+      updateAgent(event.nodeId, event.agentId, (a) => ({
+        ...a,
+        status: event.status,
+        ...(normalizeChildReasonCode(event.reasonCode) !== undefined
+          ? { reasonCode: normalizeChildReasonCode(event.reasonCode)! }
+          : {}),
+        ...(event.at !== undefined && event.status !== "running" && event.status !== "waiting_for_input" && event.status !== "retrying"
+          ? { endedAt: event.at }
+          : {}),
+      }));
+      break;
     case "agent.delta":
       updateAgent(event.nodeId, event.agentId, (a) => ({ ...a, activity: event.text }));
       break;

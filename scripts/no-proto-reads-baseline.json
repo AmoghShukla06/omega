@@ -3441,6 +3441,24 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited provenance can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
+      "file": "packages/cli/src/chat/background-worktree-base.ts",
+      "fn": "previewBackgroundMergeBatch",
+      "category": "proto-read",
+      "field": "status",
+      "site": "summary?.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/background-worktree-base.ts",
+      "fn": "previewBackgroundMergeBatch",
+      "category": "proto-read",
+      "field": "status",
+      "site": "summary.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
       "file": "packages/cli/src/chat/background-worktrees.ts",
       "fn": "sweepStaleBackgroundWorktrees",
       "category": "proto-read",
@@ -3883,7 +3901,16 @@
     },
     {
       "file": "packages/cli/src/chat/config.ts",
-      "fn": "pickChatConfig",
+      "fn": "inspectChatConfigDiagnostics.<anonymous>",
+      "category": "proto-read",
+      "field": "url",
+      "site": "entry.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/config.ts",
+      "fn": "pickChatConfigWithDiagnostics",
       "category": "proto-read",
       "field": "url",
       "site": "e.url",
@@ -3892,7 +3919,7 @@
     },
     {
       "file": "packages/cli/src/chat/config.ts",
-      "fn": "pickChatConfig",
+      "fn": "pickChatConfigWithDiagnostics",
       "category": "proto-read",
       "field": "url",
       "site": "e.url",
@@ -3901,7 +3928,7 @@
     },
     {
       "file": "packages/cli/src/chat/config.ts",
-      "fn": "pickChatConfig",
+      "fn": "pickChatConfigWithDiagnostics",
       "category": "proto-read",
       "field": "url",
       "site": "e.url",
@@ -3952,6 +3979,15 @@
       "site": "new RegExp(`(?<![\\\\w./-])${escaped}${NOT_IN_PATH}`, \"u\").test(text)",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
+    },
+    {
+      "file": "packages/cli/src/chat/delegate-society-wiring.ts",
+      "fn": "metadataChildState",
+      "category": "proto-read",
+      "field": "status",
+      "site": "metadata?.[\"status\"]",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
       "file": "packages/cli/src/chat/delegate-society-wiring.ts",
@@ -4024,6 +4060,15 @@
       "site": "e.sessionId",
       "inventory": null,
       "reason": "approval gate file: an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (HIGH under ruling 51(4) where it crosses a tenant); open"
+    },
+    {
+      "file": "packages/cli/src/chat/durable-run-inspection-tool.ts",
+      "fn": "createDurableRunInspectionTool.execute",
+      "category": "proto-read",
+      "field": "status",
+      "site": "rawInput.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
       "file": "packages/cli/src/chat/durable-turn.ts",
@@ -4627,6 +4672,15 @@
       "site": "io.surface",
       "inventory": null,
       "reason": "an output surface option (line, interactive, command): an inherited value changes only how output is drawn; open, owner GRANTS-d, after Tuesday (approval path) (PPOLL-GRANTS-b ratchet, lead ruling 216 (3))"
+    },
+    {
+      "file": "packages/cli/src/chat/mcp-probe.ts",
+      "fn": "probeMcpServer",
+      "category": "proto-read",
+      "field": "surface",
+      "site": "io.surface",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): proto-read on surface; open"
     },
     {
       "file": "packages/cli/src/chat/mcp-probe.ts",
@@ -5565,6 +5619,33 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
+      "file": "packages/cli/src/chat/privacy-surface.ts",
+      "fn": "mcpDestinations.<anonymous>",
+      "category": "proto-read",
+      "field": "url",
+      "site": "server.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/privacy-surface.ts",
+      "fn": "mcpDestinations.<anonymous>",
+      "category": "proto-read",
+      "field": "url",
+      "site": "server.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/privacy-surface.ts",
+      "fn": "mcpDestinations.<anonymous>",
+      "category": "proto-read",
+      "field": "url",
+      "site": "server.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
       "file": "packages/cli/src/chat/process-registry.ts",
       "fn": "aggregateProcesses",
       "category": "proto-read",
@@ -5907,6 +5988,15 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
+      "file": "packages/cli/src/chat/remote-lane-events.ts",
+      "fn": "parseRemoteLaneEvent",
+      "category": "proto-read",
+      "field": "status",
+      "site": "value.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
       "file": "packages/cli/src/chat/remote-repo-coding.ts",
       "fn": "isRemoteRepoCodingTask",
       "category": "regexp-decision",
@@ -5932,6 +6022,96 @@
       "site": "options.userId",
       "inventory": null,
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList",
+      "category": "proto-read",
+      "field": "status",
+      "site": "options.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList.<anonymous>",
+      "category": "proto-read",
+      "field": "status",
+      "site": "row.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList.<anonymous>",
+      "category": "proto-read",
+      "field": "status",
+      "site": "options.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList",
+      "category": "proto-read",
+      "field": "status",
+      "site": "options.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList",
+      "category": "proto-read",
+      "field": "status",
+      "site": "options.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList.<anonymous>",
+      "category": "proto-destructure",
+      "field": "status",
+      "site": "status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList",
+      "category": "proto-read",
+      "field": "status",
+      "site": "options.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList",
+      "category": "proto-read",
+      "field": "status",
+      "site": "options.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList",
+      "category": "proto-read",
+      "field": "status",
+      "site": "options.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/session-controls.ts",
+      "fn": "formatSessionList.<anonymous>",
+      "category": "proto-read",
+      "field": "status",
+      "site": "row.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
       "file": "packages/cli/src/chat/session-controls.ts",
@@ -6204,6 +6384,24 @@
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
     },
     {
+      "file": "packages/cli/src/chat/sessions-surface.ts",
+      "fn": "createSessionsSlashCommand.run",
+      "category": "proto-read",
+      "field": "status",
+      "site": "parsed.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/sessions-surface.ts",
+      "fn": "createSessionsSlashCommand.run",
+      "category": "proto-read",
+      "field": "status",
+      "site": "parsed.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
       "file": "packages/cli/src/chat/setup-credentials.ts",
       "fn": "redactCredentialLikeText",
       "category": "regexp-decision",
@@ -6463,6 +6661,24 @@
       "site": "input.userId",
       "inventory": null,
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
+    },
+    {
+      "file": "packages/cli/src/chat/slash-command-composition.ts",
+      "fn": "createChatSlashComposition",
+      "category": "proto-read",
+      "field": "url",
+      "site": "input.config.trajectdb?.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/slash-command-composition.ts",
+      "fn": "createChatSlashComposition",
+      "category": "proto-read",
+      "field": "url",
+      "site": "input.config.trajectdb.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
       "file": "packages/cli/src/chat/slash-command-composition.ts",
@@ -6943,6 +7159,15 @@
     },
     {
       "file": "packages/cli/src/chat/status-formatters.ts",
+      "fn": "formatProcessStatus.<anonymous>",
+      "category": "proto-read",
+      "field": "status",
+      "site": "task.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/status-formatters.ts",
       "fn": "formatDebugStatus.<anonymous>",
       "category": "proto-read",
       "field": "readOnly",
@@ -7284,6 +7509,15 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
     },
     {
+      "file": "packages/cli/src/chat/tool-runtime.ts",
+      "fn": "createChatToolRuntime.<anonymous>",
+      "category": "proto-read",
+      "field": "url",
+      "site": "server.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
       "file": "packages/cli/src/chat/tool-secret-notice.ts",
       "fn": "detectorLabel",
       "category": "regexp-decision",
@@ -7381,6 +7615,24 @@
       "site": "counts[row.risk]",
       "inventory": null,
       "reason": "lead ruling 381 Q1 (PPOLL-DOCKER-DEFAULTS): recorded when risk joined the field list on 2026-10-25 (the index is row.risk), as found, not reviewed site by site; open: the RATCHET lane's burn-down after Tuesday"
+    },
+    {
+      "file": "packages/cli/src/chat/trajectdb-bridge.ts",
+      "fn": "parseLocalTrajectoryLine.<anonymous>",
+      "category": "proto-read",
+      "field": "actor",
+      "site": "approval.actor",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited actor is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
+    },
+    {
+      "file": "packages/cli/src/chat/trajectdb-bridge.ts",
+      "fn": "createTrajectDbBridge.auditSession.<anonymous>",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "record.sessionId",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
     },
     {
       "file": "packages/cli/src/chat/tui-sim-fixture-tools.ts",
@@ -7581,6 +7833,24 @@
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on status; open"
     },
     {
+      "file": "packages/cli/src/chat/tui/components/SessionPicker.tsx",
+      "fn": "filterSessions.<anonymous>",
+      "category": "proto-read",
+      "field": "status",
+      "site": "s.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/components/SessionPicker.tsx",
+      "fn": "sessionPickerRowTexts.<anonymous>",
+      "category": "proto-read",
+      "field": "status",
+      "site": "s.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
       "file": "packages/cli/src/chat/tui/components/SlashMenu.tsx",
       "fn": "SlashMenu",
       "category": "proto-destructure",
@@ -7777,6 +8047,15 @@
       "site": "activeCandidateResolutionSubmissionTools?.get(submissionToolName)?.annotations",
       "inventory": null,
       "reason": "lead ruling 381 Q1 (PPOLL-DOCKER-DEFAULTS): annotations joined the field list on 2026-10-25 and this read was recorded as found, not reviewed site by site; open: the RATCHET lane's burn-down after Tuesday"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/live-controller.ts",
+      "fn": "createLiveTuiController.start.<anonymous>.<anonymous>",
+      "category": "proto-read",
+      "field": "url",
+      "site": "sv.url",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
       "file": "packages/cli/src/chat/tui/live-controller.ts",
@@ -8526,6 +8805,123 @@
       "reason": "lead ruling 381 Q1 (PPOLL-DOCKER-DEFAULTS): annotations joined the field list on 2026-10-25 and this read was recorded as found, not reviewed site by site; open: the RATCHET lane's burn-down after Tuesday"
     },
     {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "boundedRedactedText",
+      "category": "regexp-decision",
+      "field": "redaction",
+      "site": "redactSensitiveText(value) .replace(/[\\u0000-\\u001f\\u007f]/gu, \" \")",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "writeTurnFailureBundle",
+      "category": "proto-read",
+      "field": "endpoint",
+      "site": "input.endpoint",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited endpoint can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "writeTurnFailureBundle",
+      "category": "proto-read",
+      "field": "endpoint",
+      "site": "input.endpoint",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited endpoint can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "writeTurnFailureBundle",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "input.sessionId",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "writeTurnFailureBundle",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "input.sessionId",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "isBundle",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "FAILURE_ID_RE.test(bundle.id)",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "readTurnFailureBundle",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "FAILURE_ID_RE.test(id)",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "readLatestTurnFailureBundle.<anonymous>",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "FAILURE_ID_RE.test(id)",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "formatTurnFailureBugReport",
+      "category": "proto-read",
+      "field": "endpoint",
+      "site": "bundle.route.endpoint",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited endpoint can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "formatTurnFailureBugReport",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "bundle.ids.sessionId",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "formatTurnFailureBugReport",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "bundle.ids.sessionId",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "formatTurnFailureDetails",
+      "category": "proto-read",
+      "field": "endpoint",
+      "site": "ref.bundle.route.endpoint",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited endpoint can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/cli/src/chat/tui/turn-failure-bundle.ts",
+      "fn": "formatTurnFailureDetails",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "ref.bundle.ids.sessionId",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
+    },
+    {
       "file": "packages/cli/src/chat/tui/turn-retry.ts",
       "fn": "turnRetryReason",
       "category": "proto-read",
@@ -8992,6 +9388,15 @@
       "site": "AGENT_ID.test(spec.id)",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
+    },
+    {
+      "file": "packages/cli/src/chat/workspace-subagents.ts",
+      "fn": "readRemoteA2aConfig",
+      "category": "regexp-decision",
+      "field": "identifier",
+      "site": "AGENT_ID.test(id)",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
       "file": "packages/cli/src/chat/world-import-adapters.ts",
@@ -13321,6 +13726,15 @@
       "site": "input.sessionId",
       "inventory": null,
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on sessionId; open"
+    },
+    {
+      "file": "packages/cli/src/society/run-society.ts",
+      "fn": "eventLifecycle",
+      "category": "proto-read",
+      "field": "status",
+      "site": "metadata?.[\"status\"]",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
     },
     {
       "file": "packages/cli/src/society/society-turn.ts",
@@ -24157,6 +24571,15 @@
       "site": "first?.url",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+    },
+    {
+      "file": "packages/core/src/otel-egress.ts",
+      "fn": "OtelEgressSink.logRecords",
+      "category": "proto-read",
+      "field": "sessionId",
+      "site": "event.data.sessionId",
+      "inventory": null,
+      "reason": "outside the gate files (recorded with the P2 batch 7 chat fixes, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
     },
     {
       "file": "packages/core/src/otel-genai-spans.ts",

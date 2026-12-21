@@ -536,10 +536,12 @@ import {
   type AgentContractVersion,
   type AgentSpec,
   type AgentWorkflow,
+  type AgentWorkflowCheckpoint,
   type AgentWorkflowIssue,
   type AgentWorkflowRunInput,
   type AgentWorkflowStreamEvent,
   type AgentWorkflowRunOutput,
+  type WorkflowRunStore,
   type ContextRepairPolicyStore,
   type EvalSuite,
   type EvalSuiteResult,
@@ -2253,39 +2255,67 @@ async function workflowRun(args: string[]): Promise<number> {
   const stream = hasFlag(args, "--stream");
   const runStorePath = workflowRunStoreWritePath(args);
   const captureStreamEvents = stream || runStorePath !== undefined;
-  const runner = new AgentWorkflowRunner({
-    runtime,
-    agents: await loadWorkflowAgents(args),
-    ...(captureStreamEvents
-      ? {
-          onEvent: (event: AgentWorkflowStreamEvent) => {
-            const json = agentWorkflowStreamEventToJson(event);
-            streamEvents.push(json);
-            if (stream && !hasFlag(args, "--json")) {
-              printWorkflowStreamEvent(event);
+  const workflowInput = workflowRunInputFromArgs(args, workflowPath, "omega-cli", { provider: provider.id });
+  const result = runStorePath === undefined
+    ? await runCliWorkflow(undefined)
+    : await withWorkflowRunStore(runStorePath, runCliWorkflow);
+
+  async function runCliWorkflow(store?: WorkflowRunStore): Promise<AgentWorkflowRunOutput> {
+    const checkpointHistory: AgentWorkflowCheckpoint[] = [];
+    let rootRunId: string | undefined;
+    let startedAt: string | undefined;
+    const runner = new AgentWorkflowRunner({
+      runtime,
+      agents: await loadWorkflowAgents(args),
+      ...(captureStreamEvents
+        ? {
+            onEvent: (event: AgentWorkflowStreamEvent) => {
+              if (event.kind === "workflow.started" && event.workflowId === parsed.id &&
+                (event.path === undefined || event.path.length === 0) && rootRunId === undefined) {
+                rootRunId = event.workflowRunId;
+                startedAt = event.timestamp;
+              }
+              const json = agentWorkflowStreamEventToJson(event);
+              streamEvents.push(json);
+              if (stream && !hasFlag(args, "--json")) {
+                printWorkflowStreamEvent(event);
+              }
             }
           }
+        : {}),
+      ...(store === undefined ? {} : {
+        checkpointAtStart: true,
+        onCheckpoint: async (checkpoint: AgentWorkflowCheckpoint, context: Readonly<Pick<AgentWorkflowStreamEvent, "workflowId" | "workflowRunId" | "traceId">>) => {
+          if (context.workflowId !== parsed.id || (rootRunId !== undefined && context.workflowRunId !== rootRunId)) return;
+          rootRunId ??= context.workflowRunId;
+          checkpointHistory.push(checkpoint);
+          await store.save({
+            workflow: parsed,
+            input: workflowInput,
+            run: workflowRunCheckpointSnapshot(checkpoint, context, workflowInput, checkpointHistory, startedAt),
+            streamEvents,
+            metadata: { workflowPath, provider: provider.id, source: "omega-cli" }
+          });
         }
-      : {})
-  });
-  const workflowInput = workflowRunInputFromArgs(args, workflowPath, "omega-cli", { provider: provider.id });
-  const result = await runner.run(parsed, workflowInput);
+      })
+    });
+    const run = await runner.run(parsed, workflowInput);
+    if (store !== undefined) {
+      await store.save({
+        workflow: parsed,
+        input: workflowInput,
+        run,
+        streamEvents,
+        metadata: { workflowPath, provider: provider.id, source: "omega-cli" }
+      });
+    }
+    return run;
+  }
 
   const traceOut = valueAfter(args, "--trace-out");
   if (traceOut) {
     await mkdir(path.dirname(traceOut), { recursive: true });
     await writeFile(traceOut, `${JSON.stringify(trace.events, null, 2)}\n`, "utf8");
-  }
-  if (runStorePath) {
-    await withWorkflowRunStore(runStorePath, async (store) => {
-      await store.save({
-        workflow: parsed,
-        input: workflowInput,
-        run: result,
-        streamEvents,
-        metadata: { workflowPath, provider: provider.id, source: "omega-cli" }
-      });
-    });
   }
 
   printWorkflowRun({
@@ -2300,6 +2330,35 @@ async function workflowRun(args: string[]): Promise<number> {
   });
 
   return result.status === "failed" || result.status === "refused" ? 1 : 0; // exit 1: refused or failed (the run record tells them apart)
+}
+
+function workflowRunCheckpointSnapshot(
+  checkpoint: AgentWorkflowCheckpoint,
+  context: Readonly<Pick<AgentWorkflowStreamEvent, "workflowId" | "workflowRunId" | "traceId">>,
+  input: AgentWorkflowRunInput,
+  checkpoints: readonly AgentWorkflowCheckpoint[],
+  startedAt: string | undefined
+): AgentWorkflowRunOutput {
+  const steps = Array.isArray(checkpoint.state.steps)
+    ? checkpoint.state.steps as unknown as AgentWorkflowRunOutput["steps"]
+    : [];
+  const state = checkpoint.state.state;
+  return {
+    id: context.workflowRunId,
+    workflowId: context.workflowId,
+    traceId: context.traceId,
+    // A checkpoint is an idle boundary: exposing it as waiting lets the existing resume command claim it
+    // after a process crash without pretending a node failed.
+    status: "waiting",
+    startedAt: startedAt ?? checkpoint.createdAt,
+    endedAt: checkpoint.createdAt,
+    supersteps: Math.max(0, checkpoint.superstep + 1),
+    output: { status: "running", checkpointId: checkpoint.id },
+    steps,
+    checkpoints: [...checkpoints],
+    ...(isJsonObject(state) ? { state } : {}),
+    ...(input.metadata !== undefined ? { metadata: input.metadata } : {})
+  };
 }
 
 async function remoteWorkflowRun(args: string[], workflowPath: string, workflow: AgentWorkflow, serverUrl: string): Promise<number> {

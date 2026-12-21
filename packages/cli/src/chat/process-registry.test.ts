@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregateProcesses,
+  LANE_STALL_NOTICE_MS,
   mcpLifecycleStatus,
   normalizeStatus,
   processStatusGlyph,
@@ -29,6 +30,9 @@ describe("normalizeStatus (5-value source → 4-value display seam)", () => {
   it("keeps stale as its OWN status — resumable, not failed (W2-05)", () => {
     expect(normalizeStatus("stale")).toBe("stale");
   });
+  it("keeps a parked workflow as waiting", () => {
+    expect(normalizeStatus("waiting")).toBe("waiting");
+  });
   it("treats missing/empty status as a still-running job", () => {
     expect(normalizeStatus(undefined)).toBe("running");
   });
@@ -37,6 +41,7 @@ describe("normalizeStatus (5-value source → 4-value display seam)", () => {
 describe("processStatusGlyph (W2-05 — stale ≠ failed glyphs)", () => {
   it("stale wears ↻ (resumable), never the failure ✗", () => {
     expect(processStatusGlyph("stale")).toBe("↻");
+    expect(processStatusGlyph("waiting")).toBe("…");
     expect(processStatusGlyph("failed")).toBe("✗");
     expect(processStatusGlyph("done")).toBe("✓");
     expect(processStatusGlyph("running")).toBe("⟳");
@@ -60,6 +65,14 @@ describe("stale background lanes (W2-05)", () => {
     expect(list.find((p) => p.id === "bg-8")?.detail).toBe("resumable — /resume-task bg-8");
   });
 
+  it("shows a reply-wait lane as waiting instead of failed or running", () => {
+    const row = aggregateProcesses({
+      backgroundTasks: [{ id: "bg-9", label: "saved workflow", state: "waiting", detail: "workflow" }]
+    })[0];
+    expect(row).toMatchObject({ status: "waiting", detail: "workflow · waiting for reply" });
+    expect(summarizeProcesses([row!]).running).toBe(1);
+  });
+
   it("stale sorts after done but before failed", () => {
     const list = aggregateProcesses({
       backgroundTasks: [
@@ -70,6 +83,21 @@ describe("stale background lanes (W2-05)", () => {
       ]
     });
     expect(list.map((p) => p.id)).toEqual(["r", "d", "s", "f"]);
+  });
+
+  it("carries the shared child status into process and tray-ready detail", () => {
+    const [row] = aggregateProcesses({
+      backgroundTasks: [{
+        id: "bg-input",
+        label: "review draft",
+        state: "running",
+        childStatus: { state: "waiting_for_input", reasonCode: "approval_required" },
+      }],
+    });
+    expect(row).toMatchObject({
+      childStatus: { state: "waiting_for_input", reasonCode: "approval_required" },
+      detail: "waiting for input [approval_required]",
+    });
   });
 });
 
@@ -237,6 +265,45 @@ describe("aggregateProcesses (normalize a mixed snapshot)", () => {
       ]
     };
     expect(aggregateProcesses(snap).map((p) => p.id)).toEqual(["a", "z"]); // id tiebreak
+  });
+});
+
+describe("background lane liveness", () => {
+  it("marks a running lane stalled after its heartbeat goes quiet and keeps its last tool", () => {
+    const now = Date.parse("2026-06-24T10:10:00Z");
+    const list = aggregateProcesses({
+      now,
+      backgroundTasks: [{
+        id: "bg-live",
+        label: "inspect the repo",
+        state: "running",
+        heartbeatAt: new Date(now - LANE_STALL_NOTICE_MS - 1_000).toISOString(),
+        lastTool: "read_file",
+        inputTokens: 120,
+        outputTokens: 80,
+      }],
+    });
+    expect(list[0]).toMatchObject({
+      id: "bg-live",
+      status: "running",
+      stalled: true,
+      lastActivityAt: now - LANE_STALL_NOTICE_MS - 1_000,
+      detail: "using read_file · ~200 tokens · no progress for 5m 01s",
+    });
+  });
+
+  it("does not call a recently heartbeating lane stalled", () => {
+    const now = Date.parse("2026-06-24T10:10:00Z");
+    const list = aggregateProcesses({
+      now,
+      backgroundTasks: [{
+        id: "bg-fresh",
+        label: "inspect the repo",
+        state: "running",
+        heartbeatAt: new Date(now - LANE_STALL_NOTICE_MS + 1_000).toISOString(),
+      }],
+    });
+    expect(list[0]?.stalled).toBeUndefined();
   });
 });
 

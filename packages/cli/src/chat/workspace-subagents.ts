@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { parseAgentSpec } from "@omega/core";
+import { remoteA2aAgent, parseAgentSpec, type A2AHttpClientOptions } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
+import { CHAT_SUBAGENTS, type ChatRemoteA2aConfig, type ChatSubAgentDescriptor } from "./subagents.js";
 
 /**
  * Workspace subagents: the valid `.omega/agents/*.json` AgentSpecs in a workspace become delegable
@@ -12,8 +12,8 @@ import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
  *   - a spec with no `tools` list is READ-ONLY (only tools the chat marks readOnly);
  *   - a spec with a `tools` list gets only the chat tools it names, each still under the chat's
  *     sandbox and approval gate; a name the chat does not have is ignored, never added;
- *   - the spec's instructions, id and name are used; its model, sandbox and handoffs are not (the
- *     subagent runs on the chat's model and sandbox, as the built-ins do).
+ *   - the spec's instructions, id, name and model are used; its sandbox and handoffs are not (the
+ *     subagent runs in the chat's governed sandbox, while its model is selected from the chat runtime).
  * `.claude/agents/*.md` stays inventory-only, and an id that is invalid or already taken (a built-in,
  * or an earlier file) is skipped.
  *
@@ -51,7 +51,7 @@ export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubag
   const taken = new Set(CHAT_SUBAGENTS.map((agent) => agent.id));
   const admitted: ChatSubAgentDescriptor[] = [];
   for (const name of names) {
-    const descriptor = readWorkspaceSubagent(path.join(dir, name), readFile);
+    const descriptor = readWorkspaceSubagent(path.join(dir, name), readFile, io.env ?? process.env);
     if (descriptor === undefined || taken.has(descriptor.id)) continue;
     taken.add(descriptor.id);
     admitted.push({ ...descriptor, path: path.join(WORKSPACE_AGENTS_DIR, name) });
@@ -64,16 +64,24 @@ export function chatSubagentsFor(workspaceRoot: string, io: WorkspaceSubagentIo 
   return [...CHAT_SUBAGENTS, ...loadWorkspaceSubagents(workspaceRoot, io)];
 }
 
-function readWorkspaceSubagent(file: string, readFile: (file: string) => string): ChatSubAgentDescriptor | undefined {
+function readWorkspaceSubagent(
+  file: string,
+  readFile: (file: string) => string,
+  env: NodeJS.ProcessEnv
+): ChatSubAgentDescriptor | undefined {
   try {
     const raw = readFile(file);
     if (raw.length > MAX_SPEC_BYTES) return undefined;
-    const spec = parseAgentSpec(JSON.parse(raw));
+    const value = JSON.parse(raw) as unknown;
+    const remote = readRemoteA2aSubagent(value, env);
+    if (remote !== undefined) return remote;
+    const spec = parseAgentSpec(value);
     if (!AGENT_ID.test(spec.id)) return undefined;
     return {
       id: spec.id,
       name: spec.name,
       instructions: spec.instructions,
+      model: spec.model,
       source: "workspace",
       ...(spec.tools === undefined
         ? { scope: "read-only" as const }
@@ -88,4 +96,119 @@ function readWorkspaceSubagent(file: string, readFile: (file: string) => string)
   } catch {
     return undefined;
   }
+}
+
+/** Inventory uses this same strict shape check without constructing a runner or reading credentials. */
+export function isRemoteA2aWorkspaceAgent(value: unknown): boolean {
+  return readRemoteA2aConfig(value) !== undefined;
+}
+
+function readRemoteA2aSubagent(value: unknown, env: NodeJS.ProcessEnv): ChatSubAgentDescriptor | undefined {
+  const parsed = readRemoteA2aConfig(value);
+  if (parsed === undefined) return undefined;
+  const { id, name, instructions, config } = parsed;
+  const clientOptions: A2AHttpClientOptions = {
+    agentCardUrl: config.agentCardUrl,
+    ...(config.endpointUrl !== undefined ? { endpointUrl: config.endpointUrl } : {}),
+    ...(config.timeoutMs !== undefined ? { timeoutMs: config.timeoutMs } : {}),
+    ...(config.maxResponseBytes !== undefined ? { maxResponseBytes: config.maxResponseBytes } : {}),
+    ...(config.cardCacheTtlMs !== undefined ? { cardCacheTtlMs: config.cardCacheTtlMs } : {})
+  };
+  const remoteSpec = remoteA2aAgent({
+    id,
+    name,
+    description: instructions,
+    clientOptions,
+    ...(config.auth === undefined ? {} : {
+      requestOptions: () => {
+        const token = env[config.auth!.bearerTokenEnv]?.trim();
+        if (token === undefined || token.length === 0) throw new Error("Remote A2A credential unavailable.");
+        return { headers: { Authorization: `Bearer ${token}` } };
+      }
+    })
+  });
+  return {
+    id,
+    name,
+    instructions,
+    scope: "read-only",
+    source: "workspace",
+    remoteA2a: config,
+    remoteSpec
+  };
+}
+
+type ParsedRemoteA2aConfig = {
+  readonly id: string;
+  readonly name: string;
+  readonly instructions: string;
+  readonly config: ChatRemoteA2aConfig & {
+    readonly timeoutMs?: number;
+    readonly maxResponseBytes?: number;
+    readonly cardCacheTtlMs?: number;
+  };
+};
+
+function readRemoteA2aConfig(value: unknown): ParsedRemoteA2aConfig | undefined {
+  if (!isRecord(value) || value.kind !== "remote-a2a" || !isRecord(value.a2a)) return undefined;
+  const id = stringField(value.id);
+  const name = stringField(value.name) ?? id;
+  const instructions = stringField(value.instructions) ?? stringField(value.description);
+  const agentCardUrl = stringField(value.a2a.agentCardUrl);
+  const endpointUrl = stringField(value.a2a.endpointUrl);
+  if (id === undefined || !AGENT_ID.test(id) || name === undefined || instructions === undefined ||
+    !isHttpUrl(agentCardUrl) || (endpointUrl !== undefined && !isHttpUrl(endpointUrl))) return undefined;
+  const authValue = value.a2a.auth;
+  let auth: ChatRemoteA2aConfig["auth"];
+  if (authValue !== undefined) {
+    if (!isRecord(authValue)) return undefined;
+    const bearerTokenEnv = stringField(authValue.bearerTokenEnv);
+    if (bearerTokenEnv === undefined || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(bearerTokenEnv)) return undefined;
+    auth = { bearerTokenEnv };
+  }
+  const timeoutMs = positiveInteger(value.a2a.timeoutMs);
+  const maxResponseBytes = positiveInteger(value.a2a.maxResponseBytes);
+  const cardCacheTtlMs = nonNegativeInteger(value.a2a.cardCacheTtlMs);
+  if ((value.a2a.timeoutMs !== undefined && timeoutMs === undefined) ||
+    (value.a2a.maxResponseBytes !== undefined && maxResponseBytes === undefined) ||
+    (value.a2a.cardCacheTtlMs !== undefined && cardCacheTtlMs === undefined)) return undefined;
+  return {
+    id,
+    name,
+    instructions,
+    config: {
+      agentCardUrl,
+      ...(endpointUrl !== undefined ? { endpointUrl } : {}),
+      ...(auth !== undefined ? { auth } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+      ...(maxResponseBytes !== undefined ? { maxResponseBytes } : {}),
+      ...(cardCacheTtlMs !== undefined ? { cardCacheTtlMs } : {})
+    }
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function stringField(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function isHttpUrl(value: string | undefined): value is string {
+  if (value === undefined) return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.username.length === 0 && url.password.length === 0;
+  } catch {
+    return false;
+  }
+}
+
+function positiveInteger(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+function nonNegativeInteger(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
