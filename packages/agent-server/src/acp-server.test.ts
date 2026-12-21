@@ -4,7 +4,9 @@ import {
   ACP_ERROR_CODES,
   ACP_PROTOCOL_VERSION,
   AcpServer,
-  type AcpAgentBackend
+  createOmegaAcpBackend,
+  type AcpAgentBackend,
+  type OmegaAcpBackendOptions
 } from "./acp-server.js";
 
 interface RpcMessage {
@@ -352,6 +354,41 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       "user",
       "assistant"
     ]);
+  });
+
+  it("never sends the provider an empty turn after a reply cancelled before its first chunk", async () => {
+    const sent: Array<ReadonlyArray<{ role: string; content: unknown }>> = [];
+    let started = false;
+    const provider = {
+      id: "fake",
+      async generate(request: { messages: Array<{ role: string; content: unknown }>; signal?: AbortSignal }) {
+        sent.push(request.messages.map((message) => ({ role: message.role, content: message.content })));
+        if (sent.length === 1) {
+          started = true;
+          await new Promise<void>((resolve) => request.signal?.addEventListener("abort", () => resolve(), { once: true }));
+        }
+        return { content: "second reply" };
+      }
+    } as unknown as NonNullable<OmegaAcpBackendOptions["provider"]>;
+    const h = createHarness(createOmegaAcpBackend({ provider }));
+    servers.push(h.server);
+
+    h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+    await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
+    h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/workspace" } });
+    const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
+    h.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: "first" }] } });
+    await h.waitFor(() => started ? ({ jsonrpc: "2.0" } as RpcMessage) : undefined);
+    h.send({ jsonrpc: "2.0", id: 4, method: "session/cancel", params: { sessionId } });
+    await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
+    h.send({ jsonrpc: "2.0", id: 5, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: "second" }] } });
+    await h.waitFor((msgs) => msgs.find((m) => m.id === 5));
+
+    const second = sent[1] ?? [];
+    expect(second.map((message) => message.role)).toEqual(["system", "user", "assistant", "user"]);
+    for (const message of second) {
+      expect(typeof message.content === "string" && message.content.trim().length > 0).toBe(true);
+    }
   });
 
   it("forks and rewinds sessions through methods and slash prompts", async () => {

@@ -238,14 +238,25 @@ export function extractPromptText(blocks: readonly AcpPromptBlock[]): string {
   return parts.join("\n\n").trim();
 }
 
+/**
+ * Stands in for a turn with no text (a reply cancelled before its first chunk, a text-less reply, or a
+ * missing turn between two of the same role): providers such as Anthropic and Gemini reject an empty
+ * message, which would fail every later prompt in the session.
+ */
+const EMPTY_TURN_TEXT: Readonly<Record<AcpSessionTurn["role"], string>> = {
+  user: "[no message]",
+  assistant: "[no response]"
+};
+
 function normalizeAcpHistory(history: readonly AcpSessionTurn[]): AcpSessionTurn[] {
   const normalized: AcpSessionTurn[] = [];
   let expectedRole: AcpSessionTurn["role"] = "user";
   for (const turn of history) {
     if (turn.role !== expectedRole) {
-      normalized.push({ role: expectedRole, text: "", timestamp: turn.timestamp });
+      normalized.push({ role: expectedRole, text: EMPTY_TURN_TEXT[expectedRole], timestamp: turn.timestamp });
     }
-    normalized.push({ role: turn.role, text: turn.text, timestamp: turn.timestamp });
+    const text = turn.text.trim().length > 0 ? turn.text : EMPTY_TURN_TEXT[turn.role];
+    normalized.push({ role: turn.role, text, timestamp: turn.timestamp });
     expectedRole = turn.role === "user" ? "assistant" : "user";
   }
   return normalized;
