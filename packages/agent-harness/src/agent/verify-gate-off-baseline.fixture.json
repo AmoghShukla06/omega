@@ -139,7 +139,8 @@
                 "description": "Working directory (default the sandbox root)."
               },
               "timeoutMs": {
-                "type": "number"
+                "type": "number",
+                "description": "Milliseconds before the command is stopped (default 60000). A typecheck, test suite or build in a large repository can take several minutes: give it 600000."
               },
               "stdin": {
                 "type": "string"
@@ -368,7 +369,8 @@
                 "description": "Working directory (default the sandbox root)."
               },
               "timeoutMs": {
-                "type": "number"
+                "type": "number",
+                "description": "Milliseconds before the command is stopped (default 60000). A typecheck, test suite or build in a large repository can take several minutes: give it 600000."
               },
               "stdin": {
                 "type": "string"
@@ -619,7 +621,8 @@
                 "description": "Working directory (default the sandbox root)."
               },
               "timeoutMs": {
-                "type": "number"
+                "type": "number",
+                "description": "Milliseconds before the command is stopped (default 60000). A typecheck, test suite or build in a large repository can take several minutes: give it 600000."
               },
               "stdin": {
                 "type": "string"
