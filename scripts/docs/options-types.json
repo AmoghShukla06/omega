@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13838
   },
   "types": [
     {
@@ -13598,6 +13598,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "selfVerify",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "strictGuardrails",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
@@ -22251,6 +22256,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "selfVerify",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "strictGuardrails",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
@@ -22671,6 +22681,11 @@
         },
         {
           "name": "preFinishCheck",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "selfVerify",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -28890,6 +28905,7 @@
         "validateToolInput",
         "guardrailChecks",
         "preFinishCheck",
+        "selfVerify",
         {
           "name": "strictGuardrails",
           "from": "OmegaRuntimeOptions",
@@ -29009,6 +29025,7 @@
         "workspaceTransactions",
         "contractVerifier",
         "preFinishCheck",
+        "selfVerify",
         "completionAudit",
         "actionFollowThrough",
         "journal",
@@ -35328,6 +35345,11 @@
         },
         {
           "name": "preFinishCheck",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "selfVerify",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },

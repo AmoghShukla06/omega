@@ -11,7 +11,7 @@ import {
   type TraceEvent,
 } from "@omega/core";
 import type { ChatActiveTurnActivity } from "../chat/active-turn-activity.js";
-import { isTransientChatError, retryDelayMs } from "../chat/retry-policy.js";
+import { isBlockedFromChatTurnRetry, isTransientChatError, retryDelayMs } from "../chat/retry-policy.js";
 import {
   handleStreamRender,
   renderToolResultCard,
@@ -71,6 +71,8 @@ export interface ChatCommandTurnRuntimeInput {
   readonly turnLiveStream: boolean;
   readonly verboseTools: boolean;
   readonly maxRetries: number;
+  /** Opt-in: retry empty-output or explicitly abnormal-finish turns and unguarded stream interruptions (default false). */
+  readonly retryIncompleteTurns?: boolean;
   readonly sleep: (ms: number) => Promise<void>;
   /** Invoked at the start of each attempt (1-based), including auto-retries. */
   readonly onAttemptStart?: (attempt: number) => void;
@@ -99,44 +101,39 @@ const ABNORMAL_STREAM_FINISH_REASONS = new Set([
   "interrupted",
 ]);
 
-function extractFinishReasons(raw: unknown): { readonly present: boolean; readonly reasons: readonly string[]; readonly streamProvider?: string } {
+function extractFinishReasons(raw: unknown): readonly string[] {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-    return { present: false, reasons: [] };
+    return [];
   }
   const obj = raw as Record<string, unknown>;
-  const streamProvider = typeof obj.provider === "string" ? obj.provider : undefined;
   if (Array.isArray(obj.finishReasons)) {
-    const reasons = obj.finishReasons.filter((r): r is string => typeof r === "string" && r.trim().length > 0);
-    return { present: true, reasons, ...(streamProvider !== undefined ? { streamProvider } : {}) };
+    return obj.finishReasons.filter((r): r is string => typeof r === "string" && r.trim().length > 0);
+  }
+  if (typeof obj.stopReason === "string" && obj.stopReason.trim().length > 0) {
+    return [obj.stopReason];
   }
   if (typeof obj.stop_reason === "string" && obj.stop_reason.trim().length > 0) {
-    return { present: true, reasons: [obj.stop_reason], ...(streamProvider !== undefined ? { streamProvider } : {}) };
-  }
-  if (obj.stop_reason === null) {
-    return { present: true, reasons: [], ...(streamProvider !== undefined ? { streamProvider } : {}) };
+    return [obj.stop_reason];
   }
   if (Array.isArray(obj.choices) && obj.choices.length > 0) {
     const reasons: string[] = [];
-    let sawField = false;
     for (const choice of obj.choices) {
       if (choice !== null && typeof choice === "object" && !Array.isArray(choice) && "finish_reason" in choice) {
-        sawField = true;
         const fr = (choice as Record<string, unknown>).finish_reason;
         if (typeof fr === "string" && fr.trim().length > 0) reasons.push(fr);
       }
     }
-    if (sawField) {
-      return { present: true, reasons, ...(streamProvider !== undefined ? { streamProvider } : {}) };
-    }
+    return reasons;
   }
-  return { present: false, reasons: [], ...(streamProvider !== undefined ? { streamProvider } : {}) };
+  return [];
 }
 
 /**
  * Detect a model turn that completed with empty output (e.g. `outputTokens === 0`, zero text,
- * zero tool calls) OR a truncated/prematurely-terminated SSE stream (missing/`null`/error/aborted
- * `finish_reason` with zero tool calls) so `runChatCommandTurnRuntime` can automatically retry it
- * instead of exiting `status="completed"`.
+ * zero tool calls) OR an explicit abnormal SSE termination (`error` / `abort` / `aborted` /
+ * `cancelled` / `canceled` / `interrupted` `finish_reason` with zero tool calls) so
+ * `runChatCommandTurnRuntime` can automatically retry it instead of exiting `status="completed"`.
+ * Clean `[DONE]` streams without a `finish_reason` are treated as complete and never retried.
  */
 export function detectIncompleteTurnRetryReason(input: {
   readonly output: RunOutput | undefined;
@@ -157,17 +154,9 @@ export function detectIncompleteTurnRetryReason(input: {
     return "empty_output";
   }
 
-  const rawInfo = extractFinishReasons(input.lastCompletedRaw);
-  if (rawInfo.present) {
-    if (rawInfo.reasons.some((r) => ABNORMAL_STREAM_FINISH_REASONS.has(r.trim().toLowerCase()))) {
-      return "truncated_stream";
-    }
-    if (
-      rawInfo.reasons.length === 0 &&
-      (rawInfo.streamProvider === "chat-completions" || rawInfo.streamProvider === "anthropic")
-    ) {
-      return "truncated_stream";
-    }
+  const reasons = extractFinishReasons(input.lastCompletedRaw);
+  if (reasons.some((r) => ABNORMAL_STREAM_FINISH_REASONS.has(r.trim().toLowerCase()))) {
+    return "truncated_stream";
   }
   return undefined;
 }
@@ -353,9 +342,11 @@ export async function runChatCommandTurnRuntime(
       break;
     }
     const retryableStreamInterruption =
+      input.retryIncompleteTurns === true &&
       runError !== undefined &&
       isModelStreamInterruptedError(runError) &&
       !isModelTransportRetriesExhausted(runError) &&
+      !isBlockedFromChatTurnRetry(runError) &&
       toolCalls.length === 0 &&
       toolResults.length === 0;
     if (runError !== undefined && attempt <= input.maxRetries && (isTransientChatError(runError) || retryableStreamInterruption)) {
@@ -378,7 +369,7 @@ export async function runChatCommandTurnRuntime(
       });
       continue;
     }
-    const incompleteReason = runError === undefined
+    const incompleteReason = input.retryIncompleteTurns === true && runError === undefined
       ? detectIncompleteTurnRetryReason({ output, completedContent, streamed, toolCalls, lastCompletedRaw })
       : undefined;
     if (incompleteReason !== undefined && attempt <= input.maxRetries) {

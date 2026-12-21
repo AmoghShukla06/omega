@@ -407,3 +407,19 @@ def test_populate_context_post_run_falls_back_on_invalid_trajectory(tmp_path: Pa
         assert ctx.n_output_tokens == 40
         assert ctx.n_cache_tokens == 100
         assert ctx.cost_usd == pytest.approx(0.005)
+
+
+def test_retry_incomplete_turns_is_strictly_opt_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    default_agent = OmegaHarborAgent(
+        logs_dir=tmp_path,
+        model_name="openai/gpt-6.3-astra",
+    )
+    assert "OMEGA_RETRY_INCOMPLETE_TURNS" not in default_agent._build_run_env()
+
+    opt_in_agent = OmegaHarborAgent(
+        logs_dir=tmp_path,
+        model_name="openai/gpt-6.3-astra",
+        retry_incomplete_turns=True,
+    )
+    assert opt_in_agent._build_run_env()["OMEGA_RETRY_INCOMPLETE_TURNS"] == "1"

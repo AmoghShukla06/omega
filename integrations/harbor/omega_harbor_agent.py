@@ -392,6 +392,7 @@ class OmegaHarborAgent(BaseInstalledAgent):
         node_max_old_space_mb: int = 768,
         stream_idle_timeout_ms: int = 150_000,
         first_byte_timeout_ms: int = 150_000,
+        retry_incomplete_turns: bool = False,
         npm_tarball_url: str | None = None,
         npm_tarball_sha256: str | None = None,
         local_node_tarball: str | None = None,
@@ -421,6 +422,7 @@ class OmegaHarborAgent(BaseInstalledAgent):
             node_max_old_space_mb=node_max_old_space_mb,
             stream_idle_timeout_ms=stream_idle_timeout_ms,
             first_byte_timeout_ms=first_byte_timeout_ms,
+            retry_incomplete_turns=retry_incomplete_turns,
             npm_tarball_url=npm_tarball_url,
             npm_tarball_sha256=npm_tarball_sha256,
             local_node_tarball=local_node_tarball,
@@ -446,6 +448,7 @@ class OmegaHarborAgent(BaseInstalledAgent):
         self._node_max_old_space_mb = int(node_max_old_space_mb)
         self._stream_idle_timeout_ms = int(stream_idle_timeout_ms)
         self._first_byte_timeout_ms = int(first_byte_timeout_ms)
+        self._retry_incomplete_turns = bool(retry_incomplete_turns)
         self._npm_tarball_url = npm_tarball_url
         self._npm_tarball_sha256 = npm_tarball_sha256
         self._local_node_tarball = local_node_tarball
@@ -618,6 +621,8 @@ class OmegaHarborAgent(BaseInstalledAgent):
             env["OMEGA_SELF_VERIFY"] = "1"
         if self._self_verify_max_rounds is not None:
             env["OMEGA_SELF_VERIFY_MAX_ROUNDS"] = str(self._self_verify_max_rounds)
+        if self._retry_incomplete_turns:
+            env["OMEGA_RETRY_INCOMPLETE_TURNS"] = "1"
         if self._fusion_model:
             env["OMEGA_FUSION_MODEL"] = self._fusion_model
         if self._fusion_mode:

@@ -30,18 +30,21 @@ export function retryDelayMs(attempt: number): number {
   );
 }
 
-export function isTransientChatError(error: unknown): boolean {
+export function isBlockedFromChatTurnRetry(error: unknown): boolean {
   // The model retry wrapper already retried (or refused to resend) this request; re-running the whole
   // turn would stack a second policy on top of it.
-  if (isModelTransportFinal(error)) return false;
+  if (isModelTransportFinal(error)) return true;
   const chain = errorCauseChain(error);
-  if (chain.some((entry) => {
+  return chain.some((entry) => {
     if (typeof entry !== "object" || entry === null) return false;
     const metadata = entry as TransportErrorMetadata;
     return metadata.replaySafe === false || metadata.phase === "stream";
-  })) {
-    return false;
-  }
+  });
+}
+
+export function isTransientChatError(error: unknown): boolean {
+  if (isBlockedFromChatTurnRetry(error)) return false;
+  const chain = errorCauseChain(error);
 
   const typedRetryability = chain.find((entry) =>
     typeof entry === "object"

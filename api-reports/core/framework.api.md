@@ -6294,6 +6294,11 @@ interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRepairPol
     readonly routePolicyStore?: ModelRoutePolicyStore;
     readonly sandboxFactory?: SandboxFactory;
     readonly screenUntrustedToolResults?: boolean;
+    readonly selfVerify?: boolean | {
+        readonly enabled?: boolean;
+        readonly maxRounds?: number;
+        readonly prompt?: string;
+    };
     readonly sessionState?: ScopedSessionStateStore | undefined;
     readonly sessionStateAppId?: string | undefined;
     readonly skills?: SkillRegistry;
@@ -6396,6 +6401,11 @@ interface OmegaRuntimeRunOptions {
     readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
     readonly requestBodyLimitBytes?: number | false;
+    readonly selfVerify?: boolean | {
+        readonly enabled?: boolean;
+        readonly maxRounds?: number;
+        readonly prompt?: string;
+    };
     readonly signal?: AbortSignal;
     readonly skipAdversarialVerify?: boolean;
     readonly strictToolAllowlist?: boolean;
@@ -9414,7 +9424,7 @@ type TraceEventKind =
 /** A bounded command-check reminder after mutation; `data` contains zero-based turn and continuation count. */
 | "model.verify_before_finish.continued"
 /** One-shot pre-finish completion verification continuation on substantial multi-step action runs. */
-| "model.pre_finish_verify.continued" | "model.completion_audit" | "model.action_follow_through.continued" | "model.action_follow_through.skipped"
+| "model.pre_finish_verify.continued" | "model.self_verify.continued" | "model.completion_audit" | "model.action_follow_through.continued" | "model.action_follow_through.skipped"
 /** The run ended with its completion contract unmet; `data` lists what was missing. */
 | "model.completion_contract.unmet"
 /**

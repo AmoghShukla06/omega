@@ -2681,6 +2681,9 @@ async function runChatCommand(
       }
       atifRecorder?.beginTurn(line);
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
+      const retryIncompleteTurns =
+        hasFlag(args, "--retry-incomplete-turns") ||
+        /^(?:1|true|yes|on)$/i.test(effectiveEnv.OMEGA_RETRY_INCOMPLETE_TURNS?.trim() ?? "");
       turnRuntime = await runChatCommandTurnRuntime({
         run: (hooks) => turnActivityTrace.run((event) => {
           atifRecorder?.observeTrace(event);
@@ -2692,7 +2695,7 @@ async function runChatCommand(
           promptCacheKey: deriveStickyPromptCacheKey(liveSessionId),
           rawStringToolResults: true,
           ...(maxRetries > 0 && modelRetryEnabled(effectiveEnv.OMEGA_MODEL_RETRY, true)
-            ? { modelRetry: { maxRetries, resendStreamCutAfterOutput: true } }
+            ? { modelRetry: { maxRetries, ...(retryIncompleteTurns ? { resendStreamCutAfterOutput: true } : {}) } }
             : {}),
           ...(selfVerifyOptions.enabled
             ? {
@@ -2737,6 +2740,7 @@ async function runChatCommand(
         turnLiveStream,
         verboseTools: operatorState.verboseMode,
         maxRetries,
+        retryIncompleteTurns,
         sleep,
         ...(atifRecorder !== undefined
           ? { onAttemptStart: (attemptNumber) => atifRecorder.beginAttempt(attemptNumber) }
