@@ -28,10 +28,12 @@ const QUICK_ACTION =
   /\b(?:add|change|create|delete|fix|format|rename|remove|replace|update|write)\b/iu;
 const QUICK_SUBJECT =
   /\b(?:file|function|class|method|module|line|typo|import|constant|variable|readme|test)\b/iu;
+// Debugging, implementing and refactoring are real work whatever the prompt's length: never "quick".
 const DEEP_SIGNAL =
-  /\b(?:all|architecture|audit|background|benchmark|browser|compare|database|deploy|every|investigate|migrate|multiple|organ(?:ism|ize)|parallel|production|research|review|security|several|society|task[ -]?tree|then|throughout|web|whole|workflow)\b/iu;
-const IMPLEMENTATION_ACTION =
-  /\b(?:add|change|create|debug|fix|implement|migrate|modify|patch|refactor|remove|repair|replace|update)\b/iu;
+  /\b(?:all|architecture|audit|background|benchmark|browser|bugs?|compare|crash(?:es|ing)?|database|deadlocks?|debug(?:ging)?|deploy|every|implement(?:ing)?|investigate|leaks?|migrate|multiple|organ(?:ism|ize)|parallel|production|race|refactor(?:ing)?|research|review|security|several|society|task[ -]?tree|then|throughout|web|whole|workflow)\b/iu;
+/** Mechanical edits only; anything that needs diagnosis or design is a {@link DEEP_SIGNAL}. */
+const MECHANICAL_ACTION =
+  /\b(?:add|change|create|fix|remove|rename|replace|update)\b/iu;
 const PATH_TOKEN =
   /(?:^|[\s`"'(])(?:\.{0,2}\/)?[\w.-]+(?:\/[\w.-]+)+|\b[\w.-]+\.(?:c|cc|cpp|css|go|h|html|java|js|json|md|py|rb|rs|sql|tsx?|vue|yaml|yml)\b/giu;
 const MAX_QUICK_CHARS = 220;
@@ -70,7 +72,7 @@ export function classifyChatTaskEffort(
     normalized.length <= MAX_QUICK_CHARS &&
     paths <= 2 &&
     paths > 0 &&
-    (IMPLEMENTATION_ACTION.test(normalized) ||
+    (MECHANICAL_ACTION.test(normalized) ||
       (QUICK_ACTION.test(normalized) && QUICK_SUBJECT.test(normalized)));
   if (shortScopedTask) {
     return {

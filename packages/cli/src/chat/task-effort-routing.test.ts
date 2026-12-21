@@ -52,6 +52,19 @@ describe("classifyChatTaskEffort", () => {
     });
   });
 
+  it("never takes debugging, implementing or refactoring through the quick path", () => {
+    for (const prompt of [
+      "debug the race in src/x.ts",
+      "implement retry in src/y.ts",
+      "refactor src/z.ts",
+      "fix the race condition in src/scheduler.ts",
+      "implement OAuth refresh in src/auth.ts",
+    ]) {
+      expect(["standard", "deep"], prompt).toContain(classifyChatTaskEffort(prompt).tier);
+      expect(classifyChatTaskEffort(prompt).reasoningEffort, prompt).toBeUndefined();
+    }
+  });
+
   it("fails safe for an unscoped short prompt", () => {
     expect(classifyChatTaskEffort("make it better")).toMatchObject({
       tier: "standard",
