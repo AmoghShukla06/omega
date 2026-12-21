@@ -370,6 +370,28 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     }
   });
 
+  it("masks a secret typed into a prompt before the session is stored", async () => {
+    const sessionDir = path.join(mkdtempSync(path.join(tmpdir(), "omega-acp-sessions-")), "acp-sessions");
+    try {
+      const h = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(h.server);
+      h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
+      h.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/repo", mcpServers: [] } });
+      const { sessionId } = (await h.waitFor((msgs) => msgs.find((m) => m.id === 2))).result as { sessionId: string };
+      const typed = "correct-horse-battery-staple";
+      h.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: `unlock it with passphrase=${typed}` }] } });
+      await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      h.server.close();
+
+      const stored = readFileSync(path.join(sessionDir, `${sessionId}.json`), "utf8");
+      expect(stored).toContain("unlock it with passphrase=");
+      expect(stored).not.toContain(typed);
+    } finally {
+      rmSync(path.dirname(sessionDir), { recursive: true, force: true });
+    }
+  });
+
   it("supports session/load replay, LSP Content-Length framing, and JSON-RPC error codes", async () => {
     const h = createHarness(undefined, "content-length");
     servers.push(h.server);

@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   ChatCompletionsCompatibleProvider,
   createProviderFromModel,
+  redactSecretsInText,
   type AgentSpec,
   type ContentPart,
   type Message,
@@ -780,7 +781,9 @@ export class AcpServer {
       mkdirSync(this.sessionDir, { recursive: true, mode: 0o700 });
       const file = path.join(this.sessionDir, `${session.sessionId}.json`);
       const temporary = `${file}.${process.pid}.tmp`;
-      const { sessionId, cwd, mode, history, createdAt, updatedAt } = session;
+      const { sessionId, cwd, mode, createdAt, updatedAt } = session;
+      // A key typed into a prompt or echoed in a reply must not outlive the turn in a plaintext file.
+      const history = session.history.map((turn) => ({ ...turn, text: redactSecretsInText(turn.text) }));
       writeFileSync(temporary, JSON.stringify({ sessionId, cwd, mode, history, createdAt, updatedAt }), { mode: 0o600 });
       renameSync(temporary, file);
     } catch {
