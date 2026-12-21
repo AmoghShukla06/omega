@@ -18,6 +18,11 @@ const agent: AgentSpec = {
   sandbox: { mode: "none" },
 };
 
+const HERMES_PROSE =
+  "Hermes-style models wrap a call in <tool_call> tags. The rest of this answer explains the format.";
+const QWEN_PROSE =
+  "Qwen emits <function=get_weather> blocks. After that the model waits for a result.";
+
 function request() {
   return {
     agent,
@@ -81,6 +86,10 @@ describe("Chat Completions protocol output filter", () => {
       "DeepSeek wraps reasoning in <think> tags. Done.",
       "send(to=tools.mail) and then more text",
       "Llama 2 prompts look like `[INST] hi [/INST]` and `<|im_start|>`.",
+      HERMES_PROSE,
+      QWEN_PROSE,
+      "Close the block with </tool_call> or </function>.",
+      "A call starts on its own line:\n<tool_call> opens it, and the answer goes on.",
     ]) {
       expect(filterChatCompletionsOutput(text)).toEqual({
         content: text,
@@ -113,13 +122,56 @@ describe("Chat Completions protocol output filter", () => {
 
   it("hides text tool-call markup and reports protocol residue", () => {
     expect(
-      filterChatCompletionsOutput('Before <tool_call>{"name":"lookup"}</tool_call> after'),
+      filterChatCompletionsOutput('Before\n<tool_call>{"name":"lookup"}</tool_call>\nafter'),
     ).toEqual({
-      content: "Before  after",
+      content: "Before\n\nafter",
       reasoning: "",
       protocolResidue: true,
       hiddenToolCall: true,
     });
+  });
+
+  it("drops a special token after answer text without hiding the text after it", () => {
+    for (const [text, content] of [
+      ["Turns start with <|im_start|> and then a role.", "Turns start with  and then a role."],
+      [
+        "Some models mark a call like this:\n<|tool_call|> then JSON. The rest explains.",
+        "Some models mark a call like this:\n then JSON. The rest explains.",
+      ],
+      [
+        "Each turn opens like this:\n<|im_start|> then the role name. More text.",
+        "Each turn opens like this:\n then the role name. More text.",
+      ],
+    ]) {
+      expect(filterChatCompletionsOutput(text!)).toEqual({
+        content,
+        reasoning: "",
+        protocolResidue: true,
+        hiddenToolCall: false,
+      });
+    }
+  });
+
+  it("keeps an answer that mentions tool markup whole on the provider path", async () => {
+    for (const text of [HERMES_PROSE, QWEN_PROSE]) {
+      const fetchImpl = (async () =>
+        Response.json({
+          choices: [
+            { index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" },
+          ],
+        })) as typeof fetch;
+      const response = await provider(fetchImpl).generate(request());
+      expect(response.content).toBe(text);
+      expect(JSON.stringify(response)).not.toContain("protocolNotice");
+    }
+
+    const split = HERMES_PROSE.indexOf("<tool_call>") + 4;
+    const fetchImpl = (async () =>
+      sseResponse([HERMES_PROSE.slice(0, split), HERMES_PROSE.slice(split)])) as typeof fetch;
+    const events: ModelStreamEvent[] = [];
+    for await (const event of provider(fetchImpl).stream!(request())) events.push(event);
+    const completed = events.find((event) => event.kind === "model.stream.completed");
+    expect(completed?.response?.content).toBe(HERMES_PROSE);
   });
 
   it("filters non-streaming completions and marks a protocol-only answer for one re-ask", async () => {

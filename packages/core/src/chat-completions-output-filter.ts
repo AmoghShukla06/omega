@@ -1,9 +1,12 @@
 /**
  * Filters protocol markup that compatible chat models sometimes put in answer text. It is narrow on
  * purpose, because it runs on every answer: a thinking block counts only before any answer text, a
- * `to=functions.x` marker only at the start of the message, a chat-template header ends at its line, and
- * nothing inside a markdown code span or fence is touched. Plain-text tokens such as `<s>` or `[INST]`
- * are left alone: they are also ordinary answer text (HTML strikethrough, prompt-format docs).
+ * `to=functions.x` marker only at the start of the message, a tool tag or chat-template header only at
+ * the start of a line (a `<|name|>` one only before any answer text), a header ends at its line, and
+ * nothing inside a markdown code span or fence is touched. A tool tag that never closes was prose, so its
+ * text comes back as answer text. A special `<|name|>` token is never answer text, so one out of place is
+ * dropped without hiding the text after it. Plain-text tokens such as
+ * `<s>` or `[INST]` are left alone: they are also ordinary answer text (HTML strikethrough, prompt docs).
  */
 
 export const CHAT_COMPLETIONS_PROTOCOL_NOTICE = "Model protocol markup was hidden from the answer.";
@@ -63,6 +66,8 @@ export class ChatCompletionsOutputFilter {
   private answerStarted = false;
   /** The backtick run that opened the current code span or fence, while inside one. */
   private codeDelimiter: string | undefined;
+  /** The raw text of an open tool block that a tag started, kept until its close tag proves it a call. */
+  private heldTool: string | undefined;
 
   accept(input: string): FilterDelta {
     const beforeContent = this.content.length;
@@ -81,12 +86,19 @@ export class ChatCompletionsOutputFilter {
     const beforeContent = this.content.length;
     const beforeReasoning = this.reasoning.length;
     const beforeResidue = this.protocolResidue;
-    if (this.pending.length > 0) {
+    if (this.mode === "tool" && this.heldTool !== undefined) {
+      const text = this.heldTool + this.pending;
+      this.mode = "content";
+      this.heldTool = undefined;
+      this.pending = "";
+      this.append(text);
+    } else if (this.pending.length > 0) {
       if (
         this.mode === "tool" ||
         (this.pending.length > 1 &&
+          !this.answerStarted &&
           this.codeDelimiter === undefined &&
-          isProtocolPrefix(this.pending, !this.answerStarted))
+          isProtocolPrefix(this.pending, true))
       ) {
         this.protocolResidue = true;
         this.pending = "";
@@ -132,12 +144,9 @@ export class ChatCompletionsOutputFilter {
       if (token !== undefined) {
         const text = this.pending.slice(0, token.length);
         this.pending = this.pending.slice(token.length);
-        if (this.honors(token.kind)) {
-          this.protocolResidue = true;
-          this.apply(token.kind);
-        } else {
-          this.append(text);
-        }
+        if (this.honors(token.kind, text)) this.apply(token.kind, text);
+        else if (text.startsWith("<|")) this.protocolResidue = true;
+        else this.append(text);
         continue;
       }
       const atMessageStart = !this.answerStarted && this.mode === "content";
@@ -159,29 +168,43 @@ export class ChatCompletionsOutputFilter {
     }
   }
 
-  /** A thinking block opens only before any answer text, and closes only one that is open. */
-  private honors(kind: TokenKind): boolean {
+  /**
+   * A thinking block opens only before any answer text, a tool tag or header only at the start of a
+   * line, and a block closes only when it is open: anywhere else the token is answer text. A `<|name|>`
+   * open hides everything after it with nothing to give back, so it counts only before any answer text.
+   */
+  private honors(kind: TokenKind, text: string): boolean {
     if (kind === "think-open") return this.mode === "content" && !this.answerStarted;
     if (kind === "think-close") return this.mode === "reasoning";
+    if (kind === "tool-open" || kind === "header-open") {
+      if (text.startsWith("<|")) return this.mode === "content" && !this.answerStarted;
+      const line = this.content.slice(this.content.lastIndexOf("\n") + 1);
+      return this.mode === "content" && /^[ \t]*$/.test(line);
+    }
+    if (kind === "tool-close") return this.mode === "tool";
     return true;
   }
 
-  private apply(kind: TokenKind): void {
+  private apply(kind: TokenKind, text: string): void {
+    if (kind === "tool-open" && !text.startsWith("<|")) {
+      // A tag may still be prose: it counts as a call only once its close tag arrives (see finish).
+      this.mode = "tool";
+      this.heldTool = text;
+      return;
+    }
+    this.protocolResidue = true;
     if (kind === "think-open") {
       this.mode = "reasoning";
       return;
     }
     if (kind === "think-close") {
-      if (this.mode === "reasoning") this.mode = "content";
+      this.mode = "content";
       return;
     }
-    if (kind === "tool-open") {
-      this.mode = "tool";
+    if (kind === "tool-open" || kind === "tool-close") {
+      this.mode = kind === "tool-open" ? "tool" : "content";
+      this.heldTool = undefined;
       this.hiddenToolCall = true;
-      return;
-    }
-    if (kind === "tool-close") {
-      if (this.mode === "tool") this.mode = "content";
       return;
     }
     if (kind === "header-open") {
@@ -197,6 +220,8 @@ export class ChatCompletionsOutputFilter {
       if (/\S/u.test(text)) this.answerStarted = true;
     } else if (this.mode === "reasoning") {
       this.reasoning += text;
+    } else if (this.mode === "tool") {
+      if (this.heldTool !== undefined) this.heldTool += text;
     } else if (this.mode === "header") {
       // A chat-template header is one role line: the message body after it is the answer.
       const newline = text.indexOf("\n");
