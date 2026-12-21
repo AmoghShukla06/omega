@@ -283,6 +283,41 @@ describe("session lifecycle slash commands", () => {
     expect(empty.output()).toContain("Workflow: needs setup: next action Inspect /history --json before claiming transcript recovery readiness.");
   });
 
+  it("exposes a failed turn as one searchable JSON and human failure row", async () => {
+    const h = await createHarness();
+    h.history.push(
+      { role: "user", content: "run the task" },
+      {
+        role: "assistant",
+        content: "Turn failed: provider disconnected\n\nPartial answer:\nstarted",
+        metadata: {
+          omegaFailedTurn: {
+            protocol: "omega-chat-failed-turn/v1",
+            version: 1,
+            partialText: "started",
+            error: "provider disconnected",
+            toolCalls: [],
+            toolResults: [],
+            outputs: []
+          }
+        }
+      }
+    );
+
+    await h.run("/history --json");
+    const receipt = jsonLines(h.output())[0] as { history: { results: Array<Record<string, unknown>> } };
+    expect(receipt.history.results[3]).toMatchObject({
+      role: "assistant",
+      failedTurn: expect.objectContaining({ protocol: "omega-chat-failed-turn/v1", error: "provider disconnected" })
+    });
+
+    const human = await createHarness();
+    human.history.push(...h.history);
+    await human.run("/history");
+    expect(human.output()).toContain("failure (turn 3)");
+    expect(human.output()).toContain("Turn failed: provider disconnected");
+  });
+
   it("renders recent transcript history for humans without mutating the session store", async () => {
     const h = await createHarness();
 

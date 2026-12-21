@@ -29,8 +29,14 @@ export const MODEL_STREAM_STALLED_ERROR_CODE = "MODEL_STREAM_STALLED" as const;
 /** Default `streamIdleTimeoutMs`: 180 seconds (3 minutes) of silence inside a streaming answer. */
 export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 180_000;
 
+/** Local/self-hosted `streamIdleTimeoutMs`: 300 seconds of silence inside a streaming answer. */
+export const DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS = 300_000;
+
 /** Default `firstByteTimeoutMs`: 60 seconds from the request to the first byte of a model answer. */
 export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 60_000;
+
+/** Local/self-hosted `firstByteTimeoutMs`: 300 seconds for cold model loading and prompt processing. */
+export const DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS = 300_000;
 
 /** The environment variable that sets `streamIdleTimeoutMs` when the provider option is absent. */
 export const MODEL_STREAM_IDLE_TIMEOUT_ENV = "OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS" as const;
@@ -62,6 +68,12 @@ export interface ModelStreamStalledEnvelope extends RefusalEnvelope {
 export interface ModelStreamStallLimits {
   readonly firstByteMs: number | undefined;
   readonly idleMs: number | undefined;
+}
+
+/** Route facts that affect the defaults without changing explicit options or environment overrides. */
+export interface ModelStreamStallRouteOptions {
+  /** A native or explicitly configured local/self-hosted endpoint. */
+  readonly local?: boolean;
 }
 
 /** What a stall is reported with. */
@@ -232,16 +244,65 @@ export interface ModelStreamStallOptions {
    * The first-byte limit of a streaming call, in milliseconds: the call is aborted when no byte of the answer body
    * has arrived this long after the request was sent. 0 or less turns it off.
    *
-   * @default 60000
+   * @default 60000 for hosted routes, 300000 for local/self-hosted routes
    */
   readonly firstByteTimeoutMs?: number;
   /**
    * The idle limit inside a streaming answer, in milliseconds: the call is aborted when the body has sent nothing
    * for this long. A stream that keeps sending bytes is not cut. 0 or less turns it off.
    *
-   * @default 180000
+   * @default 180000 for hosted routes, 300000 for local/self-hosted routes
    */
   readonly streamIdleTimeoutMs?: number;
+}
+
+function isPrivateModelIpv4(host: string): boolean {
+  const parts = host.split(".");
+  if (parts.length !== 4 || parts.some((part) => !/^\d+$/u.test(part))) return false;
+  const octets = parts.map((part) => Number(part));
+  if (octets.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+  const first = octets[0]!;
+  const second = octets[1]!;
+  return first === 10
+    || first === 127
+    || first === 169 && second === 254
+    || first === 192 && second === 168
+    || first === 172 && second >= 16 && second <= 31;
+}
+
+function isPrivateModelIpv6(host: string): boolean {
+  const normalized = host.split("%", 1)[0]!;
+  if (normalized === "::" || normalized === "::1") return true;
+  // fc00::/7 is IPv6 unique-local, and fe80::/10 is link-local.
+  if (/^(?:f[cd]|fe[89ab])/iu.test(normalized)) return true;
+  const mapped = /^::ffff:(\d+(?:\.\d+){3})$/iu.exec(normalized)?.[1];
+  if (mapped !== undefined) return isPrivateModelIpv4(mapped);
+  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/iu.exec(normalized);
+  if (mappedHex === undefined || mappedHex === null) return false;
+  const first = Number.parseInt(mappedHex[1]!, 16);
+  const second = Number.parseInt(mappedHex[2]!, 16);
+  return isPrivateModelIpv4(`${first >>> 8}.${first & 255}.${second >>> 8}.${second & 255}`);
+}
+
+/** True for loopback, private/link-local and `.local` model-server URLs. */
+export function isLocalModelBaseUrl(value: string): boolean {
+  try {
+    const host = new URL(value.trim()).hostname.toLowerCase().replace(/^\[|\]$/gu, "").replace(/\.$/u, "");
+    if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "0.0.0.0") return true;
+    return host.includes(":") ? isPrivateModelIpv6(host) : isPrivateModelIpv4(host);
+  } catch {
+    return false;
+  }
+}
+
+/** Ollama Cloud is hosted; every other Ollama endpoint is treated as self-hosted for timeout defaults. */
+export function isHostedOllamaBaseUrl(value: string): boolean {
+  try {
+    const host = new URL(value.trim()).hostname.toLowerCase().replace(/^\[|\]$/gu, "");
+    return host === "ollama.com" || host.endsWith(".ollama.com");
+  } catch {
+    return false;
+  }
 }
 
 function envMs(name: string): number | undefined {
@@ -257,11 +318,15 @@ function limitMs(value: number | undefined, fallback: number): number | undefine
   return Number.isFinite(chosen) && chosen > 0 ? Math.min(chosen, MAX_TIMER_MS) : undefined;
 }
 
-/** The limits a streaming call runs under: the option, else the environment variable, else the default. */
-export function resolveModelStreamStallLimits(options: ModelStreamStallOptions = {}): ModelStreamStallLimits {
+/** The limits a streaming call runs under: the option, then the environment, then the route default. */
+export function resolveModelStreamStallLimits(
+  options: ModelStreamStallOptions = {},
+  route: ModelStreamStallRouteOptions = {}
+): ModelStreamStallLimits {
+  const local = route.local === true;
   return {
-    firstByteMs: limitMs(options.firstByteTimeoutMs ?? envMs(MODEL_FIRST_BYTE_TIMEOUT_ENV), DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS),
-    idleMs: limitMs(options.streamIdleTimeoutMs ?? envMs(MODEL_STREAM_IDLE_TIMEOUT_ENV), DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS)
+    firstByteMs: limitMs(options.firstByteTimeoutMs ?? envMs(MODEL_FIRST_BYTE_TIMEOUT_ENV), local ? DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS : DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS),
+    idleMs: limitMs(options.streamIdleTimeoutMs ?? envMs(MODEL_STREAM_IDLE_TIMEOUT_ENV), local ? DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS : DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS)
   };
 }
 

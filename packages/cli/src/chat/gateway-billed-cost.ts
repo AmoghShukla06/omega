@@ -487,6 +487,8 @@ export function createGatewayChatProvider(
   options?: {
     readonly maxRetries?: number | undefined;
     readonly fetch?: typeof fetch | undefined;
+    readonly firstByteTimeoutMs?: number | undefined;
+    readonly streamIdleTimeoutMs?: number | undefined;
     readonly contextWindow?: number | undefined;
   }
 ): ModelProvider {
@@ -499,11 +501,12 @@ export function createGatewayChatProvider(
   let endpointId: string;
   if (anthropicNative) {
     const providerId = env.OMEGA_MODEL_PROVIDER_ID?.trim() || "gateway";
-    const streamIdleTimeoutMs = parseOptionalTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS);
-    const firstByteTimeoutMs = parseOptionalTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS);
-    // Pass 0 through to the provider's general idle option as well. Otherwise the provider's
-    // built-in 300 s default wins even when the gateway explicitly disables its watchdogs.
-    const timeoutMs = streamIdleTimeoutMs ?? firstByteTimeoutMs;
+    // An explicit option wins over the environment. 0 turns a watchdog off, so it also reaches the
+    // provider's general idle option; otherwise the provider's built-in default would win. A
+    // first-byte-only option does not become a body-idle deadline.
+    const streamIdleTimeoutMs = options?.streamIdleTimeoutMs ?? parseOptionalTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS);
+    const firstByteTimeoutMs = options?.firstByteTimeoutMs ?? parseOptionalTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS);
+    const timeoutMs = streamIdleTimeoutMs ?? (options?.firstByteTimeoutMs === undefined ? firstByteTimeoutMs : undefined);
     const totalTimeoutMs = parseOptionalTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
     inner = new AnthropicMessagesProvider({
       id: providerId,
@@ -545,6 +548,8 @@ export function createGatewayChatProvider(
       apiMode,
       keepsTurnHints: true,
       fetch: recordingFetch,
+      ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       ...(replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns } : {}),
       ...(defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens } : {})
     });

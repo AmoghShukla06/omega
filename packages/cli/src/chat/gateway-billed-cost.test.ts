@@ -155,6 +155,36 @@ describe("createGatewayChatProvider — the --backend gateway provider declares 
       .toEqual({ unpricedReason: GATEWAY_NO_COST_REASON });
   });
 
+  it("does not turn an explicit first-byte limit into a generic native-body idle limit", async () => {
+    const payload = JSON.stringify({
+      id: "m",
+      type: "message",
+      role: "assistant",
+      content: [{ type: "text", text: "ok" }],
+      model: "claude-test",
+      stop_reason: "end_turn",
+      usage: { input_tokens: 1, output_tokens: 1 }
+    });
+    const delayedBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        setTimeout(() => {
+          controller.enqueue(new TextEncoder().encode(payload));
+          controller.close();
+        }, 50);
+      }
+    });
+    const fetchImpl = (async () => new Response(delayedBody, {
+      headers: { "content-type": "application/json" }
+    })) as typeof fetch;
+    const provider = createGatewayChatProvider(
+      { OMEGA_ANTHROPIC_NATIVE: "1", OMEGA_MODEL: "claude-test" } as NodeJS.ProcessEnv,
+      undefined,
+      { fetch: fetchImpl, firstByteTimeoutMs: 20 }
+    );
+    const output = await provider.generate({ messages: [{ role: "user", content: "hi" }] } as never);
+    expect(output.content).toBe("ok");
+  });
+
   it("retries transient gateway 503 responses in-place and bills only the answered call, while honoring OMEGA_MODEL_RETRY=off", async () => {
     let calls = 0;
     vi.stubGlobal("fetch", (async () => {

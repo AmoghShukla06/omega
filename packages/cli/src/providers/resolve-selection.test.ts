@@ -467,7 +467,7 @@ describe("the google/vertex endpoint names its service-account path, not an API 
 describe("Anthropic, xAI, OpenCode, and Moonshot OAuth model-selection routing", () => {
   const CLAUDE_TOKEN_FIXTURE = ["sk", "ant", "oat01", "RESOLVESELECTIONFIXTURE"].join("-");
 
-  it("refuses an explicitly selected Anthropic OAuth account before any request, and names the API-key and Claude Code routes", async () => {
+  it("resolves an explicitly selected Anthropic OAuth account as a subscription route, without a request at resolve time", async () => {
     const claudeStore = new OmegaProviderStore({ dir: path.join(dir, "claude-oauth"), env: {} });
     const account = await claudeStore.addAccount({
       providerId: "anthropic",
@@ -485,12 +485,7 @@ describe("Anthropic, xAI, OpenCode, and Moonshot OAuth model-selection routing",
         return new Response("{}", { status: 200 });
       }) as typeof fetch
     });
-    expect(resolution.ok).toBe(false);
-    if (resolution.ok) return;
-    expect(resolution.code).toBe("no_credential");
-    expect(resolution.message).toContain("omega login claude");
-    expect(resolution.message).toContain("omega code-worker chat --provider claude-code");
-    expect(resolution.message).not.toContain(CLAUDE_TOKEN_FIXTURE);
+    expect(resolution.ok).toBe(true);
     expect(requests).toBe(0);
   });
 

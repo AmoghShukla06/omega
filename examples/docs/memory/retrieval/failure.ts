@@ -1,5 +1,5 @@
 // What fails loudly and what degrades: a bad graph setting throws, a failing selector or vector
-// backend falls back to the retrieval order, and a failing embedder fails the search.
+// backend falls back to the retrieval order, and a failing embedder drops only the embedding leg.
 import { InMemoryMemoryStore, MemoryGraphError, type MemoryQuery } from "@omega/memory";
 
 const query: MemoryQuery = {
@@ -29,15 +29,15 @@ export async function main() {
   const fellBack = await offline.search(query); // (3)
 
   const embedder = { id: "down", embed: async () => { throw new Error("embedder offline"); } };
-  const embedError = await (await fill(new InMemoryMemoryStore({ embedder }))).search(query)
-    .catch((error: unknown) => error); // (4)
+  const withoutEmbeddings = await fill(new InMemoryMemoryStore({ embedder }));
+  const lexicalOnly = await withoutEmbeddings.search(query); // (4)
 
   const code = graphError instanceof MemoryGraphError ? graphError.code : "no error";
   console.log(`graph depth -1: ${code}`);
   console.log(`selector threw: ${selected?.selection?.fallback}, ${selected?.selection?.error}`);
   console.log(`vector source threw: ${fellBack.length} result, ${fellBack[0]?.record.content}`);
-  console.log(`embedder threw: ${embedError instanceof Error ? embedError.message : "no error"}`);
-  return { graphError, selected, fellBack, embedError };
+  console.log(`embedder threw: ${lexicalOnly.length} result, ${lexicalOnly[0]?.record.content}`);
+  return { graphError, selected, fellBack, lexicalOnly };
 }
 
 if (process.argv[1] === import.meta.filename) await main();

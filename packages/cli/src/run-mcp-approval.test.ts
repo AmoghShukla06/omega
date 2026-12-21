@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FilePermissionStore } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { mcpCommand } from "./mcp-command.js";
 import { MCP_APPROVAL_REJECTED, MCP_APPROVAL_REQUESTED, MCP_SERVER_GATED } from "./run-mcp.js";
 
@@ -504,5 +505,54 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       .split("\n")
       .filter(Boolean);
     expect(executions).toEqual(["cancelled:ord-42"]);
+  });
+
+  it("withholds a standing grant while the directory is not trusted, and lets it cover the call once it is", async () => {
+    const f = await setUp();
+    const runArgs = [
+      "run",
+      "--spec",
+      "omega.agent.json",
+      "--backend",
+      "localfake",
+      "--input",
+      "cancel it",
+      "--permission-store",
+      f.permStore,
+      "--events",
+    ];
+    const first = await f.runCli(runArgs);
+    expect(first.code, first.stderr).toBe(0);
+    const [request] = await new FilePermissionStore(f.permStore).listRequests({ status: "pending" });
+    expect(request).toBeDefined();
+    const approve = await f.runCli([
+      "permissions",
+      "approve",
+      request!.id,
+      "--permission-store",
+      f.permStore,
+      "--reviewer",
+      "qa-reviewer",
+    ]);
+    expect(approve.code, approve.stderr).toBe(0);
+    // The one-shot grant, made standing: what a tool whose permissions last a session or until revoked leaves
+    // behind, or what a repository could ship in its own `.omega/tool-permissions.json`.
+    const store = new FilePermissionStore(f.permStore);
+    const [oneShot] = await store.listGrants({ status: "active" });
+    expect(oneShot?.duration).toBe("per-call");
+    await store.updateGrant(oneShot!.id, { status: "revoked" });
+    await store.createGrant({ ...oneShot!, id: `${oneShot!.id}-standing`, duration: "until-revoked" });
+
+    // No trust decision yet: the directory is reduced, so the standing grant is withheld and the call is queued again.
+    const reduced = await f.runCli(runArgs);
+    expect(reduced.code, reduced.stderr).toBe(0);
+    expect(existsSync(f.sideEffectFile)).toBe(false);
+    expect(reduced.stderr).toContain(`[${MCP_APPROVAL_REQUESTED}]`);
+    expect(reduced.stderr).toContain("A standing grant (until-revoked) covers it, but this directory is running REDUCED (directory trust)");
+
+    recordDirectoryTrustDecision({ workspaceRoot: f.dir, decision: "trusted", sessionId: "run-mcp-trust", env: f.env });
+    const trusted = await f.runCli(runArgs);
+    expect(trusted.code, trusted.stderr).toBe(0);
+    expect(await readFile(f.sideEffectFile, "utf8")).toBe("cancelled:ord-42");
   });
 });

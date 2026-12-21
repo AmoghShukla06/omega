@@ -12,6 +12,7 @@ import {
   type MemoryStoreMutationOptions,
 } from "@omega/core";
 import { resolveDefaultEmbedder } from "../model-resolver.js";
+import { CHAT_MEMORY_STORE_OPTIONS, createChatMemoryStore } from "./chat-memory-policy.js";
 import type { ChatMemoryBackendConfig } from "./config.js";
 
 const DEFAULT_KIND: MemoryKind = "working";
@@ -242,7 +243,7 @@ export class RoutedChatMemoryStore implements MemoryStore, ChatMemoryBackendRepo
 export function createRoutedChatMemoryStore(
   options: CreateRoutedChatMemoryStoreOptions,
 ): MemoryStore {
-  const defaultStore = new FileMemoryStore(options.defaultPath, { graph: true });
+  const defaultStore = createChatMemoryStore(options.defaultPath);
   const configured = options.config?.backends ?? [];
   if (configured.length === 0) return defaultStore;
 
@@ -262,7 +263,7 @@ export function createRoutedChatMemoryStore(
     const storePath = path.resolve(options.workspaceRoot, route.path);
     const embedder = resolveBackendEmbedder(route.embedder, options.env, options.notice);
     const store = new FileMemoryStore(storePath, {
-      graph: true,
+      ...CHAT_MEMORY_STORE_OPTIONS,
       ...(embedder.request !== undefined ? { embedder: embedder.request } : {}),
     });
     backends.push({

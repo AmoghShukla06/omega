@@ -13,6 +13,8 @@ import {
   persistSessionTitle,
   persistTranscript,
   updateSessionMetadata,
+  chatFailedTurnOf,
+  type ChatFailedTurnRecord,
   type ChatSessionSummary
 } from "./session-controls.js";
 import {
@@ -1453,6 +1455,7 @@ interface HistoryEntry {
   readonly role: Message["role"];
   readonly chars: number;
   readonly excerpt: string;
+  readonly failedTurn?: ChatFailedTurnRecord;
 }
 
 function formatHistoryReceipt(input: {
@@ -1545,6 +1548,7 @@ function formatHistoryReceipt(input: {
 
 function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTurn, query: string | undefined): HistoryEntry {
   const text = historyRowText(message);
+  const failedTurn = chatFailedTurnOf(message);
   return {
     index: index + 1,
     kind: rowTurn.kind,
@@ -1552,7 +1556,8 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
     ...(rowTurn.fromTurn !== undefined && rowTurn.toTurn !== undefined ? { summarizes: { fromTurn: rowTurn.fromTurn, toTurn: rowTurn.toTurn } } : {}),
     role: message.role,
     chars: text.length,
-    excerpt: query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, query)
+    excerpt: query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, query),
+    ...(failedTurn !== undefined ? { failedTurn } : {})
   };
 }
 
@@ -1595,6 +1600,7 @@ function plainMarkdownText(text: string): string {
 }
 
 function historyRowLabel(entry: HistoryEntry): string {
+  if (entry.failedTurn !== undefined) return `failure (turn ${entry.turn ?? 1})`;
   if (entry.kind === "summary") {
     return entry.summarizes === undefined
       ? "summary"

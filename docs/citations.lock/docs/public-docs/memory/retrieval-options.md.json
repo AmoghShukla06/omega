@@ -49,7 +49,7 @@
       "packages/memory/src/memory-selection-rerank.ts:445-476": [{ "text": "} catch (error) {", "sha": "02800f7bf10d" }],
       "packages/memory/src/memory-selection-window.ts:1-44": [{ "text": "/** Internal, synchronous view only. No cache, source mutation or new provider call. */", "sha": "64e913435078" }],
       "packages/memory/src/memory-selection.ts:137": [{ "text": "export const DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS = 4096;", "sha": "aeb33240e559" }],
-      "packages/memory/src/memory-selection.ts:146-199": [{ "text": "/** Unconfigured selection and standalone deadline calls retain the five-second wait. */", "sha": "ecf2b4f0a72c" }],
+      "packages/memory/src/memory-selection.ts:146-199": [{ "text": "/** Unconfigured selection and standalone deadline calls wait 20 seconds, as agent recall does. */", "sha": "47fd3557b592" }],
       "packages/memory/src/memory-selection.ts:475-511": [{ "text": "/**", "sha": "874325d296fc" }],
       "packages/memory/src/memory-selection.ts:513-535": [{ "text": "function boundedSelectionRequest(request: MemorySelectionRequest): MemorySelectionRequest {", "sha": "253d30b5934e" }],
       "packages/memory/src/memory-turn-neighbours.ts:44": [{ "text": "const descriptor = Object.getOwnPropertyDescriptor(retrieval, \"turnNeighbours\");", "sha": "250d75b33348" }],
