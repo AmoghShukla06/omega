@@ -6937,6 +6937,7 @@ export class OmegaRuntime {
               maxRounds: selfVerifyMaxRounds,
               executedToolCalls: toolGuidance.executedToolCalls,
               nonReadOnlyActionCalls: toolGuidance.nonReadOnlyActionCalls,
+              prompt: selfVerifyPrompt,
             }));
             messages.push({ role: "assistant", content: response.content, ...providerTurnMetadata(response) });
             messages.push({

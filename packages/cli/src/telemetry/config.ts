@@ -235,7 +235,7 @@ export function resolveTelemetryConfig(
     noticeShown,
   };
 
-  if (isFalsyEnv(env["OMEGA_TELEMETRY"])) {
+  if (isFalsyEnv(env["OMEGA_TELEMETRY"]) || isTruthyEnv(env["OMEGA_TELEMETRY_DISABLED"])) {
     return { ...base, enabled: false, reason: "env_omega_telemetry" };
   }
   if (isTruthyEnv(env["DO_NOT_TRACK"])) {

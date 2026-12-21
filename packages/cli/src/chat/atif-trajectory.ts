@@ -65,15 +65,16 @@ export interface AtifStep {
   readonly tool_calls?: AtifToolCall[];
   observation?: AtifObservation;
   readonly metrics?: AtifStepMetrics;
-  readonly extra?: Record<string, unknown>;
+  extra?: Record<string, unknown>;
 }
 
 export interface AtifFinalMetrics {
   readonly total_prompt_tokens: number;
   readonly total_completion_tokens: number;
   readonly total_cached_tokens: number;
-  readonly total_cost_usd: number;
+  readonly total_cost_usd?: number;
   readonly total_steps: number;
+  readonly extra?: Record<string, unknown>;
 }
 
 export interface AtifAgent {
@@ -105,13 +106,36 @@ export interface AtifRecorderOptions {
   readonly modelName: string;
   readonly reasoningEffort?: string;
   readonly tools?: readonly ToolDefinition[];
-  readonly priceUsage?: (usage: ModelUsage, responseModel?: string) => AtifPriceResult | undefined;
+  readonly priceUsage?: (
+    usage: ModelUsage,
+    responseModel?: string,
+    providerName?: string,
+  ) => AtifPriceResult | undefined;
 }
+
+export interface AtifPhaseRecord {
+  readonly run_id: string;
+  readonly trace_id: string;
+  model: string;
+}
+
+export type AtifInjectedPromptSource = "omega-self-verify" | "omega-fusion-skeptic";
 
 export interface AtifTrajectoryRecorder {
   beginTurn(userMessage: string, timestamp?: string): void;
+  /** Reset active run tracking before a retry attempt and tag abandoned steps with `retry_discarded: true`. */
+  beginAttempt(attempt: number): void;
   /** Allow a follow-up phase (e.g. Phase-2 cross-family reviewer) to append its steps into the same trajectory. */
-  beginPhase(): void;
+  beginPhase(phaseOptions?: {
+    readonly model?: string;
+    readonly reasoningEffort?: string;
+  }): void;
+  /** Record a harness-injected follow-up prompt (self-verify or fusion skeptic) as an explicit user step. */
+  recordInjectedPrompt(
+    text: string,
+    injectedBy: AtifInjectedPromptSource,
+    timestamp?: string,
+  ): void;
   observeTrace(event: TraceEvent): void;
   endTurn(fallback?: {
     readonly usage?: ModelUsage;
@@ -283,14 +307,21 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
   const steps: AtifStep[] = [];
   const callToStep = new Map<string, AtifStep>();
   const toolStartArgs = new Map<string, Record<string, unknown>>();
+  const phases: AtifPhaseRecord[] = [];
   let activeRunId: string | undefined;
   let activeTraceId: string | undefined;
+  let activePhaseModel: string = options.modelName;
+  let activePhaseReasoningEffort: string | undefined = options.reasoningEffort;
+  let currentAttempt = 1;
+  let currentAttemptStepStartIndex = 0;
   let stepCounter = 0;
   let turnHasAgentStep = false;
   let turnFallbackAddedCostUsd = 0;
+  let turnFallbackHasCost = false;
   let turnFallbackPromptTokens = 0;
   let turnFallbackCompletionTokens = 0;
   let turnFallbackCachedTokens = 0;
+  let turnFallbackReasoningTokens = 0;
 
   const unregisterDetail = registerTraceEventDetailConsumer((event) => {
     if (
@@ -322,21 +353,32 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
     let totalPrompt = 0;
     let totalCompletion = 0;
     let totalCached = 0;
+    let totalReasoning = 0;
     let totalCost = 0;
+    let hasPricedStep = false;
 
     for (const step of steps) {
       if (step.metrics) {
         totalPrompt += step.metrics.prompt_tokens ?? 0;
         totalCompletion += step.metrics.completion_tokens ?? 0;
         totalCached += step.metrics.cached_tokens ?? 0;
-        totalCost += step.metrics.cost_usd ?? 0;
+        const stepReasoning = step.metrics.extra?.reasoning_tokens;
+        if (typeof stepReasoning === "number" && Number.isFinite(stepReasoning) && stepReasoning > 0) {
+          totalReasoning += stepReasoning;
+        }
+        if (step.metrics.cost_usd !== undefined) {
+          totalCost += step.metrics.cost_usd;
+          hasPricedStep = true;
+        }
       }
     }
 
     totalPrompt += turnFallbackPromptTokens;
     totalCompletion += turnFallbackCompletionTokens;
     totalCached += turnFallbackCachedTokens;
+    totalReasoning += turnFallbackReasoningTokens;
     totalCost += turnFallbackAddedCostUsd;
+    const includeTotalCost = hasPricedStep || turnFallbackHasCost;
 
     const toolDefinitions = toOpenAiToolDefinitions(options.tools);
     return {
@@ -360,8 +402,11 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         total_prompt_tokens: totalPrompt,
         total_completion_tokens: totalCompletion,
         total_cached_tokens: totalCached,
-        total_cost_usd: Number(totalCost.toFixed(10)),
+        ...(includeTotalCost ? { total_cost_usd: Number(totalCost.toFixed(10)) } : {}),
         total_steps: steps.length,
+        extra: {
+          total_reasoning_tokens: totalReasoning,
+        },
       },
       extra: {
         license: ATIF_LICENSE,
@@ -369,6 +414,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         omega_cli_version: options.agentVersion,
         ...(activeRunId !== undefined ? { run_id: activeRunId } : {}),
         ...(activeTraceId !== undefined ? { trace_id: activeTraceId } : {}),
+        ...(phases.length > 0 ? { phases: phases.map((p) => ({ ...p })) } : {}),
       },
     };
   };
@@ -378,23 +424,80 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
       turnHasAgentStep = false;
       activeRunId = undefined;
       activeTraceId = undefined;
+      activePhaseModel = options.modelName;
+      activePhaseReasoningEffort = options.reasoningEffort;
+      currentAttempt = 1;
       steps.push({
         step_id: nextStepId(),
         timestamp,
         source: "user",
         message: scrubText(userMessage),
       });
+      currentAttemptStepStartIndex = steps.length;
       writeAtomic();
     },
 
-    beginPhase(): void {
+    beginAttempt(attempt: number): void {
+      if (attempt > 1) {
+        const prevAttempt = currentAttempt;
+        for (let i = currentAttemptStepStartIndex; i < steps.length; i += 1) {
+          const step = steps[i]!;
+          step.extra = {
+            ...(step.extra ?? {}),
+            retry_discarded: true,
+            attempt: prevAttempt,
+          };
+        }
+        activeRunId = undefined;
+        activeTraceId = undefined;
+        currentAttempt = attempt;
+        currentAttemptStepStartIndex = steps.length;
+        writeAtomic();
+        return;
+      }
+      currentAttempt = attempt;
+      currentAttemptStepStartIndex = steps.length;
+    },
+
+    beginPhase(phaseOptions): void {
       activeRunId = undefined;
+      activeTraceId = undefined;
+      if (phaseOptions?.model !== undefined && phaseOptions.model.trim().length > 0) {
+        activePhaseModel = phaseOptions.model.trim();
+      }
+      if (phaseOptions?.reasoningEffort !== undefined) {
+        activePhaseReasoningEffort = phaseOptions.reasoningEffort;
+      } else if (phaseOptions !== undefined) {
+        activePhaseReasoningEffort = undefined;
+      }
+    },
+
+    recordInjectedPrompt(
+      text: string,
+      injectedBy: AtifInjectedPromptSource,
+      timestamp = new Date().toISOString(),
+    ): void {
+      const trimmed = text.trim();
+      if (trimmed.length === 0) return;
+      steps.push({
+        step_id: nextStepId(),
+        timestamp,
+        source: "user",
+        message: scrubText(trimmed),
+        extra: { injected_by: injectedBy },
+      });
+      writeAtomic();
     },
 
     observeTrace(event: TraceEvent): void {
       if (event.kind === "run.started" && activeRunId === undefined) {
         activeRunId = event.runId;
         activeTraceId = event.traceId;
+        phases.push({
+          run_id: event.runId,
+          trace_id: event.traceId,
+          model: activePhaseModel,
+        });
         return;
       }
       if (activeRunId !== undefined && event.runId !== activeRunId) {
@@ -403,6 +506,24 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
 
       const data = event.data as JsonObject;
       const detail = traceEventDetail(event) as Record<string, unknown> | undefined;
+
+      if (event.kind === "model.self_verify.continued") {
+        const injectedPrompt =
+          typeof data.prompt === "string" && data.prompt.trim().length > 0
+            ? data.prompt.trim()
+            : undefined;
+        if (injectedPrompt !== undefined) {
+          steps.push({
+            step_id: nextStepId(),
+            timestamp: event.timestamp,
+            source: "user",
+            message: scrubText(injectedPrompt),
+            extra: { injected_by: "omega-self-verify" },
+          });
+          writeAtomic();
+        }
+        return;
+      }
 
       if (event.kind === "model.responded") {
         turnHasAgentStep = true;
@@ -413,7 +534,14 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         const responseModel =
           typeof data.responseModel === "string" && data.responseModel.trim().length > 0
             ? data.responseModel.trim()
-            : options.modelName;
+            : activePhaseModel;
+        const providerName =
+          typeof data.providerName === "string" && data.providerName.trim().length > 0
+            ? data.providerName.trim()
+            : undefined;
+        if (phases.length > 0 && responseModel.length > 0) {
+          phases[phases.length - 1]!.model = responseModel;
+        }
 
         const rawToolCalls = Array.isArray(responseObj?.toolCalls)
           ? (responseObj.toolCalls as readonly Record<string, unknown>[])
@@ -443,7 +571,11 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
             : cachedTokens > 0
               ? cachedTokens
               : undefined;
-        const completionTokens = rawOutput;
+        // ATIF completion_tokens includes both visible output tokens and internal reasoning tokens.
+        const completionTokens =
+          rawOutput !== undefined || rawReasoningTokens !== undefined
+            ? (rawOutput ?? 0) + (rawReasoningTokens ?? 0)
+            : undefined;
 
         let stepCostUsd = finiteNonNegFloat(data.providerReportedCost);
         if (
@@ -451,15 +583,18 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
           options.priceUsage !== undefined &&
           usageObj !== undefined
         ) {
+          // Pass rawOutput (excluding reasoningTokens) alongside reasoningTokens so accrueSpend
+          // bills (outputTokens + reasoningTokens) without double-counting reasoning tokens.
           const priced = options.priceUsage(
             {
               ...(promptTokens !== undefined ? { inputTokens: promptTokens } : {}),
-              ...(completionTokens !== undefined ? { outputTokens: completionTokens } : {}),
+              ...(rawOutput !== undefined ? { outputTokens: rawOutput } : {}),
               ...(rawCached !== undefined ? { cacheReadInputTokens: rawCached } : {}),
               ...(rawCacheWrite !== undefined ? { cacheWriteInputTokens: rawCacheWrite } : {}),
               ...(rawReasoningTokens !== undefined ? { reasoningTokens: rawReasoningTokens } : {}),
             },
             responseModel,
+            providerName,
           );
           stepCostUsd = finiteNonNegFloat(priced?.usd);
         }
@@ -478,18 +613,23 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
               prompt_tokens: promptTokens ?? 0,
               completion_tokens: completionTokens ?? 0,
               cached_tokens: cachedTokens,
-              cost_usd: Number((stepCostUsd ?? 0).toFixed(10)),
+              ...(stepCostUsd !== undefined ? { cost_usd: Number(stepCostUsd.toFixed(10)) } : {}),
               ...(Object.keys(metricsExtra).length > 0 ? { extra: metricsExtra } : {}),
             }
           : undefined;
+
+        const stepReasoningEffort =
+          typeof data.reasoningEffort === "string" && data.reasoningEffort.trim().length > 0
+            ? data.reasoningEffort.trim()
+            : activePhaseReasoningEffort;
 
         const step: AtifStep = {
           step_id: nextStepId(),
           timestamp: event.timestamp,
           source: "agent",
           model_name: responseModel,
-          ...(options.reasoningEffort !== undefined
-            ? { reasoning_effort: options.reasoningEffort }
+          ...(stepReasoningEffort !== undefined
+            ? { reasoning_effort: stepReasoningEffort }
             : {}),
           message: messageText,
           ...(reasoningText !== undefined ? { reasoning_content: reasoningText } : {}),
@@ -559,14 +699,33 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
           }
         } else {
           // Rare fallback if a tool finished before any model.responded was captured.
-          steps.push({
+          // Emit matching tool_calls when callId is present so ATIF validate_tool_call_references always passes.
+          const orphanToolCalls: AtifToolCall[] | undefined =
+            callId !== undefined
+              ? [
+                  {
+                    tool_call_id: callId,
+                    function_name:
+                      typeof data.name === "string" && data.name.length > 0
+                        ? data.name
+                        : "unknown_tool",
+                    arguments: toolStartArgs.get(callId) ?? {},
+                  },
+                ]
+              : undefined;
+          const orphanStep: AtifStep = {
             step_id: nextStepId(),
             timestamp: event.timestamp,
             source: "agent",
-            model_name: options.modelName,
+            model_name: activePhaseModel,
             message: "",
+            ...(orphanToolCalls !== undefined ? { tool_calls: orphanToolCalls } : {}),
             observation: { results: [obsResult] },
-          });
+          };
+          steps.push(orphanStep);
+          if (callId !== undefined) {
+            callToStep.set(callId, orphanStep);
+          }
         }
         if (callId !== undefined) {
           toolStartArgs.delete(callId);
@@ -579,18 +738,25 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
       if (!turnHasAgentStep && fallback?.assistantText !== undefined) {
         const usage = fallback.usage;
         const promptTokens = finiteNonNegInt(usage?.inputTokens);
-        const completionTokens = finiteNonNegInt(usage?.outputTokens);
+        const rawOutput = finiteNonNegInt(usage?.outputTokens);
+        const rawReasoning = finiteNonNegInt(usage?.reasoningTokens);
+        const completionTokens =
+          rawOutput !== undefined || rawReasoning !== undefined
+            ? (rawOutput ?? 0) + (rawReasoning ?? 0)
+            : undefined;
         const cachedTokens = finiteNonNegInt(usage?.cacheReadInputTokens) ?? 0;
         const costUsd = finiteNonNegFloat(fallback.costUsd);
         const hasMetrics =
           promptTokens !== undefined || completionTokens !== undefined || costUsd !== undefined;
+        const fallbackExtra: Record<string, unknown> = {};
+        if (rawReasoning !== undefined) fallbackExtra.reasoning_tokens = rawReasoning;
         steps.push({
           step_id: nextStepId(),
           timestamp: new Date().toISOString(),
           source: "agent",
-          model_name: options.modelName,
-          ...(options.reasoningEffort !== undefined
-            ? { reasoning_effort: options.reasoningEffort }
+          model_name: activePhaseModel,
+          ...(activePhaseReasoningEffort !== undefined
+            ? { reasoning_effort: activePhaseReasoningEffort }
             : {}),
           message: scrubText(fallback.assistantText),
           ...(hasMetrics
@@ -599,7 +765,8 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
                   prompt_tokens: Math.max(promptTokens ?? 0, cachedTokens),
                   completion_tokens: completionTokens ?? 0,
                   cached_tokens: cachedTokens,
-                  cost_usd: Number((costUsd ?? 0).toFixed(10)),
+                  ...(costUsd !== undefined ? { cost_usd: Number(costUsd.toFixed(10)) } : {}),
+                  ...(Object.keys(fallbackExtra).length > 0 ? { extra: fallbackExtra } : {}),
                 },
               }
             : {}),
@@ -608,11 +775,6 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         // Reconcile aggregate turn cost/tokens if per-step pricing was unavailable.
         const stepTotalCost = steps.reduce((sum, s) => sum + (s.metrics?.cost_usd ?? 0), 0);
         const stepTotalPrompt = steps.reduce((sum, s) => sum + (s.metrics?.prompt_tokens ?? 0), 0);
-        const stepTotalCompletion = steps.reduce(
-          (sum, s) => sum + (s.metrics?.completion_tokens ?? 0),
-          0,
-        );
-        const stepTotalCached = steps.reduce((sum, s) => sum + (s.metrics?.cached_tokens ?? 0), 0);
         if (
           stepTotalCost === 0 &&
           typeof fallback.costUsd === "number" &&
@@ -620,10 +782,14 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
           fallback.costUsd > 0
         ) {
           turnFallbackAddedCostUsd += fallback.costUsd;
+          turnFallbackHasCost = true;
         }
         if (stepTotalPrompt === 0 && fallback.usage) {
           turnFallbackPromptTokens += finiteNonNegInt(fallback.usage.inputTokens) ?? 0;
-          turnFallbackCompletionTokens += finiteNonNegInt(fallback.usage.outputTokens) ?? 0;
+          const fallbackOut = finiteNonNegInt(fallback.usage.outputTokens) ?? 0;
+          const fallbackReas = finiteNonNegInt(fallback.usage.reasoningTokens) ?? 0;
+          turnFallbackCompletionTokens += fallbackOut + fallbackReas;
+          turnFallbackReasoningTokens += fallbackReas;
           turnFallbackCachedTokens += finiteNonNegInt(fallback.usage.cacheReadInputTokens) ?? 0;
         }
       }

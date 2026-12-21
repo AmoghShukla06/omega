@@ -72,6 +72,8 @@ export interface ChatCommandTurnRuntimeInput {
   readonly verboseTools: boolean;
   readonly maxRetries: number;
   readonly sleep: (ms: number) => Promise<void>;
+  /** Invoked at the start of each attempt (1-based), including auto-retries. */
+  readonly onAttemptStart?: (attempt: number) => void;
 }
 
 export interface ChatCommandTurnRuntimeResult {
@@ -204,6 +206,7 @@ export async function runChatCommandTurnRuntime(
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
     let activeAttempt = true;
+    input.onAttemptStart?.(attempt);
     input.eventStream?.beginAttempt(attempt);
     try {
       output = await input.run({

@@ -132,6 +132,7 @@ export const MODEL_FAMILY_WINDOWS: readonly ModelFamilyWindow[] = Object.freeze(
   // Claude API id `claude-fable-5-1` and Amazon Bedrock id `anthropic.claude-fable-5-1`, "Context window 1M tokens" and
   // "Max output 128K tokens". The Claude family's pattern does not match it. Its own page
   // (platform.claude.com/docs/en/models/fable-5-1/overview), read 2026-10-24, gives the same ids and window.
+  { family: "claude fable 5.2", match: /(?:^|\.)claude-fable-5-2$/, contextTokens: 1_000_000 },
   { family: "claude fable 5.1", match: /(?:^|\.)claude-fable-5-1$/, contextTokens: 1_000_000 },
   // Claude Fable 5's own page (platform.claude.com/docs/en/models/fable-5/overview), read 2026-10-24, which lists it
   // under the legacy models: Claude API id `claude-fable-5` and Amazon Bedrock id `anthropic.claude-fable-5`, "Context

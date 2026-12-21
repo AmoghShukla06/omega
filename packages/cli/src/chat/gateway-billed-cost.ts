@@ -248,6 +248,27 @@ export async function withGatewayRunBilling<T>(run: () => Promise<T>): Promise<T
 }
 
 /**
+ * Combine gateway call tallies from one or more source `usage` objects (e.g. Phase 1 + Phase 2 fusion)
+ * and register them under `mergedUsage` so `gatewayTurnCost(mergedUsage)` preserves exact gateway billing.
+ */
+export function mergeGatewayUsageTallies(
+  mergedUsage: object,
+  ...sourceUsages: readonly (object | undefined)[]
+): void {
+  const calls: GatewayCallCost[] = [];
+  for (const src of sourceUsages) {
+    if (src === undefined) continue;
+    const tally = tallyByRunUsage.get(src);
+    if (tally !== undefined) {
+      calls.push(...tally.calls);
+    }
+  }
+  if (calls.length > 0) {
+    tallyByRunUsage.set(mergedUsage, { calls });
+  }
+}
+
+/**
  * `inner` with every request asking for a stream's cost ({@link GATEWAY_INCLUDE_METADATA_HEADER}: `1`), and each
  * successful response counted as one call in the current run's tally: a reply that is not streamed at its
  * `x-agentcc-cost` header, a streamed one at its final chunk's `agentcc_metadata.cost` (its body is read as it passes

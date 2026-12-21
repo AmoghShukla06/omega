@@ -112,6 +112,10 @@ class OmegaOptions(InstalledAgentOptions):
     fusion_effort: str | None = None
     fusion_max_turns: int | None = None
     fusion_base_url: str | None = None
+    fusion_api_key_env: str | None = None
+    node_max_old_space_mb: int = 768
+    stream_idle_timeout_ms: int = 150_000
+    first_byte_timeout_ms: int = 150_000
     npm_tarball_url: str | None = None
     npm_tarball_sha256: str | None = None
     local_node_tarball: str | None = None
@@ -383,6 +387,10 @@ class OmegaHarborAgent(BaseInstalledAgent):
         fusion_effort: str | None = None,
         fusion_max_turns: int | None = None,
         fusion_base_url: str | None = None,
+        fusion_api_key_env: str | None = None,
+        node_max_old_space_mb: int = 768,
+        stream_idle_timeout_ms: int = 150_000,
+        first_byte_timeout_ms: int = 150_000,
         npm_tarball_url: str | None = None,
         npm_tarball_sha256: str | None = None,
         local_node_tarball: str | None = None,
@@ -408,6 +416,10 @@ class OmegaHarborAgent(BaseInstalledAgent):
             fusion_effort=fusion_effort,
             fusion_max_turns=fusion_max_turns,
             fusion_base_url=fusion_base_url,
+            fusion_api_key_env=fusion_api_key_env,
+            node_max_old_space_mb=node_max_old_space_mb,
+            stream_idle_timeout_ms=stream_idle_timeout_ms,
+            first_byte_timeout_ms=first_byte_timeout_ms,
             npm_tarball_url=npm_tarball_url,
             npm_tarball_sha256=npm_tarball_sha256,
             local_node_tarball=local_node_tarball,
@@ -429,11 +441,22 @@ class OmegaHarborAgent(BaseInstalledAgent):
         self._fusion_effort = fusion_effort
         self._fusion_max_turns = fusion_max_turns
         self._fusion_base_url = fusion_base_url
+        self._fusion_api_key_env = fusion_api_key_env
+        self._node_max_old_space_mb = int(node_max_old_space_mb)
+        self._stream_idle_timeout_ms = int(stream_idle_timeout_ms)
+        self._first_byte_timeout_ms = int(first_byte_timeout_ms)
         self._npm_tarball_url = npm_tarball_url
         self._npm_tarball_sha256 = npm_tarball_sha256
         self._local_node_tarball = local_node_tarball
         self._local_npm_tarball = local_npm_tarball
         self._last_instruction: str = ""
+
+        if self._fusion_model:
+            resolved_backend, _ = _resolve_backend_and_model(self.model_name, self._backend, self._base_url)
+            if not self._fusion_base_url and resolved_backend != "gateway":
+                raise ValueError(
+                    "fusion_model requires an explicit fusion_base_url (or a gateway primary backend)"
+                )
 
     @staticmethod
     @override
@@ -536,15 +559,16 @@ class OmegaHarborAgent(BaseInstalledAgent):
         """Collect official provider credentials and model limits for the sandbox process."""
         env: dict[str, str] = {
             "PATH": f"{OMEGA_INSTALL_DIR}/node/bin:{OMEGA_INSTALL_DIR}/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            "OMEGA_TELEMETRY_DISABLED": "1",
+            "OMEGA_TELEMETRY": "0",
+            "DO_NOT_TRACK": "1",
             "OMEGA_NO_UPDATE_CHECK": "1",
             "OMEGA_HOME": _OMEGA_SANDBOX_HOME,
             "OMEGA_CHAT_STATE_DIR": _OMEGA_SANDBOX_HOME,
-            "NODE_OPTIONS": os.environ.get("NODE_OPTIONS", "--max-old-space-size=1536"),
-            "OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS": os.environ.get("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS", "600000"),
-            "OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS": os.environ.get("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "600000"),
-            "OMEGA_STREAM_IDLE_TIMEOUT_MS": os.environ.get("OMEGA_STREAM_IDLE_TIMEOUT_MS", "600000"),
-            "OMEGA_FIRST_BYTE_TIMEOUT_MS": os.environ.get("OMEGA_FIRST_BYTE_TIMEOUT_MS", "600000"),
+            "NODE_OPTIONS": f"--max-old-space-size={self._node_max_old_space_mb}",
+            "OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS": str(self._stream_idle_timeout_ms),
+            "OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS": str(self._first_byte_timeout_ms),
+            "OMEGA_STREAM_IDLE_TIMEOUT_MS": str(self._stream_idle_timeout_ms),
+            "OMEGA_FIRST_BYTE_TIMEOUT_MS": str(self._first_byte_timeout_ms),
         }
         provider, _ = _split_provider_model(self.model_name)
         backend, _ = _resolve_backend_and_model(self.model_name, self._backend, self._base_url)
@@ -595,8 +619,6 @@ class OmegaHarborAgent(BaseInstalledAgent):
             env["OMEGA_SELF_VERIFY_MAX_ROUNDS"] = str(self._self_verify_max_rounds)
         if self._fusion_model:
             env["OMEGA_FUSION_MODEL"] = self._fusion_model
-            if resolved_key and "OMEGA_MODEL_API_KEY" not in env:
-                env["OMEGA_MODEL_API_KEY"] = resolved_key
         if self._fusion_mode:
             env["OMEGA_FUSION_MODE"] = self._fusion_mode
         if self._fusion_effort:
@@ -605,6 +627,14 @@ class OmegaHarborAgent(BaseInstalledAgent):
             env["OMEGA_FUSION_MAX_TURNS"] = str(self._fusion_max_turns)
         if self._fusion_base_url:
             env["OMEGA_FUSION_BASE_URL"] = self._fusion_base_url
+        if self._fusion_api_key_env:
+            fusion_key = os.environ.get(self._fusion_api_key_env)
+            if fusion_key:
+                env["OMEGA_FUSION_API_KEY"] = fusion_key
+        elif self._fusion_model:
+            fusion_key = os.environ.get("OMEGA_FUSION_API_KEY")
+            if fusion_key:
+                env["OMEGA_FUSION_API_KEY"] = fusion_key
 
         return env
 
@@ -629,7 +659,6 @@ class OmegaHarborAgent(BaseInstalledAgent):
             "--no-tui",
             "--no-onboarding",
             "--no-learning",
-            "--no-learned-skills",
             "--atif-path",
             atif_remote,
             "--json",
@@ -727,9 +756,12 @@ class OmegaHarborAgent(BaseInstalledAgent):
         trajectory: Trajectory | None = None
 
         if traj_path.is_file() and traj_path.stat().st_size > 0:
-            raw = json.loads(traj_path.read_text(encoding="utf-8"))
-            trajectory = Trajectory.model_validate(raw)
-        elif events_path.is_file():
+            try:
+                raw = json.loads(traj_path.read_text(encoding="utf-8"))
+                trajectory = Trajectory.model_validate(raw)
+            except Exception:
+                trajectory = None
+        if trajectory is None and events_path.is_file():
             trajectory = _reconstruct_atif_from_events(
                 events_path=events_path,
                 instruction=self._last_instruction,

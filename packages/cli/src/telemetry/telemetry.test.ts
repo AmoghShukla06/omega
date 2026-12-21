@@ -920,4 +920,20 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       await server.close();
     }
   });
+
+  it("disables telemetry on OMEGA_TELEMETRY=0, DO_NOT_TRACK=1, and legacy OMEGA_TELEMETRY_DISABLED=1", async () => {
+    const dir = await makeTempDir("omega-telemetry-disable-");
+    expect(resolveTelemetryConfig(cleanEnv(dir, { OMEGA_TELEMETRY: "0" }), { allowInTest: true })).toMatchObject({
+      enabled: false,
+      reason: "env_omega_telemetry",
+    });
+    expect(resolveTelemetryConfig(cleanEnv(dir, { DO_NOT_TRACK: "1" }), { allowInTest: true })).toMatchObject({
+      enabled: false,
+      reason: "env_do_not_track",
+    });
+    expect(resolveTelemetryConfig(cleanEnv(dir, { OMEGA_TELEMETRY_DISABLED: "1" }), { allowInTest: true })).toMatchObject({
+      enabled: false,
+      reason: "env_omega_telemetry",
+    });
+  });
 });

@@ -41,7 +41,12 @@ import {
   type TraceSink
 } from "@omega/core";
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
-import { gatewayCostRecordingFetch, resolveGatewayDefaultMaxOutputTokens } from "./gateway-billed-cost.js";
+import {
+  gatewayCostRecordingFetch,
+  mergeGatewayUsageTallies,
+  resolveGatewayDefaultMaxOutputTokens,
+  withGatewayRunBilling
+} from "./gateway-billed-cost.js";
 import { OFFLINE_ECHO_PROVIDER_ID } from "./omega-runtime.js";
 
 export interface RunClthFusionPhase2Input {
@@ -66,6 +71,12 @@ export interface RunClthFusionPhase2Input {
   readonly fetch?: typeof fetch;
   /** Optional provider factory override for deterministic unit tests. */
   readonly createProvider?: (config: ClthFusionConfig) => ModelProvider;
+  /** Invoked right before Phase 2 starts (only when fusion actually triggers), carrying the skeptic prompt and phase metadata. */
+  readonly onPhaseStart?: (info: {
+    readonly skepticPrompt: string;
+    readonly model: string;
+    readonly effort?: string;
+  }) => void;
 }
 
 export interface RunClthFusionPhase2Result {
@@ -125,6 +136,9 @@ export function mergePhase1AndPhase2RunOutput(
 ): RunOutput {
   if (phase1 === undefined) return phase2;
   const mergedUsage = mergeRunUsage(phase1.usage, phase2.usage);
+  if (mergedUsage !== undefined) {
+    mergeGatewayUsageTallies(mergedUsage, phase1.usage, phase2.usage);
+  }
   return {
     ...phase2,
     toolResults: [...phase1.toolResults, ...phase2.toolResults],
@@ -280,6 +294,12 @@ export async function executeClthFusionPhase2(
       maxTurns: config.maxTurns
     });
 
+    input.onPhaseStart?.({
+      skepticPrompt,
+      model: config.model,
+      ...(config.effort !== undefined ? { effort: config.effort } : {})
+    });
+
     const fusionAgentSpec: AgentSpec = {
       id: `${input.agentSpec.id}-fusion-skeptic`,
       name: `${input.agentSpec.name} (Cross-Family Skeptic)`,
@@ -292,19 +312,22 @@ export async function executeClthFusionPhase2(
       ...(config.effort !== undefined ? { reasoningEffort: config.effort } : {})
     };
 
-    phase2Output = await fusionRuntime.run(
-      fusionAgentSpec,
-      { input: skepticPrompt },
-      {
-        completionAudit: true,
-        epistemicLedger: new EpistemicLedger(),
-        pidBudgetController: fusionPid,
-        promptCacheKey: deriveStickyPromptCacheKey(`fusion-${input.sessionId}`),
-        onModelResponse: () => {
-          phase2ModelTurns += 1;
-        },
-        ...(input.signal !== undefined ? { signal: input.signal } : {})
-      }
+    const activeFusionPid = fusionPid;
+    phase2Output = await withGatewayRunBilling(() =>
+      fusionRuntime.run(
+        fusionAgentSpec,
+        { input: skepticPrompt },
+        {
+          completionAudit: true,
+          epistemicLedger: new EpistemicLedger(),
+          pidBudgetController: activeFusionPid,
+          promptCacheKey: deriveStickyPromptCacheKey(`fusion-${input.sessionId}`),
+          onModelResponse: () => {
+            phase2ModelTurns += 1;
+          },
+          ...(input.signal !== undefined ? { signal: input.signal } : {})
+        }
+      )
     );
   } catch (error) {
     phase2Error = error instanceof Error ? error.message : String(error);

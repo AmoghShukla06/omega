@@ -271,6 +271,13 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     },
     rows: [
       {
+        row: `${ANTHROPIC_ROW}: Claude Fable 5.2`,
+        quote: ["Claude Fable 5.2 | $8 / MTok | $10 / MTok | $16 / MTok | $0.20 / MTok | $40 / MTok"],
+        ids: anthropicIds("claude-fable-5-2"),
+        idSource: anthropicModelPage("fable-5-2", "| Claude API | `claude-fable-5-2` |"),
+        inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheWritePerMillionUsd: 10, cacheReadPerMillionUsd: 0.2
+      },
+      {
         row: `${ANTHROPIC_ROW}: Claude Fable 5.1`,
         quote: ["Claude Fable 5.1 | $10 / MTok | $12.50 / MTok | $20 / MTok | $0.25 / MTok<sup>1</sup> | $50 / MTok"],
         ids: anthropicIds("claude-fable-5-1"),

@@ -156,16 +156,18 @@ class _RecordingEnv:
     def __init__(self) -> None:
         self.commands: list[tuple[str, dict[str, str] | None]] = []
 
-    async def exec(self, command: str, env: dict[str, str] | None = None, user: Any = None) -> Any:
+    async def exec(self, command: str, env: dict[str, str] | None = None, user: Any = None, **kwargs: Any) -> Any:
         self.commands.append((command, env))
         return SimpleNamespace(return_code=0, stdout="", stderr="")
 
 
 def test_capabilities_node_options_and_stream_timeouts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("NODE_OPTIONS", raising=False)
-    monkeypatch.delenv("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS", raising=False)
-    monkeypatch.delenv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", raising=False)
+    # Host env overrides must NOT bleed into sandbox containers
+    monkeypatch.setenv("NODE_OPTIONS", "--require /host/nonexistent.js")
+    monkeypatch.setenv("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS", "999999")
+    monkeypatch.setenv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "999999")
     monkeypatch.setenv("OMEGA_MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("MY_FUSION_KEY", "fusion-secret-key")
 
     agent = OmegaHarborAgent(
         logs_dir=tmp_path,
@@ -179,6 +181,7 @@ def test_capabilities_node_options_and_stream_timeouts(tmp_path: Path, monkeypat
         fusion_mode="skeptic",
         fusion_effort="high",
         fusion_max_turns=20,
+        fusion_api_key_env="MY_FUSION_KEY",
     )
 
     assert getattr(agent.capabilities, "atif", False) is True
@@ -186,11 +189,13 @@ def test_capabilities_node_options_and_stream_timeouts(tmp_path: Path, monkeypat
     assert getattr(agent.capabilities, "mcp_servers", False) is True
 
     env = agent._build_run_env()
-    assert env["NODE_OPTIONS"] == "--max-old-space-size=1536"
-    assert env["OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS"] == "600000"
-    assert env["OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS"] == "600000"
-    assert env["OMEGA_STREAM_IDLE_TIMEOUT_MS"] == "600000"
-    assert env["OMEGA_FIRST_BYTE_TIMEOUT_MS"] == "600000"
+    assert env["OMEGA_TELEMETRY"] == "0"
+    assert env["DO_NOT_TRACK"] == "1"
+    assert env["NODE_OPTIONS"] == "--max-old-space-size=768"
+    assert env["OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS"] == "150000"
+    assert env["OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS"] == "150000"
+    assert env["OMEGA_STREAM_IDLE_TIMEOUT_MS"] == "150000"
+    assert env["OMEGA_FIRST_BYTE_TIMEOUT_MS"] == "150000"
     assert env["OMEGA_OPENAI_API_MODE"] == "responses"
     assert env["OMEGA_SELF_VERIFY"] == "1"
     assert env["OMEGA_SELF_VERIFY_MAX_ROUNDS"] == "2"
@@ -198,9 +203,11 @@ def test_capabilities_node_options_and_stream_timeouts(tmp_path: Path, monkeypat
     assert env["OMEGA_FUSION_MODE"] == "skeptic"
     assert env["OMEGA_FUSION_EFFORT"] == "high"
     assert env["OMEGA_FUSION_MAX_TURNS"] == "20"
+    assert env["OMEGA_FUSION_API_KEY"] == "fusion-secret-key"
 
     cmd = agent.build_run_command("Solve task")
     assert "--backend gateway" in cmd
+    assert "--no-learned-skills" not in cmd
     assert "--effort xhigh" in cmd
     assert "--api-mode responses" in cmd
     assert "--self-verify" in cmd
@@ -208,6 +215,51 @@ def test_capabilities_node_options_and_stream_timeouts(tmp_path: Path, monkeypat
     assert "--fusion-mode skeptic" in cmd
     assert "--fusion-effort high" in cmd
     assert "--fusion-max-turns 20" in cmd
+
+
+def test_fusion_requires_explicit_base_url_and_never_leaks_primary_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "primary-openai-key")
+    monkeypatch.delenv("OMEGA_MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("OMEGA_FUSION_API_KEY", raising=False)
+
+    # Non-gateway primary backend with fusion_model and no fusion_base_url must raise ValueError
+    with pytest.raises(ValueError, match="fusion_base_url"):
+        OmegaHarborAgent(
+            logs_dir=tmp_path,
+            model_name="openai/gpt-6.3-astra",
+            fusion_model="claude-fable-5-2",
+        )
+
+    # With explicit fusion_base_url and no fusion_api_key_env, primary key must NOT be copied to OMEGA_MODEL_API_KEY
+    agent = OmegaHarborAgent(
+        logs_dir=tmp_path,
+        model_name="openai/gpt-6.3-astra",
+        fusion_model="claude-fable-5-2",
+        fusion_base_url="http://127.0.0.1:9999/v1",
+    )
+    env = agent._build_run_env()
+    assert env["OPENAI_API_KEY"] == "primary-openai-key"
+    assert env["OMEGA_FUSION_BASE_URL"] == "http://127.0.0.1:9999/v1"
+    assert "OMEGA_MODEL_API_KEY" not in env
+    assert "OMEGA_FUSION_API_KEY" not in env
+
+
+def test_custom_node_heap_and_stream_timeouts_from_options(tmp_path: Path) -> None:
+    agent = OmegaHarborAgent(
+        logs_dir=tmp_path,
+        model_name="openai/gpt-6.3-astra",
+        node_max_old_space_mb=512,
+        stream_idle_timeout_ms=120_000,
+        first_byte_timeout_ms=90_000,
+    )
+    env = agent._build_run_env()
+    assert env["NODE_OPTIONS"] == "--max-old-space-size=512"
+    assert env["OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS"] == "120000"
+    assert env["OMEGA_STREAM_IDLE_TIMEOUT_MS"] == "120000"
+    assert env["OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS"] == "90000"
+    assert env["OMEGA_FIRST_BYTE_TIMEOUT_MS"] == "90000"
 
 
 def test_anthropic_backend_and_reasoning_effort(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -264,6 +316,7 @@ def test_skills_discovery_and_mcp_servers_wiring(tmp_path: Path, monkeypatch: py
     assert "X-Token" in mcp_cmd
 
     assert "omega chat" in chat_cmd
+    assert "--no-learned-skills" not in chat_cmd
     assert "--self-verify" not in chat_cmd
 
 
@@ -272,3 +325,38 @@ def test_adapter_source_has_no_internal_ids_or_secrets() -> None:
     assert "OME-" not in src
     assert "sk-" not in src
     assert "timeout_multiplier" not in src
+
+
+def test_populate_context_post_run_falls_back_on_invalid_trajectory(tmp_path: Path) -> None:
+    agent = OmegaHarborAgent(
+        logs_dir=tmp_path,
+        model_name="openai/gpt-6.3-astra",
+        reasoning_effort="high",
+    )
+    agent._last_instruction = "Fix parser"
+    # Write a corrupted trajectory.json that fails validation
+    (tmp_path / "trajectory.json").write_text("{not valid json", encoding="utf-8")
+    # Write a minimal valid omega-events.jsonl fallback
+    events = [
+        {"type": "run.started", "run_id": "run-fb-1", "at": "2026-12-21T10:00:00Z"},
+        {"type": "model.delta", "text": "Fixed the parser.", "at": "2026-12-21T10:00:01Z"},
+        {"type": "model.completed", "at": "2026-12-21T10:00:02Z"},
+        {
+            "type": "turn.completed",
+            "usage": {"inputTokens": 500, "outputTokens": 40, "cacheReadInputTokens": 100},
+            "cost_usd": 0.005,
+            "at": "2026-12-21T10:00:02Z",
+        },
+    ]
+    (tmp_path / "omega-events.jsonl").write_text(
+        "\n".join(json.dumps(e) for e in events) + "\n",
+        encoding="utf-8",
+    )
+    ctx = MOD.AgentContext() if hasattr(MOD, "AgentContext") else SimpleNamespace()
+    # Must NOT raise even though trajectory.json was invalid
+    agent.populate_context_post_run(ctx)
+    if hasattr(MOD.Trajectory, "model_validate"):
+        assert ctx.n_input_tokens == 500
+        assert ctx.n_output_tokens == 40
+        assert ctx.n_cache_tokens == 100
+        assert ctx.cost_usd == pytest.approx(0.005)

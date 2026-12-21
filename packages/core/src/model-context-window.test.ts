@@ -43,7 +43,7 @@ describe("modelContextWindow", () => {
     const excepted: ReadonlyArray<readonly [spec: string, tokens: number]> = [
       ["openai:gpt-5-pro", 128_000], ["openai:gpt-5-chat-latest", 111_616], ["openrouter:openai/gpt-5-chat", 128_000],
       ["openrouter:openai/gpt-5.2-chat", 128_000],
-      ["anthropic:claude-fable-5-1", 1_000_000], ["anthropic:claude-fable-5", 1_000_000],
+      ["anthropic:claude-fable-5-2", 1_000_000], ["anthropic:claude-fable-5-1", 1_000_000], ["anthropic:claude-fable-5", 1_000_000],
       ["vertex:gemini-1.0-pro-002", 32_000], ["google:gemini-2.5-flash-image", 32_768], ["google:gemini-2.5-flash-preview-tts", 8_192], ["google:gemini-embedding-001", 2_048],
       ["google:gemini-2.5-flash-native-audio-preview-09-2025", DEFAULT_CONTEXT_WINDOW_TOKENS], ["vertex:gemini-live-2.5-flash", DEFAULT_CONTEXT_WINDOW_TOKENS],
       ["openai:gpt-4o-mini-tts", 2_000], ["openai:gpt-4o-transcribe", 14_000], ["openai:gpt-4o-realtime-preview", 27_904],

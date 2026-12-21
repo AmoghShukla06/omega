@@ -1426,8 +1426,12 @@ async function runChatCommand(
         modelName: model,
         ...(launchEffort?.raw !== undefined ? { reasoningEffort: launchEffort.raw } : {}),
         tools,
-        priceUsage: (usage, responseModel) => {
+        priceUsage: (usage, responseModel, providerName) => {
           const targetModel = responseModel ?? model;
+          if (providerName === "clth-fusion") {
+            const estimated = estimateChatTurnCostUsd(targetModel, usage, targetModel);
+            return estimated !== undefined ? { usd: estimated } : undefined;
+          }
           const priced = priceChatTurn({
             providerId: activeProviderId,
             usage,
@@ -2721,6 +2725,9 @@ async function runChatCommand(
         verboseTools: operatorState.verboseMode,
         maxRetries,
         sleep,
+        ...(atifRecorder !== undefined
+          ? { onAttemptStart: (attemptNumber) => atifRecorder.beginAttempt(attemptNumber) }
+          : {}),
       });
     } finally {
       if (refreshActiveTurnActivity === refreshThisTurnActivity) {
@@ -2751,7 +2758,6 @@ async function runChatCommand(
           ? chooseAssistantContent(contentToText(output.content), completedContent)
           : streamed;
       try {
-        atifRecorder?.beginPhase();
         const baseFusionTrace = teeWithDefaultTraceEgress(capturingTraceSink);
         const fusionTrace = atifRecorder !== undefined
           ? {
@@ -2779,7 +2785,14 @@ async function runChatCommand(
           ...(runError !== undefined ? { phase1Error: runError } : {}),
           phase1ElapsedMs,
           ...(oneShotPidController !== undefined ? { phase1PidSnapshot: oneShotPidController.snapshot() } : {}),
-          ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+          ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+          onPhaseStart: ({ skepticPrompt, model: fusionModel, effort: fusionEffort }) => {
+            atifRecorder?.beginPhase({
+              model: fusionModel,
+              ...(fusionEffort !== undefined ? { reasoningEffort: fusionEffort } : {}),
+            });
+            atifRecorder?.recordInjectedPrompt(skepticPrompt, "omega-fusion-skeptic");
+          },
         });
         if (fusionPhase2 !== undefined) {
           clthFusionTelemetry = fusionPhase2.telemetry;
