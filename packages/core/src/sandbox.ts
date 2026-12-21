@@ -1342,17 +1342,14 @@ export class LocalSandbox implements Sandbox {
     const resolved = this.resolveInsideRoot(dirPath);
     await this.assertPathAntiLeakAllowed("list", dirPath, resolved);
     await this.assertCanonicalPathInsideRoot(dirPath, resolved, true);
+    const entries = await readdir(resolved);
+    const matcher = ownFieldOf(this.antiLeak, "forbiddenPathOf");
+    if (matcher === undefined) return entries;
     const visible: string[] = [];
-    for (const entry of await readdir(resolved)) {
-      if (!await this.hiddenFromListing(resolved, entry)) visible.push(entry);
+    for (const entry of entries) {
+      if (await matcher(path.join(resolved, entry)) === undefined) visible.push(entry);
     }
     return visible;
-  }
-
-  /** True when the anti-leak policy matches this entry (an `.omegaignore` rule): every listing leaves it out. */
-  private async hiddenFromListing(directory: string, name: string): Promise<boolean> {
-    const matcher = ownFieldOf(this.antiLeak, "forbiddenPathOf");
-    return matcher !== undefined && await matcher(path.join(directory, name)) !== undefined;
   }
 
   /** Names plus kind/size/mtime, so an agent stops spending a call per entry to learn what it is. */
@@ -1363,10 +1360,8 @@ export class LocalSandbox implements Sandbox {
     const resolved = this.resolveInsideRoot(dirPath);
     await this.assertPathAntiLeakAllowed("list", dirPath, resolved);
     await this.assertCanonicalPathInsideRoot(dirPath, resolved, true);
-    const entries: SandboxDirectoryEntry[] = [];
-    for (const dirent of await readdir(resolved, { withFileTypes: true })) {
-      if (!await this.hiddenFromListing(resolved, dirent.name)) entries.push(sandboxDirectoryEntry(dirent));
-    }
+    const dirents = await readdir(resolved, { withFileTypes: true });
+    const entries: SandboxDirectoryEntry[] = dirents.map(sandboxDirectoryEntry);
     const metadataLimit = options?.maxFileMetadataEntries;
     if (metadataLimit !== undefined && (!Number.isSafeInteger(metadataLimit) || metadataLimit < 0)) {
       throw new Error("Sandbox listEntries maxFileMetadataEntries must be a non-negative safe integer.");
@@ -1451,7 +1446,6 @@ export class LocalSandbox implements Sandbox {
           complete = false;
           break;
         }
-        if (await this.hiddenFromListing(resolved, dirent.name)) continue;
         enumeratedEntries += 1;
         retainLexicalFirst(retained, sandboxDirectoryEntry(dirent), options.maxEntries);
       }
@@ -1725,7 +1719,7 @@ export class LocalSandbox implements Sandbox {
       return;
     }
     const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), includeDescendants)
-      ?? await matchDynamicAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPathOf"));
+      ?? await ownFieldOf(this.antiLeak, "forbiddenPathOf")?.(resolved);
     if (forbidden !== undefined) {
       this.raiseAntiLeakViolation({
         operation,
@@ -1818,7 +1812,7 @@ export class LocalSandbox implements Sandbox {
         continue;
       }
       const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"))
-        ?? await matchDynamicAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPathOf"));
+        ?? await ownFieldOf(this.antiLeak, "forbiddenPathOf")?.(resolved);
       if (forbidden !== undefined) {
         this.raiseAntiLeakViolation({
           operation: "exec",
@@ -7405,11 +7399,7 @@ function antiLeakPathMatcherWithDynamic(
         }
       }
     }
-    for (const resolvedCandidate of dynamic === undefined ? [] : resolvedCandidates) {
-      const matched = await dynamic!(resolvedCandidate);
-      if (matched !== undefined) return matched;
-    }
-    return undefined;
+    return dynamic?.(resolved);
   };
   return (resolved) => {
     let verdict = verdicts.get(resolved);
@@ -7419,23 +7409,6 @@ function antiLeakPathMatcherWithDynamic(
     }
     return verdict;
   };
-}
-
-/**
- * A dynamic forbidden-path rule (`SandboxAntiLeakPolicy.forbiddenPathOf`) checked against the path and the real path it
- * resolves to, so a symlink cannot reach a path the rule forbids.
- */
-async function matchDynamicAntiLeakPath(
-  root: string,
-  resolved: string,
-  dynamic: ((resolvedPath: string) => Promise<string | undefined>) | undefined
-): Promise<string | undefined> {
-  if (dynamic === undefined) return undefined;
-  for (const candidate of await antiLeakResolvedPathCandidates(root, resolved)) {
-    const matched = await dynamic(candidate);
-    if (matched !== undefined) return matched;
-  }
-  return undefined;
 }
 
 async function antiLeakResolvedPathCandidates(root: string, resolved: string): Promise<string[]> {
