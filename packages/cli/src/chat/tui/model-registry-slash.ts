@@ -15,6 +15,7 @@ import { isEnvironmentVariableName } from "../../environment-variable-name.js";
 import { looksLikeSecretValue } from "../credential-value.js";
 import { baseUrlProblem } from "../../connect/model-registry-overlay.js";
 import { providerIdFromBaseUrl } from "../../models-registry-command.js";
+import { ownField } from "../../own-fields.js";
 
 export interface ModelRegistrySlashHost {
   /** Echo what the person typed (an answer, or the command). */
@@ -231,7 +232,7 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
       title: `Add a ${givenProvider} provider account (cancel to stop)`,
       questions: builtInCredentialQuestions(givenProvider),
       build: () => ["providers", "add", ...rest, "--key-stdin"],
-      secret: (answers) => answers.apiKey,
+      secret: (answers) => ownField(answers, "apiKey"),
       secretProvider: () => givenProvider,
     };
   }
@@ -277,7 +278,7 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
           ? ["--discover"]
           : []),
       ],
-      secret: (answers) => answers.authEnv?.toLowerCase() === "key" ? answers.apiKey : undefined,
+      secret: (answers) => answers.authEnv?.toLowerCase() === "key" ? ownField(answers, "apiKey") : undefined,
       secretProvider: (answers) => answers.id || providerIdFromBaseUrl(answers.baseUrl!),
     };
   }

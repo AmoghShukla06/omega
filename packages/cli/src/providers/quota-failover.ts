@@ -7,6 +7,7 @@
  */
 import { ModelFallbackError, withModelFallbacks, type ModelProvider } from "@omega/core";
 import type { ProviderAccount } from "./account.js";
+import { ownField } from "../own-fields.js";
 
 /** A missing provider reset hint gets a bounded cooldown rather than a permanent lockout. */
 export const DEFAULT_QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
@@ -46,7 +47,8 @@ export function isCredentialQuotaExhaustion(error: unknown): boolean {
       errors?: unknown;
     };
     const message = typeof record.message === "string" ? record.message : "";
-    const status = typeof record.status === "number" ? record.status : undefined;
+    const recordStatus = ownField(record, "status");
+    const status = typeof recordStatus === "number" ? recordStatus : undefined;
     if (entry instanceof QuotaAccountCoolingDownError || QUOTA_TEXT.test(message) || status === 402)
       return true;
     if (record.cause !== undefined) entries.push(record.cause);

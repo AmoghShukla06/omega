@@ -11,6 +11,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } fr
 import os from "node:os";
 import path from "node:path";
 import { redactPreview } from "./connect/redacted-secret.js";
+import { ownField } from "./own-fields.js";
 
 export interface FastPathIo {
   readonly stdout: { write(chunk: string): boolean };
@@ -343,14 +344,16 @@ function credentialFromConnect(vendor: string, raw: unknown): FastCredentialCand
   const stored = objectRecord(raw);
   if (stored === undefined) return undefined;
   const secretVal = typeof stored["secret"] === "string" ? stored["secret"].trim() : "";
+  const apiKey = ownField(stored, "apiKey");
+  const token = ownField(stored, "token");
   const rawKey = secretVal.length > 0
     ? secretVal
-    : typeof stored["apiKey"] === "string"
-      ? stored["apiKey"].trim()
+    : typeof apiKey === "string"
+      ? apiKey.trim()
       : typeof stored["accessToken"] === "string"
         ? stored["accessToken"].trim()
-        : typeof stored["token"] === "string"
-          ? stored["token"].trim()
+        : typeof token === "string"
+          ? token.trim()
           : "";
   if (rawKey.length === 0) return undefined;
   const authMode = stored["authMode"] === "oauth" ? "oauth" : "apiKey";
@@ -393,7 +396,7 @@ function credentialFromProviderAccount(
   account: Record<string, unknown>,
   secrets: Record<string, unknown>
 ): FastCredentialCandidate | undefined {
-  if (account["status"] === "revoked" || typeof account["id"] !== "string") return undefined;
+  if (ownField(account, "status") === "revoked" || typeof account["id"] !== "string") return undefined;
   const material = objectRecord(secrets[account["id"]]);
   if (material === undefined) return undefined;
   const kind = material["kind"] === "oauth" ? "oauth" : "api-key";
@@ -416,9 +419,10 @@ function credentialFromProviderAccount(
 function credentialFromKeyring(vendor: string, raw: unknown): FastCredentialCandidate | undefined {
   const entry = objectRecord(raw);
   if (entry === undefined) return undefined;
+  const keyringApiKey = ownField(entry, "apiKey");
   const rawToken = typeof entry["accessToken"] === "string"
     ? entry["accessToken"].trim()
-    : typeof entry["apiKey"] === "string" ? entry["apiKey"].trim() : "";
+    : typeof keyringApiKey === "string" ? keyringApiKey.trim() : "";
   if (rawToken.length === 0) return undefined;
   const authMode = typeof entry["authMethod"] === "string" && entry["authMethod"].includes("oauth") ? "oauth" : "apiKey";
   return {

@@ -1218,7 +1218,7 @@ export function createChatSlashComposition(
   const trajectDbBridge = input.trajectDb ?? createTrajectDbBridge({
     workspaceRoot: input.workspaceRoot,
     env: io.env ?? process.env,
-    ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
     ...(input.config.trajectdb !== undefined ? { config: input.config.trajectdb } : {}),
     autoDetect: false
   });
@@ -1842,7 +1842,7 @@ export function createChatSlashComposition(
           const { toolAccess: _toolAccess, ...restrictedAgent } = agent;
           const run = await input.app.runtime.run({ ...restrictedAgent, tools: [], handoffs: [] }, {
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [request.transcript],
-            ...(input.userId !== undefined ? { userId: input.userId } : {}),
+            ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
             ...(signal !== undefined ? { signal } : {})
           }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true });
           summaryUsage = usageTotal(summaryUsage, run.usage);

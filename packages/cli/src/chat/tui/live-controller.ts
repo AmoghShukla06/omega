@@ -7362,7 +7362,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         applyMcpReauth = async (target) => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const server = configuredServers("user", cmdIo).find((entry) => entry.name.toLowerCase() === target.trim().toLowerCase());
-          if (server === undefined || server.url === undefined) return { ok: false, note: `no configured remote MCP server named "${target}"` };
+          if (server === undefined || ownField(server, "url") === undefined) return { ok: false, note: `no configured remote MCP server named "${target}"` };
           const resolved = resolveMcpOAuthProvider(server);
           if (!resolved.ok) return { ok: false, note: resolved.reason };
           try {

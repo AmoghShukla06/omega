@@ -10,6 +10,7 @@ import { createForkedSession, persistTranscript } from "./session-controls.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
+import { ownField } from "../own-fields.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import {
   buildWorkflowCockpitSummary,
@@ -103,7 +104,7 @@ export function createFreshStartSlashCommand<Ctx>(
         input.projectId,
         [],
         "",
-        input.userId,
+        ownField(input, "userId"),
       );
       if (!fork.ok || fork.durableRunId === undefined) {
         writeOut(
@@ -196,13 +197,14 @@ function formatFreshStartResult(input: {
   readonly turns?: number;
   readonly workflow?: ChatWorkflowCockpitSummary;
 }): string {
+  const sessionId = ownField(input, "sessionId");
   if (input.json) {
     return `${JSON.stringify({
       freshStart: {
         protocol: FRESH_START_PROTOCOL,
         ok: input.ok,
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
-        ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+        ...(sessionId !== undefined ? { sessionId: sessionId } : {}),
         ...(input.previousSessionId !== undefined
           ? { previousSessionId: input.previousSessionId }
           : {}),
@@ -219,7 +221,7 @@ function formatFreshStartResult(input: {
   }
   return [
     "",
-    `  Checkpointed task and switched to fresh session ${input.sessionId}.`,
+    `  Checkpointed task and switched to fresh session ${sessionId}.`,
     "  The prior session remains available from /sessions; this session starts from a compact task brief.",
     ...(input.workflow !== undefined
       ? [`  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`]

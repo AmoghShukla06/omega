@@ -1,3 +1,4 @@
+import { ownJsonCopy } from "../own-fields.js";
 import {
   ExplorationController,
   type JsonObject,
@@ -66,7 +67,7 @@ export function estimateChatExplorationCalls(request: string): number {
 /** The whole call, keys sorted: reading the next page (offset, limit) or another glob is a different operation. */
 function operationKey(toolName: string, input: JsonObject): string {
   const { callId: _callId, ...arguments_ } = input;
-  return `${toolName}:${JSON.stringify(canonical(arguments_))}`;
+  return `${toolName}:${JSON.stringify(ownJsonCopy(canonical(arguments_)))}`;
 }
 
 function canonical(value: unknown): unknown {

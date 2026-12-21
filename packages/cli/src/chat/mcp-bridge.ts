@@ -835,7 +835,7 @@ function mcpScopeChallenge(error: unknown): readonly string[] | undefined {
     seen.add(entry);
     const scopes = mcpHttpInsufficientScope(entry);
     if (scopes !== undefined) return scopes;
-    if (entry instanceof McpOAuthError && entry.status === 403 && entry.message.startsWith("insufficient_scope")) return [];
+    if (entry instanceof McpOAuthError && ownField(entry, "status") === 403 && entry.message.startsWith("insufficient_scope")) return [];
     entry = (entry as { cause?: unknown }).cause;
   }
   return undefined;
@@ -848,7 +848,7 @@ const PRINTABLE_MCP_SCOPE = /^[A-Za-z0-9][A-Za-z0-9._:/+=@,~-]{0,199}$/u;
 /** The `needs_reauth` result for a call refused for a missing scope: names the scopes and the sign-in that grants them. */
 function buildMcpScopeSignInResult(server: string, scopes: readonly string[], detail: string): ReturnType<typeof buildMcpNeedsReauthResult> {
   const base = buildMcpNeedsReauthResult(server, detail);
-  const printable = [...new Set(scopes)].filter((scope) => PRINTABLE_MCP_SCOPE.test(scope));
+  const printable = [...new Set(scopes)].filter((scope) => regExpTest(PRINTABLE_MCP_SCOPE, scope));
   if (printable.length === 0) {
     return { ...base, message: `MCP server "${server}" needs a sign-in that grants more access. Do NOT retry; the operator must sign in again.` };
   }
@@ -907,4 +907,4 @@ function heldMcpBearer(bearer: string): string {
 }
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";

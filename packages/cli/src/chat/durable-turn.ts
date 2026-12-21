@@ -47,6 +47,7 @@ import type {
 import { isTransientChatError } from "./retry-policy.js";
 import { contextWindowForModel } from "./tui/context-ledger.js";
 import type { TuiModelOption } from "./tui/types.js";
+import { ownField } from "../own-fields.js";
 
 /** Epoch id the core runtime journal defaults to for tool steps. */
 export const DURABLE_TURN_EPOCH_ID = "runtime" as const;
@@ -77,10 +78,8 @@ const TOOL_SCHEMA_PATTERN = /\b(?:tool|function)s?\b.{0,100}\bschema\b|\bschema\
 const REQUEST_FIELD_PATTERN = /\b(?:request|body|payload)\s+(?:field|parameter)\b.{0,100}\b(?:tool|function|schema|tools?|functions?|tool_choice|response_format|json_schema)\b|\b(?:tool|function|schema|tools?|functions?|tool_choice|response_format|json_schema)\b.{0,100}\b(?:request|body|payload)\s+(?:field|parameter)\b|\b(?:invalid|unknown|unrecognized|unexpected|unsupported)\s+(?:request\s+)?(?:field|parameter)\b.{0,80}\b(?:tool|function|schema|tools?|functions?|tool_choice|response_format|json_schema)\b/i;
 
 function errorText(error: unknown): string {
-  const details = error instanceof Error
-    ? error as { status?: unknown; statusCode?: unknown; httpStatus?: unknown }
-    : undefined;
-  const statusText = [details?.status, details?.statusCode, details?.httpStatus]
+  const statusText = (["status", "statusCode", "httpStatus"] as const)
+    .map((key) => error instanceof Error ? ownField(error, key) : undefined)
     .map((value) => typeof value === "number" || typeof value === "string" ? String(value) : "")
     .join(" ");
   return `${error instanceof Error ? error.message : String(error)} ${statusText}`;

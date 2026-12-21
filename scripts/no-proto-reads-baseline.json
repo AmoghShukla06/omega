@@ -4026,15 +4026,6 @@
       "reason": "approval gate file: an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (HIGH under ruling 51(4) where it crosses a tenant); open"
     },
     {
-      "file": "packages/cli/src/chat/durable-turn.ts",
-      "fn": "errorText",
-      "category": "proto-read",
-      "field": "status",
-      "site": "(error as { status?: unknown }).status",
-      "inventory": null,
-      "reason": "approval gate file: an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
       "file": "packages/cli/src/chat/evolve-slash-command.ts",
       "fn": "createEvolveSlashCommand.run",
       "category": "proto-read",
@@ -6566,24 +6557,6 @@
     {
       "file": "packages/cli/src/chat/slash-command-composition.ts",
       "fn": "createChatSlashComposition.runModel",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.compact",
-      "category": "proto-read",
-      "field": "userId",
-      "site": "input.userId",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on userId; open"
-    },
-    {
-      "file": "packages/cli/src/chat/slash-command-composition.ts",
-      "fn": "createChatSlashComposition.compact",
       "category": "proto-read",
       "field": "userId",
       "site": "input.userId",
@@ -13384,42 +13357,6 @@
       "site": "text.replace(SECRET_SPAN_RE, \"[redacted]\")",
       "inventory": null,
       "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): regexp-decision on redaction; open"
-    },
-    {
-      "file": "packages/cli/src/startup-fast-path.ts",
-      "fn": "inspectFastAuthStatus.<anonymous>",
-      "category": "proto-read",
-      "field": "apiKey",
-      "site": "stored[\"apiKey\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on apiKey; open"
-    },
-    {
-      "file": "packages/cli/src/startup-fast-path.ts",
-      "fn": "inspectFastAuthStatus.<anonymous>",
-      "category": "proto-read",
-      "field": "apiKey",
-      "site": "stored[\"apiKey\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on apiKey; open"
-    },
-    {
-      "file": "packages/cli/src/startup-fast-path.ts",
-      "fn": "inspectFastAuthStatus.<anonymous>",
-      "category": "proto-read",
-      "field": "token",
-      "site": "stored[\"token\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on token; open"
-    },
-    {
-      "file": "packages/cli/src/startup-fast-path.ts",
-      "fn": "inspectFastAuthStatus.<anonymous>",
-      "category": "proto-read",
-      "field": "token",
-      "site": "stored[\"token\"]",
-      "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on token; open"
     },
     {
       "file": "packages/cli/src/subagent-command.ts",
