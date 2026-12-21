@@ -1935,7 +1935,6 @@ async function runChatCommand(
       return extra.length > 0 ? [...configured, ...extra] : configured;
     },
     ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {}),
-    sandboxPolicyOptions: launchSandboxPolicyOptions,
     getMcpSmartRouting: () => toolRuntime.mcpSmartRouting,
     verifyTree: verifyTreeController,
     trajectDb: trajectDbBridge,

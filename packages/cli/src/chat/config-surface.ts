@@ -723,20 +723,16 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
   // Derived from the live sandbox policy, never restated by hand: `writableRoots`/`readRoots` are
   // the FILE-TOOL claim, and a spawned shell honours a different (weaker) boundary. `enforcement`
   // is the part that says so, and it is what a reader must believe when the two disagree.
-  const { backend, enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
+  const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
-    {
-      ...(input.sandboxPolicyOptions ?? {}),
-      ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {})
-    }
+    input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
   );
   const receipt = {
     protocol: SANDBOX_STATUS_PROTOCOL,
     command: "/sandbox --json",
     sourceCommand: parsed.sourceCommand,
     status: "enabled",
-    backend,
     workspaceRoot: input.workspaceRoot,
     // File-tool claim only. See `enforcement.shell` for what a shell command can actually reach.
     writableRoots: [input.workspaceRoot],
@@ -817,17 +813,9 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
     "",
     "  sandbox:",
     "    status           : enabled",
-    `    backend          : ${backend} (chat shell commands)`,
     `    workspace root   : ${input.workspaceRoot}`,
     `    file tools       : confined to ${input.workspaceRoot} (read + write)`,
-    ...(backend === "docker"
-      ? [
-          "    shell            : Docker container · network none · read-only root filesystem · capabilities dropped",
-          "    shell reads      : confined to the container image and workspace mount",
-          "    shell writes     : confined to the workspace mount and container /tmp",
-          "    host boundary    : MCP, browser, model requests and file tools remain on the host"
-        ]
-      : confinement.shell.writeConfinement === "enforced"
+    ...(confinement.shell.writeConfinement === "enforced"
       ? [
           `    shell writes     : confined by ${confinement.shell.mechanism} to ${confinement.shell.writableRoots.join(", ")}${tempDirectory.mode === "private" ? `, plus a temp directory of the session's own under ${tempDirectory.parent ?? "the OS temp directory"} ($TMPDIR)` : ""}`,
           ...kernelRuleLines(confinement, input.workspaceRoot),

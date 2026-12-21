@@ -74,7 +74,6 @@ export function chatHelpText(): string {
     ...helpOption("--no-context-repair-policy", "Apply no promoted context repair policy this session."),
     ...helpOption("--dangerously-allow-all-tools", "Approve all except interactive rm deletes (--yolo, --full-access); off: headless high-risk denied."),
     "  --permission-profile <name>, --org <id>  Select named permission profile and policy org.",
-    ...helpOption("--sandbox <local|docker>", "Run chat shell commands on the host or in a network-disabled Docker container; file tools remain workspace-rooted."),
     "  --sandbox-network <full|allowlist|off>  Shell net policy (--sandbox-egress-allowlist <h>).",
     ...helpOption("--browser-approve", "Ask for every browser action, reads included. No terminal: decline; full access: approve."),
     ...helpOption("--computer-use", "Enable the sandboxed Docker desktop and computer_* tools; actions still use the normal approval gate."),

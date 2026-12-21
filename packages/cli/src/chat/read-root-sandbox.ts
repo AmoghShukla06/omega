@@ -2,14 +2,10 @@ import os from "node:os";
 import path from "node:path";
 import {
   LocalSandbox,
-  type Sandbox,
   type SandboxBoundedDirectoryListing,
   type SandboxBoundedListEntriesOptions,
-  type SandboxCommandInspection,
-  type SandboxCommandResult,
   type SandboxDirectoryEntry,
-  type SandboxListEntriesOptions,
-  type SandboxRunCommand
+  type SandboxListEntriesOptions
 } from "@omega/core";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 
@@ -18,15 +14,12 @@ export interface ReadRootSandboxOptions {
   readonly getExtraReadDirs?: () => readonly string[];
   readonly containerFullAccess?: boolean;
   readonly policyOptions?: ChatSandboxPolicyOptions;
-  /** Optional command backend. File tools remain host-rooted; shell commands use this sandbox. */
-  readonly shellSandbox?: Sandbox;
 }
 
 export class ReadRootSandbox extends LocalSandbox {
   private readonly primaryRoot: string;
   private readonly containerFullAccess: boolean;
   private readonly getExtraReadDirs: () => readonly string[];
-  private readonly shellSandbox: Sandbox | undefined;
 
   constructor(options: ReadRootSandboxOptions) {
     const primaryRoot = path.resolve(options.primaryRoot);
@@ -37,16 +30,6 @@ export class ReadRootSandbox extends LocalSandbox {
     this.primaryRoot = primaryRoot;
     this.containerFullAccess = options.containerFullAccess === true;
     this.getExtraReadDirs = options.getExtraReadDirs ?? (() => []);
-    this.shellSandbox = options.shellSandbox;
-  }
-
-  override run(command: SandboxRunCommand): Promise<SandboxCommandResult> {
-    return this.shellSandbox?.run(command) ?? super.run(command);
-  }
-
-  override inspectCommand(command: SandboxRunCommand): Promise<SandboxCommandInspection> {
-    return this.shellSandbox?.inspectCommand?.(command)
-      ?? super.inspectCommand(command);
   }
 
   /**

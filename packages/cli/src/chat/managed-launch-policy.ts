@@ -77,18 +77,6 @@ export function evaluateChatManagedLaunchPolicy(
     };
   }
 
-  const rawSandboxFlag = launchArgValue(input.args, "--sandbox");
-  const parsedSandboxMode = rawSandboxFlag === undefined || rawSandboxFlag === "local" || rawSandboxFlag === "docker"
-    ? rawSandboxFlag
-    : undefined;
-  if (rawSandboxFlag !== undefined && parsedSandboxMode === undefined) {
-    return {
-      ok: false,
-      blockedByManagedSettings: false,
-      reason: `Invalid --sandbox value "${rawSandboxFlag}". Expected: local or docker.`,
-    };
-  }
-
   const rawSandboxNetworkFlag = launchArgValue(input.args, "--sandbox-network");
   const parsedSandboxNetwork =
     rawSandboxNetworkFlag !== undefined
@@ -183,7 +171,6 @@ export function evaluateChatManagedLaunchPolicy(
 
   const sandboxPolicyOptions: ChatSandboxPolicyOptions = {
     env: input.env,
-    ...(parsedSandboxMode !== undefined ? { mode: parsedSandboxMode } : {}),
     ...(parsedSandboxNetwork !== undefined
       ? { network: parsedSandboxNetwork }
       : profile?.sandboxNetwork !== undefined

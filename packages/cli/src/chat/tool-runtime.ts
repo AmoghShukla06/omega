@@ -71,8 +71,6 @@ export interface ChatToolRuntime {
   /** The constructed default for terminal_exec and shell tools, captured for release evidence. */
   readonly terminalToolTimeoutMs: 0 | 60_000;
   readonly mentionSandbox: LocalSandbox;
-  /** Backend used by chat's own shell commands. */
-  readonly shellBackend: "local" | "docker";
   /** Extend the live `tool_search` index when a caller appends late-bound tools after startup. */
   readonly addSearchableTools: (tools: readonly ToolDefinition[]) => void;
   /** Remove provider-gated names from the live `tool_search` index after a capability downgrade. */
@@ -148,9 +146,6 @@ export interface CreateChatToolRuntimeOptions {
 }
 
 const BENCHMARK_HARD_ISOLATION = "OMEGA_TUI_SIM_HARD_ISOLATION";
-const CHAT_SANDBOX_MODE = "OMEGA_CHAT_SANDBOX";
-const CHAT_SANDBOX_IMAGE = "OMEGA_CHAT_SANDBOX_IMAGE";
-const DEFAULT_CHAT_SANDBOX_IMAGE = "ghcr.io/future-agi/omega-sandbox:1.8.2";
 const BENCHMARK_SANDBOX_IMAGE = "OMEGA_TUI_SIM_SANDBOX_IMAGE";
 const BENCHMARK_SANDBOX_IMAGE_ID = "OMEGA_TUI_SIM_SANDBOX_IMAGE_ID";
 const BENCHMARK_SANDBOX_DOCKERFILE_SHA256 = "OMEGA_TUI_SIM_SANDBOX_DOCKERFILE_SHA256";
@@ -1519,28 +1514,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(benchmarkIsolation === undefined ? configuredSandboxRoots() : []),
     ...(benchmarkIsolation === undefined ? (options.getExtraReadDirs?.() ?? []) : [])
   ];
-  const requestedChatSandbox = options.sandboxPolicyOptions?.mode === "docker" || runtimeEnv[CHAT_SANDBOX_MODE] === "docker";
-  const chatSandboxImage = options.sandboxPolicyOptions?.image
-    ?? runtimeEnv[CHAT_SANDBOX_IMAGE]
-    ?? DEFAULT_CHAT_SANDBOX_IMAGE;
   const createSandbox = (): LocalSandbox => benchmarkIsolation === undefined
-    ? createReadRootSandbox({
-        primaryRoot: options.workspaceRoot,
-        getExtraReadDirs,
-        policyOptions: { env: runtimeEnv, ...(options.sandboxPolicyOptions ?? {}) },
-        ...(requestedChatSandbox ? {
-          shellSandbox: new DockerSandbox({
-            ...chatSandboxPolicy(options.workspaceRoot, { env: runtimeEnv, ...(options.sandboxPolicyOptions ?? {}) }),
-            mode: "docker",
-            image: chatSandboxImage,
-            root: options.workspaceRoot,
-            containerWorkspaceRoot: "/workspace",
-            network: "none",
-            inheritEnv: false,
-          })
-        } : {}),
-        ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {})
-      })
+    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, policyOptions: { env: runtimeEnv, ...(options.sandboxPolicyOptions ?? {}) }, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
     : new BenchmarkIsolationSandbox(
         benchmarkIsolation,
         options.workspaceRoot,
@@ -1614,7 +1589,6 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     hardIsolationProven: benchmarkIsolation !== undefined,
     terminalToolTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs,
     mentionSandbox,
-    shellBackend: requestedChatSandbox ? "docker" : "local",
     addSearchableTools,
     removeSearchableTools,
     browserVisible,
