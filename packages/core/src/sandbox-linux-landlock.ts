@@ -181,6 +181,11 @@ export function probeLinuxLandlock(
   return result;
 }
 
+/** The first `python3` found at the usual absolute paths, or `undefined`. */
+export function linuxPython3Path(): string | undefined {
+  return firstExecutable(PYTHON3_CANDIDATES);
+}
+
 export function resetLinuxLandlockProbeForTests(): void {
   cachedLandlockProbe = undefined;
 }

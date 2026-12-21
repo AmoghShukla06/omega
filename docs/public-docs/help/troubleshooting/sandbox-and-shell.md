@@ -474,7 +474,7 @@ The plan per host and the Linux probe (`packages/core/src/sandbox-network-confin
 SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mutation of protected path: tests (the command ran and exited 0; reverted to its contents before the command)
 ```
 
-**Why.** `antiLeak.readOnlyPaths` may be read and run but not written. Without shell confinement the sandbox cannot stop the write, so it copies the paths before each command and puts them back after it, then throws so the change cannot pass unnoticed. The error's `commandResult` holds what the command returned, and `reverted` is `true`.
+**Why.** `antiLeak.readOnlyPaths` may be read and run but not written. Without shell confinement the sandbox cannot stop the write, so it copies the paths before each command and puts them back after it, once everything the command started has ended, then throws so the change cannot pass unnoticed. The error's `commandResult` holds what the command returned, and `reverted` is `true`.
 
 **Fix.** Write somewhere else: the command's output, a file outside the read-only paths, or `$TMPDIR`. If the path must change, take it out of `readOnlyPaths`. To refuse the write before it happens, set `confineShell: "auto"` on macOS or use a `docker` sandbox. [commandMutationExemptPaths and commandMutationMetadataOnlyPaths](../../components/sandbox-options.md#commandmutationexemptpaths-and-commandmutationmetadataonlypaths) runs the case.
 

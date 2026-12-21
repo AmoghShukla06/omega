@@ -786,8 +786,8 @@ function scanStore(store: string, writableRoots: readonly string[], holds: boole
 
 /**
  * Wrap a command in the resolved mechanism. A no-op when confinement is inactive. A command that is
- * already the seatbelt driver with exactly this plan's profile is left as it is (wrapping it again
- * adds nothing); the driver with any other profile is wrapped like every other command, so the
+ * already the seatbelt driver with exactly this plan's profile, then the command, is left as it is;
+ * any other driver line (another profile, or more options after it) is wrapped like every command, so the
  * caller's profile never replaces this one. An active plan this function cannot apply throws.
  */
 export function applySandboxShellConfinement(
@@ -810,7 +810,7 @@ export function applySandboxShellConfinement(
   if (profile === undefined) {
     throw new Error(`Sandbox shell confinement ${String(confinement.mechanism)} is active but cannot be applied, so the command was refused.`);
   }
-  if (command === MACOS_SEATBELT_EXECUTABLE && args[0] === "-p" && args[1] === profile) {
+  if (command === MACOS_SEATBELT_EXECUTABLE && args[0] === "-p" && args[1] === profile && args[2] !== undefined && !args[2].startsWith("-")) {
     return { command, args };
   }
   return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", profile, command, ...args] };

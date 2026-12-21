@@ -19,8 +19,8 @@
  *   of file contents per command. A larger set of read-only paths is detected, not restored.
  * - What the command started ends before the restore: its process group is killed when its first
  *   process exits, and a process it moved to a session of its own is found by the command's token
- *   (`SANDBOX_COMMAND_TOKEN_ENV`). One that also clears its environment can still write the path
- *   after the restore; only the kernel (confinement, a container) stops that.
+ *   (`SANDBOX_COMMAND_TOKEN_ENV`); on Linux a subreaper also ends one that cleared its environment. One
+ *   that escapes both (it kills the subreaper) can still write; only the kernel (confinement, a container) stops that.
  * - A restore never follows a link the command planted: when a directory between the root and the
  *   path was replaced by a link or a file, the restore stops and says so.
  */

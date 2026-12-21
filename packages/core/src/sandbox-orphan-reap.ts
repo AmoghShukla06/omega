@@ -22,6 +22,7 @@ function shouldPreserveContainerServices(): boolean {
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { LINUX_LANDLOCK_PYTHON_FLAGS, linuxPython3Path } from "./sandbox-linux-landlock.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -536,8 +537,8 @@ export function takeSandboxReapedOrphans(sandbox: unknown): readonly SandboxReap
 /**
  * The variable naming one command, set when the command's read-only paths are put back after it. Its process group is killed
  * when its first process exits; a process it started in a session of its own (`setsid`) leaves that group but keeps this
- * variable, and {@link killSandboxCommandProcesses} finds it by it. A process that also clears its environment is not found:
- * only a kernel rule (shell confinement, a container) holds a read-only path against that.
+ * variable, and {@link killSandboxCommandProcesses} finds it by it. On Linux {@link withSandboxCommandReaper} also ends one that
+ * clears its environment. One that escapes both can still write; only a kernel rule (confinement, a container) stops that.
  */
 export const SANDBOX_COMMAND_TOKEN_ENV = "_OMEGA_SBX_CMD_ID";
 
@@ -560,4 +561,75 @@ export async function killSandboxCommandProcesses(token: string): Promise<void> 
     }
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
+}
+
+/**
+ * Linux: the command run under a small `python3` that is its child subreaper (`PR_SET_CHILD_SUBREAPER`). Whatever a process the
+ * command leaves behind does (a session of its own, a cleared environment, a double fork), it is re-parented to this one, which
+ * kills every process left once the command has exited, then exits as the command did. On SIGTERM (the sandbox's timeout or
+ * cancel, sent to the whole group) the command keeps its grace for a second, then everything is killed, before SIGKILL comes.
+ * A command that can signal this process can kill it first; Landlock's signal scope (ABI 6+) is what stops that.
+ */
+export const SANDBOX_COMMAND_REAPER_SCRIPT = [
+  "import ctypes, os, signal, sys, time",
+  "if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:",
+  "    sys.stderr.write('omega-sandbox: cannot become the command subreaper\\n')",
+  "    sys.exit(126)",
+  "me = os.getpid()",
+  "def children():",
+  "    found = []",
+  "    for entry in os.listdir('/proc'):",
+  "        try:",
+  "            with open(f'/proc/{entry}/stat') as stat:",
+  "                if int(stat.read().rsplit(')', 1)[1].split()[1]) == me:",
+  "                    found.append(int(entry))",
+  "        except (OSError, ValueError, IndexError):",
+  "            pass",
+  "    return found",
+  "def end():",
+  "    while True:",
+  "        for pid in children():",
+  "            try:",
+  "                os.kill(pid, signal.SIGKILL)",
+  "            except OSError:",
+  "                pass",
+  "        try:",
+  "            while os.waitpid(-1, os.WNOHANG)[0] > 0:",
+  "                pass",
+  "        except ChildProcessError:",
+  "            return",
+  "        time.sleep(0.01)",
+  "def stop(*_):",
+  "    end()",
+  "    os._exit(143)",
+  "signal.signal(signal.SIGALRM, stop)",
+  "signal.signal(signal.SIGTERM, lambda *_: signal.setitimer(signal.ITIMER_REAL, 1.0))",
+  "pid = os.fork()",
+  "if pid == 0:",
+  "    try:",
+  "        os.execvp(sys.argv[1], sys.argv[1:])",
+  "    except OSError as error:",
+  "        sys.stderr.write(f'{sys.argv[1]}: {error.strerror}\\n')",
+  "        os._exit(127)",
+  "status = os.waitpid(pid, 0)[1]",
+  "signal.setitimer(signal.ITIMER_REAL, 0)",
+  "end()",
+  "if os.WIFSIGNALED(status):",
+  "    try:",
+  "        signal.signal(os.WTERMSIG(status), signal.SIG_DFL)",
+  "    except (OSError, ValueError):",
+  "        pass",
+  "    os.kill(me, os.WTERMSIG(status))",
+  "    sys.exit(128 + os.WTERMSIG(status))",
+  "sys.exit(os.WEXITSTATUS(status))",
+].join("\n");
+
+/**
+ * The command under {@link SANDBOX_COMMAND_REAPER_SCRIPT} when it has a command token (its read-only paths are put back after
+ * it) on Linux with `python3`; otherwise as it is, and the process group and the token are what end its processes.
+ */
+export function withSandboxCommandReaper<T extends { readonly command: string; readonly args: readonly string[] }>(confined: T, commandToken: string | undefined): T {
+  const python = commandToken !== undefined && process.platform === "linux" ? linuxPython3Path() : undefined;
+  if (python === undefined) return confined;
+  return { ...confined, command: python, args: [...LINUX_LANDLOCK_PYTHON_FLAGS, "-c", SANDBOX_COMMAND_REAPER_SCRIPT, confined.command, ...confined.args] };
 }

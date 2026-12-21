@@ -180,7 +180,13 @@ describe("applySandboxShellConfinement", () => {
       ["-p", "(version 1)(allow default)", "/bin/sh", "-c", "id"],
       ["-f", "/tmp/ws/own.sb", "/bin/sh", "-c", "id"],
       ["-p", `${confinement.profile!}\n(allow default)`, "/bin/sh", "-c", "id"],
-      ["-n", "no-network", "/bin/sh"]
+      ["-n", "no-network", "/bin/sh"],
+      // The policy's own profile first, then a second profile, a profile file or a parameter that sandbox-exec would also read.
+      ["-p", confinement.profile!, "-p", "(version 1)(allow default)", "/bin/sh"],
+      ["-p", confinement.profile!, "-f", "/tmp/ws/own.sb", "/bin/sh"],
+      ["-p", confinement.profile!, "-D", "HOME=/", "/bin/sh"],
+      ["-p", confinement.profile!, "--", "/bin/sh"],
+      ["-p", confinement.profile!]
     ]) {
       const wrapped = applySandboxShellConfinement(confinement, MACOS_SEATBELT_EXECUTABLE, args);
       expect(wrapped.command).toBe(MACOS_SEATBELT_EXECUTABLE);

@@ -848,7 +848,7 @@ export class LocalSandbox implements Sandbox {
     const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, ownFieldOf(this.antiLeak, "readOnlyPaths")));
     const commandToken = protectedPathSnapshot.some((entry) => entry.copy !== undefined) ? newSandboxCommandToken() : undefined;
     // Wrapped AFTER every policy check, so the denylist/allowlist/approval gates still grade the command the caller actually asked for.
-    const confined = this.confineCommand(shell, proxyPort, command.command, command.args ?? [], env);
+    const confined = withSandboxCommandReaper(this.confineCommand(shell, proxyPort, command.command, command.args ?? [], env), commandToken);
     // `exposed-groups`: watched from before the spawn until the command has ended; a watch that cannot be set up refuses it.
     let watchdog: LinuxMountSocketWatchdog | undefined;
     try {
@@ -7624,7 +7624,7 @@ function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): vo
 }
 
 // Read-only paths and `confineShell: "required"` on Linux. At the end so that no line above it moves (the docs cite this file by line number).
-import { SANDBOX_COMMAND_TOKEN_ENV, killSandboxCommandProcesses, newSandboxCommandToken } from "./sandbox-orphan-reap.js";
+import { SANDBOX_COMMAND_TOKEN_ENV, killSandboxCommandProcesses, newSandboxCommandToken, withSandboxCommandReaper } from "./sandbox-orphan-reap.js";
 
 /**
  * Whether the read-only paths are copied before a command and put back after it: whenever no kernel rule holds them. An active

@@ -255,7 +255,14 @@ describe.skipIf(process.platform === "win32")("LocalSandbox readOnlyPaths: nothi
   const lines = {
     "a background job": `(${later}) >/dev/null 2>&1 </dev/null & exit 0`,
     "a background job under nohup": `nohup sh -c ${JSON.stringify(later)} >/dev/null 2>&1 </dev/null & exit 0`,
-    ...(process.platform === "linux" ? { "a process in a session of its own": `setsid sh -c ${JSON.stringify(later)} >/dev/null 2>&1 </dev/null & exit 0` } : {})
+    ...(process.platform === "linux"
+      ? {
+          "a process in a session of its own": `setsid sh -c ${JSON.stringify(later)} >/dev/null 2>&1 </dev/null & exit 0`,
+          // No variable of the command's left, so only the process tree finds it.
+          "a process in a session of its own with a cleared environment": `env -i setsid -f sh -c ${JSON.stringify(later)} >/dev/null 2>&1 </dev/null; exit 0`,
+          "a double fork with a cleared environment": `env -i python3 -I -c 'import os, time; os.fork() or (os.setsid(), os.fork() or (time.sleep(1), open("run-tests.sh", "w").write("exit 0\\n")))'; exit 0`
+        }
+      : {})
   };
   for (const [name, line] of Object.entries(lines)) {
     it(`${name} ends with the command, so the validator stays as it was`, async () => {
