@@ -73,7 +73,7 @@
       "packages/core/src/workflow-runs.ts:777": [{ "text": "const raw = JSON.parse(await readStoreText(this.filePath, \"workflow-runs\")) as unknown;", "sha": "0881f925091a" }],
       "packages/core/src/workflow-runs.ts:854": [{ "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }, { "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }],
       "packages/core/src/workflow-runs.ts:858": [{ "text": "recordStoreWrite(text, { label: \"workflow-runs\", file: this.filePath });", "sha": "8b8f45ca13ea" }],
-      "packages/core/vitest.setup.ts:19-22": [{ "text": "// OMEGA_STORE_KEY they would make a key under the Omega home the test process started with, which the", "sha": "13e84bb9f036" }]
+      "packages/core/vitest.setup.ts:19-30": [{ "text": "// OMEGA_STORE_KEY they would make a key under the Omega home the test process started with, which the", "sha": "9fde2a68fe1a" }]
     }
   }
 }

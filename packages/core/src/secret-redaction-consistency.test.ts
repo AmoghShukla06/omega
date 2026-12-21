@@ -55,6 +55,13 @@ describe("structured values: a secret name masks everything below it", () => {
     ).toEqual({
       credentials: [{ ref: "credential:summarizer-token", status: "resolved", value: R }],
     });
+    // A descriptive name keeps only its own value readable: below it the secret name still holds.
+    expect(
+      redactSecretsInJsonValue({
+        token: { status: { value: PLAIN } },
+        auth: { state: { access: PLAIN } },
+      }),
+    ).toEqual({ token: { status: { value: R } }, auth: { state: { access: R } } });
     expect(
       redactSecretsInJsonValue({
         token: { secretRef: "vault://a" },
@@ -139,6 +146,8 @@ describe("field names: one vocabulary for credentials", () => {
       "OMEGA_STORE_KEY",
       "APP_KEY",
       "X-Auth-Key",
+      "X-Auth",
+      "REGISTRY_AUTH",
       "x-functions-key",
       "ocp-apim-subscription-key",
       "stripe.api.key",
@@ -366,7 +375,6 @@ describe("managed step feed", () => {
       "setCookie",
       "proxy-authorization",
     ]) {
-      expect(isManagedCredentialKey(key, PLAIN), key).toBe(true);
       const [, summary] = managedToolCommand("http_request", { [key]: PLAIN } as Record<
         string,
         JsonValue
@@ -379,6 +387,7 @@ describe("managed step feed", () => {
         content: { [key]: PLAIN, status: 200 },
       });
       expect(capture.tail?.stdout, key).not.toContain(PLAIN);
+      expect(isManagedCredentialKey(key, PLAIN), key).toBe(true);
     }
     expect(isManagedCredentialKey("promptTokens", 12)).toBe(false);
   });

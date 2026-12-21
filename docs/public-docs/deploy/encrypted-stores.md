@@ -63,7 +63,7 @@ Keep the key out of the workspace, and back it up with the stores: a store and i
 
 <details><summary>Source</summary>
 
-The mismatch check compares the key id in the file header with the key this process resolves: `packages/core/src/store-encryption.ts:189-193`. The mismatch test, which also checks that the file is unchanged: `packages/core/src/store-encryption-default.test.ts:175-195`. The default key file depends on the Omega home of the process: `packages/core/src/store-encryption.ts:105-109`. Test processes set one `OMEGA_STORE_KEY` for the same reason: `packages/core/vitest.setup.ts:19-22`.
+The mismatch check compares the key id in the file header with the key this process resolves: `packages/core/src/store-encryption.ts:189-193`. The mismatch test, which also checks that the file is unchanged: `packages/core/src/store-encryption-default.test.ts:175-195`. The default key file depends on the Omega home of the process: `packages/core/src/store-encryption.ts:105-109`. Test processes set one `OMEGA_STORE_KEY` for the same reason: `packages/core/vitest.setup.ts:19-30`.
 
 </details>
 

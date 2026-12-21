@@ -522,7 +522,7 @@ function redactBase64PrivateKeys(text: string): string {
 }
 
 /** Field names that describe a credential, its state or its owner rather than hold it: below a secret name they stay readable. */
-const DESCRIPTIVE_FIELD_NAMES = new Set(["type", "in", "name", "location", "scheme", "bearerformat", "description", "title", "format", "user", "username", "id", "kind", "label", "provider", "source", "status", "state", "reason", "createdat", "updatedat", "expiresat"]);
+const DESCRIPTIVE_FIELD_NAMES = new Set(["type", "in", "name", "location", "scheme", "bearerformat", "description", "title", "format", "user", "username", "kind", "label", "provider", "status", "state", "reason", "createdat", "updatedat", "expiresat"]);
 
 /** The walk behind {@link redactSecretsInJsonValue}; `above` is true below a secret name. */
 function redactJsonTree(value: JsonValue, options: SecretRedactionOptions, key: string | undefined, above: boolean): JsonValue {
@@ -540,7 +540,8 @@ function redactJsonTree(value: JsonValue, options: SecretRedactionOptions, key: 
     if (above && typeof normalized === "string" && !isReadableUnderSecret(key)) return redactedSecretMarker(normalized, mode);
     return typeof normalized === "string" && options.scanValues !== false ? redactSecretValuesInText(normalized, mode) : normalized;
   }
-  const secret = named || (above && !isReadableUnderSecret(key));
+  // A descriptive name keeps only its own value readable; below it the secret name still holds, except under a reference.
+  const secret = named || (above && !(key !== undefined && isSecretReferenceFieldName(key)));
   if (Array.isArray(normalized)) {
     return normalized.map((item) => {
       const pair = secretPairName(item, additional);
@@ -606,7 +607,7 @@ const CREDENTIAL_EXACT_NAMES = new Set(["auth", "bearer", "credential"]);
 /**
  * Credential names the substring rule misses: `passwd`, `auth`, `bearer`, `credential`, names that end in
  * `authorization`, `cookie(s)`, `credential` or `keydata`, with or without a trailing `header(s)`
- * (`http.request.header.authorization`, `authorizationHeader`, `sessionCookie`, `client-key-data`), and by the name's last word `pass`, `pwd` or `pw` (`DB_PASS`, `mysqlPwd`) or a `key` that a
+ * (`http.request.header.authorization`, `authorizationHeader`, `sessionCookie`, `client-key-data`), and by the name's last word `pass`, `pwd`, `pw` or `auth` (`DB_PASS`, `mysqlPwd`, `X-Auth`) or a `key` that a
  * credential word owns (`X-Auth-Key`, `OMEGA_STORE_KEY`), or any upper-case env name ending `_KEY` that is not public.
  * The shell's own `PWD` and `OLDPWD` hold the working directory and stay readable.
  */
@@ -620,7 +621,7 @@ function isCredentialNameByWords(key: string, normalized: string): boolean {
   if (!nameWordTest(key)) return false;
   const words = regExpMatchAll(regExpReplace(key, /([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase(), /[a-z0-9]+/g).map((match) => match[0]);
   const last = words[words.length - 1];
-  if (last === "pass" || last === "pwd" || last === "pw") return true;
+  if (last === "pass" || last === "pwd" || last === "pw" || last === "auth") return true;
   if ((last !== "key" && last !== "keys") || words.length < 2 || words.includes("public")) return false;
   envStyleTest ??= regExpTester(/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/);
   return words.slice(0, -1).some((word) => KEY_OWNER_WORDS.has(word)) || envStyleTest(key);

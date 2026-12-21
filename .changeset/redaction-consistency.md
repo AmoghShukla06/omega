@@ -12,4 +12,4 @@ Fixed: the field-name rule now counts `passwd`, `pwd`, a `pass` or `pw` last wor
 
 Added: `redactSecretsInJsonText`, the JSON-aware text pass, and `secretPairName`, the shared name/value pair rule, are exported from `@omega/core`, and `redactTelemetrySecrets`, the secret pass every Node telemetry scrubber runs first, from `@omega/core/oss-telemetry`.
 
-Upgrade: nothing to change. Redacted output keeps its shape; more values now read `[redacted]`, and a finite number under a token-count name (`maxTokens`, `input_tokens`) is kept as usage.
+Upgrade: nothing to change. Redacted output keeps its shape; more values now read `[redacted]`, and a finite number under a token-count name (`maxTokens`, `input_tokens`) is kept as usage. Because environment variables are judged by the same name rule, the values of variables such as `DB_PASS`, `MYSQL_PWD`, `APP_KEY` and `OMEGA_STORE_KEY` are now masked wherever output shows them, and a shell session no longer carries them from one command to the next, as it already did not for `*_PASSWORD` and `*_TOKEN`.
