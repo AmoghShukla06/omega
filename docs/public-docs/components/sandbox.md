@@ -102,7 +102,7 @@ A sandbox is configured by one policy object. `SandboxPolicy` is the part an age
 
 <details><summary>Source</summary>
 
-`LocalSandbox` grades each line with `createOmegaWorkerCommandApproval` (`packages/core/src/sandbox.ts:1819`), which applies the policy to the grade from `classifyOmegaCommandRisk` (`packages/core/src/worker-command-approval.ts:348`, `packages/core/src/worker-command-approval.ts:569-577`).
+`LocalSandbox` grades each line with `createOmegaWorkerCommandApproval` (`packages/core/src/sandbox.ts:1819`), which applies the policy to the grade from `classifyOmegaCommandRisk` (`packages/core/src/worker-command-approval.ts:366`, `packages/core/src/worker-command-approval.ts:587-595`).
 
 </details>
 

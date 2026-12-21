@@ -65,7 +65,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
       "packages/core/src/tool-source.ts:1-49": [{ "text": "/**", "sha": "1a429e91bf4d" }, { "text": "/**", "sha": "1a429e91bf4d" }],
       "packages/core/src/tool-source.ts:51-91": [{ "text": "/** A tool as a read-only tool set sees it: its name and its annotations. */", "sha": "3063afcb7052" }],
-      "packages/core/src/worker-command-approval.ts:46-482": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "1c0027dac799" }]
+      "packages/core/src/worker-command-approval.ts:46-500": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "1c8118aee558" }]
     }
   }
 }
