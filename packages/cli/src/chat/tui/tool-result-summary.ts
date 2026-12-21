@@ -78,11 +78,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   if (/(?:^|_)(?:terminal_exec|bash|shell|exec|run|sh)$/.test(n)) {
     if (isObj(content)) {
       const code = numField(content, ["exitCode", "code", "status"]);
-      const termination = content.cancelled === true
-        ? "cancelled"
-        : typeof content.signal === "string"
-          ? `killed by ${content.signal}`
-          : content.timedOut === true ? "timed out" : undefined;
+      const termination = shellTerminationLabel(content);
       const stdout = typeof content.stdout === "string" ? content.stdout : typeof content.output === "string" ? content.output : "";
       const head = stdout.length > 0 ? firstLine(stdout, 40) : "";
       if (code !== undefined && (ok || code !== 0)) {
@@ -200,4 +196,19 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     return s.length === 0 ? "done" : firstLine(s, 60);
   }
   return undefined;
+}
+
+/**
+ * How a shell command ended, when it did not exit on its own. A timeout is reported before the signal:
+ * the sandbox stops a timed-out command with SIGTERM (then SIGKILL), and "timed out" is the cue to
+ * raise timeoutMs.
+ */
+export function shellTerminationLabel(result: {
+  readonly cancelled?: unknown;
+  readonly timedOut?: unknown;
+  readonly signal?: unknown;
+}): string | undefined {
+  if (result.cancelled === true) return "cancelled";
+  if (result.timedOut === true) return "timed out";
+  return typeof result.signal === "string" ? `killed by ${result.signal}` : undefined;
 }

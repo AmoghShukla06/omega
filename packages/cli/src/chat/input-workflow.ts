@@ -7,6 +7,7 @@ import {
   type OmegaCommandRiskLevel
 } from "@omega/core";
 import type { ChatConfirmRequest, ChatCommandIo } from "./types.js";
+import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
 import {
@@ -343,11 +344,8 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     if (err.length > 0) {
       writeOut(input.io, `  \u2502 ${err.split("\n").join("\n  \u2502 ")}\n`);
     }
-    const termination = result.cancelled === true
-      ? " (cancelled)"
-      : result.signal !== undefined
-        ? ` (killed by ${result.signal})`
-        : result.timedOut ? " (timed out)" : "";
+    const ended = shellTerminationLabel(result);
+    const termination = ended === undefined ? "" : ` (${ended})`;
     writeOut(input.io, `  \u2502 \u21b3 exit ${result.exitCode}${termination}\n  \u2514\u2500\n`);
   } catch (error) {
     activity.stop();
