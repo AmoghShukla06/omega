@@ -106,7 +106,7 @@ describe("buildOrchestrationScriptCard", () => {
       `Orchestration script · ${bytes} bytes · 6 lines`,
       `sha256 ${orchestrationScriptHash(script)}`,
       "Agents it names: researcher, scout (read from the script text; the script below is what runs)",
-      "Agents it is allowed to start (read-only list, sha256 cda20fe5df0f): researcher, scout",
+      "Agents it is allowed to start (read-only list, sha256 494cae10c97b): researcher, scout",
       "Progress steps it names (phase): scan, review",
       "Limits if it starts agents: up to 100 agents in total · 4 at once · 256 items per parallel or pipeline",
       "Each agent it starts: up to 8 tool calls · begins without the chat history",

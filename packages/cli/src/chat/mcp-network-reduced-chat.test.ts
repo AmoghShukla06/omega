@@ -25,7 +25,9 @@ const SECRET = `WORKSPACE-SECRET-${Math.random().toString(16).slice(2, 10)}`;
 const cleanup: (() => void)[] = [];
 
 beforeEach(() => {
-  vi.stubEnv("OMEGA_OFFLINE", "1");
+  // No background model-list or TrajectDB probes; OMEGA_OFFLINE=1 would also remove the remote tools under test.
+  vi.stubEnv("OMEGA_MODELS_DEV_REFRESH", "0");
+  vi.stubEnv("OMEGA_TRAJECTDB_AUTODETECT", "0");
   vi.stubEnv("OMEGA_SEMANTIC_RECALL", "");
   const home = mkdtempSync(path.join(tmpdir(), "omega-mcp-network-home-"));
   vi.stubEnv("OMEGA_HOME", home);

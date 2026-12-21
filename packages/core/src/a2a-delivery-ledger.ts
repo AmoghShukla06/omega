@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
@@ -45,7 +45,7 @@ export class FileA2ADeliveryLedger implements A2ADeliveryLedger {
         claimed: { ...state.claimed, [key]: new Date().toISOString() },
       };
       await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-      const temporary = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+      const temporary = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
       try {
         await writeFile(temporary, JSON.stringify(next) + "\n", { encoding: "utf8", mode: 0o600 });
         await rename(temporary, this.filePath);

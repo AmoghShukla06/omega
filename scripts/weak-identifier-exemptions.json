@@ -13,12 +13,6 @@
   ],
   "sites": [
     {
-      "file": "packages/cli/src/chat/auto-compaction.ts",
-      "site": "`${filePath}.${process.pid}.${Date.now()}.tmp`",
-      "category": "temp-file",
-      "reason": "Written with writeFileSync and renamed with renameSync in one synchronous step, so two writes in one process cannot interleave, and the process id separates processes."
-    },
-    {
       "file": "packages/cli/src/chat/config-forensics.ts",
       "site": "`${file}.tmp-${process.pid}-${Date.now()}`",
       "category": "temp-file",
@@ -59,6 +53,12 @@
       "site": "`${prefix}_${nowMs.toString(36)}_${counter.toString(36)}`",
       "category": "deterministic-contract",
       "reason": "The embodiment profile documents deterministic ids from the injected clock and its own write counter (unique within one profile); the profile is one JSON document persisted whole, so ids never meet another process's ids."
+    },
+    {
+      "file": "packages/cli/src/chat/mcp-log-store.ts",
+      "site": "`[${new Date().toISOString()}] ${safe}`",
+      "category": "log-line",
+      "reason": "Timestamp prefix on a line of a bounded, redacted MCP server log; it labels when the line was written and is never used as an identifier."
     },
     {
       "file": "packages/cli/src/runs-watch.ts",
