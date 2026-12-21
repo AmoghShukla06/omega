@@ -5943,6 +5943,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     get idleStatusLabel() {
       return incognito ? "incognito" : undefined;
     },
+    isIncognito: () => incognito,
     async start(inputHandlers: TuiEventHandlers) {
       if (stopped) {
         return;

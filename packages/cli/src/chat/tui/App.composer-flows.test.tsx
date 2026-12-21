@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -183,6 +183,32 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
       await vi.waitFor(() => expect(stop).toHaveBeenCalled());
       const saved = readFileSync(path.join(home, "omega-home", "chat-input-history.jsonl"), "utf8");
       expect(saved).toContain("next I want the tests fixed");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("an incognito chat keeps its prompts out of the durable input history", () => {
+  it("a prompt sent while incognito never reaches the history file", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-incognito-history-"));
+    try {
+      const { controller, submitted } = recordingController();
+      controller.isIncognito = () => true;
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+          workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      stdin.write("the private plan");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the private plan"));
+      await pause(COMPOSER_ALT_ENTER_MS + 20);
+      stdin.write("\r");
+      await vi.waitFor(() => expect(submitted).toEqual(["the private plan"]));
+      const file = path.join(home, "omega-home", "chat-input-history.jsonl");
+      expect(existsSync(file) ? readFileSync(file, "utf8") : "").not.toContain("the private plan");
+      stdin.write(UP);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("the private plan"));
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

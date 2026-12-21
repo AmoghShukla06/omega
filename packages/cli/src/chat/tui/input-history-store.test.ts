@@ -76,6 +76,25 @@ describe("fileTuiInputHistoryStore", () => {
     expect(fileTuiInputHistoryStore(file()).load()).toEqual(["keep this", "keep that"]);
   });
 
+  it("removes the selected prompt by text when the session list and the file no longer line up", () => {
+    const store = fileTuiInputHistoryStore(file(), 3);
+    const session: string[] = [];
+    const submit = (line: string): void => {
+      session.push(line);
+      store.append(line);
+    };
+    submit("x".repeat(INPUT_HISTORY_MAX_ENTRY_BYTES + 1)); // kept in the session, never in the file
+    for (const line of ["one", "two", "three", "four"]) submit(line); // the file keeps the newest 3
+    submit("my password is hunter2");
+    submit("ok");
+    const selected = session.indexOf("my password is hunter2");
+    expect(store.removeLast(session[selected]!)).toBe(true);
+    const saved = fileTuiInputHistoryStore(file()).load();
+    expect(saved).toContain("ok");
+    expect(saved.some((line) => line.includes("hunter2"))).toBe(false);
+    expect(store.removeLast("never stored")).toBe(false);
+  });
+
   it("clears atomically and a different store does not write its stale snapshot back", () => {
     const first = fileTuiInputHistoryStore(file());
     first.append("old secret");

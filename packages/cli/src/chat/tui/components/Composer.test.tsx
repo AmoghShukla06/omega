@@ -1014,18 +1014,18 @@ describe("Composer — I7 reverse history search (rendered)", () => {
   });
 
   it("Ctrl-D deletes the selected match without loading it", async () => {
-    let deleted: number | undefined;
+    let deleted: string | undefined;
     function DeleteHarness() {
       const [value, setValue] = useState("");
       return <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={() => {}}
-        history={["hello world"]} onHistoryDelete={(index) => { deleted = index; }} />;
+        history={["hello world"]} onHistoryDelete={(text) => { deleted = text; }} />;
     }
     const { stdin, lastFrame } = render(<DeleteHarness />);
     stdin.write("\x12");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("(reverse-i-search)"));
     stdin.write("\x04"); // Ctrl-D
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("(reverse-i-search)"));
-    expect(deleted).toBe(0);
+    expect(deleted).toBe("hello world");
     expect(lastFrame() ?? "").not.toContain("hello world");
   });
 });

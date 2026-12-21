@@ -751,8 +751,27 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     historyRef.current = next;
     setHistory(next);
   };
-  const removeInputHistoryAt = (index: number): void => {
-    if (inputHistoryStoreRef.current?.removeAt(index) === true) refreshInputHistory();
+  // Ctrl-R → Ctrl-D deletes the selected prompt by its text, never by position: the in-session list and
+  // the durable file differ (the file is capped, masked, skips oversized entries and is shared with other
+  // chats). A recalled paste token is matched as the full text that was saved for it.
+  const removeInputHistoryEntry = (value: string): void => {
+    const store = inputHistoryStoreRef.current;
+    const saved = expandPastePlaceholders(value, recalledPastesRef.current.get(value) ?? []).text;
+    if (store?.removeLast(saved) === true || (saved !== value && store?.removeLast(value) === true)) {
+      refreshInputHistory();
+      return;
+    }
+    const current = historyRef.current;
+    const at = current.lastIndexOf(value);
+    if (at < 0) return;
+    const next = [...current.slice(0, at), ...current.slice(at + 1)];
+    historyRef.current = next;
+    setHistory(next);
+  };
+  // An incognito chat keeps its prompts for ↑ and ⌃R in this session only, never in the durable file.
+  const saveInputHistory = (line: string): void => {
+    if (controller.isIncognito?.() === true) return;
+    inputHistoryStoreRef.current?.append(line);
   };
   const recordInputHistory = (entry: string): void => {
     const current = historyRef.current;
@@ -815,7 +834,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } else {
       recordInputHistory(full);
     }
-    inputHistoryStoreRef.current!.append(full);
+    saveInputHistory(full);
     return full;
   };
   const clearComposerDraft = (): void => {
@@ -2113,7 +2132,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     try {
       const draft = liveInput();
       if (draft.trim().length === 0) { return; }
-      inputHistoryStoreRef.current?.append(expandPastePlaceholders(draft, composerDraft.pastes()).text);
+      saveInputHistory(expandPastePlaceholders(draft, composerDraft.pastes()).text);
     } catch {
       // the exit still goes ahead
     }
@@ -5709,7 +5728,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onEscapeConsumed={stableEscapeConsumed}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
-            onHistoryDelete: removeInputHistoryAt,
+            onHistoryDelete: removeInputHistoryEntry,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),

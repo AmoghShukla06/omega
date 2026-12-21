@@ -43,6 +43,8 @@ export interface TuiInputHistoryStore {
   readonly append: (line: string) => void;
   /** Remove one entry by its oldest → newest index. */
   readonly removeAt: (index: number) => boolean;
+  /** Remove the newest entry equal to `line` (as typed or as masked). False when none is stored. */
+  readonly removeLast: (line: string) => boolean;
   /** Remove every stored entry, using an atomic replacement so other chats never write stale lines back. */
   readonly clear: () => boolean;
   /** Remove every stored entry matching one of the supplied prompts. */
@@ -321,6 +323,21 @@ export function fileTuiInputHistoryStore(
       }
       return saved;
     },
+    removeLast: (line) => {
+      if (retention?.mode === "off" || line.length === 0) return false;
+      const matches = new Set([line, maskHistoryText(line, maskSecrets)]);
+      const records = loadRecords();
+      let index = records.length - 1;
+      while (index >= 0 && !matches.has(records[index]!.text)) index -= 1;
+      if (index < 0) return false;
+      const next = records.filter((_record, recordIndex) => recordIndex !== index);
+      const saved = writeRecords(next);
+      if (saved) {
+        last = next.at(-1)?.text;
+        primed = true;
+      }
+      return saved;
+    },
     clear: () => {
       const saved = writeRecords([]);
       if (saved) {
@@ -371,6 +388,14 @@ export function memoryTuiInputHistoryStore(
     },
     removeAt: (index) => {
       if (index < 0 || index >= entries.length) return false;
+      entries = entries.filter((_entry, entryIndex) => entryIndex !== index);
+      return true;
+    },
+    removeLast: (line) => {
+      const matches = new Set([line, maskHistoryText(line, maskSecrets)]);
+      let index = line.length === 0 ? -1 : entries.length - 1;
+      while (index >= 0 && !matches.has(entries[index]!)) index -= 1;
+      if (index < 0) return false;
       entries = entries.filter((_entry, entryIndex) => entryIndex !== index);
       return true;
     },

@@ -457,7 +457,7 @@ export interface ComposerProps extends WithTheme {
    */
   readonly onHistorySearchActive?: (active: boolean) => void;
   /** Ctrl-D while reverse-searching removes the selected durable input-history entry. */
-  readonly onHistoryDelete?: (index: number) => void;
+  readonly onHistoryDelete?: (value: string) => void;
   /**
    * I6 — Ctrl-V: read the system clipboard. Text inserts at the cursor; an image inserts an `@path`
    * mention (the submit path attaches it as a real file). Absent ⇒ Ctrl-V is inert (tests, no TTY).
@@ -1401,7 +1401,7 @@ export const Composer = memo(function Composer({
       if (action.kind === "update") { setHistorySearch(action.state); }
       else if (action.kind === "cancel") { setHistorySearch(undefined); }
       else if (action.kind === "delete") {
-        onHistoryDelete?.(action.index);
+        onHistoryDelete?.(action.value);
         setHistorySearch(undefined);
       }
       else if (action.kind === "accept") {
