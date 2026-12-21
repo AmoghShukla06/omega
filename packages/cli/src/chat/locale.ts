@@ -539,7 +539,10 @@ export function normalizeOmegaLocale(value?: string): OmegaLocale {
  * The locale for TUI copy and the model's reply language. An explicit `/language` or config preference
  * wins; `auto` (or none) falls back to OMEGA_LOCALE and then the operating-system locale.
  */
-export function resolveOmegaLocale(env: NodeJS.ProcessEnv = process.env, preference?: string): OmegaLocale {
+export function resolveOmegaLocale(
+  env: NodeJS.ProcessEnv = process.env,
+  preference?: string,
+): OmegaLocale {
   const explicit = preference === undefined ? undefined : normalizeChatLocale(preference);
   if (explicit !== undefined && explicit !== "auto") return normalizeOmegaLocale(explicit);
   for (const key of ["OMEGA_LOCALE", "LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"]) {

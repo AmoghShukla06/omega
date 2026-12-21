@@ -93,7 +93,14 @@ describe("ResourceManager", () => {
   it("never deletes on a repeated d", async () => {
     const onAction = vi.fn();
     const view = render(
-      <ResourceManager theme={defaultTuiTheme} tabs={tabs} columns={100} rows={24} onAction={onAction} onClose={() => {}} />,
+      <ResourceManager
+        theme={defaultTuiTheme}
+        tabs={tabs}
+        columns={100}
+        rows={24}
+        onAction={onAction}
+        onClose={() => {}}
+      />,
     );
     view.stdin.write("\x1b[C");
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("[schedules]"));
@@ -118,20 +125,33 @@ describe("ResourceManager", () => {
       },
     ];
     const view = render(
-      <ResourceManager theme={defaultTuiTheme} tabs={sessionTabs} columns={100} rows={24} onAction={onAction} onClose={() => {}} />,
+      <ResourceManager
+        theme={defaultTuiTheme}
+        tabs={sessionTabs}
+        columns={100}
+        rows={24}
+        onAction={onAction}
+        onClose={() => {}}
+      />,
     );
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("older session"));
     expect(view.lastFrame() ?? "").not.toContain("d delete");
     view.stdin.write("d");
     view.stdin.write("\r");
-    await vi.waitFor(() => expect(onAction).toHaveBeenCalledWith("sessions", sessionTabs[0]!.items[0], "open"));
+    await vi.waitFor(() =>
+      expect(onAction).toHaveBeenCalledWith("sessions", sessionTabs[0]!.items[0], "open"),
+    );
     expect(onAction).not.toHaveBeenCalledWith("sessions", expect.anything(), "delete");
 
     view.stdin.write("j");
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("d delete"));
     view.stdin.write("d");
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter to clear this session's transcript"));
+    await vi.waitFor(() =>
+      expect(view.lastFrame() ?? "").toContain("enter to clear this session's transcript"),
+    );
     view.stdin.write("\r");
-    await vi.waitFor(() => expect(onAction).toHaveBeenCalledWith("sessions", sessionTabs[0]!.items[1], "delete"));
+    await vi.waitFor(() =>
+      expect(onAction).toHaveBeenCalledWith("sessions", sessionTabs[0]!.items[1], "delete"),
+    );
   });
 });

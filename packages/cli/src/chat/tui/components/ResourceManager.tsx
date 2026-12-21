@@ -240,7 +240,11 @@ export function ResourceManager({
       onAction(currentTab.id, currentSelected, "open");
       return;
     }
-    if (action.kind === "delete" && currentSelected !== undefined && canDeleteRow(currentTab, currentSelected)) {
+    if (
+      action.kind === "delete" &&
+      currentSelected !== undefined &&
+      canDeleteRow(currentTab, currentSelected)
+    ) {
       sync({ confirmId: currentSelected.id });
     }
   });
@@ -300,7 +304,9 @@ export function ResourceManager({
                 {clip(label, 2)}
               </Text>
               {pendingDelete ? (
-                <Text color={theme.warn}>{`  enter to ${activeTab?.deleteLabel ?? "delete"} · any other key keeps it`}</Text>
+                <Text
+                  color={theme.warn}
+                >{`  enter to ${activeTab?.deleteLabel ?? "delete"} · any other key keeps it`}</Text>
               ) : null}
             </Text>
           );

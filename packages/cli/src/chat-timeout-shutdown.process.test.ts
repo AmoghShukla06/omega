@@ -60,24 +60,61 @@ describe.skipIf(process.platform === "win32")("omega chat --timeout", () => {
     try {
       await writeFile(join(dir, "mcp-server.cjs"), mcpServer);
       await mkdir(join(dir, "home"), { recursive: true });
-      await writeFile(join(dir, "home", "config.json"), JSON.stringify({
-        mcpServers: [{ name: "held", command: process.execPath, args: [join(dir, "mcp-server.cjs"), pidPath] }]
-      }));
+      await writeFile(
+        join(dir, "home", "config.json"),
+        JSON.stringify({
+          mcpServers: [
+            {
+              name: "held",
+              command: process.execPath,
+              args: [join(dir, "mcp-server.cjs"), pidPath],
+            },
+          ],
+        }),
+      );
       server.listen(0, "127.0.0.1");
       await once(server, "listening");
       const { port } = server.address() as AddressInfo;
-      const child = spawn(process.execPath, [cli, "chat", "--no-tui", "--json", "--backend", "gateway", "--mcp", "config", "--timeout", "3s", "hello"], {
-        cwd: dir, stdio: "pipe", timeout: 45_000, killSignal: "SIGKILL",
-        env: {
-          PATH: process.env.PATH, HOME: dir, OMEGA_HOME: join(dir, "home"), OMEGA_BRAIN_DIR: join(dir, "brain"),
-          OMEGA_MODEL: "scripted-model", OMEGA_MODEL_BASE_URL: `http://127.0.0.1:${port}/v1`,
-          OMEGA_NO_UPDATE_CHECK: "1", OMEGA_TELEMETRY: "0", DO_NOT_TRACK: "1", NO_COLOR: "1"
-        }
-      });
+      const child = spawn(
+        process.execPath,
+        [
+          cli,
+          "chat",
+          "--no-tui",
+          "--json",
+          "--backend",
+          "gateway",
+          "--mcp",
+          "config",
+          "--timeout",
+          "3s",
+          "hello",
+        ],
+        {
+          cwd: dir,
+          stdio: "pipe",
+          timeout: 45_000,
+          killSignal: "SIGKILL",
+          env: {
+            PATH: process.env.PATH,
+            HOME: dir,
+            OMEGA_HOME: join(dir, "home"),
+            OMEGA_BRAIN_DIR: join(dir, "brain"),
+            OMEGA_MODEL: "scripted-model",
+            OMEGA_MODEL_BASE_URL: `http://127.0.0.1:${port}/v1`,
+            OMEGA_NO_UPDATE_CHECK: "1",
+            OMEGA_TELEMETRY: "0",
+            DO_NOT_TRACK: "1",
+            NO_COLOR: "1",
+          },
+        },
+      );
       let stderr = "";
-      child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+      child.stderr.setEncoding("utf8").on("data", (chunk) => {
+        stderr += chunk;
+      });
       child.stdout.resume();
-      const [code] = await once(child, "close") as [number | null];
+      const [code] = (await once(child, "close")) as [number | null];
       const pid = Number(await readFile(pidPath, "utf8"));
       expect(pid, stderr).toBeGreaterThan(0);
       expect(code, stderr).toBe(124);
@@ -87,7 +124,12 @@ describe.skipIf(process.platform === "win32")("omega chat --timeout", () => {
       expect(alive(pid)).toBe(false);
     } finally {
       const pid = Number(await readFile(pidPath, "utf8").catch(() => ""));
-      if (pid > 0) try { process.kill(pid, "SIGKILL"); } catch { /* already stopped */ }
+      if (pid > 0)
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          /* already stopped */
+        }
       server.closeAllConnections();
       server.close();
       await rm(dir, { recursive: true, force: true });

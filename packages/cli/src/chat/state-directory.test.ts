@@ -41,14 +41,25 @@ describe("chat state directory", () => {
     expect(status.startsWith(path.join("/srv/omega-state", "projects"))).toBe(true);
     expect(resolveChatStateDirectory(workspace, storeEnv)).toBe(status);
     // XDG_STATE_HOME alone moves nothing.
-    expect(resolveChatStateLocation(workspace, env)).toEqual({ directory: path.join(workspace, ".omega"), source: "workspace" });
+    expect(resolveChatStateLocation(workspace, env)).toEqual({
+      directory: path.join(workspace, ".omega"),
+      source: "workspace",
+    });
     expect(withConfiguredChatStateDirectory({ env }, workspace).env).toBe(env);
   });
 
   it("expands ~ and refuses a relative state directory instead of writing under the current directory", () => {
     const workspace = "/work/project";
-    expect(resolveChatStateDirectory(workspace, {}, "~/state/omega").startsWith(path.join(homedir(), "state", "omega", "projects"))).toBe(true);
-    expect(resolveChatStateDirectory(workspace, { OMEGA_STATE_DIR: "~/s" }).startsWith(path.join(homedir(), "s", "projects"))).toBe(true);
+    expect(
+      resolveChatStateDirectory(workspace, {}, "~/state/omega").startsWith(
+        path.join(homedir(), "state", "omega", "projects"),
+      ),
+    ).toBe(true);
+    expect(
+      resolveChatStateDirectory(workspace, { OMEGA_STATE_DIR: "~/s" }).startsWith(
+        path.join(homedir(), "s", "projects"),
+      ),
+    ).toBe(true);
     for (const location of [
       resolveChatStateLocation(workspace, {}, "state/omega"),
       resolveChatStateLocation(workspace, { OMEGA_STATE_DIR: "./state" }),

@@ -77,8 +77,13 @@ export function createTaskTreeClaimCoordinator(
 
   const latestActive = async (leaseId: string) => {
     const records = latestOmegaWorktreeLeaseRecords(await store.list({ kind: "worktree_lease" }));
-    const record = records.find((candidate) => isOmegaWorktreeLease(candidate.artifact) && candidate.artifact.leaseId === leaseId);
-    return record !== undefined && isOmegaWorktreeLease(record.artifact) && record.artifact.status === "active"
+    const record = records.find(
+      (candidate) =>
+        isOmegaWorktreeLease(candidate.artifact) && candidate.artifact.leaseId === leaseId,
+    );
+    return record !== undefined &&
+      isOmegaWorktreeLease(record.artifact) &&
+      record.artifact.status === "active"
       ? { record, lease: record.artifact }
       : undefined;
   };
@@ -86,11 +91,17 @@ export function createTaskTreeClaimCoordinator(
     held.delete(leaseId);
     const current = await latestActive(leaseId);
     if (current === undefined) return;
-    await store.save(createOmegaDelegatedWorkArtifactRecord({
-      artifact: transitionOmegaWorktreeLease({ lease: current.lease, status: "released", reason }),
-      source: CLAIM_SOURCE,
-      metadata: { previousRecordId: current.record.id, reason },
-    }));
+    await store.save(
+      createOmegaDelegatedWorkArtifactRecord({
+        artifact: transitionOmegaWorktreeLease({
+          lease: current.lease,
+          status: "released",
+          reason,
+        }),
+        source: CLAIM_SOURCE,
+        metadata: { previousRecordId: current.record.id, reason },
+      }),
+    );
   };
   // Release the leases of lanes that ended; renew the ones still running before they expire.
   const refreshHeld = async (now: number): Promise<void> => {
@@ -104,14 +115,23 @@ export function createTaskTreeClaimCoordinator(
         held.delete(leaseId);
         continue;
       }
-      const expiresAt = current.lease.expiresAt === undefined ? Number.POSITIVE_INFINITY : Date.parse(current.lease.expiresAt);
+      const expiresAt =
+        current.lease.expiresAt === undefined
+          ? Number.POSITIVE_INFINITY
+          : Date.parse(current.lease.expiresAt);
       if (expiresAt - now > CLAIM_TTL_MS / 2) continue;
       const { protocol: _protocol, fingerprint: _fingerprint, ...lease } = current.lease;
-      await store.save(createOmegaDelegatedWorkArtifactRecord({
-        artifact: createOmegaWorktreeLease({ ...lease, createdAt: new Date(now).toISOString(), expiresAt: new Date(now + CLAIM_TTL_MS).toISOString() }),
-        source: CLAIM_SOURCE,
-        metadata: { previousRecordId: current.record.id, reason: "task-tree lane still running" },
-      }));
+      await store.save(
+        createOmegaDelegatedWorkArtifactRecord({
+          artifact: createOmegaWorktreeLease({
+            ...lease,
+            createdAt: new Date(now).toISOString(),
+            expiresAt: new Date(now + CLAIM_TTL_MS).toISOString(),
+          }),
+          source: CLAIM_SOURCE,
+          metadata: { previousRecordId: current.record.id, reason: "task-tree lane still running" },
+        }),
+      );
     }
     if (held.size === 0 && refreshTimer !== undefined) {
       clearInterval(refreshTimer);
@@ -123,7 +143,9 @@ export function createTaskTreeClaimCoordinator(
     hold(claim, taskId) {
       for (const leaseId of claim.leaseIds) held.set(leaseId, taskId);
       if (refreshTimer === undefined && held.size > 0) {
-        refreshTimer = setInterval(() => { void refreshHeld(Date.now()).catch(() => undefined); }, CLAIM_REFRESH_MS);
+        refreshTimer = setInterval(() => {
+          void refreshHeld(Date.now()).catch(() => undefined);
+        }, CLAIM_REFRESH_MS);
         refreshTimer.unref?.();
       }
     },

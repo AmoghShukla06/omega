@@ -99,7 +99,7 @@ describe("planTerminalExecCommand", () => {
 
   it("keeps an apostrophe inside a double-quoted Windows word literal", () => {
     expect(planTerminalExecCommand(`git commit -m "it's fine"`, [], "win32")).toMatchObject({ argv: ["git", "commit", "-m", "it's fine"] });
-    expect(planTerminalExecCommand(`"C:\\Users\\O'Brien\\x.exe" --v`, [], "win32")).toMatchObject({ argv: ["C:\\Users\\O'Brien\\x.exe", "--v"] });
+    expect(planTerminalExecCommand(`"C:\\Tools\\O'Brien\\x.exe" --v`, [], "win32")).toMatchObject({ argv: ["C:\\Tools\\O'Brien\\x.exe", "--v"] });
     expect(planTerminalExecCommand(`echo 'a "b" c' "d'e"`, [], "win32")).toMatchObject({ argv: ["echo", `a "b" c`, "d'e"] });
   });
 

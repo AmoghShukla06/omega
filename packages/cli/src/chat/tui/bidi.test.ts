@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  bidiLayout,
-  bidiVisualText,
-  moveBidiCursor,
-  resolveTuiBidiMode,
-} from "./bidi.js";
+import { bidiLayout, bidiVisualText, moveBidiCursor, resolveTuiBidiMode } from "./bidi.js";
 
 describe("terminal bidi layout", () => {
   it("orders RTL runs inside an LTR paragraph and keeps numbers LTR", () => {

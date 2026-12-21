@@ -5,7 +5,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent } from "@omega/core";
+import {
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+} from "@omega/core";
 import { CHAT_AGENT_ID } from "../agent-runtime.js";
 import { localeReplyInstruction } from "../locale.js";
 import { createLiveTuiController } from "./live-controller.js";
@@ -16,12 +23,17 @@ class CaptureProvider implements ModelProvider {
   readonly supports = ["text"] as const;
   readonly chatRequests: ModelRequest[] = [];
   async generate(request: ModelRequest): Promise<ModelResponse> {
-    return { content: request.agent.id === "chat-model-skeptic-verifier" ? "VERDICT: CORRECT" : "ok" };
+    return {
+      content: request.agent.id === "chat-model-skeptic-verifier" ? "VERDICT: CORRECT" : "ok",
+    };
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     if (request.agent.id === CHAT_AGENT_ID) this.chatRequests.push(request);
     yield { kind: "model.stream.delta", content: "ok" };
-    yield { kind: "model.stream.completed", response: { content: "ok", usage: { inputTokens: 32, outputTokens: 2 } } };
+    yield {
+      kind: "model.stream.completed",
+      response: { content: "ok", usage: { inputTokens: 32, outputTokens: 2 } },
+    };
   }
 }
 
@@ -33,9 +45,11 @@ describe("the full-screen chat's reply language follows /language", () => {
   let controller: ChatTuiController | undefined;
   let ws: string | undefined;
   afterEach(async () => {
-    if (controller !== undefined) await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
+    if (controller !== undefined)
+      await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
     controller = undefined;
-    if (ws !== undefined) await rm(ws, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+    if (ws !== undefined)
+      await rm(ws, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
     ws = undefined;
   });
 
@@ -45,15 +59,42 @@ describe("the full-screen chat's reply language follows /language", () => {
     const provider = new CaptureProvider();
     const settled: number[] = [];
     const live = createLiveTuiController({
-      io: { provider, memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore(), workspace, env: { OMEGA_HOME: workspace, LANG: "de_DE.UTF-8" } },
-      args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto", "--project", "lang", "--session", "lang-1"],
-      workspaceRoot: workspace
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: new InMemoryDurableRunStore(),
+        workspace,
+        env: { OMEGA_HOME: workspace, LANG: "de_DE.UTF-8" },
+      },
+      args: [
+        "--model",
+        "fixture",
+        "--max-retries",
+        "0",
+        "--no-society-auto",
+        "--project",
+        "lang",
+        "--session",
+        "lang-1",
+      ],
+      workspaceRoot: workspace,
     });
     controller = live;
     const events: TuiEventHandlers = {
-      onMessage: () => {}, onStreamDelta: () => {}, onStreamEnd: () => {}, onTool: () => {}, onThinking: () => {},
-      onStatus: (next: Partial<TuiStatus>) => { if (next.busy === false && next.settledTurn === true) settled.push(settled.length); },
-      onApproval: (request) => { live.resolveApproval(request.id, "deny"); }, onModelOptions: () => {}, onSocietyTree: () => {}, onExit: () => {}
+      onMessage: () => {},
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: (next: Partial<TuiStatus>) => {
+        if (next.busy === false && next.settledTurn === true) settled.push(settled.length);
+      },
+      onApproval: (request) => {
+        live.resolveApproval(request.id, "deny");
+      },
+      onModelOptions: () => {},
+      onSocietyTree: () => {},
+      onExit: () => {},
     };
     await live.start(events);
     live.setWorkflowMode?.("direct");

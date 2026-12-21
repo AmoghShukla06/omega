@@ -35,7 +35,12 @@ function projectKey(workspaceRoot: string): string {
  * ignored `.omega`), so it is refused rather than resolved.
  */
 function absoluteStateDirectory(value: string): string | undefined {
-  const expanded = value === "~" ? homedir() : /^~[\\/]/u.test(value) ? path.join(homedir(), value.slice(2)) : value;
+  const expanded =
+    value === "~"
+      ? homedir()
+      : /^~[\\/]/u.test(value)
+        ? path.join(homedir(), value.slice(2))
+        : value;
   return path.isAbsolute(expanded) ? path.resolve(expanded) : undefined;
 }
 
@@ -62,7 +67,10 @@ export function resolveChatStateLocation(
   const withWarning = (location: ChatStateLocation): ChatStateLocation =>
     refused.length === 0
       ? location
-      : { ...location, warning: `ignored relative state directory ${refused.join(", ")}; use an absolute path or ~/…` };
+      : {
+          ...location,
+          warning: `ignored relative state directory ${refused.join(", ")}; use an absolute path or ~/…`,
+        };
   const legacy = choose(LEGACY_CHAT_STATE_DIR_ENV, env[LEGACY_CHAT_STATE_DIR_ENV]);
   if (legacy !== undefined) return withWarning({ directory: legacy, source: "legacy-env" });
   const fromEnv = choose(CHAT_STATE_DIR_ENV, env[CHAT_STATE_DIR_ENV]);
@@ -72,7 +80,10 @@ export function resolveChatStateLocation(
     const source = fromEnv !== undefined ? "env" : "config";
     return withWarning({ directory: path.join(root, "projects", key), source, projectKey: key });
   }
-  return withWarning({ directory: path.join(path.resolve(workspaceRoot), ".omega"), source: "workspace" });
+  return withWarning({
+    directory: path.join(path.resolve(workspaceRoot), ".omega"),
+    source: "workspace",
+  });
 }
 
 export function resolveChatStateDirectory(

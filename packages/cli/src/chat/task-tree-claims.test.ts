@@ -61,7 +61,9 @@ describe("task-tree claims", () => {
     try {
       await mkdir(path.join(workspace, ".omega"), { recursive: true });
       const running = new Set<string>();
-      const coordinator = createTaskTreeClaimCoordinator(workspace, { laneRunning: (taskId) => running.has(taskId) })!;
+      const coordinator = createTaskTreeClaimCoordinator(workspace, {
+        laneRunning: (taskId) => running.has(taskId),
+      })!;
       const dependent = { ...node, id: "verify", dependsOn: ["implement"] };
 
       const first = await coordinator.admit(originForTaskPlanNode("ship", node));
@@ -73,7 +75,11 @@ describe("task-tree claims", () => {
       running.delete("lane-a"); // the lane settled
       const second = await coordinator.admit(originForTaskPlanNode("ship", dependent));
       expect(second.ok).toBe(true);
-      expect((await loadTaskTreeClaims(workspace)).latest.find((lease) => lease.leaseId === first.claim!.leaseIds[0])?.status).toBe("released");
+      expect(
+        (await loadTaskTreeClaims(workspace)).latest.find(
+          (lease) => lease.leaseId === first.claim!.leaseIds[0],
+        )?.status,
+      ).toBe("released");
 
       // A lane refused after admission (for example the runtime was not ready) gives the claim back at once.
       await coordinator.release!(second.claim!, "task-tree lane did not start");
