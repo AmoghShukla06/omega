@@ -5,9 +5,9 @@
     "docs/public-docs/tutorials/inbox-assistant.md": {
       "examples/docs/tutorials/inbox-assistant/03-ask-before-sending.ts:195-196": [{ "text": "const { providerFromCommandLine } = await import(\"./model.ts\"); // run it on a real model", "sha": "ceabf6b461a4" }],
       "examples/docs/tutorials/inbox-assistant/03-ask-before-sending.ts:81-94": [{ "text": "provider: ModelProvider,", "sha": "5b1492b241c7" }],
-      "packages/cli/src/chat/approval-gate.ts:1446-1603": [{ "text": "async function approveNonShellTool(", "sha": "550ad5f2d09f" }],
-      "packages/cli/src/chat/approval-gate.ts:1614-1660": [{ "text": "function assessNonShellToolApproval(request: ToolApprovalRequest, reducedNetworkCall = false): NonShellToolApprovalAssessment {", "sha": "2fa2a9a69bd0" }],
-      "packages/cli/src/chat/approval-gate.ts:770-787": [{ "text": "if (mode === \"full-access\") {", "sha": "1d1a10c557bc" }],
+      "packages/cli/src/chat/approval-gate.ts:1466-1623": [{ "text": "async function approveNonShellTool(", "sha": "550ad5f2d09f" }],
+      "packages/cli/src/chat/approval-gate.ts:1634-1680": [{ "text": "function assessNonShellToolApproval(request: ToolApprovalRequest, reducedNetworkCall = false): NonShellToolApprovalAssessment {", "sha": "2fa2a9a69bd0" }],
+      "packages/cli/src/chat/approval-gate.ts:775-792": [{ "text": "if (mode === \"full-access\") {", "sha": "1d1a10c557bc" }],
       "packages/cli/src/chat/command-palette.ts:196": [{ "text": "[\"/mode\", \"what Omega can do without asking — /mode [default|auto-edit|plan|full-access]\"],", "sha": "60a526fa650a" }],
       "packages/cli/src/chat/connectors.ts:252-261": [{ "text": "export function withdrawnConnectorNote(connector: WithdrawnConnector): string {", "sha": "2d4e38308762" }],
       "packages/cli/src/chat/mcp-bridge.ts:420-424": [{ "text": "const imported = await importMcpTools(client, {", "sha": "622708b524b9" }],
