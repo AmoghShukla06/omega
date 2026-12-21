@@ -59,6 +59,8 @@ export interface ChatCommandIo {
   readonly readControlLine?: () => Promise<string | undefined>;
   readonly withControlPrompt?: WithControlPrompt;
   readonly getControlPromptSignal?: () => AbortSignal | undefined;
+  /** The full-screen chat posts what a running command has printed so far (a live `/task --follow`). */
+  readonly flushCommandProgress?: () => void;
   readonly copyText?: (text: string) => void | Promise<void>;
   /**
    * Test seam: the host probes behind the network-"none" first-run notice and the `/sandbox` and

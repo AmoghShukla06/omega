@@ -45,6 +45,18 @@ describe("chat mailbox", () => {
     expect(received).toEqual(["This should survive the sender."]);
   });
 
+  it("strips terminal control sequences from the sender and the text", () => {
+    const formatted = formatChatMailboxMessage({
+      id: "m1",
+      from: "chat-a\u001b]0;owned\u0007",
+      to: "chat-b",
+      text: "hi\u001b]52;c;cHduZWQ=\u0007\u001b[2J there\u202e",
+      sentAt: "2026-12-21T00:00:00.000Z",
+    });
+    expect(formatted).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
+    expect(formatted).toBe("Incoming message from an unrecognized sender:\nhi there");
+  });
+
   it("exposes a low-risk agent tool for durable sends", async () => {
     const { a } = pair();
     const tool = createChatMailboxTool(a);

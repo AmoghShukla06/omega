@@ -20,6 +20,22 @@ describe("orchestration journal keys", () => {
     expect(keyed).not.toBe(first);
   });
 
+  it("keeps the fingerprint of an agent without a model or remote endpoint stable across upgrades", async () => {
+    const { orchestrationAgentFingerprint } = await load();
+    const { canonicalJson } = await import("./forged-tools.js");
+    const { createHash } = await import("node:crypto");
+    const before = createHash("sha256").update(canonicalJson({
+      id: researcher.id,
+      instructions: researcher.instructions,
+      scope: researcher.scope,
+      toolNames: researcher.toolNames ?? null,
+      promptCaching: researcher.promptCaching ?? null
+    }), "utf8").digest("hex");
+    expect(researcher.model).toBeUndefined();
+    expect(orchestrationAgentFingerprint(researcher)).toBe(before);
+    expect(orchestrationAgentFingerprint({ ...researcher, model: "other/model" })).not.toBe(before);
+  });
+
   it("changes the fingerprint when the agent's instructions change", async () => {
     const { orchestrationAgentFingerprint, orchestrationCallStepId } = await load();
     const edited = { ...researcher, instructions: `${researcher.instructions} Also be brief.` };

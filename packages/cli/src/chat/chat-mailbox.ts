@@ -10,6 +10,7 @@ import {
   withBuiltInToolIdentity,
 } from "@omega/core";
 import { connectHomeDir } from "../connect/store.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 
 export const CHAT_MAILBOX_SESSION_ID = "omega-chat-sessions";
 const CHAT_MAILBOX_POLL_MS = 1_000;
@@ -163,10 +164,17 @@ function chatMailboxMessage(delivery: AgentMailboxDelivery): ChatMailboxMessage 
   };
 }
 
+const CHAT_MAILBOX_SENDER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+/** Sender and text come from a shared on-disk store any chat can write, so strip terminal controls. */
 export function formatChatMailboxMessage(message: ChatMailboxMessage): string {
+  const text = sanitizeExternalTerminalText(message.text);
+  if (!CHAT_MAILBOX_SENDER_PATTERN.test(message.from)) {
+    return ["Incoming message from an unrecognized sender:", text].join("\n");
+  }
   return [
     `Incoming message from ${message.from} (reply with /send ${message.from} <text>):`,
-    message.text,
+    text,
   ].join("\n");
 }
 

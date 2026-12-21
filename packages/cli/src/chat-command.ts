@@ -91,7 +91,7 @@ import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
 import { chatOrchestrationScriptsRequested, createChatOrchestrationScriptStudioRecorder, ORCHESTRATION_SCRIPT_TOOL_NAME } from "./chat/orchestration-script-tool.js";
-import type { ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
+import { formatChatBackgroundMergeReceiptNotice, recordChatBackgroundMergeReceipts, type ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
 import {
   runOutputWithAdditionalToolResults
 } from "./chat/elastic-member-tool-events.js";
@@ -1867,6 +1867,7 @@ async function runChatCommand(
     permissionMode: () => operatorState.permissionMode,
     browserAutonomy: () => operatorState.browserAutonomy,
     backgroundLaneVerify: () => operatorState.backgroundLaneVerify === true,
+    piiMaskingEnabled: () => operatorState.piiMasking === true,
     // The policy object the session's browser tools were built with, so the lanes attest what the tools enforce.
     browserOriginPolicy: toolRuntime.browserOriginPolicy,
     maxRetries,
@@ -3268,20 +3269,17 @@ async function runChatCommand(
     const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
     pendingBackgroundMerge = undefined;
     if (completedBackgroundMerge !== undefined) {
-      const receiptArtifact = await backgroundRuntime.recordMergeReceipt({
-        taskId: completedBackgroundMerge.taskId,
-        artifactId: completedBackgroundMerge.artifactId,
+      // `/merge-task all` carries one entry per applied lane; each lane gets its own receipt.
+      const receiptArtifacts = await recordChatBackgroundMergeReceipts({
+        runtime: backgroundRuntime,
+        merge: completedBackgroundMerge,
         turn,
         deltas: editUndoStack.slice(completedBackgroundMerge.editStackStart)
       });
-      if (receiptArtifact !== undefined) {
-        if (!json) {
-          const latestReceipt = receiptArtifact.mergeReceipts?.at(-1);
-          const editCount = latestReceipt?.edits.length ?? 0;
-          writeOut(
-            io,
-            `  merge receipt: ${latestReceipt?.id ?? "recorded"} · ${latestReceipt?.status ?? "recorded"} · ${editCount} file edit${editCount === 1 ? "" : "s"}\n`
-          );
+      if (!json) {
+        for (const receiptArtifact of receiptArtifacts) {
+          const notice = formatChatBackgroundMergeReceiptNotice(receiptArtifact);
+          if (notice !== undefined) writeOut(io, `  ${notice}\n`);
         }
       }
     }

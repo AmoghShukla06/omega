@@ -92,6 +92,8 @@ export interface TeamSlashCommandInput {
   readonly getHistory: () => Message[];
   readonly appendHistory?: (...messages: Message[]) => void;
   readonly runSubAgent: (spec: AgentSpec, task: string, history: Message[]) => Promise<RunOutput>;
+  /** The model an agent runs on here, or why policy refuses it; checked before it runs. */
+  readonly admitAgentModel?: (descriptor: ChatSubAgentDescriptor) => { readonly ok: true; readonly model?: string } | { readonly ok: false; readonly reason: string };
   readonly persistTranscript: (history: Message[]) => Promise<void>;
   readonly buildAgentInventory?: () => ChatAgentFileInventory;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -149,12 +151,17 @@ export function createTeamSlashCommands<Ctx>(
         writeOut(input.io, formatTeamStatusArgumentError(line, "/agents", parsed.args, parsed.json));
         return;
       }
+      // Name the model each agent actually runs on here (its own, or the chat model when unregistered).
+      const runsOn = roster.map((agent) => {
+        const admission = agent.model === undefined ? undefined : input.admitAgentModel?.(agent);
+        return admission?.ok === true && admission.model !== undefined ? { ...agent, model: admission.model } : agent;
+      });
       writeOut(input.io, formatAgentsStatus({
         json: parsed.json,
         mainAgentId: input.mainAgentId,
         model: input.getModel(),
         delegateToolEnabled: input.tools.some((tool) => tool.name === "delegate_to_society"),
-        manualSubagents: roster,
+        manualSubagents: runsOn,
         backgroundTasks: input.getBackgroundTasks(),
         fileInventory: input.buildAgentInventory?.() ?? discoverAgentFileInventory(input.workspaceRoot, { env: input.io.env ?? process.env }),
         commandReference,
@@ -244,7 +251,15 @@ async function runDelegateCommand(input: TeamSlashCommandInput, line: string): P
     return;
   }
 
-  const sub = buildChatSubAgent(descriptor, input.getAgentSpec(), input.tools);
+  const admission = input.admitAgentModel?.(descriptor);
+  if (admission !== undefined && !admission.ok) {
+    writeOut(input.io, parsed.json
+      ? formatDelegateReceipt({ protocol: DELEGATE_PROTOCOL, ok: false, status: "model-not-admitted", targetId: descriptor.id, reason: admission.reason, mainModelTurn: false })
+      : `\n  \u26a0 Not delegated to ${descriptor.id}: ${admission.reason}. Staying with ${input.getAgentSpec().id}.\n`);
+    return;
+  }
+  const admitted = admission?.ok === true && admission.model !== undefined ? { ...descriptor, model: admission.model } : descriptor;
+  const sub = buildChatSubAgent(admitted, input.getAgentSpec(), input.tools);
   const carried = [...input.getHistory()];
   if (!parsed.json) {
     writeOut(input.io, `\n  \u2192 delegating to ${descriptor.name}; carrying ${carried.length} turn(s) of context\u2026\n`);

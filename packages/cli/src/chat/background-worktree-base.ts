@@ -408,7 +408,7 @@ export async function previewBackgroundMergeBatch(input: {
       continue;
     }
     try {
-      const tree = (await gitText(scope.topLevel, ["merge-tree", "--write-tree", combined, lane], GIT_SNAPSHOT_TIMEOUT_MS)).split("\\n")[0]?.trim();
+      const tree = (await gitText(scope.topLevel, ["merge-tree", "--write-tree", combined, lane], GIT_SNAPSHOT_TIMEOUT_MS)).split("\n")[0]?.trim();
       if (tree === undefined || tree.length === 0) {
         previews.push({ taskId: task.id, artifactId, status: "unavailable", paths, reason: "merge_preview_empty" });
         continue;

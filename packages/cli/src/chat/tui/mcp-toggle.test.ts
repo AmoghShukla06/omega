@@ -338,6 +338,8 @@ describe("full-screen MCP withdrawal", () => {
     provider?: ReturnType<typeof functionModel>;
     memory?: InMemoryMemoryStore;
     client?: McpStdioClient;
+    env?: NodeJS.ProcessEnv;
+    opened?: string[];
   } = {}) {
     const messages: TuiMessage[] = [];
     const cards: TuiTool[] = [];
@@ -348,11 +350,11 @@ describe("full-screen MCP withdrawal", () => {
     };
     const callTool = vi.fn(async () => ({ content: [{ type: "text" as const, text: "fixture result" }] }));
     const live = createLiveTuiController({
-      io: { env, workspace, provider: options.provider ?? functionModel({ id: "fixture", respond: () => "Ready." }),
+      io: { env: options.env ?? env, workspace, provider: options.provider ?? functionModel({ id: "fixture", respond: () => "Ready." }),
         memory: options.memory ?? new InMemoryMemoryStore(),
-        mcpClientFactory: () => options.client ?? ({
+        mcpClientFactory: (server: { readonly name: string }) => { options.opened?.push(server.name); return options.client ?? ({
           listTools: async () => [{ name: "lookup", annotations: { readOnlyHint: true }, inputSchema: { type: "object" } }], callTool
-        }) },
+        }); } },
       args: ["--model", "fixture", "--no-society-auto", "--project", workspaceId], workspaceRoot: workspace
     });
     controller = live;
@@ -395,6 +397,20 @@ describe("full-screen MCP withdrawal", () => {
     expect.soft(card?.output).toBe("Tool stub_lookup: tool withdrawn. Check /mcp or /tools before retrying.");
     expect.soft(card?.output).not.toContain("TUI-TOOL-001");
     expect(callTool).not.toHaveBeenCalled();
+  }, 30000);
+
+  it("keeps a remote server disconnected on /mcp reconnect under OMEGA_OFFLINE=1", async () => {
+    const offlineEnv = { ...env, OMEGA_OFFLINE: "1" };
+    addMcpServer({ name: "remote", url: "https://mcp.example.test/mcp", trusted: true }, "user", { env: offlineEnv, cwd: workspace });
+    const opened: string[] = [];
+    const provider = functionModel({ id: "fixture", stream: true, respond: () => "Done." });
+    const { live } = await start({ env: offlineEnv, opened, provider });
+    expect(await live.reconnectMcp!("remote")).toMatchObject({ ok: false, note: expect.stringContaining("OMEGA_OFFLINE=1") });
+    await live.reconnectMcp!();
+    expect(opened).not.toContain("remote");
+    live.submit("Which tools do you have?");
+    await vi.waitFor(() => expect(provider.requests.length).toBeGreaterThan(0), { timeout: 8000 });
+    expect(provider.requests[0]!.tools.map(({ name }) => name).filter((name) => name.startsWith("remote_"))).toEqual([]);
   }, 30000);
 
   it("drops failure cautions for a server's restored tools", async () => {

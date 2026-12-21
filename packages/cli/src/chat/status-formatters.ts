@@ -145,6 +145,10 @@ export interface ChatSubAgentStatusDescriptor {
   readonly id: string;
   readonly name: string;
   readonly scope: "read-only" | "all";
+  /** A workspace spec's own model; absent runs on the chat model. */
+  readonly model?: string;
+  /** Set for a remote A2A agent, which never runs on a local model. */
+  readonly remoteA2a?: unknown;
 }
 
 export const AGENT_CONTROL_PROTOCOL = "omega-chat-agent-control/v0";
@@ -3923,7 +3927,7 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
     id: agent.id,
     name: agent.name,
     scope: agent.scope,
-    model: input.model,
+    model: agent.remoteA2a !== undefined ? "remote-a2a" : agent.model ?? input.model,
     route: `/delegate ${agent.id} <task>`,
     backgroundRoute: `/background ${agent.id} <task>`
   }));

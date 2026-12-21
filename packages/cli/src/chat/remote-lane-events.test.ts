@@ -75,6 +75,28 @@ describe("remote lane event relay", () => {
     expect((input.message as Record<string, unknown>).content).toEqual(event());
   });
 
+  it("publishes a lane with a long task as a bounded one-line preview", async () => {
+    const h = transportHarness();
+    const relay = createRemoteLaneEventRelay(
+      { serverUrl, auth, mailboxSessionId: "mailbox-1", parentId: "chat-parent", workerId: "worker-1", role: "worker" },
+      h.transport,
+    );
+    const long = createRemoteLaneEvent({
+      eventId: "worker-1:bg-5:done:1",
+      parentId: "chat-parent",
+      workerId: "worker-1",
+      laneId: "bg-5",
+      status: "done",
+      task: `first line\n${"x".repeat(5_000)}`,
+      at: "2026-12-21T00:00:00.000Z",
+    });
+    expect(await relay.publish(long)).toBe(true);
+    expect(h.append).toHaveBeenCalledTimes(1);
+    const content = (h.append.mock.calls[0]?.[3] as unknown as { message: { content: { task: string } } }).message.content;
+    expect(content.task.length).toBeLessThanOrEqual(500);
+    expect(content.task).toMatch(/^first line x+$/);
+  });
+
   it("does not publish from the parent role", async () => {
     const h = transportHarness();
     const relay = createRemoteLaneEventRelay(

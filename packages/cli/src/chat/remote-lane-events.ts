@@ -68,6 +68,8 @@ const DEFAULT_PUBLISH_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 250;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const MAX_EVENT_TEXT = 2_000;
+/** The task travels only as a one-line preview: enough to recognise the lane, never the whole prompt. */
+const MAX_TASK_PREVIEW = 500;
 
 export function remoteLaneEventForSettlement(
   input: {
@@ -108,7 +110,7 @@ export function createRemoteLaneEvent(
     workerId: input.workerId,
     laneId: input.laneId,
     status: input.status,
-    task: input.task,
+    task: taskPreview(input.task),
     at,
   };
 }
@@ -411,7 +413,7 @@ function parseRemoteLaneEvent(value: unknown): RemoteLaneEvent | undefined {
   const parentId = boundedString(value.parentId);
   const workerId = boundedString(value.workerId);
   const laneId = boundedString(value.laneId);
-  const task = boundedString(value.task, undefined, true);
+  const task = typeof value.task === "string" ? taskPreview(value.task) : undefined;
   const at = boundedString(value.at);
   const status = value.status;
   if (
@@ -437,16 +439,20 @@ function parseRemoteLaneEvent(value: unknown): RemoteLaneEvent | undefined {
   };
 }
 
-function boundedString(value: unknown, pattern?: RegExp, allowEmpty = false): string | undefined {
+function boundedString(value: unknown, pattern?: RegExp): string | undefined {
   if (typeof value !== "string") return undefined;
   const safe = sanitizeExternalTerminalText(value).trim();
   if (
-    (!allowEmpty && safe.length === 0) ||
+    safe.length === 0 ||
     safe.length > MAX_EVENT_TEXT ||
     (pattern !== undefined && !pattern.test(safe))
   )
     return undefined;
   return safe;
+}
+
+function taskPreview(task: string): string {
+  return safeOneLine(task).slice(0, MAX_TASK_PREVIEW);
 }
 
 function safeOneLine(value: string): string {

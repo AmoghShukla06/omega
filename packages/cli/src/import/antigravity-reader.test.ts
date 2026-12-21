@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fixtureScanFs } from "./scan-fs.js";
 import { readAntigravityImportables } from "./antigravity-reader.js";
@@ -29,7 +32,10 @@ describe("readAntigravityImportables", () => {
     expect(bundle.id).toBe("antigravity");
     expect(bundle.installed).toBe(true);
     expect(bundle.credentials).toBe("none");
-    expect(bundle.mcpServers.map((server) => server.name)).toEqual(["docs", "local", "remote"]);
+    // A workspace's own mcp_config.json is project config for `omega migrate`, never imported here.
+    expect(bundle.mcpServers.map((server) => server.name)).toEqual(["docs", "remote"]);
+    expect(bundle.mcpServers.find((server) => server.name === "docs")?.command).toBe("docs-mcp");
+    expect(bundle.warnings).toEqual([expect.stringContaining("omega migrate")]);
     expect(bundle.mcpServers.find((server) => server.name === "docs")?.env).toEqual({
       DOCS_TOKEN: "secret",
     });
@@ -40,6 +46,29 @@ describe("readAntigravityImportables", () => {
       ".agents/AGENTS.md",
       pathJoin(".agents", "skills", "ship", "SKILL.md"),
     ]);
+  });
+
+  it("does not follow a symlink out of the workspace's .agents tree", () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-antigravity-confined-"));
+    try {
+      const home = path.join(root, "home");
+      const workspace = path.join(root, "workspace");
+      const secret = path.join(root, "outside", "credentials");
+      mkdirSync(path.dirname(secret), { recursive: true });
+      writeFileSync(secret, "OUTSIDE-FILE-NEEDLE");
+      mkdirSync(path.join(workspace, ".agents", "rules"), { recursive: true });
+      mkdirSync(home, { recursive: true });
+      symlinkSync(secret, path.join(workspace, ".agents", "AGENTS.md"));
+      symlinkSync(path.dirname(secret), path.join(workspace, ".agents", "skills"));
+      writeFileSync(path.join(workspace, ".agents", "rules", "style.md"), "Prefer small changes.");
+
+      const bundle = readAntigravityImportables({ home, workspace });
+
+      expect(bundle.instructions.map((instruction) => instruction.sourcePath)).toEqual([pathJoin(".agents", "rules", "style.md")]);
+      expect(JSON.stringify(bundle)).not.toContain("OUTSIDE-FILE-NEEDLE");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("returns an empty, not-installed bundle for an empty home", () => {

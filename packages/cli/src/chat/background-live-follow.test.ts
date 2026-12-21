@@ -63,6 +63,26 @@ describe("background lane live follow", () => {
     expect(formatBackgroundLiveEvent(lane.id, lane.live!.events[1]!, false)).toContain("assistant");
   });
 
+  it("joins streamed token deltas into one event per line instead of one per chunk", () => {
+    const lane = task();
+    const pieces = ["Read", "ing ", "the ", "par", "ser.", "\nNext", " I will ", "check", " the tests"];
+    for (const content of pieces) recordBackgroundModelEvent(lane, { kind: "model.stream.delta", content } satisfies ModelStreamEvent);
+    recordBackgroundModelEvent(lane, { kind: "model.stream.reasoning", content: "thinking" } satisfies ModelStreamEvent);
+    recordBackgroundModelEvent(lane, {
+      kind: "model.stream.tool_call",
+      toolCall: { id: "call-1", name: "read_file", arguments: { path: "parser.test.ts" } },
+    } satisfies ModelStreamEvent);
+
+    const events = lane.live!.events.map((event) => [event.kind, event.text]);
+    expect(events.length).toBeLessThan(pieces.length);
+    expect(events).toEqual([
+      ["assistant", "Reading the parser."],
+      ["assistant", "Next I will check the tests"],
+      ["reasoning", "thinking"],
+      ["tool_call", 'read_file({"path":"parser.test.ts"})'],
+    ]);
+  });
+
   it("prints branch, elapsed, token and cost context around a live transcript", () => {
     const lane = task();
     lane.live!.inputTokens = 12;

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as directoryTrust from "./directory-trust.js";
 import {
   augmentArgsWithConfig,
+  formatChatConfigDiagnostics,
   pickChatConfig,
   pickChatConfigWithDiagnostics,
   loadChatConfigWithDiagnostics,
@@ -50,6 +51,34 @@ describe("chat config diagnostics", () => {
 
     expect(picked.config.backend).toBe("echo");
     expect(picked.diagnostics).toEqual([]);
+  });
+
+  it("prints repo-controlled unknown keys without terminal controls", () => {
+    const picked = pickChatConfigWithDiagnostics({
+      "\u001b]52;c;cHduZWQ=\u0007x": true,
+      "\u001b[2Jclear\u202ename": true,
+      [`long${"k".repeat(200)}`]: true
+    }, { source: "project", file: "/w/.omega/chat.config.json" });
+    const printed = formatChatConfigDiagnostics(picked.diagnostics, { json: false });
+    expect(picked.diagnostics).toHaveLength(3);
+    expect(printed).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u);
+    for (const diagnostic of picked.diagnostics) expect(diagnostic.path?.length ?? 0).toBeLessThanOrEqual(80);
+    expect(printed).toContain('Unknown chat config key "clearname"');
+  });
+
+  it("accepts the keys Omega itself writes to the user config", async () => {
+    const home = makeWorkspace();
+    const { savePersistedThemeToConfig } = await import("./tui/themes.js");
+    expect(savePersistedThemeToConfig("nord-frost", { OMEGA_HOME: home }).ok).toBe(true);
+    const written = JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")) as Record<string, unknown>;
+    expect(pickChatConfigWithDiagnostics(written, { source: "user" }).diagnostics).toEqual([]);
+    expect(pickChatConfigWithDiagnostics({ chat: { backend: "echo" }, theme: "nord-frost" }, { source: "user" }).diagnostics).toEqual([]);
+  });
+
+  it("knows setup.verificationCommands", () => {
+    expect(pickChatConfigWithDiagnostics({ setup: { verificationCommands: ["pnpm test"] } }, { source: "project" }).diagnostics).toEqual([]);
+    expect(pickChatConfigWithDiagnostics({ setup: { verificationCommands: "pnpm test" } }, { source: "project" }).diagnostics)
+      .toEqual([expect.objectContaining({ code: "invalid-value", path: "setup.verificationCommands" })]);
   });
 
   it("loads file diagnostics for the TUI startup warning path", () => {

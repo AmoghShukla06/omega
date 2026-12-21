@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
   createOmega,
   InMemoryDurableRunStore,
@@ -12,6 +15,7 @@ import { createChatBackgroundRuntime } from "./background-runtime.js";
 import type { ChatBackgroundTaskSettlementEvent } from "./background-task-events.js";
 import { createDynamicChatModelProvider } from "./provider-ref.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
+import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 
 class RecordingProvider implements ModelProvider {
   readonly supports = ["text"] as const;
@@ -208,6 +212,126 @@ describe("chat background runtime provider ref", () => {
     expect(runtime.tasks[0]?.artifact?.provenance).toMatchObject({
       producer: { providerId: "provider-b", model: "provider-b" },
     });
+  });
+
+  it("refuses a workspace model that policy denies and runs an unregistered one on the chat model", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-lane-model-admission-"));
+    const managedFile = path.join(dir, "managed-settings.json");
+    writeFileSync(managedFile, JSON.stringify({ models: { denylist: ["provider-b"] } }), "utf8");
+    setManagedSettingsSystemPathForTests(managedFile);
+    onTestFinished(() => {
+      setManagedSettingsSystemPathForTests(undefined);
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const chatProvider = new RecordingProvider("provider-a");
+    const deniedProvider = new RecordingProvider("provider-b");
+    const memory = new InMemoryMemoryStore();
+    const app = createOmega({ providers: [chatProvider, deniedProvider], memory });
+    const sessionStore = new InMemoryDurableRunStore();
+    const agent: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "fixture", model: chatProvider.id, tools: [] };
+    const sessionRecord = await sessionStore.create({
+      agent,
+      input: { input: "", sessionId: "admission-session", workspaceId: "admission-project" },
+      metadata: { chatSessionId: "admission-session", projectId: "admission-project" },
+    });
+    const written: string[] = [];
+    const reviewer = { id: "reviewer", name: "Reviewer", scope: "read-only" as const, instructions: "Inspect only.", source: "workspace" as const, model: deniedProvider.id };
+    const ghost = { id: "ghost", name: "Ghost", scope: "read-only" as const, instructions: "Inspect only.", source: "workspace" as const, model: "not-registered" };
+    const runtime = await createChatBackgroundRuntime({
+      browserOriginPolicy: browserOriginPolicyFromConfig({}),
+      app,
+      provider: chatProvider,
+      memory,
+      tools: [],
+      io: { stdout: { write: (text: string) => { written.push(text); return true; } } as unknown as NodeJS.WritableStream },
+      isTty: false,
+      json: false,
+      sessionStore,
+      sessionRecord,
+      sessionId: "admission-session",
+      projectId: "admission-project",
+      workspaceRoot: process.cwd(),
+      getAgentSpec: () => agent,
+      getHistory: () => [],
+      approvedCommandPrefixes: () => [],
+      sleep: async () => {},
+      subagents: [reviewer, ghost],
+    });
+
+    await runtime.startBackgroundTask("reviewer inspect the repo", false);
+    await expect(runtime.startBackgroundTaskFromTool({ agentId: "reviewer", task: "inspect" }))
+      .resolves.toMatchObject({ ok: false, reason: expect.stringContaining("model_blocked_by_policy") });
+    expect(written.join("")).toContain("model_blocked_by_policy");
+    expect(runtime.tasks).toHaveLength(0);
+    expect(deniedProvider.requests).toHaveLength(0);
+
+    await runtime.startBackgroundTask("ghost inspect the repo", false);
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    expect(runtime.tasks.map((task) => [task.target, task.status])).toEqual([["ghost", "done"]]);
+    expect(chatProvider.requests).toHaveLength(1);
+    expect(runtime.tasks[0]?.artifact?.provenance).toMatchObject({ producer: { model: chatProvider.id } });
+
+    expect(runtime.admitAgentModel?.(reviewer)).toMatchObject({ ok: false, reason: expect.stringContaining("models.denylist") });
+    expect(runtime.admitAgentModel?.(ghost)).toEqual({ ok: true, model: chatProvider.id });
+    const { model: _model, ...chatModelReviewer } = reviewer;
+    expect(runtime.admitAgentModel?.(chatModelReviewer)).toEqual({ ok: true });
+  });
+
+  it("streams /task --follow progress as it happens and stops following on abort while the lane keeps running", async () => {
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    const provider: ModelProvider = {
+      id: "hanging",
+      supports: ["text"],
+      generate: async () => { await released; return { content: "finished" }; }
+    };
+    const memory = new InMemoryMemoryStore();
+    const app = createOmega({ providers: [provider], memory });
+    const sessionStore = new InMemoryDurableRunStore();
+    const agent: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "fixture", model: provider.id, tools: [] };
+    const sessionRecord = await sessionStore.create({
+      agent,
+      input: { input: "", sessionId: "follow-session", workspaceId: "follow-project" },
+      metadata: { chatSessionId: "follow-session", projectId: "follow-project" },
+    });
+    const runtime = await createChatBackgroundRuntime({
+      browserOriginPolicy: browserOriginPolicyFromConfig({}),
+      app,
+      provider,
+      memory,
+      tools: [],
+      io: {},
+      isTty: false,
+      json: false,
+      sessionStore,
+      sessionRecord,
+      sessionId: "follow-session",
+      projectId: "follow-project",
+      workspaceRoot: process.cwd(),
+      getAgentSpec: () => agent,
+      getHistory: () => [],
+      approvedCommandPrefixes: () => [],
+      sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+      subagents: [{ id: "researcher", name: "Researcher", scope: "read-only", instructions: "Inspect only." }],
+    });
+    await expect(runtime.startBackgroundTaskFromTool({ agentId: "researcher", task: "wait" })).resolves.toMatchObject({ ok: true, id: "bg-1" });
+
+    const controller = new AbortController();
+    const written: string[] = [];
+    let progressFlushes = 0;
+    const following = runtime.followBackgroundTask!("bg-1", false, {
+      stdout: { write: (text: string) => { written.push(text); return true; } },
+      getControlPromptSignal: () => controller.signal,
+      flushCommandProgress: () => { progressFlushes += 1; }
+    });
+    setTimeout(() => controller.abort(), 150);
+    await following;
+
+    expect(progressFlushes).toBeGreaterThan(0);
+    expect(written.join("")).toContain("stopped following bg-1");
+    expect(runtime.tasks[0]?.status).toBe("running");
+    release();
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
   });
 
   it("emits settlement events when a background lane finishes", async () => {

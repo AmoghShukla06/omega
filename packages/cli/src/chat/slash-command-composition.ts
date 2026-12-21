@@ -1240,6 +1240,7 @@ export function createChatSlashComposition(
     persistTranscript: async (nextHistory) => {
       await persistTranscript(input.sessionStore, liveSessionRecordId(), nextHistory);
     },
+    ...(input.backgroundRuntime.admitAgentModel !== undefined ? { admitAgentModel: input.backgroundRuntime.admitAgentModel } : {}),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const backgroundLaneSlashCommands = createBackgroundLaneSlashCommands<ChatSlashContext>({

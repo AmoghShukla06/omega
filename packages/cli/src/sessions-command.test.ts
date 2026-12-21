@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { registerLiveSession } from "./chat/live-sessions.js";
-import { sessionsCommand } from "./sessions-command.js";
+import { sessionsCommand, watchLiveSessions } from "./sessions-command.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -70,6 +70,24 @@ describe("omega sessions", () => {
     expect(io.out()).toContain("Waiting on you first");
     expect(io.out()).toContain("cd /work/watch && omega chat --resume chat-watch");
     live.close();
+  });
+
+  it("clears a real terminal before each live dashboard frame", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-sessions-tty-"));
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega") };
+    const writes: string[] = [];
+    const controller = new AbortController();
+    await watchLiveSessions({
+      env,
+      out: { isTTY: true, write: (text: string) => writes.push(text) },
+      signal: controller.signal,
+      intervalMs: 10,
+      clearScreen: true,
+      sleep: async () => { controller.abort(); }
+    });
+    expect(writes[0]?.startsWith("\u001b[2J\u001b[H")).toBe(true);
+    expect(writes[0]).not.toContain("\\u001b");
   });
 
   it("explains usage errors", async () => {

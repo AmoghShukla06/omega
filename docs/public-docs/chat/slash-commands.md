@@ -365,6 +365,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/workflow` | `/workflow-mode`, `/route`, `/routing` | choose how tasks run — quick answer or a team of agents | same name |
 | `/society-mode` | `/societymode`, `/society_mode` | have a team of agents work on each reply — on, off, or auto | alias |
 | `/talk` | `/address` | talk to one agent on the team — `/talk researcher` | TUI only |
+| `/room` |  | open one live room for member state, approvals, spend, and routing | TUI only |
 | `/processes` | `/ps` | show and manage running work (also `/ps`) | TUI only |
 | `/memory` | `/memories` | project memory — facts, conventions, session notes — `/memory search <q>` | same name |
 | `/recall` |  | list project memory, or `/recall <query>` to search | alias |
@@ -374,6 +375,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/evolve` |  | run or preview a governed self-improvement & living reconciliation cycle (`/evolve [--dry-run\|--apply\|status]`) | TUI only |
 | `/trajectdb` | `/traces` | inspect recorded trajectories, search past runs, and toggle TrajectDB recall (`/trajectdb [status\|recent\|search\|inspect\|connect\|recall]`) | TUI only |
 | `/skills` | `/forged` | inspect stored custom tools and loaded skill entries | same name |
+| `/skill` |  | run a loaded skill by name — `/skill <name> [arguments]` | TUI only |
 | `/society-config` | `/societyconfig`, `/society-settings` | set how many agents the team can use and how deeply it splits work | TUI only |
 | `/overview` | `/glance` | session at a glance — model · memory · skills · tasks (also `/glance`) | TUI only |
 | `/schedule` | `/schedules` | run a prompt later or on a schedule — `in 5m <p> \| every 1h <p> \| at <iso> <p> \| list \| cancel <id>` | same name |

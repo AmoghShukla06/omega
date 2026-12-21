@@ -140,7 +140,7 @@ export async function watchLiveSessions(options: LiveSessionsWatchIo): Promise<v
   while (!options.signal.aborted) {
     const entries = listLiveSessions({ env: options.env });
     const frame = formatLiveSessionsWatch(entries, { intervalMs: options.intervalMs, currentPid: process.pid });
-    options.out.write(`${options.clearScreen ? "\\u001b[2J\\u001b[H" : ""}${frame}`);
+    options.out.write(`${options.clearScreen ? "\u001b[2J\u001b[H" : ""}${frame}`);
     await wait(options.intervalMs, options.signal);
   }
 }

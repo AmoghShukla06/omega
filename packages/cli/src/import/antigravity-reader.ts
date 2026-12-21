@@ -4,18 +4,21 @@
  * Grounded layout: Antigravity uses the Gemini config tree. Global customizations live under
  * `~/.gemini/config`; workspace customizations live under `<workspace>/.agents`. The reader imports
  * MCP configuration, rules, workflows, skills and the shared AGENTS.md/GEMINI.md files without
- * executing any foreign content. Session databases are intentionally not read here: they are SQLite
+ * executing any foreign content. A workspace is a repository the user may have just cloned, so its
+ * `.agents/` files are read without following symlinks, and its `mcp_config.json` is never imported:
+ * a repo's MCP servers are project config that `omega migrate` previews. Session databases are intentionally not read here: they are SQLite
  * and may contain encrypted step bodies, so resumable session import needs a separate format adapter.
  */
 import path from "node:path";
 import type { ScanFs } from "./scan-fs.js";
-import { nodeScanFs } from "./scan-fs.js";
+import { confinedNodeScanFs, nodeScanFs } from "./scan-fs.js";
 import { normalizeMcpServerMap } from "./mcp-normalize.js";
 import { readInstructionFile } from "./read-helpers.js";
 import type { AgentImportables, ImportedInstruction, ImportedMcpServer } from "./types.js";
 
 export interface AntigravityReadOptions {
   readonly home: string;
+  /** Pass only for a trusted directory: its `.agents/` instructions are imported. */
   readonly workspace?: string;
   readonly fs?: ScanFs;
 }
@@ -84,17 +87,17 @@ function addSkillFiles(out: ImportedInstruction[], fs: ScanFs, dir: string, pref
 function readAntigravityInstructions(
   fs: ScanFs,
   home: string,
-  workspace?: string,
+  workspace?: { readonly root: string; readonly fs: ScanFs },
 ): ImportedInstruction[] {
   const out: ImportedInstruction[] = [];
-  const scopes: Array<{ root: string; prefix: string }> = [
-    { root: path.join(home, ".gemini"), prefix: ".gemini" },
-    { root: path.join(home, ".gemini", "config"), prefix: path.join(".gemini", "config") },
+  const scopes: Array<{ root: string; prefix: string; fs: ScanFs }> = [
+    { root: path.join(home, ".gemini"), prefix: ".gemini", fs },
+    { root: path.join(home, ".gemini", "config"), prefix: path.join(".gemini", "config"), fs },
   ];
   if (workspace !== undefined)
-    scopes.push({ root: path.join(workspace, ".agents"), prefix: ".agents" });
+    scopes.push({ root: path.join(workspace.root, ".agents"), prefix: ".agents", fs: workspace.fs });
 
-  for (const { root, prefix } of scopes) {
+  for (const { root, prefix, fs } of scopes) {
     for (const name of ["AGENTS.md", "GEMINI.md"])
       addInstruction(out, fs, path.join(root, name), path.join(prefix, name));
     addMarkdownFiles(out, fs, path.join(root, "rules"), path.join(prefix, "rules"));
@@ -110,15 +113,10 @@ function readAntigravityInstructions(
   return out;
 }
 
-function readAntigravityMcp(fs: ScanFs, home: string, workspace?: string): ImportedMcpServer[] {
-  const paths = [path.join(home, ".gemini", "config", "mcp_config.json")];
-  if (workspace !== undefined) paths.push(path.join(workspace, ".agents", "mcp_config.json"));
-  const byName = new Map<string, ImportedMcpServer>();
-  for (const filePath of paths) {
-    for (const server of readJsonMcp(fs, filePath))
-      if (!byName.has(server.name)) byName.set(server.name, server);
-  }
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+function readAntigravityMcp(fs: ScanFs, home: string): ImportedMcpServer[] {
+  return readJsonMcp(fs, path.join(home, ".gemini", "config", "mcp_config.json")).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
 }
 
 /** Read Antigravity's MCP and customization files. No foreign file is written or executed. */
@@ -126,9 +124,15 @@ export function readAntigravityImportables(options: AntigravityReadOptions): Age
   const fs = options.fs ?? nodeScanFs();
   const home = options.home;
   const configDir = path.join(home, ".gemini", "config");
-  const workspace = options.workspace;
-  const mcpServers = readAntigravityMcp(fs, home, workspace);
+  const workspace =
+    options.workspace === undefined
+      ? undefined
+      : { root: options.workspace, fs: options.fs ?? confinedNodeScanFs(options.workspace) };
+  const mcpServers = readAntigravityMcp(fs, home);
   const instructions = readAntigravityInstructions(fs, home, workspace);
+  const workspaceMcp =
+    workspace !== undefined &&
+    workspace.fs.isFile(path.join(workspace.root, ".agents", "mcp_config.json"));
   const installed =
     fs.isDirectory(path.join(home, ".gemini", "antigravity")) ||
     fs.isNonEmptyFile(path.join(configDir, "mcp_config.json")) ||
@@ -143,6 +147,8 @@ export function readAntigravityImportables(options: AntigravityReadOptions): Age
     mcpServers,
     instructions,
     subagents: 0,
-    warnings: [],
+    warnings: workspaceMcp
+      ? [".agents/mcp_config.json is this project's config and is not imported; preview it with omega migrate"]
+      : [],
   };
 }

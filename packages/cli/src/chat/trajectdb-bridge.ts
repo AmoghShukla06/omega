@@ -23,6 +23,7 @@ import {
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { ownField } from "../own-fields.js";
+import { isLocalOnlyMode } from "../local-only.js";
 import {
   persistUserChatTrajectDbConfig,
   type ChatTrajectDbConfig
@@ -794,17 +795,20 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   };
   const optionUrl = ownField(options, "url");
   const optionApiKey = ownField(options, "apiKey");
-  const explicitUrl = normalizeHttpUrl(
+  const localOnly = isLocalOnlyMode(env);
+  const configuredUrl = normalizeHttpUrl(
     optionUrl
     ?? env["OMEGA_TRAJECTDB_URL"]
     ?? env["TRAJECTDB_URL"]
     ?? (options.config !== undefined && Object.hasOwn(options.config, "url") ? options.config.url : undefined)
   );
+  // Local-only keeps trajectory records on this machine: a remote server is dropped, a loopback one kept.
+  const explicitUrl = localOnly && configuredUrl !== undefined && !isLoopbackUrl(configuredUrl) ? undefined : configuredUrl;
   const apiKey = optionApiKey ?? env["OMEGA_TRAJECTDB_API_KEY"]?.trim() ?? env["TRAJECTDB_API_KEY"]?.trim();
   const envAutoDetect = env["OMEGA_TRAJECTDB_AUTODETECT"]?.trim().toLowerCase();
   const envOffline = env["OMEGA_OFFLINE"]?.trim().toLowerCase();
   const offlineDisabled = envOffline === "1" || envOffline === "true" || envOffline === "yes";
-  const autoDetect = options.autoDetect
+  const autoDetect = localOnly ? false : options.autoDetect
     ?? (offlineDisabled || envAutoDetect === "0" || envAutoDetect === "false" || envAutoDetect === "off"
       ? false
       : (options.config !== undefined && Object.hasOwn(options.config, "autoDetect") && options.config.autoDetect === false
@@ -845,6 +849,10 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     const normalized = normalizeHttpUrl(raw);
     if (normalized === undefined) {
       lastProbeError = `invalid TrajectDB URL: ${redactSensitiveText(raw).slice(0, 80)}`;
+      return { ok: false, connected: false, error: lastProbeError, persisted: false };
+    }
+    if (localOnly && !isLoopbackUrl(normalized)) {
+      lastProbeError = "local-only mode keeps trajectories on this machine; only a loopback TrajectDB server can be connected";
       return { ok: false, connected: false, error: lastProbeError, persisted: false };
     }
     const timeoutMs = opts?.timeoutMs ?? (targetUrl !== undefined ? 2_000 : probeTimeoutMs);
@@ -1436,4 +1444,13 @@ export function createTrajectDbSlashCommand<Ctx>(
       }
     }
   };
+}
+
+function isLoopbackUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/gu, "").toLowerCase();
+    return host === "localhost" || host === "::1" || /^127(?:\.\d{1,3}){3}$/u.test(host);
+  } catch {
+    return false;
+  }
 }

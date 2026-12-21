@@ -51,7 +51,8 @@ export function collectLocalAgentImportables(options: ScanLocalAgentsOptions = {
     safeRead(() => readCodexImportables({ home, fs, env, homeExplicit }), "codex", "Codex", `${home}/.codex`),
     safeRead(() => readGeminiImportables({ home, fs, env }), "gemini-cli", "Gemini CLI", `${home}/.gemini`),
     safeRead(() => readCursorImportables({ home, fs }), "cursor", "Cursor", `${home}/.cursor`),
-    safeRead(() => readAntigravityImportables({ home, ...(options.workspace !== undefined ? { workspace: options.workspace } : {}), fs }), "antigravity", "Antigravity", `${home}/.gemini/antigravity`)
+    // Without an injected port the reader reads the workspace's own files symlink-confined.
+    safeRead(() => readAntigravityImportables({ home, ...(options.workspace !== undefined ? { workspace: options.workspace } : {}), ...(options.fs !== undefined ? { fs: options.fs } : {}) }), "antigravity", "Antigravity", `${home}/.gemini/antigravity`)
   ];
 }
 

@@ -146,21 +146,17 @@ export interface VerifyTreeAcceptanceCheck {
 }
 
 /**
- * Turn the user's trusted chat-config commands into executable acceptance gates.
- * Commands are intentionally kept as commands (rather than inferred package scripts):
- * the user decides exactly which test, lint, typecheck, or other quality checks matter.
+ * Turn the user's trusted `setup.verificationCommands` into executable acceptance gates.
+ * Only that explicit list counts: `setup.commands` is filled in automatically by `/setup`,
+ * and nothing should run after every turn that the user did not ask for by name.
  */
 export function configuredVerifyTreeAcceptanceChecks(
   config: Pick<ChatConfig, "setup"> | undefined
 ): readonly VerifyTreeAcceptanceCheck[] {
   const setup = config?.setup;
   if (setup === undefined) return [];
-  const entries: Array<readonly [string, string]> = [
-    ["test", setup.commands?.test ?? ""],
-    ["lint", setup.commands?.lint ?? ""],
-    ["build", setup.commands?.build ?? ""],
-    ...(setup.verificationCommands ?? []).map((command, index) => [`gate-${index + 1}`, command] as const)
-  ];
+  const entries: Array<readonly [string, string]> = (setup.verificationCommands ?? [])
+    .map((command, index) => [`gate-${index + 1}`, command] as const);
   const seen = new Set<string>();
   const checks: VerifyTreeAcceptanceCheck[] = [];
   for (const [name, rawCommand] of entries) {
@@ -176,6 +172,34 @@ export function configuredVerifyTreeAcceptanceChecks(
     });
   }
   return checks;
+}
+
+/** Files that decide what a gate command runs. A turn that edited one does not get its gates run unreviewed. */
+const GATE_DEFINITION_FILES = new Set([
+  "package.json", "Makefile", "makefile", "GNUmakefile", "justfile", "Justfile", "Taskfile.yml",
+  "pyproject.toml", "tox.ini", "noxfile.py", "chat.config.json"
+]);
+
+function changedGateDefinition(filesChanged: readonly string[]): string | undefined {
+  return filesChanged.find((file) => GATE_DEFINITION_FILES.has(path.basename(file)));
+}
+
+function gatesForTurn(
+  checks: readonly VerifyTreeAcceptanceCheck[],
+  definition: string | undefined
+): readonly VerifyTreeAcceptanceCheck[] {
+  if (definition === undefined) return checks;
+  return checks.map((check) => check.command === undefined ? check : {
+    id: check.id,
+    description: check.description,
+    run: () => ({ passed: false, detail: `not run: ${definition} changed during this goal, which can change what the gate runs; review it and run the gate yourself` })
+  });
+}
+
+/** Whether the configured gates passed this turn; undefined when none ran (for example a turn with no file changes). */
+export function configuredGatesPassed(receipt: VerifyTreeReceipt | undefined): boolean | undefined {
+  const gates = receipt?.checks.filter((check) => check.id.startsWith("config:")) ?? [];
+  return gates.length === 0 ? undefined : gates.every((check) => check.passed);
 }
 
 export interface VerifyTreeCheckExecutionResult {
@@ -1635,11 +1659,14 @@ export function createVerifyTreeController(options: {
   readonly initialMode?: VerifyTreeMode;
   readonly env?: NodeJS.ProcessEnv;
   readonly persistToUserConfig?: boolean;
-  /** Explicit user-declared gates. When present, deep verification runs exactly these checks. */
+  /** Explicit user-declared gates. In deep mode, while `acceptanceChecksActive` holds, deep verification runs exactly these checks. */
   readonly acceptanceChecks?: readonly VerifyTreeAcceptanceCheck[];
+  /** When the gates run (the TUI: only during a `/goal` loop). Default: always in deep mode. */
+  readonly acceptanceChecksActive?: () => boolean;
 } = {}): VerifyTreeController {
   let mode: VerifyTreeMode = options.initialMode ?? "fast";
   let lastReceipt: VerifyTreeReceipt | undefined;
+  let gateDefinitionChanged: string | undefined;
   let totalRuns = 0;
   let totalRollbacks = 0;
 
@@ -1670,12 +1697,13 @@ export function createVerifyTreeController(options: {
       }
     },
     async evaluateTurn(input: Omit<RunDeepVerifyTreeInput, "mode">): Promise<VerifyTreeReceipt> {
-      const receipt = mode === "deep" || options.acceptanceChecks !== undefined
-        ? await runDeepVerifyTree({
-            ...input,
-            ...(options.acceptanceChecks !== undefined ? { acceptanceChecks: options.acceptanceChecks } : {}),
-            mode: "deep"
-          })
+      const gatesActive = options.acceptanceChecks !== undefined && (options.acceptanceChecksActive?.() ?? true);
+      // Once a gate's definition changed, the gates stay unrun until the goal loop ends: the next
+      // iteration would otherwise run the edited script unreviewed.
+      gateDefinitionChanged = gatesActive ? gateDefinitionChanged ?? changedGateDefinition(input.filesChanged ?? []) : undefined;
+      const gates = gatesActive ? gatesForTurn(options.acceptanceChecks!, gateDefinitionChanged) : undefined;
+      const receipt = mode === "deep"
+        ? await runDeepVerifyTree({ ...input, ...(gates !== undefined ? { acceptanceChecks: gates } : {}), mode: "deep" })
         : await runFastVerifyGate({ ...input, mode });
       if (receipt.verdict !== "skipped" || receipt.securityRefusalShortCircuit) {
         lastReceipt = receipt;

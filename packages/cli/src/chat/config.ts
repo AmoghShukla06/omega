@@ -11,6 +11,7 @@ import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 
 export interface ChatMcpServerConfig {
   readonly name: string;
@@ -299,7 +300,7 @@ const INSTRUCTION_KEYS = ["maxFileChars", "maxTotalChars"] as const;
 const TERMINAL_PREFERENCE_KEYS = ["title", "theme", "statusline", "keymap", "vimMode"] as const;
 const SETUP_KEYS = [
   "completedAt", "projectId", "projectInstructions", "commands", "mcpPolicy", "subagentPolicy", "realtimePolicy",
-  "notificationPolicy", "smokePreference", "sandboxRoots", "verification"
+  "notificationPolicy", "smokePreference", "sandboxRoots", "verification", "verificationCommands"
 ] as const;
 const BROWSER_KEYS = ["allowedOrigins", "deniedOrigins", "blockIpLiterals"] as const;
 const TRAJECTDB_KEYS = ["url", "autoDetect", "recall", "storePath"] as const;
@@ -337,6 +338,16 @@ function configKeyHint(key: string, allowed: readonly string[]): string | undefi
   return match !== undefined && match.distance <= Math.max(2, Math.floor(key.length / 3)) ? match.candidate : undefined;
 }
 
+/** Keys Omega itself writes to the top of the user config (`omega theme`, the TUI picker, feature toggles). */
+const USER_TOP_LEVEL_KEYS = ["releaseBaseUrl", "releaseChannel", "autoUpdate", "_configVersion", "theme", "features", ...CONNECT_CONFIG_KEYS] as const;
+const MAX_DIAGNOSTIC_KEY_CHARS = 80;
+
+/** A config key comes from a file the repo may control: print it without terminal controls and bounded. */
+function displayConfigKey(key: string): string {
+  const safe = sanitizeExternalTerminalText(key).replace(/[\n\t]/gu, " ");
+  return safe.length > MAX_DIAGNOSTIC_KEY_CHARS ? `${safe.slice(0, MAX_DIAGNOSTIC_KEY_CHARS - 1)}…` : safe;
+}
+
 function diagnosticPath(prefix: string, key: string): string {
   return prefix.length > 0 ? `${prefix}.${key}` : key;
 }
@@ -361,12 +372,13 @@ function warnUnknownKeys(
   for (const key of Object.keys(record)) {
     if (allowed.includes(key)) continue;
     const hint = configKeyHint(key, allowed);
+    const shown = diagnosticPath(prefix, displayConfigKey(key));
     addConfigDiagnostic(
       diagnostics,
       context,
       "unknown-key",
-      diagnosticPath(prefix, key),
-      `Unknown chat config key "${diagnosticPath(prefix, key)}"${hint === undefined ? "" : `; did you mean "${diagnosticPath(prefix, hint)}"`}. It was ignored.`
+      shown,
+      `Unknown chat config key "${shown}"${hint === undefined ? "" : `; did you mean "${diagnosticPath(prefix, hint)}"`}. It was ignored.`
     );
   }
 }
@@ -392,7 +404,7 @@ function inspectChatConfigDiagnostics(
     warnUnknownKeys(
       chat,
       includeReleaseKeys
-        ? [...CHAT_CONFIG_KEYS, "releaseBaseUrl", "releaseChannel", "autoUpdate", "_configVersion", ...CONNECT_CONFIG_KEYS]
+        ? [...CHAT_CONFIG_KEYS, ...USER_TOP_LEVEL_KEYS]
         : [...CHAT_CONFIG_KEYS, "_configVersion"],
       prefix,
       context,
@@ -464,7 +476,7 @@ function inspectChatConfigDiagnostics(
     for (const key of ["completedAt", "projectId", "projectInstructions", "mcpPolicy", "subagentPolicy", "realtimePolicy", "notificationPolicy", "smokePreference"] as const) {
       if (Object.hasOwn(record, key) && typeof record[key] !== "string") warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "a string");
     }
-    for (const key of ["sandboxRoots", "verification"] as const) {
+    for (const key of ["sandboxRoots", "verification", "verificationCommands"] as const) {
       if (Object.hasOwn(record, key) && (!Array.isArray(record[key]) || record[key].some((value) => typeof value !== "string"))) warnInvalidValue(diagnostics, context, diagnosticPath(path, key), "an array of strings");
     }
     if (Object.hasOwn(record, "commands")) {
@@ -528,7 +540,7 @@ export function pickChatConfigWithDiagnostics(
   } satisfies { readonly source: ChatConfigDiagnosticSource; readonly file?: string };
   const nestedChat = isRecord(raw.chat);
   if (nestedChat) {
-    warnUnknownKeys(raw, ["chat", "releaseBaseUrl", "releaseChannel", "autoUpdate", "_configVersion", ...CONNECT_CONFIG_KEYS], "", context, diagnostics);
+    warnUnknownKeys(raw, ["chat", ...USER_TOP_LEVEL_KEYS], "", context, diagnostics);
   } else {
     if (Object.hasOwn(raw, "chat")) warnInvalidValue(diagnostics, context, "chat", "an object");
   }

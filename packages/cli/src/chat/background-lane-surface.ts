@@ -297,7 +297,8 @@ const CONTINUE_REFUSAL_COPY: Readonly<Record<string, string>> = {
   task_tree_lane: "task-tree lanes keep their governed retry rules",
   workflow_lane: "workflow lanes are driven by /workflow-approve",
   script_lane: "script lanes answer a journaled step and cannot accept follow-ups",
-  tool_budget_exhausted: "this turn has no tool-call budget left for another lane"
+  tool_budget_exhausted: "this turn has no tool-call budget left for another lane",
+  model_not_admitted: "the agent's model is not registered here or is blocked by policy"
 };
 
 function continueRefusalNext(result: Extract<BackgroundContinueReceiptResult, { readonly ok: false }>): string {

@@ -279,16 +279,16 @@ function fileSinkFor(filePath: string): FileTraceSink {
 export function resolveDefaultTraceSinkDetail(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): DefaultTraceSinkResolution {
-  if (traceExportOff(env)) return { sink: new InMemoryTraceSink({ maxEvents: DEFAULT_TRACE_SINK_MAX_EVENTS }), otlp: false, file: undefined, egress: undefined }; const key = egressCacheKey(env);
-  let egress = egressByConfig.get(key);
-  if (egress === undefined) {
+  if (traceExportOff(env)) return { sink: new InMemoryTraceSink({ maxEvents: DEFAULT_TRACE_SINK_MAX_EVENTS }), otlp: false, file: undefined, egress: undefined }; const key = egressCacheKey(env); const remote = !localOnlyTraceMode(env);
+  let egress = remote ? egressByConfig.get(key) : undefined;
+  if (egress === undefined && remote) {
     egress = resolveOtelEgressFromEnv(env);
     if (egress !== undefined) egressByConfig.set(key, egress);
   }
 
   const filePath = env.OMEGA_TRACE_FILE?.trim();
   const hasFile = filePath !== undefined && filePath !== "";
-  const traject = resolveTrajectEgress(env);
+  const traject = remote ? resolveTrajectEgress(env) : undefined;
   const sinks: TraceSink[] = [];
   // OTLP and TrajectDB egress sinks are write-only. Alone they would leave the runtime with a sink
   // that cannot `list`, and every trace reader (evals, workflow evals, simulation) would score an
@@ -376,15 +376,15 @@ export function resolveEgressOnlyTraceSink(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): TraceSink {
   if (traceExportOff(env)) return NOOP_TRACE_SINK;
-  const key = egressCacheKey(env);
-  let egress = egressByConfig.get(key);
-  if (egress === undefined) {
+  const key = egressCacheKey(env); const remote = !localOnlyTraceMode(env);
+  let egress = remote ? egressByConfig.get(key) : undefined;
+  if (egress === undefined && remote) {
     egress = resolveOtelEgressFromEnv(env);
     if (egress !== undefined) egressByConfig.set(key, egress);
   }
   const filePath = env.OMEGA_TRACE_FILE?.trim();
   const hasFile = filePath !== undefined && filePath !== "";
-  const traject = resolveTrajectEgress(env);
+  const traject = remote ? resolveTrajectEgress(env) : undefined;
   const sinks: TraceSink[] = [];
   if (egress !== undefined) sinks.push(egress);
   if (traject !== undefined) sinks.push(traject.sink);
@@ -452,3 +452,11 @@ function traceExportPolicyRefusal(variable: "OMEGA_TRACE_EXPORT_MODE" | "OTEL_EX
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ownField } from "./own-fields.js";
+
+/** `OMEGA_LOCAL_ONLY` (any value but "", 0, false, off or no, as in the CLI) keeps traces and logs on this machine. */
+function localOnlyTraceMode(env: Readonly<Record<string, string | undefined>>): boolean {
+  return [ownField(process.env, "OMEGA_LOCAL_ONLY"), ownField(env, "OMEGA_LOCAL_ONLY")].some((raw) => {
+    const value = raw?.trim().toLowerCase();
+    return value !== undefined && !["", "0", "false", "off", "no"].includes(value);
+  });
+}

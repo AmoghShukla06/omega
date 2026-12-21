@@ -22,6 +22,16 @@ describe("chat processing location", () => {
     });
   });
 
+  it("does not claim a Vertex region for the Gemini API route", () => {
+    expect(
+      resolveChatProcessingLocation({
+        backend: "google",
+        provider: "google",
+        env: { ...baseEnv, GOOGLE_CLOUD_LOCATION: "europe-west4" },
+      }),
+    ).toMatchObject({ source: "provider-default", provider: "google" });
+  });
+
   it("reports a configured Bedrock region", () => {
     expect(
       resolveChatProcessingLocation({

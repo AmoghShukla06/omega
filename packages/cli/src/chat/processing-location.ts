@@ -67,7 +67,8 @@ export function formatChatProcessingLocation(location: ChatProcessingLocation): 
 }
 
 function regionForRoute(route: string, env: NodeJS.ProcessEnv): string | undefined {
-  if (route.includes("vertex") || route.includes("google")) {
+  // Only Vertex honours GOOGLE_CLOUD_LOCATION; the `google` vendor is the global Gemini API.
+  if (route.includes("vertex")) {
     return nonEmpty(env.GOOGLE_CLOUD_LOCATION);
   }
   if (route.includes("bedrock")) {

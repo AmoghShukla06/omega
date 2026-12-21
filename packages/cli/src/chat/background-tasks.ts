@@ -59,6 +59,8 @@ export interface ChatBackgroundLiveState {
   costUsd: number;
   costPriced: boolean;
   unpricedReason?: string;
+  /** Streamed text not yet an event: deltas join until a newline, a size cap, another kind of event, or a pause. */
+  pendingText?: { readonly kind: "assistant" | "reasoning"; readonly text: string; readonly at: string };
 }
 
 export interface ChatBackgroundArtifact {
@@ -264,15 +266,21 @@ export function parseBackgroundCommand(
     return { ok: false, reason: "missing_task" };
   }
   const [first = "", ...rest] = trimmed.split(/\s+/);
-  const explicit = agents.find((agent) => agent.id === first);
+  // `@name` always names an agent, so a missing one is refused rather than run as researcher.
+  const named = first.startsWith("@") ? first.slice(1) : first;
+  const explicit = agents.find((agent) => agent.id === named);
   if (explicit !== undefined) {
     const task = rest.join(" ").trim();
     return task.length > 0 ? { ok: true, agent: explicit, task } : { ok: false, reason: "missing_task" };
   }
-  if (agents.length === 0) {
+  if (first.startsWith("@") && named.length > 0) {
+    return { ok: false, reason: `unknown_agent:${named}` };
+  }
+  const fallback = agents.find((agent) => agent.id === "researcher") ?? agents[0];
+  if (fallback === undefined) {
     return { ok: false, reason: "no_agents" };
   }
-  return { ok: false, reason: `unknown_agent:${first}` };
+  return { ok: true, agent: fallback, task: trimmed };
 }
 
 export function formatBackgroundUsage(
@@ -937,7 +945,7 @@ export function formatBackgroundCancelled(
 export interface ChatBackgroundCancelAllSummary {
   readonly cancelled: readonly {
     readonly id: string;
-    readonly previousStatus: Extract<ChatBackgroundTaskStatus, "running" | "stale">;
+    readonly previousStatus: Extract<ChatBackgroundTaskStatus, "running" | "waiting" | "stale">;
   }[];
 }
 

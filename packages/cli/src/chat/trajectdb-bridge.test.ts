@@ -567,6 +567,24 @@ describe("TrajectDB bridge chat-turn delivery under load", () => {
     expect(json.trajectdb.droppedRemoteRecords).toBe(3);
   });
 
+  it("keeps trajectory records on this machine under OMEGA_LOCAL_ONLY: no remote send, no probe", async () => {
+    const home = makeTempDir("omega-tdb-local-only-home-");
+    const ws = makeTempDir("omega-tdb-local-only-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_LOCAL_ONLY: "1", OMEGA_TRAJECTDB_URL: "https://trajectdb.example.test" };
+    const contacted: string[] = [];
+    const transport: TrajectDbRemoteTransport = {
+      health: async (url) => { contacted.push(`health ${url}`); return true; },
+      ingest: async (url) => { contacted.push(`ingest ${url}`); },
+      searchHybrid: async () => []
+    };
+    const bridge = createTrajectDbBridge({ workspaceRoot: ws, env, transport });
+    expect(await bridge.warmupAutoDetect()).toBe(false);
+    const record = await bridge.recordTurn(turn(ws, "Stay on this machine"));
+
+    expect(contacted).toEqual([]);
+    expect(bridge.listRecent(5).map((row) => row.id)).toContain(record.id);
+  });
+
   it("does not spend the full retry budget again on every turn after a dropped send", async () => {
     const home = makeTempDir("omega-tdb-cool-home-");
     const ws = makeTempDir("omega-tdb-cool-ws-");

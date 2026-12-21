@@ -278,6 +278,20 @@ describe("chat status formatters", () => {
     })) as { agents: { background: { total: number; cancelled: number } } };
     expect(agentsJson.agents.background).toMatchObject({ total: 1, cancelled: 1 });
 
+    const ownModels = formatAgentsStatus({
+      json: false,
+      mainAgentId: "omega-chat",
+      model: "echo",
+      delegateToolEnabled: true,
+      manualSubagents: [
+        { id: "scout", name: "Scout", scope: "read-only", model: "openai/gpt-x" },
+        { id: "far", name: "Far", scope: "read-only", remoteA2a: { url: "https://agents.example" } }
+      ],
+      backgroundTasks: []
+    });
+    expect(ownModels).toContain("Scout · model openai/gpt-x");
+    expect(ownModels).toContain("Far · model remote-a2a");
+
     const processJson = JSON.parse(formatProcessStatus({
       json: true,
       turn: 1,
