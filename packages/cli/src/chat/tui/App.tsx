@@ -1511,6 +1511,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         canCreate: true,
         canEdit: true,
         canDelete: controller.cancelScheduledTask !== undefined,
+        deleteLabel: "cancel this schedule",
         emptyLabel: "no active schedules — use /schedule to create one",
       },
       {
@@ -1520,6 +1521,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         canCreate: true,
         canEdit: true,
         canDelete: true,
+        deleteLabel: "clear this session's transcript",
         loading: controller.listSessions !== undefined,
         emptyLabel: "no saved sessions yet — they appear as you chat",
       },
@@ -1536,7 +1538,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             id: session.id,
             label: session.title ?? session.firstMessage ?? session.id,
             detail: `${session.turns} turn${session.turns === 1 ? "" : "s"}`,
-            ...(session.current ? { status: "current" } : {}),
+            // `/delete` clears the open session only, so no other row offers delete.
+            ...(session.current ? { status: "current" } : { canDelete: false }),
           })),
         });
       }).catch(() => updateResourceManagerTab("sessions", { loading: false, emptyLabel: "couldn't load sessions — try /sessions" }));
@@ -1566,8 +1569,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (tab === "schedules" && controller.cancelScheduledTask !== undefined) {
         const cancelled = controller.cancelScheduledTask(item.id);
         dispatch({ type: "system", text: cancelled ? `cancelled ${item.id}.` : `no scheduled task "${item.id}".` });
-      } else if (tab === "sessions") {
+      } else if (tab === "sessions" && item.canDelete !== false) {
         commandFor("/delete confirm");
+      } else if (tab === "sessions") {
+        dispatch({ type: "system", text: "only the open session can be cleared here; open it first, then delete. Nothing was deleted." });
       } else {
         dispatch({ type: "system", text: `${tab} items are managed by their existing command surface; nothing was deleted.` });
       }
@@ -2272,7 +2277,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
+  // of them opens behind the arrival barrier below, so this one list keeps the two in step.
+  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = otherOverlayActive || activeApproval !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2365,9 +2373,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Something else owned the keyboard when the card took over: the keys in flight were aimed at THAT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card opens behind an arrival
   // barrier that spends the first non-text key on handing the keys over.
-  const approvalOverOtherOverlay = approvalShown && (state.showCommandPalette || state.showModelPicker || sessionPickerOpen
-    || processPanelOpen || configurator !== undefined || authOverlayOpen || termsCard !== undefined || elicitation !== undefined || pagerOpen
-    || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined));
+  const approvalOverOtherOverlay = approvalShown && otherOverlayActive;
   // Only the FIRST card of a takeover is behind the barrier. The overlay underneath stays open (so it
   // comes back after the cards), and without this every card queued behind the first also opened
   // behind the barrier and ate the first key the person aimed at IT — Ctrl-C included, so stopping

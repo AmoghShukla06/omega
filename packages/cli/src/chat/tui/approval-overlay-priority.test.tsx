@@ -158,6 +158,25 @@ describe("approval overlay priority", () => {
     expect(h.resolveApproval).toHaveBeenCalledWith("ap-1", "deny");
   });
 
+  it("a card that takes over from /manage opens behind the arrival barrier — ↓⏎ meant for the manager still denies", async () => {
+    const h = harness();
+    const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/manage");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("manage your Omega"));
+    h.setBusy(true);
+    h.emit(REQUEST);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
+    await settleKey();
+
+    stdin.write(DOWN);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that key was not used"));
+    await settleKey();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(h.resolveApproval).toHaveBeenCalledTimes(1));
+    expect(h.resolveApproval).toHaveBeenCalledWith("ap-1", "deny");
+  });
+
   it("an approval over the plain composer has no arrival barrier (↓⏎ reaches once)", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);

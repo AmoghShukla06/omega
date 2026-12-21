@@ -12,6 +12,8 @@ export interface ResourceManagerItem {
   readonly label: string;
   readonly detail?: string;
   readonly status?: string;
+  /** False keeps this row out of the tab's delete gesture (for example a session that is not the open one). */
+  readonly canDelete?: boolean;
 }
 
 export interface ResourceManagerTab {
@@ -24,6 +26,8 @@ export interface ResourceManagerTab {
   readonly canCreate?: boolean;
   readonly canEdit?: boolean;
   readonly canDelete?: boolean;
+  /** What confirming a delete does on this tab, shown in the confirm hint ("cancel this schedule"). */
+  readonly deleteLabel?: string;
 }
 
 export type ResourceManagerAction = "open" | "create" | "edit" | "delete";
@@ -96,6 +100,10 @@ export function resourceManagerKeyAction(
   if (key.leftArrow || (key.tab && key.shift)) return { kind: "tab", delta: -1 };
   if (key.rightArrow || key.tab) return { kind: "tab", delta: 1 };
   return { kind: "noop" };
+}
+
+function canDeleteRow(tab: ResourceManagerTab, item: ResourceManagerItem): boolean {
+  return tab.canDelete === true && item.canDelete !== false;
 }
 
 const MAX_VISIBLE_ROWS = 12;
@@ -179,6 +187,15 @@ export function ResourceManager({
       }
       return;
     }
+    // A held key repeats, so the confirming step is Enter and never `d` again: `d` arms the row and
+    // any other key disarms it without acting.
+    const armed = live.current.confirmId;
+    if (armed !== undefined) {
+      sync({ confirmId: undefined });
+      const item = currentTab.items.find((candidate) => candidate.id === armed);
+      if (key.return && item !== undefined) onAction(currentTab.id, item, "delete");
+      return;
+    }
 
     const action = resourceManagerKeyAction(input, key);
     if (action.kind === "cancel") {
@@ -223,13 +240,8 @@ export function ResourceManager({
       onAction(currentTab.id, currentSelected, "open");
       return;
     }
-    if (action.kind === "delete" && currentSelected !== undefined && currentTab.canDelete) {
-      if (live.current.confirmId === currentSelected.id) {
-        sync({ confirmId: undefined });
-        onAction(currentTab.id, currentSelected, "delete");
-      } else {
-        sync({ confirmId: currentSelected.id });
-      }
+    if (action.kind === "delete" && currentSelected !== undefined && canDeleteRow(currentTab, currentSelected)) {
+      sync({ confirmId: currentSelected.id });
     }
   });
 
@@ -287,7 +299,9 @@ export function ResourceManager({
               <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
                 {clip(label, 2)}
               </Text>
-              {pendingDelete ? <Text color={theme.warn}>{"  press d again to cancel"}</Text> : null}
+              {pendingDelete ? (
+                <Text color={theme.warn}>{`  enter to ${activeTab?.deleteLabel ?? "delete"} · any other key keeps it`}</Text>
+              ) : null}
             </Text>
           );
         })}
@@ -296,7 +310,7 @@ export function ResourceManager({
       <Box marginTop={1}>
         <Text color={theme.dim} wrap="truncate-end">
           {clip(
-            `c create · e edit · ${activeTab?.canDelete ? "d delete · " : ""}↑/↓ select · ←/→ tabs · / filter · enter view · esc close`,
+            `c create · e edit · ${activeTab !== undefined && selected !== undefined && canDeleteRow(activeTab, selected) ? "d delete · " : ""}↑/↓ select · ←/→ tabs · / filter · enter view · esc close`,
           )}
         </Text>
       </Box>

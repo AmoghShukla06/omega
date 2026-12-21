@@ -66,7 +66,7 @@ describe("ResourceManager", () => {
     );
   });
 
-  it("requires a second delete keypress before cancelling a schedule", async () => {
+  it("arms delete with d and confirms only with enter", async () => {
     const onAction = vi.fn();
     const view = render(
       <ResourceManager
@@ -82,10 +82,56 @@ describe("ResourceManager", () => {
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("[schedules]"));
     view.stdin.write("d");
     expect(onAction).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("press d again to cancel"));
-    view.stdin.write("d");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter to delete"));
+    view.stdin.write("\r");
     await vi.waitFor(() =>
       expect(onAction).toHaveBeenCalledWith("schedules", tabs[1]!.items[0], "delete"),
     );
+  });
+
+  // A held `d` auto-repeats, so a repeated `d` must never be the confirming step.
+  it("never deletes on a repeated d", async () => {
+    const onAction = vi.fn();
+    const view = render(
+      <ResourceManager theme={defaultTuiTheme} tabs={tabs} columns={100} rows={24} onAction={onAction} onClose={() => {}} />,
+    );
+    view.stdin.write("\x1b[C");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("[schedules]"));
+    for (const _ of [1, 2, 3, 4]) view.stdin.write("d");
+    view.stdin.write("dd");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it("shows the tab's delete wording and leaves rows that opt out alone", async () => {
+    const onAction = vi.fn();
+    const sessionTabs: readonly ResourceManagerTab[] = [
+      {
+        id: "sessions",
+        label: "sessions",
+        canDelete: true,
+        deleteLabel: "clear this session's transcript",
+        items: [
+          { id: "s-old", label: "older session", canDelete: false },
+          { id: "s-now", label: "open session", status: "current" },
+        ],
+      },
+    ];
+    const view = render(
+      <ResourceManager theme={defaultTuiTheme} tabs={sessionTabs} columns={100} rows={24} onAction={onAction} onClose={() => {}} />,
+    );
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("older session"));
+    expect(view.lastFrame() ?? "").not.toContain("d delete");
+    view.stdin.write("d");
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(onAction).toHaveBeenCalledWith("sessions", sessionTabs[0]!.items[0], "open"));
+    expect(onAction).not.toHaveBeenCalledWith("sessions", expect.anything(), "delete");
+
+    view.stdin.write("j");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("d delete"));
+    view.stdin.write("d");
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("enter to clear this session's transcript"));
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(onAction).toHaveBeenCalledWith("sessions", sessionTabs[0]!.items[1], "delete"));
   });
 });
