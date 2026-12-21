@@ -6,7 +6,9 @@
  * {@link CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES} reminders. The gate arms only after a call core counts as a workspace change
  * (a file write, edit, delete or move, or a shell, terminal or Python session command), so a turn that only reads or answers
  * gets no reminder. After a change, a successful run of one of the workdir's own test entry points clears it; with no entry
- * point in the workdir, any successful command does. The gate runs no command itself: it only sends the model back with
+ * point in the workdir, any successful command does. Direct `vitest`, `jest` and `tsc` runs (also through `npx` or
+ * `pnpm exec`) and a package's `typecheck` script count as checks, and a line that only reads (`git status`, `git diff`,
+ * `ls`, `grep`, ...) neither arms the gate nor undoes a check that passed. The gate runs no command itself: it only sends the model back with
  * core's `VERIFY_GATE_NUDGE_TEXT`, and after the last reminder the finish is allowed and counted as an override.
  *
  * `--verify-gate on|off`, else the chat config's `"verifyGate": "on" | "off"`, else on. An interactive session (TUI or
@@ -70,7 +72,8 @@ export function chatHeadlessVerifyGateOption(input: {
       createVerifyGate(input.workspaceRoot, {
         strictFallbackCommands: true,
         extendedTestRunners: true,
-        allowCompoundVerification: true
+        allowCompoundVerification: true,
+        ignoreReadOnlyCommands: true
       }),
       { maxNudges: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES }
     )

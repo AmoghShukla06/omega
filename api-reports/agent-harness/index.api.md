@@ -4450,6 +4450,7 @@ export interface VerifyGateOptions {
     readonly extendedTestRunners?: boolean;
     readonly fs?: VerifyGateFs;
     readonly graderPaths?: readonly string[];
+    readonly ignoreReadOnlyCommands?: boolean;
     readonly strictFallbackCommands?: boolean;
 }
 
