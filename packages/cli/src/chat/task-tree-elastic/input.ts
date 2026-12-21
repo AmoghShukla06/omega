@@ -28,8 +28,8 @@ export function parseTaskTreeElasticInput(rawInput: JsonValue | undefined): Pars
       dispatch: parsed.request.dispatch,
       waitMs: parsed.request.waitMs,
       ...(parsed.request.nodeId !== undefined ? { nodeId: parsed.request.nodeId } : {}),
-      maxMembers: boundedNumber(input.maxMembers, 6, 8),
-      maxConcurrent: boundedNumber(input.maxConcurrent, 3, 6),
+      maxMembers: boundedNumber(input.maxMembers, 6, Number.POSITIVE_INFINITY), // any count: the run-wide member limit and budgets bound it
+      maxConcurrent: boundedNumber(input.maxConcurrent, 3, Number.POSITIVE_INFINITY), // any width: the run-wide member limit bounds it
     },
   };
 }

@@ -622,7 +622,7 @@ export const SOCIETY_CHAIN_WITHOUT_REASON_NOTE =
 export interface SocietyChatTurnInput {
   /** Opt-in, OFF by default: members work in their own copies (`SocietyRunOptions.memberCopies`). Forwarded only when true. */
   readonly memberCopies?: boolean;
-  /** With `memberCopies`: members of a wave at once (2 to 32). Forwarded only with `memberCopies`. */
+  /** Members working at once across the whole run, every team and nested society included (2 to 32 with `memberCopies`). */
   readonly maxConcurrentSubtasks?: number;
   /** With `memberCopies`: the integrating step's mode. Default `"rewrite"`. */
   readonly integratorMode?: SocietyMemberCopiesIntegratorMode;
@@ -638,12 +638,13 @@ export interface SocietyChatTurnResult {
   readonly memberCopies?: SocietyMemberCopiesOutcome;
 }
 
-/** The member-copies options a turn forwards to `runSociety`: none unless `memberCopies` is true. */
+/** The width a turn forwards to `runSociety` on every route, and the member-copies options only when `memberCopies` is true. */
 function societyTurnMemberCopiesOptions(input: SocietyChatTurnInput): Partial<SocietyRunOptions> {
-  if (input.memberCopies !== true) return {};
+  const width = input.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: input.maxConcurrentSubtasks } : {};
+  if (input.memberCopies !== true) return width;
   return {
     memberCopies: true,
-    ...(input.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: input.maxConcurrentSubtasks } : {}),
+    ...width,
     ...(input.integratorMode !== undefined ? { integratorMode: input.integratorMode } : {}),
     ...(input.workspaceRoot !== undefined ? { workspaceRoot: input.workspaceRoot } : {}),
     ...(input.confirmMemberCopies !== undefined ? { confirmMemberCopies: input.confirmMemberCopies } : {}),

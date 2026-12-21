@@ -8776,6 +8776,14 @@ interface SocietyRole {
 }
 
 // @public
+interface SocietyRunLimiter {
+    readonly active: () => number;
+    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined) => Promise<T>;
+    readonly size: number;
+    readonly waiting: () => number;
+}
+
+// @public
 interface SocietyRuntimeDependencyHandoff {
     readonly artifact?: string;
     readonly depId: string;
@@ -8903,6 +8911,11 @@ interface SocietyRuntimeOptions {
 interface SocietyRuntimeOptions {
     readonly debateParallel?: boolean;
     readonly debateStopOnConsensus?: boolean;
+}
+
+// @public
+interface SocietyRuntimeOptions {
+    readonly runLimiter?: SocietyRunLimiter;
 }
 
 // @public

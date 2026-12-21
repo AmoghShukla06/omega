@@ -1803,13 +1803,13 @@ export interface SocietyRuntimeOptions {
   /**
    * The task's work directory: a directory on this machine's file system. Each `workerExecutor` member gets it as
    * `context.workDirectory`. With `maxConcurrentSubtasks` above 1, each subtask of a wave that runs two or more
-   * subtasks gets its own copy instead (`context.workDirectoryIsCopy`), made before any member of the wave starts;
+   * subtasks gets its own copy instead (`context.workDirectoryIsCopy`), made before any member of the wave starts (a wave of more than `maxConcurrentSubtasks` runs in slices of that many, each with copies for its own members only);
    * after the wave each copy is compared with the work directory as the wave found it, by content hash, and what the
    * member added, changed or deleted is brought in. Two members that changed one path differently are a conflict
    * (`SocietyRunResult.workDirectory.conflicts`, naming the path and both members): the work directory keeps the
    * bytes it had when the wave started, each member's version is saved (under `conflictsDirectory`, which the host
    * removes once it has read it), and the run is not `completed`. The paths under a conflicted path are held back
-   * too. The next wave starts from the merged directory. A wave of one subtask, and every wave at width 1, works in
+   * too. The next wave, and a wave's next slice, starts from the merged directory, so members of different slices are not compared and cannot conflict. A wave of one subtask, and every wave at width 1, works in
    * the work directory itself, as before, with no copy. Members that are models (`workerProvider`) get no directory.
    *
    * In a git repository each copy is the member's own detached git worktree at the work directory's HEAD, holding
@@ -2903,7 +2903,7 @@ export async function runSociety(
   } = {},
   options: SocietyRuntimeOptions = {}
 ): Promise<SocietyRunResult> {
-  const pin = currentManagedMemberTaskPin();
+  if (societyRunStartsInsideTurn(options, options.runLimiter)) return runSociety(goal, candidates, policy, inheritedSocietyRunOptions(options)); const pin = currentManagedMemberTaskPin();
   if (pin !== undefined && !admittedManagedSocietyOptions.has(options)) {
     return pin.runRoot(() => {
       const snapshot = { ...options };
@@ -2993,7 +2993,7 @@ export async function runSociety(
       `maxConcurrentSubtasks must be a positive integer, got ${String(options.maxConcurrentSubtasks)}.`
     );
   }
-  const workDirectory: string | undefined = options.workDirectory;
+  const workDirectory: string | undefined = options.workDirectory; const runLimiter = options.runLimiter ?? createSocietyRunLimiter(maxConcurrentSubtasks); // the run's members at once (society-run-limiter.ts)
   if (workDirectory !== undefined && (typeof workDirectory !== "string" || workDirectory.length === 0)) {
     throw new TypeError("workDirectory must be a non-empty path when supplied.");
   }
@@ -6195,7 +6195,7 @@ export async function runSociety(
   let abortFailure: { readonly error: object } | undefined;
   // Each conflicted path just before the plan's integrating subtask ran; set only when it ran with conflicts.
   let conflictPathsBeforeIntegratingSubtask: ReadonlyMap<SocietyWorkDirectoryConflict, ConflictPathState> | undefined;
-  try {
+  const takeTurnBack = giveBackSocietyRunTurn(); try { // a society started in a member's work planned on its turn; its members need it now
     for (let waveIndex = 0; waveIndex < waves.length; waveIndex++) {
       throwIfSocietyAborted(signal);
       const wave = waves[waveIndex]!;
@@ -6521,62 +6521,65 @@ export async function runSociety(
       // A wave whose members write at the same time gets copies of the work directory, merged back after it
       // however it ends; a wave that cannot have copies runs one member at a time (isolateWaveWorkDirectory).
       // Any other wave, and every wave at width 1, dispatches exactly as before, with no await in front of it.
-      const toIsolate = waveSubtasksToIsolate(wave);
-      const isolation = toIsolate.length > 0 ? await isolateWaveWorkDirectory(waveIndex, toIsolate) : undefined;
-      const waveWidth = isolation?.kind === "sequential" ? 1 : maxConcurrentSubtasks;
-      try {
-        if (waveWidth <= 1) {
-          // Default: strictly sequential — dispatch, settle, then next (the legacy byte-identical path).
-          for (const subtaskId of wave) {
-            const tripped = checkWaveBudgets(0);
-            if (tripped !== undefined) {
-              terminatedBy = tripped;
-              break;
+      for (const slice of memberCopySlices(wave, maxConcurrentSubtasks, workDirectory !== undefined && memberWorkDirectoryOptions !== undefined && options.workerExecutor !== undefined)) {
+        if (terminatedBy !== undefined) break; // a slice after a stop starts nothing and makes no copies
+        const toIsolate = waveSubtasksToIsolate(slice);
+        const isolation = toIsolate.length > 0 ? await isolateWaveWorkDirectory(waveIndex, toIsolate) : undefined;
+        const waveWidth = isolation?.kind === "sequential" ? 1 : maxConcurrentSubtasks; const waveAdmission = (): string | undefined => options.getWorkBlockReason?.() ?? (clock() - startMs >= termination.maxWallClockMs ? `maxWallClockMs:${termination.maxWallClockMs}` : undefined); const refuseWaveSubtask = (reason: string): void => { terminatedBy ??= reason; };
+        try {
+          if (waveWidth <= 1) {
+            // Default: strictly sequential — dispatch, settle, then next (the legacy byte-identical path).
+            for (const subtaskId of slice) {
+              const tripped = checkWaveBudgets(0);
+              if (tripped !== undefined) {
+                terminatedBy = tripped;
+                break;
+              }
+              await limitedWaveSubtask(runLimiter, signal, waveAdmission, refuseWaveSubtask, () => runWaveSubtask(subtaskId));
             }
-            await runWaveSubtask(subtaskId);
-          }
-        } else {
-          // Bounded worker pool: dispatch strictly in wave order with at most N lifecycles in flight.
-          // The wave completes only when every dispatched subtask settles; a timed-out/failed subtask
-          // resolves through settleOrTimeout exactly as in the sequential path, so it cannot sink peers.
-          // A lifecycle REJECTION (an infrastructure throw, e.g. a failing mailbox store — worker errors
-          // are already caught inside onDeliver) stops new dispatches, lets in-flight siblings drain so
-          // no side effects continue past the throw, then propagates the FIRST error — the pool must
-          // never leave detached lifecycles or surface a second rejection as unhandled.
-          const inFlight = new Map<string, Promise<void>>();
-          let lifecycleErrored = false;
-          let firstLifecycleError: unknown;
-          for (const subtaskId of wave) {
-            while (inFlight.size >= waveWidth && !lifecycleErrored) {
-              await Promise.race(inFlight.values());
+          } else {
+            // Bounded worker pool: dispatch strictly in wave order with at most N lifecycles in flight.
+            // The wave completes only when every dispatched subtask settles; a timed-out/failed subtask
+            // resolves through settleOrTimeout exactly as in the sequential path, so it cannot sink peers.
+            // A lifecycle REJECTION (an infrastructure throw, e.g. a failing mailbox store — worker errors
+            // are already caught inside onDeliver) stops new dispatches, lets in-flight siblings drain so
+            // no side effects continue past the throw, then propagates the FIRST error — the pool must
+            // never leave detached lifecycles or surface a second rejection as unhandled.
+            const inFlight = new Map<string, Promise<void>>();
+            let lifecycleErrored = false;
+            let firstLifecycleError: unknown;
+            for (const subtaskId of slice) {
+              while (inFlight.size >= waveWidth && !lifecycleErrored) {
+                await Promise.race(inFlight.values());
+              }
+              if (lifecycleErrored) break;
+              const tripped = checkWaveBudgets(inFlight.size);
+              if (tripped !== undefined) {
+                terminatedBy = tripped;
+                break;
+              }
+              const lifecycle = limitedWaveSubtask(runLimiter, signal, waveAdmission, refuseWaveSubtask, () => runWaveSubtask(subtaskId))
+                .catch((err: unknown) => {
+                  if (!lifecycleErrored) {
+                    lifecycleErrored = true;
+                    firstLifecycleError = err;
+                  }
+                })
+                .finally(() => {
+                  inFlight.delete(subtaskId);
+                });
+              inFlight.set(subtaskId, lifecycle);
             }
-            if (lifecycleErrored) break;
-            const tripped = checkWaveBudgets(inFlight.size);
-            if (tripped !== undefined) {
-              terminatedBy = tripped;
-              break;
+            if (inFlight.size > 0) {
+              await Promise.all(inFlight.values());
             }
-            const lifecycle = runWaveSubtask(subtaskId)
-              .catch((err: unknown) => {
-                if (!lifecycleErrored) {
-                  lifecycleErrored = true;
-                  firstLifecycleError = err;
-                }
-              })
-              .finally(() => {
-                inFlight.delete(subtaskId);
-              });
-            inFlight.set(subtaskId, lifecycle);
+            if (lifecycleErrored) {
+              throw firstLifecycleError;
+            }
           }
-          if (inFlight.size > 0) {
-            await Promise.all(inFlight.values());
-          }
-          if (lifecycleErrored) {
-            throw firstLifecycleError;
-          }
+        } finally {
+          if (isolation?.kind === "copies") await mergeWaveWorkDirectory(waveIndex, isolation.snapshot);
         }
-      } finally {
-        if (isolation?.kind === "copies") await mergeWaveWorkDirectory(waveIndex, isolation.snapshot);
       }
 
       // Chaos handling: detect failed/unclaimed subtasks and re-delegate once
@@ -6634,7 +6637,7 @@ export async function runSociety(
     if (signal?.aborted !== true || !memberTaskErrorWasCanceled(error)) throw error;
     abortFailure = { error: error as object };
   } finally {
-    meshBus?.seat?.(societyId, []);
+    meshBus?.seat?.(societyId, []); await takeTurnBack(signal).catch(() => undefined); // canceled while it waits: no turn
   }
 
   // ==========================================================================
@@ -8511,3 +8514,77 @@ function memberStreamRun(sink: RuntimeModelStreamEventHandler | undefined): { re
 function memberStreamInput(sink: RuntimeModelStreamEventHandler | undefined): { readonly onModelStreamEvent?: RuntimeModelStreamEventHandler } {
   return sink === undefined ? {} : { onModelStreamEvent: sink };
 }
+
+/** The run-wide member limit (society-run-limiter.ts), declared here so the cited lines above keep their numbers. */
+export interface SocietyRuntimeOptions {
+  /**
+   * The run's limit on members working at once, shared by every society of the run: each member of a wave takes a
+   * turn from it before it starts and gives it back when it settles, so `maxConcurrentSubtasks` bounds the whole run,
+   * not each society. `runSocietyTree` with `maxConcurrentSubtasks` set passes one to every node. Absent, the society
+   * makes one of its own `maxConcurrentSubtasks`; a society started from inside a member's work takes that member's run's limiter and its
+   * admission (`getWorkBlockReason`), and gives the member's turn back while it runs.
+   */
+  readonly runLimiter?: SocietyRunLimiter;
+}
+
+/**
+ * One wave subtask under the run's member limit. When every turn is taken it waits for one, in order; once it has
+ * one it starts only while the run admits members (`admission`), else `refuse` gets the reason and it does not
+ * start. Canceled while it waits, it fails as a canceled dispatch does and holds no turn.
+ */
+function limitedWaveSubtask(
+  limiter: SocietyRunLimiter,
+  signal: AbortSignal | undefined,
+  admission: () => string | undefined,
+  refuse: (reason: string) => void,
+  run: () => Promise<void>
+): Promise<void> {
+  // A free turn dispatches exactly as without the limiter: no admission check and no await in front of it.
+  if (limiter.waiting() === 0 && limiter.active() < limiter.size) return limiter.run(run, undefined, admission);
+  let started = false;
+  return limiter.run(() => {
+    started = true;
+    const reason = admission();
+    if (reason !== undefined) {
+      refuse(reason);
+      return Promise.resolve();
+    }
+    return run();
+  }, signal, admission).catch((error: unknown) => {
+    if (!started && signal?.aborted === true) throw societyAbortError(signal);
+    throw error;
+  });
+}
+
+/** A flat society started from inside a member's work: it takes that member's run's limiter and admission. */
+function inheritedSocietyRunOptions(options: SocietyRuntimeOptions): SocietyRuntimeOptions {
+  const limiter = options.runLimiter ?? currentSocietyRunLimiter();
+  const parentAdmission = currentSocietyRunAdmission();
+  return nestedSocietyRunOptions({
+    ...options,
+    ...(limiter !== undefined ? { runLimiter: limiter } : {}),
+    ...(parentAdmission !== undefined ? { getWorkBlockReason: () => parentAdmission() ?? options.getWorkBlockReason?.() } : {}),
+  });
+}
+
+/**
+ * With member copies (`workDirectory`), a wave larger than the width runs in slices of `width` parts: copies are made
+ * for one slice's members just before they start and merged back once they end, so a node never holds more copies
+ * than members it can run at once. It is still one wave (its index, stall count and evolution are unchanged), and a
+ * later slice starts from what the earlier ones merged. Any other wave is one slice, exactly as before.
+ */
+function memberCopySlices(wave: readonly string[], width: number, copies: boolean): readonly (readonly string[])[] {
+  if (!copies || width <= 1 || wave.length <= width) return [wave];
+  return Array.from({ length: Math.ceil(wave.length / width) }, (_, i) => wave.slice(i * width, (i + 1) * width));
+}
+
+// Imports for the run-wide member limit, at the end so the lines above do not move.
+import {
+  createSocietyRunLimiter,
+  currentSocietyRunAdmission,
+  currentSocietyRunLimiter,
+  giveBackSocietyRunTurn,
+  nestedSocietyRunOptions,
+  societyRunStartsInsideTurn,
+  type SocietyRunLimiter,
+} from "./society-run-limiter.js";

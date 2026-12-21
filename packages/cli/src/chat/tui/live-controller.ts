@@ -542,7 +542,7 @@ import { parseForgedTools, forgedToolsAsDefinitions, type ForgedTool } from "../
 import { forgedToolRefusalFeedback, forgedToolsNotAttachedNotice, forgedToolsRefusedNotice, forgedToolsSavedNotice, type ForgedToolTestApproval } from "../forged-tool-tests.js";
 import { forgedToolTestApproval } from "../forged-tool-test-approval.js";
 import { ForgedToolStore, resolveForgedToolStorePath } from "../forged-tools-store.js"; import { LOAD_SKILL_TOOL_NAME, emptyLearnedSkillSet, fixedLiveLearnedSkillSet, learnedSkillRows, loadLiveLearnedSkillSet, type LearnedSkillSet } from "../learned-skills-loader.js";
-import { resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
+import { DEFAULT_MAX_DEPTH, resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
 import { createTuiTurnQueue, formatTuiTurnQueueAddRefusal } from "./turn-queue.js";
@@ -7177,6 +7177,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(activeTurnToolCallBudget !== undefined
                 ? { toolCallBudget: activeTurnToolCallBudget }
                 : {}),
+              // A society depth set above the default lets members of a delegated society delegate in turn.
+              ...(societyDepth !== undefined && societyDepth > DEFAULT_MAX_DEPTH ? { nestingDepth: societyDepth } : {}),
             });
 
         // MCP.4 hot-reconnect: re-bridge a configured-but-not-yet-loaded MCP server's tools INTO this running
@@ -13821,8 +13823,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     setSocietyDepth(n: number) {
-      // Clamp to the engine's supported range (0–4, mirroring resolveSocietyDepth's cap).
-      const clamped = Math.max(0, Math.min(4, Math.floor(n)));
+      // Any depth of at least 0 (Infinity for unlimited): the run's member limit and budgets bound a deep tree.
+      const clamped = Math.max(0, Math.floor(n));
       societyDepth = clamped;
       return clamped;
     },

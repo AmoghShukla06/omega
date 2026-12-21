@@ -143,12 +143,12 @@ export function resolveSocietyBudgetFromArgs(args: readonly string[]): { maxAgen
 
 export function resolveSocietyBudget(opts: { readonly depth?: number; readonly budget?: { readonly maxAgents?: number; readonly maxDepth?: number } }): { readonly maxAgents: number; readonly maxDepth: number } {
   const rawDepth = opts.budget?.maxDepth ?? opts.depth ?? DEFAULT_MAX_DEPTH;
-  const rawAgents = opts.budget?.maxAgents ?? DEFAULT_MAX_AGENTS;
-  const maxAgents = Math.max(1, Math.floor(Number.isFinite(rawAgents) ? rawAgents : DEFAULT_MAX_AGENTS));
+  const rawAgents = opts.budget?.maxAgents ?? DEFAULT_MAX_AGENTS; // Infinity (unlimited) is kept: the run's budgets bound it
+  const maxAgents = rawAgents === Number.POSITIVE_INFINITY ? rawAgents : Math.max(1, Math.floor(Number.isFinite(rawAgents) ? rawAgents : DEFAULT_MAX_AGENTS));
   return {
     // The root occupies the only seat. Growing a child would run another member instance even when
     // core reuses the same candidate id there; a one-agent ceiling therefore permits no child team.
-    maxDepth: maxAgents === 1 ? 0 : Math.max(0, Math.floor(Number.isFinite(rawDepth) ? rawDepth : DEFAULT_MAX_DEPTH)),
+    maxDepth: maxAgents === 1 ? 0 : rawDepth === Number.POSITIVE_INFINITY ? rawDepth : Math.max(0, Math.floor(Number.isFinite(rawDepth) ? rawDepth : DEFAULT_MAX_DEPTH)),
     maxAgents
   };
 }
@@ -183,8 +183,8 @@ export const SOCIETY_ROLES: readonly string[] = DEFAULT_ROLES;
 /**
  * Parse `--society-depth <n>` from CLI args (Phase F/perf knob). Lower depth = far fewer sequential model calls
  * (depth 0 ≈ a single team, no sub-society recursion → fast; depth 2 = full arch but several LLM calls before
- * the tree even appears). Returns undefined when absent/invalid (caller keeps its default of 2). Capped at 4 so
- * a typo can't spawn an enormous run.
+ * the tree even appears). Returns undefined when absent/invalid (caller keeps its default of 2). Any depth is taken,
+ * and `unlimited` is Infinity: the run's member limit and budgets bound how much a deep tree does.
  */
 export function resolveSocietyDepth(args: readonly string[]): number | undefined {
   const idx = args.indexOf("--society-depth");
@@ -192,11 +192,12 @@ export function resolveSocietyDepth(args: readonly string[]): number | undefined
   if (raw === undefined) {
     return undefined;
   }
+  if (raw === "unlimited") return Number.POSITIVE_INFINITY;
   const n = Number.parseInt(raw, 10);
   if (!Number.isFinite(n) || n < 0) {
     return undefined;
   }
-  return Math.min(n, 4);
+  return n;
 }
 const DEFAULT_STEPS = 16;
 /** Enough candidates that the manager's span can overflow the engine's span-of-control (5) when depth>0. */
@@ -218,7 +219,7 @@ function str(value: unknown): string | undefined {
 
 function initialTeamCharters(input: {
   readonly teams: readonly string[] | undefined;
-  readonly maxDepth: number;
+  readonly maxDepth: number; readonly steps: number; readonly maxTeams: number;
   readonly authorityScope: readonly string[];
   readonly parentTask: string;
   readonly parentSuccessCriteria: readonly string[];
@@ -227,7 +228,7 @@ function initialTeamCharters(input: {
     return undefined;
   }
   const uniqueGoals = [...new Set(input.teams.map((team) => team.trim()).filter((team) => team.length > 0))]
-    .slice(0, MAX_PARALLEL_TEAM_SEEDS);
+    .slice(0, input.maxTeams);
   if (uniqueGoals.length === 0) {
     return undefined;
   }
@@ -243,8 +244,8 @@ function initialTeamCharters(input: {
     ].join("\n\n"),
     successCriteria: [goal.slice(0, 120)],
     budget: {
-      steps: Math.max(1, Math.ceil(DEFAULT_STEPS / 2)),
-      depthRemaining: input.maxDepth - 1,
+      steps: Math.max(1, Math.ceil(input.steps / 2)),
+      depthRemaining: charterCount(input.maxDepth) - 1,
     },
     authorityScope: [...input.authorityScope],
   }));
@@ -312,11 +313,11 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const charter: Charter = {
     goal: buildGoal(task),
     successCriteria: task.successCriteria !== undefined ? [...task.successCriteria] : [task.text.slice(0, 80)],
-    budget: { steps: DEFAULT_STEPS, depthRemaining: cap.maxDepth },
+    budget: { steps: societyNodeSteps(cap.maxAgents), depthRemaining: charterCount(cap.maxDepth) },
     authorityScope,
   };
   const teamCharters = initialTeamCharters({
-    teams: opts.parallelTeams, maxDepth: cap.maxDepth, authorityScope,
+    teams: opts.parallelTeams, maxDepth: cap.maxDepth, steps: societyNodeSteps(cap.maxAgents), maxTeams: opts.maxParallelTeams ?? MAX_PARALLEL_TEAM_SEEDS, authorityScope,
     parentTask: task.text, parentSuccessCriteria: charter.successCriteria,
   });
   // Runtime charters retain the context; the tree keeps the concise assigned team title.
@@ -336,10 +337,10 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // culls/reproduces across waves so it ADJUSTS/GROWS within a run (fleet-proven; governed, reversible).
     societyLearning: {
       enabled: true,
-      survivalPressure: { enabled: true, carryingCapacity: Math.min(cap.maxAgents, SOCIETY_TREE_SEATS), selection: { atRiskBelow: 0.4, cullAtRisk: true } },
+      survivalPressure: { enabled: true, ...(Number.isFinite(cap.maxAgents) ? { carryingCapacity: cap.maxAgents } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
-    termination: { perSubtaskMs: 60_000 },
+    termination: { perSubtaskMs: 60_000, ...(societyNodeSteps(cap.maxAgents) > DEFAULT_STEPS ? { maxSubtaskRuns: societyNodeSteps(cap.maxAgents), maxRounds: societyNodeSteps(cap.maxAgents) } : {}) },
     // Nothing in the CLI resumes a society run, so each node keeps its work queue in memory: no file under
     // .omega/societies to write, lock or prune per subtask, and none left behind when a run fails.
     durableDispatch: { inMemory: true },
@@ -448,7 +449,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   };
 
   const treeOptions: RunSocietyTreeOptions = {
-    runtimeOptions,
+    runtimeOptions, ...societyTreeSeatsOf(cap.maxAgents, teamCharters?.length ?? 0),
     ...(opts.maxWallClockMs !== undefined ? { maxWallClockMs: opts.maxWallClockMs } : {}),
     onEvent,
     // Any→any cross-node member messaging. A flat single-node society has no cross-node peers, so
@@ -664,7 +665,33 @@ import type { ChatConfirmRequest } from "../chat/types.js";
 import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";
 
 /**
- * The members one team of the society tree seats: core's spanOfControl default (society-tree.ts), which refuses a
- * survival capacity above it. A larger `budget.maxAgents` runs at this limit; the elastic route scales past it.
+ * The members one team of the society tree seats by default: core's spanOfControl default (society-tree.ts). A larger
+ * `budget.maxAgents` seats that many (`societyTreeSeatsOf`); unlimited seats any number.
  */
 export const SOCIETY_TREE_SEATS = 5;
+
+/**
+ * A node's subtask runs (its charter's steps): 16 up to the default 5 members, then 16 for every 5 members (rounded
+ * up); with unlimited members, no per-node cap, so the run's budgets and time limit bound it.
+ */
+export function societyNodeSteps(maxAgents: number): number {
+  if (!Number.isFinite(maxAgents)) return Number.MAX_SAFE_INTEGER;
+  return Math.max(DEFAULT_STEPS, Math.ceil((DEFAULT_STEPS * maxAgents) / DEFAULT_MAX_AGENTS));
+}
+
+/** A count for a charter (a safe whole number): unlimited is the largest one. */
+function charterCount(count: number): number {
+  return Number.isFinite(count) ? count : Number.MAX_SAFE_INTEGER;
+}
+
+/** The tree's seats per team and child teams at once: the default 5, or more when `maxAgents` or the seeded teams need more. */
+function societyTreeSeatsOf(maxAgents: number, seededTeams: number): Partial<RunSocietyTreeOptions> {
+  const seats = Math.max(maxAgents, seededTeams);
+  return seats > SOCIETY_TREE_SEATS ? { spanOfControl: seats } : {};
+}
+
+/** Parallel team seeds, merged into the `SocietyRunOptions` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyRunOptions {
+  /** The most `parallelTeams` seeded as child teams: any whole number, or Infinity (default 4). */
+  readonly maxParallelTeams?: number;
+}

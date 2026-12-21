@@ -316,7 +316,7 @@ describe("SURF-09 the family is in the help (s1-a8-help, s1-help-all)", () => {
     const output = await runCli(["help", "society"]);
     expect(output).toMatch(/^omega society <subcommand> \[options\]\n/u);
     expect(output).toContain("\n  run       Run a society of agents on a goal, through the runners omega chat uses.\n");
-    expect(output).toContain("\nomega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>]");
+    expect(output).toContain("\nomega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>]");
     expect(output).not.toContain("terminal-first agent framework");
   }, 60_000);
 

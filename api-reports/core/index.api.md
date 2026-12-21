@@ -25729,6 +25729,9 @@ export function createSocietyRateGovernor(options: {
 export function createSocietyReceiptCarryLedger(prior?: unknown): SocietyReceiptCarryLedger;
 
 // @public
+export function createSocietyRunLimiter(size: number): SocietyRunLimiter;
+
+// @public
 export function createSocietyScheduler(input: SocietySchedulerInput): SocietyScheduler;
 
 // @public
@@ -26490,6 +26493,9 @@ export function currentGeneratedArtifactSchemaVersion(kind?: OmegaSchemaArtifact
 
 // @public
 export function currentModelStreamForward(): ModelStreamForward | undefined;
+
+// @public
+export function currentSocietyRunLimiter(): SocietyRunLimiter | undefined;
 
 // @public
 export function currentStreamWriterScope(): StreamWriterScope | undefined;
@@ -28589,6 +28595,13 @@ export interface DelegateSocietyOptions {
     readonly workerExecutor?: SocietyRuntimeOptions["workerExecutor"];
     readonly workerExecutorSpendLedgerId?: string;
     readonly workerProvider: ModelProvider;
+}
+
+// @public
+export interface DelegateSocietyOptions {
+    readonly admissionMaxChildren?: number;
+    readonly admissionMaxDepth?: number;
+    readonly maxDepth?: number;
 }
 
 // @public
@@ -31485,6 +31498,12 @@ export interface ElasticSocietyOptions {
         signal?: AbortSignal;
     }) => Promise<string>;
     readonly verify: () => Promise<ElasticVerdict>;
+}
+
+// @public
+export interface ElasticSocietyOptions {
+    readonly blockReason?: () => string | undefined;
+    readonly runLimiter?: SocietyRunLimiter;
 }
 
 // @public
@@ -91632,6 +91651,14 @@ export interface SocietyRosterMemberInput {
 export type SocietyRosterMemberStatus = "starting" | "active" | "paused";
 
 // @public
+export interface SocietyRunLimiter {
+    readonly active: () => number;
+    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined) => Promise<T>;
+    readonly size: number;
+    readonly waiting: () => number;
+}
+
+// @public
 export interface SocietyRunResult {
     readonly completionCheck?: SocietyCompletionCheckRecord;
     readonly criterionChecks?: readonly SocietyCriterionCheck[];
@@ -91861,6 +91888,11 @@ export interface SocietyRuntimeOptions {
 export interface SocietyRuntimeOptions {
     readonly debateParallel?: boolean;
     readonly debateStopOnConsensus?: boolean;
+}
+
+// @public
+export interface SocietyRuntimeOptions {
+    readonly runLimiter?: SocietyRunLimiter;
 }
 
 // @public
@@ -103761,6 +103793,9 @@ export function withModelTransportRetryObserver<T>(observer: ModelTransportRetry
 
 // @public
 export function withOmegaEvidenceIntegrity<T>(value: T): T;
+
+// @public
+export function withoutSocietyRunTurn<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T>;
 
 // @public
 export function withRealtimeSpendAccrual(provider: RealtimeRoomProvider, sink: RealtimeSpendSink, options?: RealtimeSpendAccrualOptions): RealtimeRoomProvider;

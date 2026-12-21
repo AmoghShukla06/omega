@@ -440,13 +440,13 @@ export interface RunSocietyTreeOptions {
   readonly runId?: string;
   /** Read-only synchronous diagnostics. Exceptions are ignored; this is never a durability or acceptance boundary. */
   readonly onNodeDiagnostic?: (input: SocietyNodeDiagnosticInput) => void;
-  /** Maximum concurrent child teams and default flat role/population bound (default 5). */
+  /** Maximum concurrent child teams and default flat role/population bound: any whole number, or Infinity (default 5). */
   readonly spanOfControl?: number;
   /** Host-admitted flat role/population bound; defaults to spanOfControl. Child width stays separate. */
   readonly maxFlatRoleSlots?: number;
   /**
-   * Hard recursion-depth cap (cross-check with Charter.budget.depthRemaining).
-   * Default 8.
+   * Hard recursion-depth cap (cross-check with Charter.budget.depthRemaining): any whole number, or Infinity.
+   * Default: none, so the charters' depthRemaining (decremented on every delegation) bounds the recursion.
    */
   readonly maxDepth?: number;
   /**
@@ -785,7 +785,7 @@ export function addSubSociety(parent: SocietyNode, child: SocietyNode): SocietyN
 
 function treeSpanLimit(options: RunSocietyTreeOptions): number {
   const span = options.spanOfControl ?? 5;
-  if (!Number.isSafeInteger(span) || span < 1) {
+  if (!(span === Number.POSITIVE_INFINITY || (Number.isSafeInteger(span) && span >= 1))) {
     throw new RangeError("Society tree spanOfControl must be a positive safe integer.");
   }
   return span;
@@ -794,7 +794,7 @@ function treeSpanLimit(options: RunSocietyTreeOptions): number {
 function flatRoleLimit(options: RunSocietyTreeOptions): number {
   const span = treeSpanLimit(options);
   const limit = options.maxFlatRoleSlots ?? (options.runtimeOptions?.roles !== undefined ? span : Math.max(3, span));
-  if (!Number.isSafeInteger(limit) || limit < 1) {
+  if (!((limit === Number.POSITIVE_INFINITY && options.maxFlatRoleSlots === undefined) || (Number.isSafeInteger(limit) && limit >= 1))) {
     throw new RangeError("Society tree maxFlatRoleSlots must be a positive safe integer.");
   }
   return limit;
@@ -1346,7 +1346,7 @@ async function executeNodeTree(
   const clock = options.clock ?? Date.now;
   const nowIsoFn = options.nowIso ?? (() => new Date(clock()).toISOString());
   const idGen = options.idGen ?? (() => createId("node"));
-  const maxDepth = options.maxDepth ?? 8;
+  const maxDepth = options.maxDepth ?? Number.POSITIVE_INFINITY; // unset: the charters' depthRemaining bounds the recursion
   const signal = options.signal ?? options.runtimeOptions?.signal;
   if (treeDeadlineReason(options) === undefined) throwIfSocietyTreeAborted(signal);
   const entryBlockReason = treeWorkBlockReason(options);
@@ -2023,7 +2023,7 @@ export async function runSocietyTree(
   } = {},
   options: RunSocietyTreeOptions = {}
 ): Promise<SocietyTreeResult> {
-  const pin = currentManagedMemberTaskPin();
+  if (societyRunStartsInsideTurn(options, options.runtimeOptions?.runLimiter)) return runSocietyTree(rootCharter, candidates, policy, inheritedSocietyTreeOptions(options)); const pin = currentManagedMemberTaskPin();
   if (pin === undefined) return runSocietyTreeImpl(rootCharter, candidates, policy, options);
   return pin.runRoot(() => {
     const snapshot = { ...options };
@@ -2192,7 +2192,7 @@ async function runSocietyTreeImpl(
   const deadlineController = new AbortController();
   const runController = new AbortController();
   const normalizedOptions: RunSocietyTreeOptions = {
-    ...optionsWithMesh,
+    ...optionsWithMesh, ...treeRunLimiterOptions(optionsWithMesh), // one member limit for every node of the run
     signal: runController.signal,
     runId,
     idGen,
@@ -2367,3 +2367,34 @@ async function nodeWorkDirectoryOf(options: RunSocietyTreeOptions, node: Society
   if (chosen === undefined) return {};
   return { workDirectory: chosen.workDirectory, ...(chosen.memberWorkDirectories !== undefined ? { memberWorkDirectories: chosen.memberWorkDirectories } : {}) };
 }
+
+/**
+ * The run's member limit: with `maxConcurrentSubtasks` set, that many members at once across every node, seeded team,
+ * grown helper and society a member starts, however the tree grows (society-run-limiter.ts). Unset, each node runs its
+ * members one at a time, as before. An invalid width is left for the runtime to refuse with its own message.
+ */
+function treeRunLimiterOptions(options: RunSocietyTreeOptions): Partial<RunSocietyTreeOptions> {
+  const width = options.runtimeOptions?.maxConcurrentSubtasks;
+  if (options.runtimeOptions?.runLimiter !== undefined || width === undefined || !Number.isSafeInteger(width) || width < 1) return {};
+  return { runtimeOptions: { ...options.runtimeOptions, runLimiter: createSocietyRunLimiter(width) } };
+}
+
+/** A tree started from inside a member's work: it takes that member's run's limiter and admission. */
+function inheritedSocietyTreeOptions(options: RunSocietyTreeOptions): RunSocietyTreeOptions {
+  const limiter = options.runtimeOptions?.runLimiter ?? currentSocietyRunLimiter();
+  const parentAdmission = currentSocietyRunAdmission();
+  return nestedSocietyRunOptions({
+    ...options,
+    ...(parentAdmission !== undefined ? { getWorkBlockReason: () => parentAdmission() ?? options.getWorkBlockReason?.() } : {}),
+    ...(limiter !== undefined ? { runtimeOptions: { ...options.runtimeOptions, runLimiter: limiter } } : {}),
+  });
+}
+
+// Imports for the run-wide member limit, at the end so the lines above do not move.
+import {
+  createSocietyRunLimiter,
+  currentSocietyRunAdmission,
+  currentSocietyRunLimiter,
+  nestedSocietyRunOptions,
+  societyRunStartsInsideTurn,
+} from "./society-run-limiter.js";
