@@ -296,8 +296,9 @@ async function sendTelegramNotificationResult(input: {
     }
     return { ok: true };
   } catch (error) {
-    const reason = error instanceof Error && error.message.trim().length > 0 ? error.message : "request failed";
-    return { ok: false, reason: boundedFailureReason(reason) };
+    // The bot token is part of the request URL, so a transport error may quote it.
+    const message = error instanceof Error ? error.message.split(input.token).join("<token>") : "";
+    return { ok: false, reason: boundedFailureReason(message.trim().length > 0 ? message : "request failed") };
   }
 }
 

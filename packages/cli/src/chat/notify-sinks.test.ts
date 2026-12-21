@@ -243,6 +243,27 @@ describe("createNotifyRouter", () => {
     }]);
   });
 
+  it("never puts the bot token from a transport error into the reported reason", async () => {
+    const failures: { sink: "telegram"; kind: TuiNotifyEvent["kind"]; reason: string }[] = [];
+    const route = createNotifyRouter({
+      loadSettings: () => ({ events: {}, telegramChatId: "12345" }),
+      env: { TELEGRAM_BOT_TOKEN: "tok-abc" },
+      fetchImpl: (async (url: URL | RequestInfo) => {
+        throw new Error(`request to ${String(url)} failed`);
+      }) as typeof fetch,
+      onDeliveryFailure: (failure) => { failures.push(failure); },
+      writeTerminal: () => undefined,
+      now: () => new Date("2026-07-05T10:00:00.000Z")
+    });
+    route({ kind: "lane-settled", laneId: "bg-1", status: "done", task: "scan repo" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(failures).toEqual([{
+      sink: "telegram",
+      kind: "lane-settled",
+      reason: "request to https://api.telegram.org/bot<token>/sendMessage failed"
+    }]);
+  });
+
   it("a throwing hook or settings loader never breaks the route", () => {
     const terminal: TuiNotifyDecision[] = [];
     const route = createNotifyRouter({
