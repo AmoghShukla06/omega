@@ -488,6 +488,7 @@ The default store is .omega/memory.json. Use repeated --tag, --agent-id, --scope
 const KEEP_PERSONAL_DATA = { redactPii: false } as const;
 /** The opt-in a masked `memory put` names (masking is never silent). */
 const CLI_KEEP_PERSONAL_DATA = "Pass --no-redact-pii to keep personal data as written; a detected secret pattern is still refused.";
+const CLI_UNGATED_WARNING = "WARNING: --no-write-gate bypasses secret, personal-data, and poison screening; content is stored as given.";
 
 async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const ungated = args.includes("--no-write-gate");
@@ -540,7 +541,14 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const { record, deduplicated } = await putMemoryRecordForCli(store, stamped, !args.includes("--allow-duplicate"));
   // Masking is never silent: say which fields and kinds were masked (never the values) and how to keep them.
   const masked = maskedMemoryWrite(record, CLI_KEEP_PERSONAL_DATA);
-  output(io, args, { store: storePathFromArgs(args), record, ...(deduplicated ? { deduplicated: true } : {}), ...(masked !== undefined ? { masked } : {}) }, [
+  const ungatedWarning = ungated ? CLI_UNGATED_WARNING : undefined;
+  output(io, args, {
+    store: storePathFromArgs(args), record,
+    ...(deduplicated ? { deduplicated: true } : {}),
+    ...(masked !== undefined ? { masked } : {}),
+    ...(ungatedWarning !== undefined ? { warning: ungatedWarning } : {})
+  }, [
+    ...(ungatedWarning !== undefined ? [ungatedWarning] : []),
     `memory ${record.id} ${deduplicated ? "already stored" : "stored"} (${record.scope}${record.kind ? `/${record.kind}` : ""}) ${summarizeMemoryProvenance(record)}`,
     // The workspace a put took from the folder's name is named, with the flag that reads it back from anywhere else.
     ...(explicitWorkspaceId === undefined && workspaceId !== undefined

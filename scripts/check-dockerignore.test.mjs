@@ -205,6 +205,17 @@ test("the agent image's ignore file keeps caches, other SDKs and local secrets o
   assert.deepEqual(leaked, [], `omega-agent.Dockerfile.dockerignore lets these into the image: ${leaked.join(", ")}`);
 });
 
+test("every allowlist ignore file admits the pnpm patches the lockfile needs", () => {
+  // pnpm applies pnpm.patchedDependencies at install time, so a --frozen-lockfile install fails with
+  // ENOENT when an image's build context leaves a patch file out.
+  const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"));
+  const patchFiles = Object.values(manifest.pnpm?.patchedDependencies ?? {});
+  for (const path of [multinodeDockerignorePath, agentImageDockerignorePath]) {
+    const dropped = patchFiles.filter((file) => isExcluded(readPatterns(path), file));
+    assert.deepEqual(dropped, [], `${path} drops these pnpm patches: ${dropped.join(", ")}`);
+  }
+});
+
 test("the matcher follows Docker's rules on known cases", () => {
   const patterns = [
     { exclusion: false, regex: compile("**/node_modules") },

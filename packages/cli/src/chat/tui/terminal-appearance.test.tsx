@@ -319,7 +319,9 @@ describe("NO_COLOR: every main screen of the whole App writes no colour SGR, the
   /**
    * The exchange above, plus a model catalog, an approval on demand, and a render-time failure on
    * demand: once `crash()` is called, the next render reads `controllerIdentity`, which throws inside
-   * ChatApp's render, so the boundary around it shows the crash card.
+   * ChatApp's render, so the boundary around it shows the crash card. The status it sends carries `busy`,
+   * so ChatApp itself renders again: a label-only status goes to the live stream store, which only the
+   * working indicator reads, and would never reach that getter.
    */
   function crashableController() {
     let handlers: TuiEventHandlers | undefined;
@@ -342,7 +344,7 @@ describe("NO_COLOR: every main screen of the whole App writes no colour SGR, the
     return {
       controller,
       approve: (): void => handlers?.onApproval({ id: "ap-1", command: "rm -rf build", risk: "high", factor: "shell", kind: "shell", detail: "deletes ./build" }),
-      crash: (): void => { failing = true; handlers?.onStatus({ statusLabel: "working" }); },
+      crash: (): void => { failing = true; handlers?.onStatus({ statusLabel: "working", busy: true }); },
     };
   }
 

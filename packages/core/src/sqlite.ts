@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
+import { unlinkSync } from "node:fs";
 import { withoutDurableRunSignal } from "./runs-file-input.js";
 import path from "node:path";
 import { contextRepairPolicyChanged } from "./context-repair-policy-revisions.js";
@@ -247,7 +248,7 @@ export class SqliteMemoryStore implements MemoryConnector {
   private constructor(private readonly db: SqliteDatabase, private readonly legs: SqliteMemoryLegs = {}, readonly tenancy: MemoryTenancy = "single-org", private readonly dbPath?: string) { Object.defineProperty(this, Symbol.for("omega.memory.store-write-gate"), { value: resolveMemoryStoreWriteGate(legs.writeGate) ?? false }); Object.defineProperty(this, Symbol.for("omega.memory.guarded-tenant-redaction"), { value: Object.freeze({ read: (id: string) => ({ record: this.memoryRecord(id), operations: this.listOperationsSync() }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => ({ get: (id: string) => sqliteErasedPlace(this.db, id), set: (id: string, place: readonly string[]) => sqliteNoteErasedPlace(this.db, id, place) }) }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: () => sqliteErasureCounts(this.db) }); if (dbPath !== undefined) Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: dbPath }); /* v3 F2: the place book of the erased ids, in the database */ }
 
   static async open(databasePath: string, options: SqliteMemoryStoreOptions = {}): Promise<SqliteMemoryStore> {
-    const tenancy = resolveMemoryTenancy(options.tenancy), db = await openDatabase(databasePath, options, (opened) => { setupMemorySchema(opened); setupSqliteMemoryErasedSchema(opened); }); // checked first
+    const tenancy = resolveMemoryTenancy(options.tenancy), db = await openDatabase(databasePath, options, (opened) => { setupMemorySchema(opened, databasePath); setupSqliteMemoryErasedSchema(opened); }); // checked first
     const resolvedPath = databasePath === ":memory:" || databasePath === "" || databasePath.startsWith("file:") ? undefined : path.resolve(databasePath); return attachSqliteFindLive(new SqliteMemoryStore(db, sqliteMemoryLegs(options), tenancy, resolvedPath), db, tenancy);
   }
 
@@ -2535,20 +2536,46 @@ async function openDatabase(
     timeout: options.timeoutMs ?? 5_000,
     defensive: true
   });
-  // Several processes opening the same fresh file at once (queued producers, a worker pool) race on
-  // the WAL switch and the CREATE TABLE statements, and SQLite answers the losers "database is locked"
-  // immediately, without waiting out the busy timeout. The init steps are idempotent, so retry them
-  // on a lock error within a bounded budget (see runWithColdInitRetry in sqlite-brain-memory.ts).
-  runWithColdInitRetry(() => {
-    db.exec("PRAGMA foreign_keys = ON;");
-    // Deleted rows must not linger in freed pages: an erasure that only unlinks a row leaves its bytes on disk.
-    db.exec("PRAGMA secure_delete = ON;");
-    if (databasePath !== ":memory:") {
-      db.exec("PRAGMA journal_mode = WAL;");
+  try {
+    // Several processes opening the same fresh file at once (queued producers, a worker pool) race on
+    // the WAL switch and the CREATE TABLE statements, and SQLite answers the losers "database is locked"
+    // immediately, without waiting out the busy timeout. The init steps are idempotent, so retry them
+    // on a lock error within a bounded budget (see runWithColdInitRetry in sqlite-brain-memory.ts).
+    runWithColdInitRetry(() => {
+      db.exec("PRAGMA foreign_keys = ON;");
+      // Deleted rows must not linger in freed pages: an erasure that only unlinks a row leaves its bytes on disk.
+      db.exec("PRAGMA secure_delete = ON;");
+      if (databasePath !== ":memory:") {
+        db.exec("PRAGMA journal_mode = WAL;");
+      }
+      setupSchema?.(db);
+    });
+    return db;
+  } catch (error) {
+    try {
+      db.close();
+    } catch {
+      // Preserve the initialization error when closing a partially opened database fails.
     }
-    setupSchema?.(db);
-  });
-  return db;
+    throw error;
+  }
+}
+
+function removeSqliteMigrationBackup(backupPath: string): void {
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    try {
+      unlinkSync(`${backupPath}${suffix}`);
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+  }
+}
+
+function assertSqliteIntegrity(db: SqliteDatabase): void {
+  const result = db.prepare("PRAGMA integrity_check;").get() as { integrity_check?: unknown } | undefined;
+  if (result?.integrity_check !== "ok") {
+    throw new Error(`SQLite integrity check failed (${String(result?.integrity_check ?? "no result")})`);
+  }
 }
 
 async function importNodeSqlite(): Promise<unknown> {
@@ -2564,8 +2591,58 @@ async function importNodeSqlite(): Promise<unknown> {
   }
 }
 
-function setupMemorySchema(db: SqliteDatabase): void {
-  db.exec(`
+function hasMemorySchemaTable(db: SqliteDatabase): boolean {
+  return ["omega_memory", "omega_memory_operations"].some((name) =>
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined
+  );
+}
+
+function hasSqliteColumn(db: SqliteDatabase, table: string, column: string): boolean {
+  return db.prepare(`PRAGMA table_info(${table});`).all().some((entry) => String((entry as { name?: unknown }).name) === column);
+}
+
+function hasSqliteIndex(db: SqliteDatabase, index: string): boolean {
+  return db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get(index) !== undefined;
+}
+
+function memorySchemaMigrationNeeded(db: SqliteDatabase): boolean {
+  const row = db.prepare("PRAGMA user_version;").get() as { user_version?: unknown } | undefined;
+  const version = Number(row?.user_version ?? 0);
+  const memoryColumns = new Set(db.prepare("PRAGMA table_info(omega_memory);").all().map((entry) => String((entry as { name?: unknown }).name)));
+  const operationColumns = new Set(db.prepare("PRAGMA table_info(omega_memory_operations);").all().map((entry) => String((entry as { name?: unknown }).name)));
+  const requiredTables = ["omega_memory", "omega_memory_blocks", "omega_memory_links", "omega_memory_operations", "omega_memory_tombstone_audit_ids"];
+  const missingTables = requiredTables.some((name) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) === undefined);
+  const missingColumns = !["org_id", "record_json"].every((column) => memoryColumns.has(column)) ||
+    !["restore_carried", "logged_org"].every((column) => operationColumns.has(column));
+  const requiredIndexes = [
+    "omega_memory_scope_idx", "omega_memory_owner_idx", "omega_memory_workspace_idx", "omega_memory_agent_idx",
+    "omega_memory_session_idx", "omega_memory_scope_session_idx", "omega_memory_meta_session_idx",
+    "omega_memory_session_owner_idx", "omega_memory_kind_idx", "omega_memory_meta_source_session_idx",
+    "omega_memory_session_digest_idx", "omega_memory_blocks_scope_idx", "omega_memory_blocks_workspace_idx",
+    "omega_memory_blocks_owner_idx", "omega_memory_blocks_namespace_idx", "omega_memory_links_source_idx",
+    "omega_memory_links_target_idx", "omega_memory_links_kind_idx", "omega_memory_operations_kind_idx",
+    "omega_memory_operations_memory_idx", "omega_memory_operations_block_idx", "omega_memory_operations_link_idx"
+  ];
+  const missingIndexes = requiredIndexes.some((name) => !hasSqliteIndex(db, name));
+  // Pre-versioned databases already carrying all current tables, columns, and indexes need no write-locking migration.
+  if (version === 0 && !missingTables && !missingColumns && !missingIndexes) return false;
+  return !Number.isInteger(version) || version !== 4 || missingTables || missingColumns || missingIndexes;
+}
+
+function setupMemorySchema(db: SqliteDatabase, databasePath: string): void {
+  if (databasePath !== ":memory:" && databasePath !== "" && !databasePath.startsWith("file:")) {
+    // Older builds could leave a plaintext pre-migration snapshot after a crash. New migrations
+    // are transactional and never create one, so remove that legacy copy before opening the store.
+    removeSqliteMigrationBackup(`${databasePath}.pre-migration`);
+  }
+  const migrationPending = memorySchemaMigrationNeeded(db);
+  if (migrationPending) {
+    db.exec("BEGIN IMMEDIATE;");
+    try {
+      if (memorySchemaMigrationNeeded(db)) {
+        const stampVersion = hasMemorySchemaTable(db);
+        assertSqliteIntegrity(db);
+        db.exec(`
     CREATE TABLE IF NOT EXISTS omega_memory (
       id TEXT PRIMARY KEY,
       kind TEXT,
@@ -2646,24 +2723,66 @@ function setupMemorySchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_memory_operations_memory_idx ON omega_memory_operations(memory_id);
     CREATE INDEX IF NOT EXISTS omega_memory_operations_block_idx ON omega_memory_operations(block_id);
     CREATE INDEX IF NOT EXISTS omega_memory_operations_link_idx ON omega_memory_operations(link_id); CREATE TABLE IF NOT EXISTS omega_memory_tombstone_audit_ids (id TEXT PRIMARY KEY) STRICT; -- additive: the store's own tombstone audit-entry ids
-  `);
-  // Idempotent backfill: databases created before the org tenant dimension lack omega_memory.org_id.
-  // The ALTER throws "duplicate column" on a fresh DB (the column is already in CREATE above) — ignore.
-  try {
-    db.exec("ALTER TABLE omega_memory ADD COLUMN org_id TEXT;");
-  } catch {
-    /* column already present */
+        `);
+        migrateMemorySchema(db, stampVersion);
+      }
+      db.exec("COMMIT;");
+    } catch (error) {
+      try {
+        db.exec("ROLLBACK;");
+      } catch {
+        // Preserve the migration error when rollback itself cannot run.
+      }
+      throw error;
+    }
   }
   db.exec("CREATE INDEX IF NOT EXISTS omega_memory_org_idx ON omega_memory(org_id);");
-  // Idempotent backfill for the verbatim record (2026-08-07): databases created before the
-  // byte-identity repair lack omega_memory.record_json. Same pattern as org_id above.
-  try {
-    db.exec("ALTER TABLE omega_memory ADD COLUMN record_json TEXT;");
-  } catch {
-    /* column already present */
-  }
   setupManagedBlockTagIndex(db);
-  try { db.exec("ALTER TABLE omega_memory_operations ADD COLUMN restore_carried INTEGER;"); } catch { /* column already present */ } try { db.exec("ALTER TABLE omega_memory_operations ADD COLUMN logged_org TEXT;"); } catch { /* column already present (v3.8 H10: the store-side organization of a record entry) */ } setupMemoryTextIndex(db); // v3.8f (V4): the store-held mark of a log row a restore carried in (no bundle or caller reads or writes it)
+  setupMemoryTextIndex(db); // v3.8f (V4): the store-held mark of a log row a restore carried in (no bundle or caller reads or writes it)
+}
+
+function migrateMemorySchema(db: SqliteDatabase, stampVersion: boolean): void {
+  const row = db.prepare("PRAGMA user_version;").get() as { user_version?: unknown } | undefined;
+  let version = Number(row?.user_version ?? 0);
+  if (!Number.isInteger(version) || version < 0 || version > 4) {
+    throw new Error(`Unsupported omega memory schema version: ${String(row?.user_version ?? "unknown")}`);
+  }
+  // A brand-new database is created with the current schema below. Do not stamp it: the
+  // unversioned fresh-file schema is part of the C+ off byte-identity contract. Existing
+  // legacy schemas still use the ordered migration ledger.
+  if (!stampVersion && version === 0) {
+    addMemoryColumnIfMissing(db, "org_id", "ALTER TABLE omega_memory ADD COLUMN org_id TEXT;");
+    addMemoryColumnIfMissing(db, "record_json", "ALTER TABLE omega_memory ADD COLUMN record_json TEXT;");
+    addMemoryColumnIfMissing(db, "restore_carried", "ALTER TABLE omega_memory_operations ADD COLUMN restore_carried INTEGER;");
+    addMemoryColumnIfMissing(db, "logged_org", "ALTER TABLE omega_memory_operations ADD COLUMN logged_org TEXT;");
+    return;
+  }
+  if (version < 1 || !hasSqliteColumn(db, "omega_memory", "org_id")) {
+    addMemoryColumnIfMissing(db, "org_id", "ALTER TABLE omega_memory ADD COLUMN org_id TEXT;");
+    if (version < 1) { db.exec("PRAGMA user_version = 1;"); version = 1; }
+  }
+  if (version < 2 || !hasSqliteColumn(db, "omega_memory", "record_json")) {
+    addMemoryColumnIfMissing(db, "record_json", "ALTER TABLE omega_memory ADD COLUMN record_json TEXT;");
+    if (version < 2) { db.exec("PRAGMA user_version = 2;"); version = 2; }
+  }
+  if (version < 3 || !hasSqliteColumn(db, "omega_memory_operations", "restore_carried")) {
+    addMemoryColumnIfMissing(db, "restore_carried", "ALTER TABLE omega_memory_operations ADD COLUMN restore_carried INTEGER;");
+    if (version < 3) { db.exec("PRAGMA user_version = 3;"); version = 3; }
+  }
+  if (version < 4 || !hasSqliteColumn(db, "omega_memory_operations", "logged_org")) {
+    addMemoryColumnIfMissing(db, "logged_org", "ALTER TABLE omega_memory_operations ADD COLUMN logged_org TEXT;");
+    if (version < 4) { db.exec("PRAGMA user_version = 4;"); version = 4; }
+  }
+}
+
+function addMemoryColumnIfMissing(db: SqliteDatabase, column: string, statement: string): void {
+  try {
+    db.exec(statement);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const duplicate = new RegExp(`duplicate column name:\\s*${column}$`, "i").test(message.trim());
+    if (!duplicate) throw error;
+  }
 }
 
 /**

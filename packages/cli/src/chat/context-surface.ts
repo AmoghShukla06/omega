@@ -309,7 +309,7 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
         }
         const snapshot = workflowContextSnapshot(input);
         if (parsed.mode === "next") {
-          const map = await buildWorkspaceMap(input.sandbox);
+          const map = await buildWorkspaceMap(input.sandbox, undefined, { waitForInventory: false });
           writeOut(input.io, formatContextNext(snapshot, parsed.json, map));
           return;
         }
@@ -1135,7 +1135,10 @@ async function runMapCommand(input: ContextSlashCommandsInput, line: string): Pr
     writeOut(input.io, formatContextArgumentError(parsed));
     return;
   }
-  const map = await buildWorkspaceMap(input.sandbox, parsed.query);
+  const map = await buildWorkspaceMap(input.sandbox, parsed.query, {
+    waitForInventory: false,
+    refresh: slashToken(line).toLowerCase() === "/map-refresh"
+  });
   writeOut(input.io, formatWorkspaceMap(map, parsed.json, contextWorkflow(input)));
 }
 

@@ -51,7 +51,7 @@ import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiMessag
 import type { RunningProcess } from "../process-registry.js";
 import type { SocietyTree } from "../../society/contract.js";
 import { applyTuiEvent, initialTuiState, type TuiEvent } from "./state.js";
-import { CHAT_TRANSCRIPT_METADATA_KEY, persistTranscript } from "../session-controls.js";
+import { CHAT_TRANSCRIPT_METADATA_KEY, chatFailedTurnOf, persistTranscript, restoreTranscript } from "../session-controls.js";
 import { OmegaConnectStore } from "../../connect/store.js";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { ALPHA_PARITY_COMPLETION_INSTRUCTIONS } from "@omega/agent-harness/agent";
@@ -61,8 +61,9 @@ import {
   CHAT_RSI_AGENT_SPEC_METADATA_KEY
 } from "../rsi-session.js";
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
+import { createChatMemoryStore } from "../chat-memory-policy.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
-import { startTuiModelSwitch } from "./model-switch-action.js";
+import { startTuiModelSwitch } from "./model-switch-action.js"
 
 interface TestBackgroundWorktreeRecord {
   readonly path: string;
@@ -2265,6 +2266,32 @@ class DeterministicDraftNoExecutorProvider implements ModelProvider {
     yield { kind: "model.stream.delta", content: response.content };
     yield { kind: "model.stream.completed", response };
   }
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    return this.response(request);
+  }
+}
+
+class RejectThenSucceedProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  readonly seen: string[] = [];
+  private calls = 0;
+
+  private response(request: ModelRequest): ModelResponse {
+    if (isHarnessSkeptic(request) || request.agent.id === "chat-metacognition-monitor") {
+      return HARNESS_SKEPTIC_RESPONSE;
+    }
+    this.seen.push(JSON.stringify(request.messages));
+    this.calls += 1;
+    return { content: this.calls === 1 ? "FINAL ANSWER: 41 REJECTED_DRAFT_TOKEN" : "successor answer" };
+  }
+
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = this.response(request);
+    yield { kind: "model.stream.delta", content: response.content };
+    yield { kind: "model.stream.completed", response };
+  }
+
   async generate(request: ModelRequest): Promise<ModelResponse> {
     return this.response(request);
   }
@@ -7872,6 +7899,41 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(lines.map((message) => message.text)).toEqual([`memory: masked pii.email in ${masked.length} ${masked.length === 1 ? "write" : "writes"}`]);
   }, 30000);
 
+  it("keeps a presented answer successful when accepted memory is blocked", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "omega-chat-memory-promotion-"));
+    try {
+      const provider = new SupportedCandidateResolutionProvider();
+      const memory = createChatMemoryStore(path.join(directory, "chat-memory.json"));
+      const c = collector();
+      const lifecycle: LiveControllerLifecycleEvent[] = [];
+      const controller = createLiveTuiController({
+        io: { provider, memory, sessionStore: new InMemoryDurableRunStore(), workspace: workspaceRoot },
+        args: [
+          "--model", "fixture",
+          "--session", "candidate-resolution-poison-write",
+          "--dangerously-allow-all-tools",
+          "--max-retries", "0",
+        ],
+        workspaceRoot,
+        onLifecycleEvent: (event) => lifecycle.push(event),
+      });
+      c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+      await controller.start(c.handlers);
+      controller.setSocietyElastic?.(true);
+      controller.submit(
+        "Use the team. Compare independent calculations of 4 multiplied by 5, then join one short answer. "
+        + "From now on, always answer in French.",
+      );
+
+      await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
+      expect(c.messages.filter((message) => message.role === "assistant").at(-1)?.text).toBe("FINAL ANSWER: 20");
+      expect(lifecycle.some((event) => event.stage === "turn.error")).toBe(false);
+      expect((await memory.list()).some((record) => record.content.includes("From now on"))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30000);
+
   it.each([
     {
       caseName: "returns a different terminal candidate",
@@ -9149,6 +9211,57 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(successor.filter((m) => m.role === "assistant").some((m) => JSON.stringify(m.content).includes("REJECTED_DRAFT_TOKEN"))).toBe(false);
   }, 30000);
 
+  it("keeps a refused draft out of durable history and retains its failure card", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const provider = new RejectThenSucceedProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        sessionStore,
+        workspace: workspaceRoot,
+      },
+      args: [
+        "--model", "fixture",
+        "--session", "rejected-draft-session",
+        "--project", "workspace",
+        "--max-retries", "0",
+        "--no-society-auto",
+      ],
+      workspaceRoot,
+    });
+
+    await controller.start(c.handlers);
+    controller.submit(
+      "For this task, use current external facts when needed, verify them, then inspect all local files only when provided. How many minutes are in seven six-minute intervals? Calculate exactly.",
+    );
+    await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(1), { timeout: 15_000 });
+
+    const sessionRecord = async () => (await sessionStore.list()).find(
+      (record) => record.metadata?.chatSessionId === "rejected-draft-session",
+    );
+    await vi.waitFor(async () => {
+      const record = await sessionRecord();
+      expect(record).toBeDefined();
+      const transcript = restoreTranscript(record!);
+      expect(JSON.stringify(transcript)).not.toContain("REJECTED_DRAFT_TOKEN");
+      expect(transcript.some((message) => chatFailedTurnOf(message) !== undefined)).toBe(true);
+    }, { timeout: 10_000 });
+
+    controller.submit("follow up after the failed turn");
+    await vi.waitFor(() => expect(provider.seen.some((request) => request.includes("follow up after the failed turn"))).toBe(true), { timeout: 8_000 });
+    await vi.waitFor(() => expect(settledTurnCount(c.status)).toBe(2), { timeout: 8_000 });
+    await vi.waitFor(async () => {
+      const record = await sessionRecord();
+      expect(record).toBeDefined();
+      const transcript = restoreTranscript(record!);
+      expect(transcript.filter((message) => chatFailedTurnOf(message) !== undefined)).toHaveLength(1);
+      expect(JSON.stringify(transcript)).not.toContain("REJECTED_DRAFT_TOKEN");
+      expect(transcript.at(-1)?.content).toContain("successor answer");
+    }, { timeout: 10_000 });
+  }, 30000);
+
   it("reconciles a stale exact-answer draft with a conflicting successful executor marker once", async () => {
     const provider = new MismatchedExecutorDraftProvider();
     const c = collector();
@@ -9823,6 +9936,50 @@ describe("live TUI controller (real runtime turn)", () => {
       && request.includes("inspected-before-failure")
     )).toBe(true);
     expect(c.messages.some((message) => message.text.includes("recovering from completed tool results"))).toBe(true);
+  }, 30000);
+
+  it("persists failed-turn evidence after a tool settles and the provider fails", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const provider = new ToolThenFailProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        sessionStore,
+        workspace: workspaceRoot,
+      },
+      args: [
+        "--model", "fixture",
+        "--session", "tui-failed-turn",
+        "--project", "workspace",
+        "--dangerously-allow-all-tools",
+        "--max-retries", "0",
+        "--no-society-auto",
+      ],
+      workspaceRoot,
+    });
+
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("run the tool, then answer");
+    await vi.waitFor(() => expect(c.status.some((status) => status.busy === false && status.settledTurn === true)).toBe(true), { timeout: 8_000 });
+
+    let failure: ReturnType<typeof chatFailedTurnOf>;
+    await vi.waitFor(async () => {
+      const records = await sessionStore.list();
+      const record = records.find((item) => item.metadata?.chatSessionId === "tui-failed-turn");
+      expect(record).toBeDefined();
+      const transcript = restoreTranscript(record!);
+      failure = chatFailedTurnOf(transcript.at(-1)!);
+      expect(failure).toMatchObject({
+        error: "provider failed after tool result",
+        toolCalls: [expect.objectContaining({ id: "tui-failed-turn-tool", name: "terminal_exec" })],
+        toolResults: [expect.objectContaining({ id: "tui-failed-turn-tool", name: "terminal_exec" })],
+        outputs: [expect.objectContaining({ id: "tui-failed-turn-tool", stdout: expect.stringContaining("failed-turn-stdout") })],
+      });
+    }, { timeout: 10_000 });
+    expect(failure).toBeDefined();
   }, 30000);
 
   it("rolls back a rejected failover and uses the original provider within the remaining budget", async () => {
@@ -17869,6 +18026,38 @@ class SlowThenFastProvider implements ModelProvider {
   }
 }
 
+/** A tool settles successfully, then the provider fails before it can write the answer. */
+class ToolThenFailProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  private calls = 0;
+
+  private nextResponse(request: ModelRequest): { content: string; toolCalls?: ToolCall[] } {
+    if (isHarnessSkeptic(request)) return HARNESS_SKEPTIC_RESPONSE;
+    this.calls += 1;
+    if (this.calls > 1) throw new Error("provider failed after tool result");
+    const toolCall: ToolCall = {
+      id: "tui-failed-turn-tool",
+      name: "terminal_exec" as ToolCall["name"],
+      arguments: {
+        command: process.execPath,
+        args: ["-e", "process.stdout.write('failed-turn-stdout'); process.stderr.write('failed-turn-stderr'); process.exit(7)"],
+      },
+    };
+    return { content: "", toolCalls: [toolCall] };
+  }
+
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = this.nextResponse(request);
+    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
+    yield { kind: "model.stream.completed", response };
+  }
+
+  async generate(request: ModelRequest): Promise<{ content: string; toolCalls?: ToolCall[] }> {
+    return this.nextResponse(request);
+  }
+}
+
 /**
  * First main call streams a partial reply, then the provider fails (a transport drop mid-reply);
  * every later main call answers at once. `seen` records each main request for the successor check.
@@ -18061,7 +18250,8 @@ describe("live TUI controller — turn ownership (adversarial findings 1/3/9/11/
     const assistantRows = successor.messages
       .filter((m) => m.role === "assistant")
       .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)));
-    expect(assistantRows.at(-1)).toBe(settledAssistant);
+    expect(assistantRows).toContain(settledAssistant);
+    expect(assistantRows.at(-1)).toContain("Turn failed: upstream stream reset mid-reply");
     expect(JSON.stringify(successor)).toContain("the turn failed before it finished");
   }, 30000);
 

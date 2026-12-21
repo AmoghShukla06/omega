@@ -547,8 +547,8 @@ describe("ChatApp (Ink integration)", () => {
     unmount();
   });
 
-  it("WOW-5 — a detected Codex login is not offered and leaves the API key first and Console second", async () => {
-    // A detected store must not restore the hidden subscription path.
+  it("WOW-5 — a detected Codex login does not claim Copilot detection and leaves API key first", async () => {
+    // A detected Codex store must not change the Copilot reuse label or restore a Codex-specific offer.
     const base = createMockTuiController({ schedule: () => {} });
     const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" }));
     const completeOnboarding = vi.fn(() => ({
@@ -583,10 +583,13 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter opens the login menu"));
     stdin.write("\r"); // a letter only ARMS on this screen (it may be the first letter of a sentence)
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("1. Use an API key"));
-    expect(lastFrame() ?? "").toContain("2. Sign in with a subscription / OAuth");
-    expect(lastFrame() ?? "").toContain("3. Sign in to the Anthropic Console");
-    expect(lastFrame() ?? "").toContain("4. Future AGI AI Gateway");
-    expect(lastFrame() ?? "").not.toMatch(/Reuse existing|Codex/);
+    expect(lastFrame() ?? "").toContain("2. Continue with your ChatGPT (Codex) login");
+    expect(lastFrame() ?? "").toContain("3. Sign in with a subscription / OAuth");
+    expect(lastFrame() ?? "").toContain("4. Sign in to the Anthropic Console");
+    expect(lastFrame() ?? "").toContain("5. Future AGI AI Gateway");
+    // The detected login relabels the reuse row; there is no second, generic reuse row.
+    expect(lastFrame() ?? "").not.toContain("Reuse existing login");
+    expect(lastFrame() ?? "").not.toMatch(/Continue with your (GitHub )?Copilot/);
     await settleInkInput();
     stdin.write("1");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter an API key"));
@@ -595,7 +598,7 @@ describe("ChatApp (Ink integration)", () => {
     unmount();
   });
 
-  it("onboarding cannot choose a hidden reuse method with its former digit", async () => {
+  it("onboarding can choose the visible Copilot reuse method", async () => {
     const base = createMockTuiController({ schedule: () => {} });
     const loginReuse = vi.fn(async () => ({ ok: true as const, vendor: "openai" })); // a Codex login; a Claude Code login is never reused
     const completeOnboarding = vi.fn(() => ({
@@ -622,13 +625,12 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter opens the login menu"));
     stdin.write("\r"); // a letter only ARMS on this screen (it may be the first letter of a sentence)
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use an API key"));
-    expect(lastFrame() ?? "").not.toContain("Reuse existing login");
+    expect(lastFrame() ?? "").toContain("Reuse existing login");
     await settleInkInput();
     stdin.write("5");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("your typing is kept"));
-    expect(loginReuse).not.toHaveBeenCalled();
-    expect(completeOnboarding).not.toHaveBeenCalled();
-    expect(lastFrame() ?? "").not.toContain("setup complete");
+    await vi.waitFor(() => expect(loginReuse).toHaveBeenCalled());
+    expect(completeOnboarding).toHaveBeenCalledWith("openai");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("setup complete"));
     unmount();
   });
 
@@ -660,7 +662,7 @@ describe("ChatApp (Ink integration)", () => {
     stdin.write("\r"); // a letter only ARMS on this screen (it may be the first letter of a sentence)
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use an API key"));
     await settleInkInput();
-    stdin.write("5");
+    stdin.write("6");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("your typing is kept"));
     expect(loginOAuth).not.toHaveBeenCalled();
     expect(completeOnboarding).not.toHaveBeenCalled();

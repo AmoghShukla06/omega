@@ -103,6 +103,10 @@ export interface ChatConfig {
   readonly model?: string;
   readonly backend?: string;
   readonly maxRetries?: number;
+  /** First streamed model byte deadline in milliseconds; 0 disables it. */
+  readonly firstByteTimeoutMs?: number;
+  /** Stream silence deadline in milliseconds; 0 disables it. */
+  readonly streamIdleTimeoutMs?: number;
   readonly plain?: boolean;
   readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
@@ -295,6 +299,10 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (typeof chat.backend === "string") out.backend = chat.backend;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
+  }
+  for (const key of ["firstByteTimeoutMs", "streamIdleTimeoutMs"] as const) {
+    const value = chat[key];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) out[key] = Math.floor(value);
   }
   if (typeof chat.plain === "boolean") out.plain = chat.plain;
   if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts

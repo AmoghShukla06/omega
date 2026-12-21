@@ -42,7 +42,7 @@ test("a stranger gets a code; `omega gateway approve` links them; the next messa
   const status = omegaGateway(["status"], home);
   assert.equal(status.exit, 0);
   assert.match(status.stdout, /pending pairings: 0/);
-  assert.match(status.stdout, /linked users: 1\n {4}· telegram ana → acct-ana/);
+  assert.match(status.stdout, /linked users: 1\n {4}· telegram ana \(42\) → acct-ana/);
 });
 
 test("approve takes the code wherever it sits among the flags, and defaults the account to owner", async (t) => {

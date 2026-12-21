@@ -1880,11 +1880,13 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
    */
   readonly redactToolResultSecrets?: boolean;
   /**
-   * Screens the results of `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many` and MCP tools for prompt
-   * injection. After a flagged result, later risky calls in the same run ask `approveTool`, with a reason that starts
-   * with `injection-content:`. A risky call is one to a tool that is not read-only with a risk below `high`, a destructive
-   * or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`, such a call is refused. The taint does not clear within a run. `false` turns
-   * off the screen and the escalation, and `optOutUntrustedResultScreen(tool)` turns both off for one tool's results.
+   * Screens every tool result for prompt injection, including results from `fetch_url`, `web_search`, `web_fetch`,
+   * `web_fetch_many`, MCP tools and ordinary first-party or user tools. Recognised web and MCP sources keep their source
+   * label; other tools use `undetermined`. After a flagged result, later risky calls in the same run ask `approveTool`,
+   * with a reason that starts with `injection-content:`. A risky call is one to a tool that is not read-only with a risk
+   * below `high`, a destructive or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`,
+   * such a call is refused. The taint does not clear within a run. `false` turns off the screen and the escalation, and
+   * `optOutUntrustedResultScreen(tool)` turns both off for one tool's results.
    *
    * @default true
    */
@@ -7913,7 +7915,7 @@ export class OmegaRuntime {
                     resumedArguments = reviewed;
                   }
                 }
-                if (existing !== undefined && isReplayableMiddlewareFailureRecord(existing)) { return await replayMiddlewareSuppliedFailure({ existing, call, toolDefinition, idempotencyKey, journalTaskId, journalEpochId, journalIdentity, toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint), trace: this.trace, traceId, runId, runSignal, screenModelBoundToolResult: (payload) => this.screenModelBoundToolResult(payload, call, traceId, runId), guardTool, modelBoundToolErrors, maskedSecretNotes: this.maskedSecretNotes, cmAdmissionGate, turn }); }
+                if (existing !== undefined && isReplayableMiddlewareFailureRecord(existing)) { return await replayMiddlewareSuppliedFailure({ existing, call, toolDefinition, idempotencyKey, journalTaskId, journalEpochId, journalIdentity, toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint), trace: this.trace, traceId, runId, runSignal, screenUntrustedToolResults: this.screenUntrustedToolResults, screenModelBoundToolResult: (payload) => this.screenModelBoundToolResult(payload, call, traceId, runId), guardTool, modelBoundToolErrors, maskedSecretNotes: this.maskedSecretNotes, cmAdmissionGate, turn }); }
                 if (existing !== undefined && !retryablePreExecution && resumedSuspension === undefined) { if (existing.status === "started" && isJournalStepOwnedByOtherActiveRun(journalStore, journalTaskId, activeJournalRunToken, existing.metadata)) { throw new OmegaRunInProgressError(journalTaskId, { stepId: existing.stepId }); }
                   const reason =
                     `Durable tool step ${existing.stepId} is ${existing.status}; ` +
@@ -8034,7 +8036,7 @@ export class OmegaRuntime {
             let suppliedModelPayload: JsonValue = suppliedResult.ok
               ? await this.modelBoundToolResult(toolDefinition, suppliedResult.content, call, traceId, runId, context)
               : await this.screenModelBoundToolResult(
-                  await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, suppliedResult), call, false, traceId, runId),
+                  await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, suppliedResult, { screenUntrusted: this.screenUntrustedToolResults }), call, false, traceId, runId),
                   call, traceId, runId
                 );
             const suppliedGuard = await guardTool("tool_result", suppliedModelPayload, call);
@@ -8983,7 +8985,7 @@ export class OmegaRuntime {
             ? heldMetadataField(result, "repeatSuppressed") === true
               ? result.content
               : await this.modelBoundToolResult(toolDefinition, result.content, call, traceId, runId, context, ownField(options, "rawStringToolResults") === true)
-            : await this.screenModelBoundToolResult(await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, result), call, false, traceId, runId), call, traceId, runId); // the error a screened tool threw is screened as its results are
+            : await this.screenModelBoundToolResult(await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, result, { screenUntrusted: this.screenUntrustedToolResults }), call, false, traceId, runId), call, traceId, runId); // the error a screened tool threw is screened as its results are
           // Guardrail `tool_result` stage: reads exactly what the model would read (after the projection and the secret screen).
           const resultGuard = await guardTool("tool_result", modelBoundPayload, call);
           throwIfRuntimeAborted(runSignal);
@@ -13787,6 +13789,7 @@ async function replayMiddlewareSuppliedFailure(params: {
   readonly traceId: string;
   readonly runId: string;
   readonly runSignal: AbortSignal | undefined;
+  readonly screenUntrustedToolResults: boolean;
   readonly screenModelBoundToolResult: (payload: JsonValue) => Promise<JsonValue>;
   readonly guardTool: (
     stage: "tool_call" | "tool_result",
@@ -13811,6 +13814,7 @@ async function replayMiddlewareSuppliedFailure(params: {
     traceId,
     runId,
     runSignal,
+    screenUntrustedToolResults,
     screenModelBoundToolResult,
     guardTool,
     modelBoundToolErrors,
@@ -13865,7 +13869,7 @@ async function replayMiddlewareSuppliedFailure(params: {
     })
   );
   let modelBoundPayload = await screenModelBoundToolResult(
-    await traceUntrustedScreen(trace, projectToolErrorForModel(toolDefinition, replayedResult), call, false, traceId, runId)
+    await traceUntrustedScreen(trace, projectToolErrorForModel(toolDefinition, replayedResult, { screenUntrusted: params.screenUntrustedToolResults }), call, false, traceId, runId)
   );
   const replayGuard = await guardTool("tool_result", modelBoundPayload, call);
   throwIfRuntimeAborted(runSignal);
