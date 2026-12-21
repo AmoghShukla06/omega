@@ -144,10 +144,11 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
     if (workers.has(workerId)) {
       throw new MachineError("invalid_id", `Duplicate swarm worker ${workerId}.`);
     }
+    const startedAtMs = Number.isFinite(worker.startedAtMs) ? (worker.startedAtMs as number) : clock();
     workers.set(workerId, {
       ...worker,
       workerId,
-      startedAtMs: Number.isFinite(worker.startedAtMs) ? worker.startedAtMs : clock(),
+      startedAtMs,
       labels: { ...spec.labels, ...worker.labels }
     });
   }
@@ -203,9 +204,10 @@ export function createSwarmWorkerPool(options: SwarmWorkerPoolOptions): SwarmWor
                     `Swarm pool driver returned worker ${worker.workerId} for requested worker ${workerId}.`
                   );
                 }
+                const startedAtMs = Number.isFinite(worker.startedAtMs) ? (worker.startedAtMs as number) : clock();
                 workers.set(workerId, {
                   ...worker,
-                  startedAtMs: Number.isFinite(worker.startedAtMs) ? worker.startedAtMs : clock(),
+                  startedAtMs,
                   labels: { ...spec.labels, ...worker.labels }
                 });
                 actions.push({ workerId, action: "provision", outcome: "started" });
