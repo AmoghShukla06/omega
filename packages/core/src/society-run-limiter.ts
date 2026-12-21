@@ -195,13 +195,20 @@ export function giveBackSocietyRunTurn(): (signal?: AbortSignal) => Promise<void
   return async (signal) => {
     if (resumed) return;
     resumed = true;
-    turn.suspended -= 1;
-    if (turn.suspended === 0 && !turn.done) {
-      await turn.take(signal);
-      // The member's work settled while it waited (it did not wait for this society): give the turn straight back.
-      if (turn.done) turn.give();
-      else turn.held = true;
+    if (turn.suspended > 1 || turn.done) {
+      turn.suspended -= 1;
+      return;
     }
+    // The last society out takes the turn again. Until that take settles the member still counts as having given its
+    // turn back, so a society it starts meanwhile gives back as well and runs under this run's limit and admission.
+    try {
+      await turn.take(signal);
+    } finally {
+      turn.suspended -= 1;
+    }
+    // A society started while it waited needs the turn, or the member's work settled meanwhile: give it straight back.
+    if (turn.suspended > 0 || turn.done) turn.give();
+    else turn.held = true;
   };
 }
 

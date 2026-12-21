@@ -260,6 +260,29 @@ describe("the run-wide member limit", () => {
     }, 60_000);
   }
 
+  for (const lateBy of [20, 60, 120]) {
+    it(`a member that starts a second society while the first waits to take its turn back: no stall, summed peak 1 (${lateBy} ms late)`, async () => {
+      const meter = gauge();
+      const began = Date.now();
+      await nestedTree(1, 1, meter, {
+        maxConcurrentSubtasks: 1,
+        termination: { perSubtaskMs: 5_000 },
+        workerExecutor: async () => {
+          await meter.work(4);
+          await Promise.all([
+            nestedTree(2, 2, meter),
+            sleep(lateBy).then(() => nestedTree(2, 2, meter)),
+          ]);
+          return "done";
+        },
+      });
+      expect(meter.peak).toBe(1);
+      // Each of the 9 members of the run starts two societies of 3 members, and each of those works twice.
+      expect(meter.started).toBe(9 + 9 * 2 * 3 * 2);
+      expect(Date.now() - began).toBeLessThan(4_000);
+    }, 60_000);
+  }
+
   it("seeded teams that grow helpers on struggle keep to the run's width", async () => {
     const meter = gauge();
     await nestedTree(
