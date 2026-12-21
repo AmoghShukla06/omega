@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/tutorials/voice-agent.md": {
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/models.ts:2370-2371": [{ "text": ".filter((text) => text !== \"\")", "sha": "a7600f46a7c9" }],
+      "packages/core/src/models.ts:2346-2347": [{ "text": ".filter((text) => text !== \"\")", "sha": "a7600f46a7c9" }],
       "packages/core/src/realtime-latency-governor.ts:200-256": [{ "text": "// Check per-stage caps — find the first offending stage in canonical order.", "sha": "bf4fe7a957c2" }],
       "packages/core/src/realtime.ts:2659-2672": [{ "text": "} else if (command.kind === \"realtime.response.interrupt\") {", "sha": "64033b80b946" }],
       "packages/core/src/realtime.ts:2817-2820": [{ "text": "onInterrupt: async (event, interruptOptions) => {", "sha": "814ecf671d48" }],
@@ -13,7 +13,7 @@
       "packages/core/src/realtime.ts:3058-3086": [{ "text": "subscribeMediaFrameSource(", "sha": "5133bdc4449c" }],
       "packages/core/src/realtime.ts:3064-3106": [{ "text": "const closed = (async () => {", "sha": "20024b0bb0c9" }],
       "packages/core/src/realtime.ts:544-548": [{ "text": "export interface RealtimeRoomLike {", "sha": "ef7808b6c8a4" }],
-      "packages/core/src/runtime.ts:1696-1704": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:3909-3911": [{ "text": ");", "sha": "29ae54ce5b01" }],
       "packages/core/src/runtime.ts:5284-5288": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
       "packages/core/src/runtime.ts:6132-6144": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],

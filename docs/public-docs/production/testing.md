@@ -257,7 +257,7 @@ An output-stage check or active final-answer verifier holds provider events. The
 
 <details><summary>Source</summary>
 
-The provider contract: `packages/core/src/types.ts:875-961`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:583-620`, `packages/core/src/framework.ts:4340-4352`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1765-1772`, `packages/core/src/runtime.ts:9988`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
+The provider contract: `packages/core/src/types.ts:875-961`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:584-621`, `packages/core/src/framework.ts:4340-4352`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1762-1769`, `packages/core/src/runtime.ts:9988`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
 
 </details>
 
@@ -327,7 +327,7 @@ The same agent file runs on the real vendor with its key set, and on recorded re
 
 <details><summary>Source</summary>
 
-`packages/core/src/testing/replay-fetch.ts:1-22` and `packages/core/src/testing/wire-replies.ts:1-13`. A provider takes `fetch` when it is built: `packages/core/src/models.ts:1172`, `packages/core/src/models.ts:2445`, `packages/core/src/models.ts:4619`. The stand-in rule: `packages/core/src/model-http-fetch.ts:259-293` and `packages/core/src/test-fetch-mark.ts:25-28`.
+`packages/core/src/testing/replay-fetch.ts:1-22` and `packages/core/src/testing/wire-replies.ts:1-13`. A provider takes `fetch` when it is built: `packages/core/src/models.ts:1158`, `packages/core/src/models.ts:2421`, `packages/core/src/models.ts:4598`. The stand-in rule: `packages/core/src/model-http-fetch.ts:259-293` and `packages/core/src/test-fetch-mark.ts:25-28`.
 
 </details>
 

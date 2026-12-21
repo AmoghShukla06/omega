@@ -10,7 +10,7 @@
       "packages/core/src/framework.ts:4688-4718": [{ "text": "id: options.id ?? \"structured-responses\",", "sha": "9d5c0ddda33a" }],
       "packages/core/src/framework.ts:5501-5513": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
       "packages/core/src/learning.ts:1561-1576": [{ "text": "async captureSignal(agent: AgentSpec, signal: LearningSignal): Promise<LearningItem | undefined> {", "sha": "614bcfbc8153" }],
-      "packages/core/src/models.ts:1297-1299": [{ "text": "headers,", "sha": "11dd1b2137c3" }],
+      "packages/core/src/models.ts:1286-1288": [{ "text": "headers,", "sha": "11dd1b2137c3" }],
       "packages/core/src/runtime.ts:10230": [{ "text": "// GATE-CMP-022: `run.finished` is the run's own terminal STATUS event, and a run whose", "sha": "ad0dafcfd3a7" }],
       "packages/core/src/runtime.ts:11060-11068": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "81d84a70d087" }, { "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "81d84a70d087" }],
       "packages/core/src/runtime.ts:11137-11168": [{ "text": "export const OMEGA_EXPAND_TOOL_NAME = \"omega_expand\";", "sha": "b26a7ab42251" }, { "text": "export const OMEGA_EXPAND_TOOL_NAME = \"omega_expand\";", "sha": "b26a7ab42251" }],

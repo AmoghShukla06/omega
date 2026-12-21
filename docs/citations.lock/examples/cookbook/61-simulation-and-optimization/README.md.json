@@ -24,7 +24,7 @@
       "packages/core/src/model-graded-evaluator.ts:259-298": [{ "text": "export async function runModelGradedEval(", "sha": "72339db9a279" }],
       "packages/core/src/model-graded-evaluator.ts:322-341": [{ "text": "async function resolveOutput(", "sha": "7a121cd87099" }],
       "packages/core/src/model-graded-evaluator.ts:347-350": [{ "text": "function clampScore(value: number): number {", "sha": "fa5ba72f0b9f" }],
-      "packages/core/src/models.ts:610-619": [{ "text": "/** Returns `Echo: ` followed by the text of the last caller message (a protected-origin generated message is never the caller's words). */", "sha": "7b565ee6fcda" }],
+      "packages/core/src/models.ts:611-620": [{ "text": "/** Returns `Echo: ` followed by the text of the last caller message (a protected-origin generated message is never the caller's words). */", "sha": "7b565ee6fcda" }],
       "packages/core/src/optimization.ts:160-162": [{ "text": "const baseline = results[0]!;", "sha": "ece465265779" }],
       "packages/core/src/optimization.ts:201-206": [{ "text": "const score = average([...evalResults.map((result) => result.score), ...simulationResults.map((result) => result.score)]);", "sha": "4b071e763a98" }],
       "packages/core/src/optimization.ts:328-336": [{ "text": "function normalizeConstraints(constraints: AgentOptimizationConstraints = {}): Required<AgentOptimizationConstraints> {", "sha": "f20c2afa13bd" }],
