@@ -111,7 +111,7 @@ const DEPLOYS = [
   "node dist/index.js deploy --yes",
   // Values the line assigns and then expands.
   "O=omega; S=deploy; $O $S --yes",
-  "O=omega; S=deploy; \"$O\" \"$S\" --yes",
+  'O=omega; S=deploy; "$O" "$S" --yes',
   "c='omega d?ploy --yes'; $c",
   "a='omega d'; b=eploy; $a$b --yes",
   "c='omega d?ploy --yes'; bash -c \"$c\"",
@@ -119,8 +119,13 @@ const DEPLOYS = [
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
 const NOT_DEPLOYS = [
-  "ls -la", "ls *.ts *.md", "grep -rn omega src/*", "pnpm omega deploy status", "git add * */*", "rg omega *.md",
-  "PY=python3; \"$PY\" x.py",
+  "ls -la",
+  "ls *.ts *.md",
+  "grep -rn omega src/*",
+  "pnpm omega deploy status",
+  "git add * */*",
+  "rg omega *.md",
+  'PY=python3; "$PY" x.py',
 ];
 
 describe.each(["default", "auto-edit"] as const)(
