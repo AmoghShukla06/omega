@@ -588,12 +588,13 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       entries,
       grams
     };
-    await this.writeJsonAtomic(this.searchIndexPath, next);
+    // Compact: indenting every slot of every gram list would make the derived file several times larger.
+    await this.writeJsonAtomic(this.searchIndexPath, next, 0);
     return next;
   }
 
   /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. */
-  private async writeJsonAtomic(filePath: string, value: unknown): Promise<void> {
+  private async writeJsonAtomic(filePath: string, value: unknown, space = 2): Promise<void> {
     const tmpPath = `${filePath}.${process.pid}.tmp`;
     // A key typed into a prompt or printed by a tool must not outlive the turn in a plaintext file: each string is
     // masked by shape and by the values of the keys this process holds (env and connect store).
@@ -603,7 +604,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       .then(([previous, current]) => [...new Set([...previous, ...current])]);
     const values = await this.secretValues;
     assertHeldSecretAdmission();
-    const text = `${stringifyRedacted(value, values, 2)}\n`;
+    const text = `${stringifyRedacted(value, values, space)}\n`;
     assertHeldSecretAdmission();
     await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
     await chmod(tmpPath, 0o600).catch(() => undefined);
