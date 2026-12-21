@@ -159,6 +159,7 @@ export type AcpPermissionOutcome =
   | { readonly outcome: "selected"; readonly optionId: string }
   | { readonly outcome: "cancelled" };
 
+/** One user or assistant turn kept in an ACP session's history. */
 export interface AcpSessionTurn {
   readonly role: "user" | "assistant";
   text: string;
@@ -295,6 +296,7 @@ function createForkedSession(session: AcpSessionRecord): AcpSessionRecord {
   };
 }
 
+/** What a rewind removed from an ACP session and how many messages remain. */
 export interface AcpRewindResult {
   readonly removedTurns: number;
   readonly removedMessages: number;

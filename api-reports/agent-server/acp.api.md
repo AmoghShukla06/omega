@@ -124,7 +124,7 @@ export interface AcpPromptResult {
     };
 }
 
-// @public (undocumented)
+// @public
 export interface AcpRewindResult {
     // (undocumented)
     readonly remainingMessages: number;
@@ -185,7 +185,7 @@ export interface AcpSessionRecord {
     readonly sessionId: string;
 }
 
-// @public (undocumented)
+// @public
 export interface AcpSessionTurn {
     // (undocumented)
     readonly role: "user" | "assistant";
