@@ -495,6 +495,10 @@
       "group": "Sandbox and skills",
       "description": "OS-level confinement of shell commands that `omega chat`, `omega code-worker chat` and `repl`, and `omega web` run: `auto` (the default), `required` or `off`. On the code worker and `omega web`, `--confine-shell` wins over it."
     },
+    "OMEGA_SHELL_PROGRAM_GRANTS": {
+      "group": "Sandbox and skills",
+      "description": "JSON array of capability grants for the confined shell of `omega chat`, each `{ \"program\", \"credentialPaths\", \"socketPaths\", \"envVars\" }`, so one host program such as `gh` or `docker` can reach the credential store, socket or variables it lists. A grant applies only to the real host executable `program` names, never to a copy in the workspace or a temp folder, a script, a shell or an interpreter. Unset, empty or malformed: no grants."
+    },
     "OMEGA_SKILL_SIGNING_KEY": {
       "group": "Sandbox and skills",
       "description": "Shared HMAC key for signed skills. Core verifies skill signatures with it when it is set (`hmacSkillVerifierFromEnv`). `defineSkill` reads it by default for a skill that declares a signature, and blocks the skill when it is missing. The chat CLI prefers it over its machine-local key."
