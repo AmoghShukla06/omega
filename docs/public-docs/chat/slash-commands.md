@@ -365,6 +365,8 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/workflow` | `/workflow-mode`, `/route`, `/routing` | choose how tasks run — quick answer or a team of agents | same name |
 | `/society-mode` | `/societymode`, `/society_mode` | have a team of agents work on each reply — on, off, or auto | alias |
 | `/talk` | `/address` | talk to one agent on the team — `/talk researcher` | TUI only |
+| `/take` |  | take over a team role — `/take researcher` | TUI only |
+| `/give` |  | hand a team role back to its agent — `/give researcher` | TUI only |
 | `/processes` | `/ps` | show and manage running work (also `/ps`) | TUI only |
 | `/memory` | `/memories` | project memory — facts, conventions, session notes — `/memory search <q>` | same name |
 | `/recall` |  | list project memory, or `/recall <query>` to search | alias |

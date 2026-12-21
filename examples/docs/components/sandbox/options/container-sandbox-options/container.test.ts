@@ -11,7 +11,7 @@ test("the defaults are hardened, and options change the policy", async (t) => {
   assert.equal(podman.binaryPath, "podman");
   assert.deepEqual(defaults, {
     binaryPath: "docker",
-    image: "alpine:latest",
+    image: "ghcr.io/future-agi/omega-sandbox:latest",
     network: "none",
     memory: "512m",
     cpus: "1",

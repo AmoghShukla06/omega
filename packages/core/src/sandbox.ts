@@ -913,7 +913,7 @@ export class LocalSandbox implements Sandbox {
     const writable = [this.root, ...(ownField(this.policy, "extraWritablePaths") ?? []), tmpdir(), this.currentTempDirectory, this.tempDirectory.describe().path]
       .filter((entry): entry is string => typeof entry === "string" && entry !== "")
       .map((entry) => { try { return realpathSync(entry); } catch { return path.resolve(entry); } });
-    if (writable.some((dir) => executable === dir || executable.startsWith(`${dir.replace(/[\\/]+$/u, "")}${path.sep}`))) return true;
+    if (writable.some((dir) => executable === dir || executable.startsWith(dir.endsWith(path.sep) ? dir : `${dir}${path.sep}`))) return true;
     try {
       const fd = openSync(executable, "r");
       try {

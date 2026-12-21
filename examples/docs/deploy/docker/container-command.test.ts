@@ -131,7 +131,7 @@ test("the sandbox image is Node 22 with git, Python 3, CA certificates, ripgrep,
   const [stage] = readStages(read("docker/sandbox.Dockerfile"));
   assert.equal(stage!.from, "node:22-bookworm-slim");
   assert.equal(lastValue(stage!, "WORKDIR"), "/workspace");
-  assert.match(lastValue(stage!, "RUN")!, /apt-get install -y --no-install-recommends git python3 python3-pip ca-certificates ripgrep curl jq/);
+  assert.match(lastValue(stage!, "RUN")!, /apt-get install -y --no-install-recommends git python3 python3-pip python3-venv ca-certificates ripgrep curl jq/);
   assert.equal(lastValue(stage!, "USER"), "node");
   const keywords = stage!.instructions.map((i) => i.keyword);
   assert.ok(keywords.lastIndexOf("USER") > keywords.lastIndexOf("RUN"), "packages and workspace ownership are set before dropping root");

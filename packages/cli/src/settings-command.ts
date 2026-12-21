@@ -558,7 +558,7 @@ function mergeSensitiveFields(
     (key) => JSON.stringify(ownField(current, key)) === JSON.stringify(ownField(next, key)),
   );
   for (const [key, value] of Object.entries(current)) {
-    if (RESERVED_KEYS.has(key)) continue;
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
     if ((key === "env" || key === "headers" || isSecretKey(key)) && !Object.hasOwn(next, key)) {
       if (sameEndpoint) next[key] = value;
       continue;

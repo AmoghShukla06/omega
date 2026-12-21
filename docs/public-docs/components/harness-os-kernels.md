@@ -740,10 +740,10 @@ export async function main() {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-os/kernels/container-defaults.ts -->
 ```text
-docker run ... --network none --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256 --read-only --tmpfs /tmp:rw,size=64m --cap-drop ALL --security-opt no-new-privileges ... alpine:latest node build.js
+docker run ... --network none --memory 512m --memory-swap 512m --cpus 1 --pids-limit 256 --read-only --tmpfs /tmp:rw,size=64m --cap-drop ALL --security-opt no-new-privileges ... ghcr.io/future-agi/omega-sandbox:latest node build.js
 ```
 
-No network, a read-only root with a small `/tmp`, every Linux capability dropped, no privilege escalation, swap pinned to the memory cap, and caps on CPU and processes. With `user` unset, the provider adds `--user <your uid:gid>` on Linux when you are not root, uses the proven uid in `dedicated-uid` workspace deletion mode, and otherwise keeps the image's user, which is root for `alpine:latest`. Each is a setting you can change: [ContainerSandboxOptions](sandbox-options.md#containersandboxoptions). [The artifact store](../integrations/tools/built-in-toolkit.md#the-artifact-store) documents `createArtifactFs`.
+No network, a read-only root with a small `/tmp`, every Linux capability dropped, no privilege escalation, swap pinned to the memory cap, and caps on CPU and processes. With `user` unset, the provider adds `--user <your uid:gid>` on Linux when you are not root, uses the proven uid in `dedicated-uid` workspace deletion mode, and otherwise keeps the image's user, which is `node` for the default image. Each is a setting you can change: [ContainerSandboxOptions](sandbox-options.md#containersandboxoptions). [The artifact store](../integrations/tools/built-in-toolkit.md#the-artifact-store) documents `createArtifactFs`.
 
 <details><summary>Source</summary>
 

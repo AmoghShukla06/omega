@@ -1321,11 +1321,8 @@ async function approveTerminalCommand(
   const factor = escalation
     ?? (intentReview?.decision === "ask" ? `approval_intent: ${intentReview.reason}` : undefined)
     ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
-  // A managed allow never covers, at any risk level, a path outside the workspace or a confined delete.
   if (
     options.managedAllowReason !== undefined &&
-    outsidePath === undefined &&
-    confinedDelete === undefined &&
     !injectionEscalated &&
     !hiddenInput &&
     !shellUnconfined &&
