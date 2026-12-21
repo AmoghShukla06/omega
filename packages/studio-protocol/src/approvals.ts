@@ -148,8 +148,6 @@ export interface ApprovalRecordV1 {
    * a decide that names a different hash is refused with `APPROVAL_SUBJECT_CHANGED`.
    */
   readonly subjectSha256?: string;
-  /** Stable grouping key for pending swarm approvals; derived from tool, normalized subject shape and risk. */
-  readonly fingerprint?: string;
   /** Set on a withdrawn chat script record: why the chat took it back. */
   readonly withdrawn?: { readonly reason: "chat_ended" | "cancelled" | "disconnected" | "expired" | "replaced" };
 }

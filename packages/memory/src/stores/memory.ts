@@ -497,12 +497,22 @@ async function resolveMemoryEmbeddingSearchOptions(
   // IT COSTS NO EXTRA LATENCY. The two calls are independent and run CONCURRENTLY, so a cold store
   // still waits one round trip's worth of wall clock; what it adds is one request, and only when the
   // index is cold. A warm store makes exactly one call, for the query, as it did before.
-  const [queryEmbedded, embedded] = await Promise.all([
-    embedTextsBatched(embedder, [query.text], "query"),
-    missing.length > 0
-      ? embedTextsBatched(embedder, missing.map((record) => memoryRecordEmbeddingText(record)), "document")
-      : Promise.resolve([] as readonly MemoryEmbedding[])
-  ]);
+  let queryEmbedded: readonly MemoryEmbedding[];
+  let embedded: readonly MemoryEmbedding[];
+  try {
+    [queryEmbedded, embedded] = await Promise.all([
+      embedTextsBatched(embedder, [query.text], "query"),
+      missing.length > 0
+        ? embedTextsBatched(embedder, missing.map((record) => memoryRecordEmbeddingText(record)), "document")
+        : Promise.resolve([] as readonly MemoryEmbedding[])
+    ]);
+  } catch (error) {
+    if (typeof error === "object" && error !== null && (error as { code?: unknown }).code === "MEMORY_EMBEDDING_FAILED") {
+      throw error;
+    }
+    // Graceful degradation on transient embedder outage: keep lexical/BM25 and graph recall live rather than returning zero memories.
+    return undefined;
+  }
   const queryEmbedding = queryEmbedded[0]?.vector ?? [];
   for (let i = 0; i < missing.length; i += 1) {
     const record = missing[i];
@@ -574,11 +584,19 @@ async function resolveMemoryGistSearchOptions(
     missing.push({ record, text, cache: supports === null });
   }
   if (missing.length > 0) {
-    const embedded = await embedTextsBatched(
-      embedder,
-      missing.map((entry) => entry.text),
-      "document"
-    );
+    let embedded: readonly MemoryEmbedding[];
+    try {
+      embedded = await embedTextsBatched(
+        embedder,
+        missing.map((entry) => entry.text),
+        "document"
+      );
+    } catch (error) {
+      if (typeof error === "object" && error !== null && (error as { code?: unknown }).code === "MEMORY_EMBEDDING_FAILED") {
+        throw error;
+      }
+      return undefined;
+    }
     for (let i = 0; i < missing.length; i += 1) {
       const entry = missing[i];
       const result = embedded[i];
@@ -1051,7 +1069,7 @@ async function applyLegacyAnswerTimeSelection(
     const completion = selectMemoryCandidates<MemorySearchResult>(activeSelector, {
       query: query.text, limit, dispatchRetry,
       ...(query.retrieval?.mode !== "exact" && Object.getOwnPropertyDescriptor(ownField(query, "retrieval") ?? {}, "queryCenteredWindow")?.value === true ? { queryCenteredWindow: true } : {}),
-      ...(ownField(query, "asOf")?.validTime === undefined ? {} : { referenceDate: ownField(query, "asOf")!.validTime })
+      ...(ownField(query, "asOf")?.validTime !== undefined ? { referenceDate: ownField(query, "asOf")!.validTime } : typeof ownField(query, "now") === "string" && ownField(query, "now")!.trim().length > 0 ? { referenceDate: ownField(query, "now")! } : {})
     }, freshRanked.map((result, index) => ({
       id: memorySelectionLabel(index),
       candidate: { id: memorySelectionLabel(index), ref: result.record.id, content: result.record.content,
@@ -1100,7 +1118,7 @@ async function applyAnswerTimeSelection(
     const completion = selectMemoryCandidates<MemorySearchResult>(activeSelector, {
       query: query.text, limit, dispatchRetry,
       ...(query.retrieval?.mode !== "exact" && Object.getOwnPropertyDescriptor(ownField(query, "retrieval") ?? {}, "queryCenteredWindow")?.value === true ? { queryCenteredWindow: true } : {}),
-      ...(ownField(query, "asOf")?.validTime === undefined ? {} : { referenceDate: ownField(query, "asOf")!.validTime })
+      ...(ownField(query, "asOf")?.validTime !== undefined ? { referenceDate: ownField(query, "asOf")!.validTime } : typeof ownField(query, "now") === "string" && ownField(query, "now")!.trim().length > 0 ? { referenceDate: ownField(query, "now")! } : {})
     }, freshRanked.map((result, index) => {
       const evidence = memoryEvidenceFields(result.record);
       const timestamp = evidence.sourceTimestamp ?? contextPackEventTime(result.record);
@@ -3557,10 +3575,17 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       const verdict: MemoryCertifiedWindowReport = {};
       const liveRecords = epoch !== this.mutationEpoch ? records.filter((record) => this.records.get(record.id) === record) : records;
       // The reply gate protects the caller's result window, not the wider selection pool this pass scores.
+      const isRecap = ownDataTrue(ownField(query, "retrieval"), "sessionSummaries") && sessionSummaryIndex(query.text, ownField(query, "sessionId")) !== undefined;
+      const deferTurnNeighbours = selecting && !isRecap && memoryTurnNeighboursRadius(ownField(query, "retrieval")) !== undefined;
+      const deferredTurnNeighbours: DeferredTurnNeighbours | undefined = deferTurnNeighbours ? { expand: undefined } : undefined;
+      // Keep the caller's retrieval policy intact while deferring turn-neighbour expansion until after
+      // answer-time selection; the scoring pass captures the exact supersession/minScore-admitted visible
+      // set and echoed skips so post-selection expansion enforces the same visibility laws.
+      const rankQuery: MemoryQuery = { ...query, limit: depth };
       const ranked = withReplyGateWindow(query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT,
-        () => searchMemoryRecordsWithSidecars(liveRecords, { ...query, limit: depth }, caller, embeddingNow, graph, lexical, gist, discovery,
-          query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, factKey, (selecting || epoch !== this.mutationEpoch) ? undefined : verdict, pickQuery === query ? undefined : pickQuery.limit, memoryRecapTenancyOf(query, this.tenancy)));
-      return { ranked, sidecars, verdict };
+        () => searchMemoryRecordsWithSidecars(liveRecords, rankQuery, caller, embeddingNow, graph, lexical, gist, discovery,
+          query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, factKey, (selecting || epoch !== this.mutationEpoch) ? undefined : verdict, pickQuery === query ? undefined : pickQuery.limit, memoryRecapTenancyOf(query, this.tenancy), deferredTurnNeighbours));
+      return { ranked, sidecars, verdict, deferredTurnNeighbours };
     };
     let scoredPass = await rank(embedding);
     if (embedding?.unreturnedCosineBound !== undefined && scoredPass.verdict.proven !== true) {
@@ -3577,7 +3602,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
         scoredPass = await rank(full);
       }
     }
-    const { ranked, sidecars } = scoredPass;
+    const { ranked, sidecars, deferredTurnNeighbours } = scoredPass;
     const selected = await applyAnswerTimeSelection(selector, pickQuery, ranked, () => {
       const live = memorySelectionLiveCheck(records, this.records, query, this.embeddingIndex, this.gistEmbeddingIndex);
       const supported = memorySidecarsLive(sidecars, this.records, query);
@@ -3590,7 +3615,18 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
         && row.selection.error === undefined)) return [];
     // A ranking that leaned on a support removed since is fenced, not trimmed.
     if (!memorySidecarsLive(sidecars, this.records, query)) return [];
-    return projectMemorySidecarResults(liveMemorySearchResults(selected, this.records, query, pickQuery !== query), this.records, query);
+    let finalSelected = selected;
+    if (deferredTurnNeighbours?.expand !== undefined && finalSelected.length > 0) {
+      // Intersect the scoring pass's minScore-admitted visible set with a fresh supersession-filtered
+      // live snapshot so records deleted, mutated, or superseded while the selector ran are withheld,
+      // and strictly cap the expanded result to the caller's query limit.
+      const liveSnapshot = new Set(memorySidecarSnapshot(Array.from(this.records.values()), query));
+      const finalLimit = query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT;
+      finalSelected = deferredTurnNeighbours.expand(finalSelected, liveSnapshot, finalLimit);
+    }
+    return projectMemorySidecarResults(
+      liveMemorySearchResults(finalSelected, this.records, query, pickQuery !== query), this.records, query
+    );
   }
 
   /**
@@ -11818,7 +11854,7 @@ function searchMemoryRecordsWithSidecars(
   callerLimit?: number,
   factKey?: MemoryGistSearchOptions,
   certified?: MemoryCertifiedWindowReport,
-  summaryLimit?: number, tenancy?: MemoryTenancy // the searching store's tenancy, when it states it (memoryRecapTenancy)
+  summaryLimit?: number, tenancy?: MemoryTenancy, deferredTurnNeighbours?: DeferredTurnNeighbours | false // the searching store's tenancy, when it states it (memoryRecapTenancy)
 ): MemorySearchResult[] {
   tenancy = memoryRecapTenancyOf(query, tenancy); query = withMemoryRetrievalClock(memoryCallerQuery(query)); assertMemoryQuery(query); // S4c round 2: its scopes and ids through the one boundary (a custom store's search may call this directly); round 2: a tenant view's stricter tenancy, from the query it checked
   // Recency is measured from the query's instant for the whole (synchronous) scoring pass, so a query
@@ -11833,14 +11869,14 @@ function searchMemoryRecordsWithSidecars(
   try {
     memoryRecencyReferenceMs = memoryQueryNowMs(query);
     memoryRecencyFromValidTime = recencyFromValidTime; memoryRecapTenancy = tenancy; memoryRecencyAnchorState = memoryRecencyAnchorFor(records, query, recencyFromValidTime); memoryIngestSeqRecency = undefined;
-    return withAdmissionQueryIds(query, () => scoreAndOrderMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, certified, summaryLimit)); // the query's ids read once per pass (H2)
+    return withAdmissionQueryIds(query, () => scoreAndOrderMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, certified, summaryLimit, undefined, undefined, deferredTurnNeighbours)); // the query's ids read once per pass (H2)
   } finally {
     memoryRecencyReferenceMs = previousReference;
     memoryRecencyFromValidTime = previousValidTime; memoryRecapTenancy = previousRecapTenancy; memoryRecencyAnchorState = previousAnchor; memoryIngestSeqRecency = previousSeqRecency;
   }
 }
 
-type DeferredSessionSummary = { append: ((rows: MemorySearchResult[], limit: number) => void) | undefined };
+type DeferredSessionSummary = { append: ((rows: MemorySearchResult[], limit: number) => void) | undefined }; type DeferredTurnNeighbours = { expand: ((rows: readonly MemorySearchResult[], liveSnapshot: ReadonlySet<MemoryRecord>, limit: number) => MemorySearchResult[]) | undefined };
 
 function applyImplicitSupersessionRanking(rows: MemorySearchResult[], query: MemoryQuery): MemorySearchResult[] {
   if (rows.length < 2 || ownField(query, "asOf") !== undefined || rows.some((row) => ownField(row.record.metadata ?? {}, "fact") !== undefined || row.dialogueGroup !== undefined)) return rows;
@@ -11885,18 +11921,18 @@ function scoreAndOrderMemoryRecords(
   certified?: MemoryCertifiedWindowReport,
   summaryLimit?: number,
   cueText: string = query.text, // the caller's question, read for the recommendation cue (an aggregate expansion pass scores another text)
-  deferredSummary?: DeferredSessionSummary | false
-): MemorySearchResult[] { const expanded = aggregateExpansionSearch(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, summaryLimit); if (expanded !== undefined) return applyImplicitSupersessionRanking(expanded, query); // aggregateExpansion: see the end of this file.
+  deferredSummary?: DeferredSessionSummary | false, deferredTurnNeighbours?: DeferredTurnNeighbours | false
+): MemorySearchResult[] { const expanded = aggregateExpansionSearch(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, summaryLimit, deferredTurnNeighbours); if (expanded !== undefined) return applyImplicitSupersessionRanking(expanded, query); // aggregateExpansion: see the end of this file.
   // PREFERENCE INTENT (`strategy/preference-intent.ts`). Opt-in on the caller's own DATA true with an own
   // string ownerId only, so every other search runs the base pass exactly as before. The exact-mode check
   // is the planner's stamp predicate on the policy the scorer reads. Its candidates are this pass's own
   // scored results, so they have passed every admission gate and minScore, and keep their real scores.
   if (memoryPreferenceIntentOwner(query) === undefined || memoryPreferenceIntentCue(cueText) === undefined
     || !memoryPreferenceIntentActive(ownField(query, "retrieval"), resolveMemoryRetrievalPlan(query)?.policy ?? query.retrieval ?? {})) {
-    return applyImplicitSupersessionRanking(scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, undefined, certified, summaryLimit, deferredSummary), query);
+    return applyImplicitSupersessionRanking(scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, undefined, certified, summaryLimit, deferredSummary, deferredTurnNeighbours), query);
   }
   const pool: { ranked?: readonly MemorySearchResult[]; unscored?: readonly MemorySearchResult[]; folded?: ReadonlySet<string> } = {};
-  const served = scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, pool, undefined, summaryLimit, deferredSummary);
+  const served = scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, pool, undefined, summaryLimit, deferredSummary, deferredTurnNeighbours);
   // Fused to the length the base pass served, so the leg never outgrows the base window.
   // The reserved slot reads the caller's own limit (a widened selection pass carries it as `callerLimit`),
   // so a short list gains the slot at its end and a widened list gains it inside the caller's window.
@@ -11918,7 +11954,7 @@ function scoreAndOrderBaseMemoryRecords(
   pool?: { ranked?: readonly MemorySearchResult[]; unscored?: readonly MemorySearchResult[]; folded?: ReadonlySet<string> },
   certified?: MemoryCertifiedWindowReport,
   summaryLimit?: number,
-  deferredSummary?: DeferredSessionSummary | false
+  deferredSummary?: DeferredSessionSummary | false, deferredTurnNeighbours?: DeferredTurnNeighbours | false
 ): MemorySearchResult[] {
   // A strategy REPLACES the policy the scorers read, and nothing else. It cannot reach the admission
   // predicate below, so no named law can widen or narrow what this query is allowed to see.
@@ -12484,11 +12520,11 @@ function scoreAndOrderBaseMemoryRecords(
       })();
 
   const echoed = new Set<string>(), echoAdmitted = function* (): Generator<MemoryRecord> { for (const record of records) if (matchesMemoryQuery(record, query)) yield record; }; // The scored set (bounded pool or every admitted record), for echo demotion. After every reordering and before the limit cut: the identity unless the caller opted in.
-  const withTurnNeighbours = (rows: readonly MemorySearchResult[]): readonly MemorySearchResult[] =>
-    turnNeighbours === undefined ? rows : expandMemoryTurnNeighbours(rows, turnVisible, turnNeighbours, (row) => {
-      const temporal = memoryRecordTemporalVerdict(row.record, query);
-      return { ...row, ...(temporal === undefined ? {} : { temporal }), ...(explanation === undefined ? {} : { strategy: explanation }) };
-    }, echoed); // an echo this search moved down is not served again as a neighbour of the record it restates
+  const expandTurnNeighbours = (rows: readonly MemorySearchResult[], visible: readonly MemoryRecord[]): readonly MemorySearchResult[] => turnNeighbours === undefined ? rows : expandMemoryTurnNeighbours(rows, visible, turnNeighbours, (row) => {
+    const temporal = memoryRecordTemporalVerdict(row.record, query); return { ...row, ...(temporal === undefined ? {} : { temporal }), ...(explanation === undefined ? {} : { strategy: explanation }) };
+  }, echoed); // an echo this search moved down is not served again as a neighbour of the record it restates
+  if (deferredTurnNeighbours && turnNeighbours !== undefined) deferredTurnNeighbours.expand = (rows, liveSnapshot, limit) => expandTurnNeighbours(rows, turnVisible.filter((record) => liveSnapshot.has(record))).slice(0, limit);
+  const withTurnNeighbours = (rows: readonly MemorySearchResult[]): readonly MemorySearchResult[] => deferredTurnNeighbours !== undefined ? rows : expandTurnNeighbours(rows, turnVisible);
   const appendSessionSupport = (rows: MemorySearchResult[], limit: number): void => {
     if (summary === undefined || rows.length >= limit) return;
     for (const record of summary.support(rows, Math.trunc(limit) - rows.length)) {
@@ -16727,7 +16763,7 @@ import { aggregateExpansionQuery, aggregateExpansionWindow, fuseAggregateExpansi
 function aggregateExpansionSearch(
   records: MemoryRecord[], query: MemoryQuery, caller: string | undefined, embedding?: MemoryEmbeddingSearchOptions, graph?: MemoryGraphSearchOptions,
   lexical?: MemoryLexicalSearchOptions, gist?: MemoryGistSearchOptions, sidecars?: MemorySidecarUse, callerLimit?: number, factKey?: MemoryGistSearchOptions,
-  summaryLimit?: number
+  summaryLimit?: number, deferredTurnNeighbours?: DeferredTurnNeighbours | false
 ): MemorySearchResult[] | undefined {
   const expansionText = ownDataTrue(ownField(query, "retrieval"), "aggregateExpansion") && resolveMemoryRetrievalPlan(query)?.strategy === "aggregate"
     ? aggregateExpansionQuery(query.text) : undefined;
@@ -16735,15 +16771,15 @@ function aggregateExpansionSearch(
   const limit = query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT;
   const without: Record<string, PropertyDescriptor> = Object.getOwnPropertyDescriptors(ownField(query, "retrieval") ?? {});
   delete without["aggregateExpansion"];
-  const pass = (text: string, deferredSummary: DeferredSessionSummary | false, extra: Record<string, PropertyDescriptor> = {}): MemorySearchResult[] => {
+  const pass = (text: string, deferredSummary: DeferredSessionSummary | false, passDeferredTurnNeighbours: DeferredTurnNeighbours | false | undefined, extra: Record<string, PropertyDescriptor> = {}): MemorySearchResult[] => {
     const passQuery = { ...query, text, limit: aggregateExpansionWindow(limit),
       retrieval: Object.defineProperties(Object.create(Object.getPrototypeOf(query.retrieval ?? {})), { ...without, ...extra }) as MemoryRetrievalPolicy };
     return withAdmissionQueryIds(passQuery, () => scoreAndOrderMemoryRecords(records, passQuery, caller, embedding, graph, lexical, gist, sidecars,
-      callerLimit ?? limit, factKey, undefined, undefined, query.text, deferredSummary)); // each pass's own query object, so its admission ids are read once
+      callerLimit ?? limit, factKey, undefined, undefined, query.text, deferredSummary, passDeferredTurnNeighbours)); // each pass's own query object, so its admission ids are read once
   };
   // Collect from the original pass's admitted records and keep recap rows out of both ranked lists.
   const deferredSummary: DeferredSessionSummary = { append: undefined };
-  const first = pass(query.text, deferredSummary), second = pass(expansionText, false, { strategy: { value: "aggregate", enumerable: true, writable: true, configurable: true } });
+  const first = pass(query.text, deferredSummary, deferredTurnNeighbours), second = pass(expansionText, false, deferredTurnNeighbours !== undefined ? false : undefined, { strategy: { value: "aggregate", enumerable: true, writable: true, configurable: true } });
   // The fusion re-ranks both passes, so a reserved preference slot is taken out and placed again in the fused list.
   // Each pass and the place hook read the recommendation cue from the caller's question (`query.text`), not from the
   // frame-stripped text, so a recall question ("did you suggest") gets no slot when the stripped text carries a cue word.

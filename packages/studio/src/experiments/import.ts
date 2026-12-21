@@ -287,7 +287,7 @@ export function importLocalStudioExperiment(
     protocol: STUDIO_EXPERIMENTS_PROTOCOL,
     id,
     dataset,
-    datasetVersion: 0,
+    // No datasetVersion: a local run read no Studio dataset version, and the field, when present, names one (1 or more).
     entryId,
     name,
     preset: { id: LOCAL_CLI_PRESET_ID, name: goal.slice(0, 120), version: 1 },

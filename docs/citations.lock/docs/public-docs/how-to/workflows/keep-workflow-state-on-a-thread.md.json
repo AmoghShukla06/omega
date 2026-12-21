@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/keep-workflow-state-on-a-thread.md": {
-      "packages/core/src/framework.ts:2322-2331": [{ "text": "}", "sha": "77670597515f" }],
-      "packages/core/src/framework.ts:9032-9060": [{ "text": "", "sha": "841951a53364" }],
-      "packages/core/src/framework.ts:9071-9087": [{ "text": "* Where the run's checkpoints are saved as it runs, from `createWorkflowCheckpointer({ store })`. Without a", "sha": "9a3c42149763" }],
+      "packages/core/src/framework.ts:2350-2359": [{ "text": "}", "sha": "77670597515f" }],
+      "packages/core/src/framework.ts:9060-9088": [{ "text": "", "sha": "841951a53364" }],
+      "packages/core/src/framework.ts:9099-9115": [{ "text": "* Where the run's checkpoints are saved as it runs, from `createWorkflowCheckpointer({ store })`. Without a", "sha": "9a3c42149763" }],
       "packages/core/src/sqlite.ts:2056-2072": [{ "text": "async listByThread(threadId: string, options?: { readonly limit?: number }): Promise<WorkflowRunRecord[]> {", "sha": "2f55284227cb" }],
       "packages/core/src/workflow-thread-checkpointer.ts:156-188": [{ "text": "export function createWorkflowCheckpointer(options: WorkflowCheckpointerOptions): WorkflowCheckpointer {", "sha": "88e882394241" }],
       "packages/core/src/workflow-thread-checkpointer.ts:293-322": [{ "text": "async function runWorkflowOnThreadUnmarked(", "sha": "fad54706d1e5" }],

@@ -44,6 +44,8 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. `token` wins when both are set. |
 | `webSearchOptions` | `true` \| `ChatCompletionsWebSearchOptions` | No | — | OpenAI's search models on Chat Completions: sent as `web_search_options`. `true` sends `{}` and the model's defaults apply; an object sets `searchContextSize` and `userLocation`. Opt-in, and absent by default: a search costs a fee that no price table holds, and what a search returns is untrusted web content. Any other value is a TypeError. Use it with one of OpenAI's search models; other models refuse the field. A hard spend budget refuses it before any request. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. They override the provider's own headers of the same name. |
 | `streamOptions` | `JsonObject` \| `null` | No | — | The `stream_options` body field on streaming requests. When absent, `{ include_usage: true }` is sent so token usage comes back; an object is sent as it is; `null` leaves the field out. |
 | `strictTools` | `boolean` \| `null` | No | — | The `function.strict` flag sent on every function tool. When absent (or `null`) the field is not sent, so existing requests are unchanged. Pass `true` to request native strict schemas, or `false` to send an explicit non-strict flag. |
@@ -74,7 +76,7 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1536-1537`, `packages/core/src/models.ts:1556-1558`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1122-4608`.
+`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1599-1600`, `packages/core/src/models.ts:1619-1621`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1166-4659`.
 
 </details>
 
@@ -169,6 +171,8 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 | `adapterFamily` | `string` | No | `"chat-compatible"` | — |
 | `webSearchOptions` | `true` \| `ChatCompletionsWebSearchOptions` | No | — | OpenAI's search models on Chat Completions: sent as `web_search_options`. `true` sends `{}` and the model's defaults apply; an object sets `searchContextSize` and `userLocation`. Opt-in, and absent by default: a search costs a fee that no price table holds, and what a search returns is untrusted web content. Any other value is a TypeError. Use it with one of OpenAI's search models; other models refuse the field. A hard spend budget refuses it before any request. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. They override the provider's own headers of the same name. |
 | `streamOptions` | `JsonObject` \| `null` | No | — | The `stream_options` body field on streaming requests. When absent, `{ include_usage: true }` is sent so token usage comes back; an object is sent as it is; `null` leaves the field out. |
 | `strictTools` | `boolean` \| `null` | No | — | The `function.strict` flag sent on every function tool. When absent (or `null`) the field is not sent, so existing requests are unchanged. Pass `true` to request native strict schemas, or `false` to send an explicit non-strict flag. |
@@ -204,7 +208,7 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1536-1537`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1122-4608`.
+`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1599-1600`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1166-4659`.
 
 </details>
 
@@ -275,6 +279,8 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. `token` wins when both are set. |
 | `webSearchOptions` | `true` \| `ChatCompletionsWebSearchOptions` | No | — | OpenAI's search models on Chat Completions: sent as `web_search_options`. `true` sends `{}` and the model's defaults apply; an object sets `searchContextSize` and `userLocation`. Opt-in, and absent by default: a search costs a fee that no price table holds, and what a search returns is untrusted web content. Any other value is a TypeError. Use it with one of OpenAI's search models; other models refuse the field. A hard spend budget refuses it before any request. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. They override the provider's own headers of the same name. |
 | `streamOptions` | `JsonObject` \| `null` | No | — | The `stream_options` body field on streaming requests. When absent, `{ include_usage: true }` is sent so token usage comes back; an object is sent as it is; `null` leaves the field out. |
 | `strictTools` | `boolean` \| `null` | No | — | The `function.strict` flag sent on every function tool. When absent (or `null`) the field is not sent, so existing requests are unchanged. Pass `true` to request native strict schemas, or `false` to send an explicit non-strict flag. |
@@ -309,7 +315,7 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1536-1537`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1122-4608`.
+`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1599-1600`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1166-4659`.
 
 </details>
 
@@ -379,6 +385,8 @@ The test checks a `passed` verdict with the key absent from the evidence, one no
 | `conversation` | `string` \| `{ id: string }` | No | — | A stored OpenAI conversation to read and extend, sent as `conversation`: the id, or `{ id }`. The server holds the history, so it is opt-in. It needs `store` not `false`, and a call that also asks for a `responsesChain` (a `previous_response_id`) is a TypeError. A malformed value is a TypeError. When absent, nothing is sent. |
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. `token` wins when both are set. It is kept out of `JSON.stringify` and `util.inspect` output of the provider. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. |
 | `strictTools` | `boolean` \| `null` | No | — | The `strict` flag sent on every function tool. When absent it is `false`: the Responses API otherwise tries strict mode, which makes the model fill in every optional argument and breaks tools with optional or mutually exclusive parameters (for example the filesystem MCP server's `read_text_file`, which refuses `head` together with `tail`). Pass `null` to leave the field out for Responses-compatible servers that reject unknown fields. |
 | `nativeStructuredOutput` | `boolean` | No | — | Sends the agent's output schema as the vendor's own structured-output field when a request carries one (an agent with `output`, or `runJson`): `text.format` on the Responses API, `response_format` on Chat Completions and Azure OpenAI, `output_config.format` on Anthropic, `format` on Ollama, `response_format` with a `json_schema` on Cohere (not on a turn that carries tools, which Cohere does not take together with it). A provider-level `responseFormat` (Azure OpenAI, Cohere) or `format` (Ollama) is a fixed choice for every call and wins over the per-request schema. A schema the vendor cannot express is not sent, and the contract in the instructions and `runJson`'s check apply either way. When absent, it is on for a Responses provider on `https://api.openai.com/v1` with a model that takes OpenAI's JSON-schema format (what `openai:` builds; not GPT-3.5, GPT-4, GPT-4 Turbo, `gpt-4o-2024-05-13`, `chatgpt-4o-latest`, `o1-preview` or `o1-mini`), for an Anthropic provider on `https://api.anthropic.com` with a Claude model from 4.5 on (what `anthropic:` and `claude:` build, with an API key; bearer-token mode sends none unless `nativeStructuredOutput: true`), and for every route `createProviderFromModel` builds on the Responses, Chat Completions or Anthropic Messages protocol, except a model the one-key gateway routes; it is off for a provider you construct yourself on another host (Azure OpenAI, Ollama and Cohere send it only when this is `true`). When the vendor refuses a format turned on this way with a 400 or 422 that names it, the request is sent once more without it; once that is accepted, the provider drops it. |
@@ -415,7 +423,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1715-1720`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3144`, `packages/core/src/models.ts:3193`.
+`packages/core/src/models.ts:1782-1787`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3214`, `packages/core/src/models.ts:3263`.
 
 </details>
 
@@ -438,7 +446,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1749-1762`, `packages/core/src/models.ts:2332-2337`, `packages/core/src/models.ts:1792-1810`, `packages/core/src/models.ts:2356-2367`, `packages/core/src/models.ts:2034-2049`, `packages/core/src/models.ts:3024-3032`.
+`packages/core/src/models.ts:1816-1829`, `packages/core/src/models.ts:2399-2404`, `packages/core/src/models.ts:1859-1877`, `packages/core/src/models.ts:2423-2434`, `packages/core/src/models.ts:2101-2116`, `packages/core/src/models.ts:3094-3102`.
 
 </details>
 
@@ -524,6 +532,8 @@ The test checks the descriptor and that `store`, `metadata` and `max_output_toke
 | `prompt` | `{ id, version, variables }` | No | — | An OpenAI reusable prompt template, sent as `prompt`: `id`, optional `version` and optional `variables` (string values). The template lives in the OpenAI dashboard, so it is opt-in. A malformed value is a TypeError. When absent, nothing is sent. |
 | `conversation` | `string` \| `{ id: string }` | No | — | A stored OpenAI conversation to read and extend, sent as `conversation`: the id, or `{ id }`. The server holds the history, so it is opt-in. It needs `store` not `false`, and a call that also asks for a `responsesChain` (a `previous_response_id`) is a TypeError. A malformed value is a TypeError. When absent, nothing is sent. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. |
 | `strictTools` | `boolean` \| `null` | No | — | The `strict` flag sent on every function tool. When absent it is `false`: the Responses API otherwise tries strict mode, which makes the model fill in every optional argument and breaks tools with optional or mutually exclusive parameters (for example the filesystem MCP server's `read_text_file`, which refuses `head` together with `tail`). Pass `null` to leave the field out for Responses-compatible servers that reject unknown fields. |
 | `nativeStructuredOutput` | `boolean` | No | — | Sends the agent's output schema as the vendor's own structured-output field when a request carries one (an agent with `output`, or `runJson`): `text.format` on the Responses API, `response_format` on Chat Completions and Azure OpenAI, `output_config.format` on Anthropic, `format` on Ollama, `response_format` with a `json_schema` on Cohere (not on a turn that carries tools, which Cohere does not take together with it). A provider-level `responseFormat` (Azure OpenAI, Cohere) or `format` (Ollama) is a fixed choice for every call and wins over the per-request schema. A schema the vendor cannot express is not sent, and the contract in the instructions and `runJson`'s check apply either way. When absent, it is on for a Responses provider on `https://api.openai.com/v1` with a model that takes OpenAI's JSON-schema format (what `openai:` builds; not GPT-3.5, GPT-4, GPT-4 Turbo, `gpt-4o-2024-05-13`, `chatgpt-4o-latest`, `o1-preview` or `o1-mini`), for an Anthropic provider on `https://api.anthropic.com` with a Claude model from 4.5 on (what `anthropic:` and `claude:` build, with an API key; bearer-token mode sends none unless `nativeStructuredOutput: true`), and for every route `createProviderFromModel` builds on the Responses, Chat Completions or Anthropic Messages protocol, except a model the one-key gateway routes; it is off for a provider you construct yourself on another host (Azure OpenAI, Ollama and Cohere send it only when this is `true`). When the vendor refuses a format turned on this way with a 400 or 422 that names it, the request is sent once more without it; once that is accepted, the provider drops it. |
@@ -629,6 +639,8 @@ The test checks that `OMEGA_MODEL_REASONING_EFFORT=low` is sent as `reasoning: {
 | `conversation` | `string` \| `{ id: string }` | No | — | A stored OpenAI conversation to read and extend, sent as `conversation`: the id, or `{ id }`. The server holds the history, so it is opt-in. It needs `store` not `false`, and a call that also asks for a `responsesChain` (a `previous_response_id`) is a TypeError. A malformed value is a TypeError. When absent, nothing is sent. |
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. `token` wins when both are set. It is kept out of `JSON.stringify` and `util.inspect` output of the provider. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. |
 | `strictTools` | `boolean` \| `null` | No | — | The `strict` flag sent on every function tool. When absent it is `false`: the Responses API otherwise tries strict mode, which makes the model fill in every optional argument and breaks tools with optional or mutually exclusive parameters (for example the filesystem MCP server's `read_text_file`, which refuses `head` together with `tail`). Pass `null` to leave the field out for Responses-compatible servers that reject unknown fields. |
 | `nativeStructuredOutput` | `boolean` | No | — | Sends the agent's output schema as the vendor's own structured-output field when a request carries one (an agent with `output`, or `runJson`): `text.format` on the Responses API, `response_format` on Chat Completions and Azure OpenAI, `output_config.format` on Anthropic, `format` on Ollama, `response_format` with a `json_schema` on Cohere (not on a turn that carries tools, which Cohere does not take together with it). A provider-level `responseFormat` (Azure OpenAI, Cohere) or `format` (Ollama) is a fixed choice for every call and wins over the per-request schema. A schema the vendor cannot express is not sent, and the contract in the instructions and `runJson`'s check apply either way. When absent, it is on for a Responses provider on `https://api.openai.com/v1` with a model that takes OpenAI's JSON-schema format (what `openai:` builds; not GPT-3.5, GPT-4, GPT-4 Turbo, `gpt-4o-2024-05-13`, `chatgpt-4o-latest`, `o1-preview` or `o1-mini`), for an Anthropic provider on `https://api.anthropic.com` with a Claude model from 4.5 on (what `anthropic:` and `claude:` build, with an API key; bearer-token mode sends none unless `nativeStructuredOutput: true`), and for every route `createProviderFromModel` builds on the Responses, Chat Completions or Anthropic Messages protocol, except a model the one-key gateway routes; it is off for a provider you construct yourself on another host (Azure OpenAI, Ollama and Cohere send it only when this is `true`). When the vendor refuses a format turned on this way with a 400 or 422 that names it, the request is sent once more without it; once that is accepted, the provider drops it. |
@@ -697,7 +709,7 @@ The Responses provider options `mcpServers`, `mcpApproval` and `mcpApprovalBridg
 
 <details><summary>Source</summary>
 
-Where the declaration is sent and what the API calls: `packages/core/src/models.ts:1893-1905`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2572`, `packages/core/src/models.ts:2629-2637`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2032`, `packages/core/src/models.ts:2706-2750`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2716-2726`, `packages/core/src/models.ts:2900`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1103-1105`, `packages/core/src/models.ts:2368-2370`.
+Where the declaration is sent and what the API calls: `packages/core/src/models.ts:1960-1972`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2639`, `packages/core/src/models.ts:2696-2704`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2099`, `packages/core/src/models.ts:2773-2817`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2783-2793`, `packages/core/src/models.ts:2970`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1152-1154`, `packages/core/src/models.ts:2435-2437`.
 
 </details>
 
@@ -707,7 +719,7 @@ The two kit functions keep the kit's own options (`prompt`, `expectedText`, `cha
 
 <details><summary>Source</summary>
 
-The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3196`.
+The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3266`.
 
 </details>
 

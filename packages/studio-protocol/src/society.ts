@@ -300,10 +300,14 @@ interface FoldSnapshot {
   readonly messageLengths: ReadonlyMap<string, number>;
 }
 
+/** How a society fold model keeps checkpoints for the scrubber. */
 export interface StudioSocietyFoldModelOptions {
   /** Checkpoint interval for scrubber restores. Larger values use less memory. */
   readonly snapshotEvery?: number;
-  /** Maximum number of checkpoints retained, in addition to the live state. */
+  /**
+   * Maximum number of checkpoints retained, in addition to the live state. A full set thins to every other checkpoint
+   * and doubles the interval, so the checkpoints always span the whole log.
+   */
   readonly maxSnapshots?: number;
 }
 
@@ -314,7 +318,8 @@ export interface StudioSocietyFoldModelOptions {
  * replays its short suffix, rather than folding the complete prefix on every slider movement.
  */
 export class StudioSocietyFoldModel {
-  private readonly snapshotEvery: number;
+  private readonly firstSnapshotEvery: number;
+  private snapshotEvery: number;
   private readonly maxSnapshots: number;
   private items: readonly StudioSocietyFrame[] = [];
   private applied = 0;
@@ -323,7 +328,8 @@ export class StudioSocietyFoldModel {
   private snapshots: FoldSnapshot[] = [];
 
   public constructor(options: StudioSocietyFoldModelOptions = {}) {
-    this.snapshotEvery = Math.max(1, Math.floor(options.snapshotEvery ?? 256));
+    this.firstSnapshotEvery = Math.max(1, Math.floor(options.snapshotEvery ?? 256));
+    this.snapshotEvery = this.firstSnapshotEvery;
     this.maxSnapshots = Math.max(1, Math.floor(options.maxSnapshots ?? 64));
   }
 
@@ -373,7 +379,10 @@ export class StudioSocietyFoldModel {
     // 64 checkpoints of a 5,000-member run cost 64 small maps, not 64 copies of every message.
     const messageLengths = new Map([...this.state.members].map(([id, member]) => [id, member.messages.length] as const));
     this.snapshots.push({ position: this.applied, society: this.society, state: cloneState(this.state, "share"), messageLengths });
-    if (this.snapshots.length > this.maxSnapshots) this.snapshots.splice(0, this.snapshots.length - this.maxSnapshots);
+    if (this.snapshots.length > this.maxSnapshots) {
+      this.snapshots = this.snapshots.filter((_, index) => index % 2 === 1);
+      this.snapshotEvery *= 2;
+    }
   }
 
   private reset(): void {
@@ -382,6 +391,7 @@ export class StudioSocietyFoldModel {
     this.society = null;
     this.state = freshState();
     this.snapshots = [];
+    this.snapshotEvery = this.firstSnapshotEvery;
   }
 }
 

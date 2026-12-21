@@ -2,12 +2,18 @@ import type { SocietyBoardEvent, SocietyBoardEventMetadata } from "./society.js"
 
 export type { SocietyBoardEvent, SocietyBoardEventMetadata } from "./society.js";
 
+/** The protocol tag of a board snapshot. */
 export const SOCIETY_BOARD_PROTOCOL = "omega-society-board/v1" as const;
+/** The protocol tag of the society tree events a board folds. */
 export const SOCIETY_BOARD_EVENT_PROTOCOL = "omega-society-tree-event/v0" as const;
+/** Recent activity lines a board keeps per member by default. */
 export const SOCIETY_BOARD_LINE_CAP = 12;
+/** How long a running member may go without an event before it shows as stalled, by default. */
 export const SOCIETY_BOARD_STALL_AFTER_MS = 120_000;
+/** How long the whole swarm may go without progress before the no-progress alarm, by default. */
 export const SOCIETY_BOARD_NO_PROGRESS_ALARM_AFTER_MS = 600_000;
 
+/** Where a member of the board stands. */
 export type SocietyBoardStatus =
   | "running"
   | "paused"
@@ -19,19 +25,26 @@ export type SocietyBoardStatus =
   | "stopping"
   | "stopped"
   | "abandoned";
+/** Why a member needs you: it sorts to the top of the board. */
 export type SocietyBoardNeed = "failed" | "awaiting_approval" | "over_budget" | "stalled";
+/** How the board groups its rollups and team rows. */
 export type SocietyBoardGroupBy = "node" | "status" | "role";
+/** The risk tier of a pending approval; `unknown` never groups. */
 export type SocietyBoardApprovalRisk = "low" | "medium" | "high" | "unknown";
 
+/** One pending approval of a member, with the fingerprint of its request (societyApprovalFingerprint). */
 export interface SocietyBoardApproval {
   readonly id: string;
   readonly memberId: string;
   readonly fingerprint: string;
+  /** Whether it may share a group: a known risk tier and a request that says what is asked. */
+  readonly groupable: boolean;
   readonly tool: string;
   readonly shape: string;
   readonly risk: SocietyBoardApprovalRisk;
 }
 
+/** Pending approvals of the same request, which can be decided together. */
 export interface SocietyBoardApprovalGroup {
   readonly fingerprint: string;
   readonly tool: string;
@@ -42,6 +55,7 @@ export interface SocietyBoardApprovalGroup {
   readonly count: number;
 }
 
+/** The swarm-wide no-progress alarm. */
 export interface SocietyBoardAlarm {
   readonly kind: "no_progress";
   readonly since: string;
@@ -50,21 +64,25 @@ export interface SocietyBoardAlarm {
   readonly reason: string;
 }
 
+/** The control seam the board may hold admissions through (`autoHoldOnNoProgress`). */
 export interface SocietyBoardControl {
   readonly hold: (reason?: string) => void;
 }
 
+/** One activity line of a member. */
 export interface SocietyBoardLine {
   readonly kind: "delegated" | "progress" | "completed" | "approval" | "control";
   readonly text: string;
   readonly at: string;
 }
 
+/** What a member or the swarm has spent. */
 export interface SocietyBoardSpend {
   readonly tokens: number;
   readonly usd: number;
 }
 
+/** One member's row on the board. */
 export interface SocietyBoardMember {
   readonly id: string;
   /** The runtime task identity used by the in-process control seam. */
@@ -85,6 +103,7 @@ export interface SocietyBoardMember {
   readonly endedAt: string | null;
 }
 
+/** The swarm's totals in a board view. */
 export interface SocietyBoardTotals {
   readonly startedAt: string | null;
   readonly elapsedMs: number;
@@ -96,6 +115,7 @@ export interface SocietyBoardTotals {
   readonly members: number;
 }
 
+/** Which members a board view shows; every field set must match. */
 export interface SocietyBoardFilter {
   readonly nodeId?: string;
   readonly role?: string | null;
@@ -104,15 +124,18 @@ export interface SocietyBoardFilter {
   readonly text?: string;
 }
 
+/** A filter as text, a pattern, a field match or a predicate. */
 export type SocietyBoardFilterInput =
   string | RegExp | SocietyBoardFilter | ((member: SocietyBoardMember) => boolean);
 
+/** Member counts by status for one group. */
 export interface SocietyBoardRollup {
   readonly key: string;
   readonly total: number;
   readonly statuses: Readonly<Partial<Record<SocietyBoardStatus, number>>>;
 }
 
+/** One window of the board: its rows, rollups, totals, Needs-you rail and approval groups. */
 export interface SocietyBoardView {
   readonly rows: readonly SocietyBoardMember[];
   readonly groupBy: SocietyBoardGroupBy;
@@ -129,10 +152,11 @@ export interface SocietyBoardView {
   readonly needsYou: readonly string[];
   /** The visible data for the Needs-you rail, independent of the table window. */
   readonly needsYouRows: readonly SocietyBoardMember[];
-  /** Pending approvals collapsed by their tool, argument shape and risk tier. */
+  /** Pending approvals grouped by identical request (tool, risk tier and the whole request). */
   readonly approvalGroups: readonly SocietyBoardApprovalGroup[];
 }
 
+/** What a board view shows: filter, order, grouping and the row window. */
 export interface SocietyBoardViewOptions {
   readonly filter?: SocietyBoardFilterInput;
   /** Pin insertion-ordered Needs-you members before the ordinary member stream. */
@@ -144,6 +168,7 @@ export interface SocietyBoardViewOptions {
   readonly now?: number;
 }
 
+/** How a board model judges stalls and spend, and whom it tells about an alarm. */
 export interface SocietyBoardModelOptions {
   readonly clock?: () => number;
   readonly now?: () => number;
@@ -188,6 +213,7 @@ interface SnapshotMember extends Omit<SocietyBoardMember, "needsYouReasons"> {
   readonly needsYouReasons: readonly SocietyBoardNeed[];
 }
 
+/** A board model's state, to restore it later (`SocietyBoardModel.restore`). */
 export interface SocietyBoardSnapshot {
   readonly protocol: typeof SOCIETY_BOARD_PROTOCOL;
   readonly version: 1;
@@ -253,6 +279,11 @@ function normalizedShape(value: unknown): unknown {
   return `<${typeof value}>`;
 }
 
+/** An own field of a record, never one inherited from its prototype. */
+function own(value: Record<string, unknown> | undefined, key: string): unknown {
+  return value !== undefined && Object.hasOwn(value, key) ? value[key] : undefined;
+}
+
 function stableJson(value: unknown): string {
   if (typeof value === "string") return JSON.stringify(value);
   if (value === null || typeof value === "number" || typeof value === "boolean")
@@ -268,53 +299,88 @@ function stableJson(value: unknown): string {
 
 function approvalSource(value: unknown): Record<string, unknown> {
   const root = record(value) ?? {};
-  if (record(root.subject) !== undefined) return record(root.subject)!;
-  if (record(root.approval) !== undefined) {
-    const approval = record(root.approval)!;
-    return record(approval.subject) ?? approval;
+  if (record(own(root, "subject")) !== undefined) return record(own(root, "subject"))!;
+  if (record(own(root, "approval")) !== undefined) {
+    const approval = record(own(root, "approval"))!;
+    return record(own(approval, "subject")) ?? approval;
   }
-  if (record(root.request) !== undefined) return record(root.request)!;
+  if (record(own(root, "request")) !== undefined) return record(own(root, "request"))!;
   return root;
 }
 
 /**
- * A stable approval key: the tool, the risk tier and the sha256 of the exact canonical arguments, so only identical
- * requests share a group. `shape` reduces argument values to their types and is for display only; it never groups.
+ * Fields that say who asked, never what is asked: the approval's own id and the member. Every other field takes part, so
+ * a field that might carry request content (an `id`, a `taskId`, a path) can never be dropped from the comparison; a
+ * request that differs only in an envelope field does not group, which is the safe way to fail.
+ */
+const APPROVAL_IDENTITY_FIELDS = new Set(["approvalId", "interruptId", "memberId", "fingerprint"]);
+/** Fields that name the tool or tier but not the request; a request of only these has nothing to compare. */
+const APPROVAL_DESCRIPTOR_FIELDS = new Set(["tool", "toolName", "label", "risk", "riskTier"]);
+
+/** The request an approval asks for: every field but its identity ones; nested values count whole. */
+function approvalRequestOf(value: unknown): unknown {
+  const object = record(value);
+  if (object === undefined) return value;
+  return Object.fromEntries(
+    Object.entries(object).filter(
+      ([key, item]) => item !== undefined && !APPROVAL_IDENTITY_FIELDS.has(key),
+    ),
+  );
+}
+
+/**
+ * A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who
+ * asked), so only identical requests share a group. A request of unknown risk, or one that says nothing beyond
+ * its tool, is not `groupable`. `shape` reduces argument values to their types and is for display only; it never groups.
  */
 export function societyApprovalFingerprint(value: unknown): SocietyBoardApproval {
   const root = record(value) ?? {};
   const source = approvalSource(value);
-  const toolObject = record(source.tool) ?? record(root.tool);
+  const toolObject = record(own(source, "tool")) ?? record(own(root, "tool"));
   const tool =
-    text(source.toolName) ??
-    text(source.tool) ??
-    text(toolObject?.toolName) ??
-    text(root.toolName) ??
-    text(source.label) ??
-    text(root.label) ??
-    text(source.nodeId) ??
-    text(root.nodeId) ??
+    text(own(source, "toolName")) ??
+    text(own(source, "tool")) ??
+    text(own(toolObject, "toolName")) ??
+    text(own(root, "toolName")) ??
+    text(own(source, "label")) ??
+    text(own(root, "label")) ??
+    text(own(source, "nodeId")) ??
+    text(own(root, "nodeId")) ??
     "unknown";
   const risk = normalizedRisk(
-    source.riskTier ?? source.risk ?? toolObject?.risk ?? root.riskTier ?? root.risk,
+    own(source, "riskTier") ??
+      own(source, "risk") ??
+      own(toolObject, "risk") ??
+      own(root, "riskTier") ??
+      own(root, "risk"),
   );
-  const commandValue = source.command ?? root.command;
-  const argvValue = source.argv ?? root.argv;
+  const commandValue = own(source, "command") ?? own(root, "command");
+  const argvValue = own(source, "argv") ?? own(root, "argv");
   const argumentsValue =
-    source.arguments ?? source.args ?? source.input ?? root.arguments ?? root.args ?? root.input;
-  // Every request field that is present takes part, so the same command with different arguments never groups.
-  const requested = Object.fromEntries(
-    Object.entries({ command: commandValue, argv: argvValue, arguments: argumentsValue }).filter(
-      ([, value]) => value !== undefined,
-    ),
+    own(source, "arguments") ??
+    own(source, "args") ??
+    own(source, "input") ??
+    own(root, "arguments") ??
+    own(root, "args") ??
+    own(root, "input");
+  // Every request field takes part, wherever it is, so two requests that differ in any of them never group.
+  const requested = approvalRequestOf(root);
+  const asked = Object.keys(record(approvalRequestOf(source)) ?? {}).some(
+    (key) => !APPROVAL_DESCRIPTOR_FIELDS.has(key),
   );
   return {
-    id: text(root.approvalId) ?? text(root.interruptId) ?? text(root.id) ?? "",
-    memberId: text(root.memberId) ?? text(root.agentId) ?? text(root.taskId) ?? "",
+    id:
+      text(own(root, "approvalId")) ??
+      text(own(root, "interruptId")) ??
+      text(own(root, "id")) ??
+      "",
+    memberId:
+      text(own(root, "memberId")) ?? text(own(root, "agentId")) ?? text(own(root, "taskId")) ?? "",
     tool,
     shape: stableJson(normalizedShape(commandValue ?? argvValue ?? argumentsValue ?? null)),
     risk,
     fingerprint: `${tool}\u0000${risk}\u0000${sha256Hex(stableJson(requested))}`,
+    groupable: risk !== "unknown" && asked,
   };
 }
 
@@ -405,7 +471,9 @@ function buildRollups(
     const key = rollupKey(group, member);
     const current = values.get(key) ?? { total: 0, statuses: emptyStatusCounts() };
     current.total += 1;
-    current.statuses[member.status] = (current.statuses[member.status] ?? 0) + 1;
+    const statuses = current.statuses;
+    statuses[member.status] =
+      (Object.hasOwn(statuses, member.status) ? (statuses[member.status] ?? 0) : 0) + 1;
     values.set(key, current);
   }
   return [...values].map(([key, value]) => ({ key, total: value.total, statuses: value.statuses }));
@@ -437,7 +505,8 @@ function matches(member: SocietyBoardMember, filter: SocietyBoardFilterInput | u
   }
   if (filter.nodeId !== undefined && member.nodeId !== filter.nodeId) return false;
   if (filter.role !== undefined && member.role !== filter.role) return false;
-  if (filter.status !== undefined && member.status !== filter.status) return false;
+  const status = Object.hasOwn(filter, "status") ? filter.status : undefined;
+  if (status !== undefined && member.status !== status) return false;
   if (filter.needsYou !== undefined && member.needsYouReasons.length > 0 !== filter.needsYou)
     return false;
   if (filter.text !== undefined && !matches(member, filter.text)) return false;
@@ -532,36 +601,41 @@ export class SocietyBoardModel {
   }
 
   public get approvalGroups(): readonly SocietyBoardApprovalGroup[] {
-    const groups = new Map<string, SocietyBoardApprovalGroup>();
+    // One pass with mutable lists: thousands of identical approvals cost O(n), not a copy per approval.
+    const groups = new Map<
+      string,
+      {
+        readonly first: SocietyBoardApproval;
+        readonly approvalIds: string[];
+        readonly memberIds: Set<string>;
+      }
+    >();
     for (const approval of this.approvalsById.values()) {
-      // A request of unknown risk is never grouped: it stays its own row.
-      const key =
-        approval.risk === "unknown"
-          ? `${approval.fingerprint}\u0000${approval.id}`
-          : approval.fingerprint;
+      // A request that is not groupable (unknown risk, nothing asked) stays its own row.
+      const key = approval.groupable
+        ? approval.fingerprint
+        : `${approval.fingerprint}\u0000${approval.id}`;
       const current = groups.get(key);
-      if (current === undefined) {
+      if (current === undefined)
         groups.set(key, {
-          fingerprint: key,
-          tool: approval.tool,
-          shape: approval.shape,
-          risk: approval.risk,
+          first: approval,
           approvalIds: [approval.id],
-          memberIds: [approval.memberId],
-          count: 1,
+          memberIds: new Set([approval.memberId]),
         });
-      } else {
-        groups.set(key, {
-          ...current,
-          approvalIds: [...current.approvalIds, approval.id],
-          memberIds: current.memberIds.includes(approval.memberId)
-            ? current.memberIds
-            : [...current.memberIds, approval.memberId],
-          count: current.count + 1,
-        });
+      else {
+        current.approvalIds.push(approval.id);
+        current.memberIds.add(approval.memberId);
       }
     }
-    return [...groups.values()];
+    return [...groups].map(([fingerprint, group]) => ({
+      fingerprint,
+      tool: group.first.tool,
+      shape: group.first.shape,
+      risk: group.first.risk,
+      approvalIds: group.approvalIds,
+      memberIds: [...group.memberIds],
+      count: group.approvalIds.length,
+    }));
   }
 
   public get countsByNodeStatus(): ReadonlyMap<string, number> {
@@ -886,8 +960,9 @@ export class SocietyBoardModel {
     this.failed = snapshot.totals.failed;
 
     for (const entry of snapshot.sequenceByRun) this.sequenceByRun.set(entry[0], entry[1]);
+    // An approval from an older snapshot has no `groupable` (and an older, coarser key): it never groups.
     for (const approval of snapshot.approvals ?? [])
-      this.approvalsById.set(approval.id, { ...approval });
+      this.approvalsById.set(approval.id, { ...approval, groupable: approval.groupable === true });
     for (const id of snapshot.order) this.order.push(id);
     for (const source of snapshot.members) {
       const member: MutableMember = {

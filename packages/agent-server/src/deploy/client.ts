@@ -40,7 +40,7 @@
 
 import { randomUUID } from "node:crypto";
 import { domainToASCII } from "node:url";
-import { envProxyFetch } from "@omega/core";
+import { envProxyFetch } from "@omega/core/leaf-utilities";
 import {
   ControlPlaneError,
   deployToControlPlane,

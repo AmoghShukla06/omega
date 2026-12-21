@@ -4,13 +4,13 @@
   "docs": {
     "docs/public-docs/orchestration/handoffs-and-teams.md": {
       "packages/core/src/contexts.ts:631-635": [{ "text": "/** The agent ids a handoff hop says the conversation already went through (not the target itself). */", "sha": "d36577956cc6" }],
-      "packages/core/src/framework.ts:1945-2044": [{ "text": "let hops = resumedHandoffChain(plan).length; // a resumed run counts the hops its host already took", "sha": "49e4ebdd605e" }],
-      "packages/core/src/framework.ts:2015-2017": [{ "text": "const hopHistory = (): Message[] => handoffHopHistory(output.messages, plan.options?.preserveHandoffHistory ? undefined : previousHop, mode, request,", "sha": "4e086034c2c8" }],
-      "packages/core/src/framework.ts:5179-5190": [{ "text": "filter?: (messages: Message[]) => Message[]", "sha": "531ad6e79fab" }],
-      "packages/core/src/framework.ts:5467-5471": [{ "text": "}", "sha": "36677566f6cc" }],
+      "packages/core/src/framework.ts:1956-2055": [{ "text": "let hops = resumedHandoffChain(plan).length; // a resumed run counts the hops its host already took", "sha": "49e4ebdd605e" }],
+      "packages/core/src/framework.ts:2026-2028": [{ "text": "const hopHistory = (): Message[] => handoffHopHistory(output.messages, plan.options?.preserveHandoffHistory ? undefined : previousHop, mode, request,", "sha": "4e086034c2c8" }],
+      "packages/core/src/framework.ts:5207-5218": [{ "text": "filter?: (messages: Message[]) => Message[]", "sha": "531ad6e79fab" }],
+      "packages/core/src/framework.ts:5495-5499": [{ "text": "}", "sha": "36677566f6cc" }],
       "packages/core/src/runtime.ts:10688-10729": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "98a440400af5" }],
       "packages/core/src/runtime.ts:4829-4838": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
-      "packages/core/src/runtime.ts:9121-9135": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
+      "packages/core/src/runtime.ts:9122-9136": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
       "packages/core/src/types.ts:963-968": [{ "text": "export interface HandoffRequest {", "sha": "50ae2c15ecf6" }]
     }
   }

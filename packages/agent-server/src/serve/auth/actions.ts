@@ -204,6 +204,8 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   getInterrupt: { resource: "runs", action: "read" }, getApproval: { resource: "runs", action: "read" },
   resolveInterrupt: { resource: "runs", action: "update" },
   resolveInterrupts: { resource: "runs", action: "update" }, decideApproval: { resource: "runs", action: "update" },
+  // A society control (pause, resume, stop or steer one member; hold or release new work) changes how its run goes on, like decideApproval.
+  controlSocietyMember: { resource: "runs", action: "update" }, controlSociety: { resource: "runs", action: "update" },
   listReceipts: { resource: "receipts", action: "search" },
   verifyReceipts: { resource: "receipts", action: "read" },
   listDatasets: { resource: "datasets", action: "search" },
@@ -222,7 +224,7 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   getEvaluator: { resource: "evaluators", action: "read" },
   getEvaluatorVersion: { resource: "evaluators", action: "read" },
   deleteEvaluator: { resource: "evaluators", action: "delete" },
-  startExperiment: { resource: "experiments", action: "create" },
+  startExperiment: { resource: "experiments", action: "create" }, importExperiment: { resource: "experiments", action: "create" },
   listExperiments: { resource: "experiments", action: "search" },
   getExperiment: { resource: "experiments", action: "read" },
   compareExperiments: { resource: "experiments", action: "read" },
@@ -392,7 +394,7 @@ export function serveThreadScopeOf(operationId: string, decision: ServeAuthDecis
     "listProjects", "getProject", "updateProject", "deleteProject", "restoreProject",
     // A run names a preset, or takes the entry's default: both are scoped too.
     "createCron", "createThreadCron",
-    "createRun", "createRunStream", "createThreadRun", "createThreadRunStream", "createRunBatch", "sendChatMessage", "rerunRun", "forkRun", "startExperiment",
+    "createRun", "createRunStream", "createThreadRun", "createThreadRunStream", "createRunBatch", "sendChatMessage", "rerunRun", "forkRun", "startExperiment", "importExperiment",
     // A state write's filter, which Studio checks the thread against again after the body read.
     ...SERVE_SCOPED_STATE_WRITES,
     // Datasets and evaluators are stamped by the write that creates them and scoped like threads and presets; experiments are scoped by their dataset.

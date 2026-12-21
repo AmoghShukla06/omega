@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/index.md": {
-      "packages/core/src/framework.ts:7603-7613": [{ "text": "const value = framework?.[key];", "sha": "6998f327ba9d" }],
+      "packages/core/src/framework.ts:7631-7641": [{ "text": "const value = framework?.[key];", "sha": "6998f327ba9d" }],
       "packages/core/src/runtime.ts:11090-11102": [{ "text": "},", "sha": "7dfa0493befc" }],
       "packages/core/src/runtime.ts:2273": [{ "text": "/** The resolved `memory` option; see {@link OmegaRuntimeOptions.memory}. */", "sha": "9d5fa77fc71f" }],
       "packages/memory/src/backends/memory-pgvector.ts:450-474": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],

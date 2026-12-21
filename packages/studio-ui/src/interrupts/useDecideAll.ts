@@ -20,12 +20,20 @@ import { notTakenWords } from "./useDecide.js";
 const APPROVE: StudioInterruptDecision = "approve";
 
 /**
- * The fingerprint of an identical request: tool, risk and the exact arguments. A request of unknown risk has none, so it
- * never joins approvals from another run. Tool calls, waits and breakpoints stay per item.
+ * The fingerprint of an identical request: tool, risk, the step it asks for (its workflow, label and reason) and the
+ * exact arguments. A request that is not groupable (unknown risk) has none, so it never joins approvals from another
+ * run. Tool calls, waits and breakpoints stay per item.
  */
 function approvalFingerprint(item: StudioInterrupt): string | undefined {
-  const approval = societyApprovalFingerprint({ toolName: item.tool?.toolName ?? item.kind, arguments: item.input, risk: item.tool?.risk });
-  return approval.risk === "unknown" ? undefined : approval.fingerprint;
+  const approval = societyApprovalFingerprint({
+    toolName: item.tool?.toolName ?? item.kind,
+    risk: item.tool?.risk,
+    workflowId: item.workflowId,
+    label: item.label,
+    reason: item.reason,
+    arguments: item.input,
+  });
+  return approval.groupable ? approval.fingerprint : undefined;
 }
 
 /**

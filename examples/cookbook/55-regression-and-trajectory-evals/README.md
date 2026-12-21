@@ -213,7 +213,7 @@ export async function runSuite({ suite = loadSuite(), model = createModel(), tra
 
 <details><summary>Source</summary>
 
-`evaluate` (`packages/core/src/framework.ts:2447-2455`) and one run per case, with its trace read back (`packages/core/src/evals.ts:407-426`).
+`evaluate` (`packages/core/src/framework.ts:2475-2483`) and one run per case, with its trace read back (`packages/core/src/evals.ts:407-426`).
 
 </details>
 
@@ -308,7 +308,7 @@ The demo branches (`examples/cookbook/55-regression-and-trajectory-evals/index.m
 
 <details><summary>Source</summary>
 
-Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:33-70`, `packages/core/src/eval-judge-checks.ts:76-85`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:68-76`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5570-5586`).
+Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:33-70`, `packages/core/src/eval-judge-checks.ts:76-85`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:68-76`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5598-5614`).
 
 </details>
 

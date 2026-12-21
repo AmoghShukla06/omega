@@ -1102,12 +1102,12 @@ async function addProvider(
   if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
   const host = new URL(baseUrl).hostname;
   const id = (flagValue(args, "--id") || providerIdFromBaseUrl(baseUrl)).toLowerCase();
-  if (isConnectVendor(id))
-    throw new UsageError(`"${id}" is a built-in provider id; pick another with --id.`);
   if (isReservedBackendName(id))
     throw new UsageError(
       `"${id}" is reserved for one of Omega's own chat backends (${RESERVED_BACKEND_NAMES.join(", ")}); pick another with --id.`,
     );
+  if (isConnectVendor(id))
+    throw new UsageError(`"${id}" is a built-in provider id; pick another with --id.`);
   if (
     loadCustomProviders(env).some(
       (provider) => provider.id.toLowerCase() === id && provider.source === undefined,

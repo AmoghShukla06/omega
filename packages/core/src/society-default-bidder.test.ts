@@ -193,4 +193,17 @@ describe("model bidder under a hard spend budget", () => {
     expect(calls).toBe(planCalls + bidCalls + 2); // the plan, the bids, then one worker call per subtask
     expect(ledger.snapshot().totalTokens).toBe(calls * 10);
   });
+
+  it("stems long trailing-digit strings in linear time without regex backtracking", () => {
+    const tenThousandZeros = "0".repeat(10_000);
+    const prefixed = `worker${tenThousandZeros}`;
+    const start = performance.now();
+    const stems = contentStems(`${tenThousandZeros} ${prefixed} analyst123 architecture`);
+    const elapsedMs = performance.now() - start;
+    expect(elapsedMs).toBeLessThan(200);
+    expect(stems.has(tenThousandZeros)).toBe(true);
+    expect(stems.has(prefixed)).toBe(true);
+    expect(stems.has("analyst123")).toBe(true);
+    expect(stems.has("archit")).toBe(true);
+  });
 });

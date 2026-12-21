@@ -436,8 +436,9 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       out({ kind: "agent.end", nodeId: event.nodeId, agentId: memberId, ok: event.metadata?.["ok"] !== false, ...(summary !== undefined ? { summary } : {}), at: Date.now() });
     } else if (event.kind === "agent.control") {
       const action = controlAction(event.metadata?.["action"]);
-      const actor = str(event.metadata?.["actor"]);
-      const scope = str(event.metadata?.["scope"]);
+      const metadata = event.metadata ?? {};
+      const actor = str(Object.hasOwn(metadata, "actor") ? metadata["actor"] : undefined);
+      const scope = str(Object.hasOwn(metadata, "scope") ? metadata["scope"] : undefined);
       const rawReason = event.metadata?.["reason"];
       const reason = typeof rawReason === "string" ? rawReason : undefined;
       if (action !== undefined && actor !== undefined && scope !== undefined && reason !== undefined) {

@@ -18,7 +18,8 @@ export interface SocietyCanvasProps {
 
 export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onSelect, empty }: SocietyCanvasProps): ReactElement {
   const [offset, setOffset] = useState(0);
-  useEffect(() => setOffset(0), [board.totals.members, fold.frames]);
+  // A new society starts at its first page; a live frame of the same one keeps the page the reader chose.
+  useEffect(() => setOffset(0), [fold.society]);
   const allMembers = useMemo(() => [...boardMembers.values()], [boardMembers]);
   const first = Math.min(offset, Math.max(0, allMembers.length - 40));
   const visibleBoard = useMemo(() => ({
@@ -73,19 +74,23 @@ export function laneMembers(fold: StudioSocietyFold): Array<{ readonly role: str
   return unplaced.length === 0 ? lanes : [...lanes, { role: null, members: unplaced }];
 }
 
+/** The most Needs-you rows the rail draws; the rest are counted in one "+N more" line (the member table pages them all). */
+export const NEEDS_YOU_RAIL_ROWS = 20;
+
 function NeedsYouRail({ board, selectedMemberId, onSelect }: { readonly board: SocietyBoardView; readonly selectedMemberId: string | undefined; readonly onSelect: (id: string) => void }): ReactElement {
+  const more = board.needsYouRows.length - NEEDS_YOU_RAIL_ROWS;
   return (
     <aside className="society-needs" data-testid="society-needs-you" aria-label="Needs you">
       <h2>Needs you <span>{board.needsYouRows.length}</span></h2>
       {board.needsYouRows.length === 0
         ? <p className="muted">Nothing needs attention.</p>
-        : <ul>{board.needsYouRows.map((member) => (
+        : <ul>{board.needsYouRows.slice(0, NEEDS_YOU_RAIL_ROWS).map((member) => (
           <li key={member.id}>
             <button type="button" className="society-needs-item" data-selected={member.id === selectedMemberId} onClick={() => onSelect(member.id)}>
               <strong>{member.id}</strong><span>{member.needsYouReasons.join(" · ")}</span>
             </button>
           </li>
-        ))}</ul>}
+        ))}{more > 0 && <li className="muted" data-testid="society-needs-you-more">+{more} more</li>}</ul>}
     </aside>
   );
 }

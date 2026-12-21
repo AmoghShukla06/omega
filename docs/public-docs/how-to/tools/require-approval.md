@@ -122,7 +122,7 @@ export async function main(ask: Ask = askOnTerminal) {
 
 <details><summary>Source</summary>
 
-The runtime derives an approval reason from `toolApprovalReason` or `approvalRequired`; a truthy reason causes the configured handler to be awaited, and required approval without a handler is denied (`packages/core/src/runtime.ts:10342-10523`). Annotation policy, risk and `unannotatedTools` contribute to that reason (`packages/core/src/runtime.ts:11226-11259`). The call waits for approval before execution (`packages/core/src/runtime.ts:7675-7679`); approval-gated calls are serial (`packages/core/src/runtime.ts:8683-8704`), and serial calls run in input order (`packages/core/src/tool-dispatch.ts:34-48`).
+The runtime derives an approval reason from `toolApprovalReason` or `approvalRequired`; a truthy reason causes the configured handler to be awaited, and required approval without a handler is denied (`packages/core/src/runtime.ts:10342-10523`). Annotation policy, risk and `unannotatedTools` contribute to that reason (`packages/core/src/runtime.ts:11226-11259`). The call waits for approval before execution (`packages/core/src/runtime.ts:7676-7680`); approval-gated calls are serial (`packages/core/src/runtime.ts:8684-8705`), and serial calls run in input order (`packages/core/src/tool-dispatch.ts:34-48`).
 
 </details>
 
@@ -180,7 +180,7 @@ The first two calls did not reach `execute`. The third was refused for its size.
 
 <details><summary>Source</summary>
 
-A decision with `response` or `result` answers the call, and the tool does not run (`packages/core/src/runtime.ts:7691-7702`). The checks, including the 16 KiB limits, the `outputSchema` match and the ban on `arguments` or both fields together, are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. `examples/docs/how-to/tools/ht2/answer-in-the-tools-place.test.ts` runs the command above.
+A decision with `response` or `result` answers the call, and the tool does not run (`packages/core/src/runtime.ts:7692-7703`). The checks, including the 16 KiB limits, the `outputSchema` match and the ban on `arguments` or both fields together, are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. `examples/docs/how-to/tools/ht2/answer-in-the-tools-place.test.ts` runs the command above.
 
 </details>
 

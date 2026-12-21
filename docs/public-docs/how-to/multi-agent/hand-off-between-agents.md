@@ -125,7 +125,7 @@ An input with images or files repeats only its text, plus a line saying the atta
 
 <details><summary>Source</summary>
 
-The handoff tool and its `agent` enum (`packages/core/src/runtime.ts:4829-4838`, `packages/core/src/runtime.ts:10701-10728`), and the run ending on a handoff request (`packages/core/src/runtime.ts:9121-9135`). The routing loop, its refusals, the carried history and the last hop's run as the result (`packages/core/src/framework.ts:1893-2052`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5207-5228`). `runAgent` registers one agent (`packages/core/src/framework.ts:2972-2977`).
+The handoff tool and its `agent` enum (`packages/core/src/runtime.ts:4829-4838`, `packages/core/src/runtime.ts:10701-10728`), and the run ending on a handoff request (`packages/core/src/runtime.ts:9122-9136`). The routing loop, its refusals, the carried history and the last hop's run as the result (`packages/core/src/framework.ts:1904-2063`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5235-5256`). `runAgent` registers one agent (`packages/core/src/framework.ts:3000-3005`).
 
 </details>
 
@@ -174,7 +174,7 @@ node --import tsx examples/docs/how-to/multi-agent/hma1/hand-off-between-agents.
 
 <details><summary>Source</summary>
 
-A session's `run` calls `app.run` (`packages/core/src/framework.ts:2759-2765`).
+A session's `run` calls `app.run` (`packages/core/src/framework.ts:2787-2793`).
 
 </details>
 

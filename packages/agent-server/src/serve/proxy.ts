@@ -139,7 +139,13 @@ export function forwardRequest(req: IncomingMessage, res: ServerResponse, option
         res.flushHeaders();
         answer.pipe(res);
       }
-      answer.on("end", done);
+      answer.on("end", () => {
+        // An answer that ends before the whole request body arrived (Studio refused it early, as a 413 does): the rest of the
+        // body is read and dropped here, not piped on to a request that is already answered, so the client finishes sending
+        // and its connection stays usable for the next request.
+        if (!req.complete) { req.unpipe(upstream); req.resume(); upstream.destroy(); }
+        done();
+      });
       answer.on("close", done);
       answer.on("error", () => { res.destroy(); done(); });
     });
