@@ -8,6 +8,15 @@ import type { MemoryRecord } from "../types.js";
 
 // Byte comparisons across stores: fix the clock, and name generated record ids by first appearance.
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-01-01T00:00:00Z")); });
+// A speech fact's key names its cited records by store id, and the write screen reads the key. About 1 in 700 random
+// `mem_<uuid>` ids holds a digit run the screen takes for a card number ("80933542-7109-4"), which drops or masks the
+// fact by chance. Store ids here are unique and hold no digit run, so a test checks admission, not luck.
+vi.mock("../internal/id.js", async (original) => {
+  const actual = await original<typeof import("../internal/id.js")>();
+  let next = 0;
+  const letters = (n: number) => n.toString(6).replace(/[0-5]/g, (d) => "abcdef"[Number(d)]!).padStart(12, "a");
+  return { ...actual, createId: (prefix: string) => prefix === "mem" ? `mem_aaaaaaaa-aaaa-4aaa-aaaa-${letters(next++)}` : actual.createId(prefix) };
+});
 afterEach(() => { vi.useRealTimers(); });
 function normalized(records: readonly MemoryRecord[]): string {
   const ids = new Map<string, string>();
