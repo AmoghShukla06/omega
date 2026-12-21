@@ -4891,7 +4891,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <TrustPrompt
           theme={theme}
           ceremony={trustCeremony} rows={rows} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
-          maxRows={(fullscreen ? rows : liveRegionRowLimit(rows)) - trustFooterRows - (input.trim().length > 0 ? 1 : 0) - (ctrlCExitHint ? 1 : 0) - (scheduleDaemonArmed ? 1 : 0) - (crewStrip !== undefined ? 1 : 0)}
+          maxRows={(fullscreen ? rows : liveRegionRowLimit(rows)) - trustFooterRows - (composerDraft.hasNonWhitespace() ? 1 : 0) - (ctrlCExitHint ? 1 : 0) - (scheduleDaemonArmed ? 1 : 0) - (crewStrip !== undefined ? 1 : 0)}
           storeDir={trustCardStoreDir(env ?? process.env)} onKeyStateChange={setTrustKeyState}
           columns={cols}
           onDecide={decideDirectoryTrust}

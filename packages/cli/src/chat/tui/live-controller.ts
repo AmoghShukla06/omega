@@ -2075,7 +2075,7 @@ function pushBoundedUndoEntry<T extends { readonly turn: number; readonly diffs:
 }
 
 function structuredEditChars(delta: ChatEditDelta): number {
-  return (delta.before?.length ?? 0) + delta.after.length;
+  return (delta.before?.length ?? 0) + (delta.after?.length ?? 0);
 }
 
 /**

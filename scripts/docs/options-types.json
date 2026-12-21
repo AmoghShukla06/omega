@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13839
   },
   "types": [
     {
@@ -3263,6 +3263,7 @@
         "loginShell",
         "shellApproval",
         "editApproval",
+        "fileMutationGuard",
         "multiFilePatch",
         "networkApproval",
         "allowNetwork",
@@ -5878,7 +5879,8 @@
         "permissionEnforcement",
         "enableViewImage",
         "terminalExecShellLines",
-        "maxBinaryWriteBytes"
+        "maxBinaryWriteBytes",
+        "fileMutationGuard"
       ]
     },
     {
@@ -12350,6 +12352,11 @@
         },
         {
           "name": "maxBinaryWriteBytes",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
+          "name": "fileMutationGuard",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
         },
@@ -22845,6 +22852,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "memoryText",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "parallelToolCalls",
           "from": "OmegaRuntimeRunOptions",
           "in": "packages/core/src/runtime.ts"
@@ -23113,6 +23125,11 @@
         },
         {
           "name": "recallText",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "memoryText",
           "from": "RunInput",
           "in": "packages/core/src/types.ts"
         },
@@ -29266,6 +29283,11 @@
         },
         {
           "name": "recallText",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "memoryText",
           "from": "RunInput",
           "in": "packages/core/src/types.ts"
         },
@@ -35571,6 +35593,11 @@
         "currentDate",
         {
           "name": "recallText",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "memoryText",
           "from": "RunInput",
           "in": "packages/core/src/types.ts"
         }
