@@ -16,8 +16,7 @@ const SUBAGENTS: readonly ChatSubAgentDescriptor[] = [
     id: "coder",
     name: "Coder",
     scope: "all",
-    instructions: "Writable test agent.",
-    model: "fast-model"
+    instructions: "Writable test agent."
   }
 ];
 
@@ -89,7 +88,7 @@ describe("agent control slash command", () => {
         preferred: "coder",
         lanes: [
           { id: "researcher", name: "Researcher", scope: "read-only" },
-          { id: "coder", name: "Coder", scope: "all", model: "fast-model" }
+          { id: "coder", name: "Coder", scope: "all" }
         ]
       }
     });

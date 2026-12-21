@@ -139,7 +139,6 @@ export interface ChatSubAgentStatusDescriptor {
   readonly id: string;
   readonly name: string;
   readonly scope: "read-only" | "all";
-  readonly model?: string;
 }
 
 export const AGENT_CONTROL_PROTOCOL = "omega-chat-agent-control/v0";
@@ -1912,8 +1911,7 @@ export function formatSocietyStatus(input: ChatSocietyStatusInput): string {
   const manual = input.manualSubagents.map((agent) => ({
     id: agent.id,
     name: agent.name,
-    scope: agent.scope,
-    ...(agent.model === undefined ? {} : { model: agent.model })
+    scope: agent.scope
   }));
   if (input.json) {
     return `${JSON.stringify({
@@ -1927,7 +1925,7 @@ export function formatSocietyStatus(input: ChatSocietyStatusInput): string {
       }
     })}\n`;
   }
-  const roster = manual.map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name}${agent.model === undefined ? "" : ` · ${agent.model}`}`).join("\n");
+  const roster = manual.map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name}`).join("\n");
   return [
     "",
     "  society:",
@@ -3547,18 +3545,13 @@ export function formatAgentControlStatus(input: {
     main: input.mainAgentId,
     model: input.model,
     preferred: input.activeAgent ?? "main",
-    lanes: input.subagents.map((agent) => ({
-      id: agent.id,
-      name: agent.name,
-      scope: agent.scope,
-      ...(agent.model === undefined ? {} : { model: agent.model })
-    })),
+    lanes: input.subagents.map((agent) => ({ id: agent.id, name: agent.name, scope: agent.scope })),
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {})
   };
   if (input.json) {
     return `${JSON.stringify({ agent: status })}\n`;
   }
-  const lanes = status.lanes.map((lane) => `    ${lane.id.padEnd(10)} ${lane.scope.padEnd(9)} ${lane.name}${lane.model === undefined ? "" : ` · ${lane.model}`}`).join("\n");
+  const lanes = status.lanes.map((lane) => `    ${lane.id.padEnd(10)} ${lane.scope.padEnd(9)} ${lane.name}`).join("\n");
   const workflow = input.workflow !== undefined
     ? `    workflow   ${formatWorkflowCockpitSummary(input.workflow)}\n`
     : "";
