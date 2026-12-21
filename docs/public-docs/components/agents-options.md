@@ -119,7 +119,7 @@ Use `providerDefaults` when `runAgent` builds a provider from a `vendor:model` s
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7178`, `packages/core/src/models.ts:7214`, `packages/core/src/models.ts:7250-7264`.
+`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7184`, `packages/core/src/models.ts:7220`, `packages/core/src/models.ts:7256-7270`.
 
 </details>
 
@@ -127,7 +127,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:2271`, `packages/core/src/runtime.ts:9965-9997`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3148-3162`.
+`packages/core/src/runtime.ts:2271`, `packages/core/src/runtime.ts:9965-9997`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3154-3168`.
 
 </details>
 
@@ -1638,7 +1638,7 @@ These go with one run: as the second argument of `runAgent` or `app.run`, or in 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1522-1529`, `packages/core/src/runtime.ts:2487-2495`, `packages/core/src/runtime.ts:10302-10306`, `packages/core/src/contexts.ts:381-392`, `packages/core/src/contexts.ts:598-607`, `packages/core/src/contexts.ts:4953-4981`.
+`packages/core/src/types.ts:1522-1529`, `packages/core/src/runtime.ts:2487-2495`, `packages/core/src/runtime.ts:10302-10306`, `packages/core/src/contexts.ts:388-399`, `packages/core/src/contexts.ts:605-614`, `packages/core/src/contexts.ts:4953-4981`.
 
 </details>
 
@@ -1822,7 +1822,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5279`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1663-1665`, `packages/core/src/models.ts:5389-5404`, `packages/core/src/models.ts:5147-5152`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5279`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1669-1671`, `packages/core/src/models.ts:5395-5410`, `packages/core/src/models.ts:5153-5158`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1976,7 +1976,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5279`, `packages/core/src/models.ts:5147-5152`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5279`, `packages/core/src/models.ts:5153-5158`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -2137,7 +2137,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5215`, `packages/core/src/models.ts:5260-5266`, `packages/core/src/models.ts:5482-5491`; retained hints: `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5221`, `packages/core/src/models.ts:5266-5272`, `packages/core/src/models.ts:5488-5497`; retained hints: `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 

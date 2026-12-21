@@ -125,11 +125,11 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 | `tags` | `string[]` | No | `["conversation"]` | Tags stamped on the automatic conversation records. They do not filter recall. |
 | `extractionModel` | `string` | No | — | Optional registered provider id used for this agent's memory-side fact extraction when `retrieval.factResolve` is enabled. Precedes the runtime's `memoryModel` and the agent's own `model`; an id absent from the provider registry is ignored. Read as own data only. |
 | `recallPlacement` | `"system"` \| `"turn"` | No | `"system"` | Where the run places recalled memory. `"system"` renders it in the system message, as before. `"turn"` leaves recalled memory out of the system message and puts the rendered context pack, under a heading with no version id or token estimate, in a `<recalled-memory>` block at the start of the run's input user message; a caller that stores the run's `messages` as history keeps each turn's block in place on later turns. Only an own data property equal to `"turn"` selects it: other values, inherited values and accessors keep `"system"`, and an accessor is not invoked. With `"turn"`, a memory block edited during a run (the agent's own working memory or a shared block) puts the refreshed context pack in the system message for the rest of that run, and a fresh start keeps the run's block in the transcript it rebuilds. |
+| `alwaysKinds` | `("working" \| "episodic" \| "semantic" \| "procedural" \| "preference")[]` | No | — | Record kinds that are admitted into every context pack without keyword overlap. This is useful for standing procedures and other small, high-signal rules that should remain visible across unrelated tasks. Tenant, expiry and admission gates still apply. At most 8 such records join a pack, the newest first, in addition to the ranked recall's entry limit (`topK`); the token budget still applies. |
 
 <!-- /fields -->
 
 - `extractionModel` (default unset): registered provider id for `retrieval.factResolve` extraction, overriding runtime `memoryModel` and agent `model`; unknown ids are ignored.
-- `recallPlacement` (default `"system"`): where recalled memory goes in the provider request. Leave it at `"system"` to keep recall in the system message. Set `"turn"` to keep recalled memory out of the system message, so it does not change when recall does: each run's recall then travels as a `<recalled-memory>` block at the start of that run's input message, and stays there when you pass the run's `messages`, less the system message, back as `history`. If your app stores only the user's own text as history, earlier turns lose their block and each run sees only its own recall. Stored history keeps every run's block, so it grows by one rendered pack per turn, and erasing or forgetting a record in the store does not remove copies already in your stored history: later turns send them again until you drop or rewrite those turns. `omega chat` does not use this option: its memory policy keeps `"system"`, and its transcript stores the user's own text. The JSON schema for agent spec files does not list this field yet, so set it in code.
 
 `MemoryPolicy.sourceTimestamps` defaults to `true` (only an own `false` disables it; inherited values/accessors are ignored). When enabled with matching write flags, automatic conversation writes stamp `metadata.source.timestamp` from input acceptance (user) and captured answer production time (assistant), never resume time; `afterAgent` replacements keep the captured timestamp, and explicit tool writes are unaffected.
 
@@ -546,8 +546,8 @@ With `retrieval.jointAnswerSupport: true` (non-strict gate only), each subject a
 Before the first answer call the runtime makes one recall search, and after the answer it makes the automatic writes:
 
 1. **Query.** The text of the input, or the exact phrase or identifier it quotes.
-2. **Search.** The store's `search`, with the policy's `scopes`, `kinds`, `retrieval` and `topK`, and the run's `userId` (as `ownerId`), `orgId`, `workspaceId`, `sessionId` and the agent's id. The store admits a record only when it passes every gate ([The admission law](scopes-and-tenancy.md#the-admission-law)), then ranks what is left.
-3. **Pack.** The shared blocks and the results, bounded by `contextBudget`, rendered into the system prompt.
+2. **Search.** The store's `search`, with the policy's `scopes`, `kinds`, `retrieval` and `topK`, and the run's `userId` (as `ownerId`), `orgId`, `workspaceId`, `sessionId` and the agent's id. The store admits a record only when it passes every gate ([The admission law](scopes-and-tenancy.md#the-admission-law)), then ranks what is left. Records of the `alwaysKinds` kinds join without keyword overlap: the newest 8, on top of `topK`, under the same gates; a store that cannot list them adds none.
+3. **Pack.** The shared blocks and the results, bounded by `contextBudget`, rendered into the system prompt. With `recallPlacement: "turn"` the pack goes in a `<recalled-memory>` block at the start of the run's input message instead, so the system prompt stays the same when recall changes. Pass the run's `messages`, less the system message, back as `history` to keep earlier turns' blocks; that history grows by one pack per turn, and forgetting a record does not remove copies already in it. `omega chat` keeps `"system"`, and agent spec files cannot set it yet.
 4. **Report.** `result.memoriesRecalled` lists the recalled records, and is absent when nothing was recalled. The trace's `memory.recalled` event has the query, record ids, counts and scores, not the content.
 5. **Write.** The records the write flags ask for, through the conflict gate when the agent has one. `result.memoriesWritten` lists them.
 
@@ -562,7 +562,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:181-353`. The system prompt: `packages/core/src/runtime.ts:9894-9900`. The `memory.recalled` event: `packages/core/src/runtime.ts:9844-9883`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:6012-6066`, `packages/memory/src/stores/memory.ts:6281-6339`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8979-8982`.
+The recall search and the pack: `packages/core/src/contexts.ts:181-360`. The system prompt: `packages/core/src/runtime.ts:9894-9900`. The `memory.recalled` event: `packages/core/src/runtime.ts:9844-9883`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:6012-6066`, `packages/memory/src/stores/memory.ts:6281-6339`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8979-8982`.
 
 </details>
 
@@ -696,7 +696,7 @@ The options: `scope` (`user`, the default, or `workspace`), `kind` (default `sem
 
 <details><summary>Source</summary>
 
-`memoryTools`: `packages/core/src/memory-tools.ts:75-207`.
+`memoryTools`: `packages/core/src/memory-tools.ts:75-208`.
 
 </details>
 

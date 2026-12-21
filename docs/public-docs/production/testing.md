@@ -327,7 +327,7 @@ The same agent file runs on the real vendor with its key set, and on recorded re
 
 <details><summary>Source</summary>
 
-`packages/core/src/testing/replay-fetch.ts:1-22` and `packages/core/src/testing/wire-replies.ts:1-13`. A provider takes `fetch` when it is built: `packages/core/src/models.ts:1158`, `packages/core/src/models.ts:2421`, `packages/core/src/models.ts:4598`. The stand-in rule: `packages/core/src/model-http-fetch.ts:259-293` and `packages/core/src/test-fetch-mark.ts:25-28`.
+`packages/core/src/testing/replay-fetch.ts:1-22` and `packages/core/src/testing/wire-replies.ts:1-13`. A provider takes `fetch` when it is built: `packages/core/src/models.ts:1158`, `packages/core/src/models.ts:2427`, `packages/core/src/models.ts:4604`. The stand-in rule: `packages/core/src/model-http-fetch.ts:259-293` and `packages/core/src/test-fetch-mark.ts:25-28`.
 
 </details>
 

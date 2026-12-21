@@ -178,7 +178,7 @@ OMEGA_LIVE_MATRIX=1 SARVAM_API_KEY=<value> node --import tsx --test examples/doc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6960-6977`, `packages/core/src/models.ts:7171-7173`, `packages/core/src/models.ts:7202-7214`.
+`packages/core/src/models.ts:6966-6983`, `packages/core/src/models.ts:7177-7179`, `packages/core/src/models.ts:7208-7220`.
 
 </details>
 
@@ -196,7 +196,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6902-6923`, `packages/core/src/models.ts:7109-7157`, `packages/core/src/models.ts:9957-9961`, `packages/core/src/models.ts:10081-10103`. Responses-only option refusal: `packages/core/src/models.ts:7013-7033`, `packages/core/src/models.ts:7047-7049`, `packages/core/src/models.ts:7102-7104`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6908-6929`, `packages/core/src/models.ts:7115-7163`, `packages/core/src/models.ts:9963-9967`, `packages/core/src/models.ts:10087-10109`. Responses-only option refusal: `packages/core/src/models.ts:7019-7039`, `packages/core/src/models.ts:7053-7055`, `packages/core/src/models.ts:7108-7110`.
 
 </details>
 

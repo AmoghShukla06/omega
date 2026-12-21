@@ -17,7 +17,7 @@
       "packages/core/src/framework.ts:8279-8335": [{ "text": "/** The approval request's id (the one `approveHandoff` saw, when it deferred). */", "sha": "40c2f12a9bf0" }],
       "packages/core/src/harness-os/promotion/engine.ts:155": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "b1c07c4f4270" }],
       "packages/core/src/model-list-prices.ts:112-260": [{ "text": "export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.freeze([", "sha": "c5fb52032506" }],
-      "packages/core/src/models.ts:6945-6955": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:6951-6961": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/runtime-tool-skill.ts:324": [{ "text": "export class RuntimeToolSkill {", "sha": "4384b830b035" }],
       "packages/core/src/runtime.ts:3961-3966": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "90594b3b04e2" }],
       "packages/core/src/runtime.ts:3961-3975": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "cd2adc3f5363" }],

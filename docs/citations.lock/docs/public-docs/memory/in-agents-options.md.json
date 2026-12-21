@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/in-agents-options.md": {
       "packages/core/src/contexts.ts:181-271": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "e36cc0deeee6" }],
-      "packages/core/src/contexts.ts:701-729": [{ "text": "", "sha": "dc07b5be857d" }],
+      "packages/core/src/contexts.ts:708-736": [{ "text": "", "sha": "dc07b5be857d" }],
       "packages/core/src/framework.ts:7598-7625": [{ "text": "}", "sha": "3c79c941b5cb" }],
       "packages/core/src/runtime.ts:10553-10603": [{ "text": "traceEvent(context.traceId, context.runId, \"model.stream.failed\", { turn, timeToFirstChunkMs: streamTiming.firstChunkMs,", "sha": "c261dece0c7d" }],
       "packages/core/src/runtime.ts:11090-11102": [{ "text": "},", "sha": "7dfa0493befc" }],

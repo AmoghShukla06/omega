@@ -11,9 +11,9 @@
       "packages/core/src/models.ts:1121-1122": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
       "packages/core/src/models.ts:1160": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/models.ts:1242-1288": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "551f40510c93" }],
-      "packages/core/src/models.ts:1583-1686": [{ "text": "", "sha": "6dcd4d6f8e7e" }],
-      "packages/core/src/models.ts:1673": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
-      "packages/core/src/models.ts:8189-8209": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
+      "packages/core/src/models.ts:1583-1692": [{ "text": "", "sha": "d92d4a2217b4" }],
+      "packages/core/src/models.ts:1679": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
+      "packages/core/src/models.ts:8195-8215": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
       "packages/core/src/models.ts:937-948": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/runtime.ts:5269-5275": [{ "text": ": thinkingOnlyReaskWasTruncatedThisTurn", "sha": "0648eb21f759" }]
     }
