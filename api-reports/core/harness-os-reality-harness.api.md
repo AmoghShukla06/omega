@@ -1081,6 +1081,9 @@ interface SandboxOutputChunk {
 }
 
 // @public
+type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+// @public
 type SandboxOutputObserver = (chunk: SandboxOutputChunk) => void;
 
 // @public
@@ -1095,6 +1098,7 @@ interface SandboxPolicy {
     readonly maxOutputBytes?: number;
     readonly mode: "none" | "local" | "docker" | "remote";
     readonly network?: "none" | "egress" | "full";
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly provider?: string;
     readonly root?: string;
     readonly secretEnv?: string[];

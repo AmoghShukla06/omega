@@ -1513,6 +1513,9 @@ export function recordInteractionTraceToTraceSink(trace: InteractionTrace, sink:
 export function resolveA2AAgentCardTrustProviders(card: JsonObject | undefined, input?: A2AAgentCardSignatureVerificationOptions | A2AAgentCardSignaturePolicyInput): Promise<A2AAgentCardTrustProviderResolutionReport>;
 
 // @public
+type SandboxOutputEncoding = "utf8" | "cp437" | "cp850" | "windows-1252";
+
+// @public
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
@@ -1524,6 +1527,7 @@ interface SandboxPolicy {
     readonly maxOutputBytes?: number;
     readonly mode: "none" | "local" | "docker" | "remote";
     readonly network?: "none" | "egress" | "full";
+    readonly outputEncoding?: SandboxOutputEncoding;
     readonly provider?: string;
     readonly root?: string;
     readonly secretEnv?: string[];
