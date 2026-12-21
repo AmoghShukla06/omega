@@ -34,7 +34,7 @@ Installing the package puts these commands on the `PATH`:
 
 | Export | Kind | Summary | Declared in |
 | --- | --- | --- | --- |
-| `DEFAULT_LIGHTSPEED_TURNS` | const | — | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
+| `DEFAULT_LIGHTSPEED_TURNS` | const | Number of user turns a run plays when no `turns` option is given. | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
 | `DEFAULT_TERMINAL_BENCH_BRIDGE_BLOCKED_NON_VOTING_KINDS` | const | — | `packages/bench/src/official-bridge-integrity.ts` |
 | `DEFAULT_TERMINAL_BENCH_BRIDGE_FORBIDDEN_PATH_TOKENS` | const | — | `packages/bench/src/official-bridge-integrity.ts` |
 | `DEFAULT_TERMINAL_BENCH_BRIDGE_READONLY_ASSET_EXTENSIONS` | const | — | `packages/bench/src/official-bridge-integrity.ts` |
@@ -50,8 +50,8 @@ Installing the package puts these commands on the `PATH`:
 | `InMemoryTerminalBenchRepairRunStore` | class | — | `packages/bench/src/repair-store.ts` |
 | `InMemoryTerminalBenchScheduledRunRecordStore` | class | — | `packages/bench/src/schedule-runs.ts` |
 | `InMemoryTerminalBenchWorkspaceSnapshotStore` | class | — | `packages/bench/src/workspace-snapshots.ts` |
-| `LIGHTSPEED_HARNESS_LABEL` | const | — | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
-| `LIGHTSPEED_WIRE_FORMATS` | const | — | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
+| `LIGHTSPEED_HARNESS_LABEL` | const | Label written into every report: the session runs on a stub provider and makes no live model call. | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
+| `LIGHTSPEED_WIRE_FORMATS` | const | Provider wire formats each captured request is serialized into for the prefix comparison. | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
 | `OMEGA_BENCH_WORKSPACE_FRESHNESS_PROTOCOL` | const | — | `packages/bench/src/workspace-freshness.ts` |
 | `OMEGA_HARBOR_VERIFIER_AUTHORITY_PROTOCOL` | const | — | `packages/bench/src/official-adapter.ts` |
 | `OMEGA_HARBOR_VERIFIER_DEFAULT_HELPER_IMAGE` | const | — | `packages/bench/src/official-adapter.ts` |
@@ -105,7 +105,7 @@ Installing the package puts these commands on the `PATH`:
 | `OMEGA_TUI_CORPUS_SHARD_COUNT` | const | — | `packages/bench/src/tui-corpus-runner.ts` |
 | `OMEGA_TUI_CORPUS_TASK_PROTOCOL` | const | The only worker contract. A worker is external; it is not implicitly an agent or grader. | `packages/bench/src/tui-corpus-runner.ts` |
 | `OMEGA_WORKER_RECOVERY_CHAOS_SUITE_PROTOCOL` | const | — | `packages/bench/src/chaos-suite.ts` |
-| `RecordingStubProvider` | class | — | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
+| `RecordingStubProvider` | class | Offline model provider that answers deterministically and records every request it receives. | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
 | `SIA_BUNDLED_TASKS` | const | — | `packages/bench/src/sia-reference.ts` |
 | `SqliteTerminalBenchRepairRunStore` | class | — | `packages/bench/src/sqlite-run-stores.ts` |
 | `SqliteTerminalBenchScheduledRunRecordStore` | class | — | `packages/bench/src/sqlite-run-stores.ts` |
@@ -284,7 +284,7 @@ Installing the package puts these commands on the `PATH`:
 | `planTerminalBenchScheduledRun` | function | — | `packages/bench/src/schedules.ts` |
 | `prepareTerminalBenchOfficialCampaignExecution` | function | Parses and gates an explicit campaign execution without launching it. | `packages/bench/src/official-campaign-command.ts` |
 | `previousTerminalBenchOfficialCampaignStage` | function | — | `packages/bench/src/official-campaign-stages.ts` |
-| `printLightspeedReport` | function | — | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
+| `printLightspeedReport` | function | Prints a short human-readable summary of a harness report to stdout. | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
 | `probeTerminalBenchPreSolvedWorkspace` | function | Run the task's validator against a copy of the workspace AS IT STANDS NOW, before any agent work. | `packages/bench/src/workspace-freshness.ts` |
 | `providedTestHarnessObserved` | function | — | `packages/bench/src/bridge-verification.ts` |
 | `readTerminalBenchOfficialCampaignHarborJobState` | function | — | `packages/bench/src/official-campaign-harbor.ts` |
@@ -299,7 +299,7 @@ Installing the package puts these commands on the `PATH`:
 | `resolveTerminalBenchBridgeTaskRoute` | function | Resolves explicit operator controls before falling back to task-aware routing. | `packages/bench/src/bridge-task-routing.ts` |
 | `resolveTerminalBenchHtmlSanitizerVerificationProfile` | function | Returns the fixed profile only when the requested deliverable is a standalone HTML-file sanitizer with the behavior exercised by this profile. | `packages/bench/src/html-sanitizer-verification.ts` |
 | `resolveTerminalBenchOfficialExecutable` | function | Resolves the runner once so persisted launch identity never depends on a later PATH lookup. | `packages/bench/src/official-adapter.ts` |
-| `runLightspeedHarness` | function | — | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
+| `runLightspeedHarness` | function | Runs the stub-provider session with memory off and on and returns the report. | `packages/bench/src/lightspeed-stub-provider-harness.ts` |
 | `runOmegaWorkerRecoveryChaosSuite` | function | — | `packages/bench/src/chaos-suite.ts` |
 | `runTerminalBenchOfficialCampaign` | function | — | `packages/bench/src/official-campaign-runner.ts` |
 | `runTerminalBenchOfficialCampaignCommand` | function | Package-level CLI command surface. `run` is dry-run by default; Harbor is only invoked after an explicit `--execute`, so planning/tests cannot spend. | `packages/bench/src/official-campaign-command.ts` |
