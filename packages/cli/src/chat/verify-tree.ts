@@ -14,8 +14,8 @@
  *   regression), and (d) compact TUI verification receipt summary.
  * - **`off` mode:** Verification disabled cleanly.
  */
-import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
@@ -187,11 +187,11 @@ function changedGateDefinition(
   checks: readonly VerifyTreeAcceptanceCheck[],
   workspaceRoot: string
 ): string | undefined {
-  const relative = (file: string): string => path.relative(workspaceRoot, path.resolve(workspaceRoot, file)).split(path.sep).join("/");
-  const named = new Set(checks.flatMap((check) => (check.command ?? "").split(/[\s;&|()<>'"`]+/u))
-    .filter((token) => token.length > 0)
-    .map(relative));
-  return filesChanged.find((file) => GATE_DEFINITION_FILES.has(path.basename(file)) || named.has(relative(file)));
+  const named = new Set(gateCommandPaths(checks, workspaceRoot));
+  return filesChanged.find((file) => (
+    GATE_DEFINITION_FILES.has(path.basename(file))
+    || named.has(workspaceRelative(workspaceRoot, file))
+  ));
 }
 
 const GATE_NOT_RUN = "not run:";
@@ -1668,6 +1668,8 @@ export interface VerifyTreeController {
     readonly lastReceipt?: VerifyTreeReceipt;
   };
   recordReceipt(receipt: VerifyTreeReceipt): void;
+  /** Read what the configured gates run, as a goal starts; a later turn that changes any of it, by any means, holds the gates back. */
+  armGates(workspaceRoot: string): void;
   evaluateTurn(input: Omit<RunDeepVerifyTreeInput, "mode">): Promise<VerifyTreeReceipt>;
 }
 
@@ -1684,6 +1686,7 @@ export function createVerifyTreeController(options: {
   let mode: VerifyTreeMode = options.initialMode ?? "fast";
   let lastReceipt: VerifyTreeReceipt | undefined;
   let gateDefinitionChanged: string | undefined;
+  let gateDefinitions: ReadonlyMap<string, string> | undefined;
   let totalRuns = 0;
   let totalRollbacks = 0;
 
@@ -1713,13 +1716,20 @@ export function createVerifyTreeController(options: {
         totalRollbacks += receipt.rollbacksPerformed;
       }
     },
+    armGates(workspaceRoot: string): void {
+      gateDefinitionChanged = undefined;
+      gateDefinitions = options.acceptanceChecks === undefined ? undefined : snapshotGateDefinitions(options.acceptanceChecks, workspaceRoot);
+    },
     async evaluateTurn(input: Omit<RunDeepVerifyTreeInput, "mode">): Promise<VerifyTreeReceipt> {
       const gatesActive = options.acceptanceChecks !== undefined && (options.acceptanceChecksActive?.() ?? true);
       // Once a gate's definition changed, the gates stay unrun until the goal loop ends: the next
       // iteration would otherwise run the edited script unreviewed.
       gateDefinitionChanged = gatesActive
-        ? gateDefinitionChanged ?? changedGateDefinition(input.filesChanged ?? [], options.acceptanceChecks!, input.workspaceRoot)
+        ? gateDefinitionChanged
+          ?? changedGateDefinition(input.filesChanged ?? [], options.acceptanceChecks!, input.workspaceRoot)
+          ?? (gateDefinitions !== undefined ? driftedGateDefinition(gateDefinitions, options.acceptanceChecks!, input.workspaceRoot) : undefined)
         : undefined;
+      if (!gatesActive) gateDefinitions = undefined;
       const gates = gatesActive ? gatesForTurn(options.acceptanceChecks!, gateDefinitionChanged) : undefined;
       const receipt = mode === "deep"
         ? await runDeepVerifyTree({ ...input, ...(gates !== undefined ? { acceptanceChecks: gates } : {}), mode: "deep" })
@@ -1734,4 +1744,58 @@ export function createVerifyTreeController(options: {
       return receipt;
     }
   };
+}
+
+/** A path as the workspace sees it, so a tool's absolute path and a command's `./scripts/check.sh` compare equal. */
+function workspaceRelative(workspaceRoot: string, file: string): string {
+  return path.relative(workspaceRoot, path.resolve(workspaceRoot, file)).split(path.sep).join("/");
+}
+
+/** The paths a gate command names, such as `./scripts/check.sh`. */
+function gateCommandPaths(checks: readonly VerifyTreeAcceptanceCheck[], workspaceRoot: string): string[] {
+  return checks.flatMap((check) => (check.command ?? "").split(/[\s;&|()<>'"`]+/u))
+    .filter((token) => token.length > 0)
+    .map((token) => workspaceRelative(workspaceRoot, token));
+}
+
+/**
+ * The content of every file that decides what a gate runs. Compared after each turn, it shows a change made by any
+ * means (a file tool, a shell command such as `npm pkg set`, a script), not only one a tool reported.
+ */
+function snapshotGateDefinitions(checks: readonly VerifyTreeAcceptanceCheck[], workspaceRoot: string): ReadonlyMap<string, string> {
+  const files = new Set([...GATE_DEFINITION_FILES, ...gateCommandPaths(checks, workspaceRoot), ...listedGateDefinitionFiles(workspaceRoot)]);
+  return new Map([...files].map((file) => [file, fileDigest(path.resolve(workspaceRoot, file))]));
+}
+
+/** Runner configs below the root, such as a workspace package's package.json, as git lists them. */
+function listedGateDefinitionFiles(workspaceRoot: string): string[] {
+  try {
+    return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+      cwd: workspaceRoot,
+      encoding: "utf8",
+      timeout: 5_000,
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"]
+    }).split("\0").filter((file) => GATE_DEFINITION_FILES.has(path.posix.basename(file)));
+  } catch {
+    return [];
+  }
+}
+
+function fileDigest(file: string): string {
+  try {
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  } catch {
+    return "none";
+  }
+}
+
+/** The first file that decides what a gate runs and no longer matches the snapshot taken when the goal started. */
+function driftedGateDefinition(
+  before: ReadonlyMap<string, string>,
+  checks: readonly VerifyTreeAcceptanceCheck[],
+  workspaceRoot: string
+): string | undefined {
+  const after = snapshotGateDefinitions(checks, workspaceRoot);
+  return [...new Set([...before.keys(), ...after.keys()])].find((file) => (before.get(file) ?? "none") !== (after.get(file) ?? "none"));
 }

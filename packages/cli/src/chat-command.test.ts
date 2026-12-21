@@ -10949,6 +10949,48 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(out.text()).toContain("diff stat:");
   });
 
+  it("/merge-task all records a receipt for each lane it applied, not one for the batch", async () => {
+    try {
+      execFileSync("git", ["--version"], { stdio: "ignore" });
+    } catch {
+      return;
+    }
+    execFileSync("git", ["init"], { cwd: workspace, stdio: "ignore" });
+    execFileSync("git", ["config", "user.email", "omega-chat-test@example.com"], { cwd: workspace, stdio: "ignore" });
+    execFileSync("git", ["config", "user.name", "Omega Chat Test"], { cwd: workspace, stdio: "ignore" });
+    writeFileSync(path.join(workspace, "tracked.txt"), "base\n", "utf8");
+    execFileSync("git", ["add", "tracked.txt"], { cwd: workspace, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "initial"], { cwd: workspace, stdio: "ignore" });
+
+    const sessionStore = new InMemoryDurableRunStore();
+    // The lane writes the file in its worktree; the merge turn writes the same change into the workspace.
+    const provider = new ScriptedToolProvider(
+      [{ id: "w-all", name: "file_write", arguments: { path: "tracked.txt", content: "changed in lane\n" } as ToolCall["arguments"] }],
+      "applied the clean lanes"
+    );
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "x-background-merge-all"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore,
+      stdin: scriptedLines(["/background coder update tracked file", "/task bg-1", "/merge-task all", "/exit"]),
+      confirm: async (request) => request.factor === "file_edit"
+    });
+
+    expect(readFileSync(path.join(workspace, "tracked.txt"), "utf8")).toBe("changed in lane\n");
+    expect(out.text()).toContain("merge receipt:");
+    const record = (await sessionStore.list()).find((item) => item.metadata?.chatSessionId === "x-background-merge-all");
+    const artifact = (record?.metadata?.backgroundArtifacts as Array<{
+      id: string;
+      mergeReceipts?: Array<{ status: string; edits: Array<{ path: string }> }>;
+    }>)[0];
+    expect(artifact?.id).toBe("artifact-bg-1");
+    expect(artifact?.mergeReceipts?.[0]).toMatchObject({ status: "applied", edits: [{ path: "tracked.txt" }] });
+  });
+
   it("operator steering controls are carried into the next model turn", async () => {
     const provider = new InputCapturingProvider();
     const out = capture();

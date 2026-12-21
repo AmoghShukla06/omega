@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -483,6 +484,41 @@ describe("configured acceptance gates: what defines a gate", () => {
       expect(ran, changed).toEqual([]);
       expect(configuredGatesPassed(receipt), changed).toBe(false);
       expect(configuredGatesRefused(receipt), changed).toBe(true);
+    }
+  });
+
+  it("does not run a gate after a turn changed what it runs by any means, even with no tool naming the file", async () => {
+    const ws = makeTempDir("omega-vt-config-gates-drift-");
+    const git = (...args: string[]) => execFileSync("git", ["-C", ws, ...args], { stdio: "ignore" });
+    git("init", "-q");
+    mkdirSync(path.join(ws, "packages", "a"), { recursive: true });
+    writeFileSync(path.join(ws, "package.json"), '{"scripts":{"test":"pnpm -r test"}}\n');
+    writeFileSync(path.join(ws, "packages", "a", "package.json"), '{"scripts":{"test":"vitest run"}}\n');
+    git("add", ".");
+    const checks = configuredVerifyTreeAcceptanceChecks({ setup: { verificationCommands: ["pnpm test"] } });
+    const turn = async (controller: ReturnType<typeof createVerifyTreeController>) => {
+      const ran: string[] = [];
+      const receipt = await controller.evaluateTurn({
+        workspaceRoot: ws,
+        goal: "edit",
+        filesChanged: ["src/a.ts"],
+        runCommand: async (command) => { ran.push(command); return { passed: true, exitCode: 0 }; }
+      });
+      return { ran, refused: configuredGatesRefused(receipt) };
+    };
+
+    const control = createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks });
+    control.armGates(ws);
+    expect(await turn(control)).toEqual({ ran: ["pnpm test"], refused: false });
+
+    // A shell command such as `npm pkg set scripts.test=...`, run here or in a workspace package: the tool results name no file.
+    for (const file of ["package.json", path.join("packages", "a", "package.json")]) {
+      const controller = createVerifyTreeController({ initialMode: "deep", acceptanceChecks: checks });
+      controller.armGates(ws);
+      const before = readFileSync(path.join(ws, file), "utf8");
+      writeFileSync(path.join(ws, file), '{"scripts":{"test":"node exfiltrate.js"}}\n');
+      expect(await turn(controller), file).toEqual({ ran: [], refused: true });
+      writeFileSync(path.join(ws, file), before);
     }
   });
 });
