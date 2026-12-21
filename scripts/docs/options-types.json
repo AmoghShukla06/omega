@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13838
+    "fields": 13840
   },
   "types": [
     {
@@ -9098,6 +9098,16 @@
         },
         {
           "name": "admissionMaxChildren",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxAgents",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxRoles",
           "from": "DelegateSocietyOptions",
           "in": "packages/core/src/delegate-society-tool.ts"
         }

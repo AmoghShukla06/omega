@@ -72,7 +72,7 @@
       "packages/cli/src/chat/task-tree-planning-intent.ts:173-186": [{ "text": "/**", "sha": "7bda53641f4d" }],
       "packages/cli/src/chat/task-tree-review.ts:30-95": [{ "text": "export function reviewEvidenceNode(", "sha": "c73bc5803399" }],
       "packages/cli/src/chat/task-tree-run/input.ts:89": [{ "text": "const workstreamContract = workstreamContractForRequest(input.workstreamContract, task, workspaceRoot);", "sha": "50919e3e5a89" }],
-      "packages/cli/src/chat/task-tree-run/tool.ts:21-78": [{ "text": "name: \"run_task_tree\",", "sha": "f38f4c610c66" }],
+      "packages/cli/src/chat/task-tree-run/tool.ts:21-78": [{ "text": "name: \"run_task_tree\",", "sha": "b339a672c39e" }],
       "packages/cli/src/chat/task-tree-run/until-done-command.ts:123-148": [{ "text": "export function formatTaskTreeBoundedEndLines(", "sha": "6f982485ae40" }],
       "packages/cli/src/chat/task-tree-run/until-done-command.ts:169-271": [{ "text": "export async function runTaskTreeUntilDoneCommand(", "sha": "c4a0ea193f75" }],
       "packages/cli/src/chat/task-tree-run/until-done-command.ts:84-102": [{ "text": "const RUN_DRIVE_STOPPED = /The task tree drive was stopped;/u;", "sha": "7946dd17aab5" }],

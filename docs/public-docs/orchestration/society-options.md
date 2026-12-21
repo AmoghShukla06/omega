@@ -143,7 +143,7 @@ export function members(result: SocietyRunResult): string[] {
 | `integrationVerifier` | `SocietyIntegrationVerifier` | No | — | With `integratorMode: "verifier-only"`, checks the joined parts: it gets what `integrate` would get, and the answer (`SocietyIntegrationVerifierInput.answer`), and returns whether it passes, why not, and the paths it read in the work directory. `societyRequiredOutputsVerifier` makes one that checks a task's required files and makes no model call. Unset, the joined parts are the answer unchecked. Read only under `"verifier-only"`. |
 | `debateParallel` | `boolean` | No | `false` | With `assignmentPolicy: "debate"`, run the debaters of each round at once instead of one after another. Each member still sees only the previous round's answers, so the record matches a sequential debate. A round takes as long as its slowest member, and up to `debateFanOut` member calls are in flight for each debated subtask. A `workerExecutor` debater shares the work directory with the others in its round. Default `false`. Read only under `"debate"`. |
 | `debateStopOnConsensus` | `boolean` | No | `false` | With `assignmentPolicy: "debate"`, end a debate before `debateRounds` when every debater answered a round and all their answers have one normalized final answer (`normalizedSocietyDebateAnswer`); the kept answer is then picked from that round and `SocietyDebateRecord.stoppedAfterRound` names it. It needs at least two debaters and makes no model call. Default `false`. Read only under `"debate"`. |
-| `runLimiter` | `SocietyRunLimiter` | No | — | The run's limit on members working at once, shared by every society of the run: each member of a wave takes a turn from it before it starts and gives it back when it settles, so `maxConcurrentSubtasks` bounds the whole run, not each society. `runSocietyTree` with `maxConcurrentSubtasks` set passes one to every node. Absent, the society makes one of its own `maxConcurrentSubtasks`; a society started from inside a member's work takes that member's run's limiter and its admission (`getWorkBlockReason`), and gives the member's turn back while it runs. |
+| `runLimiter` | `SocietyRunLimiter` | No | — | The run's limit on members working at once (`createSocietyRunLimiter(n)`), shared by every society of the run: each member of a wave takes a turn from it before it starts and gives it back when it settles, so `n` bounds the whole run, not each society. Pass it in `runSocietyTree`'s `runtimeOptions` and every node of the tree shares it. Absent, the society runs `maxConcurrentSubtasks` members at once on a limit of its own, as before, which a society its member starts does not share. A society started from inside a member's work takes that member's run's admission (`getWorkBlockReason`), and, on a run-wide limiter, that limiter, giving the member's turn back while it runs. |
 
 <!-- /fields -->
 
@@ -631,7 +631,7 @@ The placeholder artifact (`packages/core/src/society-runtime.ts:4376`), the exec
 
 `assignmentPolicy` decides who runs each subtask. With `"direct"`, the default, a seated owner named by the planner takes precedence; otherwise role affinity picks the member, with round-robin fallback. At widths above 1, parts of one wave are spread across available members, preserving the first part assigned to a named owner. With `"contract-net"`, members bid on each subtask; a bid's cost adds role fit, agreement with the direct owner and twice the member's awards so far, so work spreads once a member holds two.
 
-`maxConcurrentSubtasks` bounds the members working at once across the whole run, through the run's `runLimiter`: each member of a wave takes a turn from it before it starts and gives it back when it settles, first come, first served across every node. Unset, the society makes its own; `runSocietyTree` with `maxConcurrentSubtasks` set makes one for every node of the tree, and a society started from inside a member's work (such as `delegate_to_society`) takes that member's run's limiter and its admission (`getWorkBlockReason`). The member keeps its turn while that society forms and plans, gives it back while the society's members work and takes one again, in order, once they are done, so a nested wait never holds a turn its children need; once the member's own work has ended, its society admits no further member. Pass your own `runLimiter` (`createSocietyRunLimiter(n)`) to share one limit across separate runs; a turn is given back whether the member returns, throws, times out or is canceled, and a member canceled while it waits leaves the queue.
+`maxConcurrentSubtasks` bounds the members of this society working at once. To bound a whole run instead, pass a `runLimiter` (`createSocietyRunLimiter(n)`), in `runSocietyTree`'s `runtimeOptions` for every node of a tree: each member of a wave takes a turn from it before it starts and gives it back when it settles, first come, first served across every node, and a society started from inside a member's work (such as `delegate_to_society`) takes that limiter too. Unset, each society keeps its own width, as before, and a society started from inside a member's work takes only that member's run's admission (`getWorkBlockReason`). The member keeps its turn while that society forms and plans, gives it back while the society's members work and takes one again, in order, once they are done, so a nested wait never holds a turn its children need; once the member's own work has ended, its society admits no further member. Pass your own `runLimiter` (`createSocietyRunLimiter(n)`) to share one limit across separate runs; a turn is given back whether the member returns, throws, times out or is canceled, and a member canceled while it waits leaves the queue.
 
 With `"debate"`, the direct owner keeps each subtask, and several members answer it:
 
@@ -2418,6 +2418,8 @@ export function lanes(result: DelegationResult): string[] {
 | `maxDepth` | `number` | No | `3` | The deepest recursion a call may ask for (`depth`) or the host may default to: any whole number, or Infinity (default `DELEGATE_SOCIETY_MAX_DEPTH`, 3). |
 | `admissionMaxDepth` | `number` | No | `1` | How many levels an admitted fan-out's children may nest below the caller: any whole number of at least 1 (default `DELEGATE_SOCIETY_ADMISSION_MAX_DEPTH`, 1). |
 | `admissionMaxChildren` | `number` | No | `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN` | The most children one admitted fan-out accepts: any whole number of at least 2 (default `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN`, 8). |
+| `maxAgents` | `number` | No | `12` | The largest `maxAgents` a call may ask for: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_MAX_AGENTS`, 12). |
+| `maxRoles` | `number` | No | `8` | The most roles a society may be given, through `defaultRoles` or a call's `roles`: any whole number of at least 1, or Infinity (default `DELEGATE_SOCIETY_MAX_ROLES`, 8). |
 
 <!-- /fields -->
 
@@ -2612,8 +2614,9 @@ The destructured defaults and how each field is passed on (`packages/core/src/de
 ### Bounds: defaultDepth, maxConcurrentSubtasks and termination
 
 - `defaultDepth` is how deep the tree may grow when the model gives no `depth`: 2 unless set, from 0 to `maxDepth` (3 unless set; any whole number, or `Infinity`).
-- `maxConcurrentSubtasks`, any whole number of at least 1, is passed to each society and bounds the members working at once across the whole delegated run. The tool's metadata tells the model the value, 1 unless set.
+- `maxConcurrentSubtasks`, any whole number of at least 1, is passed to each society of the delegated run: how many of its members work at once. A delegation started inside a member's work on a run-wide limiter (`runLimiter`) shares that run's limit instead. The tool's metadata tells the model the value, 1 unless set.
 - `admissionMaxDepth` (1 unless set) is how many levels an admitted fan-out's children may nest below the caller, and `admissionMaxChildren` (8 unless set) the most children one admitted fan-out accepts: any whole number of at least 1 and 2.
+- `maxAgents` (12 unless set) is the largest `maxAgents` a call may ask for, and `maxRoles` (8 unless set) the most role names `defaultRoles` or a call's `roles` may hold: any whole number of at least 2 and 1, or `Infinity` for no limit, which drops the bound from the input schema. Raise them for wide rosters; the members working at once stay bounded by `maxConcurrentSubtasks`. A call past `maxRoles` returns `ok: false` naming the limit.
 - `termination` is passed to every society. A delegation it stops returns `executionSucceeded: false`, with the guard in `terminationReason`.
 
 A bound outside its range throws `TypeError` when you build the tool.
@@ -2668,7 +2671,7 @@ export async function main() {
   return {
     tooDeep: build({ defaultDepth: 4 }),
     noRoles: build({ defaultRoles: [] }),
-    tooWide: build({ maxConcurrentSubtasks: 33 }),
+    noWidth: build({ maxConcurrentSubtasks: 0 }),
     advertised: {
       maxDepth: advertised["maxDepth"],
       maxRoles: advertised["maxRoles"],
@@ -2689,7 +2692,7 @@ export async function main() {
 {
   "tooDeep": "defaultDepth must be an integer from 0 to 3",
   "noRoles": "defaultRoles must contain 1-8 bounded role names",
-  "tooWide": "maxConcurrentSubtasks must be an integer from 1 to 32",
+  "noWidth": "maxConcurrentSubtasks must be a whole number of at least 1",
   "advertised": {
     "maxDepth": 3,
     "maxRoles": 8,
@@ -3730,7 +3733,7 @@ The defaults (`packages/core/src/society-tree.ts:2016-2083`, `:2097-2098`) and t
 | `circuitBreakerFailureRatio` | `number` | No | `0.5` | Failure ratio threshold in (0, 1] for the circuit breaker (default 0.5). A round trips the consecutive failure counter when all members fail OR when failed/total exceeds this ratio. |
 | `now` | `() => number` | No | `Date.now` | Clock in epoch milliseconds, compared with `deadlineMs`. |
 | `onProgress` | `(stage: string, meta: Record<string, unknown>) => void` | No | — | Called with a stage name and details at each step (`society_scale`, `society_forked`, `society_verify`, and the stop reasons). |
-| `runLimiter` | `SocietyRunLimiter` | No | — | The run's limit on members working at once, shared with every society its members start. Absent, the society makes one of `maxConcurrent`; started from inside a member's work, it takes that member's run's limiter. |
+| `runLimiter` | `SocietyRunLimiter` | No | — | The run's limit on members working at once (`createSocietyRunLimiter`), shared with every society its members start. Absent, the society makes its own of `maxConcurrent`, which a society its member starts does not share; started from inside a member's work on a run-wide limiter, it takes that limiter. |
 | `blockReason` | `() => string \| undefined` | No | — | Why the run admits no further member, if it does not: a member not yet started then does not start. |
 
 <!-- /fields -->
@@ -3818,7 +3821,7 @@ export async function main() {
 
 - `maxMembers`, 8 unless set, is the most members that run at once. Every unit of a round runs: units past it wait for a free member, in later waves of the same round.
 - `maxConcurrent` is how many run at once: `maxMembers` unless set, and at most `maxMembers`.
-- `runLimiter` gives each member a turn before it starts, one of `maxConcurrent` unless set; a society a member starts shares it, and an elastic society started inside another run's member takes that run's limiter and admission. `blockReason` says why the run admits no further member: a member whose turn comes once it gives a reason does not start and counts as neither run nor failed.
+- `runLimiter` gives each member a turn before it starts, one of `maxConcurrent` unless set; a society a member starts shares a limiter you pass (`createSocietyRunLimiter(n)`) but not the society's own, and an elastic society started inside another run's member takes that run's admission, and its limiter when that run has a run-wide one. `blockReason` says why the run admits no further member: a member whose turn comes once it gives a reason does not start and counts as neither run nor failed.
 - `minMembers`, 1 unless set, is the fewest members a round runs. A round with fewer units repeats them in order and stops when that many members run: with units a and b and `minMembers: 5`, the members run a, b, a, b, a. Each is an independent attempt of its unit. `solveMember` gets `ctx.attempt` (from 1) and `ctx.attempts`, and `collaborate` receives every attempt's result with its `attempt`. A round with at least `minMembers` units runs one member per unit.
 - A `minMembers` that is not a whole number of at least 1 throws `RangeError` before any round.
 - `circuitBreakerRounds`, 3 unless set, stops the loop after that many rounds in a row that trip the breaker: every member failed, or more than `circuitBreakerFailureRatio` of them did.

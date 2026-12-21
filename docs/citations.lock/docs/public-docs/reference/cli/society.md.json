@@ -30,7 +30,7 @@
       "packages/cli/src/society/run-society.ts:202": [{ "text": "const DEFAULT_STEPS = 16;", "sha": "080f4816efe8" }],
       "packages/cli/src/society/run-society.ts:299-317": [{ "text": "export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emit: (event: SocietyEvent) => void): Promise<SocietyResult> {", "sha": "8bcdde07cf8d" }],
       "packages/cli/src/society/run-society.ts:340": [{ "text": "survivalPressure: { enabled: true, ...(Number.isFinite(cap.maxAgents) ? { carryingCapacity: cap.maxAgents } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },", "sha": "4e3de995163f" }],
-      "packages/cli/src/society/run-society.ts:340-343": [{ "text": "survivalPressure: { enabled: true, ...(Number.isFinite(cap.maxAgents) ? { carryingCapacity: cap.maxAgents } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },", "sha": "45c1385d32bf" }],
+      "packages/cli/src/society/run-society.ts:340-343": [{ "text": "survivalPressure: { enabled: true, ...(Number.isFinite(cap.maxAgents) ? { carryingCapacity: cap.maxAgents } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },", "sha": "18795135c913" }],
       "packages/cli/src/society/run-society.ts:451-461": [{ "text": "const treeOptions: RunSocietyTreeOptions = {", "sha": "3b4bc6712e47" }],
       "packages/cli/src/society/society-turn.ts:366-377": [{ "text": "const maxWallClockMs = input.maxWallClockMs ?? resolveSocietyTurnMaxWallClockMs() ?? DEFAULT_SOCIETY_WORKER_MAX_WALL_CLOCK_MS;", "sha": "7bed014524d3" }],
       "packages/cli/src/society/society-turn.ts:76": [{ "text": "readonly maxWallClockMs?: number;", "sha": "1e021cc11137" }],
