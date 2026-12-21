@@ -187,6 +187,15 @@ describe("shell-line guard — a protected path however bash spells it is refuse
   });
 });
 
+describe("shell-line guard — a nested shell, launcher or wrapper is walked under a Windows suffix or another case", () => {
+  it.each(["bash.exe -c 'rm notes.txt'", "BASH -c 'rm notes.txt'", "zsh.exe -c 'rm notes.txt'", "strace.exe rm notes.txt", "NICE rm notes.txt"])(
+    "refuses the denied program in %j",
+    async (text) => {
+      expect((await line(text)).refusal).toContain("Sandbox command is denied by policy: rm");
+    }
+  );
+});
+
 describe("shell-line guard — zsh command-bearing syntax is guarded", () => {
   it("finds a denylisted command inside a zsh glob qualifier", async () => {
     expect((await zshLine("ls *(e:'rm notes.txt':)")).refusal).toContain("Sandbox command is denied by policy: rm");
