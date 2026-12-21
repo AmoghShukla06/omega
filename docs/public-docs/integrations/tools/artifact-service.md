@@ -105,8 +105,8 @@ Filenames are at most 255 UTF-8 bytes, without `/`, `\` or NUL. Ordinary names b
 | `version` | `number` | Yes | — | The version number that was read: the latest when none was requested. Versions start at 0. |
 | `bytes` | `Uint8Array` | Yes | — | The content, read from the blob store and re-verified by it; a fresh copy on every load. |
 | `mimeType` | `string` | Yes | — | The byte-detected MIME type used for the artifact and its blob reference. |
-| `declaredMimeType` | `string` | Yes | — | The MIME type declared by the caller before byte detection. |
-| `detectedMimeType` | `string` | Yes | — | The MIME type detected from the saved bytes. |
+| `declaredMimeType` | `string` | No | — | The MIME type declared by the caller before byte detection. `ArtifactService.load` always sets it (a version saved before it was recorded reports `mimeType`); optional so other producers of this type still fit. |
+| `detectedMimeType` | `string` | No | — | The MIME type detected from the saved bytes. Set like `LoadedArtifact.declaredMimeType`. |
 | `ref` | `ArtifactRef` | Yes | — | The existing content-addressed blob, not a filename-based copy. |
 
 <!-- /fields -->
