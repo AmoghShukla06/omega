@@ -2971,36 +2971,45 @@ function unquotedShellLine(value: string): string {
   return value.replace(/\\(.)/gsu, "$1").replace(/["'`]/gu, "");
 }
 
-/** Whether a dot-glob word (`.e*`, `.en?`, `.[e]nv`, `.*`) could expand to `.env`; a plain `*` skips dotfiles. */
-function globCanNameEnvFile(line: string): boolean {
-  return line.split(/[\s;&|<>()=]+/u).some((word) => {
-    const base = word.split("/").at(-1) ?? "";
-    if (!base.startsWith(".") || !/[*?[]/u.test(base)) return false;
+/** `.env` and the first segment of each home secret store but `.omega`: the names a glob segment is checked against. */
+const GLOB_SECRET_NAMES = [".env", ...new Set(SANDBOX_DEFAULT_HOME_SECRET_PATHS.filter((store) => store !== ".omega").map((store) => store.split("/")[0] ?? store))];
+const GLOB_SECRET_NAME_LENGTH = Math.max(...GLOB_SECRET_NAMES.map((name) => name.length));
+
+/** Whether a glob segment (`.e*`, `.en?`, `.[e]nv`, `.*`, `~/.ss?/id_rsa`) could expand to `.env` or a home secret store. */
+function globCanNameSecret(line: string): boolean {
+  return line.split(/[\s;&|<>()={},]+/u).some((word) => word.split("/").some((raw) => {
+    const segment = raw.replace(/\*+/gu, "*");
+    // A leading `*`, `?` or `[` skips dotfiles, and a segment with more fixed characters than any name matches none.
+    if (/^[*?[]/u.test(segment) || !/[*?[]/u.test(segment)) return false;
+    if (segment.replace(/\[[^\]]*\]/gu, "?").replaceAll("*", "").length > GLOB_SECRET_NAME_LENGTH) return false;
     try {
-      return new RegExp(`^${base.replace(/[.+^${}()|\\]/gu, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "u").test(".env");
+      const glob = new RegExp(`^${segment.replace(/[.+^${}()|\\]/gu, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "u");
+      return GLOB_SECRET_NAMES.some((name) => glob.test(name));
     } catch {
       return false;
     }
-  });
+  }));
 }
 
 function sensitivePathSource(value: string, key?: string): string | undefined {
   const commandValue = key !== undefined && COMMAND_VALUE_KEYS.has(key);
   const found = sensitivePathSpelling(value, key) ?? (commandValue ? sensitivePathSpelling(unquotedShellLine(value), key) : undefined);
-  if (found !== undefined || !commandValue || !globCanNameEnvFile(unquotedShellLine(value))) return found;
+  if (found !== undefined || !commandValue || !globCanNameSecret(unquotedShellLine(value))) return found;
   return compactReadSource(value.trim());
 }
 
 /**
- * Where a path word starts: after any character that cannot be part of a file name (`@.env`, `<.env`, `$(<.env)`,
- * `{.env,x}`, `|.env`), or right after a short option with its value attached (`curl -T.env`).
+ * A path word in any letter case (macOS and Windows file names ignore case), after a character that cannot be part of a file name
+ * (`@.env`, `<.env`, `{.env,x}`, `../.ssh`) or after short options with the value attached (`-T.env`, `-0T.env`, `-#T.env`,
+ * but not `--define:process.env`).
+ * The leading lookahead runs the lookbehinds only where the word is, so a long run of letters is scanned in linear time.
  */
-const PATH_WORD_START = String.raw`(?:(?<![\w.])|(?<=(?:^|[\s'"])-[A-Za-z]+))`;
-const ENV_FILE_WORD = new RegExp(String.raw`${PATH_WORD_START}(\.env[.\w-]*)`, "gu");
-/** Each home secret store as a whole path word: the store itself, not a path below it (`.omega/rules` is a project path). */
+const pathWord = (word: string, end: string, flags = "iu") => new RegExp(String.raw`(?=${word})(?:(?<![\w.])|(?<=(?<!-)-[\w#:]+))(${word}${end})`, flags);
+const ENV_FILE_WORD = pathWord(String.raw`\.env`, String.raw`[.\w-]*`, "giu");
+/** Each home secret store as a path word, also with a path below it; `.omega` only as a whole word (`.omega/rules` is a project path). */
 const HOME_SECRET_STORE_WORDS = SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => {
   const store = entry.replaceAll("\\", "/");
-  return { store, word: new RegExp(String.raw`${PATH_WORD_START}${store.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\w./-])`, "u") };
+  return { store, word: pathWord(store.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), store === ".omega" ? String.raw`(?![\w./-])` : String.raw`(?![\w.-])`) };
 });
 
 function sensitivePathSpelling(value: string, key?: string): string | undefined {
@@ -3012,8 +3021,9 @@ function sensitivePathSpelling(value: string, key?: string): string | undefined 
     .some((match) => !/^\.env\.(?:example|sample|template|dist)$/u.test(match[1] ?? ""));
   const home = os.homedir().replaceAll("\\", "/");
   const homePrefixes = ["~/", "$HOME/", "${HOME}/", ...(home.length > 0 ? [`${home}/`] : [])];
+  const lowered = normalized.toLowerCase();
   const homeStore = HOME_SECRET_STORE_WORDS.find(({ store, word }) =>
-    word.test(normalized) || homePrefixes.some((prefix) => normalized.includes(`${prefix}${store}`)))?.store;
+    word.test(normalized) || homePrefixes.some((prefix) => lowered.includes(`${prefix}${store}`.toLowerCase())))?.store;
   if (envMatch || homeStore !== undefined) {
     return compactReadSource(isPathValue ? normalized : (homeStore === undefined ? ".env" : homeStore));
   }
