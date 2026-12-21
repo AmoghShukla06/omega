@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6716,
+      "valueCount": 6725,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -2411,6 +2411,7 @@
         "SUPABASE_MAX_RESULTS",
         "SUPERMEMORY_CONTAINER_TAG_PREFIX",
         "SUPERSEDED_POLICY_STATUS",
+        "SUPPORTED_SHELL_NAMES",
         "SUPPORTED_SNAPSHOT_VERSIONS",
         "SURFACE_PARITY_COMPARED_FACTS",
         "SYNTHETIC_QA_PROMPTS",
@@ -2440,6 +2441,7 @@
         "SharedMemoryPlane",
         "SharedMemoryPlaneError",
         "ShellJobError",
+        "ShellResolutionError",
         "ShellSessionError",
         "ShopifyToolError",
         "SimulationRunner",
@@ -6195,6 +6197,8 @@
         "resolveSandboxShellConfinement",
         "resolveSearchProvider",
         "resolveSelection",
+        "resolveShell",
+        "resolveShellForTarget",
         "resolveSocietyFanOutConcurrency",
         "resolveSocietyMemberWorkDirectoryOptions",
         "resolveSocietyRoles",
@@ -6476,6 +6480,10 @@
         "shellCommandName",
         "shellCommandWriteTargets",
         "shellCommandWritesFiles",
+        "shellExecutableForSandbox",
+        "shellResolutionDescription",
+        "shellResolutionErrorDescription",
+        "shellResolutionTarget",
         "shellWriteEffectsAreKnown",
         "shingleJaccard",
         "shingles",
@@ -7111,7 +7119,8 @@
         "writtenPathArg",
         "xmlParser",
         "youtubeWatchPageSource",
-        "zipPackageMediaType"
+        "zipPackageMediaType",
+        "zshCommandLineDivergence"
       ]
     },
     {
