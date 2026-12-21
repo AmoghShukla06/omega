@@ -8,7 +8,6 @@ import {
   createLocalUnifiedMind,
   createMemoryRestCyclePressureFromBundle,
   memoryRestCyclePressureToJson,
-  setDefaultMemoryEmbedderSource,
   type ConsolidationApplyPort,
   type MemoryConsolidationAction,
   type MemoryConsolidationPlan,
@@ -2672,52 +2671,6 @@ describe("list and search follow --tenancy", () => {
     for (const command of ["list", "search", "delete"]) {
       const line = help.split("\n").find((text) => text.trimStart().startsWith(`omega memory ${command} `));
       expect(line, command).toContain("[--tenancy single-org|multi-tenant]");
-    }
-  });
-});
-
-describe("memory reindex", () => {
-  it("supports a dry run and rebuilds every record with the configured embedder", async () => {
-    const tmp = await mkdtemp(path.join(tmpdir(), "omega-memory-reindex-"));
-    const storePath = path.join(tmp, "memory.json");
-    setDefaultMemoryEmbedderSource(() => ({
-      id: "test-memory-embedder",
-      embed: (text: string) => [text.length, 1]
-    }));
-    try {
-      for (const content of ["first durable fact", "second durable fact"]) {
-        await runMemoryCommand(["put", "--store", storePath, "--content", content, "--importance", "0.5", "--json"]);
-      }
-
-      const dryRun = await runMemoryCommand(["reindex", "--store", storePath, "--dry-run", "--json"]);
-      expect(dryRun).toMatchObject({ dryRun: true, totalRecords: 2, recordsToIndex: 2 });
-
-      const indexed = await runMemoryCommand(["reindex", "--store", storePath, "--json"]);
-      expect(indexed).toMatchObject({ dryRun: false, totalRecords: 2, indexedRecords: 2 });
-    } finally {
-      setDefaultMemoryEmbedderSource(undefined);
-      await rm(tmp, { recursive: true, force: true });
-    }
-  });
-
-  it("does not call the embedder during a dry run", async () => {
-    const tmp = await mkdtemp(path.join(tmpdir(), "omega-memory-reindex-dry-run-"));
-    const storePath = path.join(tmp, "memory.json");
-    let calls = 0;
-    setDefaultMemoryEmbedderSource(() => ({
-      id: "test-memory-embedder",
-      embed: (text: string) => {
-        calls += 1;
-        return [text.length, 1];
-      }
-    }));
-    try {
-      await runMemoryCommand(["put", "--store", storePath, "--content", "dry run fact", "--importance", "0.5", "--json"]);
-      expect(await runMemoryCommand(["reindex", "--store", storePath, "--dry-run", "--json"])).toMatchObject({ recordsToIndex: 1 });
-      expect(calls).toBe(0);
-    } finally {
-      setDefaultMemoryEmbedderSource(undefined);
-      await rm(tmp, { recursive: true, force: true });
     }
   });
 });

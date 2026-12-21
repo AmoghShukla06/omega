@@ -256,12 +256,6 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     return 0;
   }
 
-  if (command === "reindex") {
-    const checked = validateVerbFlags(commandArgs, "MEMORY_REINDEX_FLAG_TABLE");
-    if (!checked.ok) return checked.exitCode;
-    return memoryReindex(checked.args, io);
-  }
-
   if (command === "project") {
     const checked = validateVerbFlags(commandArgs, "MEMORY_PROJECT_FLAG_TABLE");
     if (!checked.ok) return checked.exitCode;
@@ -387,7 +381,7 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     return memoryRepairTenantIdsCommand(checked.args, io);
   }
   if (command === "erase") return (await import("./memory-erase-command.js")).memoryEraseCommand(commandArgs, io); // read-only (S4b, ruling 58(a)); a dry run unless --apply (S4c round 2)
-  const knownMemoryCommands = ["put", "search", "list", "get", "delete", "consolidate", "export", "import", "inspect", "doctor", "reindex", "mcp", "proxy", "evolve", "audit-global", "key", "quarantine", "status", "repair-tenant-ids", "erase", "help"];
+  const knownMemoryCommands = ["put", "search", "list", "get", "delete", "consolidate", "export", "import", "inspect", "doctor", "mcp", "proxy", "evolve", "audit-global", "key", "quarantine", "status", "repair-tenant-ids", "erase", "help"];
   const levenshtein = (a: string, b: string): number => {
     const dp: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
     for (let i = 1; i <= a.length; i += 1) {
@@ -435,8 +429,6 @@ ${renderCommandHelp(MEMORY_PUT_USAGE)}
   omega memory conflict policy [--workspace-id ws] [--strict] [--reviewed-cluster <clusterId>] [--json]
   omega memory conflict resolve <linkId> --action accept-target [--reason "..."] [--json]
   omega memory operations [--kind snapshot.restore] [--limit 25] [--json]
-  omega memory reindex [--store .omega/memory.json] [--dry-run] [--json]
-      Re-embeds every record with the configured embedder; --dry-run reports the work without calling it.
   omega memory project [--workspace-id ws] [--namespace personal] [--no-operations] [--json]
   omega memory snapshot create [--label baseline] [--workspace-id ws] [--json]
   omega memory snapshot export --out .omega/memory/baseline.json [--label baseline] [--workspace-id ws] [--json]
@@ -1158,42 +1150,6 @@ async function memoryOperations(args: string[], io: MemoryCommandIo): Promise<vo
   if (limit !== undefined) filter.limit = limit;
   const operations = await store.listOperations(filter);
   output(io, args, { store: storePathFromArgs(args), count: operations.length, operations }, operations.map((operation) => `${operation.createdAt} ${operation.kind} ${operation.memoryId ?? operation.blockId ?? operation.linkId ?? operation.id}`));
-}
-
-/** Rebuild the store's retrieval index through the same concrete-store API used by the SDK. */
-async function memoryReindex(args: string[], io: MemoryCommandIo): Promise<number> {
-  if (hasFlag(args, "--help") || hasFlag(args, "-h")) {
-    io.stdout.write("omega memory reindex [--store <path>] [--dry-run] [--json]\n");
-    return 0;
-  }
-  const store = memoryStoreFromArgs(args);
-  const totalRecords = (await store.list()).length;
-  const dryRun = hasFlag(args, "--dry-run");
-  if (dryRun) {
-    output(io, args, {
-      store: storePathFromArgs(args),
-      dryRun: true,
-      totalRecords,
-      recordsToIndex: totalRecords
-    }, [`memory reindex: ${totalRecords} record(s) would be re-embedded`]);
-    return 0;
-  }
-
-  const indexedRecords = await store.refreshRetrievalIndex();
-  const warning = totalRecords > 0 && indexedRecords === 0
-    ? "No vectors were produced; configure an embedder and check provider credentials or limits."
-    : undefined;
-  output(io, args, {
-    store: storePathFromArgs(args),
-    dryRun: false,
-    totalRecords,
-    indexedRecords,
-    ...(warning === undefined ? {} : { warning })
-  }, [
-    `memory reindex: indexed ${indexedRecords}/${totalRecords} record(s)`,
-    ...(warning === undefined ? [] : [`WARNING: ${warning}`])
-  ]);
-  return 0;
 }
 
 /**
