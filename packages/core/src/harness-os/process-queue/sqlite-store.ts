@@ -16,6 +16,8 @@ import type { WorkQueueEventStore } from "./types.js";
 export interface WorkQueueSqliteEventStoreOptions {
   readonly databasePath: string;
   readonly timeoutMs?: number;
+  /** Logical shard stream filtered within the shared event table. */
+  readonly streamId?: string;
 }
 
 /** Open a synchronous SQLite store for `omega-work-queue-event/v0` records. */
@@ -46,12 +48,14 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
 
   private constructor(
     private readonly db: WorkQueueSqliteDatabase,
-    private readonly databasePath: string
+    private readonly databasePath: string,
+    private readonly streamId: string
   ) {
-    this.stmtLoadAll = db.prepare("SELECT event_seq, payload_json FROM omega_work_queue_events ORDER BY event_seq ASC");
-    this.stmtLoadAfter = db.prepare("SELECT event_seq, payload_json FROM omega_work_queue_events WHERE event_seq > ? ORDER BY event_seq ASC");
+    this.stmtLoadAll = db.prepare("SELECT event_seq, payload_json FROM omega_work_queue_events WHERE stream_id = ? ORDER BY event_seq ASC");
+    this.stmtLoadAfter = db.prepare("SELECT event_seq, payload_json FROM omega_work_queue_events WHERE stream_id = ? AND event_seq > ? ORDER BY event_seq ASC");
     this.stmtInsert = db.prepare(`
       INSERT INTO omega_work_queue_events (
+        stream_id,
         event_seq,
         event_type,
         event_at,
@@ -67,12 +71,13 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
         reason,
         error,
         payload_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
   }
 
   static open(options: WorkQueueSqliteEventStoreOptions): WorkQueueSqliteEventStore {
     const databasePath = requireNonEmptyText(options.databasePath, "databasePath");
+    const streamId = requireNonEmptyText(options.streamId ?? "default", "streamId");
     if (databasePath !== ":memory:") {
       mkdirSync(path.dirname(databasePath), { recursive: true });
     }
@@ -86,11 +91,11 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
       db.exec("PRAGMA journal_mode = WAL;");
     }
     setupWorkQueueEventSchema(db);
-    return new WorkQueueSqliteEventStore(db, databasePath);
+    return new WorkQueueSqliteEventStore(db, databasePath, streamId);
   }
 
   load(): readonly WorkQueueEvent[] {
-    const rows = this.stmtLoadAll.all() as readonly { readonly event_seq?: unknown; readonly payload_json?: unknown }[];
+    const rows = this.stmtLoadAll.all(this.streamId) as readonly { readonly event_seq?: unknown; readonly payload_json?: unknown }[];
     return this.parse(rows);
   }
 
@@ -113,37 +118,60 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
   }
 
   loadAfter(seq: number): readonly WorkQueueEvent[] {
-    const rows = this.stmtLoadAfter.all(seq) as readonly { readonly event_seq?: unknown; readonly payload_json?: unknown }[];
+    const rows = this.stmtLoadAfter.all(this.streamId, seq) as readonly { readonly event_seq?: unknown; readonly payload_json?: unknown }[];
     return this.parse(rows);
   }
 
   append(event: WorkQueueEvent): void {
+    this.appendBatch([event]);
+  }
+
+  appendBatch(events: readonly WorkQueueEvent[]): void {
+    if (events.length === 0) return;
     try {
-      this.insert(event);
+      this.db.exec("BEGIN IMMEDIATE;");
+      for (const event of events) this.insert(event);
+      this.db.exec("COMMIT;");
     } catch (error) {
+      try { this.db.exec("ROLLBACK;"); } catch { /* preserve the append error */ }
       if (/UNIQUE constraint failed|PRIMARY KEY/i.test(error instanceof Error ? error.message : String(error))) {
-        throw new WorkQueueError("append_conflict", `Work-queue event ${event.seq} was already stored by another writer.`, { seq: event.seq });
+        throw new WorkQueueError("append_conflict", `Work-queue event ${events[0]!.seq} was already stored by another writer.`, { seq: events[0]!.seq });
       }
       throw error;
     }
   }
 
+  replace(events: readonly WorkQueueEvent[]): void {
+    try {
+      this.db.exec("BEGIN IMMEDIATE;");
+      const deleteStream = this.db.prepare("DELETE FROM omega_work_queue_events WHERE stream_id = ?");
+      deleteStream.run(this.streamId);
+      for (const event of events) this.insert(event);
+      this.db.exec("COMMIT;");
+    } catch (error) {
+      try { this.db.exec("ROLLBACK;"); } catch { /* preserve the replace error */ }
+      throw error;
+    }
+  }
+
   private insert(event: WorkQueueEvent): void {
+    const item = event.type === "checkpoint" ? event.items[0] : event.item;
     this.stmtInsert.run(
+      this.streamId,
       event.seq,
       event.type,
       event.at,
-      event.itemId,
-      event.item.state,
-      event.item.idempotencyKey,
-      event.item.kind,
-      sqliteNullableText(ownField(event.item, "tenantId")),
-      sqliteNullableText(ownField(event.item, "processId")),
-      event.item.priority,
-      sqliteNullableText(event.workerId),
-      sqliteNullableText(event.leaseId),
-      sqliteNullableText(event.reason),
-      sqliteNullableText(event.error),
+      event.type === "checkpoint" ? "" : event.itemId,
+      item?.state ?? "checkpoint",
+      item?.idempotencyKey ?? "",
+      item?.kind ?? "",
+      item === undefined ? null : sqliteNullableText(ownField(item, "tenantId")),
+      item === undefined ? null : sqliteNullableText(ownField(item, "processId")),
+      item?.priority ?? "low",
+      event.type === "checkpoint" ? null : sqliteNullableText(event.workerId),
+      event.type === "checkpoint" ? null : sqliteNullableText(event.leaseId),
+      event.type === "checkpoint" ? null : sqliteNullableText(event.reason),
+      event.type === "checkpoint" ? null : sqliteNullableText(event.error),
       JSON.stringify(event)
     );
   }
@@ -168,7 +196,8 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
 function setupWorkQueueEventSchema(db: WorkQueueSqliteDatabase): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS omega_work_queue_events (
-      event_seq INTEGER PRIMARY KEY,
+      stream_id TEXT NOT NULL DEFAULT 'default',
+      event_seq INTEGER NOT NULL,
       event_type TEXT NOT NULL,
       event_at REAL NOT NULL,
       item_id TEXT NOT NULL,
@@ -182,7 +211,8 @@ function setupWorkQueueEventSchema(db: WorkQueueSqliteDatabase): void {
       lease_id TEXT,
       reason TEXT,
       error TEXT,
-      payload_json TEXT NOT NULL
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (stream_id, event_seq)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS omega_work_queue_events_type_idx ON omega_work_queue_events(event_type);
     CREATE INDEX IF NOT EXISTS omega_work_queue_events_at_idx ON omega_work_queue_events(event_at);
@@ -194,6 +224,11 @@ function setupWorkQueueEventSchema(db: WorkQueueSqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_work_queue_events_process_idx ON omega_work_queue_events(process_id);
     CREATE INDEX IF NOT EXISTS omega_work_queue_events_lease_idx ON omega_work_queue_events(lease_id);
   `);
+  try {
+    db.exec("ALTER TABLE omega_work_queue_events ADD COLUMN stream_id TEXT NOT NULL DEFAULT 'default';");
+  } catch {
+    // New tables already have the column; old tables are upgraded by the statement above when needed.
+  }
 }
 
 function importWorkQueueNodeSqlite(): WorkQueueSqliteModule {
