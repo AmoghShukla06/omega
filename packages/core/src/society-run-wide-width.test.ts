@@ -260,28 +260,47 @@ describe("the run-wide member limit", () => {
     }, 60_000);
   }
 
-  for (const lateBy of [20, 60, 120]) {
-    it(`a member that starts a second society while the first waits to take its turn back: no stall, summed peak 1 (${lateBy} ms late)`, async () => {
-      const meter = gauge();
-      const began = Date.now();
-      await nestedTree(1, 1, meter, {
-        maxConcurrentSubtasks: 1,
-        termination: { perSubtaskMs: 5_000 },
-        workerExecutor: async () => {
-          await meter.work(4);
-          await Promise.all([
-            nestedTree(2, 2, meter),
-            sleep(lateBy).then(() => nestedTree(2, 2, meter)),
-          ]);
-          return "done";
-        },
-      });
-      expect(meter.peak).toBe(1);
-      // Each of the 9 members of the run starts two societies of 3 members, and each of those works twice.
-      expect(meter.started).toBe(9 + 9 * 2 * 3 * 2);
-      expect(Date.now() - began).toBeLessThan(4_000);
-    }, 60_000);
-  }
+  it("a member that starts a second society while the first waits to take its turn back: no stall, summed peak 1", async () => {
+    const { createSocietyRunLimiter, societyRunTurnHeld } = await import("./society-run-limiter.js");
+    const limiter = createSocietyRunLimiter(1);
+    const meter = gauge();
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+    let caughtTheWindow = 0;
+    const began = Date.now();
+    await nestedTree(1, 1, meter, {
+      maxConcurrentSubtasks: 1,
+      runLimiter: limiter,
+      termination: { perSubtaskMs: 5_000 },
+      workerExecutor: async () => {
+        await meter.work(4);
+        let aDone = 0;
+        const a = nestedTree(2, 2, meter, {
+          workerExecutor: async () => {
+            await meter.work(4);
+            aDone += 1;
+            return "done";
+          },
+        });
+        // B starts once A's members are done and A waits in the queue to take the member's turn back.
+        const b = (async () => {
+          const until = Date.now() + 200;
+          while (!(aDone === PARTS && !societyRunTurnHeld() && limiter.waiting() > 0) && Date.now() < until)
+            await tick();
+          if (Date.now() < until) caughtTheWindow += 1;
+          await nestedTree(2, 2, meter);
+        })();
+        await Promise.all([a, b]);
+        return "done";
+      },
+    });
+    expect(caughtTheWindow).toBeGreaterThan(0);
+    expect(meter.peak).toBe(1);
+    // 9 members in the run; each starts A (3 members, one work each) and B (3 members, two works each).
+    expect(meter.started).toBe(9 + 9 * PARTS + 9 * PARTS * 2);
+    expect(Date.now() - began).toBeLessThan(4_000);
+    expect(limiter.active()).toBe(0);
+    expect(limiter.waiting()).toBe(0);
+  }, 60_000);
 
   it("seeded teams that grow helpers on struggle keep to the run's width", async () => {
     const meter = gauge();
