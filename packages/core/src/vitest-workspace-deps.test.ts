@@ -56,6 +56,8 @@ describe("reachesIntoDist", () => {
     ],
     ['import * as $core from "@omega/core";\nvi.spyOn($core, "createOmega");', "a spy on a namespace named with a regex metacharacter"],
     ['import $ from "node:fs";\n$.readFileSync = () => "";', "an assignment through a built-in named only by a regex metacharacter"],
+    ['import $ from "node:fs";\nvi.spyOn($, "readFileSync");', "a spy on a built-in named only by a regex metacharacter"],
+    ['import $ from "node:fs";\nObject.defineProperty($, "readFileSync", { value: 1 });', "defineProperty on a built-in named only by a regex metacharacter"],
   ])("is true for %s (%s)", (text) => {
     expect(reachesIntoDist(text)).toBe(true);
   });
