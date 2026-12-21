@@ -44,7 +44,7 @@
       "packages/cli/src/chat/sandbox-policy.ts:85-113": [{ "text": "", "sha": "f8baa8ffc8d3" }],
       "packages/cli/src/chat/subagents.ts:32-92": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "acf554092842" }],
       "packages/cli/src/chat/subagents.ts:80-82": [{ "text": "const named = descriptor.toolNames === undefined ? tools : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));", "sha": "0cc112de5e0d" }],
-      "packages/cli/src/chat/tui/App.tsx:2606-2612": [{ "text": "returnHeldWorkToComposer();", "sha": "18a68d86ee76" }],
+      "packages/cli/src/chat/tui/App.tsx:2646-2652": [{ "text": "returnHeldWorkToComposer();", "sha": "18a68d86ee76" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-181": [{ "text": "* The auto-deny bound for an UNATTENDED session — opt-in, never the interactive default.", "sha": "59cf0e3531fc" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:442-455": [{ "text": "return optionKey !== undefined ? ` ${optionKey} ${labelOf(opt)} ` : ` ${labelOf(opt)} `;", "sha": "ceefe64c03f5" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:643-685": [{ "text": "// F24 review — a PASTE is never a keystroke. Ink hands this card a pasted `1` as three events", "sha": "bc52f714c7af" }],

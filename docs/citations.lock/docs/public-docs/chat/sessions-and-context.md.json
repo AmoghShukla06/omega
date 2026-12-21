@@ -13,7 +13,7 @@
       "packages/cli/src/chat/session-store-v2.ts:376-386": [{ "text": "}", "sha": "6adc5342cd76" }],
       "packages/cli/src/chat/slash-command-composition.ts:1683-1773": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "861aa2f5d308" }],
       "packages/cli/src/chat/tui/App.tsx:1950-1965": [{ "text": "if (filesTouched <= baseline) { return; } // this turn edited nothing new", "sha": "0ce661a850eb" }],
-      "packages/cli/src/chat/tui/App.tsx:2470-2478": [{ "text": "// When the Composer last USED an Esc for itself (see `onEscapeConsumed`).", "sha": "af5ef7bfa635" }],
+      "packages/cli/src/chat/tui/App.tsx:2498-2506": [{ "text": "// When the Composer last USED an Esc for itself (see `onEscapeConsumed`).", "sha": "af5ef7bfa635" }],
       "packages/cli/src/chat/tui/App.tsx:736-755": [{ "text": ": memoryTuiInputHistoryStore();", "sha": "7619624cab52" }],
       "packages/cli/src/chat/tui/context-ledger.ts:153-154": [{ "text": "const estimatedUsed = composition.system + composition.pins + composition.history + composition.toolSchemas;", "sha": "b929b2c81fce" }],
       "packages/cli/src/chat/tui/input-history-store.ts:110-147": [{ "text": "load: prime,", "sha": "cab6dba5e4b2" }],
