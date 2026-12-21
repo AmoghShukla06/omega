@@ -12,7 +12,6 @@ import { DEFAULT_SOCIETY_WORKER_MAX_WALL_CLOCK_MS, runAgent, type JsonObject, ty
 import { societyShareToolsSandbox } from "./share-tools-sandbox.js";
 import { createElasticExecutionBound, type ElasticExecutionBound } from "./elastic-execution-bound.js";
 import { runSociety, type SocietyRunOptions, type SocietyTurnMessage } from "./run-society.js";
-import type { SwarmDispatchHubClient } from "@omega/core";
 import type { UsageTotals } from "./usage-counter.js";
 import { createSocietyUsageLedger, type SocietyLedgerProvider, type SocietyParticipantUsage, type SocietySpendSession } from "./society-usage-ledger.js";
 import { createSocietyTreeFold, type SocietyRecapMesh, type SocietyRecapMeshMessage, type SocietyTreeFold } from "./fold-tree.js";
@@ -73,12 +72,8 @@ export interface SocietyChatTurnInput {
   readonly verifyNode?: SocietyRunOptions["verifyNode"];
   /** Optional governed member executor. The chat runtime uses this to let fixed-society members call read-only tools. */
   readonly workerExecutor?: SocietyRunOptions["workerExecutor"];
-  /** Use the remote swarm profile and durable dispatch path. */
-  readonly swarm?: boolean;
-  /** Optional hub used by the remote member executor. */
-  readonly swarmHubClient?: SwarmDispatchHubClient;
-  readonly swarmId?: string;
-  readonly swarmMaxInFlight?: number;
+  /** `--swarm`: the hub whose workers run the members (`SocietyRunOptions.swarmHub`). */
+  readonly swarmHub?: SocietyRunOptions["swarmHub"];
   /** Phase L2 — cap-only budget (max agents/depth). The society self-configures within it. */
   readonly budget?: SocietyRunOptions["budget"];
   /**
@@ -481,11 +476,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.parallelTeams !== undefined ? { parallelTeams: input.parallelTeams } : {}),
       ...(input.depth !== undefined ? { depth: input.depth } : {}),
       ...(input.verifyNode !== undefined ? { verifyNode: input.verifyNode } : {}),
-      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}),
-      ...(input.swarm !== undefined ? { swarm: input.swarm } : {}),
-      ...(input.swarmHubClient !== undefined ? { swarmHubClient: input.swarmHubClient } : {}),
-      ...(input.swarmId !== undefined ? { swarmId: input.swarmId } : {}),
-      ...(input.swarmMaxInFlight !== undefined ? { swarmMaxInFlight: input.swarmMaxInFlight } : {}),
+      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}), ...(input.swarmHub !== undefined ? { swarmHub: input.swarmHub } : {}),
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}),

@@ -44,12 +44,8 @@
  * clamp to a width nobody asked for.
  */
 export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;
-/** Highest fan-out concurrency in the in-process profile. `resolveFanOutConcurrency` throws above it. */
+/** Highest fan-out concurrency any surface accepts. `resolveFanOutConcurrency` throws above it. */
 export const OMEGA_FAN_OUT_MAX_CONCURRENCY = 32;
-/** The remote profile's default in-flight width. The hub queues work above this width. */
-export const OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY = 256;
-/** The remote profile's hard in-flight ceiling. */
-export const OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY = 10_000;
 /**
  * Most children one fan-out admission of `delegate_to_society` accepts. This is width, not concurrency.
  */
@@ -57,10 +53,6 @@ export const OMEGA_FAN_OUT_MAX_ADMITTED_CHILDREN = 8;
 
 /** TUI/interactive society lanes' fan-out override. The managed daemon's knob keeps its own name — see the header. */
 export const OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV = "OMEGA_SOCIETY_FAN_OUT_CONCURRENCY" as const;
-/** Remote society lanes' override. It is read only by the `remote` profile. */
-export const OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV = "OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY" as const;
-
-export type SocietyFanOutProfile = "in-process" | "remote";
 
 /**
  * Parse and bound a fan-out concurrency value from any surface. `undefined` means "knob absent" and
@@ -74,33 +66,15 @@ export type SocietyFanOutProfile = "in-process" | "remote";
  * @returns The concurrency: `OMEGA_FAN_OUT_DEFAULT_CONCURRENCY` when `value` is `undefined`.
  * @throws RangeError - When `value` is not an integer from 1 to `OMEGA_FAN_OUT_MAX_CONCURRENCY`.
  */
-export function resolveFanOutConcurrency(
-  value: string | number | undefined,
-  source: string,
-  profile: SocietyFanOutProfile = "in-process",
-): number {
-  const defaultConcurrency = profile === "remote"
-    ? OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY
-    : OMEGA_FAN_OUT_DEFAULT_CONCURRENCY;
-  const maxConcurrency = profile === "remote"
-    ? OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY
-    : OMEGA_FAN_OUT_MAX_CONCURRENCY;
-  if (value === undefined) return defaultConcurrency;
+export function resolveFanOutConcurrency(value: string | number | undefined, source: string): number {
+  if (value === undefined) return OMEGA_FAN_OUT_DEFAULT_CONCURRENCY;
   const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > maxConcurrency) {
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > OMEGA_FAN_OUT_MAX_CONCURRENCY) {
     throw new RangeError(
-      `${source} must be an integer between 1 and ${maxConcurrency}, got ${String(value)}.`
+      `${source} must be an integer between 1 and ${OMEGA_FAN_OUT_MAX_CONCURRENCY}, got ${String(value)}.`
     );
   }
   return parsed;
-}
-
-/** Resolve a remote width while retaining the same fail-closed parsing as in-process lanes. */
-export function resolveRemoteFanOutConcurrency(
-  value: string | number | undefined,
-  source = "remote fan-out concurrency",
-): number {
-  return resolveFanOutConcurrency(value, source, "remote");
 }
 
 /**
@@ -113,19 +87,44 @@ export function resolveRemoteFanOutConcurrency(
  * @throws RangeError - When the variable is set to an invalid value.
  */
 export function resolveSocietyFanOutConcurrency(
-  env?: Readonly<Record<string, string | undefined>>,
-  profile: SocietyFanOutProfile = "in-process",
+  env?: Readonly<Record<string, string | undefined>>
 ): number {
-  if (profile === "remote") return resolveRemoteSocietyFanOutConcurrency(env);
   return resolveFanOutConcurrency(env?.[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV], OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV);
 }
 
-/** Resolve the remote profile's optional environment override. */
-export function resolveRemoteSocietyFanOutConcurrency(
-  env?: Readonly<Record<string, string | undefined>>,
-): number {
+/**
+ * THE REMOTE PROFILE: the width of a society whose members run on a swarm hub's workers (`--swarm`), not in this
+ * process. Nothing above changes: the in-process ceiling stays 32. Here the default is 256 in flight per swarm and
+ * the hard maximum 10,000; work above the width waits for a free slot (`createSwarmDispatchExecutor`), it is never
+ * refused. The knob is its own variable so widening a swarm never widens interactive chat.
+ */
+export const OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY = 256;
+/** Highest remote in-flight width any surface accepts. */
+export const OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY = 10_000;
+/** The remote profile's override, read only for `--swarm` societies. */
+export const OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV = "OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY" as const;
+
+/**
+ * Parse and bound a remote width, failing closed like {@link resolveFanOutConcurrency}.
+ *
+ * @returns The width: `OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY` when `value` is `undefined`.
+ * @throws RangeError - When `value` is not an integer from 1 to `OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY`.
+ */
+export function resolveRemoteFanOutConcurrency(value: string | number | undefined, source: string): number {
+  if (value === undefined) return OMEGA_REMOTE_FAN_OUT_DEFAULT_CONCURRENCY;
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY) {
+    throw new RangeError(
+      `${source} must be an integer between 1 and ${OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY}, got ${String(value)}.`
+    );
+  }
+  return parsed;
+}
+
+/** The `--swarm` society's width: `OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY` when set, else 256. */
+export function resolveRemoteSocietyFanOutConcurrency(env?: Readonly<Record<string, string | undefined>>): number {
   return resolveRemoteFanOutConcurrency(
     env?.[OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV],
-    OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV,
+    OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY_ENV
   );
 }

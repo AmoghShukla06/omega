@@ -14,11 +14,11 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
+import type { ModelProvider, ModelRequest, ModelResponse, SwarmDispatchHubClient, SwarmDispatchRequest } from "@omega/core";
 import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { runSociety } from "./society/run-society.js";
 import { societyCommand, type SocietyCommandIo } from "./society-command.js";
-import { resolveSocietyModel, SOCIETY_RUN_MAX_AGENTS, type SocietyModelResolution } from "./society-run-command.js";
+import { resolveSocietyModel, SOCIETY_RUN_MAX_AGENTS, SOCIETY_RUN_REMOTE_MAX_AGENTS, type SocietyModelResolution } from "./society-run-command.js";
 
 const GOAL = "Compare two rate limiters";
 const ANSWER = "Use a token bucket for bursty clients and a sliding window log where exact per-minute limits matter.";
@@ -256,3 +256,62 @@ describe("LOW-4 an unformed form --model plan says what happened", () => {
       unformedReason: "best fit 0: no candidate fits any role; the model's bids failed, so the capability scorer scored them (see each rationale)" });
   });
 });
+
+/** A hub that answers each member at once and records what it was sent. */
+function fakeSwarmHub() {
+  const requests: SwarmDispatchRequest[] = [];
+  const client: SwarmDispatchHubClient = {
+    enqueue: (request) => void requests.push(request),
+    waitForResult: async (request) => ({ artifact: `${ANSWER} (${request.subtaskId})` })
+  };
+  return { requests, swarmHub: { client, swarmId: "swarm-cli" } };
+}
+
+describe("--swarm runs the members on a swarm hub's workers", () => {
+  it("a fixed society with --swarm and a fake hub dispatches each subtask exactly once per idempotency key, past the in-process cap", async () => {
+    for (const route of ["fixed", "tree"] as const) {
+      const hub = fakeSwarmHub();
+      const model = routeModel(route === "tree" ? TREE_ANSWER : ANSWER, 3);
+      const result = await run(["--goal", GOAL, "--route", route, "--swarm", "--max-agents", "64", "--json"], { resolveModel: model.resolveModel, swarmHub: hub.swarmHub });
+      expect(result.code, `${route}: ${result.err}`).toBe(0);
+      expect(hub.requests.length, route).toBeGreaterThan(0);
+      const keys = hub.requests.map((request) => request.idempotencyKey);
+      expect(new Set(keys).size, route).toBe(keys.length);
+      for (const request of hub.requests) {
+        expect(request.kind).toBe("society.subtask");
+        expect(request.idempotencyKey).toBe(`swarm-cli/${request.nodeId}/${request.subtaskId}`);
+      }
+    }
+  });
+
+  it("keeps the in-process limits: without --swarm 6 is still refused on fixed and 33 on elastic", async () => {
+    expect(SOCIETY_RUN_MAX_AGENTS).toEqual({ fixed: 5, elastic: 32, tree: 5 });
+    expect(SOCIETY_RUN_REMOTE_MAX_AGENTS).toBe(10_000);
+    const hub = fakeSwarmHub();
+    const fixed = await run(["--goal", GOAL, "--max-agents", "6"], { resolveModel: routeModel(ANSWER).resolveModel, swarmHub: hub.swarmHub });
+    expect(fixed.code).toBe(2);
+    expect(fixed.err).toContain("--max-agents needs a whole number from 1 to 5 on --route fixed");
+    const elastic = await run(["--goal", GOAL, "--route", "elastic", "--max-agents", "33"], { resolveModel: routeModel(ANSWER).resolveModel, swarmHub: hub.swarmHub });
+    expect(elastic.code).toBe(2);
+    expect(hub.requests).toEqual([]);
+  });
+
+  it("refuses --swarm above 10000, with no hub, on elastic and with --member-copies, before any model resolves", async () => {
+    const hub = fakeSwarmHub();
+    const cases: Array<[readonly string[], SocietyCommandIo["swarmHub"], string]> = [
+      [["--max-agents", "10001"], hub.swarmHub, 'society run: --max-agents needs a whole number from 1 to 10000 on --route fixed with --swarm, not "10001".\n'],
+      [[], undefined, "society run: --swarm needs a swarm hub to send the members to, and none is configured for this command.\n"],
+      [["--route", "elastic"], hub.swarmHub, "society run: --swarm needs --route fixed or --route tree; the elastic route runs its members in this process.\n"],
+      [["--member-copies"], hub.swarmHub, "society run: --swarm cannot be combined with --member-copies, whose members work in copies on this machine.\n"]
+    ];
+    for (const [extra, swarmHub, message] of cases) {
+      const model = routeModel(ANSWER);
+      const result = await run(["--goal", GOAL, "--swarm", ...extra], { resolveModel: model.resolveModel, ...(swarmHub !== undefined ? { swarmHub } : {}) });
+      expect(result.code, extra.join(" ")).toBe(2);
+      expect(result.err).toBe(message);
+      expect(model.specs).toEqual([]);
+    }
+    expect(hub.requests).toEqual([]);
+  });
+});
+

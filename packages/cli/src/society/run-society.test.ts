@@ -72,7 +72,7 @@ describe("runSociety adapter (Phase B)", () => {
   it("--swarm dispatches each society subtask once through a fake hub", async () => {
     const requests: SwarmDispatchRequest[] = [];
     const client: SwarmDispatchHubClient = {
-      enqueue: async (request) => { requests.push(request); },
+      enqueue: (request) => void requests.push(request),
       waitForResult: async (request) => ({ artifact: `remote:${request.subtaskId}` }),
     };
     const result = await runSociety(
@@ -85,18 +85,16 @@ describe("runSociety adapter (Phase B)", () => {
           { id: "subtask-2", objective: "two", role: "implementer", dependsOn: [], successCriterion: "two" },
         ]),
         depth: 0,
-        swarm: true,
-        swarmHubClient: client,
-        swarmId: "swarm-test",
+        swarmHub: { client, swarmId: "swarm-test" },
       },
       () => {},
     );
     expect(result.text).toContain("remote:");
     expect(requests.map((request) => request.kind)).toEqual(["society.subtask", "society.subtask"]);
-    expect(new Set(requests.map((request) => request.idempotencyKey)).size).toBe(requests.length);
-    expect(requests.map((request) => request.idempotencyKey)).toEqual(
-      requests.map((request) => `swarm-test/${request.nodeId}/${request.subtaskId}`),
-    );
+    const keys = requests.map((request) => request.idempotencyKey);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toEqual(requests.map((request) => `swarm-test/${request.nodeId}/${request.subtaskId}`));
+    expect(requests.map((request) => request.payload["objective"]).sort()).toEqual(["one", "two"]);
   });
 
   it("threads prior conversation turns into the society goal (multi-turn follow-up has context)", async () => {

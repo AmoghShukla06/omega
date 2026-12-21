@@ -154,8 +154,8 @@ const RUN_SECTION = [
   "  --model <vendor:model>    The model of every call, resolved as omega run --backend <vendor> --model <model> resolves it;",
   "                            echo runs with no model. Omitted: the model omega chat uses with no flags (a saved backend,",
   "                            else the environment), refused when that is the offline echo fallback.",
-  "  --max-agents <n>          The member limit: 1 to 5 on fixed and tree (default 5), 1 to 32 at once on elastic (default 8). With --swarm, the remote profile accepts up to 10000 and queues above its in-flight width.",
-  "  --swarm                   Use durable remote dispatch; its default in-flight width is 256 and its hard maximum is 10000.",
+  "  --max-agents <n>          The member limit: 1 to 5 on fixed and tree (default 5), 1 to 32 at once on elastic (default 8), 1 to 10000 with --swarm.",
+  "  --swarm                   Runs the members on a swarm hub's workers (fixed and tree): 256 at once by default, the rest wait their turn.",
   "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).",
   "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.",
   "                            n is a whole number of at least 1; refused on a model that reports no token usage, such as echo.",
@@ -577,7 +577,7 @@ async function dispatchSociety(
     }
     return runSocietyRunSubcommand(strictSocietyArgs("omega society run", args.slice(1), SOCIETY_RUN_FLAGS), {
       stdout: out, stderr: err, env: io.env ?? process.env, resolveModel: io.resolveModel ?? resolveSocietyModel,
-      ...(io.confirm !== undefined ? { confirm: io.confirm } : {}), ...(io.isTty !== undefined ? { isTty: io.isTty } : {}), ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {})
+      ...(io.confirm !== undefined ? { confirm: io.confirm } : {}), ...(io.isTty !== undefined ? { isTty: io.isTty } : {}), ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {}), ...(io.swarmHub !== undefined ? { swarmHub: io.swarmHub } : {})
     });
   }
 
@@ -679,4 +679,6 @@ export interface SocietyCommandIo {
   readonly isTty?: boolean;
   /** With `--member-copies`: the directory the run's changes are applied to. Default: the working directory. */
   readonly workspaceRoot?: string;
+  /** With `omega society run --swarm`: the hub whose workers run the members. */
+  readonly swarmHub?: SocietyRunIo["swarmHub"];
 }

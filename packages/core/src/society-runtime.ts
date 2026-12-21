@@ -927,8 +927,6 @@ export interface SocietyWorkerExecutorContext {
   readonly seats?: readonly { readonly role: string; readonly description?: string }[];
   /** The subtask contract. */
   readonly subtask: SocietyRuntimeSubtaskContract;
-  /** Worker labels required by the remote profile; defaults to the subtask role. */
-  readonly requires?: readonly string[];
   /** Peer/cross-node messages only. */
   readonly meshInbox: string;
   /** Structured prior subtask outputs, including degraded recovery artifacts. */
@@ -4425,7 +4423,6 @@ export async function runSociety(
         ...(childHandoffContext.length > 0 ? { childHandoffContext } : {}),
         seats: memberSeats(toId, formedPlan.assignments, roles),
         subtask: subtaskContract,
-        requires: [subtaskContract.role],
         meshInbox: meshInboxBlock,
         dependencyHandoffs,
         dependencyContext,

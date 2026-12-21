@@ -18,9 +18,7 @@
  */
 import {
   OMEGA_FAN_OUT_MAX_CONCURRENCY,
-  OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY,
   resolveSocietyFanOutConcurrency,
-  type SocietyFanOutProfile,
   runAgent,
   runElasticSociety,
   type MemberResult,
@@ -65,9 +63,8 @@ export interface ElasticChatTurnInput {
   readonly minimumIndependentMembers?: number;
   /** Concurrency cap. Defaults to the shared core fan-out contract (`fan-out-limits.ts`: default 4,
    *  `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` override); caller-supplied values clamp to the shared
-   *  in-process ceiling unless the remote profile is explicitly selected. */
+   *  ceiling of 32. Bounds the amplification of any per-member call-rate failure. */
   readonly maxConcurrent?: number;
-  readonly fanOutProfile?: SocietyFanOutProfile;
   /** Wall-clock budget for the fork–join loop in ms (default 120s). Bounds the re-decompose-on-empty retry. */
   readonly deadlineMs?: number;
   /** Execution-grounded verifier for final memory gating, shared with the fixed society path. */
@@ -425,11 +422,10 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   );
   // Caller/model-supplied widths clamp to the shared ceiling (reported honestly via the engine's
   // society_scale progress meta); absent a caller value, the shared env-aware default applies.
-  const fanOutProfile = input.fanOutProfile ?? "in-process";
   const maxConcurrent = Math.max(1, Math.min(
-    input.maxConcurrent ?? resolveSocietyFanOutConcurrency(process.env, fanOutProfile),
+    input.maxConcurrent ?? resolveSocietyFanOutConcurrency(process.env),
     maxMembers,
-    fanOutProfile === "remote" ? OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY : OMEGA_FAN_OUT_MAX_CONCURRENCY,
+    OMEGA_FAN_OUT_MAX_CONCURRENCY
   ));
   let priorKnowledge: string | undefined;
   if (input.brain !== undefined) priorKnowledge = formatRecall(await bound.run(() => input.brain!.recall({ text: input.text })));
