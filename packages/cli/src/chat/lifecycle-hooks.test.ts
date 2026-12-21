@@ -613,6 +613,22 @@ describe("lifecycle-hooks execution semantics, timeouts, and malformed config ha
     expect(post.blocked).toBe(false);
   });
 
+  const guardHook = { matcher: "*", command: [process.execPath, "-e", "process.exit(2)"] };
+  const auditHook = { matcher: "*", command: [process.execPath, "-e", "process.exit(0)"] };
+  it.each([
+    ["a misspelt event key", { hooks: { PreTooluse: [guardHook], PostToolUse: [auditHook] } }],
+    ["a misspelt top-level event", { PreTooluse: [guardHook], PostToolUse: [auditHook] }],
+    ["an entry with a misspelt event", { hooks: [{ event: "PreTooluse", ...guardHook }, { event: "PostToolUse", ...auditHook }] }],
+    ["an entry that is not an object", { hooks: ["guard", { event: "PostToolUse", ...auditHook }] }]
+  ])("refuses PreToolUse when an entry whose event cannot be told is invalid (%s)", async (_label, config) => {
+    const workspace = makeTempDir("omega-hooks-unknown-entry-");
+    writeHooksConfig(workspace, config);
+    const pre = await runWorkspaceLifecycleHooks({ workspaceRoot: workspace, event: "PreToolUse", trusted: true, toolName: "write_file" });
+    expect(pre.blocked).toBe(true);
+    const post = await runWorkspaceLifecycleHooks({ workspaceRoot: workspace, event: "PostToolUse", trusted: true, toolName: "write_file" });
+    expect(post.blocked).toBe(false);
+  });
+
   it("enforces bounded timeout and kills hanging hook process groups cleanly", async () => {
     const workspace = makeTempDir("omega-hooks-timeout-");
     writeHooksConfig(workspace, {

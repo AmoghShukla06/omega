@@ -23,7 +23,11 @@ const DEFAULT_EXPORT_FILE = "omega-settings.json";
 const PROFILE_REGISTRY_PROTOCOL = "omega-profiles/v1";
 const SECRET_KEY =
   /(?:api[-_]?key|access[-_]?token|refresh[-_]?token|secret|password|credential|authorization|private[-_]?key|tokenfile)$/iu;
-const PROFILE_TOKEN_KEYS = new Set(["tokenFile", "controlPlaneTokenFile"]);
+/** Each profile token file and the server it authenticates to. */
+const PROFILE_TOKEN_ENDPOINTS = [
+  ["tokenFile", "studioServer"],
+  ["controlPlaneTokenFile", "controlPlane"],
+] as const;
 const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 /** Fields that say WHERE secrets go; local secrets carry over only while these are unchanged. */
 const ENDPOINT_KEYS = ["url", "baseUrl", "endpoint", "command", "args", "transport"] as const;
@@ -332,13 +336,15 @@ export async function importSettingsBundle(
   const base = connectBaseHomeDir(env);
   const registryFile = profilesRegistryPath(env);
   const currentRegistry = readJsonFile(registryFile, "profiles.json");
-  const nextRegistry = preserveProfileTokenPaths(currentRegistry, bundle.profiles);
+  const trustChanges: string[] = [];
+  const needsCredentials: string[] = [];
+  const nextRegistry = preserveProfileTokenPaths(currentRegistry, bundle.profiles, (profile) =>
+    needsCredentials.push(`profile ${profile}`),
+  );
   const names = ["default", ...registryProfiles(nextRegistry)];
   const plans: SettingsPlanEntry[] = [
     { file: registryFile, content: `${JSON.stringify(nextRegistry, null, 2)}\n` },
   ];
-  const trustChanges: string[] = [];
-  const needsCredentials: string[] = [];
   for (const [name, scope] of Object.entries(bundle.scopes)) {
     validateScopeName(name, names);
     const home = profileHomeDir(base, name);
@@ -510,9 +516,11 @@ function validateScopeName(name: string, allowed: readonly string[]): void {
   }
 }
 
+/** Keep local token file paths, each only while its server is unchanged: a new server never gets an old token. */
 function preserveProfileTokenPaths(
   current: JsonObject | undefined,
   incoming: JsonObject,
+  onDropped: (profile: string) => void,
 ): JsonObject {
   const next = normalizeProfileRegistry(incoming);
   if (!current || !Array.isArray(current.profiles) || !Array.isArray(next.profiles)) return next;
@@ -525,9 +533,13 @@ function preserveProfileTokenPaths(
     const old = oldByName.get(String(profile.name).toLowerCase());
     if (!old || !isJsonObject(old.connection)) return profile;
     const connection = isJsonObject(profile.connection) ? { ...profile.connection } : {};
-    for (const key of PROFILE_TOKEN_KEYS) {
-      if (typeof old.connection[key] === "string") connection[key] = old.connection[key];
+    let dropped = false;
+    for (const [key, server] of PROFILE_TOKEN_ENDPOINTS) {
+      if (typeof old.connection[key] !== "string") continue;
+      if (old.connection[server] === connection[server]) connection[key] = old.connection[key];
+      else dropped = true;
     }
+    if (dropped) onDropped(String(profile.name));
     return Object.keys(connection).length > 0 ? { ...profile, connection } : profile;
   });
   return { ...next, profiles };

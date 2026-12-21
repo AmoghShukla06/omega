@@ -7,6 +7,7 @@ import { multiProviderLoginCommand } from "../auth/cli-commands.js";
 import { chatCommand } from "../chat-command.js";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { makeChatApproveTool } from "./approval-gate.js";
+import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { createAuthSlashCommands } from "./auth-surface.js";
 import { loadWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
 import {
@@ -213,6 +214,64 @@ describe("Managed settings layer and named permission profiles", () => {
     expect(decision.approved).toBe(true);
     expect(decision.reason).toContain("Managed permission allow matched");
     expect(confirmCalls).toBe(0);
+  });
+
+  it.each([
+    "npm install > src/index.ts",
+    "npm install && echo pwned > src/index.ts",
+    "npm install && cat > src/index.ts <<EOF\nx\nEOF",
+  ])("a managed allow never carries a shell line that writes a file (%s)", async (command) => {
+    const dir = await makeTempDir("omega-managed-allow-write-");
+    const env = await writeManaged(dir, { tools: { allow: ["npm install", "echo", "cat"] } });
+    const sandbox = new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env }));
+    const approve = makeChatApproveTool(
+      { env, stdout: { write: () => true }, confirm: async () => false },
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+    );
+    const decision = await approve(asBuiltInCall({
+      id: "req-allow-write",
+      callId: "call-allow-write",
+      toolName: "shell",
+      arguments: { command },
+      reason: "test",
+    }));
+    expect(decision.approved, decision.reason).toBe(false);
+    expect(decision.reason).not.toContain("Managed permission allow matched");
+  });
+
+  it.each(["npm install", "git push origin main"])("a managed allow still pre-approves the shell line it names (%s)", async (command) => {
+    const dir = await makeTempDir("omega-managed-allow-shell-");
+    const env = await writeManaged(dir, { tools: { allow: ["npm install", "git push"] } });
+    const sandbox = new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env }));
+    const approve = makeChatApproveTool(
+      { env, stdout: { write: () => true }, confirm: async () => false },
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+    );
+    const decision = await approve(asBuiltInCall({
+      id: "req-allow-shell",
+      callId: "call-allow-shell",
+      toolName: "shell",
+      arguments: { command },
+      reason: "test",
+    }));
+    expect(decision.approved, decision.reason).toBe(true);
+    expect(decision.reason).toContain("Managed permission allow matched");
   });
 
   it("enforces managed tool deny/ask rules and mode locks even over full-access", async () => {

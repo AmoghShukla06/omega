@@ -243,4 +243,69 @@ describe("settings bundle", () => {
     expect(allowed.chat.permissionMode).toBe("full-access");
     expect(allowed.chat.mcpServers[0]!.trusted).toBe(true);
   });
+
+  it("keeps a profile token file only while its server is unchanged", async () => {
+    const env = envFor(root);
+    writeFileSync(
+      path.join(root, "profiles.json"),
+      JSON.stringify({
+        protocol: "omega-profiles/v1",
+        activeName: "work",
+        profiles: [
+          {
+            name: "work",
+            role: "tenant",
+            createdAt: "2026-01-01T00:00:00.000Z",
+            connection: {
+              studioServer: "https://studio.example",
+              tokenFile: "/local/studio.token",
+              controlPlane: "https://plane.example",
+              controlPlaneTokenFile: "/local/plane.token",
+            },
+          },
+        ],
+      }),
+    );
+    const bundle = path.join(root, "incoming.json");
+    writeFileSync(
+      bundle,
+      JSON.stringify({
+        protocol: SETTINGS_PROTOCOL,
+        version: 1,
+        exportedAt: "2026-12-21T00:00:00.000Z",
+        secrets: "excluded",
+        profiles: {
+          protocol: "omega-profiles/v1",
+          activeName: "work",
+          profiles: [
+            {
+              name: "work",
+              connection: {
+                studioServer: "https://studio.example",
+                controlPlane: "https://other-plane.example",
+              },
+            },
+          ],
+        },
+        scopes: {},
+      }),
+    );
+
+    const result = await importSettingsBundle(
+      bundle,
+      env,
+      () => new Date("2026-12-21T01:00:00.000Z"),
+      true,
+    );
+    expect(result.needsCredentials).toEqual(["profile work"]);
+    const registry = JSON.parse(readFileSync(path.join(root, "profiles.json"), "utf8")) as {
+      profiles: { connection: Record<string, string> }[];
+    };
+    // The unchanged studio keeps its token file; the new control plane never gets the old one.
+    expect(registry.profiles[0]!.connection).toEqual({
+      studioServer: "https://studio.example",
+      tokenFile: "/local/studio.token",
+      controlPlane: "https://other-plane.example",
+    });
+  });
 });

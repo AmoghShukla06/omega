@@ -537,6 +537,11 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
     parseRuleListForEvent(event, rawList, label, buckets.get(event)!, errors, allowEventKey);
     if (errors.length > before) invalidEvents.add(event);
   };
+  // An invalid entry whose event cannot be told (a misspelt event name) may be a guard: PreToolUse fails closed.
+  const invalidUnknownEntry = (error: string): void => {
+    errors.push(error);
+    invalidEvents.add("PreToolUse");
+  };
 
   const rootKeys = Object.keys(raw);
   const hasHooksWrapper = Object.hasOwn(raw, "hooks");
@@ -548,7 +553,7 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
 
   for (const key of rootKeys) {
     if (!ALLOWED_ROOT_META_KEYS.has(key) && !VALID_EVENTS.has(key)) {
-      errors.push(`Unsupported top-level key "${key}" in hooks.json.`);
+      invalidUnknownEntry(`Unsupported top-level key "${key}" in hooks.json.`);
     }
   }
 
@@ -559,12 +564,12 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
         const entry = hooksField[index];
         const entryLabel = `hooks[${index}]`;
         if (!isPlainRecord(entry) || hasForbiddenKeys(entry)) {
-          errors.push(`${entryLabel} must be a plain object.`);
+          invalidUnknownEntry(`${entryLabel} must be a plain object.`);
           continue;
         }
         const eventRaw = ownKeyValue(entry, "event");
         if (typeof eventRaw !== "string" || !VALID_EVENTS.has(eventRaw)) {
-          errors.push(`${entryLabel}.event must be one of ${LIFECYCLE_HOOK_EVENTS.join(", ")}.`);
+          invalidUnknownEntry(`${entryLabel}.event must be one of ${LIFECYCLE_HOOK_EVENTS.join(", ")}.`);
           continue;
         }
         parseEventRules(eventRaw as LifecycleHookEvent, [entry], entryLabel, true);
@@ -572,7 +577,7 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
     } else if (isPlainRecord(hooksField) && !hasForbiddenKeys(hooksField)) {
       for (const key of Object.keys(hooksField)) {
         if (!VALID_EVENTS.has(key)) {
-          errors.push(`Unsupported hook event "${key}". Allowed events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}.`);
+          invalidUnknownEntry(`Unsupported hook event "${key}". Allowed events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}.`);
           continue;
         }
         parseEventRules(key as LifecycleHookEvent, ownKeyValue(hooksField, key), `hooks.${key}`);
