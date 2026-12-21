@@ -868,7 +868,7 @@ export class LocalSandbox implements Sandbox {
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
         env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this), ...(commandToken === undefined ? {} : { [SANDBOX_COMMAND_TOKEN_ENV]: commandToken }) }),
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone. Nor do restored read-only paths.
-        ...(this.network.mechanism === "linux-network-namespace" || commandToken !== undefined ? { reapGroup: true } : {}), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine),
+        ...(this.network.mechanism === "linux-network-namespace" || commandToken !== undefined ? { reapGroup: true } : {}), ...sandboxCommandSupervision(confined, commandToken), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
         ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
         ...(command.signal !== undefined ? { signal: command.signal } : {}),
@@ -1006,18 +1006,18 @@ export class LocalSandbox implements Sandbox {
     }
     const landlockWrite = shell.active && shell.mechanism === "linux-landlock";
     const landlockNet = this.network.mechanism === "linux-landlock" && this.network.enforcement === "enforced";
+    const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
+    const mount = this.linuxMount(env);
+    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpIsolation !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
     const targetCmd = (landlockWrite || landlockNet)
       ? buildLinuxLandlockCommand({
           ...(landlockWrite ? { writableRoots: shell.writableRoots } : {}),
           networkMode: landlockNet ? (this.network.requested === "egress" ? "egress" : "none") : "full",
           ...(landlockNet && proxyPort !== undefined ? { egressProxyPort: proxyPort } : {}),
-          command,
-          args
+          // Confined, and no mount namespace hides the host's Unix sockets (a user service manager, a container daemon): it gets none.
+          command, args, ...(landlockWrite && mountPlan === undefined ? { denyUnixSockets: true } : {})
         })
       : { command, args };
-    const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
-    const mount = this.linuxMount(env);
-    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpIsolation !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
     if (mount?.tools !== undefined && mount.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).
@@ -1899,7 +1899,7 @@ export class LocalSandbox implements Sandbox {
     commandLine: string,
     result: SandboxCommandResult | undefined, commandToken?: string
   ): Promise<void> {
-    if (commandToken !== undefined) await killSandboxCommandProcesses(commandToken); await assertProtectedPathSnapshotsUnchanged(this.root, snapshots, commandLine, result, this.antiLeak);
+    await assertCommandEndedAndSnapshotsUnchanged(this.root, snapshots, commandLine, result, this.antiLeak, commandToken);
   }
 
   private raiseAntiLeakViolation(violation: SandboxAntiLeakViolation, notify = true): never {
@@ -6036,7 +6036,7 @@ function assertSandboxForbiddenCommandTokens(
 
 interface SpawnOptions {
   /** Kill the command's whole process group when it exits, so nothing it started outlives it (Linux network namespace). */
-  readonly reapGroup?: boolean; /** Gets the child's pid, its process group's id, once it is spawned detached; a function it returns is called when the command settles. */ readonly onSpawned?: (pid: number) => (() => void) | undefined; /** Told the spawned process id (its process group id too), once it exists. */ readonly onSpawn?: (pid: number) => void;
+  readonly reapGroup?: boolean; /** Told how the child ended (its signal, or null), at `exit`. */ readonly onExit?: (signal: NodeJS.Signals | null) => void; /** How long after SIGTERM (timeout, cancel) the group gets SIGKILL; 1.5 s by default. */ readonly killGraceMs?: number; /** Gets the child's pid, its process group's id, once it is spawned detached; a function it returns is called when the command settles. */ readonly onSpawned?: (pid: number) => (() => void) | undefined; /** Told the spawned process id (its process group id too), once it exists. */ readonly onSpawn?: (pid: number) => void;
   /** Linux `egress`: gets the parent's end of the channel the command's bridge reads as fd 3, once the child is spawned. */
   readonly channel?: (stream: Duplex) => void;
   readonly command: string;
@@ -6259,14 +6259,14 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
           terminateChild(child.pid, detached, "SIGTERM");
           forceKillTimer = setTimeout(() => {
             terminateChild(child.pid, detached, "SIGKILL");
-          }, 1_500);
+          }, options.killGraceMs ?? 1_500);
         }, options.timeoutMs);
     const onAbort = () => {
       cancelled = true;
       terminateChild(child.pid, detached, "SIGTERM");
       forceKillTimer = setTimeout(() => {
         terminateChild(child.pid, detached, "SIGKILL");
-      }, 1_500);
+      }, options.killGraceMs ?? 1_500);
     };
     options.signal?.addEventListener("abort", onAbort, { once: true });
     const cleanup = () => {
@@ -6317,7 +6317,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
     // Defence in depth only, and not race-free: by `exit` the leader has been reaped, so if its group is already empty its id may
     // belong to an unrelated process group by the time this signal is sent (a window of microseconds, only with pid reuse). The
     // PID namespace's init (the bridge, or `unshare --kill-child`) ending is what removes the namespace's processes.
-    if (options.reapGroup === true) child.once("exit", () => terminateChild(child.pid, detached, "SIGKILL"));
+    child.once("exit", (_code, signal) => { options.onExit?.(signal); if (options.reapGroup === true) terminateChild(child.pid, detached, "SIGKILL"); });
 
     const settleWithCode = (code: number | null): void => {
       if (settled) {
@@ -7624,7 +7624,7 @@ function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): vo
 }
 
 // Read-only paths and `confineShell: "required"` on Linux. At the end so that no line above it moves (the docs cite this file by line number).
-import { SANDBOX_COMMAND_TOKEN_ENV, killSandboxCommandProcesses, newSandboxCommandToken, withSandboxCommandReaper } from "./sandbox-orphan-reap.js";
+import { SANDBOX_COMMAND_TOKEN_ENV, endSandboxCommandProcesses, newSandboxCommandToken, sandboxCommandSupervision, withSandboxCommandReaper } from "./sandbox-orphan-reap.js";
 
 /**
  * Whether the read-only paths are copied before a command and put back after it: whenever no kernel rule holds them. An active
@@ -7660,4 +7660,31 @@ function requiredLinuxMountRefusal(shell: SandboxShellConfinement): Error | unde
   const probe = probeLinuxMountConfinement();
   if (probe.ok) return undefined;
   return sandboxShellConfinementUnavailableError({ ...shell, inactiveReason: `Landlock is active, but the Linux mount namespace it needs is unavailable (${probe.reason}).` });
+}
+
+/**
+ * After a command whose read-only paths are put back: ends what it left ({@link endSandboxCommandProcesses}), compares and
+ * restores the protected paths, then raises a protected-path violation when it cannot be confirmed that nothing the command
+ * started is still running (its supervisor was killed before it could say so), since such a process can write a read-only
+ * path after the restore.
+ */
+async function assertCommandEndedAndSnapshotsUnchanged(
+  root: string,
+  snapshots: readonly AntiLeakProtectedPathSnapshot[],
+  commandLine: string,
+  result: SandboxCommandResult | undefined,
+  antiLeak: SandboxAntiLeakPolicy | undefined,
+  commandToken: string | undefined
+): Promise<void> {
+  const ended = commandToken === undefined || await endSandboxCommandProcesses(commandToken);
+  await assertProtectedPathSnapshotsUnchanged(root, snapshots, commandLine, result, antiLeak);
+  const restored = snapshots.find((snapshot) => snapshot.copy !== undefined);
+  if (ended || restored === undefined) return;
+  const message = `Sandbox anti-leak policy cannot confirm that every process the command started has ended, so one may still write protected path ${restored.matched} after its restore (${result !== undefined ? `the command ran and exited ${result.exitCode}` : "the command ran"})`;
+  try {
+    reportAntiLeakViolation(antiLeak, { operation: "exec", rule: restored.rule, requested: commandLine, matched: restored.matched, message });
+  } catch {
+    // The collector is a side channel; never let it mask the guard.
+  }
+  throw new SandboxProtectedPathMutationError(message, restored.matched, result, false);
 }

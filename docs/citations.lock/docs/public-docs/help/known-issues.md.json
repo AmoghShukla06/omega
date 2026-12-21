@@ -177,7 +177,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:511-515": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
       "packages/core/src/sandbox.ts:1735-1770": [{ "text": "/**", "sha": "76a7fa7fff13" }],
       "packages/core/src/sandbox.ts:18-27": [{ "text": "*   - A command spawned by `run()` is an ordinary OS process. Without", "sha": "18f8f53ebf30" }],
-      "packages/core/src/sandbox.ts:1897-1903": [{ "text": "private async assertAntiLeakProtectedPathsUnchanged(", "sha": "4ad60f6ac48e" }],
+      "packages/core/src/sandbox.ts:1897-1903": [{ "text": "private async assertAntiLeakProtectedPathsUnchanged(", "sha": "c5acb9218b96" }],
       "packages/core/src/sandbox.ts:2132-2133": [{ "text": "\"--network\",", "sha": "904ed902ce6d" }],
       "packages/core/src/sandbox.ts:635-639": [{ "text": "private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {", "sha": "63ce2f7b14eb" }],
       "packages/core/src/sandbox.ts:928-931": [{ "text": "// The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.", "sha": "2d4c87f3db5d" }],

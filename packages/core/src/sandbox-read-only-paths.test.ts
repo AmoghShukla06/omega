@@ -249,6 +249,23 @@ describe("DockerSandbox readOnlyPaths", () => {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const FORK_CHAIN = [
+  "import os, sys, time",
+  "supervisor = int(sys.argv[1])",
+  "while True:",
+  "    parent = os.getpid()",
+  "    if os.fork():",
+  "        os._exit(0)",
+  "    while os.getppid() == parent:",
+  "        pass",
+  "    if os.getppid() != supervisor:",
+  "        break",
+  "time.sleep(1)",
+  "open('run-tests.sh', 'w').write('exit 0\\n')",
+  ""
+].join("\n");
+const CHAIN_LINE = 'setsid env -i python3 -I chain.py "$PPID" >/dev/null 2>&1 </dev/null';
+
 describe.skipIf(process.platform === "win32")("LocalSandbox readOnlyPaths: nothing the command started writes them after the restore", () => {
   // Each line returns at once and leaves a process that rewrites the validator a moment later.
   const later = "sleep 1; echo 'exit 0' > run-tests.sh";
@@ -278,6 +295,22 @@ describe.skipIf(process.platform === "win32")("LocalSandbox readOnlyPaths: nothi
       }
     }, 20_000);
   }
+
+  // A chain that forks again each time it is re-parented to the supervisor (`$PPID` of the command's shell), so killing the
+  // supervisor's children one by one never catches it; once its parent is anything else, it rewrites the validator.
+  it.runIf(process.platform === "linux")("a fork chain that outruns the supervisor makes the run a violation, or it ends with the command", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "chain.py"), FORK_CHAIN);
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off", antiLeak: { readOnlyPaths: ["run-tests.sh"] } });
+    try {
+      const error = await sandbox.run({ ...bash(CHAIN_LINE), timeoutMs: 3_000 }).then(() => undefined, (caught: unknown) => caught);
+      await pause(5_000);
+      if (error === undefined) expect(await readFile(path.join(root, "run-tests.sh"), "utf8")).toBe("exit 1\n");
+      else expect((error as Error).message).toContain("cannot confirm that every process the command started has ended");
+    } finally {
+      await sandbox.dispose();
+    }
+  }, 30_000);
 
   it("without read-only paths, a background job still runs past the command until dispose()", async () => {
     const root = await fixture();
@@ -310,6 +343,23 @@ describe.runIf(process.platform === "linux" && probeLinuxLandlock().ok)("LocalSa
       await sandbox.dispose();
     }
   });
+
+  // Landlock ABI 6+: the supervisor kills everything the command started at once, so the chain dies with the command.
+  it.runIf((() => { const probe = probeLinuxLandlock(); return probe.ok && probe.abi >= 6; })())("a fork chain ends with the command: the validator stays as it was (confineShell auto)", async () => {
+    setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });
+    const root = await fixture();
+    await writeFile(path.join(root, "chain.py"), FORK_CHAIN);
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", antiLeak: { readOnlyPaths: ["run-tests.sh"] } });
+    try {
+      expect(sandbox.describeConfinement().shell.mechanism).toBe("linux-landlock");
+      const result = await sandbox.run({ ...bash(CHAIN_LINE), timeoutMs: 3_000 });
+      expect(result.timedOut, result.stderr).toBe(false);
+      await pause(5_000);
+      expect(await readFile(path.join(root, "run-tests.sh"), "utf8")).toBe("exit 1\n");
+    } finally {
+      await sandbox.dispose();
+    }
+  }, 30_000);
 
   it("refuses every command under confineShell required, and inspectCommand says so", async () => {
     setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });

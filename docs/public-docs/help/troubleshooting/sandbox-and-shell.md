@@ -484,6 +484,24 @@ The comparison and the restore (`packages/core/src/sandbox.ts:6896-6941`, `packa
 
 </details>
 
+## `Sandbox anti-leak policy cannot confirm that every process the command started has ended, …`
+
+**What you see** on Linux, from a command whose read-only paths are put back after it:
+
+```text
+SandboxProtectedPathMutationError: Sandbox anti-leak policy cannot confirm that every process the command started has ended, so one may still write protected path tests after its restore (the command ran and exited 0)
+```
+
+**Why.** Before the restore, a supervisor ends everything the command started. A process that kept forking outran it, or something killed the supervisor, so a process the command started may still write the path later. `reverted` is `false`.
+
+**Fix.** Do not leave processes running past the command. Use `confineShell: "auto"` on Linux 6.12 or later (Landlock ABI 6), where the supervisor kills everything the command started at once, or a `docker` sandbox.
+
+<details><summary>Source</summary>
+
+The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:7671-7690`).
+
+</details>
+
 ## A command's output has an `[omega sandbox: … omitted here …]` line
 
 **What you see** in `stdout` or `stderr` of a command that printed more than `maxOutputBytes` (16 MiB unless set):

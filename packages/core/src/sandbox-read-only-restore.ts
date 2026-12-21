@@ -17,10 +17,10 @@
  *
  * - The copy is taken before each command, in memory, up to {@link SANDBOX_READ_ONLY_COPY_LIMIT_BYTES}
  *   of file contents per command. A larger set of read-only paths is detected, not restored.
- * - What the command started ends before the restore: its process group is killed when its first
- *   process exits, and a process it moved to a session of its own is found by the command's token
- *   (`SANDBOX_COMMAND_TOKEN_ENV`); on Linux a subreaper also ends one that cleared its environment. One
- *   that escapes both (it kills the subreaper) can still write; only the kernel (confinement, a container) stops that.
+ * - What the command started ends before the restore. On Linux a subreaper ends every process it started (under
+ *   Landlock ABI 6+ confinement all at once, so a fork chain cannot outrun it), and when that cannot be confirmed the
+ *   run raises a violation. Elsewhere its process group and the command's token (`SANDBOX_COMMAND_TOKEN_ENV`) find
+ *   them; one that escapes both can still write, and only a kernel rule (confinement, a container) stops that.
  * - A restore never follows a link the command planted: when a directory between the root and the
  *   path was replaced by a link or a file, the restore stops and says so.
  */
