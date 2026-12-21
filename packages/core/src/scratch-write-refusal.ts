@@ -9,6 +9,7 @@
  * The notice is behavioral: it appears only when the command's own stderr shows a write to `/tmp`, `/var/tmp` or
  * the macOS per-user temp tree being refused, whatever the exit code. Nothing is blocked or rewritten.
  */
+import { regExpTest, splitLiteral } from "./own-fields.js";
 import type { JsonObject } from "./types.js";
 
 export interface ScratchWriteRefusalNotice extends JsonObject {
@@ -24,7 +25,7 @@ const SHARED_TEMP_PATH = /(?:^|[\s'"`‘“(:=])(?:\/private)?\/(?:tmp|var\/tmp|
 
 /** The notice for one finished command, when its stderr shows a refused write to a shared temp directory. */
 export function detectScratchWriteRefusal(result: { readonly exitCode: number; readonly stderr?: string }): ScratchWriteRefusalNotice | undefined {
-  const line = (result.stderr ?? "").split("\n").find((text) => REFUSED.test(text) && SHARED_TEMP_PATH.test(text));
+  const line = splitLiteral(result.stderr ?? "", "\n").find((text) => regExpTest(REFUSED, text) && regExpTest(SHARED_TEMP_PATH, text));
   if (line === undefined) return undefined;
   const exited = result.exitCode === 0
     ? "The command line exited 0 only because its last step succeeded: an earlier step failed, so its output was not saved and anything after it that read that file read nothing."
