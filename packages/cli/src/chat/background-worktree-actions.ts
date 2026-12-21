@@ -41,7 +41,7 @@ export function formatBackgroundWorktreeAction(
   return `\n  Opened ${result.action} for ${id} in ${result.path}.\n  launcher : ${result.launcher}\n`;
 }
 
-interface SpawnOptions {
+export interface SpawnOptions {
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly detached?: boolean;
@@ -173,7 +173,8 @@ async function tryTerminalCandidates(
   return { ok: false, action: "shell", path, reason: lastReason };
 }
 
-function spawnDetached(
+/** Start `executable` detached from this process; resolves once it spawned or failed to. */
+export function spawnDetached(
   executable: string,
   args: readonly string[],
   options: SpawnOptions,

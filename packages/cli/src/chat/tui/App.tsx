@@ -1269,21 +1269,39 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly hardwareCursor: boolean;
     readonly notifyEvents: ReturnType<typeof accessNotifyToggles>;
   } | undefined>(undefined);
+  // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
+  // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
+  const suspendTerminalForEditor = (): void => {
+    if (isRawModeSupported) setRawMode(false);
+    if (stdout?.isTTY) {
+      disableKeyboardEnhance(stdout);
+      writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${MOUSE_DISABLE}`);
+      if (fullscreen) {
+        writeTtyControlSequence(stdout, "\x1b[?1049l");
+      }
+    }
+  };
+  // Give the terminal back to Ink and repaint over whatever the editor drew.
+  const resumeTerminalAfterEditor = (): void => {
+    if (stdout?.isTTY) {
+      if (fullscreen) {
+        writeTtyControlSequence(stdout, "\x1b[?1049h");
+      }
+      writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
+      if (mouseOverlayActiveRef.current) {
+        writeTtyControlSequence(stdout, MOUSE_ENABLE);
+      }
+    }
+    if (isRawModeSupported) setRawMode(true);
+    clearScreen();
+    setTranscriptKey((k) => k + 1);
+  };
   const editDraftInEditor = async (): Promise<void> => {
     if (editorOpenRef.current) return;
     editorOpenRef.current = true;
     const edit = editInEditor ?? editLineInEditor;
     try {
-      if (isRawModeSupported) setRawMode(false);
-      // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
-      // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
-      if (stdout?.isTTY) {
-        disableKeyboardEnhance(stdout);
-        writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${MOUSE_DISABLE}`);
-        if (fullscreen) {
-          writeTtyControlSequence(stdout, "\x1b[?1049l");
-        }
-      }
+      suspendTerminalForEditor();
       // T7 — hand $EDITOR the LIVE draft with collapsed paste tokens expanded so large pastes can be edited.
       const draftForEditor = expandPastePlaceholders(liveInput(), composerDraft.pastes()).text;
       const edited = await edit(draftForEditor, {
@@ -1292,18 +1310,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       });
       setInput(edited);
     } finally {
-      if (stdout?.isTTY) {
-        if (fullscreen) {
-          writeTtyControlSequence(stdout, "\x1b[?1049h");
-        }
-        writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
-        if (mouseOverlayActiveRef.current) {
-          writeTtyControlSequence(stdout, MOUSE_ENABLE);
-        }
-      }
-      if (isRawModeSupported) setRawMode(true);
-      clearScreen();
-      setTranscriptKey((k) => k + 1);
+      resumeTerminalAfterEditor();
+      editorOpenRef.current = false;
+    }
+  };
+  // `/links open` with a terminal editor ($EDITOR=vim): the same hand-over as Ctrl-G, and only while
+  // idle, because the editor holds the event loop until it exits.
+  const runTerminalEditor = <T,>(run: () => T): T | undefined => {
+    if (busyRef.current || editorOpenRef.current) return undefined;
+    editorOpenRef.current = true;
+    suspendTerminalForEditor();
+    try {
+      return run();
+    } finally {
+      resumeTerminalAfterEditor();
       editorOpenRef.current = false;
     }
   };
@@ -3126,8 +3146,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
           dispatch({ type: "system", text: `${result}: ${target.label}` });
         } else {
-          const result = openAnswerLink(target, { env: env ?? process.env });
-          dispatch({ type: "system", text: result.ok ? `Opened: ${target.label}` : `Couldn't open ${target.label}: ${result.reason}` });
+          void openAnswerLink(target, { env: env ?? process.env, suspendTerminal: runTerminalEditor })
+            .then((result) => {
+              dispatch({ type: "system", text: result.ok ? `Opened: ${target.label}` : `Couldn't open ${target.label}: ${safeTuiText(result.reason)}` });
+            });
         }
       } else if (line !== "/links" || !links.length) {
         dispatch({ type: "system", text: links.length ? "Use /links, /links open N, or /links copy N." : "No web links or workspace files in the last answer." });

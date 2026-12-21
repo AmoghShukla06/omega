@@ -17,48 +17,79 @@ function tempRoot(name: string): string {
 }
 
 describe("answer links", () => {
-  it("keeps line and column references and resolves a lane before the main workspace", () => {
+  it("keeps line and column references and resolves the main workspace before a lane", () => {
     const workspace = tempRoot("links-main");
     const lane = tempRoot("links-lane");
     writeFileSync(path.join(workspace, "src.ts"), "main", "utf8");
-    writeFileSync(path.join(workspace, "only-main.ts"), "main", "utf8");
     writeFileSync(path.join(lane, "src.ts"), "lane", "utf8");
+    writeFileSync(path.join(lane, "only-lane.ts"), "lane", "utf8");
 
     const [link] = answerLinks("Inspect src.ts:42:7", workspace, [lane]);
 
     expect(link).toMatchObject({
       label: "src.ts:42:7",
-      filePath: path.join(lane, "src.ts"),
+      filePath: path.join(workspace, "src.ts"),
       line: 42,
       column: 7,
     });
-    expect(answerLinks("Inspect only-main.ts:8", workspace, [lane])[0]).toMatchObject({
-      filePath: path.join(workspace, "only-main.ts"),
+    expect(answerLinks("Inspect only-lane.ts:8", workspace, [lane])[0]).toMatchObject({
+      filePath: path.join(lane, "only-lane.ts"),
       line: 8,
     });
   });
 
-  it("opens a local reference with VS Code's line-and-column location", () => {
-    const spawn = vi.fn(() => ({ status: 0 }));
-    const link = {
-      label: "src/app.ts:42:7",
-      href: "file:///repo/src/app.ts",
-      filePath: "/repo/src/app.ts",
-      line: 42,
-      column: 7,
-    };
+  const link = {
+    label: "src/app.ts:42:7",
+    href: "file:///repo/src/app.ts",
+    filePath: "/repo/src/app.ts",
+    line: 42,
+    column: 7,
+  };
 
-    expect(openAnswerLink(link, { editorCommand: "code -g", spawn })).toMatchObject({
+  it("starts VS Code detached with its line-and-column location and never waits for the window", async () => {
+    const spawn = vi.fn(() => ({ status: 0 }));
+    const spawnDetached = vi.fn(async () => ({ ok: true as const }));
+
+    expect(await openAnswerLink(link, { editorCommand: "code --wait -g", spawn, spawnDetached })).toMatchObject({
       ok: true,
       command: "code",
       args: ["-g", "/repo/src/app.ts:42:7"],
     });
-    expect(spawn).toHaveBeenCalledWith("code", ["-g", "/repo/src/app.ts:42:7"]);
+    expect(spawnDetached).toHaveBeenCalledWith("code", ["-g", "/repo/src/app.ts:42:7"]);
+    expect(spawn).not.toHaveBeenCalled();
   });
 
-  it("does not send a web URL to an editor", () => {
+  it("runs a terminal editor only inside the TUI's terminal hand-over, and not while a turn runs", async () => {
     const spawn = vi.fn(() => ({ status: 0 }));
-    expect(openAnswerLink({ label: "docs", href: "https://example.com" }, { spawn })).toEqual({
+    const order: string[] = [];
+    const suspendTerminal = vi.fn((run: () => { status?: number | null }) => {
+      order.push("suspend");
+      const result = run();
+      order.push("resume");
+      return result;
+    });
+    expect(await openAnswerLink(link, { editorCommand: "vim", spawn, suspendTerminal })).toMatchObject({
+      ok: true,
+      command: "vim",
+      args: ["+42", "/repo/src/app.ts"],
+    });
+    expect(order).toEqual(["suspend", "resume"]);
+    expect(spawn).toHaveBeenCalledWith("vim", ["+42", "/repo/src/app.ts"]);
+
+    spawn.mockClear();
+    const busy = await openAnswerLink(link, { editorCommand: "nvim", spawn, suspendTerminal: () => undefined });
+    expect(busy).toMatchObject({ ok: false });
+    expect(busy.ok ? "" : busy.reason).toContain("only while Omega is idle");
+    expect(spawn).not.toHaveBeenCalled();
+
+    const noTerminal = await openAnswerLink(link, { editorCommand: "vim", spawn });
+    expect(noTerminal).toMatchObject({ ok: false });
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("does not send a web URL to an editor", async () => {
+    const spawn = vi.fn(() => ({ status: 0 }));
+    expect(await openAnswerLink({ label: "docs", href: "https://example.com" }, { spawn })).toEqual({
       ok: false,
       reason: "only workspace file references can be opened in an editor",
     });
