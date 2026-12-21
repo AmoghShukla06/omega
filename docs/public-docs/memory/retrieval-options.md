@@ -280,8 +280,8 @@ The `selectionCache` option makes a noisy selector repeatable: the same question
 | --- | --- | --- | --- | --- |
 | `provider` | `MemorySelectionModelProvider` | Yes | — | The model provider that reads the candidates. Its route decides the model; the selector names none. |
 | `temperature` | `number` | No | `0` | Sampling temperature. The default 0 suits selection, which reads a fixed candidate list, so sampling variance only adds noise. Providers that do not accept a temperature ignore it. |
-| `maxOutputTokens` | `number` | No | `4096` | Maximum tokens in the model's reply, which lists the chosen candidate ids. |
-| `timeoutMs` | `number` | No | — | One deadline across all selection attempts, also used by the outer selection seam. Finite values clamp to [250, 120000] ms; omitted/nonfinite uses 20000, which already covers the measured pool-100 latency allowance (15000). |
+| `maxOutputTokens` | `number` | No | `2048` | Maximum tokens in the model's reply, which lists the chosen candidate ids. |
+| `timeoutMs` | `number` | No | — | One deadline across all selection attempts, also used by the outer selection seam. Finite values clamp to [250, 120000] ms; omitted/nonfinite uses 5000. Hosts needing the measured pool-100 latency allowance can explicitly set 15000. |
 | `id` | `string` | No | — | Identity recorded on every result's `selection` evidence. Defaults to the provider's id. |
 | `onEvent` | `(event: MemorySelectionFailureEvent) => void` | No | — | One terminal fallback event; defaults to console.warn(event). Sink exceptions are ignored. |
 
