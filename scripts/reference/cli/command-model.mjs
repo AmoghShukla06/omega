@@ -104,7 +104,9 @@ export function normalizeBareCommands(lines, command) {
  *     status  [--json]                         show configured backends
  * Rewrite a row that starts with a named command to the prefixed form, and each `--flag` row under it to
  * `omega auth login [--key <value>]` (its description and wrapped lines dropped), so the flags attach to
- * that command. Only words the placeholder names start a row.
+ * that command. Only words the placeholder names start a row, and only when syntax follows (`-`, `[`, `<`):
+ * `  list   show configured accounts` is a description. A rewritten flag row is not printed as such, so
+ * `optionRows` names those lines: their flags count, their text is not a usage line.
  */
 export function normalizePlaceholderRows(lines, command) {
   const escaped = command.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
@@ -112,14 +114,15 @@ export function normalizePlaceholderRows(lines, command) {
     const match = new RegExp(`^${escaped} <([a-z][a-z0-9-]*(?:\\|[a-z][a-z0-9-]*)+)>`).exec(line);
     return match ? match[1].split("|") : [];
   }));
-  if (named.size === 0) return lines;
+  if (named.size === 0) return { lines, optionRows: new Set() };
   const out = [];
+  const optionRows = new Set();
   let current;
   let rowIndent = 0;
   let column = 0;
   for (const line of lines) {
     const lead = /^\s*/.exec(line)[0].length;
-    const row = /^ {2}([a-z][a-z0-9-]*)\s{2,}(\S.*)$/.exec(line);
+    const row = /^ {2}([a-z][a-z0-9-]*)\s{2,}([-[<].*)$/.exec(line);
     if (row && named.has(row[1])) {
       current = row[1];
       rowIndent = lead;
@@ -134,7 +137,9 @@ export function normalizePlaceholderRows(lines, command) {
       // Syntax only: the row's description is about the flag, not the command, so it must not become the
       // command's note. `--device | --headless` becomes `[--device|--headless]`.
       const syntax = flag[2].split(/\s{3,}/)[0].trimEnd();
-      out.push(`${" ".repeat(rowIndent)}${command} ${current} [${flag[1].replace(/ \| /g, "|")}${syntax}]`);
+      const rewritten = `${" ".repeat(rowIndent)}${command} ${current} [${flag[1].replace(/ \| /g, "|")}${syntax}]`;
+      optionRows.add(rewritten);
+      out.push(rewritten);
       continue;
     }
     // A wrapped description of a row: dropped with the row's description, so it is not read as syntax.
@@ -142,7 +147,7 @@ export function normalizePlaceholderRows(lines, command) {
     if (line.trim() === "" || lead <= rowIndent) current = undefined;
     out.push(line);
   }
-  return out;
+  return { lines: out, optionRows };
 }
 
 /** A line that carries on the syntax of the usage line above it: `[--format a|b]`, `<file>`, `--out <path> [--json]`. */
@@ -217,7 +222,8 @@ export function parseFamily(family, text) {
   const names = [family.name, family.dispatchName, ...family.aliases].filter((n, i, all) => all.indexOf(n) === i);
   const heads = family.binary ? [family.binary] : names.map((n) => `omega ${n}`);
   const command = family.binary ?? `omega ${family.name}`;
-  const lines = foldUsageLines(normalizePlaceholderRows(normalizeBareCommands(String(text).split("\n"), command), command), heads);
+  const { lines: rows, optionRows } = normalizePlaceholderRows(normalizeBareCommands(String(text).split("\n"), command), command);
+  const lines = foldUsageLines(rows, heads);
   const usageLines = [];
   const prose = [];
   const unparsed = [];
@@ -227,6 +233,7 @@ export function parseFamily(family, text) {
     if (/^\s*Examples?:\s*$/.test(line)) inExample = true;
     else if (line.trim() === "") inExample = false;
     const parsed = inExample ? undefined : parseUsageLine(line, heads);
+    if (parsed && optionRows.has(line)) parsed.optionRow = true;
     if (parsed && (parsed.chain.length > 0 || parsed.flags.length > 0 || parsed.args.length > 0)) {
       usageLines.push(parsed);
     } else if (!parsed) {
@@ -280,7 +287,7 @@ export function parseFamily(family, text) {
         // A last word with alternatives lists the verbs of a group: the line describes the group itself.
         if (usage.chain[depth].length > 1 && depth === usage.chain.length - 1) target = parent;
       }
-      target.usage.push(usage.source);
+      if (!usage.optionRow) target.usage.push(usage.source);
       target.args.push(...usage.args.map(argumentModel));
       target.flags.push(...usage.flags);
       if (usage.note) target.notes.push(usage.note);

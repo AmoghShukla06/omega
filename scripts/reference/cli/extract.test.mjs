@@ -166,7 +166,7 @@ test("option rows under a placeholder's commands attach to those commands, so th
   const { applyReferenceDocs } = await import("./extract.mjs");
   const { parseFamily } = await import("./command-model.mjs");
   const help = [
-    "omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth] [--key <value>]",
+    "omega auth <login|status|logout|remove> [--<vendor>] [--api-key|--oauth] [--key <value>]",
     "",
     "  login   --<vendor> --api-key             store a vendor API key",
     "          --key <value>                    provide the key inline",
@@ -178,6 +178,7 @@ test("option rows under a placeholder's commands attach to those commands, so th
     "                                           (--yes alone does not accept them)",
     "  status  [--json]                         show configured backends",
     "  logout  [--<vendor> | <vendor>] [--yes]  remove a stored credential",
+    "  remove                                   drop a keyring profile (alias: rm)",
     "  list | providers                         manage keyring profiles",
     "",
     "Secrets are never printed."
@@ -188,7 +189,11 @@ test("option rows under a placeholder's commands attach to those commands, so th
   assert.deepEqual(flagsOf("status"), [["--json", undefined]]);
   assert.deepEqual(flagsOf("logout"), [["--yes", undefined]]);
   assert.deepEqual(parsed.unparsed, [], "a wrapped description is not read as flags (--openai, --anthropic, --yes)");
-  assert.equal(parsed.subcommands.find((s) => s.path === "omega auth login").doc.summary, "Store a vendor API key.", "a flag row's description is not the command's");
+  const login = parsed.subcommands.find((s) => s.path === "omega auth login");
+  assert.equal(login.doc.summary, "Store a vendor API key.", "a flag row's description is not the command's");
+  assert.deepEqual(login.usage, ["omega auth login --<vendor> --api-key"], "a rewritten flag row is not a usage line the CLI prints");
+  const remove = parsed.subcommands.find((s) => s.path === "omega auth remove");
+  assert.deepEqual([remove.flags, remove.arguments, remove.usage], [[], undefined, []], "a row of prose after the command is not syntax");
   const cli = { path: "omega auth", flags: parsed.flags, arguments: parsed.arguments, subcommands: parsed.subcommands };
   const flags = Object.fromEntries(["--device", "--headless", "--accept-terms", "--json", "--yes"].map((name) => [name, `About ${name}.`]));
   assert.deepEqual(applyReferenceDocs(cli, { flags }), []);
