@@ -48,6 +48,22 @@ export function splitOmegaShellCommandSegments(line: string): OmegaShellCommandS
   return { all: unique(all), leaves: unique(leaves) };
 }
 
+/** One redirect of a simple command: its operator and its target as written (expansions shown as `$NAME`, `$(…)`). */
+export interface ShellLineRedirect {
+  readonly op: string;
+  readonly target: string;
+}
+
+/**
+ * Every redirect the line's simple commands make, at every depth the segments are read at: in `$(…)`, behind a
+ * wrapper, and in the literal script of `bash -c '…'`. Internal: the allow-rule check reads it.
+ */
+export function shellLineRedirectsAtAnyDepth(line: string): readonly ShellLineRedirect[] {
+  const redirects: ShellLineRedirect[] = [];
+  collect(lexShellLine(line).tokens, 0, [], [], redirects);
+  return redirects;
+}
+
 /** The texts of {@link OmegaShellCommandSegments.all}: every simple command of the line. */
 export function omegaShellCommandSegments(line: string): readonly string[] {
   return splitOmegaShellCommandSegments(line).all;
@@ -64,19 +80,26 @@ export function formatOmegaShellArgv(argv: readonly string[]): string {
   return argv.map((word) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, "'\\''")}'`)).join(" ");
 }
 
-function collect(tokens: readonly ShellToken[], depth: number, all: string[], leaves: string[]): void {
+function collect(tokens: readonly ShellToken[], depth: number, all: string[], leaves: string[], redirects?: ShellLineRedirect[]): void {
   if (depth > MAX_DEPTH) return;
   for (const event of parseShellEvents(tokens)) {
+    if (event.kind === "command" && redirects !== undefined) {
+      for (const redirect of event.redirects) {
+        if (redirect.target === undefined) continue;
+        redirects.push({ op: redirect.op, target: renderWord(redirect.target) });
+        collectSubstitutions([redirect.target], depth, all, leaves, redirects);
+      }
+    }
     if (event.kind !== "command" || event.words.length === 0) {
-      if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves);
+      if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves, redirects);
       continue;
     }
-    collectSubstitutions(event.words, depth, all, leaves);
+    collectSubstitutions(event.words, depth, all, leaves, redirects);
     const texts = event.words.map(renderWord);
     const literals = event.words.map(literalText);
     const segment = texts.join(" ");
     all.push(segment);
-    if (!collectInvocation(texts, literals, 0, depth, all, leaves)) leaves.push(segment);
+    if (!collectInvocation(texts, literals, 0, depth, all, leaves, redirects)) leaves.push(segment);
   }
 }
 
@@ -90,7 +113,8 @@ function collectInvocation(
   start: number,
   depth: number,
   all: string[],
-  leaves: string[]
+  leaves: string[],
+  redirects?: ShellLineRedirect[]
 ): boolean {
   const program = baseName(literals[start]);
   if (program === undefined) return false;
@@ -98,7 +122,7 @@ function collectInvocation(
     const scan = scanShellInvocation(literals, start + 1);
     const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
     if (script === undefined) return false;
-    collect(lexShellLine(script).tokens, depth + 1, all, leaves);
+    collect(lexShellLine(script).tokens, depth + 1, all, leaves, redirects);
     return true;
   }
   const wrapper = COMMAND_WRAPPERS[program];
@@ -106,17 +130,17 @@ function collectInvocation(
     const scan = scanWrapper(wrapper, literals, start + 1);
     if (scan.program > start) {
       all.push(texts.slice(scan.program).join(" "));
-      collectInvocation(texts, literals, scan.program, depth, all, []);
+      collectInvocation(texts, literals, scan.program, depth, all, [], redirects);
     }
-    if (scan.split !== undefined) collect(lexShellLine(scan.split).tokens, depth + 1, all, []);
+    if (scan.split !== undefined) collect(lexShellLine(scan.split).tokens, depth + 1, all, [], redirects);
   }
   return false;
 }
 
-function collectSubstitutions(words: readonly ShellWord[], depth: number, all: string[], leaves: string[]): void {
+function collectSubstitutions(words: readonly ShellWord[], depth: number, all: string[], leaves: string[], redirects?: ShellLineRedirect[]): void {
   for (const word of words) {
     for (const part of word.parts) {
-      if (part.kind === "command-sub" || part.kind === "process-sub") collect(part.body, depth + 1, all, leaves);
+      if (part.kind === "command-sub" || part.kind === "process-sub") collect(part.body, depth + 1, all, leaves, redirects);
     }
   }
 }

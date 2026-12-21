@@ -610,15 +610,16 @@ function noAllowRuleReason(policy: OmegaWorkerCommandApprovalPolicy, decision: O
 }
 
 // Command-approval hardening, kept at the end of the file so the lines above, which the docs cite, do not move.
-import { shellLineRedirects } from "./shell-redirects.js";
+import { shellLineRedirectsAtAnyDepth } from "./worker-command-segments.js";
 
 /**
  * Whether a line opens a file through a redirect an allow rule never saw: an allow rule names words (`cat`), and
- * `cat a > ~/.bashrc` or `cat < /dev/tcp/host/port` adds a write or a socket no word shows. Only a standard sink
+ * `cat a > ~/.bashrc` or `cat < /dev/tcp/host/port` adds a write or a socket no word shows, at any depth the rules are
+ * matched at (`bash -lc 'cat a > out.txt'`, the spelling a sandbox grades, included). Only a standard sink
  * (`2>/dev/null`) and descriptor copies (`2>&1`) stay covered; the whole line written as an exact rule still is.
  */
 function lineOpensUnreviewedTargets(command: string): boolean {
-  return shellLineRedirects(command).some(({ op, target }) => {
+  return shellLineRedirectsAtAnyDepth(command).some(({ op, target }) => {
     if (op === "<<<" || ((op === ">&" || op === "<&") && /^(?:\d+-?|-)$/u.test(target))) return false;
     if (/^\/dev\/(?:tcp|udp)\//u.test(target)) return true;
     return op.includes(">") && !["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/fd/1", "/dev/fd/2"].includes(target);

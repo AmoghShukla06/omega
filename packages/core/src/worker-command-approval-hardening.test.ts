@@ -31,6 +31,9 @@ describe("allow rules cover whole words and only what they show", () => {
     ["cat a>out.txt", ["cat"]],
     ["cat < /dev/tcp/127.0.0.1/1", ["cat"]],
     ["cat a 1>out.txt", ["cat"]],
+    ["bash -lc 'cat a > out.txt'", ["cat"]],
+    ['sh -c "cat a>out.txt"', ["cat"]],
+    ["echo $(cat a > out.txt)", ["cat", "echo"]],
   ] as const)("%s is not covered by %j", (command, allow) => {
     expect(grade(command, { allow: [...allow] }).decision).toBe("denied");
     expect(gradeSandboxCommandApproval({ command, policy: { allow: [...allow] } }).decision).toBe(
@@ -52,6 +55,29 @@ describe("allow rules cover whole words and only what they show", () => {
   it("deny and require-approval rules still match by leading text", () => {
     expect(grade("rm -rfv build", { deny: ["rm -rf"] }).decision).toBe("denied");
     expect(grade("gitx push", { requireApprovalFor: ["git"] }).decision).toBe("requires_approval");
+  });
+});
+
+describe("an allow rule in a sandbox", () => {
+  it("does not run a redirect the rule never showed, and the rule still runs what it names", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-allow-redirect-"));
+    try {
+      await writeFile(path.join(root, "a"), "a\n");
+      const sandbox = new LocalSandbox({
+        mode: "local",
+        root,
+        inheritEnv: false,
+        env: { HOME: root },
+        commandApproval: { allow: ["cat"] },
+      });
+      await expect(
+        sandbox.run({ command: "bash", args: ["-lc", "cat a > out.txt"] }),
+      ).rejects.toThrow();
+      expect(existsSync(path.join(root, "out.txt"))).toBe(false);
+      expect((await sandbox.run({ command: "bash", args: ["-lc", "cat a"] })).stdout).toBe("a\n");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 
