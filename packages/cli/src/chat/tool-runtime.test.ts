@@ -1006,8 +1006,10 @@ describe("chat tool runtime", () => {
     expect(isolatedExecution.commandLine).toEqual(["bash", "-c", "true"]);
     expect(isolatedShell.inputSchema.properties).not.toHaveProperty("cwd");
     expect(normalShell.inputSchema.properties).toHaveProperty("cwd");
-    expect(normalExecution.invocation.args).toEqual(["-lc", "true"]);
-    expect(normalExecution.commandLine).toEqual(["bash", "-lc", "true"]);
+    // Interactive chat runs the session shell: the same `bash -lc` line, followed by the probe that carries cwd and exports.
+    expect(normalExecution.invocation.args?.[0]).toBe("-lc");
+    expect(normalExecution.invocation.args?.[1]).toMatch(/^true\n/u);
+    expect(normalExecution.commandLine.slice(0, 2)).toEqual(["bash", "-lc"]);
 
     const isolatedSandbox = await isolated.sandboxFactory({} as never, {} as never, {} as never);
     expect(isolated.executedVerifierSandboxFactory).toBeTypeOf("function");
