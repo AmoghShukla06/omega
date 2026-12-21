@@ -13,6 +13,7 @@ import { receiptCellWidth } from "../receipt-layout.js";
 import { modelPickerAction } from "./ModelPicker.js";
 import { parseMouseEvent } from "../mouse.js";
 import { PASTE_STALE_MS } from "../terminal-input-guard.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 
 /** A short, human relative age for an ISO timestamp (pure — `now` injected for tests). */
 export function relativeAge(timestamp: string, now: number): string {
@@ -302,11 +303,11 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
   // render, so a key that lands between a state change and that effect (Enter right after a typed
   // filter, a digit right after a letter, Esc right after Ctrl+E) reaches the previous render's
   // handler. Read from `live`, every key acts on the state the keys before it produced.
-  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined; deletePendingId: string | undefined; pasteEventAt: number | undefined }>({
+  const live = useRef<{ query: string; sel: number; peek: PeekState | undefined; deletePending: { readonly id: string; readonly armedAt: number } | undefined; pasteEventAt: number | undefined }>({
     query: "",
     sel: 0,
     peek: undefined,
-    deletePendingId: undefined,
+    deletePending: undefined,
     pasteEventAt: undefined
   });
   const setQuery = (next: (current: string) => string): void => {
@@ -321,9 +322,9 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
     live.current.peek = next(live.current.peek);
     setPeekState(live.current.peek);
   };
-  const setDeletePending = (id: string | undefined): void => {
-    live.current.deletePendingId = id;
-    setDeletePendingIdState(id);
+  const setDeletePending = (pending: { readonly id: string; readonly armedAt: number } | undefined): void => {
+    live.current.deletePending = pending;
+    setDeletePendingIdState(pending?.id);
   };
   const { stdout } = useStdout();
   const clock = now ?? Date.now();
@@ -370,11 +371,20 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
       }
       return false;
     }
-    // Esc cancels a pending delete, then closes an open peek; only a clean Esc cancels the picker.
-    if (key.escape === true && live.current.deletePendingId !== undefined) {
-      setDeletePending(undefined);
+    // A permanent delete takes two different keys: Ctrl+D arms it on the highlighted session, and Enter
+    // confirms it once the warning has been on screen for the consent arm window. A held or repeated key
+    // can never confirm, and every other key (Esc included) only disarms it.
+    const pendingDelete = live.current.deletePending;
+    if (pendingDelete !== undefined) {
+      if (key.return !== true) {
+        setDeletePending(undefined);
+      } else if (Date.now() - pendingDelete.armedAt >= CONSENT_SHORTCUT_ARM_MS) {
+        setDeletePending(undefined);
+        onDelete?.(pendingDelete.id);
+      }
       return false;
     }
+    // Esc closes an open peek; only a clean Esc cancels the picker.
     if (key.escape === true && live.current.peek !== undefined) {
       setPeek(() => undefined);
       return false;
@@ -404,15 +414,10 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
         });
       return false;
     }
-    if (onDelete !== undefined && live.current.query.length === 0 && key.ctrl !== true && key.meta !== true && ch === "d") {
+    if (onDelete !== undefined && key.ctrl === true && ch === "d") {
       const target = liveVisible()[live.current.sel];
       if (target !== undefined) {
-        if (live.current.deletePendingId === target.id) {
-          setDeletePending(undefined);
-          onDelete(target.id);
-        } else {
-          setDeletePending(target.id);
-        }
+        setDeletePending({ id: target.id, armedAt: Date.now() });
       }
       return false;
     }
@@ -493,7 +498,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
         <Text color={theme.muted}>{`filter: ${query} · ${filtered.length} match${filtered.length === 1 ? "" : "es"}`}</Text>
       ) : null}
       {deletePendingId !== undefined ? (
-        <Text color={theme.warn}>{`press d again to permanently delete ${shortSessionId(deletePendingId)} · esc cancels`}</Text>
+        <Text color={theme.warn}>{`enter permanently deletes ${shortSessionId(deletePendingId)} · any other key cancels`}</Text>
       ) : null}
       <Box flexDirection="column" marginTop={1}>
         {listed.length === 0 ? (
@@ -538,7 +543,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
       ) : null}
       <Box marginTop={1}>
         <Text color={theme.dim}>
-          {`↑/↓ select · type to filter · enter resume${loadPeek !== undefined ? " · ctrl+e peek" : ""}${onDelete !== undefined ? " · d delete" : ""} · esc ${deletePendingId !== undefined ? "cancel delete" : peek !== undefined ? "close peek" : "cancel"}`}
+          {`↑/↓ select · type to filter · enter resume${loadPeek !== undefined ? " · ctrl+e peek" : ""}${onDelete !== undefined ? " · ctrl+d delete" : ""} · esc ${deletePendingId !== undefined ? "cancel delete" : peek !== undefined ? "close peek" : "cancel"}`}
         </Text>
       </Box>
     </Box>

@@ -115,7 +115,7 @@ A session record keeps your messages and replies, including personal data as typ
 
 The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Saved sessions use automatic retention: by default, records older than 90 days, beyond 100 sessions, or beyond 50 MiB are pruned at chat launch. The current, titled (`/title`) and pinned records are protected. Use `/sessions prune --dry-run` to preview candidates and `/sessions prune` to remove them. Override the defaults with `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT`, `OMEGA_CHAT_SESSION_MAX_BYTES`, or `OMEGA_CHAT_SESSION_WARNING_BYTES`.
 
-`/delete confirm` permanently removes the current session record and its prompts from input history. In the picker, press `d` twice on a saved session to remove it, or run `omega sessions rm <session-id> --confirm`. A deleted or pruned session record is removed from the v2 store and its derived index; an older `.omega/chat-sessions.json` copy is removed too when present.
+`/delete confirm` permanently removes the current session record and its prompts from input history. In the picker, press Ctrl+D on a saved session and then Enter to remove it, or run `omega sessions rm <session-id> --confirm`. A deleted or pruned session record is removed from the v2 store and its derived index; an older `.omega/chat-sessions.json` copy is removed too when present.
 
 If the workspace was upgraded from an earlier Omega, an older copy of any record not yet selected for pruning stays in `.omega/chat-sessions.json`.
 

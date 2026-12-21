@@ -4,6 +4,7 @@ import { render } from "ink-testing-library";
 import { SessionPicker, relativeAge, sessionPickerRowTexts, shortSessionId, sessionIdLabels, splitPickerChunk } from "./SessionPicker.js";
 import { defaultTuiTheme } from "../theme.js";
 import { PASTE_STALE_MS } from "../terminal-input-guard.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import type { ChatSessionSummary } from "../../session-controls.js";
 
 const NOW = Date.parse("2026-06-23T12:00:00Z");
@@ -91,16 +92,41 @@ describe("SessionPicker (render + keys)", () => {
     await vi.waitFor(() => expect(onResume).toHaveBeenCalledWith("7b1e04aa90"));
   });
 
-  it("requires two d presses before deleting the highlighted session", async () => {
+  it("arms a delete with Ctrl+D and confirms it only with a later Enter", async () => {
+    const onDelete = vi.fn();
+    const onResume = vi.fn();
+    const { stdin, lastFrame } = render(
+      <SessionPicker theme={defaultTuiTheme} sessions={sessions} now={NOW} onResume={onResume} onCancel={() => {}} onDelete={onDelete} />
+    );
+    stdin.write("\u0004");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter permanently deletes"));
+    stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onDelete).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith("7b1e04aa90"));
+    expect(onResume).not.toHaveBeenCalled();
+  });
+
+  it("never deletes on a held or repeated key, and d types into the filter", async () => {
     const onDelete = vi.fn();
     const { stdin, lastFrame } = render(
       <SessionPicker theme={defaultTuiTheme} sessions={sessions} now={NOW} onResume={() => {}} onCancel={() => {}} onDelete={onDelete} />
     );
     stdin.write("d");
-    expect(onDelete).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press d again to permanently delete"));
     stdin.write("d");
-    await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith("7b1e04aa90"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: dd"));
+    stdin.write("\u007f");
+    stdin.write("\u007f");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("filter:"));
+    stdin.write("\u0004");
+    stdin.write("\u0004");
+    await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 50));
+    stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(lastFrame() ?? "").not.toContain("enter permanently deletes");
   });
 
   it("digit quick-picks; Esc cancels", async () => {
