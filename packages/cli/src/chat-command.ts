@@ -1573,7 +1573,7 @@ async function runChatCommand(
   let livingMemoryCoordinator: LivingMemoryCoordinator | undefined;
   let lineSlashCommandsFn: () => readonly string[] = () => [];
   const lineChatEnvironment = (detail?: "compact" | "detailed"): ChatOperatingEnvironment => {
-    const replyLanguageInstruction = localeReplyInstruction(resolveOmegaLocale(effectiveEnv));
+    const replyLanguageInstruction = localeReplyInstruction(resolveOmegaLocale(effectiveEnv, operatorState.locale));
     const base: ChatOperatingEnvironment = {
       cwd: workspaceRoot,
       model: activeProviderId,

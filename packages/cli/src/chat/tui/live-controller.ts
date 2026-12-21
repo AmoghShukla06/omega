@@ -125,7 +125,7 @@ import {
   CHAT_AGENT_ID,
   type ChatOperatingEnvironment,
 } from "../agent-runtime.js";
-import { localeReplyInstruction, resolveOmegaLocale } from "../locale.js";
+import { localeReplyInstruction, resolveOmegaLocale, type OmegaLocale } from "../locale.js";
 import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "../chat-user-id.js";
 import {
@@ -4116,7 +4116,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           text: landed ? `${formatAutoCompactLandedAfterReleaseNote()}${receipt !== undefined ? `\n${receipt}` : ""}` : formatAutoCompactStoppedNote(),
         });
       } else if (failure !== undefined) {
-        h.onMessage({ id: `autocompact-failed-${createIdentifierSuffix()}`, role: "system", text: `${formatAutoCompactFailedNote()}\n${formatSlashCommandFailure("/compact", failure.error, activeLocale)}` });
+        h.onMessage({ id: `autocompact-failed-${createIdentifierSuffix()}`, role: "system", text: `${formatAutoCompactFailedNote()}\n${formatSlashCommandFailure("/compact", failure.error, activeLocale())}` });
       } else if (receipt !== undefined) {
         h.onMessage({ id: `autocompact-receipt-${createIdentifierSuffix()}`, role: "system", text: receipt });
       }
@@ -4247,12 +4247,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       deployCliAvailable: true,
     };
   };
-  const activeLocale = resolveOmegaLocale(options.io.env ?? process.env);
-  const replyLanguageInstruction = localeReplyInstruction(activeLocale);
+  // The session's language preference (`/language`, terminalPreferences.locale) wins over the
+  // environment; startup binds this to the operator state and every turn and failure reads it anew.
+  let localePreferenceFn: () => string | undefined = () => undefined;
+  const activeLocale = (): OmegaLocale => resolveOmegaLocale(options.io.env ?? process.env, localePreferenceFn());
   const liveChatEnvironment = (
     modelId = model || activeProviderId,
     tuiSelfAwarenessDetail?: "compact" | "detailed",
-  ): ChatOperatingEnvironment => ({
+  ): ChatOperatingEnvironment => {
+    const replyLanguageInstruction = localeReplyInstruction(activeLocale());
+    return {
     cwd: options.workspaceRoot,
     date: new Date().toISOString().slice(0, 10),
     model: modelId,
@@ -4264,7 +4268,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     ...(userId !== undefined ? { userId } : {}),
     tuiSelfAwareness: liveSelfAwarenessSnapshot(modelId),
     ...(tuiSelfAwarenessDetail !== undefined ? { tuiSelfAwarenessDetail } : {}),
-  });
+    };
+  };
   // The bottom-bar reasoning effort (M4): effective effort from operator state (fastMode wins).
   let effortFn: () => string = () => "balanced";
   // Model-aware effort (hoisted like effortFn; startup binds them to the operator state):
@@ -6324,6 +6329,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // (set by /mode + Shift+Tab); NO longer derived from approvedCommandPrefixes (which misleadingly flipped to
         // "auto-edit" the moment any shell command was session-approved).
         modeFn = () => operatorState.permissionMode;
+        localePreferenceFn = () => operatorState.locale;
         extraReadDirsFn = () => operatorState.extraReadDirs;
         sessionTitleFn = () => operatorState.title;
         permissionModeFn = () => operatorState.permissionMode;
@@ -12954,7 +12960,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // A stopped command's rejection is reported by interrupt()'s verification: "stopped /x"
           // when it is the stop taking effect, the real failure card when it is not.
           if (!slashDispatches.owns(ticket)) { return; }
-          h.onMessage({ id: `cmd-err-${createIdentifierSuffix()}`, role: "system", text: formatSlashCommandFailure(line, err, activeLocale) });
+          h.onMessage({ id: `cmd-err-${createIdentifierSuffix()}`, role: "system", text: formatSlashCommandFailure(line, err, activeLocale()) });
         })
         // Re-emit mode + effort so commands that mutate operator state (`/effort`, `/model`, approvals)
         // update the bottom bar immediately.
@@ -13159,7 +13165,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // A command that failed for a REAL reason just after the stop (a network error, a bad
               // config) shows that failure; only the stop itself reads "stopped /x".
               const note = verdict.outcome === "failed"
-                ? formatSlashCommandFailure(ticket.line, verdict.error, activeLocale)
+                ? formatSlashCommandFailure(ticket.line, verdict.error, activeLocale())
                 : formatSlashCancelNote(ticket.command, verdict.outcome);
               if (note !== undefined && !stopped) {
                 handlers?.onMessage({ id: `cmd-stop-${ticket.id}-${createIdentifierSuffix()}`, role: "system", text: note });

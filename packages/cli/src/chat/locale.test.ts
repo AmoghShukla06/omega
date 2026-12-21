@@ -67,6 +67,18 @@ describe("Omega locale resolution", () => {
     expect(resolveOmegaLocale({ LANG: "C" })).toBe("en");
   });
 
+  it("resolves the session preference and the environment through one order", () => {
+    const german = { LANG: "de_DE.UTF-8" };
+    expect(resolveOmegaLocale(german, "en")).toBe("en");
+    expect(resolveOmegaLocale(german, "es")).toBe("es");
+    expect(resolveOmegaLocale(german, "auto")).toBe("de");
+    expect(resolveOmegaLocale(german)).toBe("de");
+    // /language auto and the TUI copy agree on the environment, OMEGA_LOCALE included.
+    const env = { OMEGA_LOCALE: "fr", LANG: "de_DE.UTF-8" };
+    expect(resolveChatLocale("auto", env)).toBe(resolveOmegaLocale(env));
+    expect(resolveChatLocale("auto", { LANGUAGE: "ja_JP", LANG: "de_DE.UTF-8" })).toBe(resolveOmegaLocale({ LANGUAGE: "ja_JP", LANG: "de_DE.UTF-8" }));
+  });
+
   it("keeps English out of the prompt while providing a native-language reply instruction elsewhere", () => {
     expect(localeReplyInstruction("en")).toBeUndefined();
     expect(localeReplyInstruction("ja")).toContain("日本語");

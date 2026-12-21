@@ -45,15 +45,9 @@ export function resolveChatLocale(
 ): ResolvedChatLocale {
   const explicit = preference === undefined ? undefined : normalizeChatLocale(preference);
   if (explicit !== undefined && explicit !== "auto") return explicit;
-  for (const name of ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"] as const) {
-    const value = env[name];
-    if (value === undefined) continue;
-    for (const candidate of value.split(":")) {
-      const locale = normalizeChatLocale(candidate);
-      if (locale !== undefined && locale !== "auto") return locale;
-    }
-  }
-  return "en";
+  // `auto` follows the same environment order as the TUI copy and reply language (resolveOmegaLocale).
+  const fromEnvironment = normalizeChatLocale(resolveOmegaLocale(env));
+  return fromEnvironment === undefined || fromEnvironment === "auto" ? "en" : fromEnvironment;
 }
 
 interface ChatLocaleMessages {
@@ -541,7 +535,13 @@ export function normalizeOmegaLocale(value?: string): OmegaLocale {
   return LOCALE_ALIASES[candidate] ?? LOCALE_ALIASES[candidate.split("-", 1)[0] ?? ""] ?? "en";
 }
 
-export function resolveOmegaLocale(env: NodeJS.ProcessEnv = process.env): OmegaLocale {
+/**
+ * The locale for TUI copy and the model's reply language. An explicit `/language` or config preference
+ * wins; `auto` (or none) falls back to OMEGA_LOCALE and then the operating-system locale.
+ */
+export function resolveOmegaLocale(env: NodeJS.ProcessEnv = process.env, preference?: string): OmegaLocale {
+  const explicit = preference === undefined ? undefined : normalizeChatLocale(preference);
+  if (explicit !== undefined && explicit !== "auto") return normalizeOmegaLocale(explicit);
   for (const key of ["OMEGA_LOCALE", "LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"]) {
     const value = env[key];
     if (
