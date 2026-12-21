@@ -74,3 +74,18 @@ describe("resolveSocietyFanOutConcurrency", () => {
     ).toThrowError(RangeError);
   });
 });
+
+describe("remote fan-out profile", () => {
+  it("defaults to 256 and accepts the 10,000 hard ceiling without changing in-process values", async () => {
+    const limits = await import("./fan-out-limits.js");
+    expect(limits.resolveRemoteFanOutConcurrency(undefined)).toBe(256);
+    expect(limits.resolveRemoteFanOutConcurrency(10_000)).toBe(10_000);
+    expect(limits.resolveFanOutConcurrency(undefined, "in-process")).toBe(4);
+    expect(limits.resolveFanOutConcurrency(33, "remote", "remote")).toBe(33);
+  });
+
+  it("fails closed only above the remote hard ceiling", async () => {
+    const limits = await import("./fan-out-limits.js");
+    expect(() => limits.resolveRemoteFanOutConcurrency(10_001)).toThrowError(/between 1 and 10000/u);
+  });
+});

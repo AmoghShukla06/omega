@@ -136,7 +136,7 @@ function closestFlag(flag: string, known: readonly string[]): string | undefined
 }
 
 export const SOCIETY_RUN_USAGE =
-  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]";
+  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]] [--swarm]";
 
 const RUN_SECTION = [
   SOCIETY_RUN_USAGE,
@@ -154,7 +154,8 @@ const RUN_SECTION = [
   "  --model <vendor:model>    The model of every call, resolved as omega run --backend <vendor> --model <model> resolves it;",
   "                            echo runs with no model. Omitted: the model omega chat uses with no flags (a saved backend,",
   "                            else the environment), refused when that is the offline echo fallback.",
-  "  --max-agents <n>          The member limit: 1 to 5 on fixed and tree (default 5), 1 to 32 at once on elastic (default 8).",
+  "  --max-agents <n>          The member limit: 1 to 5 on fixed and tree (default 5), 1 to 32 at once on elastic (default 8). With --swarm, the remote profile accepts up to 10000 and queues above its in-flight width.",
+  "  --swarm                   Use durable remote dispatch; its default in-flight width is 256 and its hard maximum is 10000.",
   "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).",
   "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.",
   "                            n is a whole number of at least 1; refused on a model that reports no token usage, such as echo.",
