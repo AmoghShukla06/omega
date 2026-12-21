@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { homedir } from "node:os";
 import path from "node:path";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { slashToken } from "../chat-slash-registry.js";
@@ -13,8 +14,10 @@ export const LEGACY_CHAT_STATE_DIR_ENV = "OMEGA_CHAT_STATE_DIR";
 
 export interface ChatStateLocation {
   readonly directory: string;
-  readonly source: "workspace" | "legacy-env" | "env" | "xdg" | "config";
+  readonly source: "workspace" | "legacy-env" | "env" | "config";
   readonly projectKey?: string;
+  /** Set when a configured directory was refused (for example a relative path) and another source won. */
+  readonly warning?: string;
 }
 
 function nonEmpty(value: string | undefined): string | undefined {
@@ -27,47 +30,49 @@ function projectKey(workspaceRoot: string): string {
 }
 
 /**
- * Resolve the directory containing the chat's per-project stores. `OMEGA_CHAT_STATE_DIR` remains a
- * direct directory for backwards compatibility. The public `OMEGA_STATE_DIR`, XDG state directory,
- * and user config are roots and get a stable project key so two projects never share a transcript.
+ * A configured state directory as an absolute path: a leading `~` is the home directory. A relative
+ * value would land under whatever directory omega started in (often the repository, outside the
+ * ignored `.omega`), so it is refused rather than resolved.
+ */
+function absoluteStateDirectory(value: string): string | undefined {
+  const expanded = value === "~" ? homedir() : /^~[\\/]/u.test(value) ? path.join(homedir(), value.slice(2)) : value;
+  return path.isAbsolute(expanded) ? path.resolve(expanded) : undefined;
+}
+
+/**
+ * Resolve the directory containing the chat's per-project stores, in this order: `OMEGA_CHAT_STATE_DIR`
+ * (a direct directory, kept for backwards compatibility), `OMEGA_STATE_DIR`, then the user config's
+ * `chat.stateDir`; both of the last two are roots and get a stable project key so two projects never
+ * share a transcript. With none of them, state stays in the workspace `.omega`. XDG_STATE_HOME alone
+ * never moves it: many setups export it, and moving state there would hide existing history.
  */
 export function resolveChatStateLocation(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
   configuredStateDir?: string,
 ): ChatStateLocation {
-  const legacy = nonEmpty(env[LEGACY_CHAT_STATE_DIR_ENV]);
-  if (legacy !== undefined) {
-    return { directory: path.resolve(legacy), source: "legacy-env" };
-  }
-  const explicit = nonEmpty(env[CHAT_STATE_DIR_ENV]);
-  if (explicit !== undefined) {
+  const refused: string[] = [];
+  const choose = (label: string, value: string | undefined): string | undefined => {
+    const raw = nonEmpty(value);
+    if (raw === undefined) return undefined;
+    const directory = absoluteStateDirectory(raw);
+    if (directory === undefined) refused.push(`${label} "${raw}"`);
+    return directory;
+  };
+  const withWarning = (location: ChatStateLocation): ChatStateLocation =>
+    refused.length === 0
+      ? location
+      : { ...location, warning: `ignored relative state directory ${refused.join(", ")}; use an absolute path or ~/…` };
+  const legacy = choose(LEGACY_CHAT_STATE_DIR_ENV, env[LEGACY_CHAT_STATE_DIR_ENV]);
+  if (legacy !== undefined) return withWarning({ directory: legacy, source: "legacy-env" });
+  const fromEnv = choose(CHAT_STATE_DIR_ENV, env[CHAT_STATE_DIR_ENV]);
+  const root = fromEnv ?? choose("chat.stateDir", configuredStateDir);
+  if (root !== undefined) {
     const key = projectKey(workspaceRoot);
-    return {
-      directory: path.join(path.resolve(explicit), "projects", key),
-      source: "env",
-      projectKey: key,
-    };
+    const source = fromEnv !== undefined ? "env" : "config";
+    return withWarning({ directory: path.join(root, "projects", key), source, projectKey: key });
   }
-  const configured = nonEmpty(configuredStateDir);
-  if (configured !== undefined) {
-    const key = projectKey(workspaceRoot);
-    return {
-      directory: path.join(path.resolve(configured), "projects", key),
-      source: "config",
-      projectKey: key,
-    };
-  }
-  const xdg = nonEmpty(env.XDG_STATE_HOME);
-  if (xdg !== undefined) {
-    const key = projectKey(workspaceRoot);
-    return {
-      directory: path.join(path.resolve(xdg), "omega", "projects", key),
-      source: "xdg",
-      projectKey: key,
-    };
-  }
-  return { directory: path.join(path.resolve(workspaceRoot), ".omega"), source: "workspace" };
+  return withWarning({ directory: path.join(path.resolve(workspaceRoot), ".omega"), source: "workspace" });
 }
 
 export function resolveChatStateDirectory(
@@ -79,9 +84,9 @@ export function resolveChatStateDirectory(
 }
 
 /**
- * Make a user-configured state directory visible to old path consumers that only accept an env.
- * Explicit environment choices always win. The returned object is safe for injected test IO and
- * never mutates process.env.
+ * Make a user-configured state directory visible to old path consumers that only accept an env. It goes
+ * through {@link resolveChatStateLocation}, so the stores and `/status` or `/state` agree on one path.
+ * The returned object is safe for injected test IO and never mutates process.env.
  */
 export function withConfiguredChatStateDirectory<T extends { readonly env?: NodeJS.ProcessEnv }>(
   io: T,
@@ -89,19 +94,9 @@ export function withConfiguredChatStateDirectory<T extends { readonly env?: Node
   configuredStateDir?: string,
 ): T {
   const baseEnv = io.env ?? process.env;
-  if (
-    nonEmpty(baseEnv[CHAT_STATE_DIR_ENV]) !== undefined ||
-    nonEmpty(baseEnv[LEGACY_CHAT_STATE_DIR_ENV]) !== undefined ||
-    nonEmpty(baseEnv.XDG_STATE_HOME) !== undefined ||
-    nonEmpty(configuredStateDir) === undefined
-  ) {
-    return io;
-  }
-  const environment = {
-    ...baseEnv,
-    [LEGACY_CHAT_STATE_DIR_ENV]: resolveChatStateDirectory(workspaceRoot, {}, configuredStateDir),
-  };
-  return { ...io, env: environment };
+  const location = resolveChatStateLocation(workspaceRoot, baseEnv, configuredStateDir);
+  if (location.source !== "config") return io;
+  return { ...io, env: { ...baseEnv, [LEGACY_CHAT_STATE_DIR_ENV]: location.directory } };
 }
 
 const SHAREABLE_TOP_LEVEL = new Set([
@@ -173,7 +168,7 @@ export function copyWorkspaceChatState(
       target,
       copied,
       skipped,
-      error: "configure OMEGA_STATE_DIR, XDG_STATE_HOME, or chat.stateDir first",
+      error: "configure OMEGA_STATE_DIR or chat.stateDir first",
     };
   }
   if (target === source || target.startsWith(`${source}${path.sep}`)) {
@@ -254,12 +249,13 @@ export function createStateSlashCommand<Ctx>(
           directory: location.directory,
           source: location.source,
           projectKey: location.projectKey,
+          ...(location.warning !== undefined ? { warning: location.warning } : {}),
         };
         writeOut(
           input.io,
           json
             ? `${JSON.stringify({ state: record })}\n`
-            : `\n  state: ${location.directory} (${location.source})\n\n`,
+            : `\n  state: ${location.directory} (${location.source})${location.warning === undefined ? "" : `\n  ${location.warning}`}\n\n`,
         );
         return;
       }

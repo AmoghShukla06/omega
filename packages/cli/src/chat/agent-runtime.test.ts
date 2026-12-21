@@ -356,8 +356,9 @@ describe("chat agent runtime helpers", () => {
     expect(session).toBe(path.join(path.dirname(memory), "chat-sessions.json"));
     expect(resolveMemoryStorePath([], "/work/projB", env)).not.toBe(memory);
 
+    // XDG_STATE_HOME alone keeps the workspace default, so existing history stays where it was.
     const xdg = { XDG_STATE_HOME: "/tmp/xdg-state" } as NodeJS.ProcessEnv;
-    expect(resolveMemoryStorePath([], "/work/projA", xdg)).toMatch(/^\/tmp\/xdg-state\/omega\/projects\/[0-9a-f]{16}\/chat-memory\.json$/u);
+    expect(resolveMemoryStorePath([], "/work/projA", xdg)).toBe(path.join("/work/projA", ".omega", "chat-memory.json"));
   });
 
   it("constructs exactly one delegate_to_society tool, wired or unwired", () => {
