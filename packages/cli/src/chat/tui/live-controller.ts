@@ -7889,7 +7889,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             .catch(() => undefined);
         };
         autonomyTools.attachBackgroundRuntime(background);
-        delegateSocietyWiring.attachHostAdmission(() => background.hostAdmission);
         let asyncGovernedShellJobs: readonly SnapshotShellJob[] | undefined;
         let asyncProcessSnapshotInFlight: Promise<ProcessSnapshot> | undefined;
         buildProcessSnapshot = () => ({
