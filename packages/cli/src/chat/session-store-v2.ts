@@ -311,7 +311,6 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       } else if (indexNeedsSummaryFields(read.index.entries)) {
         read = { ok: true, index: await this.rebuildIndexLocked("missing") };
       }
-      await this.ensureSearchIndexLocked(read.index);
     });
     this.ready = true;
   }
@@ -394,8 +393,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const index = read.ok ? read.index : await this.rebuildIndexLocked(read.reason);
     const entry = await this.indexEntryForRecord(record, file);
     const kept = index.entries.filter((row) => row.id !== record.id);
-    const nextIndex = await this.writeIndexLocked([...kept, entry]);
-    await this.upsertSearchIndexLocked(record, file, nextIndex);
+    // The search index is refreshed when a search needs it, so a turn's write stays O(session).
+    await this.writeIndexLocked([...kept, entry]);
   }
 
   private async requireRecordLocked(id: string): Promise<DurableRunRecord> {
@@ -519,17 +518,25 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private async ensureSearchIndexLocked(index: ChatSessionIndexFile): Promise<void> {
     const current = await this.readSearchIndex();
     if (!current.ok || searchIndexNeedsRefresh(current.index, index.entries)) {
-      await this.rebuildSearchIndexLocked(index);
+      await this.rebuildSearchIndexLocked(index, current.ok ? current.index.entries : {});
     }
   }
 
-  private async rebuildSearchIndexLocked(index: ChatSessionIndexFile): Promise<ChatSessionSearchIndexFile> {
+  /** Rows whose file and revision are unchanged keep their indexed grams; only changed records are read again. */
+  private async rebuildSearchIndexLocked(
+    index: ChatSessionIndexFile,
+    previous: Readonly<Record<string, ChatSessionSearchIndexEntry>> = {}
+  ): Promise<ChatSessionSearchIndexFile> {
     const entries: Record<string, ChatSessionSearchIndexEntry> = {};
     const grams: Record<string, string[]> = {};
     for (const row of index.entries) {
-      const record = await this.readRecordFile(row.file);
-      if (record === undefined) continue;
-      const entry = searchIndexEntry(record, row.file);
+      const kept = Object.hasOwn(previous, row.id) ? previous[row.id] : undefined;
+      let entry = kept?.file === row.file && kept.revision === row.revision ? kept : undefined;
+      if (entry === undefined) {
+        const record = await this.readRecordFile(row.file);
+        if (record === undefined) continue;
+        entry = searchIndexEntry(record, row.file);
+      }
       entries[row.id] = entry;
       for (const gram of entry.grams) {
         const ids = grams[gram] ?? (grams[gram] = []);
@@ -544,40 +551,6 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     };
     await this.writeJsonAtomic(this.searchIndexPath, next);
     return next;
-  }
-
-  private async upsertSearchIndexLocked(
-    record: DurableRunRecord,
-    file: string,
-    index: ChatSessionIndexFile
-  ): Promise<void> {
-    const current = await this.readSearchIndex();
-    const baseEntries = index.entries.filter((row) => row.id !== record.id);
-    const search = !current.ok || searchIndexNeedsRefresh(current.index, baseEntries, record.id)
-      ? await this.rebuildSearchIndexLocked({ ...index, entries: baseEntries })
-      : current.index;
-    const entries: Record<string, ChatSessionSearchIndexEntry> = { ...search.entries };
-    const grams: Record<string, string[]> = Object.fromEntries(
-      Object.entries(search.grams).map(([gram, ids]) => [gram, [...ids]])
-    );
-    const previous = entries[record.id];
-    for (const gram of previous?.grams ?? []) {
-      const ids = grams[gram]?.filter((id) => id !== record.id);
-      if (ids === undefined || ids.length === 0) delete grams[gram];
-      else grams[gram] = ids;
-    }
-    const nextEntry = searchIndexEntry(record, file);
-    entries[record.id] = nextEntry;
-    for (const gram of nextEntry.grams) {
-      const ids = grams[gram] ?? (grams[gram] = []);
-      if (!ids.includes(record.id)) ids.push(record.id);
-    }
-    await this.writeJsonAtomic(this.searchIndexPath, {
-      protocol: CHAT_SESSION_SEARCH_INDEX_PROTOCOL,
-      updatedAt: new Date().toISOString(),
-      entries,
-      grams
-    } satisfies ChatSessionSearchIndexFile);
   }
 
   /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. */
