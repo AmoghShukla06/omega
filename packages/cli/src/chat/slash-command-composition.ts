@@ -1766,9 +1766,19 @@ export function createChatSlashComposition(
         }
         const instructions = automatic ? COMPACT_HELPER_INSTRUCTIONS : (agent.instructions ?? "");
         const messages: Message[] = [{ role: "system", content: instructions }, transcript, { role: "user", content: prompt }];
-        const window = overlaySessionContextWindow(summaryModel ?? input.getModel(), summaryProvider, overlayVendor()) ?? modelContextWindow(summaryProvider).tokens; // an overlay window (omega models edit --context) is the person's own statement
-        const maxOutputTokens = Math.min(4096, Math.floor(window / 4), summaryProvider.limits?.outputTokens?.value ?? 4096);
-        if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1 || estimateContextTokens(messages) + maxOutputTokens > window) {
+        const outputReserve = (model: string, route: ModelProvider) => {
+          const window = overlaySessionContextWindow(model, route, overlayVendor()) ?? modelContextWindow(route).tokens; // an overlay window (omega models edit --context) is the person's own statement
+          const reserve = Math.min(4096, Math.floor(window / 4), route.limits?.outputTokens?.value ?? 4096);
+          return Number.isSafeInteger(reserve) && reserve >= 1 && estimateContextTokens(messages) + reserve <= window ? reserve : undefined;
+        };
+        let maxOutputTokens = outputReserve(summaryModel ?? input.getModel(), summaryProvider);
+        if (maxOutputTokens === undefined && summaryModel !== undefined) {
+          // A fast tier too small for this fold is the same preference: fold on the active route instead.
+          summaryProvider = provider;
+          summaryModel = undefined;
+          maxOutputTokens = outputReserve(input.getModel(), provider);
+        }
+        if (maxOutputTokens === undefined) {
           return refuseBeforeCall("the complete selected transcript and summary output reserve exceed the estimated model window");
         }
         let summaryRun: Pick<RunOutput, "id" | "traceId" | "content">;

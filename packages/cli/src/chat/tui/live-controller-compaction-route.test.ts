@@ -37,7 +37,7 @@ function collector(): {
 
 const started: { controller: ChatTuiController; root: string }[] = [];
 
-async function createController() {
+async function createController(overlayModels: readonly object[] = []) {
   const root = await mkdtemp(path.join(tmpdir(), "omega-tui-compaction-route-"));
   const workspaceRoot = path.join(root, "ws");
   const home = path.join(root, "omega-home");
@@ -46,7 +46,7 @@ async function createController() {
   await mkdir(home, { recursive: true });
   await writeFile(
     path.join(home, "models.json"),
-    `${JSON.stringify({ compaction: { fastModel: "route-local-fast" } })}\n`,
+    `${JSON.stringify({ compaction: { fastModel: "route-local-fast" }, ...(overlayModels.length > 0 ? { models: overlayModels } : {}) })}\n`,
   );
   const providersFile = path.join(root, "providers.json");
   await writeFile(
@@ -151,6 +151,16 @@ describe("/compact on a configured fast tier", () => {
     const turnCalls = models.length;
     const out = await compact(controller, c);
     expect(models.slice(turnCalls), out).toContain("route-local-fast");
+  }, 120_000);
+
+  it("folds on the active model when the fast model's window cannot hold the summary request", async () => {
+    const { controller, c, models } = await createController([
+      { id: "route-local-fast", provider: "route-local", contextWindow: 400 },
+    ]);
+    const turnCalls = models.length;
+    const out = await compact(controller, c);
+    expect(out).not.toMatch(/exceed the estimated model window/u);
+    expect(models.slice(turnCalls), out).toEqual(["route-local-model"]);
   }, 120_000);
 
   // Last: the held-secret refusal is a process-lifetime latch.
