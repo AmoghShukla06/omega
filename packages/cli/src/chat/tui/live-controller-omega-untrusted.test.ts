@@ -231,7 +231,7 @@ describe("provenance: a scheduled prompt carries the origin \"scheduled\" (full-
     const source = readFileSync(path.join(import.meta.dirname, "live-controller.ts"), "utf8");
     expect({
       hostStartedSet: source.includes("hostStartedTurnInputs"),
-      firesWithOrigin: source.includes("scheduledFireHandler(task.prompt, \"scheduled\")")
+      firesWithOrigin: source.includes("scheduledFireHandler(task.prompt, \"scheduled\", task.id)")
     }).toEqual({ hostStartedSet: false, firesWithOrigin: true });
   });
 });
