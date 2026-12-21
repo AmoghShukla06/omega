@@ -101,7 +101,9 @@ const OWN_WINDOWS: ReadonlyArray<readonly [id: string, tokens: number]> = [
   ["deepseek-llm-67b-chat", 4_096],
   ["DeepSeek-V2-Lite", 32_000],
   ["DeepSeek-V2-Lite-Chat", 32_000],
-  // Anthropic: "Context window 1M tokens" for Claude Fable 5.1, under its Claude API and Amazon Bedrock ids (lead ruling 10-24).
+  // Anthropic: "Context window 1M tokens" for Claude Fable 5.2 and 5.1, under their Claude API and Amazon Bedrock ids (lead ruling 10-24).
+  ["claude-fable-5-2", 1_000_000],
+  ["anthropic.claude-fable-5-2", 1_000_000],
   ["claude-fable-5-1", 1_000_000],
   ["anthropic.claude-fable-5-1", 1_000_000],
   // Anthropic: "Context window 1M tokens" on Claude Fable 5's own page, under its Claude API and Amazon Bedrock ids.
@@ -305,7 +307,7 @@ describe("MODEL_FAMILY_WINDOWS: models with a window of their own", () => {
       expect.soft((await manager.reviewTurn(review(first))).decision.action, `${label} at ${first}`).toBe("compact");
     }
     // The new entries are anchored: an id that only contains one of these keeps the default.
-    for (const id of ["gpt-5.4-chat", "gpt-5.1-chat-mini", "my-gpt-5.1-chat", "claude-fable-50", "xclaude-fable-5", "claude-fable-5-2"]) {
+    for (const id of ["gpt-5.4-chat", "gpt-5.1-chat-mini", "my-gpt-5.1-chat", "claude-fable-50", "xclaude-fable-5", "claude-fable-5-99"]) {
       expect.soft(modelContextWindow(id), id).toEqual({ tokens: 180_000, source: "default", model: id });
     }
   });
