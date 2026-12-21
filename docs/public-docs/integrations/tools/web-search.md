@@ -482,7 +482,7 @@ web_search -> {"ok":false,"error":"web_search failed: web_search timed out after
 
 ### The providers
 
-Each provider is a port factory you can also call yourself. `SEARCH_PROVIDERS` lists all twelve, and `SEARCH_PROVIDER_AUTO_ORDER` lists the ids a key alone selects, first to last. Each entry's `createPort({ env, fetchImpl })` builds the port from the environment, or returns `null` when its key is missing. The script below builds all twelve from placeholder keys, answers each request from a recorded response in that vendor's format, and prints what each one sends:
+Each provider is a port factory you can also call yourself. `SEARCH_PROVIDERS` lists all thirteen, and `SEARCH_PROVIDER_AUTO_ORDER` lists the ids a key alone selects, first to last. Each entry's `createPort({ env, fetchImpl })` builds the port from the environment, or returns `null` when its key is missing. The script below builds all thirteen from placeholder keys, answers each request from a recorded response in that vendor's format, and prints what each one sends:
 
 <!-- include: examples/docs/integrations/tools/it2/web-search/options/providers/requests.ts#L21-L42 -->
 ```ts
@@ -560,6 +560,10 @@ serper (serper-search)
   2 results; first: Test runner | Node.js Documentation
 serpapi (serpapi-search)
   GET https://serpapi.com/search.json?engine=google&q=node+test+runner&num=3&api_key=<key>&tbs=qdr:w
+  2 results; first: Test runner | Node.js Documentation
+context (context)
+  POST https://api.context.dev/v1/search  [authorization]
+    body {"query":"node test runner","index":{"id":"web"},"limit":3}
   2 results; first: Test runner | Node.js Documentation
 duckduckgo (duckduckgo-instant-answer)
   GET https://api.duckduckgo.com/?q=node+test+runner&format=json&no_html=1&no_redirect=1&t=omega
