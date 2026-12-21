@@ -556,7 +556,7 @@ import {
   formatGoalLoopStop
 } from "../goal-loop-format.js";
 import { resolveLearningEnabled } from "../learning-workflow.js";
-import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, resolveExplicitMaxRetries, resolveMaxRetries } from "../retry-policy.js";
+import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, isTransientChatErrorForRetryWindow, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js";
 import {
   canContinueFromSettledToolCheckpoint,
   canRecoverModelProviderOperationDeadline,
@@ -1763,6 +1763,18 @@ function societyLiveProgressLabel(tree: SocietyTree): string | undefined {
   return `agents working — ${done} of ${total} done`;
 }
 
+export function shouldUseTuiRetryWindow(input: {
+  readonly error: unknown;
+  readonly retryWindowMs: number;
+  readonly failoverProviderPresent: boolean;
+  readonly attemptLeftNoTrace: boolean;
+}): boolean {
+  return input.retryWindowMs > 0
+    && !input.failoverProviderPresent
+    && input.attemptLeftNoTrace
+    && isTransientChatErrorForRetryWindow(input.error);
+}
+
 export interface LiveControllerOptions {
   readonly io: ChatCommandIo;
   readonly args: readonly string[];
@@ -1861,7 +1873,7 @@ function assertTuiTerminalBenchReleaseRequest(
   if (!hasExactlyOneFlagValue(args, "--model", TUI_TERMINAL_BENCH_RELEASE_MODEL)) {
     throw new Error(`Terminal-Bench release mode requires explicit --model ${TUI_TERMINAL_BENCH_RELEASE_MODEL}.`);
   }
-  const identityChangingFlags = ["--lean", "--forge-tools", "--preaction-deny", "--max-retries"];
+  const identityChangingFlags = ["--lean", "--forge-tools", "--preaction-deny", "--max-retries", "--retry-window"];
   if (identityChangingFlags.some((flag) => args.includes(flag))) {
     throw new Error("Terminal-Bench release mode prohibits flags that change the canonical alpha runtime identity.");
   }
@@ -3276,6 +3288,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // honors (rebound from cfgArgs in start()), plus a per-turn tool-call counter — a retry re-runs
   // the WHOLE turn, so it is only safe while the failed attempt left no trace (no streamed text, no started tools).
   let turnMaxRetries: number = DEFAULT_CHAT_MAX_RETRIES;
+  let turnRetryWindowMs = resolveRetryWindowMs(options.args);
   let turnToolCalls = 0; let turnScriptRunId: string | undefined;
   let implementationProgressGuard = createImplementationProgressGuard("");
   // Bound when the runtime is assembled (start): `proportional` for an interactive assembly,
@@ -5987,6 +6000,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? strictTaskToolCapRuntimeArgs(rt.cfgArgs)
           : rt.cfgArgs;
         providerRetryMaxRetries = resolveExplicitMaxRetries(cfgArgs);
+        turnRetryWindowMs = resolveRetryWindowMs(cfgArgs);
         providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
           providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
         );
@@ -8056,6 +8070,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
 
         turnMaxRetries = resolveMaxRetries(cfgArgs); // W1-02 — same budget the line-mode retry honors
+        turnRetryWindowMs = resolveRetryWindowMs(cfgArgs);
         runTurn = async (
           input,
           signal,
@@ -10294,6 +10309,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   initialReasoningEffort,
                 ),
                 maxRetries: turnMaxRetries,
+                retryWindowMs: turnRetryWindowMs,
                 signal,
                 attemptLeftNoTrace: () => turnAcc.length === baselineAcc && turnToolCalls === baselineTools,
                 planRecovery: async ({ error, retry, attemptLeftNoTrace }) => {
@@ -10446,8 +10462,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     return { retry: true };
                   }
                   // Same-provider retries stay inside the physical-provider wrapper. This outer loop
-                  // only repeats a trace-free pass after a successful route failover.
-                  return { retry: false };
+                  // only repeats a trace-free pass after a successful route failover. When every
+                  // configured failover candidate is exhausted, an explicit retry window keeps this
+                  // in-memory turn pending without replaying output or tools.
+                  return {
+                    retry: false,
+                    ...(shouldUseTuiRetryWindow({
+                      error,
+                      retryWindowMs: turnRetryWindowMs,
+                      failoverProviderPresent: failoverProvider !== undefined,
+                      attemptLeftNoTrace,
+                    }) ? { retryWindow: true } : {}),
+                  };
                 },
                 onRetryWait: (retryWait) => {
                   settleOutstandingForegroundToolCalls(
