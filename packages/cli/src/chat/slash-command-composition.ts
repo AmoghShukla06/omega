@@ -853,7 +853,6 @@ export function createChatSlashComposition(
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     state: input.operatorState,
-    get sessionId() { return liveSessionId(); },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const feedbackSlashCommand = createFeedbackSlashCommand<ChatSlashContext>({
