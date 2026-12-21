@@ -22,52 +22,13 @@ import {
   findChatSessionRecord,
   resolveSessionRecord,
   resolveSessionStorePath,
-  persistTranscriptToRecord,
-  restoreInFlightTurn,
-  restoreTranscript,
-  restoreTranscriptWithInterruptedTurn
+  restoreTranscript
 } from "./session-controls.js";
 import { bindLiveChatSession, switchLiveChatSession } from "./session-switch.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { OMEGA_CHAT_TASK_PLAN_PROTOCOL } from "./task-tree-tool.js";
 import { OMEGA_CHAT_TASK_DISPATCH_PROTOCOL } from "./task-tree-dispatch-tool.js";
 import { CHAT_TASK_TREE_RECEIPT_RECORD_PROTOCOL } from "./task-tree-receipts-tool.js";
-
-describe("foreground turn recovery", () => {
-  it("persists an in-flight turn and restores its partial reply as resumable", async () => {
-    const store = new InMemoryDurableRunStore();
-    const record = await store.create({
-      agent: { id: "omega-chat", name: "Omega Chat", instructions: "Chat.", model: "fixture" },
-      input: { input: "", sessionId: "session-recovery", workspaceId: "project-1" },
-      metadata: { chatSessionId: "session-recovery", projectId: "project-1" },
-    });
-    const question = "finish the migration plan";
-    const partialReply = "I have checked the schema and";
-
-    await persistTranscriptToRecord(store, record.id, [
-      { role: "user", content: question },
-    ], undefined, {
-      input: question,
-      partialReply,
-      state: "running",
-      startedAt: "2026-12-20T00:00:00.000Z",
-    });
-
-    const saved = await store.get(record.id);
-    expect(saved).toBeDefined();
-    expect(restoreInFlightTurn(saved!)).toMatchObject({ input: question, partialReply, state: "running" });
-    expect(restoreTranscriptWithInterruptedTurn(saved!)).toEqual([
-      { role: "user", content: question },
-      { role: "assistant", content: `${partialReply}\n\n[interrupted — the assistant reply above was cut off before it finished]` },
-    ]);
-
-    await persistTranscriptToRecord(store, record.id, [
-      { role: "user", content: question },
-      { role: "assistant", content: "The migration plan is complete." },
-    ], undefined, null);
-    expect(restoreInFlightTurn((await store.get(record.id))!)).toBeUndefined();
-  });
-});
 
 describe("chat session background artifact provenance", () => {
   it("restores legacy background artifacts without provenance", () => {

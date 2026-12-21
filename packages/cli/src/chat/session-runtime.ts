@@ -20,8 +20,7 @@ import {
   renderResumeMarker,
   resolveSessionRecord,
   restoreSessionTitle,
-  restoreTranscriptWithInterruptedTurn,
-  restoreInFlightTurn,
+  restoreTranscript,
   restoreChatUsageAccounting,
   type ChatUsageAccounting
 } from "./session-controls.js";
@@ -91,8 +90,6 @@ export interface ChatSessionRuntime {
   readonly restoredTurnCount: TranscriptTurnCount;
   readonly restoredInputHistory: string[];
   readonly lastAssistantMessage: string;
-  /** The input of a foreground turn that was interrupted by a process restart. */
-  readonly restoredInterruptedInput?: string;
   readonly restoredRsiSpec?: AgentSpec;
   /** The persisted `/title` of the resumed session, if any — apply to `operatorState.title` (QA #9). */
   readonly restoredTitle?: string;
@@ -151,8 +148,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     backingSessionStore,
     options.isIncognito ?? (() => options.incognito === true)
   );
-  const restored = restoreTranscriptWithInterruptedTurn(sessionRecord);
-  const inFlightTurn = restoreInFlightTurn(sessionRecord);
+  const restored = restoreTranscript(sessionRecord);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
@@ -173,7 +169,6 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     restoredTurnCount: restoredCount,
     restoredInputHistory,
     lastAssistantMessage: latestAssistantMessageText(history),
-    ...(inFlightTurn !== undefined ? { restoredInterruptedInput: inFlightTurn.input } : {}),
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
     ...(restoredTitle !== undefined ? { restoredTitle } : {}),
     ...(restoredUsage !== undefined ? { restoredUsage } : {})

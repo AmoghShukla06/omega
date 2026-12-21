@@ -54,18 +54,6 @@ import { pruneChatSessions } from "./session-retention.js";
 export const CHAT_SESSION_METADATA_KEY = "chatSessionId";
 /** The metadata key under which a chat session's ordered turn transcript is persisted (JSON array). */
 export const CHAT_TRANSCRIPT_METADATA_KEY = "transcript";
-/** The metadata key for a foreground turn that was accepted but has not settled yet. */
-export const CHAT_IN_FLIGHT_TURN_METADATA_KEY = "inFlightTurn";
-/** Marker shown when a resumed transcript contains an assistant reply cut short by a restart. */
-export const CHAT_INTERRUPTED_TURN_MARKER = "[interrupted — the assistant reply above was cut off before it finished]";
-
-export interface ChatInFlightTurn {
-  readonly input: string;
-  readonly partialReply: string;
-  readonly state: "running" | "interrupted";
-  readonly startedAt: string;
-}
-
 /** Additive, versioned cumulative token/cost accounting for a chat session. */
 export const CHAT_USAGE_ACCOUNTING_METADATA_KEY = "chatUsageAccounting" as const;
 export const CHAT_USAGE_ACCOUNTING_PROTOCOL = "omega-chat-session-usage/v1" as const;
@@ -395,78 +383,6 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
   return messages;
 }
 
-function parseInFlightTurn(value: unknown): ChatInFlightTurn | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const raw = value as Record<string, unknown>;
-  if (
-    typeof raw.input !== "string" || raw.input.length === 0 ||
-    typeof raw.partialReply !== "string" ||
-    (raw.state !== "running" && raw.state !== "interrupted") ||
-    typeof raw.startedAt !== "string" || raw.startedAt.length === 0
-  ) return undefined;
-  return {
-    input: raw.input,
-    partialReply: raw.partialReply,
-    state: raw.state,
-    startedAt: raw.startedAt,
-  };
-}
-
-export function restoreInFlightTurn(record: DurableRunRecord): ChatInFlightTurn | undefined {
-  return parseInFlightTurn(record.metadata?.[CHAT_IN_FLIGHT_TURN_METADATA_KEY]);
-}
-
-function interruptedReplyContent(partialReply: string): string {
-  return partialReply.length > 0
-    ? `${partialReply}\n\n${CHAT_INTERRUPTED_TURN_MARKER}`
-    : CHAT_INTERRUPTED_TURN_MARKER;
-}
-
-/** Restore an in-flight foreground turn as a visible, resumable interrupted turn. */
-export function restoreTranscriptWithInterruptedTurn(record: DurableRunRecord): Message[] {
-  const history = restoreTranscript(record);
-  const turn = restoreInFlightTurn(record);
-  if (turn === undefined) return history;
-
-  let userIndex = -1;
-  for (let index = history.length - 1; index >= 0; index -= 1) {
-    const message = history[index];
-    if (message !== undefined && message.role === "user" && typeof message.content === "string" && message.content === turn.input) {
-      userIndex = index;
-      break;
-    }
-  }
-  if (userIndex < 0) {
-    history.push({ role: "user", content: turn.input });
-  }
-  const replyStart = userIndex < 0 ? history.length - 1 : userIndex;
-  const hasInterruptedReply = history.slice(replyStart + 1).some(
-    (message) => message.role === "assistant"
-      && typeof message.content === "string"
-      && message.content.includes(CHAT_INTERRUPTED_TURN_MARKER),
-  );
-  if (hasInterruptedReply) return history;
-
-  let partialIndex = -1;
-  for (let index = history.length - 1; index > replyStart; index -= 1) {
-    const message = history[index];
-    if (message !== undefined && message.role === "assistant" && typeof message.content === "string" && message.content === turn.partialReply) {
-      partialIndex = index;
-      break;
-    }
-  }
-  const partial = partialIndex >= 0 ? history[partialIndex] : undefined;
-  if (partial !== undefined) {
-    history[partialIndex] = {
-      ...partial,
-      content: interruptedReplyContent(turn.partialReply),
-    };
-  } else {
-    history.push({ role: "assistant", content: interruptedReplyContent(turn.partialReply) });
-  }
-  return history;
-}
-
 /** Whether a transcript write reached the session store, and the line the turn prints when it did not. */
 export interface TranscriptPersistResult {
   readonly saved: boolean;
@@ -489,13 +405,12 @@ export async function persistTranscript(
   store: DurableRunStore,
   recordId: string,
   history: readonly Message[],
-  usage?: ChatUsageAccounting,
-  inFlightTurn?: ChatInFlightTurn | null,
+  usage?: ChatUsageAccounting
 ): Promise<TranscriptPersistResult> {
   // W1-12: persistence follows the LIVE session — a pre-switch record id redirects to it, so a
   // call site still holding the startup record keeps writing to the record `/resume`/`/fork`
   // switched to ("new turns save there" stays true without re-threading every seam).
-  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history, usage, inFlightTurn);
+  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history, usage);
 }
 
 /**
@@ -514,8 +429,7 @@ export async function persistTranscriptToRecord(
   store: DurableRunStore,
   recordId: string,
   history: readonly Message[],
-  usage?: ChatUsageAccounting,
-  inFlightTurn?: ChatInFlightTurn | null,
+  usage?: ChatUsageAccounting
 ): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
   const maxAttempts = 5;
@@ -524,8 +438,7 @@ export async function persistTranscriptToRecord(
       await store.update(recordId, {
         metadata: {
           [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
-          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}),
-          ...(inFlightTurn !== undefined ? { [CHAT_IN_FLIGHT_TURN_METADATA_KEY]: inFlightTurn as unknown as JsonValue } : {})
+          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
         }
       });
       return { saved: true };

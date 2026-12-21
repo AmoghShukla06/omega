@@ -670,9 +670,7 @@ import {
   restoreTaskTreeReceipts,
   restoreWorkflowReceipt,
   restoreTranscript,
-  restoreTranscriptWithInterruptedTurn,
   zeroChatUsageAccounting,
-  type ChatInFlightTurn,
   type ChatSessionSummary,
   type ChatUsageAccounting
 } from "../session-controls.js";
@@ -4343,9 +4341,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Captures the first non-empty streamed answer chunk for the current foreground request.
   let turnFirstTokenAtMs: number | undefined;
   let checkpointUsageFn: () => void = () => {};
-  let persistInFlightTurnFn: (turn: ChatInFlightTurn, historySnapshot: readonly Message[]) => Promise<void> = async () => {};
-  let clearPersistedInFlightTurnFn: () => Promise<void> = async () => {};
-  let checkpointInFlightTurnFn: () => void = () => {};
   let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
   // a society checks its budgets before each member call); undefined until startup binds it.
@@ -4932,7 +4927,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const appendVisibleStreamDelta = (delta: string, h: TuiEventHandlers): void => {
     if (delta.length === 0) return;
     turnAcc += delta;
-    if (!candidateResolutionStreamBoundaryActive) checkpointInFlightTurnFn();
     // High-risk answers remain provisional until their terminal resolution receipt is durable.
     // Retain the text for runtime validation/recovery, but never expose even the pre-envelope
     // candidate through the transient stream. The accepted answer is published once, below, only
@@ -7469,9 +7463,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // compaction summary are not the operator's words: resumed-transcript.ts keeps them out.
         resumedTranscript = session.history.length === 0
           ? []
-          : resumedTranscriptMessages(session.history);
+          : resumedTranscriptMessages(restoreTranscript(session.sessionRecord));
         resumedTurnCount = session.restoredTurnCount;
-        lastInterruptedInput = session.restoredInterruptedInput;
         sessionStore = session.sessionStore;
         instructionFileEvents.restore(session.sessionId, session.sessionRecord, session.sessionStore, options.workspaceRoot);
         sessionRecordId = session.sessionRecord.id;
@@ -7531,7 +7524,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (record === undefined) { return []; }
           // the same repaint as a startup resume: a `/compact` summary is a labelled summary
           // row (its stored text kept as is), not a user bubble; steering rows stay hidden.
-          return resumedTranscriptMessages(restoreTranscriptWithInterruptedTurn(record));
+          return resumedTranscriptMessages(restoreTranscript(record));
         };
         deleteSessionFn = async (id: string): Promise<TuiSessionDeletionResult> => {
           if (id === currentSessionId()) return { ok: false, sessionId: id, reason: "current_session" };
@@ -7607,49 +7600,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           sentinel.reset();
         };
         currentUsageAccountingFn = readCurrentUsageAccounting;
-        const persistInFlightSnapshot = (turn: ChatInFlightTurn, snapshot: readonly Message[]): Promise<void> => {
-          if (sessionStore === undefined || sessionRecordId === undefined) return Promise.resolve();
-          const checkpointStore = sessionStore;
-          const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
-          const checkpointUsage = currentUsageAccountingFn();
-          return postTurnWork.run(async () => {
-            await persistTranscriptToRecord(checkpointStore, checkpointRecordId, snapshot, checkpointUsage, turn);
-          }).then(() => undefined);
-        };
-        persistInFlightTurnFn = persistInFlightSnapshot;
-        clearPersistedInFlightTurnFn = async () => {
-          if (sessionStore === undefined || sessionRecordId === undefined) return;
-          const checkpointStore = sessionStore;
-          const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
-          const checkpointUsage = currentUsageAccountingFn();
-          await postTurnWork.run(() => persistTranscriptToRecord(
-            checkpointStore,
-            checkpointRecordId,
-            [...history],
-            checkpointUsage,
-            null,
-          ));
-        };
-        let lastInFlightCheckpointEpoch = -1;
-        let lastInFlightCheckpointAt = 0;
-        checkpointInFlightTurnFn = () => {
-          if (activeTurnInput === undefined || turnAcc.length === 0) return;
-          if (lastInFlightCheckpointEpoch !== turnEpoch) {
-            lastInFlightCheckpointEpoch = turnEpoch;
-            lastInFlightCheckpointAt = 0;
-          }
-          const now = Date.now();
-          // The first streamed token is durable immediately; later tokens are coalesced so a fast
-          // provider cannot turn every token into a session-store write.
-          if (lastInFlightCheckpointAt !== 0 && now - lastInFlightCheckpointAt < 500) return;
-          lastInFlightCheckpointAt = now;
-          void persistInFlightTurnFn({
-            input: activeTurnInput,
-            partialReply: turnAcc,
-            state: "running",
-            startedAt: new Date(now).toISOString(),
-          }, [...history]);
-        };
         checkpointUsageFn = () => {
           if (sessionStore === undefined || sessionRecordId === undefined) return;
           const checkpointStore = sessionStore;
@@ -9096,13 +9046,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           for (const message of shown) {
             h.onMessage(message);
           }
-          if (session.restoredInterruptedInput !== undefined) {
-            h.onMessage({
-              id: `sys-interrupted-${createIdentifierSuffix()}`,
-              role: "system",
-              text: "↺ the last turn was interrupted before Omega finished — type /continue to pick it back up."
-            });
-          }
         } else if (requestedSessionId !== undefined) {
           // X-8b — ASKING FOR A SESSION AND SILENTLY GETTING A NEW ONE. The session store is scoped to the
           // project, and `resolveSessionRecord` CREATES the record when the id is not found there — so
@@ -9471,14 +9414,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // started, whether it failed (the caught error), and the reply baseline (lastAssistantMessage
       // only counts as THIS turn's reply preview if the turn actually changed it).
       const turnStartedMs = Date.now();
-      // Persist the accepted question before the first provider call. The write is serialized with
-      // partial-reply checkpoints and the settle checkpoint, so a kill cannot leave this turn absent.
-      const turnStartCheckpoint = persistInFlightTurnFn({
-        input: activeTurnInput ?? text,
-        partialReply: "",
-        state: "running",
-        startedAt: new Date(turnStartedMs).toISOString(),
-      }, [...history]);
       // X-6 (b) — open this turn in the model-readable run ledger BEFORE any tool can fire, so a
       // `harness_status` call made mid-turn reports the turn that is actually running (and pushes
       // the previous turn into `recentTurns`, which is what makes the owner's follow-up "status?"
@@ -9496,8 +9431,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnAgentCount = 0;
       void (async () => {
         try {
-          await turnStartCheckpoint;
-          if (signal.aborted || !ownsTurn()) return;
           if (autoModelMode && !signal.aborted && ownsTurn()) {
             const explicitBackend = valueAfter(options.args, "--backend")?.trim();
             const candidates = modelOptions().map((opt) => ({
@@ -12525,7 +12458,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointUsage = currentUsageAccountingFn();
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage, null); assertControllerHeldAdmission(); },
+                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); assertControllerHeldAdmission(); },
               });
             }
             if (
@@ -12830,7 +12763,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (slashToken === "/new" || slashToken === "/reset") {
         lastInterruptedInput = undefined;
         activeTurnInput = undefined;
-        void clearPersistedInFlightTurnFn();
       }
       if (dispatchSlashImpl === undefined) {
         const failure = startupFailure;
@@ -13238,8 +13170,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // RESUME-AFTER-CANCEL: remember what was just cancelled so `/continue` can pick it up. The
       // salvaged partial reply is already going into history below, so a resume re-runs this input WITH
       // that context — the society (or long turn) continues from where it left off rather than vanishing.
-      const interruptedInput = activeTurnInput;
-      lastInterruptedInput = interruptedInput;
+      lastInterruptedInput = activeTurnInput;
       activeTurnInput = undefined;
       // Findings 21/30 — UI and model context must AGREE: onStreamEnd below settles the partial
       // streamed reply into the visible transcript, so the same text joins model history (with an
@@ -13265,21 +13196,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const interruptRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
         const interruptHistory = [...history];
         const interruptUsage = currentUsageAccountingFn();
-        const interruptedTurn = interruptedInput === undefined
-          ? null
-          : {
-              input: interruptedInput,
-              partialReply: interruptSafeAssistantText,
-              state: "interrupted" as const,
-              startedAt: new Date().toISOString(),
-            };
-        void postTurnWork.run(() => persistTranscriptToRecord(
-          interruptStore,
-          interruptRecordId,
-          interruptHistory,
-          interruptUsage,
-          interruptedTurn,
-        ));
+        void postTurnWork.run(() => persistTranscriptToRecord(interruptStore, interruptRecordId, interruptHistory, interruptUsage));
       }
       // Finding 3 — DISOWN the in-flight turn: its late-settling finally must not finalize a
       // successor's stream, post its abort error, flip the HUD back to "ready", or emit the settle
@@ -13369,7 +13286,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     clearInterruptedTurn(): void {
       lastInterruptedInput = undefined;
       heldKeylessTasks.length = 0;
-      void clearPersistedInFlightTurnFn();
     },
 
     resolveApproval(id: string, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause) {
@@ -14438,7 +14354,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       activeTurnToolCallBudget = undefined;
       lastInterruptedInput = undefined;
       heldKeylessTasks.length = 0;
-      void clearPersistedInFlightTurnFn();
       activeTurnInput = undefined;
       governedCommandShutdown.abort();
       abort?.abort();
