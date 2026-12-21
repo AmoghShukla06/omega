@@ -18,7 +18,7 @@ afterAll(async () => { await rm(dir, { recursive: true, force: true }); });
 
 describe("front-server mounts", () => {
   it("the index tries health first and ends with the Studio mount, which answers every other request", () => {
-    expect(SERVE_MOUNTS.map((mount) => mount.name)).toEqual(["health", "mcp", "a2a", "metrics", "shared-run", "langgraph", "studio"]);
+    expect(SERVE_MOUNTS.map((mount) => mount.name)).toEqual(["health", "mcp", "a2a", "metrics", "shared-run", "swarm", "langgraph", "studio"]);
     expect(serveMountFor({ method: "GET", pathname: "/health", studioPage: false }).name).toBe("health");
     expect(serveMountFor({ method: "POST", pathname: "/health", studioPage: false }).name).toBe("studio");
     expect(serveMountFor({ method: "GET", pathname: "/anything", studioPage: false }).name).toBe("studio");
