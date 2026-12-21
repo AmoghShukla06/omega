@@ -27,7 +27,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
+          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -44,6 +44,14 @@
                   "base64"
                 ],
                 "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "overwrite",
+                  "append"
+                ],
+                "description": "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
               }
             },
             "required": [
@@ -57,7 +65,7 @@
               "title": "Write file",
               "readOnly": false,
               "destructive": true,
-              "idempotent": true,
+              "idempotent": false,
               "openWorld": false,
               "risk": "high",
               "dataClasses": [
@@ -252,7 +260,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
+          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -269,6 +277,14 @@
                   "base64"
                 ],
                 "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "overwrite",
+                  "append"
+                ],
+                "description": "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
               }
             },
             "required": [
@@ -282,7 +298,7 @@
               "title": "Write file",
               "readOnly": false,
               "destructive": true,
-              "idempotent": true,
+              "idempotent": false,
               "openWorld": false,
               "risk": "high",
               "dataClasses": [
@@ -499,7 +515,7 @@
       "tools": [
         {
           "name": "file_write",
-          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
+          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded). For a large text file, split the content into smaller calls: omit `mode` (or use `mode: \"overwrite\"`) for the first chunk, then use `mode: \"append\"` for each later chunk. Append mode is UTF-8 only.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -516,6 +532,14 @@
                   "base64"
                 ],
                 "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "overwrite",
+                  "append"
+                ],
+                "description": "\"overwrite\" (default) replaces the file; \"append\" adds this UTF-8 chunk to the end."
               }
             },
             "required": [
@@ -529,7 +553,7 @@
               "title": "Write file",
               "readOnly": false,
               "destructive": true,
-              "idempotent": true,
+              "idempotent": false,
               "openWorld": false,
               "risk": "high",
               "dataClasses": [
