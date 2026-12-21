@@ -10856,22 +10856,6 @@ export class OmegaRuntime {
     return this.screenUntrustedToolResults ? runInjectionEscalationReason(context, tool) : undefined;
   }
 
-  /**
-   * Applies this runtime's normal approval policy to a workflow tool node.
-   *
-   * Model tool calls normally enter this path from the agent loop. Workflow tool nodes execute
-   * directly through the registry, so they use this same resolver explicitly instead of bypassing
-   * `approvalRequired` and `approveTool`.
-   */
-  async approveWorkflowTool(
-    tool: ToolDefinition | undefined,
-    call: ToolCall,
-    context: RuntimeContext,
-    signal?: AbortSignal
-  ): Promise<ToolApprovalDecision> {
-    return this.resolveToolApproval(tool, call, context, signal);
-  }
-
   private async resolveToolApproval(
     tool: ToolDefinition | undefined,
     call: ToolCall,
