@@ -203,7 +203,7 @@ The description, the input schema and the result shape are `createWebSearchTool`
 
 1. the `preferred` option;
 2. `OMEGA_SEARCH_PROVIDER`;
-3. the first provider whose key is set, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi (`SEARCH_PROVIDER_AUTO_ORDER`);
+3. the first provider whose key is set, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Context.dev, Perplexity, Serper, SerpApi (`SEARCH_PROVIDER_AUTO_ORDER`);
 4. Brave, which with no key set means DuckDuckGo.
 
 Google Programmable Search and SearXNG are not in that order: the tool uses them only when you name them. If the chosen provider cannot be built, because its key is missing or the id is unknown, the tool uses DuckDuckGo instead. It does not throw, and it does not move on to another provider whose key is set. The script below resolves fourteen environments with `resolveSearchProvider`, the function the tool calls:
@@ -670,7 +670,7 @@ The port asks a Perplexity model, `sonar` by default, the query as one chat mess
 
 #### Serper
 
-Set `SERPER_API_KEY` or `OMEGA_SERPER_API_KEY`. The key alone selects Serper, eighth in the order; otherwise also set `OMEGA_SEARCH_PROVIDER=serper`. The port POSTs `{ q, num }` to `https://google.serper.dev/search`, with the key in the `X-API-KEY` header. See [SerpAPI and Serper](serpapi-and-serper.md).
+Set `SERPER_API_KEY` or `OMEGA_SERPER_API_KEY`. The key alone selects Serper, ninth in the order; otherwise also set `OMEGA_SEARCH_PROVIDER=serper`. The port POSTs `{ q, num }` to `https://google.serper.dev/search`, with the key in the `X-API-KEY` header. See [SerpAPI and Serper](serpapi-and-serper.md).
 
 <details><summary>Source</summary>
 
@@ -680,7 +680,7 @@ Set `SERPER_API_KEY` or `OMEGA_SERPER_API_KEY`. The key alone selects Serper, ei
 
 #### SerpApi
 
-Set `SERPAPI_API_KEY` or `OMEGA_SERPAPI_API_KEY`. The key alone selects SerpApi, ninth in the order; otherwise also set `OMEGA_SEARCH_PROVIDER=serpapi`. The port GETs `https://serpapi.com/search.json` with `engine=google`, the query, `num` and the key as `api_key`. See [SerpAPI and Serper](serpapi-and-serper.md).
+Set `SERPAPI_API_KEY` or `OMEGA_SERPAPI_API_KEY`. The key alone selects SerpApi, tenth in the order; otherwise also set `OMEGA_SEARCH_PROVIDER=serpapi`. The port GETs `https://serpapi.com/search.json` with `engine=google`, the query, `num` and the key as `api_key`. See [SerpAPI and Serper](serpapi-and-serper.md).
 
 <details><summary>Source</summary>
 

@@ -5,8 +5,8 @@
  * These are ENABLED BY DEFAULT but ATTACH ONLY WHEN AVAILABLE, so the agent gains them transparently without
  * breaking on a box that lacks a search key or a Chromium binary:
  *   • web_search — added when core's resolution picks a keyed provider: the one OMEGA_SEARCH_PROVIDER names,
- *                  else the first provider in SEARCH_PROVIDER_AUTO_ORDER whose key is set (Parallel, Brave,
- *                  Tavily, Exa, Firecrawl, You.com, Perplexity). Web fetching is already covered by the
+ *                  else the first provider in SEARCH_PROVIDER_AUTO_ORDER whose key is set (Parallel, Brave, Tavily,
+ *                  Exa, Firecrawl, You.com, Context.dev, Perplexity, Serper, SerpApi). Web fetching is covered by the
  *                  `fetch_url` bash tool, so only the ranked search is added here.
  *   • browser_*  — added when the Playwright browser-tools provider loads. The Chromium browser launches LAZILY
  *                  on first use, so creating the tools is cheap; discovery probes binary availability without
