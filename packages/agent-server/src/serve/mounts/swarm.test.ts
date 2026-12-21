@@ -256,7 +256,8 @@ describe("swarm hub", () => {
     try {
       const second = createSwarmHub({ ownerId: "server-b", board: { eventLogPath } });
       try {
-        expect(second.snapshot("alpha").members).toEqual(
+        const opening = await second.subscribeEvents("alpha", { kind: "summary" }).next();
+        expect((opening?.data as { readonly snapshot: { readonly members: readonly unknown[] } }).snapshot.members).toEqual(
           expect.arrayContaining([expect.objectContaining({ id: "member-0" })]),
         );
       } finally {
