@@ -192,7 +192,8 @@ export function splitWindowsCommandLine(line: string): readonly string[] {
       index += 1;
       continue;
     }
-    if (char === "'") {
+    // An apostrophe inside a double-quoted word ("it's") is a literal character, not a quote.
+    if (char === "'" && quote === undefined) {
       quote = "'";
       wordStarted = true;
       index += 1;
