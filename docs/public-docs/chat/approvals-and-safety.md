@@ -225,7 +225,7 @@ Two kinds of approval outlive one card. `/approve <prefix>`, or "for this sessio
 
 <details><summary>Source</summary>
 
-Session prefixes and saved rules, and why only `terminal_exec` consults them: `packages/cli/src/chat/approval-gate.ts:533-591` and `:752-781`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:8-25`.
+Session prefixes and saved rules, and why only `terminal_exec` consults them: `packages/cli/src/chat/approval-gate.ts:533-591` and `:752-781`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:9-26`.
 
 </details>
 
@@ -349,7 +349,7 @@ The scripted model's plan and the checks on what it was sent are in `examples/do
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/approval-gate.ts:71-93` and `:449-479`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1300-1323`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:526-532`, `packages/cli/src/chat/approval-gate.ts:247`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:879-887`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:19-24` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-181`.
+Headless decisions: `packages/cli/src/chat/approval-gate.ts:71-93` and `:449-479`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1300-1323`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:526-532`, `packages/cli/src/chat/approval-gate.ts:247`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:879-887`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-181`.
 
 </details>
 

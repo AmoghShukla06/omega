@@ -181,7 +181,7 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
   for (const rule of BUILTIN_RISK_RULES) {
-    if (rule.pattern.test(command)) {
+    if (rule.pattern.test(command) || removeShapeMatches(rule.factor, command)) {
       factors.push(rule.factor);
       if (RISK_ORDER[rule.level] > RISK_ORDER[level]) level = rule.level;
     }
@@ -492,8 +492,8 @@ function allowRuleCoveringLine(rules: readonly string[] | undefined, command: st
   if (!rules) return undefined;
   const exact = rules.find((rule) => rule.trim() !== "" && rule.trim() === command.trim());
   if (exact !== undefined) return exact;
-  const covered = leaves.length > 0 ? leaves : [command];
-  const matched = covered.map((leaf) => firstMatchingRule(rules, leaf));
+  const covered = lineOpensUnreviewedTargets(command) ? [] : leaves.length > 0 ? leaves : [command]; // a redirect is not a reviewed word
+  const matched = covered.length === 0 ? [undefined] : covered.map((leaf) => rules.find((rule) => matchesCommandRule(rule, leaf, true)));
   return matched.every((rule) => rule !== undefined) ? matched[0] : undefined;
 }
 
@@ -509,7 +509,7 @@ function classifyCandidates(candidates: readonly string[]): OmegaCommandRiskAsse
   return { level, factors };
 }
 
-function matchesCommandRule(rule: string, command: string): boolean {
+function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {
   const trimmed = rule.trim();
   if (!trimmed) return false;
   if (trimmed.startsWith("re:")) {
@@ -521,8 +521,8 @@ function matchesCommandRule(rule: string, command: string): boolean {
   }
   if (trimmed === command) return true;
   if (!trimmed.includes("*")) {
-    // substring match on the leading token (e.g. "git push" matches "git push origin main")
-    return command.trim().startsWith(trimmed);
+    // the leading words (e.g. "git push" matches "git push origin main"); an allow rule ends at a word ("git" is not "gitx")
+    return command.trim().startsWith(trimmed) && (!wholeWords || /^(?:\s|$)/u.test(command.trim().slice(trimmed.length)));
   }
   const pattern = new RegExp(`^${escapeRegExp(trimmed).replace(/\\\*/g, ".*")}$`);
   return pattern.test(command.trim());
@@ -607,4 +607,54 @@ const DEFAULT_NOT_OWN_REASON =
  */
 function noAllowRuleReason(policy: OmegaWorkerCommandApprovalPolicy, decision: OmegaWorkerCommandDecision): string {
   return answeredOnlyFromOutside(policy, "defaultDecision") ? DEFAULT_NOT_OWN_REASON : `no allow rule matched; default ${decision}`;
+}
+
+// Command-approval hardening, kept at the end of the file so the lines above, which the docs cite, do not move.
+import { shellLineRedirects } from "./shell-redirects.js";
+
+/**
+ * Whether a line opens a file through a redirect an allow rule never saw: an allow rule names words (`cat`), and
+ * `cat a > ~/.bashrc` or `cat < /dev/tcp/host/port` adds a write or a socket no word shows. Only a standard sink
+ * (`2>/dev/null`) and descriptor copies (`2>&1`) stay covered; the whole line written as an exact rule still is.
+ */
+function lineOpensUnreviewedTargets(command: string): boolean {
+  return shellLineRedirects(command).some(({ op, target }) => {
+    if (op === "<<<" || ((op === ">&" || op === "<&") && /^(?:\d+-?|-)$/u.test(target))) return false;
+    if (/^\/dev\/(?:tcp|udp)\//u.test(target)) return true;
+    return op.includes(">") && !["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/fd/1", "/dev/fd/2"].includes(target);
+  });
+}
+
+/** Long `rm` options by name; GNU rm also takes any unique abbreviation (`--rec`, `--fo`). */
+const RM_LONG_OPTIONS = ["force", "interactive", "one-file-system", "no-preserve-root", "preserve-root", "recursive", "dir", "verbose", "help", "version"];
+
+/**
+ * The removal factors of the risk table read from `rm`'s own grammar rather than its spelling: `-r -f`, `-fR`,
+ * `--recursive --force`, `--rec --fo` and `-rf -- /` are the same command. Each `rm` (or `/bin/rm`) word in the line is
+ * read up to the end of its simple command.
+ */
+function removeShapeMatches(factor: string, command: string): boolean {
+  if (factor !== "recursive_remove" && factor !== "recursive_force_remove" && factor !== "recursive_force_remove_root") return false;
+  const words = command.split(/\s+/u);
+  const program = (word: string | undefined): string => (word ?? "").replace(/^.*\//u, "");
+  for (let start = 0; start < words.length; start += 1) {
+    if (program(words[start]) !== "rm" || program(words[start - 1]) === "git") continue; // `git rm -r` only unstages
+    let recursive = false, force = false, root = false, operands = false;
+    for (const word of words.slice(start + 1)) {
+      if (/^(?:;|&&?|\|\|?)$/u.test(word)) break;
+      if (!operands && word === "--") { operands = true; continue; }
+      if (!operands && word.startsWith("--")) {
+        const name = word.slice(2).split("=")[0]!;
+        const matches = RM_LONG_OPTIONS.filter((option) => option.startsWith(name));
+        const option = RM_LONG_OPTIONS.includes(name) ? name : matches.length === 1 ? matches[0] : undefined;
+        recursive ||= option === "recursive";
+        force ||= option === "force";
+      } else if (!operands && /^-[A-Za-z]+$/u.test(word)) {
+        recursive ||= /[rR]/u.test(word);
+        force ||= word.includes("f");
+      } else root ||= /^\/\*?$/u.test(word);
+    }
+    if (factor === "recursive_remove" ? recursive : factor === "recursive_force_remove" ? recursive && force : recursive && force && root) return true;
+  }
+  return false;
 }

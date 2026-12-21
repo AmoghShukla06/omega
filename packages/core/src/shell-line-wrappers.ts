@@ -11,6 +11,7 @@
  * argument is ALSO reported, so the guard checks it against the denylist too; an option the model
  * does not know makes the scan `uncertain`, and the guard then checks every remaining word.
  */
+import { regExpTest } from "./own-fields.js";
 
 export interface WrapperSpec {
   /** Single-letter options without an argument. */
@@ -50,8 +51,9 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
   nice: { withArg: "n", numericFlag: true, longWithArg: ["adjustment"] },
   time: { flags: "pvqa", withArg: "fo", longWithArg: ["format", "output"], longFlags: ["portability", "verbose", "append", "quiet"] },
   timeout: { flags: "v", withArg: "sk", operands: 1, longWithArg: ["signal", "kill-after"], longFlags: ["preserve-status", "foreground", "verbose"] },
+  // `sudo NAME=value prog` sets the variable like `env` does.
   sudo: {
-    flags: "AbEeHiKklnPSsVv", withArg: "CDghpRrTtUu",
+    flags: "AbEeHiKklnPSsVv", withArg: "CDghpRrTtUu", assignments: true,
     longWithArg: ["user", "group", "host", "prompt", "role", "type", "close-from", "chdir", "command-timeout", "other-user", "chroot"],
     longFlags: ["askpass", "background", "edit", "preserve-env", "set-home", "login", "remove-timestamp", "reset-timestamp", "list", "non-interactive", "preserve-groups", "stdin", "shell", "validate", "version", "help"]
   },
@@ -72,6 +74,14 @@ export const COMMAND_WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
 
 /** Shells: `-c STRING` runs a command line; with no script operand they read commands from stdin. */
 export const SHELL_PROGRAMS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh", "yash", "ash", "posh", "csh", "tcsh", "fish"]);
+
+/** The same families under their other names and versioned spellings: `rbash`, `ksh93`, `pdksh`, `bash5.2`, `zsh-5.9`, `pwsh`. */
+const SHELL_NAME = /^(?:(?:r?ba|da|a|z|(?:m|pd|o|lo|l)?k|ya|po|t?c|)sh|fish|pwsh|powershell|nu|elvish|xonsh)(?:-?\d+(?:\.\d+)*)?$/u;
+
+/** Whether a program name (a basename) is a shell, which runs the command line or script it is given. */
+export function isShellProgram(name: string): boolean {
+  return SHELL_PROGRAMS.has(name) || regExpTest(SHELL_NAME, name);
+}
 
 /**
  * Launchers whose argument grammar is not modelled: every word after them is treated as a possible
@@ -104,14 +114,20 @@ export function scanWrapper(spec: WrapperSpec, words: readonly (string | undefin
   let split: string | undefined;
   let operands = spec.operands ?? 0;
   let i = start;
+  // `--` ends the OPTIONS only: `env -- A=1 rm`, `timeout -- 5 rm` still take assignments and operands after it.
+  let optionsEnded = false;
   const result = (program: number, uncertain: boolean, stopped = false): WrapperScan =>
     ({ program, uncertain, consumed, assignments, stopped, ...(split !== undefined ? { split } : {}) });
   while (i < words.length) {
     const word = words[i];
     if (word === undefined) return result(i, true);
-    if (word === "--") { i += 1; break; }
     // `env` takes ANY leading word containing `=` as an assignment — names bash itself would reject too.
-    if (spec.assignments === true && !word.startsWith("-") && word.includes("=")) { assignments.push(i); i += 1; continue; }
+    if (spec.assignments === true && (optionsEnded || !word.startsWith("-")) && word.includes("=")) { assignments.push(i); i += 1; continue; }
+    if (optionsEnded) {
+      if (operands > 0) { operands -= 1; consumed.push(i); i += 1; continue; }
+      break;
+    }
+    if (word === "--") { optionsEnded = true; i += 1; continue; }
     if (word.startsWith("--") && word.length > 2) {
       const [name = "", value] = splitLong(word.slice(2));
       if (spec.longWithArg?.includes(name) === true) {
@@ -266,7 +282,7 @@ export function stdinProgramGrammar(program: string): StdinProgramGrammar | unde
   if (/^python\d*(?:\.\d+)*$/.test(program)) return PYTHON_GRAMMAR;
   if (/^node\d+$/.test(program)) return NODE_GRAMMAR;
   if (/^(?:perl|ruby|php|lua)\d+(?:\.\d+)*$/.test(program)) return STDIN_PROGRAM_GRAMMARS.get(program.replace(/[\d.]+$/, ""));
-  return undefined;
+  return isShellProgram(program) ? SHELL_GRAMMAR : undefined;
 }
 
 /** Whether a program with this grammar, run with `args`, reads its program text from stdin (else stdin is data). */

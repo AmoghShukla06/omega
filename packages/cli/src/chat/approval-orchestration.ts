@@ -136,17 +136,28 @@ export function taskTreeOrchestrationSummary(request: ToolApprovalRequest): stri
  */
 const ORCHESTRATION_OBJECT = String.raw`(?:task[- ]?trees?|run_task_tree|tasks?[- ]?(?:distribution|distirbution)|background\s+(?:lanes?|agents?|workers?|tasks?)|sub[- ]?agents?|parallel\s+(?:lanes?|workers?|agents?)|(?:omega|full)\s+organism|organism\s+workflow|elastic\s+(?:society|socity)|(?:all\s+)?(?:three|3)\s+(?:based\s+)?(?:breakdown|breadkdown|lanes?))`;
 const ORCHESTRATION_OBJECT_PATTERN = new RegExp(String.raw`\b${ORCHESTRATION_OBJECT}\b`, "iu");
-/** A mention the person ruled out ("don't use a task tree", "without sub-agents") is not an ask. */
-const NEGATED_ORCHESTRATION_PATTERN = new RegExp(
-  String.raw`\b(?:don[’']?t|do\s+not|never|without|not|no\s+need\s+(?:to|for))\b(?:\W+\w+){0,4}?\W+${ORCHESTRATION_OBJECT}\b`,
-  "giu"
-);
+const ORCHESTRATION_OBJECTS = new RegExp(String.raw`\b${ORCHESTRATION_OBJECT}\b`, "giu");
+/**
+ * A word that rules something out. A mention after one, in the same sentence, is not an ask, however many words sit
+ * between ("Don't under any circumstances ever actually use a task tree", "use sub-agents, not a task tree"). Commas
+ * do not end the sentence ("Do not, under any circumstances, use a task tree"). A sentence this misreads asks the
+ * person on the card instead, which is the safe side.
+ */
+const NEGATION_PATTERN = /\b(?:don[’']?t|do\s+not|never|without|not|no|nor|avoid|skip|stop|instead\s+of|rather\s+than)\b|n[’']t\b/iu;
+
+/** The text with every orchestration mention a negation rules out removed. */
+function withoutRuledOutMentions(text: string): string {
+  return text.split(/[.!?;\n]+/u).map((sentence) => {
+    const negation = NEGATION_PATTERN.exec(sentence);
+    return negation === null ? sentence : sentence.slice(0, negation.index) + sentence.slice(negation.index).replace(ORCHESTRATION_OBJECTS, " ");
+  }).join(" . ");
+}
 const ORCHESTRATION_VERB_PATTERN =
   /\b(?:use|run|execute|do|make|build|wire|integrate|intergt(?:e|ed|ing)?|perfect|prefect|route|drive|start|launch|spawn|delegate|dispatch|split|break|plan|distribute)\b/iu;
 
 /** True only when the text asks for orchestration in orchestration words (see {@link ORCHESTRATION_OBJECT}). */
 export function orchestrationVocabularyRequested(text: string): boolean {
-  const asked = text.replace(NEGATED_ORCHESTRATION_PATTERN, " ");
+  const asked = withoutRuledOutMentions(text);
   return ORCHESTRATION_VERB_PATTERN.test(asked) && ORCHESTRATION_OBJECT_PATTERN.test(asked);
 }
 

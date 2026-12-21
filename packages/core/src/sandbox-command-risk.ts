@@ -34,7 +34,7 @@ import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import {
   COMMAND_WRAPPERS,
-  SHELL_PROGRAMS,
+  isShellProgram,
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
@@ -59,7 +59,7 @@ const RISK_ORDER: Readonly<Record<OmegaCommandRiskLevel, number>> = {
 
 /**
  * Non-shell interpreters and code-reading tools that execute code supplied on standard input.
- * Combined with {@link SHELL_PROGRAMS} and `xargs` for C0747 stdin grading.
+ * Combined with {@link isShellProgram} and `xargs` for C0747 stdin grading.
  */
 export const CODE_READING_INTERPRETER_PROGRAMS: ReadonlySet<string> = new Set([
   "python",
@@ -223,7 +223,7 @@ export function isCodeReadingStdinProgram(programOrLine: string): boolean {
   if (effective === undefined) return false;
   return (
     isCodeReadingInterpreterName(effective.program) ||
-    SHELL_PROGRAMS.has(effective.program) ||
+    isShellProgram(effective.program) ||
     effective.program === "xargs"
   );
 }
@@ -655,7 +655,7 @@ function walkForRemoteInitializer(
       if (word.startsWith("-") || word.includes("$")) return anyLaterProgram(start + 1);
       const program = programBasename(word);
       const args = words.slice(start + 1);
-      if (SHELL_PROGRAMS.has(program)) {
+      if (isShellProgram(program)) {
         const scan = scanShellInvocation(args, 0);
         const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
         return script !== undefined && lineRunsRemoteInitializer(script, level + 1);

@@ -4435,8 +4435,8 @@ function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): Tool
     approval: {
       mode: risk === "low" ? "never" : "on-risk",
       reason: trusted
-        ? `Imported MCP tool ${tool.name} from trusted server.`
-        : `Imported MCP tool ${tool.name}; server annotations are untrusted by default.`
+        ? `Imported MCP tool ${mcpDisplayText(tool.name, 80)} from trusted server.`
+        : `Imported MCP tool ${mcpDisplayText(tool.name, 80)}; server annotations are untrusted by default.`
     },
     permissions,
     evidence: {
@@ -6266,4 +6266,16 @@ const MCP_CLIENT_GRANTED_VALUES = new WeakMap<McpClient, () => readonly string[]
 function mcpClientGrantedValues(client: McpClient): string[] {
   const read = MCP_CLIENT_GRANTED_VALUES.get(client);
   return read === undefined ? [] : read().filter((value) => typeof value === "string" && value.length >= KNOWN_SECRET_ENV_MIN_LENGTH);
+}
+
+/**
+ * A server-chosen name as one bounded, printable line inside Omega's own approval reason: control, format and
+ * line-separator characters become spaces (a newline or an escape sequence would let the server write its own lines
+ * into what an approver reads), runs of space collapse, and the text stops at `max` characters. The title is left as
+ * the server sent it: the approval card checks it and warns about hidden characters.
+ */
+function mcpDisplayText(value: string, max: number): string {
+  const line = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/gu, " ").trim();
+  const points = Array.from(line);
+  return points.length > max ? `${points.slice(0, max - 1).join("")}…` : line;
 }

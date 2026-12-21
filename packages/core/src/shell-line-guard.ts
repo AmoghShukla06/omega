@@ -43,7 +43,7 @@ import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker,
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
-import { SHELL_PROGRAMS, scanShellInvocation } from "./shell-line-wrappers.js";
+import { isShellProgram, scanShellInvocation } from "./shell-line-wrappers.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export type ShellLineUnresolved = SandboxCommandUnresolved;
@@ -119,7 +119,7 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
   await walk.start();
   const processStdin = ownField(policy, "stdin");
   const program = argv[0];
-  if (program !== undefined && SHELL_PROGRAMS.has(path.basename(program))) {
+  if (program !== undefined && isShellProgram(path.basename(program))) {
     const scan = scanShellInvocation(argv, 1);
     if (scan.command !== undefined) {
       await walk.line(argv[scan.command]!, argv.slice(scan.command + 1));
@@ -176,6 +176,9 @@ class ShellLineWalk implements ShellProgramHost {
    * wrappers here, so `env rm f` and `find . -delete` are the `rm` they run.
    */
   async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<void> {
+    // That scan resolves from the starting directory only; a program that moves first (`tar -C DIR`) is checked here.
+    if (await this.paths.enterCommand(fields)) for (const field of fields) await this.checkPath(field);
+    this.paths.leaveCommand();
     await checkShellPrograms(this, fields, 0, stdin);
   }
 
@@ -312,9 +315,11 @@ class ShellLineWalk implements ShellProgramHost {
       opened.push(...targets);
     }
     for (const body of nested) await this.body(body, frame);
+    await this.paths.enterCommand(fields);
     for (const field of pathFields) await this.checkPath(field);
     for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field) });
     for (const field of opened) await this.checkPath(field, { opened: true });
+    this.paths.leaveCommand();
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
     await checkShellPrograms(this, fields, 0, effectiveStdin);
     const home = this.param("HOME", { positional: undefined });

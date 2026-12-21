@@ -22,7 +22,7 @@
       "packages/cli/src/chat/forge-admission.ts:43-44": [{ "text": "const reserved = reservedBuiltInToolNameReason(name);", "sha": "d0662af29ded" }],
       "packages/cli/src/chat/forge-governed-wiring.ts:1-17": [{ "text": "/**", "sha": "4db683abb3eb" }],
       "packages/cli/src/chat/forge-surface.ts:88-172": [{ "text": "export function runForgeStatus(input: ForgeSlashCommandInput, line = \"\"): void {", "sha": "11b2a5730326" }],
-      "packages/cli/src/chat/forged-tool-test-approval.ts:1-49": [{ "text": "/**", "sha": "5335bd36e23b" }],
+      "packages/cli/src/chat/forged-tool-test-approval.ts:1-55": [{ "text": "/**", "sha": "807dcb8cd99b" }],
       "packages/cli/src/chat/forged-tool-tests.ts:1-123": [{ "text": "/**", "sha": "2738de4adac5" }],
       "packages/cli/src/chat/forged-tool-tests.ts:125-145": [{ "text": "/** The transcript line for the tools a turn saved. */", "sha": "d1e92b131ba5" }],
       "packages/cli/src/chat/forged-tools-store.ts:1-16": [{ "text": "/**", "sha": "dc0a9fdc2522" }],

@@ -14,7 +14,7 @@
  */
 import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellPart, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { COMMAND_WRAPPERS, SHELL_PROGRAMS, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, isShellProgram, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
 
 /** The simple commands of a line, split two ways. */
 export interface OmegaShellCommandSegments {
@@ -94,7 +94,7 @@ function collectInvocation(
 ): boolean {
   const program = baseName(literals[start]);
   if (program === undefined) return false;
-  if (SHELL_PROGRAMS.has(program)) {
+  if (isShellProgram(program)) {
     const scan = scanShellInvocation(literals, start + 1);
     const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
     if (script === undefined) return false;

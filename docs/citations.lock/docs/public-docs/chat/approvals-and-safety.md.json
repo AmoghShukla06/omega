@@ -24,8 +24,8 @@
       "packages/cli/src/chat/approval-gate.ts:879-887": [{ "text": "// would be a false alarm.", "sha": "de9921eea5fb" }],
       "packages/cli/src/chat/approval-gate.ts:886-903": [{ "text": "...SHELL_LINE_ESCALATIONS", "sha": "5fa2a1c8b8de" }],
       "packages/cli/src/chat/approval-gate.ts:988-993": [{ "text": "// SAFETY NET (the heuristic-classifier follow-up, UX §6 \"unknown destructive → gate\"): the core", "sha": "9e9543281a54" }],
-      "packages/cli/src/chat/approval-rules.ts:19-24": [{ "text": "*", "sha": "b7e27b7fe685" }],
-      "packages/cli/src/chat/approval-rules.ts:8-25": [{ "text": "/**", "sha": "a26ebdcdf2e1" }],
+      "packages/cli/src/chat/approval-rules.ts:20-25": [{ "text": "*", "sha": "26afa0436e24" }],
+      "packages/cli/src/chat/approval-rules.ts:9-26": [{ "text": "/**", "sha": "f3c9d3d2ad20" }],
       "packages/cli/src/chat/approval-tool-source.ts:1-19": [{ "text": "/**", "sha": "2ffdffcd08f7" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
       "packages/cli/src/chat/background-worktrees.ts:56-75": [{ "text": "const startPoint = input.base?.commit ?? \"HEAD\";", "sha": "1d7df18e6edd" }],
@@ -65,7 +65,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
       "packages/core/src/tool-source.ts:1-49": [{ "text": "/**", "sha": "1a429e91bf4d" }, { "text": "/**", "sha": "1a429e91bf4d" }],
       "packages/core/src/tool-source.ts:51-91": [{ "text": "/** A tool as a read-only tool set sees it: its name and its annotations. */", "sha": "3063afcb7052" }],
-      "packages/core/src/worker-command-approval.ts:46-204": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "e9cb1fb01011" }]
+      "packages/core/src/worker-command-approval.ts:46-204": [{ "text": "const BUILTIN_RISK_RULES: readonly RiskRule[] = [", "sha": "199654972c48" }]
     }
   }
 }

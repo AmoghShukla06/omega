@@ -21,6 +21,7 @@
  */
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { physical } from "./shell-line-paths.js";
 
 /** Subcommands that write `.git` whatever their options. */
 const ALWAYS_WRITES = new Set([
@@ -149,8 +150,11 @@ export async function gitTargetIsProtected(bases: readonly string[], target: Git
   if (bases.length === 0) return false;
   const wanted = await canonicalPath(protectedGitDir);
   for (const base of bases) {
-    const dir = target.chdirs.reduce((current, next) => path.resolve(current, next), base);
-    const gitDir = target.gitDir !== undefined ? path.resolve(dir, target.gitDir) : await discoverGitDirectory(dir);
+    // git moves with chdir(2) and discovers from getcwd(): through a symlink to its real place, `..` included
+    // (`git -C link/.. commit` and `cd link && git commit` reach the repository the link's TARGET is in).
+    let dir = await canonicalPath(base);
+    for (const next of target.chdirs) dir = await canonicalPath(await physical(dir, next));
+    const gitDir = target.gitDir !== undefined ? await physical(dir, target.gitDir) : await discoverGitDirectory(dir);
     if (gitDir === undefined) return false;
     const actual = await canonicalPath(gitDir);
     if (actual !== wanted && !actual.startsWith(`${wanted}${path.sep}`)) return false;

@@ -150,3 +150,26 @@ describe("orchestrationVocabularyRequested — orchestration words, not boasts",
     }
   });
 });
+
+describe("orchestrationVocabularyRequested — a negation rules out every later mention in its sentence", () => {
+  it("however many words sit between the negation and the mention", () => {
+    for (const text of [
+      "Don't under any circumstances ever actually use a task tree",
+      "Please do not, under any circumstances, use a task tree",
+      "I never want you to go and start any background agents here",
+      "Avoid splitting this work into parallel lanes or sub-agents"
+    ]) {
+      expect(orchestrationVocabularyRequested(text), text).toBe(false);
+      expect(taskTreeOrchestrationRequested({ route: { routeMode: "organism", source: "classifier" }, text }), text).toBe(false);
+    }
+  });
+
+  it("an ask before the negation, or in another sentence, still counts", () => {
+    for (const text of [
+      "use a task tree, not sub-agents",
+      "No rush. Run this as a task tree"
+    ]) {
+      expect(orchestrationVocabularyRequested(text), text).toBe(true);
+    }
+  });
+});

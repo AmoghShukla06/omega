@@ -53,8 +53,18 @@ export interface ShellPathPolicy {
 
 type Report = (factor: SandboxCommandUnresolved["factor"], detail: string) => void;
 
+/**
+ * Programs that change their own working directory before they open their operands: `env -C DIR`, `git -C DIR`,
+ * `make -C DIR`, `tar -C DIR`, `sudo -D DIR`, `pnpm -C DIR`, `ninja -C DIR`, `go -C DIR`, `cargo -C DIR`, `meson -C DIR`.
+ */
+const CHDIR_PROGRAMS = new Set(["env", "git", "make", "gmake", "bmake", "tar", "gtar", "bsdtar", "sudo", "pnpm", "ninja", "go", "cargo", "meson"]);
+/** Long options naming that directory, and their abbreviations (`--dir=`, `--ch`): getopt takes any unique prefix. */
+const CHDIR_LONG = ["directory", "chdir", "dir"];
+
 export class ShellPathTracker {
   private readonly cwds = new Set<string>();
+  /** Where the current command's program moves to (`-C DIR`): its operands resolve from there too. */
+  private commandCwds: string[] = [];
   private cwdUnknown = false;
   /** bash's leading-dot rule is off (`shopt -s dotglob`, `GLOBIGNORE`): `*` may match `.env`. */
   globRelaxed = false;
@@ -102,7 +112,7 @@ export class ShellPathTracker {
     const glob = fieldGlobSegments(field.field.pieces);
     if (glob === undefined) return;
     if (!glob.absolute && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
-    for (const base of glob.absolute ? ["/"] : [...this.cwds]) {
+    for (const base of glob.absolute ? ["/"] : [...this.cwds, ...this.commandCwds]) {
       const matches = await expandGlobOnDisk(base, glob.segments, !this.globRelaxed, this.budget);
       if (matches === "overflow") this.report("unresolvable_path_shape", "a glob too large to expand in advance");
       else for (const match of matches) {
@@ -132,6 +142,45 @@ export class ShellPathTracker {
     return this.cwdUnknown ? undefined : [...this.cwds];
   }
 
+  /**
+   * Before one command's words are checked: the directories its program moves to (`env -C config cat master.key`
+   * reads `config/master.key`). Each `-C` hop is followed from every directory the line may be in, and from the hops
+   * before it (`git -C a -C b`, `tar -C a … -C b`). True when the command has one.
+   */
+  async enterCommand(fields: readonly ShellFieldInfo[]): Promise<boolean> {
+    this.commandCwds = [];
+    const at = fields.findIndex((field) => field.literal !== undefined && CHDIR_PROGRAMS.has(path.basename(field.literal)));
+    if (at < 0) return false;
+    let bases = [...this.cwds];
+    for (let i = at + 1; i < fields.length; i += 1) {
+      const word = fields[i]!.literal ?? "";
+      const long = /^--([a-z-]+)(?:=(.*))?$/su.exec(word);
+      const short = /^-[A-Za-z]*?[CD](.*)$/su.exec(word);
+      let value: ShellFieldInfo | undefined;
+      if (long !== null && long[1]!.length >= 2 && CHDIR_LONG.some((name) => name.startsWith(long[1]!))) {
+        value = long[2] !== undefined ? literalShellField(long[2]) : fields[++i];
+      } else if (short !== null && !word.startsWith("--")) {
+        value = short[1]!.length > 0 ? literalShellField(short[1]!) : fields[++i];
+      } else continue;
+      if (value?.literal === undefined) continue; // a word known only when the line runs is reported when it is checked
+      const next = new Set(bases);
+      for (const base of bases) {
+        const directory = path.resolve(base, value.literal);
+        next.add(directory);
+        const real = await realpath(directory).catch(() => undefined);
+        if (real !== undefined) next.add(real);
+      }
+      bases = [...next];
+    }
+    this.commandCwds = bases.filter((base) => !this.cwds.has(base));
+    return this.commandCwds.length > 0;
+  }
+
+  /** After one command's words were checked. */
+  leaveCommand(): void {
+    this.commandCwds = [];
+  }
+
   /** After `cd DIR` / `pushd DIR`, later relative paths may resolve from DIR too. */
   async trackCd(fields: readonly ShellFieldInfo[], home: string | undefined, cdPathSet: boolean): Promise<void> {
     let i = fields[0]?.literal === "builtin" || fields[0]?.literal === "command" ? 1 : 0;
@@ -151,7 +200,7 @@ export class ShellPathTracker {
   private async resolve(candidate: string): Promise<string[]> {
     if (!path.isAbsolute(candidate) && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const out = new Set<string>();
-    for (const base of path.isAbsolute(candidate) ? ["/"] : [...this.cwds]) {
+    for (const base of path.isAbsolute(candidate) ? ["/"] : [...this.cwds, ...this.commandCwds]) {
       out.add(path.resolve(base, candidate));
       if (candidate.split("/").includes("..")) out.add(await physical(base, candidate));
     }
@@ -187,8 +236,8 @@ export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellF
 }
 
 /** Resolve `candidate` from `base` the way the kernel does: `..` leaves the REAL parent of a symlink. */
-async function physical(base: string, candidate: string): Promise<string> {
-  let current = base;
+export async function physical(base: string, candidate: string): Promise<string> {
+  let current = path.isAbsolute(candidate) ? path.parse(candidate).root : base;
   for (const segment of candidate.split("/")) {
     if (segment === "" || segment === ".") continue;
     if (segment === "..") current = path.dirname(await realpath(current).catch(() => current));
