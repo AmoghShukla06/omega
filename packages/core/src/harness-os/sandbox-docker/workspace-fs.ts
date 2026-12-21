@@ -534,7 +534,7 @@ export async function seedHostWorkspace(
     const rootDir = workspace.rootDir;
     const resolved = resolveInsideRoot(rootDir, relPath);
     // Level by level and through the pinned parent: a link planted in the workspace is refused, never written through.
-    await mkdirInside(rootDir, path.dirname(resolved));
+    await mkdirInside(rootDir, path.dirname(resolved), { strict: true });
     await replaceFileInside(rootDir, resolved, (handle) => handle.writeFile(typeof content === "string" ? Buffer.from(content, "utf8") : content));
   }
 }

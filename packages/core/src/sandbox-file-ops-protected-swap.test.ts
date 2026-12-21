@@ -88,4 +88,12 @@ describe("a path swapped for a link to a protected path after its check is refus
     expect(await readFile(path.join(root, "vault", "f"), "utf8")).toBe("PROTECTED");
     expect(existsSync(path.join(root, "loot"))).toBe(false);
   });
+
+  it("writeFile creates no folder inside a forbidden folder through a swapped parent", async () => {
+    await mkdir(path.join(root, "sub"));
+    await expect(
+      swappingSandbox("sub/new/f", 1, "sub", "vault").writeFile("sub/new/f", "NEW"),
+    ).rejects.toThrow();
+    expect(existsSync(path.join(root, "vault", "new"))).toBe(false);
+  });
 });

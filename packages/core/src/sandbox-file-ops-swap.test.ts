@@ -106,6 +106,21 @@ describe("a path swapped for a link after its check is refused", () => {
     expect(await readFile(path.join(outside, "f"), "utf8")).toBe("OUTSIDE");
   });
 
+  it("writeFile and copyFile create no folder under a swapped parent directory", async () => {
+    await mkdir(path.join(root, "sub"));
+    await expect(
+      swappingSandbox("sub/new/f", 1, "sub", outside).writeFile("sub/new/f", "NEW"),
+    ).rejects.toThrow();
+    expect(existsSync(path.join(outside, "new"))).toBe(false);
+    await rm(path.join(root, "sub"));
+    await mkdir(path.join(root, "sub"));
+    await writeFile(path.join(root, "payload"), "payload");
+    await expect(
+      swappingSandbox("sub/new/f", 1, "sub", outside).copyFile("payload", "sub/new/f"),
+    ).rejects.toThrow();
+    expect(existsSync(path.join(outside, "new"))).toBe(false);
+  });
+
   it("moveFile does not move a file out of a swapped parent directory", async () => {
     await mkdir(path.join(root, "sub"));
     await writeFile(path.join(root, "sub", "secret"), "inside");
@@ -141,6 +156,10 @@ describe("file operations stay correct on ordinary trees", () => {
     await sandbox.copyFile("alias.txt", "copy.txt");
     expect(await readFile(path.join(root, "copy.txt"), "utf8")).toBe("new");
     await sandbox.moveFile("copy.txt", "moved.txt");
+    await mkdir(path.join(root, "realdir"));
+    await symlink("realdir", path.join(root, "linkdir"));
+    await sandbox.writeFile("linkdir/new/deep.txt", "deep");
+    expect(await readFile(path.join(root, "realdir", "new", "deep.txt"), "utf8")).toBe("deep");
     await sandbox.deleteFile("moved.txt");
     await mkdir(path.join(root, "tree", "inner"), { recursive: true });
     await writeFile(path.join(root, "tree", "inner", "x"), "x");

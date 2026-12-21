@@ -58,7 +58,7 @@
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
-import { copyFileInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
+import { copyFileInside, mkdirInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
 import { spawn } from "node:child_process";
 import {
   accessSync,
@@ -1278,7 +1278,7 @@ export class LocalSandbox implements Sandbox {
     const resolved = this.resolveInsideRoot(filePath);
     await this.assertPathAntiLeakAllowed("write", filePath, resolved);
     await this.assertCanonicalPathInsideRoot(filePath, resolved, false);
-    await mkdir(path.dirname(resolved), { recursive: true });
+    await mkdirInside(this.root, path.dirname(resolved), { admit: this.admitAntiLeak("write") });
     await this.assertCanonicalPathInsideRoot(filePath, path.dirname(resolved), true);
     await this.writeFileAtomically(resolved, content);
   }
@@ -1288,7 +1288,7 @@ export class LocalSandbox implements Sandbox {
     const resolved = this.resolveInsideRoot(filePath);
     await this.assertPathAntiLeakAllowed("write", filePath, resolved);
     await this.assertCanonicalPathInsideRoot(filePath, resolved, false);
-    await mkdir(path.dirname(resolved), { recursive: true });
+    await mkdirInside(this.root, path.dirname(resolved), { admit: this.admitAntiLeak("write") });
     await this.assertCanonicalPathInsideRoot(filePath, path.dirname(resolved), true);
     await this.writeFileAtomically(resolved, content);
   }
@@ -1572,7 +1572,7 @@ export class LocalSandbox implements Sandbox {
     }
     // A regular file can replace a directory symlink on rename, invalidating its protected aliases.
     await this.assertPathAntiLeakAllowed("write", to, destination, true, true);
-    await mkdir(path.dirname(destination), { recursive: true });
+    await mkdirInside(this.root, path.dirname(destination), { admit: this.admitAntiLeak("write") });
     await this.assertCanonicalPathInsideRoot(to, path.dirname(destination), true);
     return { from: source, to: destination };
   }

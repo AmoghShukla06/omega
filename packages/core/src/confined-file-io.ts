@@ -289,23 +289,34 @@ export async function unlinkInside(root: string, target: string, admit?: Admit):
 }
 
 /**
- * Create the directory `target` and its missing parents under `root`, one level at a time through the
- * pinned parent. Anything but a plain directory in the way, a link included, is refused, never followed.
+ * Create the directory `target` and its missing parents under `root`, one level at a time, each made
+ * in its pinned parent once `admit` allows it. With `strict`, anything but a plain directory in the
+ * way, a link included, is refused. Without it, a link to a folder under the root is walked like any
+ * path, and one that leads out of the root is refused at the next level.
  */
-export async function mkdirInside(root: string, target: string): Promise<void> {
+export async function mkdirInside(
+  root: string,
+  target: string,
+  options: { readonly strict?: boolean; readonly admit?: Admit | undefined } = {},
+): Promise<void> {
   const relative = path.relative(root, target);
   if (relative === "") return;
   if (!isInside(root, target)) throw confinedPathError(`Path leaves its root: ${target}`, "EXDEV");
   let level = root;
   for (const part of relative.split(path.sep)) {
     level = path.join(level, part);
-    await withPinnedParent(root, level, async ({ at }, name) => {
-      await mkdir(at(name)).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "EEXIST") throw error;
-      });
-      if (!(await lstat(at(name))).isDirectory())
-        throw confinedPathError(`Not a directory: ${level}`, "ENOTDIR");
-    });
+    await withPinnedParent(
+      root,
+      level,
+      async ({ at }, name) => {
+        await mkdir(at(name)).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "EEXIST") throw error;
+        });
+        if (options.strict === true && !(await lstat(at(name))).isDirectory())
+          throw confinedPathError(`Not a directory: ${level}`, "ENOTDIR");
+      },
+      options.admit,
+    );
   }
 }
 

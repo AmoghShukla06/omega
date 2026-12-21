@@ -98,28 +98,32 @@ describe("loadDirectory and a folder swapped after planning", () => {
     expect(result.documents.map((document) => document.pageContent)).not.toContain(MARK);
   });
 
-  it("never loads through a folder flipped to a link and back around a built-in load", async () => {
-    const held = path.join(base, "held");
-    flipAround.during = async () => {
-      await rename(path.join(root, "sub"), held);
-      await symlink(path.join(base, "outside"), path.join(root, "sub"));
-      return async () => {
-        await rm(path.join(root, "sub"));
-        await rename(held, path.join(root, "sub"));
+  // Only Linux reaches the held-open folder by path (through /proc); elsewhere the built-in loaders read by path.
+  it.skipIf(process.platform !== "linux")(
+    "never loads through a folder flipped to a link and back around a built-in load",
+    async () => {
+      const held = path.join(base, "held");
+      flipAround.during = async () => {
+        await rename(path.join(root, "sub"), held);
+        await symlink(path.join(base, "outside"), path.join(root, "sub"));
+        return async () => {
+          await rm(path.join(root, "sub"));
+          await rename(held, path.join(root, "sub"));
+        };
       };
-    };
-    try {
-      const result = await loadDirectory(root, { concurrency: 1 });
-      const contents = result.documents.map((document) => document.pageContent);
-      expect(contents).not.toContain(MARK);
-      expect(contents).toContain("inside");
-      expect(result.documents.map((document) => document.metadata["source"])).toContain(
-        path.join(root, "sub", "secret.txt"),
-      );
-    } finally {
-      flipAround.during = undefined;
-    }
-  });
+      try {
+        const result = await loadDirectory(root, { concurrency: 1 });
+        const contents = result.documents.map((document) => document.pageContent);
+        expect(contents).not.toContain(MARK);
+        expect(contents).toContain("inside");
+        expect(result.documents.map((document) => document.metadata["source"])).toContain(
+          path.join(root, "sub", "secret.txt"),
+        );
+      } finally {
+        flipAround.during = undefined;
+      }
+    },
+  );
 
   it.skipIf(process.platform !== "linux")(
     "never loads through a folder flipped to a link and back while the built-in loaders read",
