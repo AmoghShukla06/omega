@@ -27,7 +27,7 @@ import type { ServeOriginPolicy } from "./origin-policy.js";
 import { serveGroupOf } from "./disabled-groups.js";
 import { PRESET_DECISION_OPERATIONS } from "./preset-decision.js";
 import { originalIdempotencyKeys, type ServeUpstream } from "./proxy.js";
-import { createRuntimeMetrics, type RuntimeMetrics, type RuntimeMetricsOptions } from "./runtime-metrics.js";
+import { createRuntimeMetrics, type RuntimeMetricsOptions } from "./runtime-metrics.js";
 import { startRuntimeMetricsExport } from "./runtime-metrics-export.js";
 import { createMcpContinuationStore, mcpContinuationTtls } from "./mounts/mcp-continuation.js";
 import { isA2aRestPath } from "./mounts/a2a-rest.js";
@@ -62,8 +62,6 @@ const PROJECT_AUTHORIZATION_HEADER = "x-omega-project-authorization";
 const CREDENTIAL_HEADER_BYTES = 8192;
 
 export interface FrontServerOptions extends RuntimeMetricsOptions {
-  /** Reuse the process metrics registry when Studio and the front share a process. */
-  readonly runtimeMetrics?: RuntimeMetrics;
   readonly host: string;
   readonly port: number;
   /** Maximum time in ms to receive request headers (default 15 s). */
@@ -257,7 +255,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   const platformAccepted = platformCredentialCheck(options, options.env ?? process.env);
   // createDeploymentTokenCheck validated the digest; the MCP continuation key is derived from it.
   const digest = Buffer.from(tokenDigest.replace(/^sha256:/i, ""), "hex");
-  const runtimeMetrics = options.runtimeMetrics ?? createRuntimeMetrics(options);
+  const runtimeMetrics = createRuntimeMetrics(options);
   const env = options.env ?? process.env;
   // Bounded in-flight concurrency admission control (C1272 / C1192): validated once before opening the listener.
   const maxConcurrentRuns = resolveServeMaxConcurrentRuns(

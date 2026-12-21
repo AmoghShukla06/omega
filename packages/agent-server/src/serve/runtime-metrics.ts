@@ -3,12 +3,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { otelLogsStats } from "@omega/core";
-import type { StudioModelCall } from "@omega/studio-protocol";
 
 export interface RuntimeMetricsOptions {
   readonly worker?: () => { readonly state: string; readonly generation: number; readonly inFlight: number };
-  /** Current run activity, when this process owns the Studio scheduler. */
-  readonly activity?: () => { readonly running: number; readonly queued: number };
   /** This process's cgroup v2 directory (tests). Default: resolved from cgroupSelfFile under cgroupMount. */
   readonly cgroupRoot?: string;
   /** Default /proc/self/cgroup; only its unified "0::/path" line is used, so cgroup v1 reports nothing. */
@@ -60,52 +57,6 @@ function containerMetrics(root: string | undefined) {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as Partial<Record<keyof typeof values, number>>;
 }
 
-type ModelTally = {
-  calls: number;
-  durationCount: number;
-  durationSum: number;
-  errors: Record<string, number>;
-  inputTokens: number;
-  outputTokens: number;
-  reasoningTokens: number;
-  totalTokens: number;
-};
-
-function newModelTally(): ModelTally {
-  return { calls: 0, durationCount: 0, durationSum: 0, errors: {}, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0 };
-}
-
-function modelProvider(call: StudioModelCall): string {
-  const configured = call.appliedDefaults?.provider;
-  if (typeof configured === "string" && configured !== "") return configured;
-  const separator = call.model.indexOf(":");
-  return separator > 0 ? call.model.slice(0, separator) : "unknown";
-}
-
-function modelErrorClass(call: StudioModelCall): string | undefined {
-  if (call.status === "failed") return "failed";
-  if (call.refused !== undefined) return "refused";
-  return undefined;
-}
-
-function finiteNonnegative(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0;
-}
-
-function modelSnapshot(models: ReadonlyMap<string, ModelTally>) {
-  const rows = [...models];
-  return {
-    omega_model_calls_total: Object.fromEntries(rows.map(([provider, value]) => [provider, value.calls])),
-    omega_model_call_duration_seconds_count: Object.fromEntries(rows.map(([provider, value]) => [provider, value.durationCount])),
-    omega_model_call_duration_seconds_sum: Object.fromEntries(rows.map(([provider, value]) => [provider, value.durationSum])),
-    omega_model_errors_total: Object.fromEntries(rows.map(([provider, value]) => [provider, value.errors])),
-    omega_model_input_tokens_total: Object.fromEntries(rows.map(([provider, value]) => [provider, value.inputTokens])),
-    omega_model_output_tokens_total: Object.fromEntries(rows.map(([provider, value]) => [provider, value.outputTokens])),
-    omega_model_reasoning_tokens_total: Object.fromEntries(rows.map(([provider, value]) => [provider, value.reasoningTokens])),
-    omega_model_tokens_total: Object.fromEntries(rows.map(([provider, value]) => [provider, value.totalTokens]))
-  };
-}
-
 export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {
   const instance = Array.from((options.env ?? process.env).OMEGA_INSTANCE_ID || hostname()).slice(0, 128).join("");
   let count = 0;
@@ -115,41 +66,13 @@ export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {
   let error = 0;
   let other = 0;
   let exportFailures = 0;
-  let requestsTotal = 0;
-  let requestsInFlight = 0;
-  const models = new Map<string, ModelTally>();
   return {
     exportFailed(): void { exportFailures++; },
-    observeModelCall(call: StudioModelCall): void {
-      const provider = modelProvider(call);
-      const tally = models.get(provider) ?? newModelTally();
-      models.set(provider, tally);
-      tally.calls++;
-      if (finiteNonnegative(call.durationMs)) {
-        tally.durationCount++;
-        tally.durationSum += call.durationMs / 1000;
-      }
-      const errorClass = modelErrorClass(call);
-      if (errorClass !== undefined) tally.errors[errorClass] = (tally.errors[errorClass] ?? 0) + 1;
-      const usage = call.usage;
-      if (usage !== null) {
-        const input = finiteNonnegative(usage.inputTokens) ? usage.inputTokens : 0;
-        const output = finiteNonnegative(usage.outputTokens) ? usage.outputTokens : 0;
-        const reasoning = finiteNonnegative(usage.reasoningTokens) ? usage.reasoningTokens : 0;
-        const total = finiteNonnegative(usage.totalTokens) ? usage.totalTokens : input + output + reasoning;
-        tally.inputTokens += input;
-        tally.outputTokens += output;
-        tally.reasoningTokens += reasoning;
-        tally.totalTokens += total;
-      }
-    },
     observe(req: IncomingMessage, res: ServerResponse): void {
       let pathname: string | undefined;
       const url = Object.hasOwn(req, "url") ? req.url : undefined;
       try { pathname = new URL(url ?? "/", "http://agent-server.invalid").pathname; } catch { /* Invalid requests still count. */ }
       if (pathname === "/metrics" || pathname === "/metrics/runtime") return;
-      requestsTotal++;
-      requestsInFlight++;
       const started = process.hrtime.bigint();
       let committedStatus: number | undefined;
       const originalWriteHead = res.writeHead;
@@ -163,12 +86,10 @@ export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {
       res.writeHead = observedWriteHead;
       const restoreWriteHead = () => { if (res.writeHead === observedWriteHead) res.writeHead = originalWriteHead; };
       let settled = false;
-      const release = () => { requestsInFlight = Math.max(0, requestsInFlight - 1); };
       res.once("finish", () => {
         if (settled) return;
         settled = true;
         restoreWriteHead();
-        release();
         count++;
         seconds += Number(process.hrtime.bigint() - started) / 1_000_000_000;
         const status = committedStatus ?? res.statusCode;
@@ -178,7 +99,7 @@ export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {
       });
       res.once("close", () => {
         restoreWriteHead();
-        if (!settled) { settled = true; release(); aborted++; }
+        if (!settled) { settled = true; aborted++; }
       });
     },
     snapshot() {
@@ -186,7 +107,6 @@ export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {
       const memory = process.memoryUsage();
       const worker = options.worker?.();
       const logs = otelLogsStats();
-      const activity = options.activity?.();
       return {
         omega_process_cpu_user_seconds_total: cpu.user / 1_000_000,
         omega_process_cpu_system_seconds_total: cpu.system / 1_000_000,
@@ -201,10 +121,6 @@ export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {
         omega_http_responses_success_total: success,
         omega_http_responses_error_total: error,
         omega_http_responses_other_total: other,
-        omega_http_requests_total: requestsTotal,
-        omega_http_requests_in_flight: requestsInFlight,
-        ...(activity === undefined ? {} : { omega_runs_in_flight: activity.running, omega_runs_queued: activity.queued }),
-        ...modelSnapshot(models),
         ...(exportFailures === 0 ? {} : { omega_metrics_export_failures_total: exportFailures }),
         ...(worker === undefined ? {} : { omega_worker_up: worker.state === "ready" ? 1 : 0,
           omega_worker_starts_total: worker.generation, omega_worker_runs_in_flight: worker.inFlight }),
@@ -215,25 +131,7 @@ export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {
   };
 }
 
-export type RuntimeMetrics = ReturnType<typeof createRuntimeMetrics>;
-export type RuntimeMetricsSnapshot = ReturnType<RuntimeMetrics["snapshot"]>;
-
-export function operatorMetricsSnapshot(snapshot: RuntimeMetricsSnapshot) {
-  return {
-    omega_http_requests_total: snapshot.omega_http_requests_total,
-    omega_http_requests_in_flight: snapshot.omega_http_requests_in_flight,
-    ...(snapshot.omega_runs_in_flight === undefined ? {} : { omega_runs_in_flight: snapshot.omega_runs_in_flight }),
-    ...(snapshot.omega_runs_queued === undefined ? {} : { omega_runs_queued: snapshot.omega_runs_queued }),
-    omega_model_calls_total: snapshot.omega_model_calls_total,
-    omega_model_call_duration_seconds_count: snapshot.omega_model_call_duration_seconds_count,
-    omega_model_call_duration_seconds_sum: snapshot.omega_model_call_duration_seconds_sum,
-    omega_model_errors_total: snapshot.omega_model_errors_total,
-    omega_model_input_tokens_total: snapshot.omega_model_input_tokens_total,
-    omega_model_output_tokens_total: snapshot.omega_model_output_tokens_total,
-    omega_model_reasoning_tokens_total: snapshot.omega_model_reasoning_tokens_total,
-    omega_model_tokens_total: snapshot.omega_model_tokens_total
-  };
-}
+export type RuntimeMetricsSnapshot = ReturnType<ReturnType<typeof createRuntimeMetrics>["snapshot"]>;
 
 export const HELP = {
   omega_process_cpu_user_seconds_total: ["counter", "Cumulative user-mode CPU seconds for the front Node process, not its child workers."],
@@ -252,7 +150,7 @@ export const HELP = {
 export const RESOURCE_HELP = {
   omega_metrics_export_failures_total: ["counter", "Failed runtime metrics export attempts for this front-server instance; absent until the first failure."],
   omega_worker_up: ["gauge", "Whether this front server's Studio worker is ready (1), otherwise 0."],
-  omega_worker_starts_total: ["counter", "Worker generation for this front server; starts including the first."],
+  omega_worker_starts_total: ["counter", "Studio worker generation for this front server; starts including the first."],
   omega_worker_runs_in_flight: ["gauge", "Current runs in flight in this front server's Studio worker."],
   omega_container_memory_limit_bytes: ["gauge", "Container cgroup v2 memory.max limit in bytes; absent when unlimited or unavailable."],
   omega_container_memory_usage_bytes: ["gauge", "Current container cgroup v2 memory.current usage in bytes."],
@@ -261,57 +159,7 @@ export const RESOURCE_HELP = {
   omega_container_cpu_throttled_seconds_total: ["counter", "Cumulative container cgroup v2 CPU throttled time in seconds."]
 } as const;
 
-export const OPERATOR_HELP = {
-  omega_http_requests_total: ["counter", "HTTP requests accepted by this front-server instance; excludes metrics scrapes."],
-  omega_http_requests_in_flight: ["gauge", "HTTP requests currently being handled by this front-server instance; excludes metrics scrapes."],
-  omega_runs_in_flight: ["gauge", "Runs currently executing or starting on this server."],
-  omega_runs_queued: ["gauge", "Runs accepted by this server and waiting for an execution slot."]
-} as const;
-
-export const MODEL_HELP = {
-  omega_model_calls_total: ["counter", "Settled model calls by provider on this server; failed calls are included."],
-  omega_model_call_duration_seconds: ["summary", "Reported model call latency in seconds by provider; calls without a duration are excluded."],
-  omega_model_errors_total: ["counter", "Model call errors by provider and stable error class; no error text is exported."],
-  omega_model_input_tokens_total: ["counter", "Input tokens reported by models, by provider."],
-  omega_model_output_tokens_total: ["counter", "Output tokens reported by models, by provider."],
-  omega_model_reasoning_tokens_total: ["counter", "Reasoning tokens reported by models, by provider."],
-  omega_model_tokens_total: ["counter", "Total tokens reported or derived from model usage, by provider."]
-} as const;
-
 export const DURATION_HELP = "Completed front HTTP response duration in seconds; includes streaming and auth wait, excludes aborted responses and metrics scrapes; not execution latency.";
-
-function label(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n");
-}
-
-export function operatorMetricsText(snapshot: RuntimeMetricsSnapshot): string {
-  const lines: string[] = [];
-  for (const name of Object.keys(OPERATOR_HELP) as Array<keyof typeof OPERATOR_HELP>) {
-    const [type, help] = OPERATOR_HELP[name];
-    const value = snapshot[name];
-    if (value === undefined) continue;
-    lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`, `${name} ${value}`);
-  }
-  const modelRows = (name: keyof Pick<RuntimeMetricsSnapshot, "omega_model_calls_total" | "omega_model_input_tokens_total" | "omega_model_output_tokens_total" | "omega_model_reasoning_tokens_total" | "omega_model_tokens_total">) =>
-    Object.entries(snapshot[name]).map(([provider, value]) => `${name}{provider="${label(provider)}"} ${value}`);
-  for (const name of ["omega_model_calls_total", "omega_model_input_tokens_total", "omega_model_output_tokens_total", "omega_model_reasoning_tokens_total", "omega_model_tokens_total"] as const) {
-    const [type, help] = MODEL_HELP[name];
-    lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`, ...modelRows(name));
-  }
-  lines.push(`# HELP omega_model_call_duration_seconds ${MODEL_HELP.omega_model_call_duration_seconds[1]}`, "# TYPE omega_model_call_duration_seconds summary");
-  for (const provider of Object.keys(snapshot.omega_model_call_duration_seconds_count)) {
-    const escaped = label(provider);
-    lines.push(`omega_model_call_duration_seconds_count{provider="${escaped}"} ${snapshot.omega_model_call_duration_seconds_count[provider]}`,
-      `omega_model_call_duration_seconds_sum{provider="${escaped}"} ${snapshot.omega_model_call_duration_seconds_sum[provider]}`);
-  }
-  lines.push(`# HELP omega_model_errors_total ${MODEL_HELP.omega_model_errors_total[1]}`, "# TYPE omega_model_errors_total counter");
-  for (const [provider, errors] of Object.entries(snapshot.omega_model_errors_total)) {
-    for (const [errorClass, value] of Object.entries(errors)) {
-      lines.push(`omega_model_errors_total{provider="${label(provider)}",error_class="${label(errorClass)}"} ${value}`);
-    }
-  }
-  return lines.join("\n");
-}
 
 export function runtimeMetricsText(snapshot: RuntimeMetricsSnapshot): string {
   const lines: string[] = [];
@@ -329,7 +177,6 @@ export function runtimeMetricsText(snapshot: RuntimeMetricsSnapshot): string {
     const [type, help] = RESOURCE_HELP[name];
     lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`, `${name} ${value}`);
   }
-  lines.push(operatorMetricsText(snapshot));
   const instance = snapshot.omega_instance_info.instance.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n");
   lines.push("# HELP omega_instance_info Replica identifier for this front-server instance.", "# TYPE omega_instance_info gauge",
     `omega_instance_info{instance="${instance}"} 1`);

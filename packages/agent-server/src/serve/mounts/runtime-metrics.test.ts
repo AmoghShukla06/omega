@@ -4,7 +4,6 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ServeAuthRequest } from "../auth/actions.js";
 import { startFrontServer, type FrontServerOptions } from "../front-server.js";
-import { createRuntimeMetrics } from "../runtime-metrics.js";
 import { ServeOriginPolicy } from "../origin-policy.js";
 import { SERVE_MOUNTS, type ServeMount } from "./index.js";
 
@@ -26,21 +25,11 @@ const SYSTEM = "omega_process_cpu_system_seconds_total";
 const RSS = "omega_process_resident_memory_bytes";
 const HEAP_USED = "omega_process_heap_used_bytes";
 const HEAP_TOTAL = "omega_process_heap_total_bytes";
-const REQUESTS = "omega_http_requests_total";
-const REQUESTS_IN_FLIGHT = "omega_http_requests_in_flight";
-const MODEL_MAPS = ["omega_model_calls_total", "omega_model_call_duration_seconds_count", "omega_model_call_duration_seconds_sum",
-  "omega_model_errors_total", "omega_model_input_tokens_total", "omega_model_output_tokens_total", "omega_model_reasoning_tokens_total", "omega_model_tokens_total"] as const;
-const OPERATOR_NAMES = [REQUESTS, REQUESTS_IN_FLIGHT, ...MODEL_MAPS, "omega_runs_in_flight", "omega_runs_queued", "omega_model_call_duration_seconds", "omega_model_errors_total"] as const;
 const NAMES = [USER, SYSTEM, RSS, HEAP_USED, HEAP_TOTAL, COUNT, SUM, ABORTED, SUCCESS, ERROR, OTHER, LOGS_EXPORTED, LOGS_DROPPED] as const;
-const NUMERIC_NAMES = [...NAMES, REQUESTS, REQUESTS_IN_FLIGHT] as const;
-const ALL_NAMES = [...NUMERIC_NAMES, ...MODEL_MAPS] as const;
 // Slice 3 is independently asserted in container-metrics.test.ts; keep these checks exact for slices 1-2.
 const RESOURCE_NAMES = ["omega_instance_info", "omega_container_memory_limit_bytes", "omega_container_memory_usage_bytes",
   "omega_container_cpu_quota_cores", "omega_container_cpu_usage_seconds_total", "omega_container_cpu_throttled_seconds_total"];
-const EMPTY_OPERATOR = { omega_http_requests_total: 0, omega_http_requests_in_flight: 0,
-  omega_model_calls_total: {}, omega_model_call_duration_seconds_count: {}, omega_model_call_duration_seconds_sum: {}, omega_model_errors_total: {},
-  omega_model_input_tokens_total: {}, omega_model_output_tokens_total: {}, omega_model_reasoning_tokens_total: {}, omega_model_tokens_total: {} };
-type RuntimeStats = Record<(typeof NUMERIC_NAMES)[number], number> & Record<(typeof MODEL_MAPS)[number], Record<string, number>>;
+type RuntimeStats = Record<(typeof NAMES)[number], number>;
 type Reply = { status: number; headers: IncomingHttpHeaders; body: string };
 const cleanups: Array<() => Promise<void>> = [];
 
@@ -82,15 +71,11 @@ function expectNoDetails(body: string) {
 }
 
 function expectStats(stats: RuntimeStats) {
-  expect(Object.keys(stats).filter((name) => !RESOURCE_NAMES.includes(name)).sort()).toEqual([...ALL_NAMES].sort());
-  for (const name of NUMERIC_NAMES) {
+  expect(Object.keys(stats).filter((name) => !RESOURCE_NAMES.includes(name)).sort()).toEqual([...NAMES].sort());
+  for (const name of NAMES) {
     expect(typeof stats[name]).toBe("number");
     expect(Number.isFinite(stats[name])).toBe(true);
     expect(stats[name]).toBeGreaterThanOrEqual(0);
-  }
-  for (const name of MODEL_MAPS) {
-    expect(typeof stats[name]).toBe("object");
-    for (const value of Object.values(stats[name] as Record<string, unknown>)) expect(value).toBeDefined();
   }
   expect(Number.isInteger(stats[COUNT])).toBe(true);
   expect(Number.isInteger(stats[ABORTED])).toBe(true);
@@ -104,7 +89,7 @@ function expectHttp(stats: RuntimeStats, count: number, aborted = 0) {
   if (count === 0) expect(stats[SUM]).toBe(0);
 }
 
-async function serve(options: Partial<Pick<FrontServerOptions, "auth" | "authenticate" | "mounts" | "runtimeMetrics" | "activity">> = {}) {
+async function serve(options: Partial<Pick<FrontServerOptions, "auth" | "authenticate" | "mounts">> = {}) {
   const seen: string[] = [];
   const state = { status: 200, draining: false };
   const upstream = createServer((req, res) => {
@@ -176,7 +161,7 @@ function streamFixture() {
 }
 
 describe("front runtime metrics over real HTTP", () => {
-  it("includes stable operator metrics without process-local resource fields", async () => {
+  it("CONTROL: preserves retained-run metrics and public health without runtime fields", async () => {
     const f = await serve();
     const health = await f.send("/health", "GET", { authorization: "" });
     expect(health.status).toBe(200);
@@ -186,37 +171,15 @@ describe("front runtime metrics over real HTTP", () => {
     expect(JSON.parse(retained.body)).toEqual({
       omega_runs_retained: { succeeded: 0, failed: 0, waiting: 0, running: 0, paused: 0, interrupted: 0, cancelled: 0, queued: 0 },
       omega_run_queue_depth: 0, omega_run_errors_retained: 0,
-      omega_run_lifecycle_seconds_count: 0, omega_run_lifecycle_seconds_sum: 0, omega_runs_pending: 0, omega_runs_running: 0, ...EMPTY_OPERATOR
+      omega_run_lifecycle_seconds_count: 0, omega_run_lifecycle_seconds_sum: 0, omega_runs_pending: 0, omega_runs_running: 0
     });
     expectOwnedHeaders(retained);
     const text = await f.send("/metrics", "GET", { accept: "application/json;q=0, text/plain" });
     expect(text.headers["content-type"]).toBe("text/plain; version=0.0.4; charset=utf-8");
     expect(text.body).toContain("# TYPE omega_runs_retained gauge\n");
     expect(text.body).not.toContain("omega_process_");
-    expect(text.body).toContain("# TYPE omega_http_requests_total counter\n");
-    expect(text.body).toContain("# TYPE omega_model_calls_total counter\n");
+    expect(text.body).not.toContain("omega_http_");
     expect(f.seen).toEqual(["/studio/v1/runs/stats", "/studio/v1/runs/stats"]);
-  });
-
-  it("records provider call counts, latency, errors and token totals without exporting model text", async () => {
-    const metrics = createRuntimeMetrics();
-    const f = await serve({ runtimeMetrics: metrics });
-    metrics.observeModelCall({ model: "anthropic:claude", turn: 0, startedAt: null, durationMs: 1500,
-      usage: { inputTokens: 4, outputTokens: 3, totalTokens: 7 }, costUsd: null, toolCalls: [], content: null } as never);
-    metrics.observeModelCall({ model: "anthropic:claude", turn: 1, startedAt: null, durationMs: null,
-      usage: null, costUsd: null, toolCalls: [], content: null, status: "failed" } as never);
-    const stats = await f.runtime();
-    expect(stats.omega_model_calls_total).toEqual({ anthropic: 2 });
-    expect(stats.omega_model_call_duration_seconds_count).toEqual({ anthropic: 1 });
-    expect(stats.omega_model_call_duration_seconds_sum).toEqual({ anthropic: 1.5 });
-    expect(stats.omega_model_errors_total).toEqual({ anthropic: { failed: 1 } });
-    expect(stats.omega_model_input_tokens_total).toEqual({ anthropic: 4 });
-    expect(stats.omega_model_output_tokens_total).toEqual({ anthropic: 3 });
-    expect(stats.omega_model_tokens_total).toEqual({ anthropic: 7 });
-    const text = (await f.send("/metrics/runtime", "GET", { accept: "text/plain" })).body;
-    expect(text).toContain('omega_model_calls_total{provider="anthropic"} 2');
-    expect(text).toContain('omega_model_errors_total{provider="anthropic",error_class="failed"} 1');
-    expect(text).not.toContain("claude");
   });
 
   it("serves runtime metrics without snapshot reads even when the private backend is unavailable", async () => {
@@ -283,7 +246,7 @@ describe("front runtime metrics over real HTTP", () => {
       omega_http_response_duration_seconds: "summary", [ABORTED]: "counter",
       [SUCCESS]: "counter", [ERROR]: "counter", [OTHER]: "counter"
     };
-    const legacyBody = reply.body.split("\n").filter((line) => ![...RESOURCE_NAMES, ...OPERATOR_NAMES].some((name) =>
+    const legacyBody = reply.body.split("\n").filter((line) => !RESOURCE_NAMES.some((name) =>
       line.startsWith(`${name} `) || line.startsWith(`${name}{`) || line.startsWith(`# HELP ${name} `) || line.startsWith(`# TYPE ${name} `))).join("\n");
     for (const [name, type] of Object.entries(types)) {
       expect(legacyBody).toContain(`# HELP ${name} `);

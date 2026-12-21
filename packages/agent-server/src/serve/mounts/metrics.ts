@@ -4,7 +4,7 @@
 import { get, type ClientRequest, type IncomingMessage } from "node:http";
 import { parseStudioRunStats, STUDIO_RUN_STATS_STATUSES, type StudioRunStats } from "@omega/studio-protocol";
 import type { ServeMount, ServeMountContext } from "./types.js";
-import { operatorMetricsSnapshot, operatorMetricsText, runtimeMetricsText, type RuntimeMetricsSnapshot } from "../runtime-metrics.js";
+import { runtimeMetricsText } from "../runtime-metrics.js";
 
 const STATUSES = STUDIO_RUN_STATS_STATUSES;
 // The stats answer is fixed-size (a few hundred bytes); anything near this is not it.
@@ -34,12 +34,11 @@ function retainedOf(runs: StudioRunStats["runs"]): Partial<StudioRunStats["runs"
 }
 
 /** The metrics of one scrape, in the JSON answer's shape. */
-function metricsOf(stats: StudioRunStats, runtime?: RuntimeMetricsSnapshot) {
+function metricsOf(stats: StudioRunStats) {
   return { omega_runs_retained: retainedOf(stats.runs), omega_run_queue_depth: stats.runs.queued, omega_run_errors_retained: stats.runs.failed,
     omega_run_lifecycle_seconds_count: stats.lifecycle.count, omega_run_lifecycle_seconds_sum: stats.lifecycle.sumSeconds,
     omega_runs_pending: stats.queue.pending, omega_runs_running: stats.queue.running,
-    ...(stats.workers === undefined ? {} : { omega_workers: stats.workers }),
-    ...(runtime === undefined ? {} : operatorMetricsSnapshot(runtime)) };
+    ...(stats.workers === undefined ? {} : { omega_workers: stats.workers }) };
 }
 type Snapshot = ReturnType<typeof metricsOf>;
 
@@ -66,8 +65,7 @@ async function readSnapshot(c: ServeMountContext): Promise<Snapshot> {
       if (size > MAX_BYTES) throw new Error("Snapshot too large");
       chunks.push(bytes);
     }
-    const runtime = c.runtimeMetrics?.();
-    return metricsOf(parseStudioRunStats(JSON.parse(Buffer.concat(chunks, size).toString("utf8"))), runtime);
+    return metricsOf(parseStudioRunStats(JSON.parse(Buffer.concat(chunks, size).toString("utf8"))));
   } finally {
     clearTimeout(timer);
     c.res.off("close", abort);
@@ -91,7 +89,6 @@ function prometheus(snapshot: Snapshot): string {
     } else if (name.startsWith("omega_workers_")) lines.push(`${name} ${worker[name as keyof typeof worker]}`);
     else lines.push(`${name} ${snapshot[name as Exclude<keyof typeof HELP, keyof typeof worker | "omega_runs_retained">]}`);
   }
-  if (Object.hasOwn(snapshot, "omega_http_requests_total")) lines.push(operatorMetricsText(snapshot as unknown as RuntimeMetricsSnapshot));
   return lines.join("\n") + "\n";
 }
 

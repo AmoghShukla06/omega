@@ -1,15 +1,15 @@
 # Runtime metrics
 <!-- page: type=reference status=ready applies-to=cli -->
 
-Read `GET /metrics` on an agent server for stable Prometheus metrics covering request rate, active and queued runs, model calls and latency by provider, error classes, token totals, retained-run counts, lifecycle intervals and worker capacity. `HEAD /metrics` returns headers only. Neither starts a run.
+Read `GET /metrics` on an agent server for retained-run counts, lifecycle intervals and worker capacity. `HEAD /metrics` returns headers only. Neither starts a run.
 
-**Status: Available for operator metrics.** Metrics are process-local and reset when the server is recreated; retained-run gauges also change with retention and deletion. No prompts, outputs, model IDs or provider error text leave the process.
+**Status: Available for retained-run metrics.** Source revision: `9593e18091bf97a0082d857dbf7bbb3595d4e6d7`. Metrics cover retained records, not lifetime activity or execution-only latency.
 
-**Worker, container and instance resource readings remain available at `/metrics/runtime`.** They are process-local resource readings, not the stable operator contract on `/metrics`.
+**Worker, container and instance readings are available at `/metrics/runtime`.** These readings are not a stable monitoring contract.
 
 <details><summary>Source</summary>
 
-Endpoint and registration: `packages/agent-server/src/serve/mounts/metrics.ts:118-167`; `packages/agent-server/src/serve/mounts/index.ts:15-19`.
+Endpoint and registration: `packages/agent-server/src/serve/mounts/metrics.ts:115-164`; `packages/agent-server/src/serve/mounts/index.ts:15-19`.
 
 </details>
 
@@ -34,7 +34,7 @@ Handler lookup is `metrics:read`, then `metrics`, then `*`; no match allows the 
 
 <details><summary>Source</summary>
 
-Action callback and admission: `packages/agent-server/src/serve/front-server.ts:440-443`, `packages/agent-server/src/serve/front-server.ts:490-518`; request contract and policy selection: `packages/agent-server/src/serve/auth/actions.ts:303-313`, `packages/agent-server/src/serve/auth/actions.ts:592-597`, `packages/agent-server/src/serve/auth/actions.ts:650-657`; mount contract: `packages/agent-server/src/serve/mounts/types.ts:93`, `packages/agent-server/src/serve/mounts/types.ts:111-120`; metrics authorization: `packages/agent-server/src/serve/mounts/metrics.ts:130-133`.
+Action callback and admission: `packages/agent-server/src/serve/front-server.ts:438-442`, `packages/agent-server/src/serve/front-server.ts:493-518`; request contract and policy selection: `packages/agent-server/src/serve/auth/actions.ts:303-313`, `packages/agent-server/src/serve/auth/actions.ts:592-597`, `packages/agent-server/src/serve/auth/actions.ts:650-657`; mount contract: `packages/agent-server/src/serve/mounts/types.ts:93`, `packages/agent-server/src/serve/mounts/types.ts:111-120`; metrics authorization: `packages/agent-server/src/serve/mounts/metrics.ts:127-131`.
 
 </details>
 
@@ -91,7 +91,7 @@ JSON uses `Content-Type: application/json; charset=utf-8`. Its eight keys are `o
 
 <details><summary>Source</summary>
 
-Representation selection and response: `packages/agent-server/src/serve/mounts/metrics.ts:98-116`; `packages/agent-server/src/serve/mounts/metrics.ts:135-163`. JSON headers: `packages/agent-server/src/serve/front-server.ts:192`; `packages/agent-server/src/serve/front-server.ts:1526-1532`.
+Representation selection and response: `packages/agent-server/src/serve/mounts/metrics.ts:95-113`; `packages/agent-server/src/serve/mounts/metrics.ts:132-160`. JSON headers: `packages/agent-server/src/serve/front-server.ts:192`; `packages/agent-server/src/serve/front-server.ts:1524-1531`.
 
 </details>
 
@@ -124,46 +124,9 @@ Lifecycle time is `(updatedAt - createdAt) / 1000`, including queueing and pause
 
 <details><summary>Source</summary>
 
-Fields: `packages/agent-server/src/serve/mounts/metrics.ts:13-43`; timestamp validation and aggregation: `packages/studio/src/runs/run-stats.ts:9-25`; worker capacity: `packages/studio/src/runs/run-stats.ts:75-81`; Prometheus gauges: `packages/agent-server/src/serve/mounts/metrics.ts:78-96`.
+Fields: `packages/agent-server/src/serve/mounts/metrics.ts:13-43`; timestamp validation and aggregation: `packages/studio/src/runs/run-stats.ts:9-25`; worker capacity: `packages/studio/src/runs/run-stats.ts:75-81`; Prometheus gauges: `packages/agent-server/src/serve/mounts/metrics.ts:76-93`.
 
 </details>
-
-## Operator metrics
-
-`/metrics` includes these stable Prometheus metrics. Values are scoped to this server process and reset on restart. Provider labels are normalized provider names (for example `anthropic`), and `error_class` is one of `failed` or `refused`; error messages, model identifiers and prompt or response content are never labels or values.
-
-| Metric | Type | Labels | Meaning |
-| --- | --- | --- | --- |
-| `omega_http_requests_total` | Counter | None | Accepted non-metrics HTTP requests. |
-| `omega_http_requests_in_flight` | Gauge | None | Requests currently being handled, excluding metrics scrapes. |
-| `omega_runs_in_flight` | Gauge | None | Runs currently executing or starting on this server. |
-| `omega_runs_queued` | Gauge | None | Runs accepted by this server and waiting for an execution slot. |
-| `omega_model_calls_total` | Counter | `provider` | Settled model calls, including failed calls. |
-| `omega_model_call_duration_seconds` | Summary | `provider` | Reported model-call latency in seconds; calls without a duration are excluded. |
-| `omega_model_errors_total` | Counter | `provider`, `error_class` | Model calls that failed or were refused, without error text. |
-| `omega_model_input_tokens_total` | Counter | `provider` | Input tokens reported by providers. |
-| `omega_model_output_tokens_total` | Counter | `provider` | Output tokens reported by providers. |
-| `omega_model_reasoning_tokens_total` | Counter | `provider` | Reasoning tokens reported by providers. |
-| `omega_model_tokens_total` | Counter | `provider` | Reported total tokens, or input + output + reasoning when a provider omits its total. |
-
-Request and run gauges are current-state readings. Model counters and summaries accumulate for the process lifetime; model calls without usage or latency remain counted in calls but do not fabricate token or duration samples. The endpoint is safe to scrape during drain and never starts a run.
-
-Example alerts:
-
-```yaml
-groups:
-  - name: omega-serve
-    rules:
-      - alert: OmegaRunQueueBacklog
-        expr: omega_runs_queued > 0
-        for: 10m
-      - alert: OmegaModelErrorRate
-        expr: sum(rate(omega_model_errors_total[5m])) / clamp_min(sum(rate(omega_model_calls_total[5m])), 1) > 0.05
-        for: 5m
-      - alert: OmegaRequestSaturation
-        expr: omega_http_requests_in_flight > 100
-        for: 5m
-```
 
 ## HTTP response outcomes
 
@@ -179,9 +142,9 @@ A response is classified once, when it finishes, by the status its first header 
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/metrics.ts:129-152`: The `/metrics/runtime` read, its checks and its two representations.
-- `packages/agent-server/src/serve/runtime-metrics.ts:145-181`: Metrics paths excluded; the first committed status is recorded and classified once at finish; closed responses count as aborted.
-- `packages/agent-server/src/serve/runtime-metrics.ts:234-243`: The counter names and their meanings.
+- `packages/agent-server/src/serve/mounts/metrics.ts:126-150`: The `/metrics/runtime` read, its checks and its two representations.
+- `packages/agent-server/src/serve/runtime-metrics.ts:70-103`: Metrics paths excluded; the first committed status is recorded and classified once at finish; closed responses count as aborted.
+- `packages/agent-server/src/serve/runtime-metrics.ts:138-141`: The counter names and their meanings.
 - `packages/agent-server/README.md:474-488`: The runtime meter table, classification, the equal-sum property and instance scope.
 
 </details>
@@ -227,7 +190,7 @@ These are implementation bounds, not load measurements. CPU, memory, replica cou
 
 <details><summary>Source</summary>
 
-Read bounds: `packages/agent-server/src/serve/mounts/metrics.ts:9-12`; `packages/agent-server/src/serve/mounts/metrics.ts:46-76`; retained and runtime branches: `packages/agent-server/src/serve/mounts/metrics.ts:141-163`. Private stats contract and route: `packages/studio-protocol/src/run-stats.ts:10-69`; `packages/studio/src/routes/runs.ts:209-216`.
+Read bounds: `packages/agent-server/src/serve/mounts/metrics.ts:9-12`; `packages/agent-server/src/serve/mounts/metrics.ts:45-74`; retained and runtime branches: `packages/agent-server/src/serve/mounts/metrics.ts:138-160`. Private stats contract and route: `packages/studio-protocol/src/run-stats.ts:10-69`; `packages/studio/src/routes/runs.ts:209-216`.
 
 </details>
 
@@ -695,7 +658,7 @@ A scrape does not prove a particular run finished; use [runtime operations](conn
 
 <details><summary>Source</summary>
 
-Handler errors: `packages/agent-server/src/serve/mounts/metrics.ts:122-167`; admission errors and preflight: `packages/agent-server/src/serve/front-server.ts:495-518`; error envelope: `packages/agent-server/src/serve/front-server.ts:1535-1537`. Source-inspected cases, not executed for this guide: `packages/agent-server/src/serve/mounts/metrics.test.ts:197-230`.
+Handler errors: `packages/agent-server/src/serve/mounts/metrics.ts:119-164`; admission errors and preflight: `packages/agent-server/src/serve/front-server.ts:493-518`; error envelope: `packages/agent-server/src/serve/front-server.ts:1533-1535`. Source-inspected cases, not executed for this guide: `packages/agent-server/src/serve/mounts/metrics.test.ts:194-227`.
 
 </details>
 

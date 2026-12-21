@@ -6,7 +6,7 @@ import {
 } from "@omega/core";
 import type { StudioAskedRunRecorder, StudioAskedRunStore } from "./runs/asked-run-store.js";
 import {
-  publishedRequestMetadata, STUDIO_MODEL_CALL_EVENT_KIND, StudioProtocolError, type StudioActiveRun, type StudioContinueRequest, type StudioDurability, type StudioModelCall, type StudioResumeRequest, type StudioRunRequest
+  publishedRequestMetadata, StudioProtocolError, type StudioActiveRun, type StudioContinueRequest, type StudioDurability, type StudioResumeRequest, type StudioRunRequest
 } from "@omega/studio-protocol";
 import { keepLateSubagentEnd } from "./subagents/late-events.js";
 import { ActiveStudioRun, StudioRunRegistry } from "./active-runs.js";
@@ -107,8 +107,6 @@ export interface StudioExecutionContext {
   readonly prices?: StudioPriceLookup;
   /** The daemon's byte limit on a model's answer; absent when none applies (see `StudioAttemptOptions.outputTruncationBytes`). */
   readonly outputTruncationBytes?: number;
-  /** Called after a model call event is durably recorded; metrics hooks must not affect the run. */
-  readonly onModelCall?: (call: StudioModelCall) => void;
   /** Durable revocation of deleted Omega Agents sessions, independent of the current manifest. */
   readonly sessionDeleted?: (workflowId: string, sessionId: string) => boolean;
 }
@@ -282,12 +280,6 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
     const afterRecorded = (event: AgentWorkflowStreamEvent, recorded: StudioRecordedEvent): void | Promise<void> => {
       attemptEvents.push(recorded.json);
       ctx.localTrace?.record(recorded.runId, redactStudioValue(redactLogLane(recorded.json as unknown as AgentWorkflowStreamEvent), ctx.secrets) as unknown as JsonObject, owner.attempt);
-      if (recorded.json.kind === STUDIO_MODEL_CALL_EVENT_KIND) {
-        const call = (recorded.json.metadata as { readonly modelCall?: unknown } | undefined)?.modelCall;
-        if (call !== null && typeof call === "object") {
-          try { ctx.onModelCall?.(call as StudioModelCall); } catch { /* Metrics must never change run execution. */ }
-        }
-      }
       if (active !== undefined) return fanOut(event, recorded);
       // Execution input changes on resume and is inherited by forks: only a new request publishes it.
       if (what.kind === "run" && Object.hasOwn(plan, "metadata")) {

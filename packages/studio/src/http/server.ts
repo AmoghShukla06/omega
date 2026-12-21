@@ -7,7 +7,7 @@ import { createServer, type IncomingMessage, type OutgoingHttpHeader, type Outgo
 import type { AddressInfo } from "node:net";
 import { createId, outputTruncationLimitFromEnv, registerKnownSecretValuesSource, resolveOutputTruncationLimit, type MemoryStore, type WorkflowRunStore } from "@omega/core";
 import { createStudioDeploy } from "../routes/deploy.js";
-import type { StudioContentLane, StudioDeploy, StudioModelCall } from "@omega/studio-protocol";
+import type { StudioContentLane, StudioDeploy } from "@omega/studio-protocol";
 import type { StudioUiServeTokenSource } from "@omega/studio-ui";
 import {
   createStudioManifest, graphFromWorkflow, parseStudioGraph, studioPageLink, STUDIO_DEFAULT_MAX_BODY_BYTES, StudioProtocolError, type StudioDocumentIdentity, type StudioGraph,
@@ -204,8 +204,6 @@ export interface StudioServerOptions {
    * worker's own setting.
    */
   readonly contentLane?: StudioContentLane | boolean;
-  /** Called for each durably recorded model call; intended for process-local operator metrics. */
-  readonly onModelCall?: (call: StudioModelCall) => void;
   /** Model keys given this session (default: kept in this process's environment, applied to the worker). */
   readonly sessionKeys?: StudioSessionKeys;
   /**
@@ -580,7 +578,6 @@ function projectState(
       ...(Object.hasOwn(options, "runtime") && options.runtime !== undefined ? { runtime: options.runtime } : {}),
       ...(typeof options.outputTruncationBytes === "number" ? { outputTruncationBytes: options.outputTruncationBytes } : {}),
       ...(calls === undefined ? {} : { contentLane: calls.contentLane, localTrace: calls.trace, prices: calls.prices }),
-      ...(options.onModelCall === undefined ? {} : { onModelCall: options.onModelCall }),
       ...(calls?.contentLane !== "off" ? {} : {
         readReviewerNotes: (target) => new StudioReviewerNotesRead({ calls, devStore, reads: { runs: devStore.runs, registry,
           ...(options.legacyRuns === undefined ? {} : { legacy: options.legacyRuns }) }, controls }).read(target)
