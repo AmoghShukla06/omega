@@ -884,7 +884,6 @@ The field (`packages/core/src/sandbox.ts:462-483`); where a command gets the var
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `forbiddenPaths` | `string[]` | No | — | Paths (relative to the sandbox root, or absolute inside it) that may not be read, written, executed against, or used as a working directory. Use this for solution files, hidden canary/task-private data, and test fixtures the worker must never see. |
-| `forbiddenPathOf` | `(resolvedPath: string) => Promise<string \| undefined>` | No | — | Dynamic forbidden-path matcher, used when the protected set is defined by a path policy such as an ignore file. It receives a resolved candidate path and returns the rule label to report when the path is forbidden. |
 | `readOnlyPaths` | `string[]` | No | — | Paths that may be read and executed but never written. Use this for the grading harness (e.g. `run-tests.sh`, the `tests/` directory) so a worker cannot rewrite the validator before grading. |
 | `forbiddenCommandTokens` | `string[]` | No | — | Best-effort substring tokens scanned in `run` command strings/args (defense in depth on top of the path guards). A match denies execution. Optional. |
 | `commandMutationExemptPaths` | `string[]` | No | — | Protected-path entries (and their subtrees) to omit from the before/after command mutation fingerprint. Direct sandbox operations, command-token checks, and resolved command-path checks still deny these paths. |

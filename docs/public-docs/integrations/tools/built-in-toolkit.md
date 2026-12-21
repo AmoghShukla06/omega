@@ -316,8 +316,6 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
-| `ignoreFiles` | `string[]` | No | — | Additional ignore files applied to grep and find_files. |
-| `ignoreGlobs` | `string[]` | No | — | Additional ignore globs for the no-ripgrep fallback. |
 | `loginShell` | `boolean` | No | — | Run bash as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
 | `editApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
@@ -718,8 +716,6 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
-| `ignoreFiles` | `string[]` | No | — | Additional ignore files applied to grep and find_files. |
-| `ignoreGlobs` | `string[]` | No | — | Additional ignore globs for the no-ripgrep fallback. |
 | `loginShell` | `boolean` | No | — | Run bash as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
 | `editApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |

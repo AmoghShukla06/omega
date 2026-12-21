@@ -12979,8 +12979,6 @@ export interface BaselineBashToolOptions {
     readonly fetchUrlResolve?: FetchUrlResolver;
     readonly fileReadToolName?: string;
     readonly findFilesTimeoutMs?: number;
-    readonly ignoreFiles?: readonly string[];
-    readonly ignoreGlobs?: readonly string[];
     readonly loginShell?: boolean;
     readonly maxBackgroundJobs?: number;
     readonly maxOutputChars?: number;
@@ -35607,7 +35605,7 @@ export function filterOmegaWorkerRuntimeAdmissionRecords(records: readonly Omega
 export function filterOnlineEvalWorkerRuns(runs: readonly AgentReleaseOnlineEvalWorkerRunRecord[], filter: AgentReleaseOnlineEvalWorkerRunFilter): AgentReleaseOnlineEvalWorkerRunRecord[];
 
 // @public
-export function filterPathsByGlob(paths: readonly string[], pattern: string, searchPath: string, options?: Pick<GlobSearchOptions, "includeHidden" | "ignoreGlobs">): string[];
+export function filterPathsByGlob(paths: readonly string[], pattern: string, searchPath: string, options?: Pick<GlobSearchOptions, "includeHidden">): string[];
 
 // @public
 export type FilterScalar = string | number | boolean | null;
@@ -37960,8 +37958,6 @@ export function globIsBasenameOnly(pattern: string): boolean;
 
 // @public (undocumented)
 export interface GlobSearchOptions {
-    readonly ignoreFiles?: readonly string[];
-    readonly ignoreGlobs?: readonly string[];
     readonly includeHidden?: boolean;
     readonly includeIgnored?: boolean;
 }
@@ -38539,9 +38535,6 @@ export interface GrepToolRequest {
     readonly glob?: string;
     // (undocumented)
     readonly ignoreCase?: boolean;
-    // (undocumented)
-    readonly ignoreFiles?: readonly string[];
-    readonly ignoreGlobs?: readonly string[];
     // (undocumented)
     readonly includeHidden?: boolean;
     // (undocumented)
@@ -80392,7 +80385,6 @@ export const REMOTE_ANTI_LEAK_FIELDS: {
     readonly commandMutationExemptPaths: "refuse";
     readonly commandMutationMetadataOnlyPaths: "refuse";
     readonly onViolation: "enforced";
-    readonly forbiddenPathOf: "refuse";
 };
 
 // @public
@@ -85239,7 +85231,6 @@ export interface SandboxAntiLeakPolicy {
     readonly commandMutationExemptPaths?: readonly string[];
     readonly commandMutationMetadataOnlyPaths?: readonly string[];
     readonly forbiddenCommandTokens?: readonly string[];
-    readonly forbiddenPathOf?: (resolvedPath: string) => Promise<string | undefined>;
     readonly forbiddenPaths?: readonly string[];
     readonly onViolation?: (violation: SandboxAntiLeakViolation) => void;
     readonly readOnlyPaths?: readonly string[];
