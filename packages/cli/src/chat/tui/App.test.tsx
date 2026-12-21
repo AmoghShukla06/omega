@@ -2097,6 +2097,16 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
       expect(widest(idleRegions(frame).live)).toBe(120);
       expect(frame.match(/resize settled message/gu)).toHaveLength(1);
     });
+
+    // The refreshed banner is written once and scrolls away: a later message settles BELOW it, and
+    // the live region under the history never carries a banner.
+    handlers!.onMessage({ id: "after-resize", role: "assistant", text: "after resize message" });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("after resize message"));
+    const frame = lastFrame() ?? "";
+    const { live } = idleRegions(frame);
+    expect(live).not.toContain("Ω OMEGA");
+    expect(frame.lastIndexOf("Ω OMEGA")).toBeLessThan(frame.indexOf("after resize message"));
+    expect(frame.match(/after resize message/gu)).toHaveLength(1);
   });
 
   it("an explicit columns prop (tests) wins and ignores resize events", async () => {
