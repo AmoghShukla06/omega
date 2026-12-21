@@ -80,6 +80,7 @@ export function chatHelpText(): string {
     ...helpOption("--json", "Print one structured turn record per line instead of terminal text."),
     ...helpOption("--events", "with --json: one JSON line per event as it happens (model text, tool calls, approvals, turns) instead of one per turn"),
     ...helpOption("--input-format <fmt>", "Piped input format: text (default) or jsonl (one JSON message object or string per line)."),
+    ...helpOption("--prompt-file <file>", "Read a single-turn prompt from a UTF-8 file instead of positional argv."),
     ...helpOption("--output-schema <file>", "Validate each final assistant answer against this JSON Schema file; fail closed on mismatch (exit 2)."),
     ...helpOption("--atif-path <file>", "Write an ATIF-v1.6 trajectory.json file (or set OMEGA_ATIF_PATH)."),
     ...helpOption("--effort <level>", "Initial reasoning effort (low|medium|high|xhigh|max|default). Alias: --reasoning-effort."),
@@ -125,7 +126,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 148; // 148: `--api-mode` & `--fusion-*` (+4). 144: `--self-verify` (+1). 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 150; // 150: `--prompt-file` (+1). 148: `--api-mode` & `--fusion-*` (+4). 144: `--self-verify` (+1). 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);

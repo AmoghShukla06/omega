@@ -14,6 +14,7 @@ Compatible with:
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shlex
@@ -683,10 +684,16 @@ class OmegaHarborAgent(BaseInstalledAgent):
         if self._fusion_max_turns is not None:
             argv.extend(["--fusion-max-turns", str(self._fusion_max_turns)])
 
-        argv.append("--")
-        argv.append(instruction)
+        prompt_remote = f"{_OMEGA_SANDBOX_HOME}/prompt.txt"
+        argv.extend(["--prompt-file", prompt_remote])
+        encoded_prompt = base64.b64encode(instruction.encode("utf-8")).decode("ascii")
+        write_prompt = (
+            f"mkdir -p {shlex.quote(_OMEGA_SANDBOX_HOME)} && "
+            f"printf '%s' {shlex.quote(encoded_prompt)} | base64 -d > {shlex.quote(prompt_remote)} && "
+            f"chmod 600 {shlex.quote(prompt_remote)}"
+        )
         cmd = " ".join(shlex.quote(tok) for tok in argv)
-        return f"{cmd} > {shlex.quote(events_remote)} 2> {shlex.quote(stderr_remote)}"
+        return f"{write_prompt} && {cmd} > {shlex.quote(events_remote)} 2> {shlex.quote(stderr_remote)}"
 
     def _build_skills_sync_command(self) -> str:
         """Dereference any container task skills (`SKILL.md` folders) into `~/.omega/skills` and `$OMEGA_HOME/skills`."""

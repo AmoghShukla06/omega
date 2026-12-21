@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
+import { chatPromptArgument, expandBackendModelArgument, loadChatPromptFileFlag, singleTurnInput } from "./launch-args.js";
 
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {
@@ -44,6 +44,38 @@ describe("chatPromptArgument", () => {
       lines.push(line);
     }
     expect(lines).toEqual(["hello"]);
+  });
+});
+
+describe("loadChatPromptFileFlag", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "omega-prompt-file-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("reads UTF-8 prompt content from --prompt-file <path> and --prompt-file=<path>", () => {
+    const filePath = path.join(dir, "task.txt");
+    writeFileSync(filePath, "Line 1: run.sh\nLine 2: solve.py\n", "utf8");
+    expect(loadChatPromptFileFlag(["--json", "--prompt-file", filePath, "--backend", "echo"])).toEqual({
+      text: "Line 1: run.sh\nLine 2: solve.py\n",
+      rest: ["--json", "--backend", "echo"]
+    });
+    expect(loadChatPromptFileFlag(["--json", `--prompt-file=${filePath}`])).toEqual({
+      text: "Line 1: run.sh\nLine 2: solve.py\n",
+      rest: ["--json"]
+    });
+  });
+
+  it("errors cleanly on missing path, unreadable file, or empty file", () => {
+    expect(loadChatPromptFileFlag(["--json", "--prompt-file"]).error).toContain("--prompt-file requires a file path");
+    expect(loadChatPromptFileFlag(["--json", "--prompt-file="]).error).toContain("--prompt-file requires a file path");
+    expect(loadChatPromptFileFlag(["--json", "--prompt-file", path.join(dir, "nope.txt")]).error).toContain("Failed to read --prompt-file");
+    const emptyFile = path.join(dir, "empty.txt");
+    writeFileSync(emptyFile, "   \n\t ", "utf8");
+    expect(loadChatPromptFileFlag(["--json", "--prompt-file", emptyFile]).error).toContain("is empty");
+  });
+
+  it("passes through unchanged when --prompt-file is absent", () => {
+    const args = ["--json", "hello"];
+    expect(loadChatPromptFileFlag(args)).toEqual({ rest: args });
   });
 });
 
@@ -103,6 +135,21 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
     expect(turns[0]).toMatchObject({ turn: 1, input: "hello" });
     expect(String(turns[0]!.content)).toContain("Echo: hello");
     expect(String(turns[0]!.content)).not.toContain("/login");
+  }, 150_000);
+
+  it("--prompt-file runs the file contents as a single turn and rejects combining with positional prompt", () => {
+    const promptPath = path.join(scratch, "prompt-file-test.txt");
+    writeFileSync(promptPath, "hello from prompt file", "utf8");
+    const ok = run(["chat", "--json", "--backend", "echo", "--prompt-file", promptPath]);
+    expect(ok.status, ok.stderr).toBe(0);
+    const turns = records(ok.stdout);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toMatchObject({ turn: 1, input: "hello from prompt file" });
+    expect(String(turns[0]!.content)).toContain("Echo: hello from prompt file");
+
+    const conflict = run(["chat", "--json", "--backend", "echo", "--prompt-file", promptPath, "extra positional"]);
+    expect(conflict.status).toBe(2);
+    expect(conflict.stdout).toContain("Cannot pass both --prompt-file and a positional prompt argument.");
   }, 150_000);
 
   it("--json --model echo is an explicit quiet offline choice", () => {

@@ -110,8 +110,30 @@ def _load_omega_harbor_module() -> Any:
     envs_base_mod.BaseEnvironment = BaseEnvironment
     api_fmt_mod.ModelApiFormat = ModelApiFormat
     agent_ctx_mod.AgentContext = AgentContext
+    class _StubModel:
+        def __init__(self, **kwargs: Any) -> None:
+            self.__dict__.update(kwargs)
+
+        def model_copy(self, *, update: dict[str, Any] | None = None) -> "_StubModel":
+            merged = dict(self.__dict__)
+            if update:
+                merged.update(update)
+            return type(self)(**merged)
+
+        def to_json_dict(self) -> dict[str, Any]:
+            def _conv(v: Any) -> Any:
+                if isinstance(v, _StubModel):
+                    return v.to_json_dict()
+                if isinstance(v, list):
+                    return [_conv(x) for x in v]
+                if isinstance(v, dict):
+                    return {k: _conv(val) for k, val in v.items()}
+                return v
+
+            return {k: _conv(v) for k, v in self.__dict__.items()}
+
     for cls_name in ("Agent", "FinalMetrics", "Metrics", "Observation", "ObservationResult", "Step", "ToolCall", "Trajectory"):
-        setattr(traj_mod, cls_name, type(cls_name, (), {}))
+        setattr(traj_mod, cls_name, type(cls_name, (_StubModel,), {}))
     traj_utils_mod.compute_model_usage = lambda _t: None
     traj_utils_mod.format_trajectory_json = lambda d: json.dumps(d)
 
@@ -325,6 +347,31 @@ def test_adapter_source_has_no_internal_ids_or_secrets() -> None:
     assert "OME-" not in src
     assert "sk-" not in src
     assert "timeout_multiplier" not in src
+
+
+def test_build_run_command_uses_prompt_file_without_instruction_in_cmdline(tmp_path: Path) -> None:
+    import base64
+    import re
+
+    instruction = "Fix run.sh, solve.py, and archive-tool without triggering pkill -f on /proc/cmdline.\nSecond line."
+    agent = OmegaHarborAgent(
+        logs_dir=tmp_path,
+        model_name="openai/gpt-6.3-astra",
+        base_url="http://127.0.0.1:8317/v1",
+        reasoning_effort="high",
+    )
+    cmd = agent.build_run_command(instruction)
+
+    # Instruction text (script names) must NOT appear in omega's argv/cmdline or shell command
+    assert "--prompt-file /tmp/hlb-omega-home/prompt.txt" in cmd
+    assert "chmod 600 /tmp/hlb-omega-home/prompt.txt" in cmd
+    for needle in ("run.sh", "solve.py", "archive-tool", "pkill"):
+        assert needle not in cmd
+
+    # Base64 payload written to prompt.txt must round-trip to the exact instruction
+    match = re.search(r"printf '%s' ([A-Za-z0-9+/=]+) \| base64 -d > /tmp/hlb-omega-home/prompt\.txt", cmd)
+    assert match is not None
+    assert base64.b64decode(match.group(1)).decode("utf-8") == instruction
 
 
 def test_populate_context_post_run_falls_back_on_invalid_trajectory(tmp_path: Path) -> None:

@@ -9,6 +9,8 @@
  *   and chat fell back to the offline echo model. {@link expandBackendModelArgument} turns it into
  *   `--backend <backend> --model <model>`, so a missing key fails with that backend's own message.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import { chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { CHAT_TUI_VALUE_FLAGS } from "./tui-routing.js";
@@ -92,6 +94,63 @@ export function hasEmptyChatPromptArgument(args: readonly string[]): boolean {
   }
   if (prompt.length === 0) return sawPromptFlag;
   return prompt.join(" ").trim().length === 0;
+}
+
+export interface ChatPromptFileResult {
+  readonly text?: string;
+  readonly rest: readonly string[];
+  readonly error?: string;
+}
+
+/**
+ * Load a single-turn prompt from `--prompt-file <path>` (or `--prompt-file=<path>`).
+ * Keeps long or script-like prompts out of `/proc/<pid>/cmdline` and argv length limits.
+ */
+export function loadChatPromptFileFlag(args: readonly string[], cwd?: string): ChatPromptFileResult {
+  let rawPath: string | undefined;
+  let sawFlag = false;
+  const rest: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]!;
+    if (token === "--") {
+      rest.push(...args.slice(index));
+      break;
+    }
+    if (token === "--prompt-file") {
+      sawFlag = true;
+      const next = args[index + 1];
+      if (next === undefined || next.startsWith("--")) {
+        return { rest: args, error: "--prompt-file requires a file path." };
+      }
+      rawPath = next;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith("--prompt-file=")) {
+      sawFlag = true;
+      rawPath = token.slice("--prompt-file=".length);
+      continue;
+    }
+    rest.push(token);
+  }
+  if (!sawFlag) {
+    return { rest: args };
+  }
+  if (!rawPath || rawPath.trim().length === 0) {
+    return { rest: args, error: "--prompt-file requires a file path." };
+  }
+  const resolved = path.resolve(cwd ?? process.cwd(), rawPath);
+  let content: string;
+  try {
+    content = readFileSync(resolved, "utf8");
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { rest: args, error: `Failed to read --prompt-file "${rawPath}": ${detail}` };
+  }
+  if (content.trim().length === 0) {
+    return { rest: args, error: `--prompt-file "${rawPath}" is empty.` };
+  }
+  return { text: content, rest };
 }
 
 /** One turn of input: the prompt, then end of input, so chat answers it and exits. */
