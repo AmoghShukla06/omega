@@ -363,6 +363,7 @@ describe("previewToolResult — never a raw JSON wall", () => {
       const controls = [
         { control: "a bare C1 CSI", prefix: "\u009b\"" },
         { control: "a C1 CSI with parameters", prefix: "\u009b1;2\"" },
+        { control: "a C1 CSI that also takes a backslash", prefix: "\u009b\"\u009b\\" },
       ];
 
       function expectHidden(content: unknown, probe: string): void {
@@ -387,13 +388,32 @@ describe("previewToolResult — never a raw JSON wall", () => {
         expectHidden(content(`${prefix}${secret}`), secret.slice(1, 13));
       });
 
+      // A sequence that takes a backslash leaves the next one bare, and `\b` or `\t` read as an escape would
+      // eat the first letter of the word that names the credential.
+      const assignmentCases = ["bearer ", "token="].flatMap((label) => [
+        { label, where: "first", text: (secret: string) => `\u009b"\u009b\\${label}${secret}` },
+        { label, where: "last", text: (secret: string) => `\u009b\\${label}${secret}\u009b"` },
+      ]).flatMap((assignment) => valueShapes.map((shape) => ({ ...assignment, ...shape })));
+
+      it.each(assignmentCases)("hides the value after $label with the quote $where, $shape", ({ text, content }) => {
+        const secret = opaque(60);
+        expectHidden(content(text(secret)), secret.slice(0, 24));
+      });
+
+      it("still decodes the escapes left once the text as written names a credential", () => {
+        const { raw } = receiptOf({ stdout: `\u009b"\u009b\\bearer ${opaque(60)}\n${githubToken}` });
+
+        expect(raw).not.toContain(githubToken.slice(1, 13));
+        expect(sanitizeExternalTerminalText(raw)).toBe(raw);
+      });
+
       const keyShapes = [
         { shape: "whole", length: 500, content: (key: string, value: string) => ({ [key]: value }) },
         { shape: "at the string cap", length: 70_000, content: (key: string, value: string) => ({ [key]: value }) },
         { shape: "under sibling pressure", length: 2_000, content: (key: string, value: string) => ({ [key]: value, ...filler }) },
         { shape: "nested in a list of objects", length: 70_000, content: (key: string, value: string) => ({ outer: [{ [key]: value }] }) },
       ];
-      const keyCases = controls.flatMap((control) => ["token", "password", "api_key"].flatMap((name) => keyShapes.map((shape) => ({ ...control, name, ...shape }))));
+      const keyCases = controls.flatMap((control) => ["token", "refresh_token", "bearer_token", "password", "api_key"].flatMap((name) => keyShapes.map((shape) => ({ ...control, name, ...shape }))));
 
       it.each(keyCases)("hides the value under $name after $control, $shape", ({ prefix, name, length, content }) => {
         const secret = opaque(length);

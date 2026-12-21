@@ -230,8 +230,13 @@ function terminalSafeJsonString(value: string): string {
   try {
     return JSON.parse(text) as string;
   } catch {
-    // A removed sequence took an escape's backslash: keep what is left bare as that pass reads it, decode the rest.
-    return text.slice(1, -1).replace(/\\(?:["\\/bfnrt]|u[\da-fA-F]{4})/gu, (escape) => JSON.parse(`"${escape}"`) as string);
+    // A removed sequence took an escape's backslash, so a backslash left bare reads two ways: as written, as
+    // the final pass's text redaction reads it, or as an escape. Judge it both ways.
+    const body = text.slice(1, -1);
+    const literal = body.replace(/\\(["\\/])/gu, "$1");
+    if (isCredentialKeyName(literal)) return literal;
+    return redactVisibleCredentialAndPathText(body)
+      .replace(/\\(?:["\\/bfnrt]|u[\da-fA-F]{4})/gu, (escape) => JSON.parse(`"${escape}"`) as string);
   }
 }
 
