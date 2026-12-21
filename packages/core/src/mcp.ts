@@ -6451,7 +6451,9 @@ export class McpWebSocketClient implements McpClient {
     dispatchMcpNotification(message, this.notificationOptions, this.subscribedResources);
     if (isMcpProgressNotification(message)) {
       const params = mcpSamplingField(message, "params"), token = mcpProgressToken(params);
-      if (token !== undefined) this.progressHandlers.get(token)?.(params);
+      // A token this client issued, never a name the server chose: `has` first, then a function check.
+      const onProgress = token !== undefined && this.progressHandlers.has(token) ? this.progressHandlers.get(token) : undefined;
+      if (typeof onProgress === "function") onProgress(params);
     }
     if (this.onLog !== undefined && isMcpLogMessage(message)) {
       deliverMcpLog(this.onLog, mcpSamplingField(message, "params"), [], [...this.failureHeaderValues, ...this.secretValues]);

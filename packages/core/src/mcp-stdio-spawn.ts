@@ -100,6 +100,16 @@ function quoteBatchCommand(file: string): string {
   return `"${escapePercent(file)}"`;
 }
 
+/**
+ * Windows drops trailing dots and spaces from a file name, so `npx.cmd. ` runs `npx.cmd`. A loop, not
+ * `/[.\s]+$/`, whose scan restarts at every dot or space and is quadratic on a long run of them.
+ */
+function withoutTrailingDotsAndSpace(value: string): string {
+  let end = value.length;
+  while (end > 0 && /[.\s]/.test(value.charAt(end - 1))) end -= 1;
+  return value.slice(0, end);
+}
+
 export function mcpStdioSpawnPlan(
   command: string,
   args: readonly string[],
@@ -109,7 +119,7 @@ export function mcpStdioSpawnPlan(
   // Windows file names cannot contain double quotes, and cmd.exe ignores them in command names.
   const unquoted = command.replace(/"/g, "");
   const resolved = resolveWindowsCommand(unquoted, host);
-  if (resolved === undefined || !/\.(cmd|bat)$/i.test(resolved.replace(/[.\s]+$/, "")))
+  if (resolved === undefined || !/\.(cmd|bat)$/i.test(withoutTrailingDotsAndSpace(resolved)))
     return { command: resolved ?? command, args };
   const line = [
     quoteBatchCommand(path.win32.normalize(resolved)),

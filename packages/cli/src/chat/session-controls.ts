@@ -32,7 +32,7 @@ import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
-import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
+import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
 import {
   COMPACTED_TURNS_METADATA_KEY,
@@ -1145,7 +1145,7 @@ function sanitizeChatSessionId(value: string): string | undefined {
   if (trimmed.length === 0) {
     return undefined;
   }
-  const safe = trimmed.replace(/[^a-zA-Z0-9._:-]+/g, "-").replace(/^-+|-+$/g, "");
+  const safe = trimEdgeHyphens(trimmed.replace(/[^a-zA-Z0-9._:-]+/g, "-"));
   return safe.length > 0 ? boundIdentifier(safe, 80) : undefined;
 }
 
