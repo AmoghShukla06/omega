@@ -126,6 +126,8 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly streamed: string;
   readonly turn: number;
   readonly line: string;
+  /** The live session id the `--json` record carries, so a script can continue the session. */
+  readonly sessionId?: string;
   readonly events: readonly JsonObject[];
   readonly run: RunOutput;
   readonly content: string;
@@ -311,6 +313,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       content: input.content,
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
+      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,
