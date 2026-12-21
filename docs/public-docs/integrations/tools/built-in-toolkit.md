@@ -302,6 +302,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `maxContentChars` | `number` | No | `40000` | — |
 | `maxListEntries` | `number` | No | — | — |
 | `defaultTimeoutMs` | `number` | No | `60000` | — |
+| `shell` | `ResolvedShell` | No | — | Internal seam for callers that already resolved the POSIX shell. |
 | `terminalApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `fileWriteApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `fileDeleteApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
@@ -316,7 +317,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
-| `loginShell` | `boolean` | No | — | Run bash as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
+| `loginShell` | `boolean` | No | — | Run the resolved POSIX shell as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
 | `editApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `multiFilePatch` | `boolean` | No | — | — |
@@ -689,6 +690,7 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `maxContentChars` | `number` | No | `40000` | — |
 | `maxListEntries` | `number` | No | — | — |
 | `defaultTimeoutMs` | `number` | No | `60000` | — |
+| `shell` | `ResolvedShell` | No | — | Internal seam for callers that already resolved the POSIX shell. |
 | `terminalApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `fileWriteApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `fileDeleteApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
@@ -716,7 +718,8 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
-| `loginShell` | `boolean` | No | — | Run bash as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
+| `loginShell` | `boolean` | No | — | Run the resolved POSIX shell as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
+| `shell` | `ResolvedShell` | No | — | Internal seam for callers that already resolved the shell; omitted callers resolve OMEGA_SHELL/SHELL/default. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
 | `editApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | — |
 | `multiFilePatch` | `boolean` | No | — | — |

@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13836
   },
   "types": [
     {
@@ -3261,6 +3261,7 @@
         "maxBackgroundJobs",
         "cwd",
         "loginShell",
+        "shell",
         "shellApproval",
         "editApproval",
         "multiFilePatch",
@@ -5871,6 +5872,7 @@
         "maxContentChars",
         "maxListEntries",
         "defaultTimeoutMs",
+        "shell",
         "terminalApproval",
         "fileWriteApproval",
         "fileDeleteApproval",
@@ -12310,6 +12312,11 @@
         },
         {
           "name": "defaultTimeoutMs",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
+          "name": "shell",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
         },
@@ -37355,6 +37362,11 @@
         "maxEnvVars",
         "maxEnvValueChars",
         "maxSessions",
+        {
+          "name": "shell",
+          "from": "BaselineBashToolOptions",
+          "in": "packages/core/src/baseline-bash-tools.ts"
+        },
         {
           "name": "permissionController",
           "from": "BaselineBashToolOptions",
