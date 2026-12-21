@@ -10238,6 +10238,7 @@ ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu
   omega proof list [--source builder] [--tag command-brief] [--json]
   omega receipt [--last] [--out .omega/session-receipt.json] [--events-file .omega/session-events.json] [--json]
   omega receipt verify .omega/session-receipt.json [--json]
+  omega receipt create [--last] [--out .omega/session-receipt.json] [--json]   (the same as a bare omega receipt)
   omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
   omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
   omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]
@@ -10253,6 +10254,7 @@ ${renderFamilyHelp(SCHEMA_COMMANDS)}
   omega capability-packs install <path> --source-version git:<sha> --expected-fingerprint <sha256> --permission-reviewed --memory-reviewed --run-doctor|--doctor-report <file> --run-eval|--eval-report <file> --rollback-ref <ref> [--apply]
   omega skill list [--capability-pack-store .omega/skillpacks/installations.json] [--learning-skill-store .omega/learning-skills.json] [--capabilities omega.capabilities.json] [--json]
       Every skill this install can see: capability-pack skills, stored skills, and the project's own. Absent sources are named.
+  omega skill lock [--json]
   omega skill verify <artifact.json> [--no-require-signature] [--json]
   omega hooks add <event> --command <command> [--matcher <pattern>] [--name <name>] [--json]
   omega hooks test <event> [--tool <name>] [--reason <text>] [--json]

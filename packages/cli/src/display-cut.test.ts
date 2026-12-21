@@ -2084,7 +2084,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 "BC-264"
 ]
 ],
-// cli-main.ts:10885: an array slice: the run's argument tokens before "--", only searched with includes for --events, --json and --durable (cli-main.ts:10886); no text is cut or shown.
+// cli-main.ts:10887: an array slice: the run's argument tokens before "--", only searched with includes for --events, --json and --durable (cli-main.ts:10888); no text is cut or shown.
 ["cli-main.ts", "const cut = tokens.indexOf(\"--\"), runTokens = cut === -1 ? tokens : tokens.slice(0, cut);", "not-display", 1, ["BC-293"]],
 // connect/token-error-body.ts:151: a start of a request secret's spelling, only compared with endsWith in the screen's withhold check (connect/token-error-body.ts:152); never shown.
 ["connect/token-error-body.ts", "const start = folded.slice(0, length);", "not-display", 1, ["BC-269"]],
