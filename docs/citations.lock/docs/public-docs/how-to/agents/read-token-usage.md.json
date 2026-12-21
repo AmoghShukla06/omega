@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/agents/read-token-usage.md": {
-      "packages/cli/src/chat/turn-cost.ts:124-163": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "165b6b508934" }],
-      "packages/cli/src/chat/turn-cost.ts:56-122": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
+      "packages/cli/src/chat/turn-cost.ts:153-219": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
+      "packages/cli/src/chat/turn-cost.ts:234-281": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "3128540507d9" }],
       "packages/core/src/bedrock-converse-answer.ts:192-218": [{ "text": "/**", "sha": "03839dd64d7f" }],
       "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "97fb672fe8f0" }],
-      "packages/core/src/models.ts:8738-8805": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],
-      "packages/core/src/runtime.ts:11665-11669": [{ "text": "memoryId: record.id,", "sha": "164435485a4d" }],
+      "packages/core/src/models.ts:8783-8850": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],
+      "packages/core/src/runtime.ts:11805-11809": [{ "text": "memoryId: record.id,", "sha": "164435485a4d" }],
       "packages/core/src/runtime.ts:4039-4050": [{ "text": "}", "sha": "9ea4cb34016c" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }],

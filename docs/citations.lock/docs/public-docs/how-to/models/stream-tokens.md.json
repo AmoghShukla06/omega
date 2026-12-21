@@ -5,8 +5,8 @@
     "docs/public-docs/how-to/models/stream-tokens.md": {
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
       "packages/core/src/framework.ts:2987-3006": [{ "text": "* );", "sha": "ce80c1a08ff2" }],
-      "packages/core/src/models.ts:1457-1477": [{ "text": "", "sha": "81cfc5e12354" }],
-      "packages/core/src/models.ts:2944-2957": [{ "text": "if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);", "sha": "bbf10a313637" }],
+      "packages/core/src/models.ts:1478-1498": [{ "text": "", "sha": "81cfc5e12354" }],
+      "packages/core/src/models.ts:2984-2997": [{ "text": "if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);", "sha": "bbf10a313637" }],
       "packages/core/src/runtime.ts:10146-10152": [{ "text": "return output;", "sha": "3eaf1aa8cbdf" }],
       "packages/core/src/runtime.ts:2374-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2397": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],

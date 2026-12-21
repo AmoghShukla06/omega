@@ -71,6 +71,8 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A local endpoint defaults each to 300 seconds; set them lower to give up on a stalled model sooner, or higher for a slow local model.
+
 `replayReasoningRecentTurns` (default unset (`undefined`)): Optional cap on how many of the most recent assistant tool-call turns replay captured reasoning (`reasoning_content`, `reasoning`, or `reasoning_details`). Omitted keeps replaying every turn; a nonnegative integer `K` replays captured reasoning only on the last `K` assistant tool-call messages in the request, preventing quadratic prefill growth on long tool loops. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
 `defaultMaxOutputTokens` sets an optional provider-level default `max_tokens` ceiling when a request omits `maxOutputTokens` (explicit `request.maxOutputTokens` always takes precedence; omit it to leave output length uncapped by default).
@@ -81,7 +83,7 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1599-1600`, `packages/core/src/models.ts:1619-1621`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1166-4659`.
+`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1620-1621`, `packages/core/src/models.ts:1644-1646`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1190-4708`.
 
 </details>
 
@@ -95,6 +97,8 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 `isOmegaChatModelProvider(provider)` is true for an adapter whose family is `chat-compatible`.
 
 ### The endpoint and each request
+
+For an endpoint stricter than OpenAI's, three options say what it accepts. `outputTokenParameter` names the field the output cap is sent in (`max_tokens` by default on Chat Completions, `max_output_tokens` on Responses). `supportsToolChoice: false` leaves `tool_choice` out of every request while still sending the tool schemas. `reasoningField` sends the effort as `reasoning_effort` (the default), as `{ reasoning: { effort } }` (`reasoning`), or not at all (`none`). All three are unset by default, which suits OpenAI's own API; an endpoint that rejects a field answers HTTP 400 until the matching option is set. The `FromEnv` and conformance-kit functions pass them to the provider they build.
 
 `model`, `baseUrl`, `apiKey`, `token`, `defaultHeaders`, `fetch`, `timeoutMs`, `totalTimeoutMs`, `streamOptions`, `reasoningEffort`, `extraBody`, `requestThinkingDisableExtraBody`, `emptyReasoningEffort`, `thoughtSignatureFallback`, `replayReasoningContent`, `toolResultImageBridge`, `toolChoiceNoneAsText`, `imageDetailPolicy`, `pdfAsImageUrl`, `pdfAsFilePart` and `nativeStructuredOutput` reach the wrapped provider as given (with `pdfAsImageUrl` or `pdfAsFilePart`, a `supports` you set must list `file` too). Each is explained, with an example, under [chatCompletionsModel](../../components/models-and-providers-options.md#chatcompletionsmodel). The adapter also takes the wrapped provider's spend-budget declarations and its `stream`, so a budget can cap it and the runtime streams through it.
 
@@ -218,7 +222,7 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1599-1600`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1166-4659`.
+`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1620-1621`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1190-4708`.
 
 </details>
 
@@ -330,7 +334,7 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1599-1600`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1166-4659`.
+`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1620-1621`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1190-4708`.
 
 </details>
 
@@ -441,7 +445,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1782-1787`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3214`, `packages/core/src/models.ts:3263`.
+`packages/core/src/models.ts:1822-1827`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3254`, `packages/core/src/models.ts:3303`.
 
 </details>
 
@@ -464,7 +468,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1816-1829`, `packages/core/src/models.ts:2399-2404`, `packages/core/src/models.ts:1859-1877`, `packages/core/src/models.ts:2423-2434`, `packages/core/src/models.ts:2101-2116`, `packages/core/src/models.ts:3094-3102`.
+`packages/core/src/models.ts:1856-1869`, `packages/core/src/models.ts:2439-2444`, `packages/core/src/models.ts:1899-1917`, `packages/core/src/models.ts:2463-2474`, `packages/core/src/models.ts:2141-2156`, `packages/core/src/models.ts:3134-3142`.
 
 </details>
 
@@ -733,7 +737,7 @@ The Responses provider options `mcpServers`, `mcpApproval` and `mcpApprovalBridg
 
 <details><summary>Source</summary>
 
-Where the declaration is sent and what the API calls: `packages/core/src/models.ts:1960-1972`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2639`, `packages/core/src/models.ts:2696-2704`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2099`, `packages/core/src/models.ts:2773-2817`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2783-2793`, `packages/core/src/models.ts:2970`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1152-1154`, `packages/core/src/models.ts:2435-2437`.
+Where the declaration is sent and what the API calls: `packages/core/src/models.ts:2000-2012`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2679`, `packages/core/src/models.ts:2736-2744`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2139`, `packages/core/src/models.ts:2813-2857`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2823-2833`, `packages/core/src/models.ts:3010`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1171-1173`, `packages/core/src/models.ts:2475-2477`.
 
 </details>
 
@@ -743,7 +747,7 @@ The two kit functions keep the kit's own options (`prompt`, `expectedText`, `cha
 
 <details><summary>Source</summary>
 
-The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3266`.
+The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3306`.
 
 </details>
 
