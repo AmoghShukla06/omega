@@ -56,7 +56,6 @@ export { threadScopeCovers } from "./threads/thread-stamp.js";
 export { holdStudioScheduleStart } from "./threads/run-starter.js";
 // `omega serve`'s private verified-user header for LangGraph bridge runs: the front encodes, Studio decodes (receipts/auth-user.ts).
 export { encodeServeAuthUser, SERVE_AUTH_USER_HEADER, type ServeAuthUser, type ServeAuthUserRefusal } from "./receipts/auth-user.js";
-export { SwarmControlReceiptLog, type SwarmControlReceipt, type SwarmControlReceiptDraft } from "./receipts/receipt-log.js";
 export { parseLangGraphHttp, STUDIO_LANGGRAPH_HTTP_GROUPS, type StudioLangGraphHttpConfig, type StudioLangGraphHttpGroup, type StudioLangGraphCors, type StudioLangGraphConfigurableHeaders } from "./langgraph/http-config.js";
 // `omega deploy` reads the dotenv file a langgraph.json `env` names under the same path rules `omega serve` uses (fi-sec dotenv ruling).
 // Contract: `root` must be the project's real path (realpathSync), or every file is refused; entries are secrets, never printed.

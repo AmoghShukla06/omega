@@ -384,6 +384,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
               const status = typeof outcome === "object" && outcome !== null && Object.hasOwn(outcome, "status")
                 ? (outcome as { readonly status?: unknown }).status : undefined;
               if (status === "delivered") setNotice(`steer delivered to ${target.label}`);
+              else if (status === "queued") setNotice(`steer queued for ${target.label}; it reaches the member's next input`);
               else if (status === "not_delivered") setNotice(`${target.label} finished before reading the steer; it was not delivered`);
               else if (status === "not_running") setNotice(`${target.label} is not running; the steer was not delivered`);
               else if (status === "unavailable") setNotice(NO_CONTROLS);
@@ -500,11 +501,12 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
       return;
     }
     if (ch === "R") {
-      if (control?.retry === undefined) setNotice("remote retry is not available for this run");
-      else {
-        setNotice(`retry queued for ${target.label}`);
-        void Promise.resolve(control.retry(target.taskId)).then(() => setNotice(`retry sent to ${target.label}`), () => setNotice(`retry for ${target.label} failed`));
-      }
+      if (control?.retry === undefined) { setNotice(NO_CONTROLS); return; }
+      setNotice(`retry requested for ${target.label}`);
+      void control.retry(target.taskId).then(
+        (status) => setNotice(status === "delivered" ? `${target.label} is queued to run again` : `retry needs a remote swarm run; ${target.label} was not retried`),
+        () => setNotice(`retry for ${target.label} failed`),
+      );
     }
   });
 

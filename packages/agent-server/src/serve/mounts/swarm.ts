@@ -1,22 +1,37 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import {
-  OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
-  canonicalJson,
   createTenantLeaseManager,
   createTenantLeaseSqliteStore,
   createWorkQueue,
   createWorkQueueSqliteEventStore,
   shardForKey,
   type JsonObject,
+  type SocietyTreeStreamEvent,
   type TenantLeaseManager,
   type TenantLeaseStore,
   type WorkQueue,
   type WorkQueueItem,
-  type SocietyTreeStreamEvent,
   type WorkQueueItemPriority,
 } from "@omega/core";
+import {
+  SWARM_MEMBER_ACTIONS,
+  SWARM_SWARM_ACTIONS,
+  SwarmControlLedger,
+  type SwarmControlAction,
+  type SwarmControlMember,
+  type SwarmControlReceipt,
+  type SwarmControlScope,
+  type SwarmControlStatus,
+} from "./swarm-control.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
+
+export type {
+  SwarmControlAction,
+  SwarmControlReceipt,
+  SwarmControlScope,
+  SwarmControlStatus,
+} from "./swarm-control.js";
 
 export const SWARM_PROTOCOL = "omega-swarm/v1" as const;
 export const SWARM_PREFIX = "/swarm/v1";
@@ -25,6 +40,8 @@ const MAX_BODY_BYTES = 1 << 20;
 const SWARM_META = "__omegaSwarm";
 const SWARM_AUTH_KIND = "swarm-auth";
 const SHARD_PREFIX = "swarm:";
+/** The worker id the hub leases a queued item under when a control must settle it. */
+const CONTROL_WORKER = "swarm-control";
 
 export interface SwarmDispatchInput {
   readonly swarmId: string;
@@ -33,7 +50,6 @@ export interface SwarmDispatchInput {
   readonly kind: string;
   readonly payload: JsonObject;
   readonly labels?: Readonly<Record<string, string>>;
-  readonly squadId?: string;
   readonly priority?: WorkQueueItemPriority;
   readonly maxAttempts?: number;
 }
@@ -47,7 +63,7 @@ export interface SwarmWorkItem {
   readonly kind: string;
   readonly payload: JsonObject;
   readonly labels: Readonly<Record<string, string>>;
-  readonly squadId?: string;
+  /** Operator steer notes for this member, handed over once with its lease. */
   readonly steerNotes?: readonly string[];
   readonly attempts: number;
   readonly maxAttempts: number;
@@ -81,86 +97,37 @@ export interface SwarmResult {
   readonly error?: string;
 }
 
-export type SwarmControlAction =
-  "pause" | "resume" | "stop" | "steer" | "retry" | "reassign" | "hold" | "release";
+export interface SwarmHeartbeat {
+  readonly renewed: number;
+  readonly lost: number;
+  /** Leases the worker no longer holds (stopped, retried, reassigned or expired): abort their members. */
+  readonly lostLeases?: readonly string[];
+  /** Steer notes for live leases, by lease id: fold them into each member's next input. */
+  readonly steer?: Readonly<Record<string, readonly string[]>>;
+}
 
-export type SwarmControlScope = "member" | "squad" | "swarm";
+/** One operator verb. A member target is a subtask id, idempotency key or item id; a squad is `labels.squad` or the node. */
+export interface SwarmControlInput {
+  readonly swarmId: string;
+  readonly scope: SwarmControlScope;
+  readonly action: SwarmControlAction;
+  readonly actor: string;
+  readonly targetId?: string;
+  readonly note?: string;
+  readonly reason?: string;
+  /** For reassign: labels merged over the member's, so a different worker pool takes it. */
+  readonly labels?: Readonly<Record<string, string>>;
+}
 
 export interface SwarmControlResult {
   readonly swarmId: string;
   readonly scope: SwarmControlScope;
   readonly action: SwarmControlAction;
-  readonly status: "delivered" | "queued" | "not_running";
+  readonly status: SwarmControlStatus;
   readonly targetId?: string;
-  readonly taskId?: string;
+  readonly members: readonly string[];
   readonly receipt: SwarmControlReceipt;
-  readonly event: SocietyTreeStreamEvent;
-}
-
-export interface SwarmControlInput {
-  readonly swarmId: string;
-  readonly scope: SwarmControlScope;
-  readonly action: SwarmControlAction;
-  readonly actor?: string;
-  readonly targetId?: string;
-  readonly taskId?: string;
-  readonly note?: string;
-  readonly reason?: string;
-  readonly nodeId?: string;
-  readonly squadId?: string;
-}
-
-export interface SwarmControlReceipt {
-  readonly id: string;
-  readonly seq: number;
-  readonly swarmId: string;
-  readonly action: string;
-  readonly actor: string;
-  readonly scope: SwarmControlScope;
-  readonly targetId?: string;
-  readonly taskId?: string;
-  readonly status: string;
-  readonly reason?: string;
-  readonly noteLength?: number;
-  readonly noteSha256?: string;
-  readonly at: string;
-  readonly previousHash: string | null;
-  readonly hash: string;
-}
-
-export interface SwarmControlReceiptLog {
-  append(
-    input: Omit<SwarmControlReceipt, "id" | "seq" | "at" | "previousHash" | "hash"> & {
-      readonly at?: string;
-    },
-  ): SwarmControlReceipt;
-  list(swarmId?: string): readonly SwarmControlReceipt[];
-}
-
-function createSwarmControlReceiptLog(): SwarmControlReceiptLog {
-  const entries: SwarmControlReceipt[] = [];
-  return {
-    append(input) {
-      const body = {
-        id: `swarm-receipt-${randomBytes(12).toString("hex")}`,
-        seq: entries.length + 1,
-        ...input,
-        at: input.at ?? new Date().toISOString(),
-        previousHash: entries.at(-1)?.hash ?? null,
-      } as const;
-      const receipt: SwarmControlReceipt = {
-        ...body,
-        hash: `sha256:${createHash("sha256").update(canonicalJson(body)).digest("hex")}`,
-      };
-      entries.push(receipt);
-      return receipt;
-    },
-    list(swarmId) {
-      return swarmId === undefined
-        ? [...entries]
-        : entries.filter((entry) => entry.swarmId === swarmId);
-    },
-  };
+  readonly events: readonly SocietyTreeStreamEvent[];
 }
 
 export interface SwarmHubOptions {
@@ -171,7 +138,6 @@ export interface SwarmHubOptions {
   readonly leaseStore?: TenantLeaseStore;
   readonly now?: () => number;
   readonly operatorToken?: string;
-  readonly receiptLog?: SwarmControlReceiptLog;
 }
 
 export interface SwarmHub {
@@ -210,11 +176,13 @@ export interface SwarmHub {
     readonly swarmId: string;
     readonly workerId: string;
     readonly leases: readonly { readonly leaseId: string; readonly fence: number }[];
-  }): { readonly renewed: number; readonly lost: number };
+  }): SwarmHeartbeat;
   results(swarmId: string, after?: number): readonly SwarmResult[];
-  events(swarmId: string, after?: number): readonly SocietyTreeStreamEvent[];
-  receipts(swarmId: string): readonly SwarmControlReceipt[];
+  /** Apply one operator verb to the swarm's leases; it emits `agent.control` and writes a chained receipt. */
   control(input: SwarmControlInput): SwarmControlResult;
+  /** The swarm's `agent.control` events, for its board. */
+  controlEvents(swarmId: string, after?: number): readonly SocietyTreeStreamEvent[];
+  receipts(swarmId: string): readonly SwarmControlReceipt[];
   authorize(swarmId: string, token: string | undefined): boolean;
   owns(swarmId: string, shard: number, fence?: number): boolean;
   close(): void;
@@ -236,7 +204,6 @@ interface SwarmMeta {
   readonly nodeId: string;
   readonly subtaskId: string;
   readonly labels: Readonly<Record<string, string>>;
-  readonly squadId?: string;
 }
 
 type EncodedPayload = JsonObject & { readonly [SWARM_META]: JsonObject };
@@ -291,6 +258,10 @@ function labelsOf(value: unknown): Readonly<Record<string, string>> {
     labels[key] = raw;
   }
   return labels;
+}
+
+function squadOf(meta: SwarmMeta): string {
+  return meta.labels.squad ?? meta.nodeId;
 }
 
 function labelsMatch(
@@ -349,7 +320,6 @@ function encodePayload(
       nodeId: input.nodeId,
       subtaskId: input.subtaskId,
       labels,
-      ...(input.squadId === undefined ? {} : { squadId: input.squadId }),
     } as unknown as JsonObject,
   };
 }
@@ -378,31 +348,23 @@ function decodeItem(item: WorkQueueItem): {
       nodeId: meta.nodeId,
       subtaskId: meta.subtaskId,
       labels: labelsOf(meta.labels),
-      ...(meta.squadId === undefined ? {} : { squadId: text(meta.squadId, "squadId") }),
     },
     payload,
   };
 }
 
-function publicItem(
-  item: WorkQueueItem,
-  override?: { readonly nodeId?: string; readonly squadId?: string },
-  steerNotes?: readonly string[],
-): SwarmWorkItem {
+function publicItem(item: WorkQueueItem, steerNotes: readonly string[] = []): SwarmWorkItem {
   const { meta, payload } = decodeItem(item);
   return {
     id: item.id,
     idempotencyKey: item.idempotencyKey,
     swarmId: meta.swarmId,
-    nodeId: override?.nodeId ?? meta.nodeId,
+    nodeId: meta.nodeId,
     subtaskId: meta.subtaskId,
     kind: item.kind,
     payload,
     labels: meta.labels,
-    ...(override?.squadId === undefined && meta.squadId === undefined
-      ? {}
-      : { squadId: override?.squadId ?? meta.squadId }),
-    ...(steerNotes === undefined || steerNotes.length === 0 ? {} : { steerNotes: [...steerNotes] }),
+    ...(steerNotes.length === 0 ? {} : { steerNotes: [...steerNotes] }),
     attempts: item.attempts,
     maxAttempts: item.maxAttempts,
     state: item.state,
@@ -414,15 +376,6 @@ function bearer(req: IncomingMessage): string | undefined {
   if (typeof authorization !== "string") return undefined;
   const match = /^Bearer ([^\s]+)$/u.exec(authorization);
   return match?.[1];
-}
-
-function requestActor(req: IncomingMessage, body: JsonObject): string {
-  const header = req.headers["x-omega-actor"];
-  return typeof header === "string" && header.trim().length > 0
-    ? header
-    : typeof body.actor === "string" && body.actor.trim().length > 0
-      ? body.actor
-      : "operator";
 }
 
 async function readJson(req: IncomingMessage): Promise<JsonObject> {
@@ -464,37 +417,6 @@ function resultFromItem(item: WorkQueueItem, sequence: number, at: number): Swar
   };
 }
 
-const CONTROL_EVENT_ACTION: Readonly<
-  Record<
-    SwarmControlAction,
-    "paused" | "resumed" | "stopping" | "stopped" | "steered" | "held" | "released"
-  >
-> = {
-  pause: "paused",
-  resume: "resumed",
-  stop: "stopped",
-  steer: "steered",
-  retry: "resumed",
-  reassign: "steered",
-  hold: "held",
-  release: "released",
-};
-
-function controlScope(input: SwarmControlInput): SwarmControlScope {
-  if (input.scope === "member" && input.targetId === undefined)
-    throw new SwarmHubError("invalid_request", 400, "A member target is required.");
-  if (input.scope === "squad" && input.targetId === undefined)
-    throw new SwarmHubError("invalid_request", 400, "A squad target is required.");
-  if (input.scope === "swarm" && input.targetId !== undefined)
-    throw new SwarmHubError("invalid_request", 400, "A swarm control cannot have a target.");
-  return input.scope;
-}
-
-function controlNote(input: SwarmControlInput): string | undefined {
-  const value = input.note ?? input.reason;
-  return value === undefined ? undefined : text(value, "note", 8_192);
-}
-
 export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const shardCount = Math.max(1, Math.min(10_000, Math.floor(options.shardCount ?? 1)));
   const now = options.now ?? Date.now;
@@ -524,20 +446,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const authDigests = new Map<string, string>();
   const resultWaiters = new Map<string, Set<() => void>>();
   const resultSequences = new Map<string, number>();
-  const controlEvents = new Map<string, SocietyTreeStreamEvent[]>();
-  const controlSequences = new Map<string, number>();
-  const pausedMembers = new Set<string>();
-  const stoppedMembers = new Set<string>();
-  const pausedSquads = new Set<string>();
-  const stoppedSquads = new Set<string>();
-  const heldSwarms = new Set<string>();
-  const steeringNotes = new Map<string, string[]>();
-  const assignments = new Map<string, { readonly nodeId?: string; readonly squadId?: string }>();
-  const memberAssignments = new Map<
-    string,
-    { readonly nodeId?: string; readonly squadId?: string }
-  >();
-  const receiptLog = options.receiptLog ?? createSwarmControlReceiptLog();
+  const ledger = new SwarmControlLedger();
   let nextResultSequence = 0;
 
   const owned = (swarm: string, shard: number, fence?: number): boolean => {
@@ -626,68 +535,6 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       });
     });
   };
-  const memberKey = (swarm: string, target: string): string => `${swarm}/${target}`;
-  const effectiveAssignment = (
-    item: WorkQueueItem,
-    meta: SwarmMeta,
-  ): { readonly nodeId: string; readonly squadId: string } => {
-    const override =
-      assignments.get(item.idempotencyKey) ??
-      memberAssignments.get(memberKey(meta.swarmId, meta.subtaskId));
-    return {
-      nodeId: override?.nodeId ?? meta.nodeId,
-      squadId: override?.squadId ?? meta.squadId ?? meta.nodeId,
-    };
-  };
-  const isBlocked = (swarm: string, item: WorkQueueItem, meta: SwarmMeta): boolean => {
-    const assignment = effectiveAssignment(item, meta);
-    return (
-      heldSwarms.has(swarm) ||
-      stoppedMembers.has(memberKey(swarm, meta.subtaskId)) ||
-      pausedMembers.has(memberKey(swarm, meta.subtaskId)) ||
-      pausedSquads.has(memberKey(swarm, assignment.squadId)) ||
-      stoppedSquads.has(memberKey(swarm, assignment.squadId))
-    );
-  };
-  const locate = (
-    swarm: string,
-    target: string,
-    squad?: boolean,
-  ): readonly {
-    readonly item: WorkQueueItem;
-    readonly shard: number;
-    readonly meta: SwarmMeta;
-    readonly assignment: { readonly nodeId: string; readonly squadId: string };
-  }[] => {
-    const found: {
-      readonly item: WorkQueueItem;
-      readonly shard: number;
-      readonly meta: SwarmMeta;
-      readonly assignment: { readonly nodeId: string; readonly squadId: string };
-    }[] = [];
-    for (let shard = 0; shard < shardCount; shard += 1) {
-      for (const item of queue.list({ tenantId: shardKey(swarm, shard) })) {
-        const { meta } = decodeItem(item);
-        if (meta.swarmId !== swarm) continue;
-        const assignment = effectiveAssignment(item, meta);
-        const matches = squad
-          ? assignment.squadId === target || assignment.nodeId === target
-          : target.length === 0 ||
-            item.id === target ||
-            item.idempotencyKey === target ||
-            meta.subtaskId === target;
-        if (matches) found.push({ item, shard, meta, assignment });
-      }
-    }
-    return found;
-  };
-  const takeNotes = (item: WorkQueueItem): readonly string[] | undefined => {
-    const { meta } = decodeItem(item);
-    const key = memberKey(meta.swarmId, meta.subtaskId);
-    const notes = steeringNotes.get(key);
-    if (notes !== undefined) steeringNotes.delete(key);
-    return notes;
-  };
   const findCandidate = (
     request: SwarmLeaseRequest,
     shards: readonly number[],
@@ -712,13 +559,111 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         if (
           meta.swarmId !== request.swarmId ||
           !labelsMatch(meta.labels, request.labels ?? {}) ||
-          isBlocked(request.swarmId, item, meta)
+          ledger.parked(request.swarmId, { memberId: meta.subtaskId, squad: squadOf(meta) })
         )
           continue;
         return { item, shard, fence };
       }
     }
     return undefined;
+  };
+
+  interface Located {
+    readonly item: WorkQueueItem;
+    readonly shard: number;
+    readonly meta: SwarmMeta;
+  }
+  // The newest item of each member the target names; a retried member keeps its old, settled items too.
+  const locate = (swarm: string, scope: "member" | "squad", target: string): readonly Located[] => {
+    const latest = new Map<string, Located>();
+    for (let shard = 0; shard < shardCount; shard += 1) {
+      for (const item of queue.list({ tenantId: shardKey(swarm, shard) })) {
+        const { meta } = decodeItem(item);
+        const matches =
+          scope === "squad"
+            ? squadOf(meta) === target
+            : meta.subtaskId === target || item.idempotencyKey === target || item.id === target;
+        if (meta.swarmId === swarm && matches) latest.set(item.idempotencyKey, { item, shard, meta });
+      }
+    }
+    return [...latest.values()];
+  };
+  // Settle a live item as failed, never retryable: a leased one loses its lease (its worker sees that on its next
+  // heartbeat), and a queued one is claimed by the hub first. Under the shard fence, like every queue write.
+  const revoke = (swarm: string, entry: Located, reason: string): void => {
+    const fence = ensureOwnership(swarm, entry.shard);
+    const leaseId =
+      entry.item.state === "leased"
+        ? entry.item.leaseId
+        : queue.lease(CONTROL_WORKER, {
+            tenantId: shardKey(swarm, entry.shard),
+            idempotencyKey: entry.item.idempotencyKey,
+            now: Math.max(now(), entry.item.notBefore ?? 0),
+            fenceFor: () => ({ epoch: fence, shard: entry.shard }),
+          })?.leaseId;
+    if (leaseId === undefined) return;
+    queue.fail(leaseId, reason, { now: now(), retryable: false });
+    assertOwned(swarm, entry.shard, fence);
+  };
+  // Enqueue the member again under its same idempotency key and node (so the same shard), optionally relabelled.
+  const requeue = (swarm: string, entry: Located, labels = entry.meta.labels): void => {
+    const fence = ensureOwnership(swarm, entry.shard);
+    const { payload } = decodeItem(entry.item);
+    queue.enqueue(
+      {
+        idempotencyKey: entry.item.idempotencyKey,
+        kind: entry.item.kind,
+        payload: encodePayload({ ...entry.meta, kind: entry.item.kind, payload }, labels),
+        tenantId: shardKey(swarm, entry.shard),
+        priority: entry.item.priority,
+        maxAttempts: entry.item.maxAttempts,
+      },
+      { now: now() },
+    );
+    assertOwned(swarm, entry.shard, fence);
+  };
+  const applyControl = (
+    swarm: string,
+    input: SwarmControlInput,
+    entries: readonly Located[],
+  ): SwarmControlStatus => {
+    const live = entries.filter(({ item }) => item.state === "queued" || item.state === "leased");
+    switch (input.action) {
+      case "hold":
+      case "release":
+        ledger.hold(swarm, input.action === "hold");
+        return "delivered";
+      case "pause":
+      case "resume": {
+        if (live.length === 0) return "not_running";
+        const on = input.action === "pause";
+        if (input.scope === "squad") ledger.pause(swarm, "squad", input.targetId!, on);
+        else for (const { meta } of live) ledger.pause(swarm, "member", meta.subtaskId, on);
+        return "delivered";
+      }
+      case "stop":
+        for (const entry of live) revoke(swarm, entry, "stopped_by_operator");
+        return live.length === 0 ? "not_running" : "delivered";
+      case "steer":
+        for (const memberId of new Set(live.map(({ meta }) => meta.subtaskId)))
+          ledger.queueSteer(swarm, memberId, input.note!);
+        return live.length === 0 ? "not_running" : "queued";
+      case "retry":
+      case "reassign": {
+        const settled = entries.filter(({ item }) => item.state !== "done");
+        for (const entry of settled) {
+          if (entry.item.state === "queued" && input.action === "retry") continue;
+          if (entry.item.state === "queued" || entry.item.state === "leased")
+            revoke(swarm, entry, `${input.action === "retry" ? "retried" : "reassigned"}_by_operator`);
+          requeue(
+            swarm,
+            entry,
+            input.labels === undefined ? entry.meta.labels : { ...entry.meta.labels, ...input.labels },
+          );
+        }
+        return settled.length === 0 ? "not_running" : "delivered";
+      }
+    }
   };
 
   for (let shard = 0; shard < shardCount; shard += 1) {
@@ -763,7 +708,6 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       )
         throw new SwarmHubError("invalid_request", 400, "payload must be an object.");
       const labels = labelsOf(input.labels);
-      const squadId = input.squadId === undefined ? undefined : text(input.squadId, "squadId");
       const shard = shardForKey(nodeId, shardCount);
       const fence = ensureOwnership(id, shard);
       const result = queue.enqueue(
@@ -771,15 +715,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           idempotencyKey: `${id}/${nodeId}/${subtaskId}`,
           kind,
           payload: encodePayload(
-            {
-              ...input,
-              swarmId: id,
-              nodeId,
-              subtaskId,
-              kind,
-              payload: input.payload,
-              ...(squadId === undefined ? {} : { squadId }),
-            },
+            { ...input, swarmId: id, nodeId, subtaskId, kind, payload: input.payload },
             labels,
           ),
           tenantId: shardKey(id, shard),
@@ -818,10 +754,9 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
             fenceFor: () => ({ epoch: candidate.fence, shard: candidate.shard }),
           });
           if (lease !== undefined) {
-            const leasedMeta = decodeItem(lease.item).meta;
-            const leasedAssignment = effectiveAssignment(lease.item, leasedMeta);
+            const { meta } = decodeItem(lease.item);
             return {
-              item: publicItem(lease.item, leasedAssignment, takeNotes(lease.item)),
+              item: publicItem(lease.item, ledger.takeSteer(id, meta.subtaskId)),
               leaseId: lease.leaseId,
               leaseExpiresAt: lease.item.leaseExpiresAt!,
               fence: candidate.fence,
@@ -897,23 +832,20 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       return failed;
     },
 
-    heartbeat(input): { readonly renewed: number; readonly lost: number } {
+    heartbeat(input): SwarmHeartbeat {
       const id = swarmId(input.swarmId);
       const workerId = text(input.workerId, "workerId");
       let renewed = 0;
-      let lost = 0;
+      const lostLeases: string[] = [];
+      const steer: Record<string, readonly string[]> = {};
       for (const lease of input.leases) {
         try {
           const item = queue
             .list({ state: "leased" })
             .find((candidate) => candidate.leaseId === lease.leaseId);
-          if (item === undefined) {
-            lost += 1;
-            continue;
-          }
-          const { meta } = decodeItem(item);
-          if (meta.swarmId !== id) {
-            lost += 1;
+          const meta = item === undefined ? undefined : decodeItem(item).meta;
+          if (meta === undefined || meta.swarmId !== id) {
+            lostLeases.push(lease.leaseId);
             continue;
           }
           const shard = shardForKey(meta.nodeId, shardCount);
@@ -921,12 +853,19 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           // Heartbeats stay in memory; a takeover gives live leases a fresh grace window instead.
           queue.heartbeat(lease.leaseId, { now: now() });
           renewed += 1;
+          const notes = ledger.takeSteer(id, meta.subtaskId);
+          if (notes.length > 0) steer[lease.leaseId] = notes;
         } catch {
-          lost += 1;
+          lostLeases.push(lease.leaseId);
         }
       }
       void workerId;
-      return { renewed, lost };
+      return {
+        renewed,
+        lost: lostLeases.length,
+        ...(lostLeases.length === 0 ? {} : { lostLeases }),
+        ...(Object.keys(steer).length === 0 ? {} : { steer }),
+      };
     },
 
     results(inputSwarmId, after = -1): readonly SwarmResult[] {
@@ -947,261 +886,67 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       return out;
     },
 
-    events(inputSwarmId, after = -1): readonly SocietyTreeStreamEvent[] {
-      const id = swarmId(inputSwarmId);
-      return (controlEvents.get(id) ?? []).filter((event) => event.sequence > after);
-    },
-
-    receipts(inputSwarmId): readonly SwarmControlReceipt[] {
-      return receiptLog.list(swarmId(inputSwarmId));
-    },
-
     control(input): SwarmControlResult {
       const id = swarmId(input.swarmId);
-      const scope = controlScope({ ...input, swarmId: id });
-      if (!(input.action in CONTROL_EVENT_ACTION))
-        throw new SwarmHubError("invalid_request", 400, "Unknown swarm control action.");
+      const scope = input.scope;
       const action = input.action;
-      if (
-        (scope === "swarm" && action !== "hold" && action !== "release") ||
-        (scope !== "swarm" && (action === "hold" || action === "release"))
-      ) {
-        throw new SwarmHubError(
-          "invalid_request",
-          400,
-          `${action} is not valid for ${scope} control.`,
-        );
-      }
-      const actor = text(input.actor ?? "operator", "actor", 128);
-      const targetId = input.targetId === undefined ? undefined : text(input.targetId, "targetId");
-      const note = controlNote(input);
-      const reason = note ?? `${action} requested by ${actor}`;
-      const located = targetId === undefined ? [] : locate(id, targetId, scope === "squad");
-      const memberTargets =
-        scope === "member"
-          ? [
-              ...new Set([
-                ...(targetId === undefined ? [] : [targetId]),
-                ...located.map(({ meta }) => meta.subtaskId),
-              ]),
-            ]
-          : located.map(({ meta }) => meta.subtaskId);
-      let status: SwarmControlResult["status"] = "delivered";
-      const affected =
-        scope === "swarm" ||
-        located.length > 0 ||
-        action === "pause" ||
-        action === "resume" ||
-        action === "stop" ||
-        action === "steer" ||
-        action === "hold" ||
-        action === "release";
-
-      if (action === "hold" || action === "release") {
-        if (scope !== "swarm")
-          throw new SwarmHubError("invalid_request", 400, `${action} is only valid for a swarm.`);
-        if (action === "hold") heldSwarms.add(id);
-        else heldSwarms.delete(id);
-        wake(id);
-      } else if (action === "pause" || action === "resume") {
-        const targetSet =
-          scope === "member" ? memberTargets : scope === "squad" ? [targetId!] : [id];
-        const destination = action === "pause" ? pausedMembers : pausedMembers;
-        if (scope === "squad") {
-          if (action === "pause") pausedSquads.add(memberKey(id, targetId!));
-          else pausedSquads.delete(memberKey(id, targetId!));
-        } else if (scope === "swarm") {
-          if (action === "pause") heldSwarms.add(id);
-          else heldSwarms.delete(id);
-        } else {
-          for (const target of targetSet) {
-            if (action === "pause") destination.add(memberKey(id, target));
-            else destination.delete(memberKey(id, target));
-          }
-        }
-        if (action === "resume") wake(id);
-      } else if (action === "stop") {
-        if (scope === "swarm") {
-          heldSwarms.add(id);
-          for (const item of locate(id, "", false)) {
-            if (item.item.state !== "leased" || item.item.leaseId === undefined) continue;
-            try {
-              queue.fail(item.item.leaseId, "worker_revoked", { now: now(), retryable: false });
-            } catch {
-              /* takeover won the lease */
-            }
-          }
-        } else if (scope === "squad") {
-          stoppedSquads.add(memberKey(id, targetId!));
-          for (const item of located) {
-            if (item.item.state !== "leased" || item.item.leaseId === undefined) continue;
-            try {
-              queue.fail(item.item.leaseId, "worker_revoked", { now: now(), retryable: false });
-            } catch {
-              /* takeover won the lease */
-            }
-          }
-        } else {
-          for (const target of memberTargets) stoppedMembers.add(memberKey(id, target));
-          for (const item of located) {
-            if (item.item.state !== "leased" || item.item.leaseId === undefined) continue;
-            try {
-              queue.fail(item.item.leaseId, "worker_revoked", { now: now(), retryable: false });
-            } catch {
-              /* takeover won the lease */
-            }
-          }
-        }
-        wake(id);
-      } else if (action === "steer") {
-        if (note === undefined)
-          throw new SwarmHubError("invalid_request", 400, "A steer note is required.");
-        const targets =
-          scope === "member" ? memberTargets : located.map(({ meta }) => meta.subtaskId);
-        if (scope === "swarm")
-          throw new SwarmHubError(
-            "invalid_request",
-            400,
-            "Steer requires a member or squad target.",
-          );
-        for (const target of targets) {
-          const key = memberKey(id, target);
-          const notes = steeringNotes.get(key) ?? [];
-          notes.push(note);
-          steeringNotes.set(key, notes);
-        }
-        if (targets.length === 0) status = "queued";
-      } else if (action === "retry") {
-        if (scope === "swarm")
-          throw new SwarmHubError(
-            "invalid_request",
-            400,
-            "Retry requires a member or squad target.",
-          );
-        if (located.length === 0) status = "not_running";
-        for (const target of located) {
-          if (target.item.state === "done") continue;
-          if (target.item.state === "leased" && target.item.leaseId !== undefined) {
-            try {
-              queue.fail(target.item.leaseId, "worker_revoked", { now: now(), retryable: false });
-            } catch {
-              continue;
-            }
-          }
-          const current = queue.get(target.item.id);
-          if (current === undefined || (current.state !== "failed" && current.state !== "dead"))
-            continue;
-          const inputForQueue: SwarmDispatchInput = {
-            swarmId: id,
-            nodeId: target.assignment.nodeId,
-            subtaskId: target.meta.subtaskId,
-            kind: current.kind,
-            payload: decodeItem(current).payload,
-            labels: target.meta.labels,
-            squadId: target.assignment.squadId,
-            maxAttempts: current.maxAttempts,
-          };
-          queue.enqueue(
-            {
-              idempotencyKey: current.idempotencyKey,
-              kind: current.kind,
-              payload: encodePayload(inputForQueue, target.meta.labels),
-              tenantId: shardKey(id, target.shard),
-              maxAttempts: current.maxAttempts,
-            },
-            { now: now() },
-          );
-        }
-        wake(id);
-      } else if (action === "reassign") {
-        const nodeId = input.nodeId === undefined ? undefined : text(input.nodeId, "nodeId");
-        const squadId = input.squadId === undefined ? undefined : text(input.squadId, "squadId");
-        if (nodeId === undefined && squadId === undefined)
-          throw new SwarmHubError("invalid_request", 400, "reassign needs nodeId or squadId.");
-        if (scope === "swarm")
-          throw new SwarmHubError(
-            "invalid_request",
-            400,
-            "Reassign requires a member or squad target.",
-          );
-        const targets =
-          located.length === 0 && targetId !== undefined
-            ? [{ item: undefined, meta: { subtaskId: targetId } as SwarmMeta }]
-            : located;
-        for (const target of targets) {
-          const assignment = {
-            ...(nodeId === undefined ? {} : { nodeId }),
-            ...(squadId === undefined ? {} : { squadId }),
-          };
-          const key = target.item?.idempotencyKey;
-          if (key === undefined)
-            memberAssignments.set(memberKey(id, target.meta.subtaskId), assignment);
-          else assignments.set(key, assignment);
-        }
-        if (targets.length === 0) status = "not_running";
-      }
-
-      if (!affected && status === "delivered") status = "not_running";
-      const eventTarget = targetId ?? (scope === "swarm" ? "swarm" : "unknown");
-      const eventList = controlEvents.get(id) ?? [];
-      const sequence = controlSequences.get(id) ?? 0;
-      const event: SocietyTreeStreamEvent = {
-        protocol: OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
-        runId: id,
-        sequence,
-        timestamp: new Date(now()).toISOString(),
-        kind: "agent.control",
-        nodeId: located[0]?.assignment.nodeId ?? input.nodeId ?? eventTarget,
-        metadata: {
-          action: CONTROL_EVENT_ACTION[action],
-          actor,
-          scope,
-          ...(scope === "member" && targetId !== undefined ? { taskId: targetId } : {}),
-          reason,
-          ...(action === "retry" ? { requestedAction: action } : {}),
-          ...(action === "reassign"
-            ? {
-                requestedAction: action,
-                nodeId: input.nodeId ?? null,
-                squadId: input.squadId ?? null,
-              }
-            : {}),
-        },
-      };
-      eventList.push(event);
-      controlEvents.set(id, eventList);
-      controlSequences.set(id, sequence + 1);
-      const targetFields = targetId === undefined ? {} : { targetId };
-      const taskFields = scope === "member" && targetId !== undefined ? { taskId: targetId } : {};
-      const receiptNoteFields =
-        action === "steer" && note !== undefined
-          ? {
-              noteLength: note.length,
-              noteSha256: `sha256:${createHash("sha256").update(note).digest("hex")}`,
-            }
-          : {};
-      const receipt = receiptLog.append({
+      const allowed = scope === "swarm" ? SWARM_SWARM_ACTIONS : SWARM_MEMBER_ACTIONS;
+      if ((scope !== "member" && scope !== "squad" && scope !== "swarm") || !allowed.has(action))
+        throw new SwarmHubError("invalid_request", 400, `${action} is not a ${scope} control.`);
+      const targetId =
+        scope === "swarm" ? undefined : text(input.targetId, scope === "squad" ? "squad" : "member");
+      const note = action === "steer" ? text(input.note, "note", 8_192) : undefined;
+      const reason = input.reason === undefined ? undefined : text(input.reason, "reason", 1_024);
+      const labels = input.labels === undefined ? undefined : labelsOf(input.labels);
+      if (action === "reassign" && (labels === undefined || Object.keys(labels).length === 0))
+        throw new SwarmHubError("invalid_request", 400, "reassign needs the labels to move to.");
+      const actor = text(input.actor, "actor", 256);
+      const entries = targetId === undefined ? [] : locate(id, scope as "member" | "squad", targetId);
+      const status = applyControl(
+        id,
+        { ...input, ...(note === undefined ? {} : { note }), ...(labels === undefined ? {} : { labels }) },
+        entries,
+      );
+      wake(id);
+      const members = new Map<string, SwarmControlMember>();
+      if (status !== "not_running")
+        for (const { item, meta } of entries)
+          members.set(meta.subtaskId, {
+            memberId: meta.subtaskId,
+            taskId: item.idempotencyKey,
+            nodeId: meta.nodeId,
+            squad: squadOf(meta),
+          });
+      const recorded = ledger.record({
         swarmId: id,
+        scope,
         action,
         actor,
-        scope,
-        ...targetFields,
-        ...taskFields,
-        ...receiptNoteFields,
         status,
-        reason: action === "steer" ? "steer note queued" : reason,
-        at: event.timestamp,
+        ...(targetId === undefined ? {} : { targetId }),
+        members: [...members.values()],
+        ...(reason === undefined ? {} : { reason }),
+        ...(note === undefined ? {} : { note }),
+        at: new Date(now()).toISOString(),
       });
       return {
         swarmId: id,
         scope,
         action,
         status,
-        ...targetFields,
-        ...taskFields,
-        receipt,
-        event,
+        ...(targetId === undefined ? {} : { targetId }),
+        members: [...members.keys()],
+        receipt: recorded.receipt,
+        events: recorded.events,
       };
+    },
+
+    controlEvents(inputSwarmId, after = -1): readonly SocietyTreeStreamEvent[] {
+      return ledger.events(swarmId(inputSwarmId), after);
+    },
+
+    receipts(inputSwarmId): readonly SwarmControlReceipt[] {
+      return ledger.receipts(swarmId(inputSwarmId));
     },
 
     authorize(inputSwarmId, token): boolean {
@@ -1240,10 +985,37 @@ function errorResponse(context: ServeMountContext, error: unknown): void {
   });
 }
 
+const CONTROL_ROUTE =
+  /^\/swarm\/v1\/swarms\/([^/]+)\/(?:(members|squads)\/([^/]+)\/(pause|resume|stop|steer|retry|reassign)|(hold|release))$/u;
+const RECEIPTS_ROUTE = /^\/swarm\/v1\/swarms\/([^/]+)\/receipts$/u;
+
+/**
+ * Who may steer a swarm: the operator (the serve credential), or a signed-in user named as an approver. A worker's
+ * swarm token is never enough, and the actor is taken from the credential, never from the request.
+ */
+function controlActor(
+  context: ServeMountContext,
+  operatorToken: string | undefined,
+  approvers: readonly string[],
+): string {
+  const principal = context.principal;
+  if (principal?.kind === "user") {
+    if (approvers.includes(principal.id)) return principal.id;
+    throw new SwarmHubError("forbidden", 403, "Only a named approver may control a swarm.");
+  }
+  if (
+    principal?.kind === "token" ||
+    (operatorToken !== undefined && bearer(context.req) === operatorToken)
+  )
+    return "operator";
+  throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
+}
+
 async function handleSwarm(
   context: ServeMountContext,
   hub: SwarmHub,
   operatorToken: string | undefined,
+  approvers: readonly string[] = [],
 ): Promise<void> {
   const headers = { ...context.cors, "cache-control": "no-store" };
   try {
@@ -1264,65 +1036,52 @@ async function handleSwarm(
       jsonResponse(context, 201, created);
       return;
     }
-    const streamMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(results|events|stream|receipts)$/u.exec(
-      context.pathname,
-    );
-    if (streamMatch !== null && context.method === "GET") {
-      const id = decodeURIComponent(streamMatch[1]!);
+    const control = context.method === "POST" ? CONTROL_ROUTE.exec(context.pathname) : null;
+    if (control !== null) {
+      const actor = controlActor(context, operatorToken, approvers);
+      const body = await readJson(context.req);
+      const member = control[2] === undefined ? undefined : decodeURIComponent(control[3]!);
+      const result = hub.control({
+        swarmId: decodeURIComponent(control[1]!),
+        scope: control[2] === undefined ? "swarm" : control[2] === "members" ? "member" : "squad",
+        action: (control[4] ?? control[5]) as SwarmControlAction,
+        actor,
+        ...(member === undefined ? {} : { targetId: member }),
+        ...(typeof body.note === "string" ? { note: body.note } : {}),
+        ...(typeof body.reason === "string" ? { reason: body.reason } : {}),
+        ...(body.labels === undefined ? {} : { labels: labelsOf(body.labels) }),
+      });
+      jsonResponse(context, 200, result);
+      return;
+    }
+    const receipts = context.method === "GET" ? RECEIPTS_ROUTE.exec(context.pathname) : null;
+    if (receipts !== null) {
+      controlActor(context, operatorToken, approvers);
+      context.req.resume();
+      jsonResponse(context, 200, { receipts: hub.receipts(decodeURIComponent(receipts[1]!)) });
+      return;
+    }
+    const match = /^\/swarm\/v1\/swarms\/([^/]+)\/results$/u.exec(context.pathname);
+    if (match !== null && context.method === "GET") {
+      const id = decodeURIComponent(match[1]!);
       if (!hub.authorize(id, bearer(context.req)))
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
-      const after = Number(new URLSearchParams(context.search ?? "").get("after") ?? "-1");
-      if (streamMatch[2] === "receipts") {
-        jsonResponse(context, 200, { receipts: hub.receipts(id) });
-        return;
-      }
-      const records = streamMatch[2] === "results" ? hub.results(id, after) : hub.events(id, after);
+      const results = hub.results(
+        id,
+        Number(new URLSearchParams(context.search ?? "").get("after") ?? "-1"),
+      );
       if (context.res.headersSent === false)
         context.res.writeHead(200, {
           ...headers,
           "content-type": "text/event-stream",
           connection: "keep-alive",
         });
-      for (const record of records) {
-        const kind = streamMatch[2] === "results" ? "result" : "event";
-        const sequence = record.sequence;
-        context.res.write(`id: ${sequence}\nevent: ${kind}\ndata: ${JSON.stringify(record)}\n\n`);
-      }
+      for (const result of results)
+        context.res.write(
+          `id: ${result.sequence}\nevent: result\ndata: ${JSON.stringify(result)}\n\n`,
+        );
       context.res.end();
-      return;
-    }
-    const controlMatch =
-      /^\/swarm\/v1\/swarms\/([^/]+)\/(members|squads)\/([^/]+)\/(pause|resume|stop|steer|retry|reassign)$/u.exec(
-        context.pathname,
-      );
-    const swarmControlMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(hold|release)$/u.exec(
-      context.pathname,
-    );
-    if (context.method === "POST" && (controlMatch !== null || swarmControlMatch !== null)) {
-      const match = controlMatch ?? swarmControlMatch!;
-      const id = decodeURIComponent(match[1]!);
-      if (!hub.authorize(id, bearer(context.req)))
-        throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
-      const body = await readJson(context.req);
-      const scope: SwarmControlScope =
-        controlMatch === null ? "swarm" : controlMatch[2] === "members" ? "member" : "squad";
-      const targetId = controlMatch === null ? undefined : decodeURIComponent(controlMatch[3]!);
-      const action = (
-        controlMatch === null ? swarmControlMatch![2] : controlMatch[4]
-      ) as SwarmControlAction;
-      const result = hub.control({
-        swarmId: id,
-        scope,
-        action,
-        ...(targetId === undefined ? {} : { targetId }),
-        actor: requestActor(context.req, body),
-        ...(typeof body.note === "string" ? { note: body.note } : {}),
-        ...(typeof body.reason === "string" ? { reason: body.reason } : {}),
-        ...(typeof body.nodeId === "string" ? { nodeId: body.nodeId } : {}),
-        ...(typeof body.squadId === "string" ? { squadId: body.squadId } : {}),
-      });
-      jsonResponse(context, 200, result);
       return;
     }
     if (!context.pathname.startsWith(`${SWARM_PREFIX}/`)) {
@@ -1406,6 +1165,8 @@ async function handleSwarm(
 
 export interface SwarmMountOptions extends SwarmHubOptions {
   readonly operatorToken?: string;
+  /** Signed-in users who may control a swarm, besides the operator credential. */
+  readonly approvers?: readonly string[];
 }
 
 export function createSwarmMount(options: SwarmMountOptions = {}): {
@@ -1420,7 +1181,7 @@ export function createSwarmMount(options: SwarmMountOptions = {}): {
       pathname.startsWith(`${SWARM_PREFIX}/`) ||
       (method === "POST" && pathname === "/runs/claim-next"),
     access: ({ pathname }) => (pathname === "/runs/claim-next" ? "token" : "open"),
-    handle: (context) => handleSwarm(context, hub, options.operatorToken),
+    handle: (context) => handleSwarm(context, hub, options.operatorToken, options.approvers),
   };
   return { mount, hub, close: () => hub.close() };
 }

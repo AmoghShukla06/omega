@@ -2,7 +2,7 @@
 // `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. Not a stable public API.
 export { studioChangeHub, type StudioChangeListener } from "./changes/change-hub.js";
 export { serveChangeStream } from "./changes/change-stream.js";
-export { StudioReceiptLog, SwarmControlReceiptLog, type SwarmControlReceipt, type SwarmControlReceiptDraft } from "./receipts/receipt-log.js";
+export { StudioReceiptLog } from "./receipts/receipt-log.js";
 export { receiptRoutes } from "./receipts/routes.js";
 export type { StudioRouteContext, StudioServerState } from "./routes/route.js";
 export { StudioOpenStreams } from "./stream/sse-writer.js";
