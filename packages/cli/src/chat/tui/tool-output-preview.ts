@@ -21,7 +21,7 @@ import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; im
 import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
 import { redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
-import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import { toolResultBody, toolCardBody, isOmegaWireEnvelope } from "./tool-card-body.js";
 import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 
@@ -113,7 +113,8 @@ function jsonPreviewEntries(value: object): JsonPreviewEntry[] {
     if (!Object.hasOwn(record, key)) continue;
     const propertyValue = record[key];
     if (isOmittedJsonProperty(propertyValue)) continue;
-    entries.push({ key, value: propertyValue });
+    // Every later check (a credential name, a key too long to print) reads the key the receipt prints.
+    entries.push({ key: terminalSafeJsonString(key), value: propertyValue });
     if (entries.length > BOUNDED_JSON_MAX_PROPERTIES) break;
   }
   return entries;
@@ -124,7 +125,7 @@ function jsonEntryCap(value: object): number {
 }
 
 function jsonPropertyKey(entry: JsonPreviewEntry): string {
-  return entry.key === undefined ? "" : `${JSON.stringify(boundedJsonText(entry.key, JSON_KEY_MAX_CHARS))}: `;
+  return entry.key === undefined ? "" : `${stringifyTerminalSafeJson(boundedJsonText(entry.key, JSON_KEY_MAX_CHARS))}: `;
 }
 
 /**
@@ -144,7 +145,7 @@ function smallJsonText(
   else if (typeof value === "boolean") text = String(value);
   else if (typeof value === "string" || typeof value === "bigint") {
     const stringValue = String(value);
-    text = stringValue.length <= maxChars ? JSON.stringify(stringValue) : undefined;
+    text = stringValue.length <= maxChars ? jsonStringText(stringValue) : undefined;
   }
   else if (isOmittedJsonProperty(value)) text = arrayElement ? "null" : undefined;
   else if (depth < BOUNDED_JSON_MAX_DEPTH && !active.has(value as object)) {
@@ -195,7 +196,7 @@ function minimumJsonValueLength(
 ): number {
   if (typeof value === "string" || typeof value === "bigint") {
     const stringValue = String(value);
-    return stringValue.length <= 1_024 ? JSON.stringify(stringValue).length : JSON_TRUNCATED_VALUE.length;
+    return stringValue.length <= 1_024 ? jsonStringText(stringValue).length : JSON_TRUNCATED_VALUE.length;
   }
   if (typeof value !== "object" || value === null) {
     return smallJsonText(value, depth, active, arrayElement)?.length ?? 0;
@@ -219,9 +220,23 @@ function compactJsonValueLength(value: unknown, depth: number, minimum: number):
  */
 const REDACTION_LOOKAHEAD_CHARS = 8_192;
 
-/** One JSON string value as the receipt's final safeTuiText pass reads it. */
+/**
+ * One JSON string as the receipt's final safeTuiText pass reads it. That pass sanitizes the receipt as one
+ * text, so a sequence left open in one key or value could swallow the next; each string is sanitized alone.
+ */
 function terminalSafeJsonString(value: string): string {
-  return JSON.parse(sanitizeExternalTerminalText(JSON.stringify(value))) as string;
+  if (sanitizeExternalTerminalText(value) === value) return value;
+  try {
+    return JSON.parse(sanitizeExternalTerminalText(JSON.stringify(value))) as string;
+  } catch {
+    // A removed sequence took an escape's backslash, so the string no longer parses: strip the raw text.
+    return sanitizeExternalTerminalText(value);
+  }
+}
+
+/** A string as JSON text the final pass leaves unchanged, so it judges exactly what this writer judged. */
+function jsonStringText(value: string): string {
+  return stringifyTerminalSafeJson(terminalSafeJsonString(value));
 }
 
 /** What the receipt's final safeTuiText pass does to one JSON string value, applied before a cut instead. */
@@ -237,7 +252,7 @@ function boundedStringJson(
   reservedChars: number,
   credentialKey: boolean,
 ): boolean {
-  if (value.length <= BOUNDED_JSON_MAX_STRING_CHARS && writer.appendWithReserve(JSON.stringify(value), reservedChars)) {
+  if (value.length <= BOUNDED_JSON_MAX_STRING_CHARS && writer.appendWithReserve(jsonStringText(value), reservedChars)) {
     return true;
   }
   const available = writer.remaining - reservedChars;
@@ -254,7 +269,7 @@ function boundedStringJson(
   const maxChars = Math.min(available - JSON_TRUNCATED_VALUE.length, BOUNDED_JSON_MAX_STRING_CHARS);
   const window = value.slice(0, Math.max(0, maxChars) + REDACTION_LOOKAHEAD_CHARS);
   const head = maxChars > 0 ? redactedJsonString(window) : "";
-  const truncated = (length: number): string => JSON.stringify(`${head.slice(0, length)}${BOUNDED_JSON_TRUNCATION}`);
+  const truncated = (length: number): string => stringifyTerminalSafeJson(`${head.slice(0, length)}${BOUNDED_JSON_TRUNCATION}`);
   let low = 0;
   let high = Math.max(0, Math.min(maxChars, window.length < value.length ? head.length - REDACTION_LOOKAHEAD_CHARS : head.length));
   while (low < high) {

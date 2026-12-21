@@ -3,6 +3,8 @@ import type { ToolResult } from "@omega/core";
 import { previewToolResult } from "./tool-output-preview.js";
 import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
 import { toolCardBody } from "./tool-card-body.js";
+import { safeTuiText } from "./error-safety.js";
+import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 
 /**
  * DEFECT D regression. The owner asked "What do you remember of me?", `memory_status` ran, and the card
@@ -298,6 +300,59 @@ describe("previewToolResult — never a raw JSON wall", () => {
 
       expect(raw).not.toContain(secret.slice(0, 8));
       expect(read(receipt)).toBe("[redacted]");
+    });
+
+    describe("with terminal controls in the key", () => {
+      // The final pass strips terminal sequences from the receipt before it reads a key, so a key can name
+      // a credential only once stripped. C0 controls stay escaped in JSON, so that pass keeps them.
+      const keys = [
+        { name: "a C1 CSI before the name", key: "\u009b0mtoken", hidden: true },
+        { name: "a C1 CSI inside the name", key: "to\u009b0mken", hidden: true },
+        { name: "C1 CSI parameters inside the name", key: "pass\u009b1;2mword", hidden: true },
+        ...["\u009d", "\u0090", "\u0098", "\u009e", "\u009f"].map((introducer) => ({
+          name: `a C1 string sequence (${introducer.charCodeAt(0).toString(16)}) before the name`,
+          key: `${introducer}ab\u009ctoken`,
+          hidden: true,
+        })),
+        { name: "a C0 control inside the name", key: "to\u0000ken", hidden: true },
+        { name: "a zero-width space inside the name", key: "to\u200bken", hidden: true },
+        { name: "bidi controls around the name", key: "\u2066to\u202eken\u2069", hidden: true },
+        { name: "DEL and a line separator inside the name", key: "to\u007fk\u2028en", hidden: true },
+        { name: "a C0 CSI before the name", key: "\u001b[0mtoken", hidden: false },
+      ];
+      const layouts = [
+        { layout: "at the string cap", length: 70_000, content: (key: string, value: string) => ({ [key]: value }) },
+        { layout: "under sibling pressure", length: 2_000, content: (key: string, value: string) => ({ [key]: value, ...filler }) },
+        { layout: "in a nested list", length: 70_000, content: (key: string, value: string) => ({ outer: { [key]: [value] } }) },
+      ];
+      const cases = layouts.flatMap((layout) => keys.map((key) => ({ ...layout, ...key })));
+
+      it.each(cases)("judges $name $layout as the whole receipt shows it", ({ key, hidden, length, content }) => {
+        const secret = opaque(length);
+        const value = content(key, `/${secret}`);
+        const { raw } = receiptOf(value);
+        const probe = secret.slice(0, 24);
+
+        // Uncut, the final pass judges the whole value under the stripped key.
+        expect(safeTuiText(JSON.stringify(value, null, 2)).includes(probe)).toBe(!hidden);
+        expect(raw.includes(probe)).toBe(!hidden);
+        // The final pass reads the receipt exactly as written, so it judges what the writer judged.
+        expect(sanitizeExternalTerminalText(raw)).toBe(raw);
+      });
+
+      it("keeps a sequence opened in one key from reaching into the next", () => {
+        const { raw, receipt } = receiptOf({ "tok\u009d": 1, "\u009cen": `/${opaque(70_000)}` });
+
+        expect(Object.keys(receipt)).toEqual(["tok", "en"]);
+        expect(sanitizeExternalTerminalText(raw)).toBe(raw);
+      });
+
+      it("cuts a long string whose control sequence takes an escape's backslash", () => {
+        const { raw, receipt } = receiptOf({ stdout: `\u009b"${"x".repeat(70_000)}` });
+
+        expect(receipt.stdout).toEqual(expect.stringMatching(/^x+…\(truncated\)$/u));
+        expect(sanitizeExternalTerminalText(raw)).toBe(raw);
+      });
     });
   });
 
