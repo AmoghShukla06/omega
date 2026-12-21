@@ -184,7 +184,7 @@
       "packages/core/src/sandbox.ts:6749-6785": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "d0384e7a41bd" }],
       "packages/core/src/sandbox.ts:6787-6812": [{ "text": "if (constructs.length > 0) throw refuse(`the line cannot be checked program by program (${constructs[0]})`);", "sha": "d112ca901fb1" }],
       "packages/core/src/sandbox.ts:6814-6816": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }, { "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
-      "packages/core/src/sandbox.ts:6896-6941": [{ "text": "}", "sha": "a28bb4269955" }],
+      "packages/core/src/sandbox.ts:6896-6941": [{ "text": "}", "sha": "d9ebc4dd868d" }],
       "packages/core/src/sandbox.ts:798-819": [{ "text": "/**", "sha": "08f80360f4ff" }],
       "packages/core/src/sandbox.ts:821-828": [{ "text": "/**", "sha": "2c1711258572" }],
       "packages/core/src/sandbox.ts:844": [{ "text": "const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, \"timeoutMs\"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(\" \");", "sha": "29b8c3daa15d" }],

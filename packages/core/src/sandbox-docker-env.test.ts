@@ -119,6 +119,16 @@ describe("DockerSandbox host variables reach the container", () => {
       expect(String(call.failure)).not.toContain("second line");
     } finally { delete process.env["DOCKER_OMEGA_DENV"]; }
   });
+  it("leaves out an inherited env-file value with a line break (an exported bash function) and still creates the container", async () => {
+    process.env["BASH_FUNC_omega_denv%%"] = "() {  true\n}";
+    try {
+      const call = await createCallFor({ inheritEnv: true });
+      expect(call.failure).toBeUndefined();
+      expect(call.args.some((arg) => arg.includes("BASH_FUNC_omega_denv"))).toBe(false);
+      expect(call.envFile?.text ?? "").not.toContain("BASH_FUNC_omega_denv");
+      expect(Object.keys(call.env)).not.toContain("BASH_FUNC_omega_denv%%");
+    } finally { delete process.env["BASH_FUNC_omega_denv%%"]; }
+  });
   it("keeps the host HOME the container got before: no --env HOME=/tmp beside the env file", async () => {
     const call = await createCallFor({ inheritEnv: false, secretEnv: ["HOME"] });
     expect(envPairs(call.args).some((pair) => pair.startsWith("HOME"))).toBe(false);

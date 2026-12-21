@@ -6937,7 +6937,7 @@ function dockerEnvArgs(policy: SandboxPolicy, commandEnv: Record<string, string>
 
   return [
     ...[...hostEnvKeys]
-      .filter((key) => !explicitKeys.has(key) && hostVariable(key) !== undefined)
+      .filter((key) => !explicitKeys.has(key) && hostVariable(key) !== undefined && dockerHostValueCarried(policy, key))
       .sort()
       .flatMap((key) => ["--env", key]),
     ...Object.entries(explicitEnv).flatMap(([key, value]) => ["--env", `${key}=${value}`])
@@ -7757,13 +7757,27 @@ function dockerHostValues(args: readonly string[]): DockerHostValues {
   for (const [flag, key] of pairs) {
     const value = flag === "--env" && !key.includes("=") ? hostVariable(key) : undefined;
     if (value === undefined) continue;
-    if (regExpTest(DOCKER_CLI_STEERING_ENVIRONMENT, key) || regExpTest(CODE_RUNNING_ENVIRONMENT, key)) values.set(key, value);
+    if (dockerHostValueInEnvFile(key)) values.set(key, value);
     else env[key] = value;
   }
   if (values.size === 0) return { args, env };
   const directory = path.join(tmpdir(), `omega-docker-env-${randomBytes(12).toString("hex")}`);
   const kept = pairs.filter(([, entry]) => !values.has(entry.split("=", 1)[0]!)).flat();
   return { args: ["--env-file", path.join(directory, "env"), ...kept], env, file: { directory, values } };
+}
+/** Whether a host value goes in the `--env-file` rather than the CLI's environment (see {@link dockerHostValues}). */
+function dockerHostValueInEnvFile(key: string): boolean {
+  return regExpTest(DOCKER_CLI_STEERING_ENVIRONMENT, key) || regExpTest(CODE_RUNNING_ENVIRONMENT, key);
+}
+
+/**
+ * Whether a host value can reach the container at all. An env file cannot carry a line break, so an `--env-file` value
+ * that holds one and is only inherited (an exported bash function, `BASH_FUNC_name%%`) is left out; one named in
+ * `secretEnv` is kept, and the run is then refused naming it (see {@link runWithDockerHostValues}).
+ */
+function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
+  if (!dockerHostValueInEnvFile(key) || (ownField(policy, "secretEnv") ?? []).includes(key)) return true;
+  return !regExpTest(/[\r\n]/, hostVariable(key) ?? "");
 }
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";

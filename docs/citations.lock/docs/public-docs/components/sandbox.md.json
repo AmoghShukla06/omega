@@ -54,7 +54,7 @@
       "packages/core/src/sandbox.ts:6528-6542": [{ "text": ") {", "sha": "7fb12f3d468e" }],
       "packages/core/src/sandbox.ts:6787-6816": [{ "text": "if (constructs.length > 0) throw refuse(`the line cannot be checked program by program (${constructs[0]})`);", "sha": "675bf07bae4b" }],
       "packages/core/src/sandbox.ts:685-699": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "9ae2421e2ad5" }],
-      "packages/core/src/sandbox.ts:6896-6941": [{ "text": "}", "sha": "a28bb4269955" }],
+      "packages/core/src/sandbox.ts:6896-6941": [{ "text": "}", "sha": "d9ebc4dd868d" }],
       "packages/core/src/sandbox.ts:893": [{ "text": "* disagree with the sandbox. Violations found here are not reported to `onViolation`: nothing ran.", "sha": "2e06157fa984" }],
       "packages/core/src/sandbox.ts:904-969": [{ "text": "/**", "sha": "37b502a4624b" }],
       "packages/core/src/shell-line-git-writes.ts:113-182": [{ "text": "/**", "sha": "229cf9abbd69" }],

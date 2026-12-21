@@ -110,7 +110,9 @@ export class ShellPathTracker {
     for (const base of glob.absolute ? ["/"] : [...this.cwds]) {
       if (await this.checkGlob(base, glob.segments, protectedPathOf)) return;
       const absolute = glob.absolute ? glob.segments : [...literalSegments(base), ...glob.segments];
-      for (const linked of procLinkPatterns(absolute, [...this.cwds])) if (await this.checkGlob("/", linked, protectedPathOf)) return;
+      const linked = procLinkPatterns(absolute, [...this.cwds]);
+      if (linked === "overflow") this.report("unresolvable_path_shape", "a path through more /proc links than the guard follows");
+      else for (const spelling of linked) if (await this.checkGlob("/", spelling, protectedPathOf)) return;
     }
   }
 
@@ -167,7 +169,9 @@ export class ShellPathTracker {
     for (const base of path.isAbsolute(candidate) ? ["/"] : [...this.cwds]) {
       out.add(path.resolve(base, candidate));
       if (candidate.split("/").includes("..")) out.add(await physical(base, candidate));
-      for (const linked of procLinkPaths(path.isAbsolute(candidate) ? candidate : `${base}/${candidate}`, [...this.cwds])) out.add(linked);
+      const linked = procLinkPaths(path.isAbsolute(candidate) ? candidate : `${base}/${candidate}`, [...this.cwds]);
+      if (linked === "overflow") this.report("unresolvable_path_shape", "a path through more /proc links than the guard follows");
+      else for (const spelling of linked) out.add(spelling);
     }
     return [...out];
   }

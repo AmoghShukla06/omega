@@ -218,26 +218,33 @@ export function literalSegments(text: string): GlobSegment[] {
  * The other spellings an absolute, unnormalised pattern has through a process's `/proc` links: under `/proc/P/root`
  * (P a pid, `self` or `thread-self`; also `/proc/P/task/T/root`) the rest is named from `/`, and under `/proc/P/cwd`
  * from each of `cwds`, so `/proc/self/root/w/s*`, `/proc/1/root/../w/s*` and `/proc/self/cwd/s*` are also read as
- * `/w/s*` and `CWD/s*`. Each result is absolute and unnormalised; `..` after a root link stays at `/`, as the kernel keeps it.
+ * `/w/s*` and `CWD/s*`. Links are followed until none is left (root links however deep, cwd links up to 4 deep), and each
+ * result is absolute and unnormalised: `..` after a root link stays at `/`, as the kernel keeps it. A pattern that needs
+ * more than {@link PROC_LINK_STEPS} steps is `overflow`.
  */
-export function procLinkPatterns(segments: readonly GlobSegment[], cwds: readonly string[], depth = 0): GlobSegment[][] {
+export function procLinkPatterns(segments: readonly GlobSegment[], cwds: readonly string[]): GlobSegment[][] | "overflow" {
   const out: GlobSegment[][] = [];
-  const parts = segments.filter((segment) => !(segment.length === 1 && segment[0]!.kind === "char" && segment[0]!.ch === "."));
-  const named = (index: number, name: string): boolean => parts[index] !== undefined && matchGlobSegment(parts[index]!, name, false, false);
-  if (depth >= 4 || !named(0, "proc") || parts[1] === undefined) return out;
-  for (const link of named(2, "task") && parts[3] !== undefined ? [2, 4] : [2]) {
-    const rest = parts.slice(link + 1);
-    const bases = [...(named(link, "root") ? ["/"] : []), ...(named(link, "cwd") ? cwds : [])];
-    for (const base of bases) {
-      const linked = [...literalSegments(base), ...rest];
-      out.push(linked, ...procLinkPatterns(linked, cwds, depth + 1));
+  const queue = [{ segments, cwdLinks: 0 }];
+  for (let steps = 0, next = queue.shift(); next !== undefined; steps += 1, next = queue.shift()) {
+    if (steps > PROC_LINK_STEPS) return "overflow";
+    const parts = next.segments.filter((segment) => !(segment.length === 1 && segment[0]!.kind === "char" && segment[0]!.ch === "."));
+    const named = (index: number, name: string): boolean => parts[index] !== undefined && matchGlobSegment(parts[index]!, name, false, false);
+    const linked: { segments: readonly GlobSegment[]; cwdLinks: number }[] = [];
+    for (const link of named(0, "proc") && parts[1] !== undefined ? (named(2, "task") && parts[3] !== undefined ? [2, 4] : [2]) : []) {
+      const rest = parts.slice(link + 1);
+      if (named(link, "root")) linked.push({ segments: rest, cwdLinks: next.cwdLinks });
+      if (named(link, "cwd") && next.cwdLinks < 4) for (const cwd of cwds) linked.push({ segments: [...literalSegments(cwd), ...rest], cwdLinks: next.cwdLinks + 1 });
     }
+    if (linked.length === 0 && next.segments !== segments) out.push([...next.segments]);
+    queue.push(...linked);
   }
   return out;
 }
+export const PROC_LINK_STEPS = 4096;
 
 /** {@link procLinkPatterns} for a literal path: the absolute paths it also names (`..` applied). */
-export function procLinkPaths(absolute: string, cwds: readonly string[]): string[] {
+export function procLinkPaths(absolute: string, cwds: readonly string[]): string[] | "overflow" {
   const text = (segment: GlobSegment): string => segment.map((token) => (token.kind === "char" ? token.ch : "")).join("");
-  return procLinkPatterns(literalSegments(absolute), cwds).map((segments) => path.resolve("/", ...segments.map(text)));
+  const patterns = procLinkPatterns(literalSegments(absolute), cwds);
+  return patterns === "overflow" ? patterns : patterns.map((segments) => path.resolve("/", ...segments.map(text)));
 }

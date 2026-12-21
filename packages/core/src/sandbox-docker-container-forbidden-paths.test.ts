@@ -55,6 +55,8 @@ describe.skipIf(process.platform === "win32")(
       "cat /proc/self/task/1/root/workspace/secrets/key",
       "cat /proc/self/root/proc/1/root/workspace/secrets/key",
       "cat /proc/self/root/../workspace/secrets/key",
+      `cat ${"/proc/self/root".repeat(6)}/../workspace/secrets/key`,
+      `cat ${"/proc/1/root".repeat(6)}/../workspace/s*/key`,
       "cat /proc//self/./root/workspace/secrets/key",
       "cat /proc/self/root/workspace/s*/key",
       "cat /proc/*/root/workspace/secrets/key",
