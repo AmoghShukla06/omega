@@ -283,10 +283,11 @@ function pathArguments(
 }
 
 /**
- * A deny covers a call naming any path the glob matches or that lies under one (`*` stays in one
- * segment, but `build/secrets/*` still protects `build/secrets/sub/key`), the directory the glob
- * protects (`cd build/secrets`, `grep -r x build/secrets`), or any path only the shell can know. An
- * allow covers a call only when every operand is known and matches. Both sides resolve against
+ * A deny covers a call naming any path the glob matches with `*` crossing `/` (so `*.pem` covers
+ * `keys/a.pem` and `build/secrets/*` covers `build/secrets/sub/key`), anything under such a path, the
+ * directory the glob protects (`cd build/secrets`, `grep -r x build/secrets`), or any path only the
+ * shell can know. An allow covers a call only when every operand is known and matches, with `*`
+ * kept inside one segment. Both sides resolve against
  * the workspace and through symlinks, so `./build/secrets/x`, `build/x/../secrets/x` and
  * `build//secrets/x` read alike. Not a filesystem sandbox: a program that finds the file itself
  * (`grep -r token` with no path, an interpreter building the name) is the sandbox's to stop.
@@ -310,12 +311,9 @@ function pathRuleMatches(
       operands.every((entry) => entry.at !== undefined && entry.at.every(matches))
     );
   }
-  const underMatch = (candidate: string): boolean => {
-    for (let at = candidate; ; at = path.dirname(at)) {
-      if (matches(at)) return true;
-      if (path.dirname(at) === at) return false;
-    }
-  };
+  const wide = glob.replace(/\*+/gu, "**").replace(/\/+$/u, "");
+  const denied = (candidate: string): boolean =>
+    pathGlobMatches(wide, candidate, options) || pathGlobMatches(`${wide}/**`, candidate, options);
   const wildcard = glob.indexOf("*");
   const split = glob.lastIndexOf("/", wildcard);
   // The directory a glob protects; none when the wildcard is in its first segment (`**/secrets/*`).
@@ -330,7 +328,7 @@ function pathRuleMatches(
   return paths.some(
     (entry) =>
       entry.at === undefined ||
-      entry.at.some((candidate) => underMatch(candidate) || isBase(candidate)),
+      entry.at.some((candidate) => denied(candidate) || isBase(candidate)),
   );
 }
 

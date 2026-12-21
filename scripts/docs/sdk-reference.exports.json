@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6718,
+      "valueCount": 6719,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -6478,6 +6478,7 @@
         "shellCommandName",
         "shellCommandWriteTargets",
         "shellCommandWritesFiles",
+        "shellRedirectWriteTargets",
         "shellWriteEffectsAreKnown",
         "shingleJaccard",
         "shingles",

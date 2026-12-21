@@ -556,26 +556,29 @@ function preserveProfileTokenPaths(
 /**
  * Carry local secrets (env, headers, secret-named fields) onto the incoming object, but only while
  * it still points where they were meant to go: a changed url/command never inherits them, nor does
- * anything nested under it (an incoming `headers: {}` or `env: {}` stays empty).
+ * anything nested under it (an incoming `headers: {}` or `env: {}` stays empty). Each MCP server is
+ * judged by its own endpoint.
  */
 function mergeSensitiveFields(
   current: JsonObject,
   next: Record<string, unknown>,
   onDropped: (server: string) => void,
+  parentSameEndpoint = true,
 ): void {
-  const sameEndpoint = ENDPOINT_KEYS.every(
-    (key) => JSON.stringify(ownField(current, key)) === JSON.stringify(ownField(next, key)),
-  );
-  if (!sameEndpoint) return;
+  const sameEndpoint =
+    parentSameEndpoint &&
+    ENDPOINT_KEYS.every(
+      (key) => JSON.stringify(ownField(current, key)) === JSON.stringify(ownField(next, key)),
+    );
   for (const [key, value] of Object.entries(current)) {
     if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
     if ((key === "env" || key === "headers" || isSecretKey(key)) && !Object.hasOwn(next, key)) {
-      next[key] = value;
+      if (sameEndpoint) next[key] = value;
       continue;
     }
     const nextValue = next[key];
     if (isJsonObject(value) && isJsonObject(nextValue)) {
-      mergeSensitiveFields(value, nextValue, onDropped);
+      mergeSensitiveFields(value, nextValue, onDropped, sameEndpoint);
     } else if (key === "mcpServers" && Array.isArray(value) && Array.isArray(nextValue)) {
       const currentServers = new Map(
         value.filter(isJsonObject).map((server) => [server.name, server]),
