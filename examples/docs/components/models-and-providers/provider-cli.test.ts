@@ -73,4 +73,7 @@ test("omega provider with no subcommand lists the subcommands", (t) => {
   const help = omega(home, ["provider", "--help"]);
   assert.equal(help.status, 0);
   assert.match(help.out, /^omega provider <list\|catalog\|add\|edit\|rotate\|remove\|default\|capabilities\|check>/);
+  const page = readFileSync(fileURLToPath(new URL("../../../../docs/public-docs/reference/cli/provider.md", import.meta.url)), "utf8");
+  const synopsis = /## Synopsis\n[\s\S]*?```text\n(.+)\n```/.exec(page)?.[1];
+  assert.equal(synopsis, help.out.split("\n")[0]!.trim(), "the provider reference page shows the usage line the CLI prints");
 });
