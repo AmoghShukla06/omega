@@ -1,5 +1,5 @@
 import { CLASSIFIED_TURN_FAILURE_HEADLINES } from "./auth-error-hint.js";
-import { HOST_REJECTED_ANSWER_HEADLINE, SCRIPT_DECLINED_ANSWER_HEADLINE } from "./tui/turn-failure-disposition.js";
+import { HOST_REJECTED_ANSWER_HEADLINE, SCRIPT_DECLINED_ANSWER_HEADLINE, TOOL_LOOP_NO_ANSWER_HEADLINE } from "./tui/turn-failure-disposition.js";
 import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./tui/provider-recovery-copy.js";
 import {
   SANDBOX_TURN_HEADLINE,
@@ -18,6 +18,7 @@ export const TURN_FAILURE_HEADLINES = Object.freeze({
   ...CLASSIFIED_TURN_FAILURE_HEADLINES,
   hostRefusal: HOST_REJECTED_ANSWER_HEADLINE,
   scriptDeclined: SCRIPT_DECLINED_ANSWER_HEADLINE,
+  toolLoopNoAnswer: TOOL_LOOP_NO_ANSWER_HEADLINE,
   unknownModel: UNKNOWN_MODEL_TURN_HEADLINE,
   sandbox: SANDBOX_TURN_HEADLINE,
   providerRecovery: PROVIDER_RECOVERY_FAILURE_HEADLINE,

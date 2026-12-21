@@ -3,6 +3,7 @@
  * failures each get one plain line of "what happened" plus the ONE fix action. Raw provider
  * details are withheld: redacting free text cannot reliably delimit a multi-word secret.
  */
+import { claudeCodeTurnFailure } from "./claude-code-turn-error.js";
 
 /** Closed set shared by the decorator, gateway and notification policy. */
 export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
@@ -14,7 +15,12 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   temporary: "Message failed: the AI provider hit a temporary request error.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
-  network: "Message failed: couldn't reach the AI provider."
+  network: "Message failed: couldn't reach the AI provider.",
+  interrupted: "Message failed: the connection to the AI provider dropped before the answer finished.",
+  server: "Message failed: the AI provider had a server error.",
+  forbidden: "Message failed: the AI provider refused access to this model.",
+  unreadable: "Message failed: the AI provider sent a response Omega could not read.",
+  claudeCode: "Message failed: Claude Code exited without an answer."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -25,8 +31,9 @@ export function classifiedTurnFailureHeadline(firstLine: string): ClassifiedTurn
 }
 
 /** True when `code` appears as a whole number, not inside a port or an id (`:52999` is not a 529). */
+/** A whole-number `code` in `message`, not one that reports a JSON parse position, line or column. */
 function hasStatusCode(message: string, code: string): boolean {
-  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(message);
+  return new RegExp(`(?<!\\b(?:position|line|column)\\s*)(^|[^0-9])${code}([^0-9]|$)`, "iu").test(message);
 }
 
 /** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). */
@@ -156,6 +163,48 @@ export function isNetworkError(message: string): boolean {
   );
 }
 
+/** True when an open stream was cut before the provider finished (undici `terminated`, core's integrity check). */
+export function isStreamInterruptedError(message: string): boolean {
+  const m = message.trim().toLowerCase();
+  return (
+    m === "terminated" ||
+    m.endsWith(": terminated") ||
+    m.includes("stream ended before") ||
+    m.includes("other side closed") ||
+    m.includes("premature close")
+  );
+}
+
+/** True when the provider answered with a 5xx server error (500, 502, 504). 503/529 stay rate-limit. */
+export function isProviderServerError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    hasStatusCode(m, "500") ||
+    hasStatusCode(m, "502") ||
+    hasStatusCode(m, "504") ||
+    m.includes("internal server error") ||
+    m.includes("bad gateway") ||
+    m.includes("gateway timeout")
+  );
+}
+
+/** True when the provider refused this key access to the model (403 / permission_error). */
+export function isProviderForbiddenError(message: string): boolean {
+  const m = message.toLowerCase();
+  return hasStatusCode(m, "403") || m.includes("permission_error");
+}
+
+/** True when the response body or stream data was not valid JSON. */
+export function isUnreadableResponseError(message: string): boolean {
+  return /JSON at position|is not valid JSON|Unexpected end of JSON input|Expected property name/u.test(message);
+}
+
+/** Where the active credential comes from, when /login cannot replace it. */
+export interface TurnErrorContext {
+  /** The environment variable that holds the key the provider rejected (e.g. OMEGA_MODEL_API_KEY). */
+  readonly credentialEnv?: string;
+}
+
 function withDetails(lines: readonly string[]): string {
   return [...lines, "Details withheld."].join("\n");
 }
@@ -164,7 +213,14 @@ function withDetails(lines: readonly string[]): string {
  * Decorate a turn-error message: what happened in plain words first, the one fix action second,
  * and the withholding notice last. Unclassified errors keep the existing model-selection action.
  */
-export function decorateTurnError(message: string): string {
+export function decorateTurnError(message: string, context: TurnErrorContext = {}): string {
+  const claudeCode = claudeCodeTurnFailure(message);
+  if (claudeCode === "auth") {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.auth,
+      "Fix: sign Claude Code in with `claude auth login --claudeai` (or `omega login --reuse`), then resend."
+    ]);
+  }
   if (isRevokedOAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,
@@ -174,7 +230,9 @@ export function decorateTurnError(message: string): string {
   if (isAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.auth,
-      "Fix: type /login to sign in again or choose an API key."
+      context.credentialEnv !== undefined
+        ? `Fix: check the key in ${context.credentialEnv}, then restart omega; /login does not replace it.`
+        : "Fix: type /login to sign in again or choose an API key."
     ]);
   }
   if (isSafetyRefusalError(message)) {
@@ -207,16 +265,47 @@ export function decorateTurnError(message: string): string {
       "Fix: resend the request, or switch models with /model if it keeps happening."
     ]);
   }
+  if (isProviderForbiddenError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.forbidden,
+      "Fix: check that your key may use this model, or choose another with /model."
+    ]);
+  }
   if (isStreamStallError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
       "Fix: resend the request, or check your connection and provider status."
     ]);
   }
+  if (isStreamInterruptedError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.interrupted,
+      "Fix: type /retry to try again."
+    ]);
+  }
   if (isNetworkError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.network,
       "Fix: check your internet connection and resend."
+    ]);
+  }
+  if (isProviderServerError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.server,
+      "Fix: wait a moment and type /retry, or switch models with /model if it keeps happening."
+    ]);
+  }
+  if (isUnreadableResponseError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.unreadable,
+      "Fix: type /retry; if it keeps happening, the endpoint may not speak the OpenAI streaming format."
+    ]);
+  }
+  // Last before the fallback: a provider fault Claude Code relayed (429, quota) keeps its own card above.
+  if (claudeCode === "exited") {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.claudeCode,
+      "Fix: run `claude` in a terminal to check it starts and is signed in, then resend."
     ]);
   }
   return withDetails([

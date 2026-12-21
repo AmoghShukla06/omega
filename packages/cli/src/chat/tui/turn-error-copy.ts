@@ -12,8 +12,8 @@ import {
   UNKNOWN_MODEL_FIX,
 } from "../backend-resolution.js";
 import { DECLINED_WRITE_REFUSAL_PREFIX } from "@omega/core";
-import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
-import { decorateTurnError, isNetworkError } from "../auth-error-hint.js";
+import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, SANDBOX_REFUSED_BEFORE_PROMPT, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
+import { decorateTurnError, isNetworkError, type TurnErrorContext } from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME, orchestrationScriptGateRefusal } from "../orchestration-script-outcome.js";
 import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
@@ -68,7 +68,7 @@ export function isSandboxError(message: string): boolean {
  * redacted details. Unclassified failures keep the line-mode decorator (auth,
  * quota, rate-limit, network) plus the TUI code.
  */
-export function formatTuiTurnError(error: unknown): string {
+export function formatTuiTurnError(error: unknown, context: TurnErrorContext = {}): string {
   if (isGatewayInsufficientCreditsError(error)) {
     return [
       `Insufficient Future AGI Gateway credits (balance: $${error.balanceUsd.toFixed(4)}, required: $${error.requiredUsd.toFixed(4)}).`,
@@ -107,7 +107,7 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return `${decorateTurnError(cause)}\n[${TUI_TURN_CODE}]`;
+  return `${decorateTurnError(cause, context)}\n[${TUI_TURN_CODE}]`;
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";
@@ -246,6 +246,9 @@ function isStartupCredentialError(message: string): boolean {
 /** An operator decline, as `approval-gate.ts` writes it on a `ToolResult.error`. */
 const DECLINED_RE = /^Declined:\s/u;
 
+/** Arguments the runtime refused before the tool ran (core runtime.ts, tool-input-validation-error.ts). */
+const INVALID_INPUT_RE = /^Invalid input for [^\s:]+[:.]/u;
+
 /** A tool the RUNTIME chose not to run — budget exhausted, or a final-response turn. */
 const SKIPPED_RE = /^Tool call skipped:\s/u;
 
@@ -257,6 +260,8 @@ const SKIPPED_RE = /^Tool call skipped:\s/u;
  * messages — `Sandbox byte-read maxBytes must be…`, `Sandbox destination already exists…`,
  * `Sandbox copy source is a directory…` — are genuine failures and keep the failure card.
  */
+const SANDBOX_PATH_ESCAPE_RE = /^Sandbox path escapes root\b/u;
+
 const SANDBOX_DENIED_RE = /^Sandbox (?:anti-leak policy\b|path escapes root\b|command is denied by policy\b|command is not in commandAllowlist\b|command-approval\b)/u;
 
 const TUI_TOOL_DECLINED_CODE = "TUI-TOOL-002";
@@ -267,6 +272,7 @@ const TUI_TOOL_NO_ANSWER_CODE = "TUI-TOOL-006";
 const TUI_TOOL_PLAN_MODE_CODE = "TUI-TOOL-007";
 const TUI_TOOL_TRUST_WITHHELD_CODE = "TUI-TOOL-008";
 const TUI_TOOL_NOT_IN_SESSION_CODE = "TUI-TOOL-009";
+const TUI_TOOL_INVALID_INPUT_CODE = "TUI-TOOL-010";
 
 /**
  * The choice that allows a declined tool the next time its card shows. Every card offers once; session only
@@ -350,6 +356,13 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       `It did not run and nothing was changed. Ask again to bring the prompt back, then ${declinedAllowChoice(toolName)} to allow it.`
     ].join("\n");
   }
+  if (INVALID_INPUT_RE.test(error)) {
+    return [
+      `Tool ${toolName} did not run — the model sent arguments it could not accept. [${TUI_TOOL_INVALID_INPUT_CODE}]`,
+      detail,
+      "Nothing failed and nothing was changed. The model sees this error and can resend the call; ask again if it gives up."
+    ].join("\n");
+  }
   if (SKIPPED_RE.test(error)) {
     return [
       `Tool ${toolName} was not run — this turn had no tool call left to spend. [${TUI_TOOL_SKIPPED_CODE}]`,
@@ -363,9 +376,17 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // sending an operator whose agent had just reached outside the workspace to "check the connection
   // and configuration". Nothing was wrong with the connection; a rule did exactly what it exists to
   // do, and the two commands that can change that rule are the ones worth naming.
+  // Only the approval gate's own pre-prompt refusal may say "you were not asked": a path the sandbox
+  // refuses at run time (outside the workspace) can follow an approved card.
   if (SANDBOX_DENIED_RE.test(error)) {
+    const beforePrompt = error.includes(SANDBOX_REFUSED_BEFORE_PROMPT);
+    const outsideWorkspace = SANDBOX_PATH_ESCAPE_RE.test(error);
     return [
-      `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
+      beforePrompt
+        ? `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`
+        : outsideWorkspace
+          ? `Tool ${toolName} was blocked by the sandbox — the path is outside this workspace, so it did not run. [${TUI_TOOL_SANDBOX_CODE}]`
+          : `Tool ${toolName} was blocked by the sandbox, so it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
       detail,
       "Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run, or /sandbox-add-read-dir <path> to grant a directory it may read."
     ].join("\n");
