@@ -125,7 +125,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 145; // 145: `--timeout <dur>` (+1) on top of 144: `--initiator <id>` (+1) on top of 137: `--worktree <name>` (+1).
+export const CHAT_HELP_MAX_LINES = 144; // 143 lines with `--timeout <dur>` and `--initiator <id>`, on top of 137: `--worktree <name>` (+1).
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);
