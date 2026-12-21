@@ -151,7 +151,7 @@ export function members(result: SocietyRunResult): string[] {
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/society-runtime.ts:1871-1900`; validation: `packages/core/src/society-runtime.ts:3076-3082`; executor context: `packages/core/src/society-runtime.ts:4376-4397`; copy, fallback and merge readers: `packages/core/src/society-runtime.ts:5850-5960`; conflict resolution: `packages/core/src/society-runtime.ts:7196-7227`.
+Declaration: `packages/core/src/society-runtime.ts:1879-1908`; validation: `packages/core/src/society-runtime.ts:3084-3090`; executor context: `packages/core/src/society-runtime.ts:4384-4405`; copy, fallback and merge readers: `packages/core/src/society-runtime.ts:5858-5968`; conflict resolution: `packages/core/src/society-runtime.ts:7204-7235`.
 
 </details>
 
@@ -159,7 +159,7 @@ Declaration: `packages/core/src/society-runtime.ts:1871-1900`; validation: `pack
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/society-runtime.ts:1902-1918`; conditional resolver: `packages/core/src/society-runtime.ts:3080-3082`; defaults and validation: `packages/core/src/society-work-directory.ts:302-355`; copy-failure fallback: `packages/core/src/society-runtime.ts:5868-5893`.
+Declaration: `packages/core/src/society-runtime.ts:1910-1926`; conditional resolver: `packages/core/src/society-runtime.ts:3088-3090`; defaults and validation: `packages/core/src/society-work-directory.ts:302-355`; copy-failure fallback: `packages/core/src/society-runtime.ts:5876-5901`.
 
 </details>
 
@@ -167,7 +167,7 @@ Declaration: `packages/core/src/society-runtime.ts:1902-1918`; conditional resol
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/society-runtime.ts:1920-1936`; validation: `packages/core/src/society-runtime.ts:3087-3095`; bounded invocation and result checks: `packages/core/src/society-runtime.ts:6949-6989`; dispatch and answer fallback: `packages/core/src/society-runtime.ts:7160-7163`.
+Declaration: `packages/core/src/society-runtime.ts:1928-1944`; validation: `packages/core/src/society-runtime.ts:3095-3103`; bounded invocation and result checks: `packages/core/src/society-runtime.ts:6957-6997`; dispatch and answer fallback: `packages/core/src/society-runtime.ts:7168-7171`.
 
 </details>
 
@@ -175,7 +175,7 @@ Declaration: `packages/core/src/society-runtime.ts:1920-1936`; validation: `pack
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/society-runtime.ts:1938-1953`; validation: `packages/core/src/society-runtime.ts:3097-3099`; check invocation and decision parsing: `packages/core/src/society-runtime.ts:6991-7017`, `packages/core/src/society-runtime.ts:7018-7037`; fix eligibility and single recheck: `packages/core/src/society-runtime.ts:7096-7120`, `packages/core/src/society-runtime.ts:7168-7180`.
+Declaration: `packages/core/src/society-runtime.ts:1946-1961`; validation: `packages/core/src/society-runtime.ts:3105-3107`; check invocation and decision parsing: `packages/core/src/society-runtime.ts:6999-7025`, `packages/core/src/society-runtime.ts:7026-7045`; fix eligibility and single recheck: `packages/core/src/society-runtime.ts:7104-7128`, `packages/core/src/society-runtime.ts:7176-7188`.
 
 </details>
 
@@ -183,7 +183,7 @@ Declaration: `packages/core/src/society-runtime.ts:1938-1953`; validation: `pack
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/society-runtime.ts:8018-8025`; literal-true forwarding: `packages/core/src/society-runtime.ts:3371-3372`; chain validation and diagnostic: `packages/core/src/society-goal-planner.ts:434-454`.
+Declaration: `packages/core/src/society-runtime.ts:8026-8033`; literal-true forwarding: `packages/core/src/society-runtime.ts:3379-3380`; chain validation and diagnostic: `packages/core/src/society-goal-planner.ts:434-454`.
 
 </details>
 
@@ -195,7 +195,7 @@ Declaration: `packages/core/src/society-runtime.ts:8018-8025`; literal-true forw
 
 <details><summary>Source</summary>
 
-`recordTo` is unset by default. To copy a society's interaction trace into a workflow trace, pass the workflow trace sink and its `traceId`. `runSociety` awaits the unrecorded run, then copies its trace to that sink. If the inner run rejects, this copy is skipped; if copying throws, `runSociety` rejects after the society has run (`packages/core/src/society-runtime.ts:2995-3004`).
+`recordTo` is unset by default. To copy a society's interaction trace into a workflow trace, pass the workflow trace sink and its `traceId`. `runSociety` awaits the unrecorded run, then copies its trace to that sink. If the inner run rejects, this copy is skipped; if copying throws, `runSociety` rejects after the society has run (`packages/core/src/society-runtime.ts:3003-3012`).
 
 </details>
 
@@ -215,7 +215,7 @@ The [identity example](#identity-and-time-clock-nowiso-and-idgen) below runs onc
 
 <details><summary>Source</summary>
 
-The policy defaults and the tenant rules (`packages/core/src/society-runtime.ts:3231-3240`) and the recorded quorum (`packages/core/src/society-runtime.ts:3306-3307`).
+The policy defaults and the tenant rules (`packages/core/src/society-runtime.ts:3239-3248`) and the recorded quorum (`packages/core/src/society-runtime.ts:3314-3315`).
 
 </details>
 
@@ -325,7 +325,7 @@ Describe roles in the words your candidates use, or pass a bidder that reads mea
 
 <details><summary>Source</summary>
 
-The roles from the goal and the fixed set (`packages/core/src/society-runtime.ts:3199-3222`, `packages/core/src/society-goal-roles.ts:29-33`), formation, the fixed set when the goal's roles cannot be formed, and the blocked-formation error (`packages/core/src/society-runtime.ts:3242-3293`). Bidding, the concurrency of 8, the 60-second bid timeout and the tie rule (`packages/core/src/society-emergence.ts:267-455`); the default bidders (`packages/core/src/society-default-bidder.ts:68-81`, `:134-183`). The bidding function adapter (`packages/core/src/society-llm-emergence.ts:200-229`) and the budget refusal (`packages/core/src/society-runtime.ts:2876-2906`).
+The roles from the goal and the fixed set (`packages/core/src/society-runtime.ts:3207-3230`, `packages/core/src/society-goal-roles.ts:29-33`), formation, the fixed set when the goal's roles cannot be formed, and the blocked-formation error (`packages/core/src/society-runtime.ts:3250-3301`). Bidding, the concurrency of 8, the 60-second bid timeout and the tie rule (`packages/core/src/society-emergence.ts:267-455`); the default bidders (`packages/core/src/society-default-bidder.ts:68-81`, `:134-183`). The bidding function adapter (`packages/core/src/society-llm-emergence.ts:200-229`) and the budget refusal (`packages/core/src/society-runtime.ts:2884-2914`).
 
 </details>
 
@@ -444,7 +444,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The planner's prompt (`packages/core/src/society-runtime.ts:3324-3334`), the fixed-plan refusal (`packages/core/src/society-runtime.ts:3399-3421`), the planner's default (`packages/core/src/society-runtime.ts:3126-3130`), the fallback lanes and their count (`packages/core/src/society-runtime.ts:3423-3476`), and `planSubstituted` and the status it caps (`packages/core/src/society-runtime.ts:3575-3577`, `packages/core/src/society-runtime.ts:7264-7268`). `minimumSubtasks` and its `plan-too-small` diagnostic (`packages/core/src/society-runtime.ts:3351-3355`, `packages/core/src/tb-task-decomposition.ts:726-743`), asserted by `packages/core/src/society-one-subtask-plan.test.ts:1-99` and `packages/core/src/society-planning-defaults.test.ts`. The child handoff rendering (`packages/core/src/society-child-handoff.ts:27-54`).
+The planner's prompt (`packages/core/src/society-runtime.ts:3332-3342`), the fixed-plan refusal (`packages/core/src/society-runtime.ts:3407-3429`), the planner's default (`packages/core/src/society-runtime.ts:3134-3138`), the fallback lanes and their count (`packages/core/src/society-runtime.ts:3431-3484`), and `planSubstituted` and the status it caps (`packages/core/src/society-runtime.ts:3583-3585`, `packages/core/src/society-runtime.ts:7272-7276`). `minimumSubtasks` and its `plan-too-small` diagnostic (`packages/core/src/society-runtime.ts:3359-3363`, `packages/core/src/tb-task-decomposition.ts:726-743`), asserted by `packages/core/src/society-one-subtask-plan.test.ts:1-99` and `packages/core/src/society-planning-defaults.test.ts`. The child handoff rendering (`packages/core/src/society-child-handoff.ts:27-54`).
 
 </details>
 
@@ -623,7 +623,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The placeholder artifact (`packages/core/src/society-runtime.ts:4460`), the executor and model branches (`packages/core/src/society-runtime.ts:4403-4461`, `packages/core/src/society-runtime.ts:4421-4459`), and the criterion receipts (`packages/core/src/society-criterion-receipt.ts:31-57`), which name the kept debater under `"debate"` (`packages/core/src/society-runtime.ts:4481`). The ledger checks (`packages/core/src/society-runtime.ts:2876-2906`).
+The placeholder artifact (`packages/core/src/society-runtime.ts:4468`), the executor and model branches (`packages/core/src/society-runtime.ts:4411-4469`, `packages/core/src/society-runtime.ts:4429-4467`), and the criterion receipts (`packages/core/src/society-criterion-receipt.ts:31-57`), which name the kept debater under `"debate"` (`packages/core/src/society-runtime.ts:4489`). The ledger checks (`packages/core/src/society-runtime.ts:2884-2914`).
 
 </details>
 
@@ -799,7 +799,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults and their checks (`packages/core/src/society-runtime.ts:3021-3038`), direct ownership (`packages/core/src/society-runtime.ts:3615-3702`), contract-net bids (`packages/core/src/society-runtime.ts:3704-3741`), the debate run for a subtask (`packages/core/src/society-runtime.ts:4464-4483`, `packages/core/src/society-debate.ts:416-506`), debate round pacing (`packages/core/src/society-debate.ts:512-604`, `packages/core/src/society-runtime.ts:8558-8576`), the clusters, from the model (`packages/core/src/society-debate.ts:337-375`) or from normalized answers (`packages/core/src/society-debate.ts:221-281`), and the vote over them (`packages/core/src/society-debate.ts:302-324`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`).
+The defaults and their checks (`packages/core/src/society-runtime.ts:3029-3046`), direct ownership (`packages/core/src/society-runtime.ts:3623-3710`), contract-net bids (`packages/core/src/society-runtime.ts:3712-3749`), the debate run for a subtask (`packages/core/src/society-runtime.ts:4472-4491`, `packages/core/src/society-debate.ts:416-506`), debate round pacing (`packages/core/src/society-debate.ts:512-604`, `packages/core/src/society-runtime.ts:8566-8584`), the clusters, from the model (`packages/core/src/society-debate.ts:337-375`) or from normalized answers (`packages/core/src/society-debate.ts:221-281`), and the vote over them (`packages/core/src/society-debate.ts:302-324`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`).
 
 </details>
 
@@ -928,7 +928,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The tools, their channel and the addressee's turn (`packages/core/src/society-member-ask.ts:159-259`, `:272-330`), where a member gets them (`packages/core/src/society-runtime.ts:4281-4307`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-runtime.ts:4819-4882`). The executor's ask, its tools and the one-line note (`packages/core/src/society-member-ask.ts:367-501`), its call site (`packages/core/src/society-runtime.ts:4387-4390`) and the reasons (`packages/core/src/society-runtime.ts:4758-4761`). The in-lane wait (`packages/core/src/society-peer-review.ts:121-135`, `:92-98`). The asker's approval of an executor's ask, and the refusals the channel records (`packages/core/src/society-member-ask.ts:173-179`, `:503-607`, `packages/core/src/society-runtime.ts:4770-4774`); the peer rounds' message-budget notice (`packages/core/src/society-peer-review.ts:86-91`, `packages/core/src/society-runtime.ts:4835-4839`) and the revision notice (`packages/core/src/society-peer-review.ts:209-211`, `packages/core/src/society-runtime.ts:3854-3861`). omega chat's routes (`packages/cli/src/chat/delegate-society-wiring.ts:270-275`, `packages/cli/src/society/run-society.ts:357-358`) and its member runner (`packages/cli/src/society/tool-member-runner.ts:430-439`, `:444`); the harness's members (`packages/agent-harness/src/agent/society.ts:267-293`).
+The tools, their channel and the addressee's turn (`packages/core/src/society-member-ask.ts:159-259`, `:272-330`), where a member gets them (`packages/core/src/society-runtime.ts:4289-4315`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-runtime.ts:4827-4890`). The executor's ask, its tools and the one-line note (`packages/core/src/society-member-ask.ts:367-501`), its call site (`packages/core/src/society-runtime.ts:4395-4398`) and the reasons (`packages/core/src/society-runtime.ts:4766-4769`). The in-lane wait (`packages/core/src/society-peer-review.ts:121-135`, `:92-98`). The asker's approval of an executor's ask, and the refusals the channel records (`packages/core/src/society-member-ask.ts:173-179`, `:503-607`, `packages/core/src/society-runtime.ts:4778-4782`); the peer rounds' message-budget notice (`packages/core/src/society-peer-review.ts:86-91`, `packages/core/src/society-runtime.ts:4843-4847`) and the revision notice (`packages/core/src/society-peer-review.ts:209-211`, `packages/core/src/society-runtime.ts:3862-3869`). omega chat's routes (`packages/cli/src/chat/delegate-society-wiring.ts:270-275`, `packages/cli/src/society/run-society.ts:357-358`) and its member runner (`packages/cli/src/society/tool-member-runner.ts:430-439`, `:444`); the harness's members (`packages/agent-harness/src/agent/society.ts:267-293`).
 
 </details>
 
@@ -1069,7 +1069,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The checks made before each dispatch (`packages/core/src/society-runtime.ts:6302-6314`), stall detection (`packages/core/src/society-runtime.ts:6748-6757`), and the abort snapshot (`packages/core/src/society-runtime.ts:2575-2577`).
+The checks made before each dispatch (`packages/core/src/society-runtime.ts:6310-6322`), stall detection (`packages/core/src/society-runtime.ts:6756-6765`), and the abort snapshot (`packages/core/src/society-runtime.ts:2583-2585`).
 
 </details>
 
@@ -1103,7 +1103,7 @@ The run checks dispatch limits before starting a subtask (`maxRounds` before sta
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-runtime.ts:489-538`, `:2933-2947`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6446-6447`).
+The defaults (`packages/core/src/society-runtime.ts:489-538`, `:2933-2947`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6454-6455`).
 
 </details>
 
@@ -1175,7 +1175,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:3010-3015` and the society id (`packages/core/src/society-runtime.ts:3145`).
+`packages/core/src/society-runtime.ts:3018-3023` and the society id (`packages/core/src/society-runtime.ts:3153`).
 
 </details>
 
@@ -1255,7 +1255,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The event hook and its error handling (`packages/core/src/society-runtime.ts:3187-3193`), streamed deltas (`packages/core/src/society-runtime.ts:4436-4452`), and the lifecycle calls (`packages/core/src/society-runtime.ts:4033-4072`, `:6260-6263`).
+The event hook and its error handling (`packages/core/src/society-runtime.ts:3195-3201`), streamed deltas (`packages/core/src/society-runtime.ts:4444-4460`), and the lifecycle calls (`packages/core/src/society-runtime.ts:4041-4080`, `:6260-6263`).
 
 </details>
 
@@ -1263,7 +1263,7 @@ The event hook and its error handling (`packages/core/src/society-runtime.ts:318
 
 Unless `sharedMemory` is `false`, the members share a memory plane. After each subtask the member writes its artifact to the plane, unless completion processing has already timed out or the run has been aborted. A member recalls up to three entries before it works, as `context.recalledMemory`. [Society learning](#society-learning-societylearning), on by default, writes its specialization flags to the plane's `society` scope, so members recall those flags beside the artifacts. With `sharedMemory` unset, the plane is in memory, lives for one run, and a failure in it does not fail the run.
 
-`sharedMemory: { tenantId, persistence, required }` binds the plane to your store. Its tenant must be non-empty and match any policy tenant. `required` defaults to `true`: recorded memory failures make a non-aborted run fail, and set `terminatedBy` to `shared-memory-degraded:<code>` only when no earlier termination reason exists. With `required: false`, memory failures are recorded without forcing failure. `sharedMemory: false` disables the plane (`packages/core/src/society-runtime.ts:3231-3240`; `packages/core/src/society-runtime.ts:3868-3916`; `packages/core/src/society-runtime.ts:7250-7263`).
+`sharedMemory: { tenantId, persistence, required }` binds the plane to your store. Its tenant must be non-empty and match any policy tenant. `required` defaults to `true`: recorded memory failures make a non-aborted run fail, and set `terminatedBy` to `shared-memory-degraded:<code>` only when no earlier termination reason exists. With `required: false`, memory failures are recorded without forcing failure. `sharedMemory: false` disables the plane (`packages/core/src/society-runtime.ts:3239-3248`; `packages/core/src/society-runtime.ts:3876-3924`; `packages/core/src/society-runtime.ts:7258-7271`).
 
 `memoryPolicy` sets which memory scopes members may read and write, as a `LayeredMemoryPolicy`. The result's `sharedMemory` receipt is `active`, `degraded` or `disabled`, and is present only when you set `sharedMemory`.
 
@@ -1395,7 +1395,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The plane and its policy (`packages/core/src/society-runtime.ts:3887-3916`), recall and write per subtask (`packages/core/src/society-runtime.ts:4308-4318`, `:4525-4539`), and the failure rules and receipt (`packages/core/src/society-runtime.ts:7250-7263`, `:7270-7281`).
+The plane and its policy (`packages/core/src/society-runtime.ts:3895-3924`), recall and write per subtask (`packages/core/src/society-runtime.ts:4316-4326`, `:4525-4539`), and the failure rules and receipt (`packages/core/src/society-runtime.ts:7258-7271`, `:7270-7281`).
 
 </details>
 
@@ -1416,7 +1416,7 @@ The plane and its policy (`packages/core/src/society-runtime.ts:3887-3916`), rec
 
 <details><summary>Source</summary>
 
-`LayeredMemoryPolicy` (`packages/core/src/memory-layers.ts:102-118`); the run overrides both ids (`packages/core/src/society-runtime.ts:3889-3899`).
+`LayeredMemoryPolicy` (`packages/core/src/memory-layers.ts:102-118`); the run overrides both ids (`packages/core/src/society-runtime.ts:3897-3907`).
 
 </details>
 
@@ -1509,7 +1509,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The evolution after each wave (`packages/core/src/society-runtime.ts:5457-5650`) and its defaults (`packages/core/src/society-evolution.ts:154-176`, `:353-472`); the reassignment rule (`packages/core/src/society-optimization.ts:92-143`); survival selection and the reassignment of a culled member's subtasks (`packages/core/src/society-runtime.ts:4972-5215`, `:5162-5178`).
+The evolution after each wave (`packages/core/src/society-runtime.ts:5465-5658`) and its defaults (`packages/core/src/society-evolution.ts:154-176`, `:353-472`); the reassignment rule (`packages/core/src/society-optimization.ts:92-143`); survival selection and the reassignment of a culled member's subtasks (`packages/core/src/society-runtime.ts:4980-5223`, `:5162-5178`).
 
 </details>
 
@@ -1965,7 +1965,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The plane's setup (`packages/core/src/society-runtime.ts:3918-3947`), the adopted tools mounted on a member (`packages/core/src/society-runtime.ts:4277-4280`), the register, publish and adopt steps (`packages/core/src/society-runtime.ts:5668-5825`), the tests' time bound and the line cap (`packages/core/src/society-runtime.ts:550-553`, `:5555-5579`), the marker parser (`packages/core/src/society-capability-code.ts:251-282`), and the member's tools and instructions (`packages/core/src/society-capability-sharing.ts:36-79`).
+The plane's setup (`packages/core/src/society-runtime.ts:3926-3955`), the adopted tools mounted on a member (`packages/core/src/society-runtime.ts:4285-4288`), the register, publish and adopt steps (`packages/core/src/society-runtime.ts:5676-5833`), the tests' time bound and the line cap (`packages/core/src/society-runtime.ts:550-553`, `:5555-5579`), the marker parser (`packages/core/src/society-capability-code.ts:251-282`), and the member's tools and instructions (`packages/core/src/society-capability-sharing.ts:36-79`).
 
 </details>
 
@@ -2189,7 +2189,7 @@ A re-run of a completed society on the same `queueFilePath` without `resume` the
 
 <details><summary>Source</summary>
 
-`SocietyDurableDispatchRuntimeOptions` and the receipt (`packages/core/src/society-runtime.ts:1507-1610`), and the defaults (`packages/core/src/society-runtime.ts:5971-5987`).
+`SocietyDurableDispatchRuntimeOptions` and the receipt (`packages/core/src/society-runtime.ts:1515-1618`), and the defaults (`packages/core/src/society-runtime.ts:5979-5995`).
 
 </details>
 
@@ -2268,7 +2268,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The inbox in the member's input (`packages/core/src/society-runtime.ts:4359-4364`), the cross-team post (`packages/core/src/society-runtime.ts:6600-6625`) and the bus's seats (`packages/core/src/society-mesh-bus.ts:154-242`).
+The inbox in the member's input (`packages/core/src/society-runtime.ts:4367-4372`), the cross-team post (`packages/core/src/society-runtime.ts:6608-6633`) and the bus's seats (`packages/core/src/society-mesh-bus.ts:154-242`).
 
 </details>
 
