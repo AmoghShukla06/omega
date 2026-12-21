@@ -181,11 +181,15 @@ describe("work queue checkpoint and shard persistence", () => {
     const root = mkdtempSync(join(tmpdir(), "omega-work-queue-legacy-sqlite-"));
     const databasePath = join(root, "queue.sqlite");
     const require = createRequire(import.meta.url);
-    const sqlite = require("node:sqlite") as { DatabaseSync: new (path: string) => {
-      exec(sql: string): void;
-      prepare(sql: string): { run(...params: unknown[]): void };
-      close(): void;
-    } };
+    const sqlite = require("node:sqlite") as {
+      DatabaseSync: new (
+        path: string,
+      ) => {
+        exec(sql: string): void;
+        prepare(sql: string): { run(...params: unknown[]): void };
+        close(): void;
+      };
+    };
     const legacyDb = new sqlite.DatabaseSync(databasePath);
     legacyDb.exec(`
       CREATE TABLE omega_work_queue_events (
@@ -225,28 +229,30 @@ describe("work queue checkpoint and shard persistence", () => {
       itemId: legacyItem.id,
       item: legacyItem,
     };
-    legacyDb.prepare(`
-      INSERT INTO omega_work_queue_events (
-        event_seq, event_type, event_at, item_id, item_state, idempotency_key,
-        kind, tenant_id, process_id, priority, worker_id, lease_id, reason, error, payload_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      legacyEvent.seq,
-      legacyEvent.type,
-      legacyEvent.at,
-      legacyEvent.itemId,
-      legacyItem.state,
-      legacyItem.idempotencyKey,
-      legacyItem.kind,
-      null,
-      null,
-      legacyItem.priority,
-      null,
-      null,
-      null,
-      null,
-      JSON.stringify(legacyEvent),
-    );
+    legacyDb
+      .prepare(`
+        INSERT INTO omega_work_queue_events (
+          event_seq, event_type, event_at, item_id, item_state, idempotency_key,
+          kind, tenant_id, process_id, priority, worker_id, lease_id, reason, error, payload_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        legacyEvent.seq,
+        legacyEvent.type,
+        legacyEvent.at,
+        legacyEvent.itemId,
+        legacyItem.state,
+        legacyItem.idempotencyKey,
+        legacyItem.kind,
+        null,
+        null,
+        legacyItem.priority,
+        null,
+        null,
+        null,
+        null,
+        JSON.stringify(legacyEvent),
+      );
     legacyDb.close();
 
     const defaultQueue = createWorkQueue({
