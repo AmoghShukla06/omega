@@ -1063,32 +1063,27 @@ async function runChatCommand(
     if (timeoutSpec.milliseconds === undefined) return;
     timeoutTimer = setTimeout(() => {
       timedOut = true;
-      stopping = true;
-      if (ownsProcessSignals) process.exitCode = CHAT_TIMEOUT_EXIT_CODE;
-      inputCoordinator.close();
       for (const command of liveSlashCommands) command.abort();
-      signalTurnController?.abort();
       if (timeoutMessage !== undefined) {
         (json ? io.stderr ?? process.stderr : io.stdout ?? process.stdout).write(`${timeoutMessage}\n`);
       }
       if (ownsProcessSignals) {
-        try { eventStream?.finish("failed", undefined, timeoutMessage); } catch { /* preserve the timeout exit */ }
-        process.exit(CHAT_TIMEOUT_EXIT_CODE);
+        // The same bounded shutdown as a signal: the turn's record, the MCP children and the script
+        // approvals settle (or the deadline passes) before the exit, so no server is left running.
+        shutdownWith(CHAT_TIMEOUT_EXIT_CODE, (writeFinal) => eventStream?.finish("failed", undefined, timeoutMessage, writeFinal));
+        return;
       }
+      stopping = true;
+      inputCoordinator.close();
+      signalTurnController?.abort();
     }, timeoutSpec.milliseconds);
   };
-  const exitOnSignal = (signal: NodeJS.Signals): void => {
-    const code = signal === "SIGINT" ? 130 : 143;
-    // Last wins: a second signal of either kind during the shutdown exits at once with its own code.
-    if (stopping) process.exit(code);
-    // During an interactive turn the per-turn trigger owns the first SIGINT.
-    if (signal === "SIGINT" && turnSignalOwned) {
-      return;
-    }
-    if (signal === "SIGINT" && liveSlashCommands.size > 0) {
-      for (const command of liveSlashCommands) command.abort();
-      return;
-    }
+  /**
+   * Stop the chat and exit with `code` once the active turn's record is written, the MCP children are
+   * stopped and pending script approvals are withdrawn, or once the shutdown deadline passes.
+   * `finishEvents` writes the event stream's terminal record in --events mode.
+   */
+  const shutdownWith = (code: number, finishEvents: (writeFinal?: (line: string) => void) => void): void => {
     stopping = true;
     inputCoordinator.close();
     // A natural drain of the event loop ends with this code too.
@@ -1116,13 +1111,27 @@ async function runChatCommand(
     signalShutdown = Promise.race([Promise.allSettled([finalWrite, toolRuntime.dispose(), closeScriptApprovals()]), shutdownDeadline()])
       .then(() => process.exit(code));
     try {
-      eventStream?.finish("interrupted", undefined, undefined, writeFinal);
+      finishEvents(writeFinal);
     } catch {
-      // A failed final write keeps the signal's exit code; the shutdown above proceeds.
+      // A failed final write keeps the exit code; the shutdown above proceeds.
     } finally {
       if (!finalPending) finalWritten();
     }
     signalTurnController?.abort(); // Stop the active request/retries without making exit wait for the provider.
+  };
+  const exitOnSignal = (signal: NodeJS.Signals): void => {
+    const code = signal === "SIGINT" ? 130 : 143;
+    // Last wins: a second signal of either kind during the shutdown exits at once with its own code.
+    if (stopping) process.exit(code);
+    // During an interactive turn the per-turn trigger owns the first SIGINT.
+    if (signal === "SIGINT" && turnSignalOwned) {
+      return;
+    }
+    if (signal === "SIGINT" && liveSlashCommands.size > 0) {
+      for (const command of liveSlashCommands) command.abort();
+      return;
+    }
+    shutdownWith(code, (writeFinal) => eventStream?.finish("interrupted", undefined, undefined, writeFinal));
   };
   const onSigint = (): void => exitOnSignal("SIGINT");
   const onSigterm = (): void => exitOnSignal("SIGTERM");
