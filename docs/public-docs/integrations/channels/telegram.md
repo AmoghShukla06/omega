@@ -449,8 +449,11 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 | `fetch` | `typeof fetch` | No | — | `fetch` for the Bot API. Defaults to the global `fetch`. |
 | `timeoutSec` | `number` | No | `30` | Long-poll timeout in seconds (Telegram holds the request open this long). Default 30. |
 | `errorBackoffMs` | `number` | No | — | Backoff (ms) after a poll error (a failed fetch, or an `ok: false` answer such as 409/401) before retrying. Default 1000. |
+| `startupRetries` | `number` | No | — | Number of bounded retries for a network failure while validating the token. Default 2; auth failures are not retried. |
+| `statusIntervalMs` | `number` | No | — | Do not report the same poll error more often than this interval. A changed cause is reported immediately. Default 10000. |
 | `sleep` | `(ms: number) => Promise<void>` | No | — | Injected sleep (tests pass immediate). Default: real setTimeout. |
 | `onDispatchError` | `(event: MessageEvent, error: unknown) => void` | No | — | Called when a message's dispatch throws (the message is dropped, at-most-once), so the loss is observable. |
+| `onStatus` | `(status: TelegramPollerStatus) => void` | No | — | Called for startup, connection, and reconnect diagnostics. A throwing callback is ignored. |
 | `concurrentDispatch` | `boolean` | No | — | Start each message's delivery without waiting for earlier ones (default false), so a slow turn does not hold later messages. An update is confirmed to Telegram only once its delivery and every earlier one have settled. |
 
 <!-- /fields -->

@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13845
   },
   "types": [
     {
@@ -5237,6 +5237,11 @@
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
         },
         {
+          "name": "containerRuntime",
+          "from": "ContainerSandboxProviderConfig",
+          "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
+        },
+        {
           "name": "maxOutputBytes",
           "from": "ContainerSandboxProviderConfig",
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
@@ -5308,6 +5313,7 @@
         "baseDir",
         "workspaceDeletion",
         "binaryPath",
+        "containerRuntime",
         "image",
         "network",
         "defaultTimeoutMs",
@@ -9745,6 +9751,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "outputEncoding",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "inheritEnv",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -9820,6 +9831,7 @@
           "in": "packages/core/src/sandbox.ts"
         },
         "dockerExecutable",
+        "containerRuntime",
         "memory",
         "cpus",
         "userNamespace"
@@ -15987,6 +15999,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "outputEncoding",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "inheritEnv",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -16581,6 +16598,11 @@
         },
         {
           "name": "readinessTimeoutMs",
+          "from": "StartServiceInput",
+          "in": "packages/core/src/harness-os/sandbox/service-types.ts"
+        },
+        {
+          "name": "onProgress",
           "from": "StartServiceInput",
           "in": "packages/core/src/harness-os/sandbox/service-types.ts"
         },
@@ -34710,6 +34732,7 @@
       "reachedFrom": "buildRunArgs(policy) (@omega/core API imported by a docs example)",
       "fields": [
         "binaryPath",
+        "runtime",
         "image",
         "network",
         "memory",
@@ -36611,6 +36634,7 @@
         "network",
         "timeoutMs",
         "env",
+        "outputEncoding",
         "inheritEnv",
         "secretEnv",
         "commandAllowlist",
@@ -36658,7 +36682,8 @@
         "signal",
         "onStdoutChunk",
         "onStderrChunk",
-        "maxOutputBytes"
+        "maxOutputBytes",
+        "outputEncoding"
       ]
     },
     {
@@ -38379,6 +38404,7 @@
         "cwd",
         "healthPath",
         "readinessTimeoutMs",
+        "onProgress",
         "maxLogBytes"
       ]
     },
@@ -39280,8 +39306,11 @@
         "fetch",
         "timeoutSec",
         "errorBackoffMs",
+        "startupRetries",
+        "statusIntervalMs",
         "sleep",
         "onDispatchError",
+        "onStatus",
         "concurrentDispatch"
       ]
     },
