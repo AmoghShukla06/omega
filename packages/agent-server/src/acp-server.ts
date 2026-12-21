@@ -1138,7 +1138,7 @@ export class AcpServer {
     }
 
     if (method === "session/fork") {
-      const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
+      const sessionId = Object.hasOwn(params, "sessionId") && typeof params["sessionId"] === "string" ? params["sessionId"] : "";
       const session = this.sessions.get(sessionId);
       if (!session) {
         if (id !== undefined) {
@@ -1159,7 +1159,7 @@ export class AcpServer {
     }
 
     if (method === "session/rewind" || method === "session/checkpoint") {
-      const sessionId = typeof params["sessionId"] === "string" ? params["sessionId"] : "";
+      const sessionId = Object.hasOwn(params, "sessionId") && typeof params["sessionId"] === "string" ? params["sessionId"] : "";
       const session = this.sessions.get(sessionId);
       if (!session) {
         if (id !== undefined) {

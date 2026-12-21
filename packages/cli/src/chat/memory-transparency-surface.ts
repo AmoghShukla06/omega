@@ -29,6 +29,7 @@ import {
   type MemoryProjectScope
 } from "./memory-operator.js";
 import type { ChatMemoryPolicy } from "./config.js";
+import { ownField } from "../own-fields.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type {
   ChatAuditView,
@@ -453,7 +454,7 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
 async function handleMemoryPolicy(input: string, ctx: TransparencyContext): Promise<void> {
   const scopes = ctx.memoryPolicy?.scopes ?? [
     "workspace" as const,
-    ...(ctx.userId !== undefined ? ["user" as const] : []),
+    ...(ownField(ctx, "userId") !== undefined ? ["user" as const] : []),
     "session" as const
   ];
   const kinds = ctx.memoryPolicy?.kinds ?? ["working", "episodic", "semantic", "procedural", "preference"] as const;

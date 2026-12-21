@@ -1,6 +1,7 @@
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { loadInstructionFiles } from "../instruction-files.js";
+import { regExpReplace } from "../own-fields.js";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely, setupInstructionProvenance, type ChatConfig } from "./config.js";
 import type { ChatCommandIo } from "./types.js";
@@ -328,7 +329,7 @@ export function formatGuidanceStatus(
 }
 
 function sanitizeGuidanceRow(row: string): string {
-  return row.replace(/[\u0000-\u001f\u007f-\u009f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
+  return regExpReplace(row, /[\u0000-\u001f\u007f-\u009f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
 }
 
 /**

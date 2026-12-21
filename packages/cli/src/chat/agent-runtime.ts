@@ -1117,8 +1117,8 @@ function collectWorkspaceIds(value: unknown, ids: Set<string>): void {
   const record = value as Record<string, unknown>;
   for (const candidate of [
     record.projectId,
-    (record.metadata as Record<string, unknown> | undefined)?.projectId,
-    (record.input as Record<string, unknown> | undefined)?.workspaceId
+    ownField(record.metadata, "projectId"),
+    ownField(record.input, "workspaceId")
   ]) {
     if (typeof candidate === "string" && isWorkspaceId(candidate)) ids.add(candidate);
   }

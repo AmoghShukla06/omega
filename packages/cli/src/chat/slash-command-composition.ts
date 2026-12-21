@@ -1128,7 +1128,7 @@ export function createChatSlashComposition(
           store: input.sessionStore,
           agent: input.getAgent().spec,
           projectId: input.projectId,
-          ...(input.userId !== undefined ? { userId: input.userId } : {}),
+          ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
           startup,
           live: startup
         });

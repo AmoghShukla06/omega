@@ -1,5 +1,6 @@
 import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+import { ownField } from "../own-fields.js";
 
 export const CHAT_SESSION_RETENTION_PROTOCOL = "omega-chat-session-retention/v1" as const;
 export const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle" as const;
@@ -154,8 +155,9 @@ export async function pruneChatSessions(
   );
   const maintenance = store as Partial<ChatSessionRetentionStore>;
   const unsupported = typeof maintenance.removeSessionRecords !== "function";
-  if (options.dryRun === true || plan.candidateIds.length === 0 || unsupported) {
-    return { ...plan, dryRun: options.dryRun === true, applied: false, removed: 0, unsupported };
+  const dryRun = ownField(options, "dryRun") === true;
+  if (dryRun || plan.candidateIds.length === 0 || unsupported) {
+    return { ...plan, dryRun, applied: false, removed: 0, unsupported };
   }
   const removed = await maintenance.removeSessionRecords!(plan.candidateIds);
   return { ...plan, dryRun: false, applied: true, removed, unsupported: false };
@@ -183,8 +185,8 @@ function isProjectSession(
     metadata.projectId === projectId &&
     typeof metadata.chatSessionId === "string" &&
     sessionUserMatches(
-      typeof metadata[CHAT_SESSION_USER_METADATA_KEY] === "string"
-        ? metadata[CHAT_SESSION_USER_METADATA_KEY]
+      typeof ownField(metadata, CHAT_SESSION_USER_METADATA_KEY) === "string"
+        ? (ownField(metadata, CHAT_SESSION_USER_METADATA_KEY) as string)
         : undefined,
       userId,
     )

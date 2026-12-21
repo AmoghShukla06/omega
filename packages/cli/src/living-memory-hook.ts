@@ -26,6 +26,7 @@ import {
 } from "@omega/core";
 
 import { isQuestionOnlyUserInput } from "./chat/question-only.js";
+import { ownField } from "./own-fields.js";
 
 export const LIVING_BRIEF_MARKER = "<!-- OMEGA-LIVING-WAKEUP-BRIEF -->";
 
@@ -164,14 +165,8 @@ interface PendingLivingReconciliation {
 const pendingLivingReconciliations = new WeakMap<MemoryStore, Map<string, PendingLivingReconciliation>>();
 
 function livingTenantKey(tenant: LivingTenantBinding): string {
-  return JSON.stringify([
-    tenant.scope ?? "",
-    tenant.orgId ?? "",
-    tenant.workspaceId ?? "",
-    tenant.agentId ?? "",
-    tenant.ownerId ?? "",
-    tenant.sessionId ?? ""
-  ]);
+  const fields = ["scope", "orgId", "workspaceId", "agentId", "ownerId", "sessionId"] as const;
+  return fields.map((field) => ownField(tenant, field) ?? "").join("\u0000");
 }
 
 function getPendingLivingReconciliation(memory: MemoryStore, tenant: LivingTenantBinding): PendingLivingReconciliation {

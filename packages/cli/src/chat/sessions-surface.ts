@@ -3,6 +3,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { CHAT_SESSION_LIST_DEFAULT_LIMIT, formatSessionList } from "./session-controls.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
+import { ownField } from "../own-fields.js";
 import { formatLiveSessions, listLiveSessions } from "./live-sessions.js";
 import { resolveChatColor } from "./theme.js";
 import { chatOutputColumns } from "./terminal-io.js";
@@ -75,7 +76,7 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
           }, parsed.json));
           return;
         }
-        const result = await pruneChatSessions(input.sessionStore, input.projectId, input.sessionId, input.userId, {
+        const result = await pruneChatSessions(input.sessionStore, input.projectId, input.sessionId, ownField(input, "userId"), {
           records: sessionRecords,
           dryRun: parsed.dryRun,
           env
@@ -104,7 +105,7 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
         sessionRecords,
         input.projectId,
         input.sessionId,
-        input.userId,
+        ownField(input, "userId"),
         chatSessionRetentionPolicy(env)
       );
       writeOut(input.io, `${rendered}${parsed.json ? "" : sessionRetentionWarning(retention) ?? ""}`);

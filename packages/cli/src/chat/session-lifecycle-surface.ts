@@ -3,6 +3,7 @@ import path from "node:path";
 import type { AgentSpec, DurableRunRecord, DurableRunStore, MemoryStore, Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt } from "./operator-state.js";
+import { ownField } from "../own-fields.js";
 import {
   chatSessionSummaries,
   countTurns,
@@ -260,7 +261,7 @@ async function runDeleteAll(
         input.memory.list("workspace").catch(() => []),
         input.memory.list("user").catch(() => [])
       ])).flat().filter((record, index, all) =>
-        record.workspaceId === input.projectId && all.findIndex((candidate) => candidate.id === record.id) === index
+        ownField(record, "workspaceId") === input.projectId && all.findIndex((candidate) => candidate.id === record.id) === index
       );
   const currentSessionId = liveSessionId(input);
   if (!confirmed) {

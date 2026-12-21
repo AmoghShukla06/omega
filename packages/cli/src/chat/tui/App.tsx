@@ -1,5 +1,6 @@
 import { useComposerDraft } from "./composer-draft.js";
 import { getProviderCredential } from "../../auth/keyring.js";
+import { ownField } from "../../own-fields.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
 import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
@@ -2401,9 +2402,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
           dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
-          const scopeReceipt = result.scope === "session"
+          const scope = ownField(result, "scope");
+          const scopeReceipt = scope === "session"
             ? " (session only; project default unchanged)"
-            : result.scope === "project" || result.savedForProject === true
+            : scope === "project" || result.savedForProject === true
               ? " (saved for this project)"
               : "";
           dispatch({ type: "system", text: `✓ model → ${result.model}${scopeReceipt}` });

@@ -8,6 +8,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { ownField } from "./own-fields.js";
 import {
   FileMemoryStore,
   FileSystemMediaVault,
@@ -238,7 +239,7 @@ export async function memoryMultimodalCommand(
   const vaultDir = flagValue(rest, "--vault") ?? DEFAULT_VAULT_DIR;
   const store = deps.store ?? new FileMemoryStore(storePath);
   const vault = deps.vault ?? new FileSystemMediaVault(vaultDir);
-  const tenant = deps.tenant ?? parseTenantFromArgs(rest);
+  const tenant = ownField(deps, "tenant") ?? parseTenantFromArgs(rest);
 
   if (subcommand === "ingest") {
     const filePath = positionalArgs(rest)[0];

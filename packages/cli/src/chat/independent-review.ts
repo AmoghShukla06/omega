@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { ownField } from "../own-fields.js";
 import { parseIndependentReviewText } from "./independent-review-parse.js";
 
 /**
@@ -260,7 +261,7 @@ export interface BuildIndependentReviewReceiptInput {
 export function buildIndependentReviewReceipt(input: BuildIndependentReviewReceiptInput): IndependentReviewReceipt {
   const findings = normalizeFindings(input.findings);
   const blockingCount = findings.filter((finding) => finding.severity === "blocking").length;
-  const status = input.status ?? "completed";
+  const status = ownField(input, "status") ?? "completed";
   const timeoutMs = input.timeoutMs ?? INDEPENDENT_REVIEW_DEFAULT_TIMEOUT_MS;
   return {
     protocol: INDEPENDENT_REVIEW_RECEIPT_PROTOCOL,

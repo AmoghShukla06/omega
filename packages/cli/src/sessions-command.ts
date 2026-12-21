@@ -7,6 +7,7 @@
  *                                                   cost and pending approvals
  */
 import { homedir } from "node:os";
+import { ownField } from "./own-fields.js";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
@@ -177,7 +178,7 @@ async function runRemove(
   const records = (await listChatSessionRecords(storePath)).filter((record) =>
     record.metadata?.chatSessionId === sessionId &&
     record.metadata?.projectId === projectId &&
-    (userId === undefined || record.metadata?.userId === userId)
+    (userId === undefined || ownField(record.metadata, "userId") === userId)
   );
   if (records.length === 0) {
     const body = { ok: false, sessionId, reason: "not_found" as const };
