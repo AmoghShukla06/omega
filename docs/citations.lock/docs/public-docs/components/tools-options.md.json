@@ -146,7 +146,7 @@
       "packages/core/src/tools.ts:688-699": [{ "text": "const invalid = this.validateSnapshot(name, input, (snapshot) => { input = snapshot; });", "sha": "64c0f32ea550" }, { "text": "const invalid = this.validateSnapshot(name, input, (snapshot) => { input = snapshot; });", "sha": "64c0f32ea550" }, { "text": "const invalid = this.validateSnapshot(name, input, (snapshot) => { input = snapshot; });", "sha": "64c0f32ea550" }],
       "packages/core/src/tools.ts:73-74": [{ "text": "export const OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN = 16;", "sha": "1968c0de11e8" }],
       "packages/core/src/tools.ts:77-105": [{ "text": "export interface ToolMediaAdmissionLimits {", "sha": "b09d86dcfe5f" }],
-      "packages/core/src/tools.ts:780-783": [{ "text": "const requestedTimeoutMs = annotations?.timeoutMs ?? executionOptions.timeoutMs ?? this.options.toolTimeoutMs;", "sha": "1dc2a70c465d" }],
+      "packages/core/src/tools.ts:780-783": [{ "text": "const requestedTimeoutMs = annotations?.timeoutMs ?? executionOptions.timeoutMs ?? this.options.toolTimeoutMs;", "sha": "c89824e55f27" }],
       "packages/core/src/tools.ts:789-796": [{ "text": "const omissionMetadata = (): JsonObject => omittedMediaParts === 0", "sha": "04b61a375f81" }],
       "packages/core/src/tools.ts:790-792": [{ "text": "? {}", "sha": "a39e8558def4" }],
       "packages/core/src/tools.ts:799": [{ "text": "timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal, timeoutSource);", "sha": "24705cd56ab5" }],
