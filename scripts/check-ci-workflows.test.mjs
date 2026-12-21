@@ -153,7 +153,21 @@ test("the main verify job still runs on Linux", () => {
   const verify = job("verify");
   assert.ok(verify);
   assert.match(verify, /^ {4}runs-on: ubuntu-24.04$/m);
-  assert.match(verify, /^ {8}run: OMEGA_MACHINE_EXEC_DOCKER_TEST=1 pnpm verify$/m);
+  assert.match(verify, /^ {8}run: OMEGA_VERIFY_SKIP_WORKSPACE_TESTS=1 pnpm verify$/m);
+});
+
+test("verify skips the root pnpm test, which the workspace-tests shards run once, with the machine-exec live proof required", () => {
+  const scripts = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts;
+  // Locally `pnpm verify` still ends with `pnpm test`; with the flag set it stops after the typecheck.
+  assert.ok(scripts.verify.endsWith(' && pnpm typecheck && if [ "${OMEGA_VERIFY_SKIP_WORKSPACE_TESTS:-}" = 1 ]; then echo \'pnpm verify: OMEGA_VERIFY_SKIP_WORKSPACE_TESTS=1, so pnpm test is skipped (CI runs it in the workspace-tests shards)\'; else pnpm test; fi'));
+  assert.doesNotMatch(scripts.verify, /&& pnpm test(?:\s|$)/, "pnpm verify runs pnpm test only behind the flag");
+  // No ci.yml step runs the root `pnpm test`, and only verify sets the skip flag.
+  assert.equal(runLines(CI).filter((line) => /(^|\s)pnpm test(\s|$)/.test(line)).length, 0, "no ci.yml step runs the root pnpm test");
+  assert.equal(CI.match(/OMEGA_VERIFY_SKIP_WORKSPACE_TESTS/g)?.length, 1, "only verify skips the workspace tests");
+  // The shards are now the only run of the core machine-exec tests, so they carry the flag that makes a missing Docker fail.
+  const shards = job("workspace-tests") ?? "";
+  const step = shards.split(/^ {6}- /m).find((source) => source.includes('run: node scripts/workspace-tests.mjs --shard "$SHARD"')) ?? "";
+  assert.match(step, /^ {10}OMEGA_MACHINE_EXEC_DOCKER_TEST: "1"$/m);
 });
 
 const DOCS_GATES = {
@@ -457,7 +471,7 @@ test("verify checks the RSI source-path firewall after the workspace build", () 
   // The constitution-gate selftest the firewall check runs starts rsi/runtime/rsi-git-matrix.mjs, which freezes the
   // built-in prototypes from the built @omega/core before it reads its command and refuses to start without it.
   const verify = job("verify") ?? "";
-  const build = verify.indexOf("run: OMEGA_MACHINE_EXEC_DOCKER_TEST=1 pnpm verify");
+  const build = verify.indexOf("run: OMEGA_VERIFY_SKIP_WORKSPACE_TESTS=1 pnpm verify");
   const firewall = verify.indexOf("run: node scripts/check-node-floor.mjs 22.15.0 && pnpm check:rsi-firewall");
   assert.ok(build >= 0 && firewall > build, "pnpm check:rsi-firewall runs after pnpm verify, which builds @omega/core");
 });
