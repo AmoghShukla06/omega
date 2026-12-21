@@ -380,8 +380,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   let nextResultSequence = 0;
   const board = createSwarmBoardStore({
     now,
-    ringSize: options.board?.ringSize,
-    queueSize: options.board?.queueSize,
+    ...(options.board?.ringSize === undefined ? {} : { ringSize: options.board.ringSize }),
+    ...(options.board?.queueSize === undefined ? {} : { queueSize: options.board.queueSize }),
   });
 
   const owned = (swarm: string, shard: number, fence?: number): boolean => {
@@ -761,13 +761,15 @@ function boardMemberQuery(params: URLSearchParams): SwarmBoardMemberQuery {
   const cursor = params.get("cursor");
   if (cursor !== null && (!/^\d+$/u.test(cursor) || !Number.isSafeInteger(Number(cursor))))
     throw new SwarmHubError("invalid_request", 400, "cursor must be a non-negative integer.");
-  return {
-    ...(status === null ? {} : { status: status as SwarmBoardMemberQuery["status"] }),
-    ...(params.get("squad") === null ? {} : { squad: params.get("squad")! }),
-    ...(params.get("q") === null ? {} : { q: params.get("q")! }),
-    ...(params.get("cursor") === null ? {} : { cursor: params.get("cursor")! }),
-    ...(limit === undefined ? {} : { limit }),
-  };
+  const query: SwarmBoardMemberQuery = {};
+  if (status !== null) query.status = status as NonNullable<SwarmBoardMemberQuery["status"]>;
+  const squad = params.get("squad");
+  if (squad !== null) query.squad = squad;
+  const q = params.get("q");
+  if (q !== null) query.q = q;
+  if (cursor !== null) query.cursor = cursor;
+  if (limit !== undefined) query.limit = limit;
+  return query;
 }
 
 async function serveBoardStream(

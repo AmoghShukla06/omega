@@ -1,4 +1,4 @@
-import type { SocietyTreeStreamEvent } from "@omega/core";
+import { OMEGA_SOCIETY_TREE_EVENT_PROTOCOL, type JsonObject, type SocietyTreeStreamEvent } from "@omega/core";
 import {
   OMEGA_SOCIETY_TREE_EVENT_PROTOCOL,
   SocietyBoardModel,
@@ -110,7 +110,7 @@ function compactEvent(event: SocietyTreeStreamEvent): SocietyTreeStreamEvent {
     const value = metadata[key];
     if (typeof value === "string") compact[key] = value.slice(0, 512);
   }
-  return { ...event, metadata: compact as SocietyTreeStreamEvent["metadata"] };
+  return { ...event, metadata: compact as JsonObject };
 }
 
 function snapshotFrame(swarmId: string, state: BoardState, view: SwarmBoardView, resync: boolean): SwarmBoardFrame[] {
