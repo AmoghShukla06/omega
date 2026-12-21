@@ -31,6 +31,7 @@ import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; imp
 import { chatStyleFor } from "./theme.js";
 import { wrapReceiptLine } from "./tui/receipt-layout.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
+import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
 const CHAT_INTERRUPTED_TURN_RECOVERY_COMMANDS = [
   "/retry",
@@ -303,6 +304,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
   const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
+  const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls);
   if (input.json) {
     const record: ChatTurnRecord = {
       turn: input.turn,
@@ -311,6 +313,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       content: input.content,
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
+      ...(afterEdit !== undefined ? { commandsAfterLastEdit: afterEdit } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,
@@ -332,6 +335,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   renderAssistantReply(input);
   const truncationNotice = outputTruncationNotice(input.run);
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
+  if (afterEdit !== undefined && input.io.oneShot === true) writeOut(input.io, `  ${sanitizeExternalTerminalText(formatCommandsAfterEdit(afterEdit))}\n`);
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
   if (effectiveMemoryWarning !== undefined) writeOut(input.io, `  ${effectiveMemoryWarning}\n`);

@@ -161,6 +161,22 @@ export interface ChatToolResultRecord {
   readonly refusal?: { readonly code: string; readonly cause: string; readonly next: string };
 }
 
+/** What a turn ran after its last file edit: each shell command with its exit code, oldest first. */
+export interface ChatCommandsAfterEdit {
+  /** The last file-tool call that changed a file, and its path when arguments were recorded. */
+  readonly lastEdit: { readonly tool: string; readonly path?: string };
+  readonly commands: readonly {
+    readonly command: string;
+    /** Absent when the result carried none (a background job) or the command was not run. */
+    readonly exitCode?: number;
+    readonly timedOut?: true;
+    /** The call was refused or failed before the command ran. */
+    readonly notRun?: true;
+  }[];
+  /** How many earlier commands were left off; the list keeps the last 10. */
+  readonly omitted?: number;
+}
+
 export interface ChatLearnedRecord {
   readonly convention: string;
   readonly scope: "workspace";
@@ -270,6 +286,8 @@ export interface ChatTurnRecord {
   readonly memoriesMasked?: RunOutput["memoriesMasked"];
   /** The run's verify gate counters (`RunOutput.verifyGate`): present only when a one-shot run passed the gate (chat/headless-verify-gate.ts). */
   readonly verifyGate?: RunOutput["verifyGate"];
+  /** The shell commands run after the turn's last file-tool edit, from the tool log (chat/commands-after-edit.ts); absent when no file was edited. */
+  readonly commandsAfterLastEdit?: ChatCommandsAfterEdit;
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured on a headless run. */
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB span ingest for this turn failed after retries. */
