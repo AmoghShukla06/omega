@@ -27,6 +27,7 @@ import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./fi
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
+import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
@@ -269,6 +270,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // Environment honesty: a network-isolated sandbox returns only a resolver error, which reads
         // as transient — say out loud that this shell has no network and where the web routes live.
         const networkIsolation = detectShellNetworkIsolation(r);
+        // A refused write to /tmp is easy to miss when a later step of the line exits 0: say so, and where scratch goes.
+        const scratchWriteRefused = detectScratchWriteRefusal(r);
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
         const saving = { tool: "shell", ...spill, redactSecrets: context.redactToolResultSecrets === true };
         const stdout = await spillCommandOutput(context.sandbox, r.stdout, {
@@ -288,6 +291,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
+          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
           evidence: {
             commandLine: ["bash", bashCommandFlag, command],
             stdoutPreview: truncate(r.stdout, 2_000),
