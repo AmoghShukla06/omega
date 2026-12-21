@@ -229,7 +229,7 @@
       "packages/core/src/runtime.ts:9965-9997": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "a8e7d51fd2e1" }],
       "packages/core/src/runtime.ts:9974-9987": [{ "text": "continuations: completionContractReceipt.continuations,", "sha": "1a5cb565486a" }, { "text": "continuations: completionContractReceipt.continuations,", "sha": "1a5cb565486a" }],
       "packages/core/src/runtime.ts:9994-9996": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
-      "packages/core/src/sandbox.ts:2502-2512": [{ "text": "async deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void> {", "sha": "0439194a8558" }],
+      "packages/core/src/sandbox.ts:2514-2524": [{ "text": "async deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void> {", "sha": "0439194a8558" }],
       "packages/core/src/schema.ts:1396": [{ "text": "optionalBoolean(value, \"promptCaching\", issues);", "sha": "1adaadac6148" }],
       "packages/core/src/schema.ts:1424-1445": [{ "text": "/** @internal Shared by spec validation and runtime admission; callbacks are in-process only. */", "sha": "403447ffab4f" }],
       "packages/core/src/schema.ts:2613-2617": [{ "text": "function optionalBoolean(value: JsonObject, key: string, issues: ValidationIssue[], path = \"$\"): void {", "sha": "552f491f5c03" }],
