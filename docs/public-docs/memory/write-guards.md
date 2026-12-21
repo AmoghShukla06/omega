@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1200-1212`, `packages/core/src/runtime.ts:11377-11449`, `packages/memory/src/stores/memory.ts:13825-13927`. The three write sites: `packages/core/src/runtime.ts:3837-3858`, `packages/core/src/runtime.ts:8127-8159`, `packages/core/src/runtime.ts:9664-9682`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1206-1218`, `packages/core/src/runtime.ts:11377-11449`, `packages/memory/src/stores/memory.ts:13825-13927`. The three write sites: `packages/core/src/runtime.ts:3837-3858`, `packages/core/src/runtime.ts:8127-8159`, `packages/core/src/runtime.ts:9664-9682`.
 
 </details>
 

@@ -65,7 +65,7 @@
       "packages/core/src/tools.ts:528-531": [{ "text": "register(tool: ToolDefinition): this {", "sha": "cea5265df0b0" }],
       "packages/core/src/tools.ts:528-545": [{ "text": "register(tool: ToolDefinition): this {", "sha": "5e54c359209e" }],
       "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "2b712e3ea88e" }],
-      "packages/core/src/types.ts:2596-2601": [{ "text": "| ModelStreamEventKind", "sha": "0056fbd53781" }]
+      "packages/core/src/types.ts:2602-2607": [{ "text": "| ModelStreamEventKind", "sha": "0056fbd53781" }]
     }
   }
 }

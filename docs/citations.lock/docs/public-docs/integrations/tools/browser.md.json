@@ -59,7 +59,7 @@
       "packages/core/src/harness-os/syscall/table.ts:116-160": [{ "text": "let unmet: SyscallUnmet | undefined;", "sha": "605553a2773a" }],
       "packages/core/src/models.ts:3148-3162": [{ "text": "...(summary !== undefined && ownField(this.options, \"reasoningSummary\") === undefined ? [\"reasoningSummary\"] : []),", "sha": "f5be672536e1" }],
       "packages/core/src/models.ts:6938": [{ "text": "...(options.adapterFamily !== undefined ? { adapterFamily: options.adapterFamily } : {})", "sha": "9811136387ed" }],
-      "packages/core/src/personal-tools.ts:210-216": [{ "text": "permissions: [", "sha": "38ae657070d1" }],
+      "packages/core/src/personal-tools.ts:212-218": [{ "text": "permissions: [", "sha": "38ae657070d1" }],
       "packages/core/src/pre-action-authorization.ts:134-166": [{ "text": "export function composePreActionAuthorizers(", "sha": "9d66dde9bde8" }],
       "packages/core/src/runtime-middleware.ts:413-433": [{ "text": "const onModelCallLimit = Object.hasOwn(options, \"onModelCallLimit\") ? options.onModelCallLimit : undefined;", "sha": "e68c9aca7b05" }],
       "packages/core/src/runtime-procedural-instructions.ts:139-142": [{ "text": "} catch {", "sha": "6ab7e26236a9" }],

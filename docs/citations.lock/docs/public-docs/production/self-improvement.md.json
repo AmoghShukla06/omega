@@ -107,7 +107,7 @@
       "packages/core/src/survival-pressure.ts:210-230": [{ "text": "export function selectSurvivors(", "sha": "58c71b798214" }],
       "packages/core/src/survival-pressure.ts:49-71": [{ "text": "export interface SurvivalOptions {", "sha": "66795b88086d" }],
       "packages/core/src/tool-forge-loop.ts:154-161": [{ "text": "/**", "sha": "5e99c4706e9b" }],
-      "packages/core/src/types.ts:1269-1307": [{ "text": "export interface LearningPolicy {", "sha": "18dc87a37dea" }],
+      "packages/core/src/types.ts:1275-1313": [{ "text": "export interface LearningPolicy {", "sha": "18dc87a37dea" }],
       "packages/core/src/weak-task-training-cohort.ts:196-270": [{ "text": "export function createOmegaWeakTaskTrainingCohort(", "sha": "37855b2df733" }],
       "packages/core/src/weak-task-training-cohort.ts:356-384": [{ "text": "export function weakTaskCohortHoldoutSplit(", "sha": "f944ad6ec27e" }]
     }

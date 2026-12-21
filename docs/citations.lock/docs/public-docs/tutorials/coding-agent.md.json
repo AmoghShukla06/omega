@@ -5,7 +5,7 @@
     "docs/public-docs/tutorials/coding-agent.md": {
       "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
       "packages/core/src/agent-toolkit.ts:48-69": [{ "text": "/**", "sha": "e7e4ed1a353b" }],
-      "packages/core/src/baseline-bash-tools.ts:55-64": [{ "text": "/** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;", "sha": "cf064ed49e51" }],
+      "packages/core/src/baseline-bash-tools.ts:56-65": [{ "text": "/** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;", "sha": "cf064ed49e51" }],
       "packages/core/src/harness-os/process/kernel.ts:374-388": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "82044fc3ca8a" }],
       "packages/core/src/harness-os/reality/command-oracle.ts:166-169": [{ "text": "const summary =", "sha": "d315803fceec" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:57-64": [{ "text": "try {", "sha": "65240c91f61a" }],
@@ -28,11 +28,11 @@
       "packages/core/src/sandbox-shell-confinement.ts:40-47": [{ "text": "* ## Mechanisms", "sha": "6a09f61402dd" }],
       "packages/core/src/sandbox-shell-confinement.ts:511-515": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
       "packages/core/src/sandbox-shell-confinement.ts:63-71": [{ "text": "/**", "sha": "541caf6cc055" }],
-      "packages/core/src/sandbox.ts:1644-1685": [{ "text": "}", "sha": "b2b68f251986" }],
-      "packages/core/src/sandbox.ts:1740-1768": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
-      "packages/core/src/sandbox.ts:6745-6771": [{ "text": "}", "sha": "dfef8ad30d6a" }],
-      "packages/core/src/sandbox.ts:6773-6781": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
-      "packages/core/src/sandbox.ts:932-935": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "ad2b8b3dc9d4" }],
+      "packages/core/src/sandbox.ts:1645-1686": [{ "text": "}", "sha": "b2b68f251986" }],
+      "packages/core/src/sandbox.ts:1741-1769": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
+      "packages/core/src/sandbox.ts:6746-6772": [{ "text": "}", "sha": "dfef8ad30d6a" }],
+      "packages/core/src/sandbox.ts:6774-6782": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
+      "packages/core/src/sandbox.ts:933-936": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "ad2b8b3dc9d4" }],
       "packages/core/src/worker-command-approval.ts:291-331": [{ "text": "*/", "sha": "3766ea428db0" }]
     }
   }

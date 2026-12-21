@@ -16,7 +16,7 @@
       "packages/core/src/spend-budget.ts:1476-1500": [{ "text": "function requestOutputAllowance(", "sha": "d89827857d8b" }],
       "packages/core/src/spend-budget.ts:1506-1508": [{ "text": "if (policy.maxRunTokens === undefined && policy.maxRunUsd === undefined) {", "sha": "a6c7c94fd328" }],
       "packages/core/src/spend-budget.ts:936-948": [{ "text": "const price = reservation.modelPrice;", "sha": "eb1341293cb9" }],
-      "packages/core/src/types.ts:1647-1648": [{ "text": "/** Aggregate token usage across every model call in the run, when the provider reports it. */", "sha": "ae121942a06a" }],
+      "packages/core/src/types.ts:1653-1654": [{ "text": "/** Aggregate token usage across every model call in the run, when the provider reports it. */", "sha": "ae121942a06a" }],
       "packages/core/src/vertex-gemini-stream.ts:804-830": [{ "text": "return composeProviderText(part, [providerContentText(part)]);", "sha": "b76d1df79e36" }]
     }
   }

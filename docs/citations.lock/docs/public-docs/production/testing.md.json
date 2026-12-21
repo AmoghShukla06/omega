@@ -32,7 +32,7 @@
       "packages/core/src/testing/wire-replies.ts:1-13": [{ "text": "/**", "sha": "9e8e01f88039" }, { "text": "/**", "sha": "9e8e01f88039" }],
       "packages/core/src/tools.ts:631-654": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "04927f34ad55" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
-      "packages/core/src/types.ts:875-961": [{ "text": "export interface ModelProvider {", "sha": "6a478cdd150b" }],
+      "packages/core/src/types.ts:881-967": [{ "text": "export interface ModelProvider {", "sha": "6a478cdd150b" }],
       "packages/core/src/workflow.ts:1720-1740": [{ "text": "const failed = results.find((result) => result.status === \"failed\");", "sha": "79def2fe3b54" }],
       "packages/core/src/workflow.ts:2029-2067": [{ "text": "} catch (error) {", "sha": "1d38b744945f" }]
     }

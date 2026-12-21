@@ -24,7 +24,7 @@
       "packages/core/src/runtime.ts:898-899": [{ "text": "}", "sha": "412ca345ccf7" }],
       "packages/core/src/runtime.ts:9494-9496": [{ "text": ");", "sha": "3ce2b15c4667" }],
       "packages/core/src/runtime.ts:9944": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
-      "packages/core/src/types.ts:1575-1681": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }]
+      "packages/core/src/types.ts:1581-1687": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }]
     }
   }
 }

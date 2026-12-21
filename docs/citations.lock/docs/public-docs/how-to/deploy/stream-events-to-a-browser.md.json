@@ -15,7 +15,7 @@
       "packages/core/src/streaming.ts:394-445": [{ "text": "export function modelStreamEventToJson(event: ModelStreamEvent): JsonObject {", "sha": "d2b5ca59dd69" }],
       "packages/core/src/streaming.ts:412-422": [{ "text": "// Argument fragments can hold anything a tool is sent, so the trace keeps their length only.", "sha": "d113ea04de93" }],
       "packages/core/src/streaming.ts:488-501": [{ "text": "function summarizeContent(content: string | ContentPart[]): JsonObject {", "sha": "85a05f5379fa" }],
-      "packages/core/src/types.ts:729-753": [{ "text": "export type ModelStreamEventKind =", "sha": "387547c9e3b3" }],
+      "packages/core/src/types.ts:735-759": [{ "text": "export type ModelStreamEventKind =", "sha": "387547c9e3b3" }],
       "packages/core/src/workflow.ts:2610-2644": [{ "text": "const seed = ownField(state, \"childSessionSeed\");", "sha": "31b10789c772" }],
       "packages/core/src/workflow.ts:3391-3428": [{ "text": "export function agentWorkflowStreamEventToJson(event: AgentWorkflowStreamEvent, includeForkHistory = false): JsonObject {", "sha": "c97407c3cad8" }]
     }

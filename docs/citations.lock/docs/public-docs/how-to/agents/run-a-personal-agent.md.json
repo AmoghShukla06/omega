@@ -10,7 +10,7 @@
       "packages/cli/src/personal-recovery.ts:30-86": [{ "text": "export function createPersonalRecoveryPlan(input: PersonalRecoveryPlanInput): PersonalRecoveryPlan {", "sha": "4804350bbb7d" }],
       "packages/cli/src/schedule-daemon.ts:188-193": [{ "text": "/**", "sha": "659a5167186e" }],
       "packages/core/src/personal-process.ts:141-440": [{ "text": "export interface PersonalAgentProcessStore {", "sha": "a7bd5c1f8683" }],
-      "packages/core/src/personal-tools.ts:144-353": [{ "text": "export const OMEGA_BUILTIN_PERSONAL_TOOLS: readonly BuiltInPersonalToolDefinition[] = Object.freeze([", "sha": "43fc39dba020" }]
+      "packages/core/src/personal-tools.ts:146-355": [{ "text": "export const OMEGA_BUILTIN_PERSONAL_TOOLS: readonly BuiltInPersonalToolDefinition[] = Object.freeze([", "sha": "43fc39dba020" }]
     }
   }
 }

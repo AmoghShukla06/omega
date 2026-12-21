@@ -14,7 +14,7 @@
       "packages/core/src/runtime.ts:8923": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/runtime.ts:8949": [{ "text": "? { toolResultMediaNotPersisted: true }", "sha": "d49f5514c2da" }],
       "packages/core/src/runtime.ts:9664-9682": [{ "text": "cmEpisodes.length = 0; // the abandoned attempt's episodes die with it", "sha": "4bf314d83ca5" }],
-      "packages/core/src/types.ts:1200-1212": [{ "text": "/**", "sha": "b6c147ddd5a3" }],
+      "packages/core/src/types.ts:1206-1218": [{ "text": "/**", "sha": "b6c147ddd5a3" }],
       "packages/memory/src/guards/contradiction.ts:1-28": [{ "text": "/**", "sha": "6096126d5b95" }],
       "packages/memory/src/guards/contradiction.ts:112-186": [{ "text": "return true;", "sha": "ef035bcbcfae" }],
       "packages/memory/src/guards/contradiction.ts:22-27": [{ "text": "* Honest limits, documented on purpose: token overlap cannot see semantics. Paraphrased", "sha": "41db6aee1f27" }],

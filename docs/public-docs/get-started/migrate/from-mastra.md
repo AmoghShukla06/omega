@@ -201,7 +201,7 @@ The run above uses two recorded OpenAI replies, so it needs no key. The test che
 
 <details><summary>Source</summary>
 
-`annotations.outputSchema` does not reject a tool's return value. An enabled `shape_mismatch` check in `createContextRotDetector` validates `ToolResult.content` and emits a signal on mismatch; the runtime may then pause or halt according to that signal's disposition (`packages/core/src/types.ts:2041-2045`).
+`annotations.outputSchema` does not reject a tool's return value. An enabled `shape_mismatch` check in `createContextRotDetector` validates `ToolResult.content` and emits a signal on mismatch; the runtime may then pause or halt according to that signal's disposition (`packages/core/src/types.ts:2047-2051`).
 
 </details>
 

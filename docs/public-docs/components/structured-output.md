@@ -248,7 +248,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:7724-7728`, `packages/core/src/types.ts:1479-1485`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/framework.ts:7836-7867`, `packages/core/src/structured-output-repair.ts:108-116`, `packages/core/src/runtime.ts:2737-2738`.
+`packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:7724-7728`, `packages/core/src/types.ts:1485-1491`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/framework.ts:7836-7867`, `packages/core/src/structured-output-repair.ts:108-116`, `packages/core/src/runtime.ts:2737-2738`.
 
 </details>
 
