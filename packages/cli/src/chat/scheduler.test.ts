@@ -261,22 +261,13 @@ describe("dueTasks / nextFireOf / afterFire", () => {
     expect(fired.fireCount).toBe(1);
     expect(dueTasks([fired], T0 + 10_000)).toHaveLength(0);
   });
-  it("afterFire: an every task re-arms on its cadence", () => {
+  it("afterFire: an every task re-arms to now+interval", () => {
     const every = task({ trigger: { kind: "every", intervalMs: 1_000, nextAt: T0 + 1_000 } });
     const advanced = afterFire(every, T0 + 1_000);
     expect(advanced.status).toBe("recurring");
     expect(advanced.trigger).toEqual({ kind: "every", intervalMs: 1_000, nextAt: T0 + 2_000 });
     expect(dueTasks([advanced], T0 + 1_000)).toHaveLength(0); // not due again yet
     expect(dueTasks([advanced], T0 + 2_000)).toHaveLength(1); // due at next interval
-  });
-
-  it("afterFire: an every task skips missed slots instead of shifting its cadence", () => {
-    const every = task({ trigger: { kind: "every", intervalMs: 1_000, nextAt: T0 + 1_000 } });
-    const advanced = afterFire(every, T0 + 5_500);
-
-    expect(advanced.trigger).toEqual({ kind: "every", intervalMs: 1_000, nextAt: T0 + 6_000 });
-    expect(dueTasks([advanced], T0 + 5_500)).toHaveLength(0);
-    expect(dueTasks([advanced], T0 + 6_000)).toHaveLength(1);
   });
 });
 
@@ -312,21 +303,6 @@ describe("SchedulerService (fake clock + fake runner)", () => {
     now = T0 + 2_000; svc.tick();
     now = T0 + 3_000; svc.tick();
     expect(fired).toEqual(["tick", "tick", "tick"]);
-  });
-
-  it("does not replay every missed interval after a delayed drain", () => {
-    let now = T0;
-    const fired: string[] = [];
-    const svc = new SchedulerService({ now: () => now, run: (t) => fired.push(t.prompt) });
-    svc.add({ prompt: "tick", trigger: { kind: "every", intervalMs: 1_000, nextAt: T0 + 1_000 } });
-
-    now = T0 + 5_500;
-    expect(svc.tick()).toHaveLength(1);
-    now = T0 + 5_999;
-    expect(svc.tick()).toHaveLength(0);
-    now = T0 + 6_000;
-    expect(svc.tick()).toHaveLength(1);
-    expect(fired).toEqual(["tick", "tick"]);
   });
 
   it("cancel stops a task from firing", () => {

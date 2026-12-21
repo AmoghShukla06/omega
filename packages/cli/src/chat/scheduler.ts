@@ -195,31 +195,11 @@ export function dueTasks(tasks: readonly ScheduledTask[], now: number): readonly
   });
 }
 
-/**
- * Advance a recurring task on its original cadence, skipping slots missed while no chat process was draining it.
- * Re-arming from `now` shifts the schedule after every restart and can cause a burst of catch-up work; keeping the
- * cadence makes a late drain handle the current slot once and wait for the next future slot.
- */
-function nextRecurringFireAt(trigger: { readonly intervalMs: number; readonly nextAt: number }, now: number): number {
-  const { intervalMs } = trigger;
-  if (!Number.isFinite(intervalMs) || intervalMs <= 0 || !Number.isFinite(trigger.nextAt) || !Number.isFinite(now)) {
-    return now + intervalMs;
-  }
-  const firstCandidate = trigger.nextAt + intervalMs;
-  if (firstCandidate > now) return firstCandidate;
-  const skipped = Math.floor((now - firstCandidate) / intervalMs) + 1;
-  return firstCandidate + skipped * intervalMs;
-}
-
 /** The task state AFTER it fires at `now`: a `once` task becomes `fired`; an `every` task re-arms. */
 export function afterFire(task: ScheduledTask, now: number): ScheduledTask {
   const base = { ...task, lastFiredAt: now, fireCount: task.fireCount + 1 };
   if (task.trigger.kind === "every") {
-    return {
-      ...base,
-      status: "recurring",
-      trigger: { ...task.trigger, nextAt: nextRecurringFireAt(task.trigger, now) }
-    };
+    return { ...base, status: "recurring", trigger: { ...task.trigger, nextAt: now + task.trigger.intervalMs } };
   }
   // once + monitor are one-shot → fired (a monitor fires when its condition is first met).
   return { ...base, status: "fired" };

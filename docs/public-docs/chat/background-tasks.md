@@ -463,7 +463,7 @@ In the full-screen terminal, `/schedule` runs a prompt later, on a repeat, or wh
 
 A plain prompt that fires runs as a turn and sends a `schedule-fired` notification in full-screen chat. The foreground model can schedule through the approval-gated `schedule_task` tool (high risk). Line mode queues fired prompts for turns, not control answers.
 
-Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json`. It checks for due tasks at startup and at input boundaries. The text-mode firing banner means the prompt was queued; a buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`. If a recurring task is found late after a restart or idle period, Omega runs the current due slot once and advances to the next future slot on the original cadence; it does not replay every missed interval or shift the schedule from the late firing time.
+Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json`. It checks for due tasks at startup and at input boundaries. The text-mode firing banner means the prompt was queued; a buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`.
 
 ### Scheduled tasks run prompt text only
 
