@@ -45,7 +45,6 @@ const VALUE_FLAGS = new Set([
   "--cwd",
   "--model",
   "--max-turns",
-  "--resume",
   "--permission-mode",
   "--claude-bin",
   "--out"
@@ -56,8 +55,7 @@ const BOOLEAN_FLAGS = new Set(["--json", "--stdin", "--allow-accept-edits", "--a
 
 const ROUTE_FLAGS_TEXT =
   "It takes the task (--task, --task-file, --stdin or a positional), --sandbox-root/--cwd, --model, --max-turns, " +
-  "--resume <session-id>, --permission-mode (with --allow-accept-edits or --allow-bypass-permissions), " +
-  "--claude-bin, --json and --out.";
+  "--permission-mode (with --allow-accept-edits or --allow-bypass-permissions), --claude-bin, --json and --out.";
 
 export interface ClaudeCodeRouteIo {
   readonly stdout?: { write(value: string): unknown };
@@ -170,7 +168,6 @@ export async function runClaudeCodeCodeWorker(
   const permissions = claudeCodeRoutePermissions(parsed);
   const model = parsed.values.get("--model");
   const maxTurns = positiveInteger(parsed.values.get("--max-turns"), "--max-turns");
-  const resumeSessionId = parsed.values.get("--resume");
   const env = io.env ?? process.env;
   const commandCwd = io.cwd ?? process.cwd();
   const explicitPath = parsed.values.get("--claude-bin");
@@ -191,7 +188,6 @@ export async function runClaudeCodeCodeWorker(
     ...permissions,
     ...(model !== undefined ? { model } : {}),
     ...(maxTurns !== undefined ? { maxTurns } : {}),
-    ...(resumeSessionId !== undefined ? { resumeSessionId } : {}),
     ...(io.signal !== undefined ? { signal: io.signal } : {})
   });
   const outPath = parsed.values.get("--out");
@@ -224,27 +220,15 @@ export function claudeCodeRunText(run: ClaudeCodeWorkerRun): string {
     }
   } else {
     lines.push(`Claude Code did not finish the task: ${run.reason ?? "unknown reason"}`);
-    const limit = run.result?.usageLimit;
-    const sessionId = run.result?.sessionId;
-    if (limit !== undefined) {
-      lines.push(`Wait for the usage limit to reset${limit.resetAt !== undefined ? `; it resets at ${limit.resetAt}` : ""}, then resume the same session:`);
-      if (sessionId !== undefined) {
-        lines.push(`  omega code-worker chat --provider claude-code --resume ${sessionId} --task "continue the task"`);
-      }
-    }
     if (run.stderrTail !== undefined) lines.push(run.stderrTail);
   }
-  const usage = run.result?.usage;
   const facts = [
     `claude-code: ${run.binary}`,
     `cwd ${run.cwd}`,
-    `health ${run.health.state}`,
     `permission mode ${run.permissionMode}`,
     `exit ${run.exitCode ?? "none"}`,
     ...(run.result?.numTurns !== undefined ? [`${run.result.numTurns} turn${run.result.numTurns === 1 ? "" : "s"}`] : []),
-    ...(run.result?.sessionId !== undefined ? [`session ${run.result.sessionId}`] : []),
-    ...(usage?.inputTokens !== undefined ? [`${usage.inputTokens} input tokens`] : []),
-    ...(usage?.outputTokens !== undefined ? [`${usage.outputTokens} output tokens`] : [])
+    ...(run.result?.sessionId !== undefined ? [`session ${run.result.sessionId}`] : [])
   ];
   lines.push(`(${facts.join(" · ")})`);
   return `${lines.join("\n")}\n`;

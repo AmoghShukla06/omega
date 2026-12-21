@@ -78,31 +78,6 @@ describe("omega code-worker --provider claude-code", () => {
     expect(realpathSync(seen.cwd)).toBe(realpathSync(sandbox));
     expect(seen.apiKey).toBeNull();
     expect(seen.authToken).toBeNull();
-    expect(result.out).toContain("health exited");
-  });
-
-  it("shows context usage and offers session resume after Claude Code reports a usage limit", async () => {
-    writeFakeClaude(bin, {
-      type: "result",
-      subtype: "error_usage_limit",
-      is_error: true,
-      result: "You've hit your plan usage limit; resets at 04:00 UTC.",
-      session_id: "s-limit",
-      usage: { input_tokens: 2400, output_tokens: 600 }
-    });
-    const result = await run(
-      ["--provider", "claude-code", "--task", "continue the patch", "--sandbox-root", sandbox, "--resume", "s-old"],
-      { PATH: bin, FAKE_CLAUDE_RECORD: record }
-    );
-    expect(result.code).toBe(1);
-    expect(result.out).toContain("usage limit");
-    expect(result.out).toContain("resets at 04:00 UTC");
-    expect(result.out).toContain("--resume s-limit");
-    expect(result.out).toContain("2400 input tokens");
-    expect(result.out).toContain("600 output tokens");
-    const seen = JSON.parse(readFileSync(record, "utf8")) as FakeRecord;
-    expect(seen.argv).toContain("--resume");
-    expect(seen.argv).toContain("s-old");
   });
 
   it("fails with a clear error when Claude Code is not installed", async () => {
