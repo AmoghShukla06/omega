@@ -1,5 +1,11 @@
 import { createWorkQueuePostgresEventStore } from "./harness-os/process-queue/postgres-store.js";
-import { WorkQueueError, type WorkQueueEvent, type WorkQueueEventStore, type WorkQueueItem, type WorkQueuePostgresEventStoreOptions } from "./harness-os/process-queue/index.js";
+import {
+  WorkQueueError,
+  type WorkQueueEvent,
+  type WorkQueueEventStore,
+  type WorkQueueItem,
+  type WorkQueuePostgresEventStoreOptions,
+} from "./harness-os/process-queue/index.js";
 import {
   acknowledgeAgentMailboxDelivery,
   agentMailboxDeliveryToJson,
@@ -29,7 +35,7 @@ import {
   applyAgentMailboxClaimTakeover,
   assertAgentMailboxAcknowledgementAuthorized,
   assertAgentMailboxSessionAcceptsDeliveries,
-  type AgentMailboxAcknowledgementGuardOptions
+  type AgentMailboxAcknowledgementGuardOptions,
 } from "./agent-mailbox-guards.js";
 import {
   agentMailboxClaimOptionsWithPolicy,
@@ -38,7 +44,7 @@ import {
   assertAgentMailboxPeerAuthorization,
   assertAgentMailboxPolicyAdmitsDelivery,
   assertAgentMailboxSessionMayClose,
-  deadLetterAgentMailboxDelivery
+  deadLetterAgentMailboxDelivery,
 } from "./agent-mailbox-policy.js";
 import type { AgentEndpoint, AgentReference } from "./agent-communication.js";
 import type { JsonObject } from "./types.js";
@@ -47,7 +53,8 @@ const MAILBOX_EVENT_KIND = "agent-mailbox";
 const MAILBOX_EVENT_PROTOCOL = "omega-agent-mailbox-postgres-event/v0";
 const MAX_APPEND_RETRIES = 50;
 
-export interface AgentMailboxPostgresStoreOptions extends Omit<WorkQueuePostgresEventStoreOptions, "streamId"> {
+export interface AgentMailboxPostgresStoreOptions
+  extends Omit<WorkQueuePostgresEventStoreOptions, "streamId"> {
   /** Inject the queue event store in tests or when the host already owns a connection. */
   readonly eventStore?: WorkQueueEventStore;
   /** Shared logical stream in the work-queue event table. */
@@ -79,18 +86,26 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
 
   constructor(options: AgentMailboxPostgresStoreOptions) {
     this.streamId = options.streamId ?? "agent-mailboxes";
-    this.eventStore = options.eventStore ?? createWorkQueuePostgresEventStore({ ...options, streamId: this.streamId });
+    this.eventStore =
+      options.eventStore ??
+      createWorkQueuePostgresEventStore({ ...options, streamId: this.streamId });
     this.now = options.now ?? Date.now;
     this.ingest(this.eventStore.load());
   }
 
-  async saveSession(input: CreateAgentMailboxSessionInput | AgentMailboxSession): Promise<AgentMailboxSession> {
+  async saveSession(
+    input: CreateAgentMailboxSessionInput | AgentMailboxSession,
+  ): Promise<AgentMailboxSession> {
     return this.mutate(() => {
-      const session = isStoredSession(input) ? agentMailboxSessionToJson(input) : createAgentMailboxSession(input);
+      const session = isStoredSession(input)
+        ? agentMailboxSessionToJson(input)
+        : createAgentMailboxSession(input);
       const current = this.sessions.get(session.id);
       if (current !== undefined) {
         if (current.fingerprint !== session.fingerprint) {
-          throw new Error(`Agent mailbox session identity conflict for ${session.id}: existing fingerprint ${current.fingerprint} differs from ${session.fingerprint}.`);
+          throw new Error(
+            `Agent mailbox session identity conflict for ${session.id}: existing fingerprint ${current.fingerprint} differs from ${session.fingerprint}.`,
+          );
         }
         return { result: current, changes: [] };
       }
@@ -108,23 +123,39 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     return filterAgentMailboxSessions(Array.from(this.sessions.values()), filter);
   }
 
-  async closeSession(id: string, options: AgentMailboxCloseOptions = {}): Promise<AgentMailboxSession> {
+  async closeSession(
+    id: string,
+    options: AgentMailboxCloseOptions = {},
+  ): Promise<AgentMailboxSession> {
     return this.mutate(() => {
       const current = this.requireSession(id);
       const status = options.status ?? "closed";
-      assertAgentMailboxSessionMayClose(current, status, this.deliveriesForSession(id), options.updatedAt ?? new Date(this.now()).toISOString(), supersededAgentMailboxDeliveryIds(this.deliveries.values()));
+      assertAgentMailboxSessionMayClose(
+        current,
+        status,
+        this.deliveriesForSession(id),
+        options.updatedAt ?? new Date(this.now()).toISOString(),
+        supersededAgentMailboxDeliveryIds(this.deliveries.values()),
+      );
       const updated: AgentMailboxSession = {
         ...current,
         status,
         updatedAt: options.updatedAt ?? new Date(this.now()).toISOString(),
-        evidenceRefs: Array.from(new Set([...current.evidenceRefs, ...(options.evidenceRefs ?? [])])),
-        ...(options.metadata === undefined ? {} : { metadata: { ...(current.metadata ?? {}), ...options.metadata } })
+        evidenceRefs: Array.from(
+          new Set([...current.evidenceRefs, ...(options.evidenceRefs ?? [])]),
+        ),
+        ...(options.metadata === undefined
+          ? {}
+          : { metadata: { ...(current.metadata ?? {}), ...options.metadata } }),
       };
       return { result: updated, changes: [{ kind: "session", value: updated }] };
     });
   }
 
-  async appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options: AgentMailboxDeliveryOptions = {}): Promise<AgentMailboxDelivery> {
+  async appendDelivery(
+    input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery,
+    options: AgentMailboxDeliveryOptions = {},
+  ): Promise<AgentMailboxDelivery> {
     return this.mutate(() => {
       const session = this.requireSession(input.sessionId);
       assertAgentMailboxSessionAcceptsDeliveries(session);
@@ -132,17 +163,35 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
       const delivery = isStoredDelivery(input)
         ? agentMailboxDeliveryToJson(input)
         : createAgentMailboxDelivery({ ...input, sequence });
-      assertAgentMailboxPeerAuthorization(session, delivery.message.from.id, delivery.message.to.id, options.caller);
+      assertAgentMailboxPeerAuthorization(
+        session,
+        delivery.message.from.id,
+        delivery.message.to.id,
+        options.caller,
+      );
       const current = this.deliveries.get(delivery.id);
       if (current !== undefined) {
         if (current.fingerprint !== delivery.fingerprint) {
-          throw new Error(`Agent mailbox delivery identity conflict for ${delivery.id}: existing fingerprint ${current.fingerprint} differs from ${delivery.fingerprint}.`);
+          throw new Error(
+            `Agent mailbox delivery identity conflict for ${delivery.id}: existing fingerprint ${current.fingerprint} differs from ${delivery.fingerprint}.`,
+          );
         }
         return { result: current, changes: [] };
       }
-      assertAgentMailboxPolicyAdmitsDelivery(session, delivery, this.deliveriesForSession(session.id), options.caller);
+      assertAgentMailboxPolicyAdmitsDelivery(
+        session,
+        delivery,
+        this.deliveriesForSession(session.id),
+        options.caller,
+      );
       const touched = { ...session, updatedAt: delivery.updatedAt };
-      return { result: delivery, changes: [{ kind: "session", value: touched }, { kind: "delivery", value: delivery }] };
+      return {
+        result: delivery,
+        changes: [
+          { kind: "session", value: touched },
+          { kind: "delivery", value: delivery },
+        ],
+      };
     });
   }
 
@@ -156,52 +205,88 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     return filterAgentMailboxDeliveries(Array.from(this.deliveries.values()), filter);
   }
 
-  async claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options: AgentMailboxClaimOptions = {}): Promise<AgentMailboxDelivery | undefined> {
+  async claimNextDelivery(
+    filter: AgentMailboxDeliveryFilter,
+    claimer: AgentReference | AgentEndpoint,
+    options: AgentMailboxClaimOptions = {},
+  ): Promise<AgentMailboxDelivery | undefined> {
     return this.mutate(() => {
-      const session = filter.sessionId === undefined ? undefined : this.requireSession(filter.sessionId);
-      if (session !== undefined) assertAgentMailboxClaimAuthorized(session, filter.toId, claimer.id, options.caller);
+      const session =
+        filter.sessionId === undefined ? undefined : this.requireSession(filter.sessionId);
+      if (session !== undefined)
+        assertAgentMailboxClaimAuthorized(session, filter.toId, claimer.id, options.caller);
       const now = options.now ?? new Date(this.now()).toISOString();
-      const candidates = filterAgentMailboxDeliveries(Array.from(this.deliveries.values()), { ...filter, now, availableOnly: true })
+      const candidates = filterAgentMailboxDeliveries(Array.from(this.deliveries.values()), {
+        ...filter,
+        now,
+        availableOnly: true,
+      })
         .filter((delivery) => isClaimableAgentMailboxDelivery(delivery, now))
-        .filter((delivery) => !supersededAgentMailboxDeliveryIds(this.deliveries.values()).has(delivery.id));
+        .filter(
+          (delivery) =>
+            !supersededAgentMailboxDeliveryIds(this.deliveries.values()).has(delivery.id),
+        );
       const changed: AgentMailboxDelivery[] = [];
       let claimed: AgentMailboxDelivery | undefined;
       for (const candidate of candidates) {
         const owner = this.requireSession(candidate.sessionId);
-        assertAgentMailboxClaimAuthorized(owner, candidate.message.to.id, claimer.id, options.caller);
+        assertAgentMailboxClaimAuthorized(
+          owner,
+          candidate.message.to.id,
+          claimer.id,
+          options.caller,
+        );
         if (agentMailboxDeliveryAttemptsExhausted(owner, candidate)) {
-          changed.push(deadLetterAgentMailboxDelivery(candidate, owner.policy!.maxDeliveryAttempts!, now));
+          changed.push(
+            deadLetterAgentMailboxDelivery(candidate, owner.policy!.maxDeliveryAttempts!, now),
+          );
           continue;
         }
-        claimed = claimAgentMailboxDelivery(candidate, claimer, agentMailboxClaimOptionsWithPolicy(owner, { ...options, now }));
+        claimed = claimAgentMailboxDelivery(
+          candidate,
+          claimer,
+          agentMailboxClaimOptionsWithPolicy(owner, { ...options, now }),
+        );
         changed.push(claimed);
         break;
       }
       const changes: MailboxChange[] = [];
       for (const delivery of changed) {
         const owner = this.requireSession(delivery.sessionId);
-        changes.push({ kind: "session", value: { ...owner, updatedAt: delivery.updatedAt } }, { kind: "delivery", value: delivery });
+        changes.push(
+          { kind: "session", value: { ...owner, updatedAt: delivery.updatedAt } },
+          { kind: "delivery", value: delivery },
+        );
       }
       return { result: claimed, changes };
     });
   }
 
-  async acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options: AgentMailboxAcknowledgementGuardOptions = {}): Promise<AgentMailboxDelivery> {
+  async acknowledgeDelivery(
+    id: string,
+    acknowledgement: CreateAgentMailboxAcknowledgementInput,
+    options: AgentMailboxAcknowledgementGuardOptions = {},
+  ): Promise<AgentMailboxDelivery> {
     return this.mutate(() => {
       const current = this.requireDelivery(id);
       const session = this.requireSession(current.sessionId);
       assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, {
         ...options,
         requireCaller: session.policy?.allowedPeerEdges !== undefined,
-        requireRecipientMatch: session.policy?.allowedPeerEdges !== undefined
+        requireRecipientMatch: session.policy?.allowedPeerEdges !== undefined,
       });
       const acknowledged = acknowledgeAgentMailboxDelivery(
-        options.takeover === undefined ? current : applyAgentMailboxClaimTakeover(current, acknowledgement, options.takeover),
-        acknowledgement
+        options.takeover === undefined
+          ? current
+          : applyAgentMailboxClaimTakeover(current, acknowledgement, options.takeover),
+        acknowledgement,
       );
       return {
         result: acknowledged,
-        changes: [{ kind: "session", value: { ...session, updatedAt: acknowledged.updatedAt } }, { kind: "delivery", value: acknowledged }]
+        changes: [
+          { kind: "session", value: { ...session, updatedAt: acknowledged.updatedAt } },
+          { kind: "delivery", value: acknowledged },
+        ],
       };
     });
   }
@@ -218,7 +303,9 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     this.eventStore.close?.();
   }
 
-  private async mutate<T>(operation: () => { readonly result: T; readonly changes: readonly MailboxChange[] }): Promise<T> {
+  private async mutate<T>(
+    operation: () => { readonly result: T; readonly changes: readonly MailboxChange[] },
+  ): Promise<T> {
     for (let attempt = 0; attempt < MAX_APPEND_RETRIES; attempt += 1) {
       this.refresh();
       const outcome = operation();
@@ -243,7 +330,10 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
         this.refresh();
       }
     }
-    throw new WorkQueueError("append_conflict", "Agent mailbox write lost too many concurrent updates.");
+    throw new WorkQueueError(
+      "append_conflict",
+      "Agent mailbox write lost too many concurrent updates.",
+    );
   }
 
   private eventFor(changes: readonly MailboxChange[]): WorkQueueEvent {
@@ -258,7 +348,7 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
       state: "queued",
       attempts: 0,
       maxAttempts: 1,
-      enqueueAt: this.now()
+      enqueueAt: this.now(),
     };
     return {
       protocol: "omega-work-queue-event/v0",
@@ -267,7 +357,7 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
       at: this.now(),
       itemId: item.id,
       item,
-      streamId: this.streamId
+      streamId: this.streamId,
     };
   }
 
@@ -278,7 +368,12 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
       this.lastSequence = Math.max(this.lastSequence, event.seq);
       this.nextSequence = this.lastSequence + 1;
       const payload = event.type === "checkpoint" ? undefined : event.item.payload;
-      if (payload === undefined || payload.protocol !== MAILBOX_EVENT_PROTOCOL || !Array.isArray(payload.changes)) continue;
+      if (
+        payload === undefined ||
+        payload.protocol !== MAILBOX_EVENT_PROTOCOL ||
+        !Array.isArray(payload.changes)
+      )
+        continue;
       this.apply(event);
     }
   }
@@ -295,8 +390,10 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     if (!Array.isArray(changes)) return;
     for (const change of changes) {
       if (change === null || typeof change !== "object" || Array.isArray(change)) continue;
-      if (change.kind === "session" && isStoredSession(change.value)) this.sessions.set(change.value.id, agentMailboxSessionToJson(change.value));
-      if (change.kind === "delivery" && isStoredDelivery(change.value)) this.deliveries.set(change.value.id, agentMailboxDeliveryToJson(change.value));
+      if (change.kind === "session" && isStoredSession(change.value))
+        this.sessions.set(change.value.id, agentMailboxSessionToJson(change.value));
+      if (change.kind === "delivery" && isStoredDelivery(change.value))
+        this.deliveries.set(change.value.id, agentMailboxDeliveryToJson(change.value));
     }
   }
 
@@ -313,24 +410,44 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
   }
 
   private deliveriesForSession(sessionId: string): AgentMailboxDelivery[] {
-    return filterAgentMailboxDeliveries(Array.from(this.deliveries.values()), { sessionId, includeExpired: true });
+    return filterAgentMailboxDeliveries(Array.from(this.deliveries.values()), {
+      sessionId,
+      includeExpired: true,
+    });
   }
 
   private nextDeliverySequence(sessionId: string): number {
-    return this.deliveriesForSession(sessionId).reduce((max, delivery) => Math.max(max, delivery.sequence), 0) + 1;
+    return (
+      this.deliveriesForSession(sessionId).reduce(
+        (max, delivery) => Math.max(max, delivery.sequence),
+        0,
+      ) + 1
+    );
   }
 }
 
-export function createAgentMailboxPostgresStore(options: AgentMailboxPostgresStoreOptions): PostgresAgentMailboxStore {
+export function createAgentMailboxPostgresStore(
+  options: AgentMailboxPostgresStoreOptions,
+): PostgresAgentMailboxStore {
   return new PostgresAgentMailboxStore(options);
 }
 
 function isStoredSession(value: unknown): value is AgentMailboxSession {
-  return typeof value === "object" && value !== null && !Array.isArray(value) && (value as { protocol?: unknown }).protocol === "omega-agent-mailbox-session/v0";
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (value as { protocol?: unknown }).protocol === "omega-agent-mailbox-session/v0"
+  );
 }
 
 function isStoredDelivery(value: unknown): value is AgentMailboxDelivery {
-  return typeof value === "object" && value !== null && !Array.isArray(value) && (value as { protocol?: unknown }).protocol === "omega-agent-mailbox-delivery/v0";
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (value as { protocol?: unknown }).protocol === "omega-agent-mailbox-delivery/v0"
+  );
 }
 
 function isAppendConflict(error: unknown): boolean {

@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createAgentMessage } from "./agent-communication.js";
 import { PostgresAgentMailboxStore } from "./agent-mailbox-postgres.js";
 import type { AgentMailboxStore } from "./agent-mailbox.js";
-import { WorkQueueError, type WorkQueueEvent, type WorkQueueEventStore } from "./harness-os/process-queue/index.js";
+import {
+  WorkQueueError,
+  type WorkQueueEvent,
+  type WorkQueueEventStore,
+} from "./harness-os/process-queue/index.js";
 
 class MemoryEventStore implements WorkQueueEventStore {
   readonly events: WorkQueueEvent[] = [];
@@ -22,9 +26,15 @@ class MemoryEventStore implements WorkQueueEventStore {
     this.events.push(event);
   }
 
-  appendIfCurrent(event: WorkQueueEvent, expectedLastSeq: number): { readonly appended: true } | { readonly appended: false; readonly newer: readonly WorkQueueEvent[] } {
+  appendIfCurrent(
+    event: WorkQueueEvent,
+    expectedLastSeq: number,
+  ):
+    | { readonly appended: true }
+    | { readonly appended: false; readonly newer: readonly WorkQueueEvent[] } {
     const last = this.events.at(-1)?.seq ?? -1;
-    if (last !== expectedLastSeq) return { appended: false, newer: this.loadAfter(expectedLastSeq) };
+    if (last !== expectedLastSeq)
+      return { appended: false, newer: this.loadAfter(expectedLastSeq) };
     this.append(event);
     return { appended: true };
   }
@@ -35,8 +45,8 @@ const sessionInput = {
   objective: "route work",
   participants: [
     { endpoint: { id: "sender", kind: "agent" as const }, role: "main" as const },
-    { endpoint: { id: "worker", kind: "subagent" as const }, role: "worker" as const }
-  ]
+    { endpoint: { id: "worker", kind: "subagent" as const }, role: "worker" as const },
+  ],
 };
 
 function message(from = "sender", to = "worker") {
@@ -44,7 +54,7 @@ function message(from = "sender", to = "worker") {
     from: { id: from, kind: "agent" },
     to: { id: to, kind: "subagent" },
     intent: "request",
-    content: "check this"
+    content: "check this",
   });
 }
 
@@ -57,8 +67,16 @@ describe("PostgresAgentMailboxStore", () => {
     const second = new PostgresAgentMailboxStore({ eventStore: events, streamId: "mailbox-test" });
 
     await expect(second.getSession(session.id)).resolves.toMatchObject({ id: session.id });
-    await expect(second.getDelivery(delivery.id)).resolves.toMatchObject({ id: delivery.id, sequence: 1 });
-    await expect(second.claimNextDelivery({ sessionId: session.id, toId: "worker" }, { id: "worker", kind: "subagent" })).resolves.toMatchObject({ id: delivery.id, status: "claimed" });
+    await expect(second.getDelivery(delivery.id)).resolves.toMatchObject({
+      id: delivery.id,
+      sequence: 1,
+    });
+    await expect(
+      second.claimNextDelivery(
+        { sessionId: session.id, toId: "worker" },
+        { id: "worker", kind: "subagent" },
+      ),
+    ).resolves.toMatchObject({ id: delivery.id, status: "claimed" });
     expect(events.events.every((event) => event.type === "enqueued")).toBe(true);
   });
 
@@ -68,15 +86,23 @@ describe("PostgresAgentMailboxStore", () => {
     await first.saveSession(sessionInput);
     const delivery = await first.appendDelivery({ sessionId: "session-1", message: message() });
     const second = new PostgresAgentMailboxStore({ eventStore: events });
-    const claimed = await first.claimNextDelivery({ sessionId: "session-1", toId: "worker" }, { id: "worker", kind: "subagent" });
-    const duplicate = await second.claimNextDelivery({ sessionId: "session-1", toId: "worker" }, { id: "worker", kind: "subagent" });
+    const claimed = await first.claimNextDelivery(
+      { sessionId: "session-1", toId: "worker" },
+      { id: "worker", kind: "subagent" },
+    );
+    const duplicate = await second.claimNextDelivery(
+      { sessionId: "session-1", toId: "worker" },
+      { id: "worker", kind: "subagent" },
+    );
 
     expect(claimed?.id).toBe(delivery.id);
     expect(duplicate).toBeUndefined();
   });
 
   it("keeps the AgentMailboxStore contract", () => {
-    const store: AgentMailboxStore = new PostgresAgentMailboxStore({ eventStore: new MemoryEventStore() });
+    const store: AgentMailboxStore = new PostgresAgentMailboxStore({
+      eventStore: new MemoryEventStore(),
+    });
     expect(store).toHaveProperty("saveSession");
     store.close?.();
   });
