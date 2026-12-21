@@ -153,8 +153,8 @@ describe("createSocietyRunLimiter", () => {
         );
         await tick();
         controller.abort(new Error("canceled"));
-      }, controller.signal);
-    });
+      });
+    }, controller.signal);
     await expect(parent).rejects.toThrow("canceled");
     other();
     await tick();
@@ -163,7 +163,9 @@ describe("createSocietyRunLimiter", () => {
   });
 
   /** Starts society A in the running member's work and returns once A's members are done and its re-take waits. */
-  async function societyWaitingToTakeItsTurnBack(limiter: ReturnType<typeof createSocietyRunLimiter>, signal?: AbortSignal) {
+  async function societyWaitingToTakeItsTurnBack(
+    limiter: ReturnType<typeof createSocietyRunLimiter>,
+  ) {
     let releaseOther!: () => void;
     const a = withoutSocietyRunTurn(async () => {
       // Another member of the run takes the free turn, so A's re-take has to queue behind it.
@@ -173,7 +175,7 @@ describe("createSocietyRunLimiter", () => {
             releaseOther = resolve;
           }),
       );
-    }, signal);
+    });
     while (limiter.waiting() === 0) await tick();
     return { a, releaseOther };
   }
@@ -218,11 +220,13 @@ describe("createSocietyRunLimiter", () => {
     expect(limiter.active()).toBe(0);
   });
 
-  it("a re-take canceled while a sibling society still runs holds nothing, and the sibling takes the turn back", async () => {
+  it("a member canceled while one society waits to take its turn back and another still runs holds nothing", async () => {
     const limiter = createSocietyRunLimiter(1);
     const controller = new AbortController();
-    await limiter.run(async () => {
-      const { a, releaseOther } = await societyWaitingToTakeItsTurnBack(limiter, controller.signal);
+    let releaseOther!: () => void;
+    const member = limiter.run(async () => {
+      const waiting = await societyWaitingToTakeItsTurnBack(limiter);
+      releaseOther = waiting.releaseOther;
       let finishB!: () => void;
       const b = withoutSocietyRunTurn(
         () =>
@@ -231,16 +235,14 @@ describe("createSocietyRunLimiter", () => {
           }),
       );
       controller.abort(new Error("canceled"));
-      await expect(a).rejects.toThrow("canceled");
+      await expect(waiting.a).rejects.toThrow("canceled");
       expect(limiter.waiting()).toBe(0);
-      releaseOther();
-      await tick();
-      expect(limiter.active()).toBe(0);
       finishB();
       await b;
-      expect(societyRunTurnHeld()).toBe(true);
-      expect(limiter.active()).toBe(1);
-    });
+    }, controller.signal);
+    await expect(member).rejects.toThrow("canceled");
+    releaseOther();
+    await tick();
     expect(limiter.active()).toBe(0);
     expect(limiter.waiting()).toBe(0);
   });

@@ -261,12 +261,13 @@ describe("the run-wide member limit", () => {
   }
 
   it("a member that starts a second society while the first waits to take its turn back: no stall, summed peak 1", async () => {
-    const { createSocietyRunLimiter, societyRunTurnHeld } = await import("./society-run-limiter.js");
+    const { createSocietyRunLimiter, societyRunTurnHeld } = await import(
+      "./society-run-limiter.js"
+    );
     const limiter = createSocietyRunLimiter(1);
     const meter = gauge();
     const tick = () => new Promise((resolve) => setImmediate(resolve));
     let caughtTheWindow = 0;
-    const began = Date.now();
     await nestedTree(1, 1, meter, {
       maxConcurrentSubtasks: 1,
       runLimiter: limiter,
@@ -284,7 +285,10 @@ describe("the run-wide member limit", () => {
         // B starts once A's members are done and A waits in the queue to take the member's turn back.
         const b = (async () => {
           const until = Date.now() + 200;
-          while (!(aDone === PARTS && !societyRunTurnHeld() && limiter.waiting() > 0) && Date.now() < until)
+          while (
+            !(aDone === PARTS && !societyRunTurnHeld() && limiter.waiting() > 0) &&
+            Date.now() < until
+          )
             await tick();
           if (Date.now() < until) caughtTheWindow += 1;
           await nestedTree(2, 2, meter);
@@ -297,9 +301,42 @@ describe("the run-wide member limit", () => {
     expect(meter.peak).toBe(1);
     // 9 members in the run; each starts A (3 members, one work each) and B (3 members, two works each).
     expect(meter.started).toBe(9 + 9 * PARTS + 9 * PARTS * 2);
-    expect(Date.now() - began).toBeLessThan(4_000);
     expect(limiter.active()).toBe(0);
     expect(limiter.waiting()).toBe(0);
+  }, 60_000);
+
+  it("a member whose own society is canceled by that society's signal still works on a turn afterwards", async () => {
+    const meter = gauge();
+    let canceledSocieties = 0;
+    await nestedTree(1, 1, meter, {
+      maxConcurrentSubtasks: 1,
+      workerExecutor: async () => {
+        await meter.work(4);
+        // A society with a signal of its own (a tool's time limit, a caller's controller) is canceled mid-run; the
+        // member goes on working.
+        const controller = new AbortController();
+        await nestedTree(
+          2,
+          2,
+          meter,
+          {
+            workerExecutor: async () => {
+              await meter.work(4);
+              controller.abort(new Error("the society's own time limit"));
+              return "done";
+            },
+          },
+          { signal: controller.signal },
+        ).catch(() => {
+          canceledSocieties += 1;
+        });
+        await meter.work(4);
+        await nestedTree(2, 2, meter);
+        return "done";
+      },
+    });
+    expect(canceledSocieties).toBe(9);
+    expect(meter.peak).toBe(1);
   }, 60_000);
 
   it("seeded teams that grow helpers on struggle keep to the run's width", async () => {

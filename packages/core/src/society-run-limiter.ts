@@ -9,7 +9,9 @@
  *   deep branch cannot keep its siblings waiting forever.
  * - A member holds its turn only while it works. A member that starts a society of its own keeps its turn while that
  *   society forms and plans (one call at a time in its place), gives it back while the society's members work (they
- *   need it), and takes a turn again, in order, once they are done.
+ *   need it), and takes a turn again, in order, once they are done. Only the member's own cancellation stops that
+ *   wait: a society canceled on a signal of its own (a tool's time limit) leaves a member that goes on working, and
+ *   it works on a turn.
  * - A turn is always given back when its work ends, whether it returned, threw, timed out or was canceled; a member
  *   canceled while it waits leaves the queue and holds nothing.
  * - Members also ask the run's admission check (`blockReason`) once they hold a turn: a spent budget starts no
@@ -41,6 +43,8 @@ interface Turn {
   readonly give: () => void;
   readonly take: (signal?: AbortSignal) => Promise<void>;
   readonly blockReason: (() => string | undefined) | undefined;
+  /** The member's own cancellation: it alone stops a wait to take the turn back. */
+  readonly signal: AbortSignal | undefined;
   held: boolean;
   suspended: number;
   done: boolean;
@@ -98,6 +102,7 @@ export function createSocietyRunLimiter(size: number): SocietyRunLimiter {
           give,
           take,
           blockReason,
+          signal,
           held: true,
           suspended: 0,
           done: false,
@@ -181,9 +186,9 @@ export function nestedSocietyRunOptions<T extends object>(options: T): T {
  * Gives the turn of the member whose work is running now back, for the members of a society it started, and returns
  * the function that takes a turn again, in order, once they are done (call it once). Outside a member's work both do
  * nothing. Several societies started at once by one member share one give-back; the member that ended meanwhile
- * takes no turn again, and one canceled while it waits for its turn holds nothing.
+ * takes no turn again, and a member canceled while it waits for its turn (its own signal) holds nothing.
  */
-export function giveBackSocietyRunTurn(): (signal?: AbortSignal) => Promise<void> {
+export function giveBackSocietyRunTurn(): () => Promise<void> {
   const turn = turns.getStore();
   if (turn === undefined || (!turn.held && turn.suspended === 0)) return () => Promise.resolve();
   turn.suspended += 1;
@@ -192,7 +197,7 @@ export function giveBackSocietyRunTurn(): (signal?: AbortSignal) => Promise<void
     turn.give();
   }
   let resumed = false;
-  return async (signal) => {
+  return async () => {
     if (resumed) return;
     resumed = true;
     if (turn.suspended > 1 || turn.done) {
@@ -202,7 +207,7 @@ export function giveBackSocietyRunTurn(): (signal?: AbortSignal) => Promise<void
     // The last society out takes the turn again. Until that take settles the member still counts as having given its
     // turn back, so a society it starts meanwhile gives back as well and runs under this run's limit and admission.
     try {
-      await turn.take(signal);
+      await turn.take(turn.signal);
     } finally {
       turn.suspended -= 1;
     }
@@ -213,15 +218,12 @@ export function giveBackSocietyRunTurn(): (signal?: AbortSignal) => Promise<void
 }
 
 /** Runs `work` with the current member's turn given back (`giveBackSocietyRunTurn`), and takes a turn again after it. */
-export async function withoutSocietyRunTurn<T>(
-  work: () => Promise<T>,
-  signal?: AbortSignal,
-): Promise<T> {
+export async function withoutSocietyRunTurn<T>(work: () => Promise<T>): Promise<T> {
   const resume = giveBackSocietyRunTurn();
   try {
     return await work();
   } finally {
-    await resume(signal);
+    await resume();
   }
 }
 
