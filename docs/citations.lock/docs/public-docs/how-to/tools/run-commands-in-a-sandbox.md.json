@@ -17,7 +17,7 @@
       "packages/core/src/sandbox.ts:514-516": [{ "text": "async run(): Promise<SandboxCommandResult> {", "sha": "c7d7dc267339" }],
       "packages/core/src/sandbox.ts:6777-6785": [{ "text": "* arguments name; and a builtin other than the few free ones, or any builtin name behind a wrapper", "sha": "bfc633272ac3" }],
       "packages/core/src/sandbox.ts:6814-6816": [{ "text": "const options = argv.slice(1, scan.command ?? argv.length);", "sha": "71e3e9c32857" }],
-      "packages/core/src/sandbox.ts:923-937": [{ "text": "const lineGrade = await this.assertCommandApprovalAllowed(command, notify);", "sha": "724150f10d83" }],
+      "packages/core/src/sandbox.ts:923-937": [{ "text": "const lineGrade = await this.assertCommandApprovalAllowed(command, notify);", "sha": "782f8ec3ed0a" }],
       "packages/core/src/worker-command-approval.ts:306": [{ "text": "const allowRule = allowRuleCoveringLine(ownField(policy, \"allow\"), command, segments.leaves);", "sha": "28a74951be97" }],
       "packages/core/src/worker-command-approval.ts:310-329": [{ "text": "", "sha": "ec6b78d35c54" }]
     }

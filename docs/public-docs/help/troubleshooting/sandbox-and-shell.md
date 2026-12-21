@@ -378,7 +378,7 @@ export async function main(root: string) {
 Sandbox shell confinement is required but unavailable, so the command was refused: No supported OS confinement mechanism on platform "win32". Omega enforces kernel-level shell write confinement on macOS (seatbelt) and Linux (Landlock). Fix: use a Docker sandbox (`--sandbox docker`) or set `OMEGA_SHELL_CONFINEMENT=off` to allow unconfined execution.
 ```
 
-**Why.** `confineShell: "required"` means "confine the command or do not run it", and the host lacks macOS Seatbelt or Linux 5.13+ Landlock. The reason names what is missing.
+**Why.** `confineShell: "required"` means "confine the command or do not run it", and the host lacks macOS Seatbelt or Linux 5.13+ Landlock, or (on Linux) the mount namespace Landlock needs beside it. The reason names what is missing.
 
 **Fix.** Use `"auto"`, and read what is enforced before you rely on it; for isolation elsewhere, use a `docker` sandbox:
 
@@ -407,7 +407,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:924-926`).
+`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:924-927`).
 
 </details>
 
@@ -462,7 +462,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:167-282`), the message (`packages/core/src/sandbox-network-confinement.ts:323-326`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:928-931`).
+The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:168-283`), the message (`packages/core/src/sandbox-network-confinement.ts:327-330`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:928-931`).
 
 </details>
 
@@ -480,7 +480,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6896-6941`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
+The comparison and the restore (`packages/core/src/sandbox.ts:6896-6941`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
 
 </details>
 

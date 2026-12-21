@@ -785,8 +785,10 @@ function scanStore(store: string, writableRoots: readonly string[], holds: boole
 }
 
 /**
- * Wrap a command in the resolved mechanism. A no-op when confinement is inactive, and idempotent
- * when the command is already the mechanism's own driver, so a nested sandbox cannot double-wrap.
+ * Wrap a command in the resolved mechanism. A no-op when confinement is inactive. A command that is
+ * already the seatbelt driver with exactly this plan's profile is left as it is (wrapping it again
+ * adds nothing); the driver with any other profile is wrapped like every other command, so the
+ * caller's profile never replaces this one. An active plan this function cannot apply throws.
  */
 export function applySandboxShellConfinement(
   confinement: SandboxShellConfinement,
@@ -804,16 +806,14 @@ export function applySandboxShellConfinement(
       args
     });
   }
-  if (confinement.mechanism !== "macos-seatbelt") {
+  const profile = confinement.mechanism === "macos-seatbelt" ? confinement.profile : undefined;
+  if (profile === undefined) {
+    throw new Error(`Sandbox shell confinement ${String(confinement.mechanism)} is active but cannot be applied, so the command was refused.`);
+  }
+  if (command === MACOS_SEATBELT_EXECUTABLE && args[0] === "-p" && args[1] === profile) {
     return { command, args };
   }
-  if (command === MACOS_SEATBELT_EXECUTABLE) {
-    return { command, args };
-  }
-  return {
-    command: MACOS_SEATBELT_EXECUTABLE,
-    args: ["-p", confinement.profile!, command, ...args]
-  };
+  return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", profile, command, ...args] };
 }
 
 /**

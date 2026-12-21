@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createServer as createSocketServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -52,10 +54,11 @@ describe("Linux Landlock shell write and network confinement", () => {
       const ws = await makeTempDir("omega-ll-ws-");
       const outsideTmp = path.join(tmpdir(), `omega-ll-escape-${process.pid}-${Date.now()}.txt`);
       const outsideHome = path.join(homedir(), `.omega-ll-escape-${process.pid}-${Date.now()}.txt`);
+      // "auto": Landlock alone; "required" also needs the mount namespace, which this host may not offer.
       const sandbox = new LocalSandbox({
         mode: "local",
         root: ws,
-        confineShell: "required",
+        confineShell: "auto",
       });
       try {
         const report = sandbox.describeConfinement();
@@ -113,7 +116,7 @@ describe("Linux Landlock shell write and network confinement", () => {
           `open(${JSON.stringify(marker)}, "a").write(${JSON.stringify(name)} + "\\n")\nraise SystemExit(0)\n`,
         );
       }
-      const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "required" });
+      const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "auto" });
       try {
         expect(sandbox.describeConfinement().shell.mechanism).toBe("linux-landlock");
         const res = await sandbox.run({ command: "ls", args: [] });
@@ -166,5 +169,50 @@ describe("Linux Landlock shell write and network confinement", () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
       }
     },
+  );
+});
+
+describe("Linux Landlock scopes: no work handed to a process outside the command", () => {
+  const landlock = process.platform === "linux" ? probeLinuxLandlock() : { ok: false as const, reason: "not linux" };
+
+  it("asks for the abstract Unix socket and signal scopes from Landlock ABI 6", () => {
+    const script = buildLinuxLandlockCommand({ pythonPath: "/usr/bin/python3", writableRoots: ["/w"], command: "true", args: [] }).args[3]!;
+    expect(script).toContain("if abi >= 6:");
+    expect(script).toContain("struct.pack('<QQQ', handled_fs, handled_net, SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL)");
+  });
+
+  it.skipIf(!landlock.ok || landlock.abi < 6)(
+    "a confined command cannot signal a host process or connect to a host abstract socket; its own processes still can",
+    async () => {
+      const ws = await makeTempDir("omega-ll-scope-");
+      const host = spawn("sleep", ["30"], { stdio: "ignore" });
+      const name = `omega-ll-scope-${process.pid}-${Date.now()}`;
+      const server = createSocketServer((socket) => socket.end("host-reached"));
+      await new Promise<void>((resolve) => server.listen(`\0${name}`, () => resolve()));
+      const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "auto" });
+      const attempt = async (args: string[]): Promise<{ exitCode: number; stdout: string }> => {
+        try {
+          return await sandbox.run({ command: "python3", args: ["-I", "-c", ...args] });
+        } catch {
+          return { exitCode: -1, stdout: "" }; // refused before it ran: not reached either
+        }
+      };
+      try {
+        expect(sandbox.describeConfinement().shell.mechanism).toBe("linux-landlock");
+        const signal = await attempt([`import os; os.kill(${host.pid}, 0); print("signalled")`]);
+        expect(signal.stdout).not.toContain("signalled");
+        expect(signal.exitCode).not.toBe(0);
+        const reach = await attempt([`import socket; s = socket.socket(socket.AF_UNIX); s.connect("\\0${name}"); print(s.recv(64).decode())`]);
+        expect(reach.stdout).not.toContain("host-reached");
+        expect(reach.exitCode).not.toBe(0);
+        const own = await sandbox.run({ command: "sh", args: ["-c", "sleep 5 & kill -0 $! && kill $! && echo own-ok"] });
+        expect(own.stdout).toContain("own-ok");
+      } finally {
+        host.kill("SIGKILL");
+        server.close();
+        await sandbox.dispose();
+      }
+    },
+    20_000,
   );
 });

@@ -289,10 +289,10 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
-/** Async discovery of live processes carrying `SANDBOX_REAP_TOKEN_ENV=<token>` without blocking the event loop. */
-async function tokenMembersAsync(token: string): Promise<LeftProcess[]> {
+/** Async discovery of live processes carrying `<variable>=<token>` (the sandbox's reap token by default) without blocking the event loop. */
+async function tokenMembersAsync(token: string, variable: string = SANDBOX_REAP_TOKEN_ENV): Promise<LeftProcess[]> {
   if (token.length === 0 || process.platform === "win32") return [];
-  const needle = `${SANDBOX_REAP_TOKEN_ENV}=${token}`;
+  const needle = `${variable}=${token}`;
   if (process.platform === "linux") {
     let entries: string[];
     try {
@@ -531,4 +531,33 @@ export function takeSandboxReapedOrphans(sandbox: unknown): readonly SandboxReap
   const reaped = sandboxReapedOrphans.get(sandbox) ?? [];
   sandboxReapedOrphans.delete(sandbox);
   return reaped;
+}
+
+/**
+ * The variable naming one command, set when the command's read-only paths are put back after it. Its process group is killed
+ * when its first process exits; a process it started in a session of its own (`setsid`) leaves that group but keeps this
+ * variable, and {@link killSandboxCommandProcesses} finds it by it. A process that also clears its environment is not found:
+ * only a kernel rule (shell confinement, a container) holds a read-only path against that.
+ */
+export const SANDBOX_COMMAND_TOKEN_ENV = "_OMEGA_SBX_CMD_ID";
+
+/** A fresh token for one command's {@link SANDBOX_COMMAND_TOKEN_ENV}. */
+export function newSandboxCommandToken(): string {
+  return randomBytes(12).toString("hex");
+}
+
+/** Kills (SIGKILL) every live process carrying this command's token, again until none is left or a bounded number of rounds pass. */
+export async function killSandboxCommandProcesses(token: string): Promise<void> {
+  for (let round = 0; round < 5; round += 1) {
+    const members = await tokenMembersAsync(token, SANDBOX_COMMAND_TOKEN_ENV);
+    if (members.length === 0) return;
+    for (const member of members) {
+      try {
+        process.kill(member.pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
 }

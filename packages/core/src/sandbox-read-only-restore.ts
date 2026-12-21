@@ -17,8 +17,10 @@
  *
  * - The copy is taken before each command, in memory, up to {@link SANDBOX_READ_ONLY_COPY_LIMIT_BYTES}
  *   of file contents per command. A larger set of read-only paths is detected, not restored.
- * - A program the command left running in the background can write the path after the restore; only
- *   the kernel (confinement, a container) stops that.
+ * - What the command started ends before the restore: its process group is killed when its first
+ *   process exits, and a process it moved to a session of its own is found by the command's token
+ *   (`SANDBOX_COMMAND_TOKEN_ENV`). One that also clears its environment can still write the path
+ *   after the restore; only the kernel (confinement, a container) stops that.
  * - A restore never follows a link the command planted: when a directory between the root and the
  *   path was replaced by a link or a file, the restore stops and says so.
  */

@@ -12,6 +12,9 @@
  *   `egress` allows only `CONNECT_TCP` to the proxy port. Landlock filters TCP by port alone (any
  *   host, and UDP stays open), so a sandbox network policy never relies on it: without a network
  *   namespace, network `none` / `egress` are refused (see sandbox-network-confinement.ts).
+ * - Scopes (ABI >= 6), always: the command cannot connect to an abstract Unix socket or signal a
+ *   process outside its own Landlock domain, so it cannot hand work to a host process through either.
+ *   Landlock does not govern a Unix socket with a path; on Linux the mount namespace hides those.
  *
  * Python always runs isolated (`-I -S`): no script directory, working directory, user site or
  * `PYTHON*` variable on the import path, so a `json.py`, `struct.py` or `ctypes.py` planted in the
@@ -58,6 +61,8 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "PR_SET_NO_NEW_PRIVS = 38",
   "RULE_PATH_BENEATH = 1",
   "RULE_NET_PORT = 2",
+  "SCOPE_ABSTRACT_UNIX_SOCKET = 1",
+  "SCOPE_SIGNAL = 2",
   "abi = libc.syscall(SYS_CREATE, 0, 0, 1)",
   "if abi <= 0:",
   "    sys.stderr.write(f'omega-landlock: unavailable abi={abi} errno={ctypes.get_errno()}\\n')",
@@ -73,7 +78,9 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "if net_mode in ('none', 'egress') and abi < 4:",
   "    sys.stderr.write(f'omega-landlock: network confinement requires Landlock ABI >= 4 (got {abi})\\n')",
   "    sys.exit(126)",
-  "if abi >= 4:",
+  "if abi >= 6:",
+  "    attr = struct.pack('<QQQ', handled_fs, handled_net, SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL)",
+  "elif abi >= 4:",
   "    attr = struct.pack('<QQ', handled_fs, handled_net)",
   "else:",
   "    attr = struct.pack('<Q', handled_fs)",
