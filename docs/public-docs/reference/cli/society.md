@@ -76,7 +76,7 @@ An unverified answer is not an exit-code check. A block that runs and fails make
 
 What it prints:
 
-- **Members:** each member's role, its id and how it ended. A member's role is the label the society tree shows. An `elastic` member is a part of the goal (`member 1/3`), not a role. A member run again keeps one row, with its latest outcome and, in `--json`, `attempts`. Past 50 members the text lists the first 50 and says so; `--json` lists every member.
+- **Members:** each member's role, its id and how it ended. A member's role is the label the society tree shows. An `elastic` member is a part of the goal (`member 1/3`), not a role. A member run again keeps one row, with its latest outcome and, in `--json`, `attempts`; on `elastic`, a split made again after a round where every member failed seats the same members, so the list never holds more members than `--max-agents`. Past 50 members the text lists the first 50 and says so; `--json` lists every member.
 - **A member that could not do its part:** an `elastic` member that says it could not read or access what its part needed, or returns an empty result (`[]`, `{}`, `{"findings":[]}`) without using a tool, is `failed` with that reason; the answer says which parts are not covered. When no member could do its part, the run is not delivered (exit 1). A provider's content refusal, even sent as an HTTP 500, is not sent again: the run stops with the members' finished work and names the refusal.
 - **Roles:** the distinct roles of the members; on `elastic`, each member's part of the goal.
 - **Plan** (`elastic`): how many members the split started, of how many `--max-agents` allowed, and the planner's reason.
