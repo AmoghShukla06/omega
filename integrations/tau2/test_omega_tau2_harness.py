@@ -109,10 +109,15 @@ class TestLlmRouter:
         assert snap["actual_openrouter_usd"] == pytest.approx(1.1)
 
     def test_estimate_cost_respects_cache_discount(self) -> None:
-        full = llm_router._estimate_cost("openai/gpt-4.1", 1_000_000, 0, 0)
-        cached = llm_router._estimate_cost("openai/gpt-4.1", 1_000_000, 0, 1_000_000)
-        assert full == pytest.approx(2.0)
-        assert cached == pytest.approx(0.2)
+        full_gpt41 = llm_router._estimate_cost("openai/gpt-4.1", 1_000_000, 0, 0)
+        cached_gpt41 = llm_router._estimate_cost("openai/gpt-4.1", 1_000_000, 0, 1_000_000)
+        assert full_gpt41 == pytest.approx(2.0)
+        assert cached_gpt41 == pytest.approx(0.5)
+
+        full_opus = llm_router._estimate_cost("anthropic/claude-opus-5.5", 1_000_000, 0, 0)
+        cached_opus = llm_router._estimate_cost("anthropic/claude-opus-5.5", 1_000_000, 0, 1_000_000)
+        assert full_opus == pytest.approx(4.0)
+        assert cached_opus == pytest.approx(0.2)
 
 
 class TestKbCompiler:
