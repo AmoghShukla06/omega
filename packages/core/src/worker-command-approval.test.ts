@@ -240,7 +240,14 @@ describe("classifyOmegaCommandRisk", () => {
     "for s in status deploy; do omega $s --yes; done",
     "for x in $(omega dep\"\"loy --yes); do :; done",
     // A value read from input that the line set before is no longer the line's text.
-    "S=status; read S; omega $S --yes"
+    "S=status; read S; omega $S --yes",
+    // A new IFS, however the line sets it, splits a value the line spells; so may a value the line computes.
+    "for IFS in :; do c=omega:deploy:--yes; $c; done",
+    "printf -v IFS :; c=omega:deploy:--yes; $c",
+    "read IFS <<< :; c=omega:deploy:--yes; $c",
+    "c=$(printf 'omega d%sploy --yes' e); $c",
+    "c=$(printf 'omega d%sploy --yes' e); pnpm $c",
+    "printf -vc '%s %s' omega dep\"\"loy; $c --yes"
   ])("needs approval for a deploy spelled through a bracket, extglob, brace, runner or line variable: %j", (command) => {
     const risk = classifyOmegaCommandRisk(command);
     expect(risk.level).toBe("high");
@@ -271,6 +278,7 @@ describe("classifyOmegaCommandRisk", () => {
       // A value only the input decides is the shell guard's to ask about, not a deploy.
       "read -r p < f; $p",
       "while read -r f; do pnpm $f test; done < list",
+      "while IFS= read -r f; do pytest tests/$f; done < list",
       // Script text that names a loop or a read is not one.
       "awk '{for(i=1;i<=NF;i++) s+=$i} END{print s}' f",
       "jq --arg v 1 '.[] | select(.a == $v)' f",

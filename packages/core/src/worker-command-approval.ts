@@ -181,9 +181,9 @@ function subcommandIndexes(literals: readonly (string | undefined)[], launcher: 
 /** `NAME=value`, `NAME+=value`, `NAME[i]=value`: an assignment word, or a declaration's operand (`export c=…`). */
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?(\+?)=/;
 
-/** Ways a line may set a variable without showing its value: a declaration (`declare -n r=c`), `${x:=…}`, a new IFS. */
+/** Ways a line may set a variable without showing its value: a declaration (`declare -n r=c`) or `${x:=…}`. */
 const HIDDEN_SETTERS = new Set(["declare", "typeset", "local"]);
-const HIDDEN_ASSIGNMENT = /\$\{[^}]*=|\bIFS\+?=/;
+const HIDDEN_ASSIGNMENT = /\$\{[^}]*=/;
 
 /** Builtins that set the variables they name from their input (`read -r p < f`): the environment's text, not the line's. */
 const INPUT_SETTERS = new Set(["read", "mapfile", "readarray", "getopts"]);
@@ -238,14 +238,19 @@ function readsAsDeployment(command: string, depth: number): boolean {
       // An element or an appended value is not the variable's whole value.
       assign(match[1]!, match[2] !== undefined || match[3] === "+" ? "$" : value);
     }
-    // `printf -v c FORMAT …` sets c to text the line spells, through the format's escapes and its arguments.
-    if (literals[0] === "printf" && literals[1] === "-v" && texts[2] !== undefined) {
-      const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(texts[2])?.[0];
-      if (name !== undefined) assign(name, name === texts[2] && texts.length === 4 && !/[%\\]/.test(texts[3]!) ? texts[3]! : "$");
+    // `printf -v c FORMAT …` (or `-vc`) sets c to text the line spells, through the format's escapes and its arguments.
+    const option = literals[0] === "printf" ? /^-v(.*)$/s.exec(literals[1] ?? "") : null;
+    if (option !== null) {
+      const target = option[1] || (texts[2] ?? "");
+      const rest = texts.slice(option[1] === "" ? 3 : 2);
+      const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(target)?.[0];
+      if (name !== undefined) assign(name, name === target && rest.length === 1 && !/[%\\]/.test(rest[0]!) ? rest[0]! : "$");
     }
     if (INPUT_SETTERS.has(literals[0] ?? "")) for (const word of literals.slice(1)) if (word !== undefined && NAME.test(word)) fed.add(word);
   }
-  const hidden = HIDDEN_ASSIGNMENT.test(command) || commands.some(({ literals }) => HIDDEN_SETTERS.has(literals[0] ?? ""));
+  // A new IFS splits every unquoted expansion where the line says (`IFS=:; c=omega:deploy; $c`); an empty one splits none.
+  const hidden = HIDDEN_ASSIGNMENT.test(command) || commands.some(({ literals }) => HIDDEN_SETTERS.has(literals[0] ?? ""))
+    || fed.has("IFS") || (assigned.get("IFS") ?? []).some((value) => value !== "");
   // A whole word `$NAME` (or `"$NAME"`) of a variable the line sets once, to plain text, reads as that text, unless
   // unquoted text that splits or vanishes: `E=vi; F=a.md; $E $F` is `vi a.md`. A loop's variable has a value per word.
   const resolve = (text: string, splits: boolean): string | undefined => {
@@ -259,9 +264,9 @@ function readsAsDeployment(command: string, depth: number): boolean {
   const fromLine = (text: string | undefined): boolean =>
     text !== undefined && text.includes("$") && (hidden || reads(text).some((name) => assigned.has(name)));
   // Whether an unquoted word may split into several words the line spells: a value with a space (`a='omega d'; $a$b`),
-  // one the line builds from others, or IFS. Single words (`for t in unit e2e; do pytest tests/$t; done`) stay one word.
+  // one the line computes (`c=$(printf …)`), or IFS. Plain words (`for t in unit e2e; do pytest tests/$t; done`) stay one.
   const splitsLine = (text: string): boolean => hidden ? text.includes("$") : reads(text).some((name) => name === "IFS"
-    || (assigned.get(name) ?? []).some((value) => value === "$" || /\s/.test(value) || fromLine(value)));
+    || (assigned.get(name) ?? []).some((value) => /[\s$`]/.test(value)));
   let exemptSeen = false;
   for (const lexed of commands) {
     const literals = lexed.literals.map((literal, index) => literal ?? resolve(lexed.texts[index]!, lexed.splits[index] === true));
