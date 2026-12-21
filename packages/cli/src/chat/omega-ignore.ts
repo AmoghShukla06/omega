@@ -57,19 +57,14 @@ export function loadOmegaIgnore(root: string, home = os.homedir()): OmegaIgnoreM
     // The sandbox also asks about the real path a symlink resolves to, which is under the workspace's real path.
     isIgnoredAbsolute: async (absolutePath: string) => {
       const resolved = path.resolve(absolutePath);
-      const base = workspaceBases.find(
-        (candidate) => resolved === candidate || resolved.startsWith(`${candidate}${path.sep}`),
-      );
+      const base = workspaceBases.find((candidate) => resolved === candidate || resolved.startsWith(`${candidate}${path.sep}`));
       return base === undefined ? undefined : isIgnored(path.relative(base, resolved));
     },
   };
 }
 
 /** The source of the rule that leaves this path ignored under one file's rules, or undefined. */
-function matchIgnoreRules(
-  rules: readonly IgnoreRule[],
-  ancestors: readonly string[],
-): string | undefined {
+function matchIgnoreRules(rules: readonly IgnoreRule[], ancestors: readonly string[]): string | undefined {
   let ignored = false;
   let matched: string | undefined;
   for (const ancestor of ancestors) {
