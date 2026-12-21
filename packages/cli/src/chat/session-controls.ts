@@ -58,9 +58,6 @@ export const CHAT_TRANSCRIPT_METADATA_KEY = "transcript";
 export const CHAT_FAILED_TURN_METADATA_KEY = "omegaFailedTurn";
 export const CHAT_FAILED_TURN_PROTOCOL = "omega-chat-failed-turn/v1" as const;
 export const CHAT_FAILED_TURN_VERSION = 1 as const;
-/** The latest full transcript saved before a conversation rewind, used by `/rewind undo`. */
-export const CHAT_REWIND_RECOVERY_METADATA_KEY = "rewindRecovery";
-export const CHAT_REWIND_RECOVERY_PROTOCOL = "omega-chat-rewind-recovery/v1";
 /** Durable calls that started before the process stopped and have no result yet. */
 export const CHAT_PENDING_TOOL_CALLS_METADATA_KEY = "pendingToolCalls" as const;
 export const CHAT_PENDING_TOOL_CALLS_UNKNOWN_RESULT =
@@ -122,21 +119,12 @@ const workflowReceiptWritesByStore = new WeakMap<object, Map<string, Promise<unk
 export type TaskTreeReceiptPersistStatus = "stored" | "stale-origin" | "rejected";
 
 /** A persisted transcript turn: a minimal `{ role, content }` projection that round-trips through JSON. */
-export interface PersistedTranscriptMessage {
+interface PersistedTranscriptMessage {
   readonly role: MessageRole;
   readonly content: string;
   /** On a `/compact` summary row: the number of turns it folded (S7). */
   readonly compactedTurns?: number; readonly author?: string;
   readonly failedTurn?: ChatFailedTurnRecord;
-}
-
-export interface ChatRewindRecovery {
-  readonly protocol: typeof CHAT_REWIND_RECOVERY_PROTOCOL;
-  readonly version: 1;
-  readonly history: readonly PersistedTranscriptMessage[];
-  readonly removed: readonly PersistedTranscriptMessage[];
-  readonly removedTurns: number;
-  readonly createdAt: string;
 }
 
 export interface ChatSessionBackgroundArtifact {
@@ -388,67 +376,6 @@ export function zeroChatUsageAccounting(): ChatUsageAccounting {
     billedTotalTokens: 0,
     billedTotalCostUsd: 0
   };
-}
-
-export function createRewindRecovery(
-  history: readonly Message[],
-  removed: readonly Message[],
-  removedTurns: number
-): ChatRewindRecovery {
-  return {
-    protocol: CHAT_REWIND_RECOVERY_PROTOCOL,
-    version: 1,
-    history: transcriptMessages(history),
-    removed: transcriptMessages(removed),
-    removedTurns,
-    createdAt: new Date().toISOString()
-  };
-}
-
-export function restoreRewindRecovery(record: DurableRunRecord): ChatRewindRecovery | undefined {
-  const raw = record.metadata?.[CHAT_REWIND_RECOVERY_METADATA_KEY];
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const value = raw as Record<string, unknown>;
-  if (value.protocol !== CHAT_REWIND_RECOVERY_PROTOCOL || value.version !== 1 ||
-      !Array.isArray(value.history) || !Array.isArray(value.removed) ||
-      typeof value.removedTurns !== "number" || !Number.isSafeInteger(value.removedTurns) || value.removedTurns < 1 ||
-      typeof value.createdAt !== "string") return undefined;
-  const parse = (entries: unknown): PersistedTranscriptMessage[] => {
-    const messages: PersistedTranscriptMessage[] = [];
-    for (const entry of entries as unknown[]) {
-      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
-      const row = entry as Record<string, unknown>;
-      if ((row.role !== "user" && row.role !== "assistant") || typeof row.content !== "string") continue;
-      messages.push({ role: row.role, content: row.content });
-    }
-    return messages;
-  };
-  const history = parse(value.history);
-  const removed = parse(value.removed);
-  return removed.length > 0
-    ? { protocol: CHAT_REWIND_RECOVERY_PROTOCOL, version: 1, history, removed, removedTurns: value.removedTurns, createdAt: value.createdAt }
-    : undefined;
-}
-
-function restoreRewindMessages(messages: readonly PersistedTranscriptMessage[]): Message[] {
-  return messages.map((message) => ({ role: message.role, content: message.content }));
-}
-
-/** The full pre-rewind history for `/rewind undo`; never used as model history until explicitly restored. */
-export function rewindRecoveryHistory(record: DurableRunRecord): Message[] {
-  const recovery = restoreRewindRecovery(record);
-  return recovery === undefined ? [] : restoreRewindMessages(recovery.history);
-}
-
-/** Rewound messages for the transcript pager, marked so the operator knows they are not active context. */
-export function rewindRecoveryTranscript(record: DurableRunRecord): Message[] {
-  const recovery = restoreRewindRecovery(record);
-  return recovery === undefined
-    ? []
-    : restoreRewindMessages(recovery.removed).map((message) => ({
-        ...message,
-        content: `[rewound — use /rewind undo to restore]\n${message.content}`
-      }));
 }
 
 export function restoreTranscript(record: DurableRunRecord): Message[] {
@@ -1979,31 +1906,6 @@ export async function setChatSessionArchiveState(
     updated.push(id);
   }
   return { archived, updated, missing };
-}
-
-export async function persistRewindRecovery(
-  store: DurableRunStore,
-  recordId: string,
-  recovery: ChatRewindRecovery
-): Promise<boolean> {
-  try {
-    await store.update(resolveLiveChatSessionRecordId(store, recordId), {
-      metadata: { [CHAT_REWIND_RECOVERY_METADATA_KEY]: recovery as unknown as JsonValue }
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function clearRewindRecovery(store: DurableRunStore, recordId: string): Promise<void> {
-  try {
-    await store.update(resolveLiveChatSessionRecordId(store, recordId), {
-      metadata: { [CHAT_REWIND_RECOVERY_METADATA_KEY]: null }
-    });
-  } catch {
-    // The in-memory undo remains authoritative for this process.
-  }
 }
 
 export type ChatSessionLoadResult =

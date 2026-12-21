@@ -70,39 +70,6 @@ describe("rewind slash surface", () => {
     });
   });
 
-  it("backs up a conversation rewind and restores it with /rewind undo", async () => {
-    const out = capture();
-    const history: Message[] = [
-      { role: "user", content: "first" },
-      { role: "assistant", content: "one" },
-      { role: "user", content: "second" },
-      { role: "assistant", content: "two" }
-    ];
-    let backup: readonly Message[] | undefined;
-    const command = createRewindSlashCommand<void>({
-      io: { stdout: out.stdout },
-      json: false,
-      getHistory: () => history,
-      beforeRewind: (snapshot) => { backup = snapshot; return true; },
-      undoRewind: async () => {
-        if (backup === undefined) return undefined;
-        history.length = 0;
-        history.push(...backup);
-        return { restoredTurns: 1, restoredMessages: 2, totalMessages: history.length };
-      },
-      afterRewind: async () => undefined
-    });
-
-    await command.run("/rewind 1", undefined as never);
-    history.splice(2);
-    await command.run("/rewind undo --json", undefined as never);
-
-    expect(history.map((message) => message.content)).toEqual(["first", "one", "second", "two"]);
-    expect(JSON.parse(out.text().split("\n").filter(Boolean).at(-1)!) as { rewind: { undo: { status: string; restoredTurns: number } } }).toMatchObject({
-      rewind: { undo: { status: "restored", restoredTurns: 1 } }
-    });
-  });
-
   it("threads workflow cockpit evidence through rewind receipts", async () => {
     const out = capture();
     const history: Message[] = [

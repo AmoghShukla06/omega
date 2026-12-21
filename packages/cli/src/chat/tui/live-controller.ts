@@ -677,7 +677,6 @@ import {
   restoreTaskTreeReceipts,
   restoreWorkflowReceipt,
   restoreTranscript,
-  rewindRecoveryTranscript,
   restorePendingToolCalls,
   pendingToolCallRecoveryMessages,
   type ChatPendingToolCall,
@@ -7551,15 +7550,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const restored = restoreTranscript(record);
           const pending = restorePendingToolCalls(record);
           const lastUser = [...restored].reverse().find((message) => message.role === "user");
-          return [
-            ...resumedTranscriptMessages([
-              ...restored,
-              ...(pending.length > 0
-                ? pendingToolCallRecoveryMessages(pending, lastUser?.content !== pending[0]?.userText)
-                : [])
-            ]),
-            ...resumedTranscriptMessages(rewindRecoveryTranscript(record))
-          ];
+          return resumedTranscriptMessages([
+            ...restored,
+            ...(pending.length > 0
+              ? pendingToolCallRecoveryMessages(pending, lastUser?.content !== pending[0]?.userText)
+              : [])
+          ]);
         };
         // GATE-CMP-008 — the launch spend caps. `chatCommand` routes an interactive launch here and
         // returns early, ~500 lines above the line-mode `new ChatSentinel({ tokenBudget, costBudgetUsd })`,

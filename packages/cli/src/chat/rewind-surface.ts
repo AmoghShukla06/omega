@@ -26,19 +26,10 @@ export interface RewindResult {
   readonly remainingMessages: number;
 }
 
-export interface RewindUndoResult {
-  readonly restoredTurns: number;
-  readonly restoredMessages: number;
-  readonly totalMessages: number;
-}
-
 export interface RewindSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly getHistory: () => Message[];
-  readonly beforeRewind?: (history: readonly Message[], count: number) => Promise<boolean> | boolean;
-  readonly undoRewind?: () => Promise<RewindUndoResult | undefined>;
-  readonly afterRewindUndo?: (result: RewindUndoResult) => Promise<void> | void;
   readonly afterRewind: (result: RewindResult) => Promise<void>;
   /** Called after workspace files are restored from a checkpoint (e.g. `--files` or `--both`), so edit undo stacks can drop stale diffs. */
   readonly afterFilesRestored?: (result: { readonly turns: number; readonly mode: RewindMode }) => Promise<void> | void;
@@ -60,7 +51,6 @@ type ParsedRewindArgs =
       readonly mode: RewindMode | undefined;
       readonly dryRun: boolean;
       readonly yes: boolean;
-      readonly undo: boolean;
       readonly extended: boolean;
     }
   | {
@@ -89,38 +79,19 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
         ? buildWorkflowCockpitSummary(workflowReceipt)
         : undefined;
 
-      if (parsed.undo) {
-        const restored = await input.undoRewind?.();
-        if (restored !== undefined) {
-          await input.afterRewindUndo?.(restored);
-        }
-        writeOut(input.io, formatRewindUndoReceipt(restored, parsed.json));
-        return;
-      }
-
       const store = input.checkpointStore;
       const hasCheckpoints = store !== undefined && store.listCheckpoints().length > 0;
-      const rewindWithBackup = async (): Promise<RewindResult> => {
-        const preview = previewRewindConversation(input.getHistory(), parsed.count);
-        if (preview.removedTurns > 0) {
-          const backedUp = await input.beforeRewind?.([...input.getHistory()], parsed.count);
-          if (backedUp === false) {
-            return { removedTurns: 0, removedMessages: 0, remainingMessages: input.getHistory().length };
-          }
-        }
-        return rewindConversation(input.getHistory(), parsed.count);
-      };
 
       // Bare `/rewind [n]` (no explicit --files or --both) MUST NEVER silently mutate workspace files.
       // Default to conversation-only on bare `/rewind` while keeping `--dry-run` able to preview
       // file checkpoints when explicitly requested with `--files` / `--both`.
       if (!parsed.extended && !hasCheckpoints) {
-        const result = await rewindWithBackup();
+        const result = rewindConversation(input.getHistory(), parsed.count);
         if (result.removedTurns > 0) {
           store?.dropRecentTurns(result.removedTurns);
         }
         await input.afterRewind(result);
-        writeOut(input.io, formatLegacyRewindReceipt(result, parsed.json, workflow, input.undoRewind !== undefined));
+        writeOut(input.io, formatLegacyRewindReceipt(result, parsed.json, workflow));
         return;
       }
 
@@ -150,7 +121,7 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
       }
 
       if (effectiveMode === "conversation") {
-        const result = await rewindWithBackup();
+        const result = rewindConversation(input.getHistory(), parsed.count);
         if (result.removedTurns > 0) {
           store?.dropRecentTurns(result.removedTurns);
         }
@@ -202,7 +173,7 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
         }));
         return;
       }
-      const convResult = await rewindWithBackup();
+      const convResult = rewindConversation(input.getHistory(), parsed.count);
       if (fileResult.applied !== true && convResult.removedTurns > 0) {
         // Keep trailing non-file-mutating turn slots aligned with rewound conversation turns.
         store?.dropRecentTurns(convResult.removedTurns);
@@ -231,7 +202,6 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
   let yes = false;
   let mode: RewindMode | undefined;
   let count: number | undefined;
-  let undo = false;
 
   const setMode = (next: RewindMode): boolean => {
     if (mode !== undefined && mode !== next) {
@@ -252,10 +222,6 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
     }
     if (arg === "--yes") {
       yes = true;
-      continue;
-    }
-    if (arg === "undo" && count === undefined && mode === undefined && !dryRun && !yes) {
-      undo = true;
       continue;
     }
     if (arg === "--conversation") {
@@ -280,9 +246,6 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
     return { ok: false, token, args: args.join(" "), json };
   }
 
-  if (undo && (count !== undefined || mode !== undefined || dryRun || yes)) {
-    return { ok: false, token, args: args.join(" "), json };
-  }
   return {
     ok: true,
     count: count ?? 1,
@@ -290,7 +253,6 @@ function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
     mode,
     dryRun,
     yes,
-    undo,
     extended: mode !== undefined || dryRun || yes
   };
 }
@@ -333,25 +295,15 @@ function rewindConversation(history: Message[], turnsToRemove: number): RewindRe
   return { removedTurns, removedMessages, remainingMessages: history.length };
 }
 
-function formatRewindUndoReceipt(result: RewindUndoResult | undefined, json: boolean): string {
-  const receipt = result === undefined
-    ? { protocol: REWIND_PROTOCOL, status: "nothing-to-undo", modelTurn: false }
-    : { protocol: REWIND_PROTOCOL, status: "restored", ...result, modelTurn: false };
-  if (json) return `${JSON.stringify({ rewind: { undo: receipt } })}\n`;
-  return result === undefined
-    ? "\n  Nothing to undo; no conversation rewind is waiting to be restored.\n"
-    : `\n  Restored ${result.restoredTurns} rewound turn(s) (${result.restoredMessages} message(s)). ${result.totalMessages} message(s) are now in the conversation.\n`;
-}
-
-function formatLegacyRewindReceipt(result: RewindResult, json: boolean, workflow?: ChatWorkflowCockpitSummary, undoAvailable = false): string {
+function formatLegacyRewindReceipt(result: RewindResult, json: boolean, workflow?: ChatWorkflowCockpitSummary): string {
   if (workflow === undefined) {
     if (json) {
-      return `${JSON.stringify({ rewind: { protocol: REWIND_PROTOCOL, ...result, ...(undoAvailable && result.removedTurns > 0 ? { undo: "/rewind undo" } : {}), modelTurn: false } })}\n`;
+      return `${JSON.stringify({ rewind: { protocol: REWIND_PROTOCOL, ...result, modelTurn: false } })}\n`;
     }
     if (result.removedTurns === 0) {
       return "\n  Nothing to rewind; the conversation context is already empty.\n";
     }
-    return `\n  Rewound ${result.removedTurns} turn(s) (${result.removedMessages} message(s)). ${result.remainingMessages} message(s) remain. File edits are unchanged; use /undo for edits.${undoAvailable ? " Use /rewind undo to restore these turns." : ""}\n`;
+    return `\n  Rewound ${result.removedTurns} turn(s) (${result.removedMessages} message(s)). ${result.remainingMessages} message(s) remain. File edits are unchanged; use /undo for edits.\n`;
   }
   const receipt = {
     protocol: REWIND_PROTOCOL,
@@ -374,7 +326,7 @@ function formatLegacyRewindReceipt(result: RewindResult, json: boolean, workflow
   }
   return [
     "",
-    `  Rewound ${result.removedTurns} turn(s) (${result.removedMessages} message(s)). ${result.remainingMessages} message(s) remain. File edits are unchanged; use /undo for edits. Use /rewind undo to restore these turns.`,
+    `  Rewound ${result.removedTurns} turn(s) (${result.removedMessages} message(s)). ${result.remainingMessages} message(s) remain. File edits are unchanged; use /undo for edits.`,
     `  Prior workflow: ${formatWorkflowCockpitSummary(workflow)}`,
     "  Workflow receipt cleared after rewind.",
     ""
@@ -435,7 +387,6 @@ function formatExtendedRewindReceipt(input: ExtendedRewindReceiptInput): string 
       filesUntouched,
       modelTurn: false,
       ...(input.files !== undefined ? { files: input.files } : {}),
-      ...(input.conversation.removedTurns > 0 && !input.dryRun ? { undo: "/rewind undo" } : {}),
       ...(input.files?.checkpoint !== undefined ? { checkpoint: input.files.checkpoint } : {}),
       ...(input.files?.diff !== undefined ? { diff: input.files.diff } : {}),
       ...(input.workflow !== undefined ? { workflow: input.workflow, workflowCleared: input.workflowCleared === true } : {})
@@ -470,7 +421,7 @@ function formatExtendedRewindReceipt(input: ExtendedRewindReceiptInput): string 
     lines.push(
       input.conversation.removedTurns === 0
         ? "  Nothing to rewind; the conversation context is already empty."
-        : `  Rewound ${input.conversation.removedTurns} turn(s) (${input.conversation.removedMessages} message(s)). ${input.conversation.remainingMessages} message(s) remain. File edits are unchanged (--conversation); use /rewind undo to restore these turns; to also restore files, use --both (preview first with --dry-run).`
+        : `  Rewound ${input.conversation.removedTurns} turn(s) (${input.conversation.removedMessages} message(s)). ${input.conversation.remainingMessages} message(s) remain. File edits are unchanged (--conversation); to also restore files, use --both (preview first with --dry-run).`
     );
   } else {
     if (input.files?.reason === "confinement-error" || input.files?.reason === "error") {
@@ -489,7 +440,7 @@ function formatExtendedRewindReceipt(input: ExtendedRewindReceiptInput): string 
       lines.push(
         input.conversation.removedTurns === 0
           ? "  Conversation: already empty."
-          : `  Rewound ${input.conversation.removedTurns} turn(s) (${input.conversation.removedMessages} message(s)). ${input.conversation.remainingMessages} message(s) remain. Use /rewind undo to restore these turns.`
+          : `  Rewound ${input.conversation.removedTurns} turn(s) (${input.conversation.removedMessages} message(s)). ${input.conversation.remainingMessages} message(s) remain.`
       );
       if (input.files?.applied === true && input.files.diff !== undefined) {
         lines.push("  Restored workspace files from checkpoint (--both).");
