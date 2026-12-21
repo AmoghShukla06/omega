@@ -7,8 +7,6 @@ import {
   type ToolRegistry
 } from "@omega/core";
 import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./chat/mcp-bridge.js";
-import { evaluateManagedToolPolicy, loadManagedSettings } from "./chat/managed-settings.js";
-import { recordToolApprovalAudit } from "./chat/tool-approval-audit.js";
 import { userChatConfigPath } from "./chat/config.js";
 
 /** How `omega run` and `omega worker` treat the user-scope MCP servers: not at all (`--no-mcp`), when the spec needs them (default), or always (`--mcp config`). */
@@ -422,15 +420,6 @@ export interface RunMcpApprovalOptions {
   readonly waitMs: number;
 }
 
-function managedToolTargetLine(arguments_: unknown): string | undefined {
-  if (arguments_ === null || typeof arguments_ !== "object" || Array.isArray(arguments_)) return undefined;
-  for (const key of ["command", "cmd", "path"]) {
-    const value = (arguments_ as Record<string, unknown>)[key];
-    if (typeof value === "string" && value.trim().length > 0) return value.trim();
-  }
-  return undefined;
-}
-
 function permissionApprovalMetadata(data: TraceEvent["data"]): { readonly permissionRequestId?: string; readonly permissionStatus?: string } | undefined {
   const approval = Object.hasOwn(data, "approval") ? data.approval : undefined;
   if (approval === null || typeof approval !== "object" || Array.isArray(approval)) return undefined;
@@ -506,8 +495,6 @@ export function createRunMcpApprovalHandler(options: {
    */
   readonly trustAllowsAutoApprovals: () => boolean;
   readonly waitMs?: number;
-  readonly env?: NodeJS.ProcessEnv;
-  readonly workspace?: string;
   readonly json?: boolean;
   readonly stderr?: (text: string) => void;
   readonly pollIntervalMs?: number;
@@ -558,30 +545,8 @@ export function createRunMcpApprovalHandler(options: {
     };
   };
 
-  const decide = async (approval: ToolApprovalRequest, context: RuntimeContext): Promise<ToolApprovalDecision> => {
-    // `omega run --review` must use the same managed deny/ask policy as chat. Check it before
-    // permission grants so an administrator's deny cannot be bypassed by a previously saved grant.
-    const managed = loadManagedSettings(options.env ?? process.env);
-    if (managed.failClosed === true) {
-      return {
-        approved: false,
-        reason: `Tool "${approval.toolName}" denied: managed settings failed closed (${managed.errors.join("; ") || "unreadable or malformed admin file"}).`
-      };
-    }
-    const managedDecision = evaluateManagedToolPolicy(
-      managed.settings.tools,
-      approval.toolName,
-      managedToolTargetLine(approval.arguments)
-    );
-    if (managedDecision.decision === "deny") {
-      return { approved: false, reason: `Blocked by managed settings: ${managedDecision.reason}` };
-    }
-    const managedReviewMetadata = managedDecision.decision === "ask"
-      ? { managedPolicy: "ask", managedPolicyReason: managedDecision.reason }
-      : {};
-    const activeGrant = managedDecision.decision === "ask"
-      ? undefined
-      : await controller.activeGrantForToolApproval(approval, context);
+  return async (approval: ToolApprovalRequest, context: RuntimeContext): Promise<ToolApprovalDecision> => {
+    const activeGrant = await controller.activeGrantForToolApproval(approval, context);
     if (activeGrant !== undefined) {
       if (activeGrant.duration !== "per-call") {
         return controller.resolveToolApproval(approval, context);
@@ -593,24 +558,7 @@ export function createRunMcpApprovalHandler(options: {
     const consumed = await consumeQueuedGrant(approval, context);
     if (consumed !== undefined) return consumed;
 
-    const decision = await (managedDecision.decision === "ask"
-      ? (() => {
-          const request = controller.requestFromToolApproval(approval, context, {
-            omegaRunMcpReview: true,
-            ...managedReviewMetadata
-          });
-          return request.then((pending) => ({
-            approved: false,
-            reason: managedDecision.reason,
-            metadata: {
-              permissionRequestId: pending.id,
-              permissionStatus: pending.status
-            }
-          }));
-        })()
-      : controller.resolveToolApproval(approval, context, {
-          metadata: { omegaRunMcpReview: true, ...managedReviewMetadata }
-        }));
+    const decision = await controller.resolveToolApproval(approval, context, { metadata: { omegaRunMcpReview: true } });
     if (decision.approved) return decision;
 
     const requestId = typeof decision.metadata?.permissionRequestId === "string" ? decision.metadata.permissionRequestId : undefined;
@@ -673,26 +621,6 @@ export function createRunMcpApprovalHandler(options: {
       };
     }
 
-    return decision;
-  };
-
-  return async (approval: ToolApprovalRequest, context: RuntimeContext): Promise<ToolApprovalDecision> => {
-    const decision = await decide(approval, context);
-    try {
-      await recordToolApprovalAudit({
-        request: approval,
-        decision,
-        context,
-        ...(options.workspace !== undefined ? { workspace: options.workspace } : {}),
-        mode: "run-review",
-        asked: true
-      });
-    } catch {
-      return {
-        approved: false,
-        reason: "Tool approval could not be recorded in the local audit log; the call was refused."
-      };
-    }
     return decision;
   };
 }

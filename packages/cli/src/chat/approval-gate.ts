@@ -58,7 +58,6 @@ import { safeTuiText } from "./tui/error-safety.js";
 import { evaluateManagedToolPolicy, loadManagedSettings, resolveManagedMode } from "./managed-settings.js";
 import { validateToolArguments } from "./tool-argument-validators.js";
 import { getTelemetryClient } from "../telemetry/index.js";
-import { recordToolApprovalAudit } from "./tool-approval-audit.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
@@ -2994,35 +2993,15 @@ export function makeChatApproveTool(
       );
   return async (request, context) => {
     const decision = await inner(request, context);
-    const reasonLower = (decision.reason ?? "").toLowerCase();
-    const intentReview = decision.metadata?.approvalIntentReview;
-    const intentAutoApproved = intentReview !== null && typeof intentReview === "object" && !Array.isArray(intentReview)
-      && intentReview.decision === "approve";
-    const asked = !intentAutoApproved && !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
-    let auditedDecision = decision;
     try {
-      if (context !== undefined) {
-        await recordToolApprovalAudit({
-          request,
-          decision,
-          context,
-          ...(ioArg?.workspace !== undefined ? { workspace: ioArg.workspace } : {}),
-          mode: permissionModeArg?.() ?? "default",
-          asked
-        });
-      }
-    } catch {
-      // An approval that cannot be recorded is not safe to execute. Do not expose filesystem details.
-      auditedDecision = {
-        approved: false,
-        reason: "Tool approval could not be recorded in the local audit log; the call was refused."
-      };
-    }
-    try {
-      const auditedReasonLower = (auditedDecision.reason ?? "").toLowerCase();
-      const outcomeLabel = auditedDecision.approved
+      const reasonLower = (decision.reason ?? "").toLowerCase();
+      const intentReview = decision.metadata?.approvalIntentReview;
+      const intentAutoApproved = intentReview !== null && typeof intentReview === "object" && !Array.isArray(intentReview)
+        && intentReview.decision === "approve";
+      const asked = !intentAutoApproved && !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
+      const outcomeLabel = decision.approved
         ? (asked ? "granted" : "auto_approved")
-        : (auditedReasonLower.includes("managed") || auditedReasonLower.includes("permission profile") ? "policy_denied" : "denied");
+        : (reasonLower.includes("managed") || reasonLower.includes("permission profile") ? "policy_denied" : "denied");
       const safeToolName = request.toolName.replace(/[^a-zA-Z0-9_.:-]/gu, "").slice(0, 64) || "unknown";
       const toolKind = safeToolName.includes("shell") || safeToolName.includes("terminal")
         ? "shell"
@@ -3034,8 +3013,8 @@ export function makeChatApproveTool(
       ioArg?.onToolApprovalDecision?.({
         toolName: safeToolName,
         asked,
-        approved: auditedDecision.approved,
-        ...(auditedDecision.reason !== undefined ? { reason: auditedDecision.reason } : {})
+        approved: decision.approved,
+        ...(decision.reason !== undefined ? { reason: decision.reason } : {})
       });
       const telemetry = getTelemetryClient({ env: ioArg?.env ?? process.env });
       if (telemetry.isEnabled()) {
@@ -3052,17 +3031,17 @@ export function makeChatApproveTool(
           ...(reviewedDecision !== undefined ? { approval_intent_decision: reviewedDecision } : {}),
           ...(reviewerId !== undefined ? { approval_intent_reviewer: reviewerId } : {})
         });
-        if (!auditedDecision.approved && (auditedReasonLower.includes("sandbox") || auditedReasonLower.includes("confine") || auditedReasonLower.includes("landlock") || auditedReasonLower.includes("denylist"))) {
+        if (!decision.approved && (reasonLower.includes("sandbox") || reasonLower.includes("confine") || reasonLower.includes("landlock") || reasonLower.includes("denylist"))) {
           telemetry.capture("sandbox_refusal", {
-            mechanism: auditedReasonLower.includes("landlock") ? "linux-landlock" : "approval-gate",
-            reason_class: auditedReasonLower.includes("denylist") ? "denylist" : "confinement"
+            mechanism: reasonLower.includes("landlock") ? "linux-landlock" : "approval-gate",
+            reason_class: reasonLower.includes("denylist") ? "denylist" : "confinement"
           });
         }
       }
     } catch {
       // Telemetry must never affect approval outcomes.
     }
-    return auditedDecision;
+    return decision;
   };
 }
 
