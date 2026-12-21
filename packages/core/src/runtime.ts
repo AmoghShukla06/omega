@@ -100,6 +100,7 @@ import {
   requiredModalitiesForRequest,
   unsupportedModalities
 } from "./models.js";
+import { CONTROL_PROTOCOL_ARGUMENTS_ERROR } from "./tool-call-arguments.js";
 import type { ModelRoutePolicyStore } from "./model-route-policies.js";
 import { configuredModels, validateModelSelection } from "./model-selection.js";
 import { resolveSubagentModel, type SubagentModelPolicy, type SubagentModelSelection } from "./subagent-model.js";
@@ -7574,6 +7575,7 @@ export class OmegaRuntime {
                 callId: call.id,
                 ok: false,
                 preflightDenied: true,
+                ...(call.argumentsError === CONTROL_PROTOCOL_ARGUMENTS_ERROR ? { protocolMarkerDenied: true } : {}),
                 ...middlewareEditMetadata()
               })
             );

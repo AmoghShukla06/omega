@@ -76743,7 +76743,7 @@ export class ReActParseError extends Error {
 }
 
 // @public
-export type ReActParseErrorCode = "no_action_or_final" | "both_action_and_final" | "unknown_tool" | "invalid_action_input" | "too_long" | "too_many_steps";
+export type ReActParseErrorCode = "no_action_or_final" | "both_action_and_final" | "unknown_tool" | "invalid_action_input" | "protocol_marker" | "too_long" | "too_many_steps";
 
 // @public
 export type ReActStep = {
