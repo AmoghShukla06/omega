@@ -33,7 +33,7 @@ const exit = (code: number) => ({ command: NODE, args: ["-e", `process.exit(${co
 
 describe("defineHarness composition + validation", () => {
   it("boots a durable runtime and exposes the raw os + planes", async () => {
-    const harness = await defineHarness({ name: "compose", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "compose", rootDir: scratchDir(), sandbox: "local" }).start();
     expect(harness.name).toBe("compose");
     expect(harness.durable).toBe(true);
     expect(typeof harness.os.reality.verify).toBe("function");
@@ -43,15 +43,15 @@ describe("defineHarness composition + validation", () => {
   });
 
   it("a non-durable harness has no artifact FS but still runs", async () => {
-    const harness = await defineHarness({ name: "ephemeral" }).start();
+    const harness = await defineHarness({ name: "ephemeral", sandbox: "local" }).start();
     expect(harness.durable).toBe(false);
     expect(harness.os.artifacts).toBeUndefined();
     await harness.stop();
   });
 
   it("rejects a malformed config with a typed invalid_config (fail-fast at define time)", () => {
-    expect(() => defineHarness({ name: "" })).toThrow(HarnessSdkError);
-    expect(() => defineHarness({ name: "x", rootDir: "  " })).toThrow(HarnessSdkError);
+    expect(() => defineHarness({ name: "", sandbox: "local" })).toThrow(HarnessSdkError);
+    expect(() => defineHarness({ name: "x", rootDir: "  ", sandbox: "local" })).toThrow(HarnessSdkError);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect(() => defineHarness({ name: "x", sandbox: "bogus" as any })).toThrow(HarnessSdkError);
     if (process.platform === "win32") {
@@ -61,7 +61,7 @@ describe("defineHarness composition + validation", () => {
     }
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      defineHarness({ name: "x", oracles: [{ id: "" } as any] });
+      defineHarness({ name: "x", oracles: [{ id: "" } as any], sandbox: "local" });
       throw new Error("should have thrown");
     } catch (error) {
       expect(isHarnessSdkError(error, "invalid_config")).toBe(true);
@@ -69,7 +69,7 @@ describe("defineHarness composition + validation", () => {
   });
 
   it("re-starting a definition throws already_started", async () => {
-    const def = defineHarness({ name: "single" });
+    const def = defineHarness({ name: "single", sandbox: "local" });
     const harness = await def.start();
     await expect(def.start()).rejects.toMatchObject({ code: "already_started" });
     await harness.stop();
@@ -78,7 +78,7 @@ describe("defineHarness composition + validation", () => {
 
 describe("runGovernedCommand - the one-call loop", () => {
   it("runs setup, verifies a passing command, collects an artifact, and promotes it", async () => {
-    const harness = await defineHarness({ name: "gov", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "gov", rootDir: scratchDir(), sandbox: "local" }).start();
     const result = await harness.runGovernedCommand({
       setup: [{ command: NODE, args: ["-e", "require('fs').writeFileSync('out.txt','ok')"] }],
       command: NODE,
@@ -96,7 +96,7 @@ describe("runGovernedCommand - the one-call loop", () => {
   });
 
   it("declared evidence hygiene reaches the promotion rules: gold/private evidence is rejected unless the policy allows it", async () => {
-    const strict = await defineHarness({ name: "gov-hygiene", rootDir: scratchDir() }).start();
+    const strict = await defineHarness({ name: "gov-hygiene", rootDir: scratchDir(), sandbox: "local" }).start();
     const gold = await strict.runGovernedCommand({ ...exit(0), evidenceHygiene: { benchmarkGoldUsed: true } });
     expect(gold.receipt.status).toBe("passed");
     expect(gold.decision.decision).toBe("reject");
@@ -110,7 +110,8 @@ describe("runGovernedCommand - the one-call loop", () => {
     const lenient = await defineHarness({
       name: "gov-hygiene-allowed",
       rootDir: scratchDir(),
-      promotionPolicy: { allowBenchmarkGold: true, allowPrivateData: true }
+      promotionPolicy: { allowBenchmarkGold: true, allowPrivateData: true },
+      sandbox: "local"
     }).start();
     const allowed = await lenient.runGovernedCommand({ ...exit(0), evidenceHygiene: { benchmarkGoldUsed: true, privateDataUsed: true } });
     expect(allowed.decision.decision).toBe("promote");
@@ -118,7 +119,7 @@ describe("runGovernedCommand - the one-call loop", () => {
   });
 
   it("fails closed on a non-zero exit: a failed receipt and a NON-promote decision, no throw", async () => {
-    const harness = await defineHarness({ name: "gov-fail", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "gov-fail", rootDir: scratchDir(), sandbox: "local" }).start();
     const result = await harness.runGovernedCommand({ ...exit(1) });
     expect(result.receipt.status).toBe("failed");
     expect(result.decision.decision).not.toBe("promote");
@@ -126,7 +127,7 @@ describe("runGovernedCommand - the one-call loop", () => {
   });
 
   it("stamps the command's label on every collected artifact", async () => {
-    const harness = await defineHarness({ name: "labelled", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "labelled", rootDir: scratchDir(), sandbox: "local" }).start();
     const result = await harness.runGovernedCommand({
       command: NODE,
       args: ["-e", "0"],
@@ -142,7 +143,7 @@ describe("runGovernedCommand - the one-call loop", () => {
   });
 
   it("fails closed when artifacts are requested without a rootDir (typed artifacts_unavailable)", async () => {
-    const harness = await defineHarness({ name: "no-root" }).start();
+    const harness = await defineHarness({ name: "no-root", sandbox: "local" }).start();
     await expect(harness.runGovernedCommand({ ...exit(0), collect: ["*.txt"] })).rejects.toMatchObject({
       code: "artifacts_unavailable"
     });
@@ -150,7 +151,7 @@ describe("runGovernedCommand - the one-call loop", () => {
   });
 
   it("refuses governed calls after stop() with a typed stopped error", async () => {
-    const harness = await defineHarness({ name: "sealed", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "sealed", rootDir: scratchDir(), sandbox: "local" }).start();
     await harness.stop();
     expect(() => harness.runGovernedCommand({ ...exit(0) })).toThrow(HarnessSdkError);
     try {
@@ -163,7 +164,7 @@ describe("runGovernedCommand - the one-call loop", () => {
 
 describe("defineAgentProcess - the one-file agent", () => {
   it("spawns, runs a governed main (write -> store -> verify), promotes, and stops", async () => {
-    const harness = await defineHarness({ name: "agent", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "agent", rootDir: scratchDir(), sandbox: "local" }).start();
     const agent = harness.defineAgentProcess({
       name: "reporter",
       duty: "produce a verified report",
@@ -192,7 +193,7 @@ describe("defineAgentProcess - the one-file agent", () => {
   });
 
   it("ctx.verify passes declared evidence hygiene to the promotion", async () => {
-    const harness = await defineHarness({ name: "agent-hygiene", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "agent-hygiene", rootDir: scratchDir(), sandbox: "local" }).start();
     const run = await harness.defineAgentProcess({
       name: "gold-user",
       duty: "verify with benchmark gold",
@@ -206,7 +207,7 @@ describe("defineAgentProcess - the one-file agent", () => {
   });
 
   it("kills a budget-breaching agent AND unwinds main (budget_exceeded)", async () => {
-    const harness = await defineHarness({ name: "budget", budgetDefaults: { maxCostUsd: 0.01 } }).start();
+    const harness = await defineHarness({ name: "budget", budgetDefaults: { maxCostUsd: 0.01 }, sandbox: "local" }).start();
     let reachedAfterSpend = false;
     const agent = harness.defineAgentProcess({
       name: "spender",
@@ -226,7 +227,7 @@ describe("defineAgentProcess - the one-file agent", () => {
   });
 
   it("scopes memory: a sibling agent does not see another agent's notes", async () => {
-    const harness = await defineHarness({ name: "mem", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "mem", rootDir: scratchDir(), sandbox: "local" }).start();
     const a = await harness
       .defineAgentProcess({
         name: "noter-a",
@@ -253,7 +254,7 @@ describe("defineAgentProcess - the one-file agent", () => {
   });
 
   it("records a non-budget throw as a failed process, no exception to the caller", async () => {
-    const harness = await defineHarness({ name: "throwing" }).start();
+    const harness = await defineHarness({ name: "throwing", sandbox: "local" }).start();
     const agent = harness.defineAgentProcess({
       name: "breaker",
       main: () => {
@@ -303,7 +304,7 @@ describe("defineAgentProcess - the one-file agent", () => {
   // yields a `killed` record that carries its return value and no error, and the process refuses
   // further governed work.
   it("a main that catches budget_exceeded returns a value on a killed record, with no error", async () => {
-    const harness = await defineHarness({ name: "budget-caught", budgetDefaults: { maxCostUsd: 0.01 } }).start();
+    const harness = await defineHarness({ name: "budget-caught", budgetDefaults: { maxCostUsd: 0.01 }, sandbox: "local" }).start();
     let laterCallCode: string | undefined;
     const agent = harness.defineAgentProcess({
       name: "catcher",
@@ -332,7 +333,7 @@ describe("defineAgentProcess - the one-file agent", () => {
 
 describe("defineSociety - roster + handoff/descale receipts", () => {
   it("admits members as real processes AND a scheduler roster", async () => {
-    const harness = await defineHarness({ name: "soc", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "soc", rootDir: scratchDir(), sandbox: "local" }).start();
     const society = harness.defineSociety({
       name: "builders",
       members: [
@@ -350,7 +351,7 @@ describe("defineSociety - roster + handoff/descale receipts", () => {
   });
 
   it("rebalance surfaces the handoff receipts the scheduler mints", async () => {
-    const harness = await defineHarness({ name: "soc-hand", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "soc-hand", rootDir: scratchDir(), sandbox: "local" }).start();
     const society = harness.defineSociety({
       name: "movers",
       members: [
@@ -369,7 +370,7 @@ describe("defineSociety - roster + handoff/descale receipts", () => {
   });
 
   it("descale returns removal results (with reassignment receipts)", async () => {
-    const harness = await defineHarness({ name: "soc-descale", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "soc-descale", rootDir: scratchDir(), sandbox: "local" }).start();
     const society = harness.defineSociety({
       name: "shrink",
       members: [{ name: "x" }, { name: "y" }, { name: "z" }]
@@ -387,7 +388,7 @@ describe("durable reload - a fresh runtime on the same rootDir", () => {
     const rootDir = scratchDir();
 
     // Session 1: promote a governed command + run an agent that records memory.
-    const h1 = await defineHarness({ name: "durable", rootDir }).start();
+    const h1 = await defineHarness({ name: "durable", rootDir, sandbox: "local" }).start();
     await h1.runGovernedCommand({
       setup: [{ command: NODE, args: ["-e", "require('fs').writeFileSync('a.txt','x')"] }],
       command: NODE,
@@ -409,7 +410,7 @@ describe("durable reload - a fresh runtime on the same rootDir", () => {
     await h1.stop();
 
     // Session 2: a brand-new runtime object on the SAME dir rehydrates from disk.
-    const h2 = await defineHarness({ name: "durable", rootDir }).start();
+    const h2 = await defineHarness({ name: "durable", rootDir, sandbox: "local" }).start();
     expect(h2.os.processes.listProcesses().length).toBe(procsBefore);
     expect(h2.os.promotion.ledger.size()).toBe(ledgerBefore);
     expect(h2.os.memory.list().length).toBe(memBefore);
@@ -423,7 +424,7 @@ describe("durable reload - a fresh runtime on the same rootDir", () => {
 describe("one live harness per rootDir", () => {
   it("drains an old task before handing its root to a replacement, whose state survives restart", async () => {
     const rootDir = scratchDir();
-    const first = await defineHarness({ name: "old", rootDir }).start();
+    const first = await defineHarness({ name: "old", rootDir, sandbox: "local" }).start();
     let finish!: () => void;
     let entered!: () => void;
     const ready = new Promise<void>((resolve) => { entered = resolve; });
@@ -432,16 +433,16 @@ describe("one live harness per rootDir", () => {
     await ready;
     const stopping = first.stop();
     try {
-      await expect(defineHarness({ name: "replacement", rootDir }).start()).rejects.toMatchObject({ code: "invalid_options" });
+      await expect(defineHarness({ name: "replacement", rootDir, sandbox: "local" }).start()).rejects.toMatchObject({ code: "invalid_options" });
     } finally {
       finish();
       await task;
       await stopping;
     }
-    const replacement = await defineHarness({ name: "replacement", rootDir }).start();
+    const replacement = await defineHarness({ name: "replacement", rootDir, sandbox: "local" }).start();
     const completed = await replacement.defineAgentProcess({ name: "new-task", main: () => "done" }).start();
     await replacement.stop();
-    const restarted = await defineHarness({ name: "restarted", rootDir }).start();
+    const restarted = await defineHarness({ name: "restarted", rootDir, sandbox: "local" }).start();
     try {
       expect(restarted.os.processes.getProcess(completed.record.ref.id)).toMatchObject({ status: "stopped", identity: { role: "new-task" } });
     } finally { await restarted.stop(); }
@@ -450,29 +451,29 @@ describe("one live harness per rootDir", () => {
   it("releases the root after oracle registration fails and allows corrected initialization", async () => {
     const rootDir = scratchDir();
     const oracle = { id: "invalid", kind: "invalid", trustTier: "strong", run: async () => ({}) };
-    await expect(defineHarness({ name: "invalid", rootDir, oracles: [oracle as any] }).start()).rejects.toThrow();
-    const corrected = await defineHarness({ name: "corrected", rootDir }).start();
+    await expect(defineHarness({ name: "invalid", rootDir, oracles: [oracle as any], sandbox: "local" }).start()).rejects.toThrow();
+    const corrected = await defineHarness({ name: "corrected", rootDir, sandbox: "local" }).start();
     await corrected.stop();
   });
 
   it("refuses a second live harness on the same rootDir, whatever its name, until the first stops", async () => {
     const rootDir = scratchDir();
-    const first = await defineHarness({ name: "owner", rootDir }).start();
-    await expect(defineHarness({ name: "owner", rootDir }).start()).rejects.toMatchObject({ code: "invalid_options" });
-    await expect(defineHarness({ name: "other", rootDir }).start()).rejects.toMatchObject({ code: "invalid_options" });
+    const first = await defineHarness({ name: "owner", rootDir, sandbox: "local" }).start();
+    await expect(defineHarness({ name: "owner", rootDir, sandbox: "local" }).start()).rejects.toMatchObject({ code: "invalid_options" });
+    await expect(defineHarness({ name: "other", rootDir, sandbox: "local" }).start()).rejects.toMatchObject({ code: "invalid_options" });
     // A different root is unaffected, and so is a harness with no rootDir.
-    const elsewhere = await defineHarness({ name: "owner", rootDir: scratchDir() }).start();
-    const ephemeral = await defineHarness({ name: "owner" }).start();
+    const elsewhere = await defineHarness({ name: "owner", rootDir: scratchDir(), sandbox: "local" }).start();
+    const ephemeral = await defineHarness({ name: "owner", sandbox: "local" }).start();
     await elsewhere.stop();
     await ephemeral.stop();
 
     await first.stop();
-    const next = await defineHarness({ name: "other", rootDir }).start();
+    const next = await defineHarness({ name: "other", rootDir, sandbox: "local" }).start();
     await next.stop();
   });
 
   it("without a rootDir, stop() seals the harness and resolves at once: there is no root to hand over", async () => {
-    const harness = await defineHarness({ name: "ephemeral" }).start();
+    const harness = await defineHarness({ name: "ephemeral", sandbox: "local" }).start();
     let entered!: () => void;
     const ready = new Promise<void>((resolve) => { entered = resolve; });
     // A main that never returns, such as one waiting on a model call that hangs.

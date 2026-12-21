@@ -70,7 +70,8 @@ describe("pluginMcpServers", () => {
       args: [path.resolve("/plugins/acme", "./server.mjs")],
       env: { ACME_TOKEN: "t" },
       trusted: false,
-      enabled: true
+      enabled: true,
+      pluginId: "acme.wordcount"
     });
   });
 

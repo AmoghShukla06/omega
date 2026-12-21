@@ -58,7 +58,7 @@ export function editability(
 }
 
 /**
- * Whether a dry run runs nothing where the run ended (OME-40): no step ran after its checkpoint, and none runs after the
+ * Whether a dry run runs nothing where the run ended: no step ran after its checkpoint, and none runs after the
  * edit or replay either. Such a fork is the run's end again (core refuses its finished checkpoint, checkpoint_not_replayable),
  * so the page refuses it too and points at the step before. An edit that sends the run on to a step is not this.
  */
@@ -67,7 +67,7 @@ export function runsNothingAtEnd(plan: Pick<StudioForkPlan, "frontier" | "wasFro
 }
 
 /**
- * Whether editing `nodeId` at the last strip step of a finished run can only run nothing (OME-40): the graph is
+ * Whether editing `nodeId` at the last strip step of a finished run can only run nothing: the graph is
  * loaded, the step is the last strip step (`after_superstep` with no `nextNodeIds`), the run's last checkpoint has
  * phase `finished`, `nodeId` is a node the graph declares (a Send instance id is not: the server copies its declaration's
  * edges onto it), no graph edge declares a loop, and no graph edge leaves `nodeId` (both ids share graph namespacing).

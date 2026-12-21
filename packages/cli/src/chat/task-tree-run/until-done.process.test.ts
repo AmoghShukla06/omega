@@ -250,6 +250,12 @@ const textOf = (message: { content?: unknown } | undefined): string => {
   return "";
 };
 
+const isInlineReminderMessage = (message: { role?: string; content?: unknown }): boolean => {
+  if (message.role !== "user") return false;
+  const text = textOf(message).trim();
+  return text.startsWith("<system-reminder>") && text.endsWith("</system-reminder>");
+};
+
 async function startScriptedModel(rules: readonly ScriptedRule[]): Promise<{ readonly baseUrl: string; readonly server: Server }> {
   let n = 0;
   const server = createServer((req, res) => {
@@ -259,9 +265,16 @@ async function startScriptedModel(rules: readonly ScriptedRule[]): Promise<{ rea
       let parsed: { messages?: { role?: string; content?: unknown }[]; stream?: boolean } = {};
       try { parsed = JSON.parse(body) as typeof parsed; } catch { /* empty body */ }
       const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
-      const users = messages.filter((m) => m.role === "user");
+      const users = messages.filter((m) => m.role === "user" && !isInlineReminderMessage(m));
       const results = messages.filter((m) => m.role === "tool");
-      const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
+      let lastUserIndex = -1;
+      for (let index = messages.length - 1; index >= 0; index -= 1) {
+        const message = messages[index]!;
+        if (message.role === "user" && !isInlineReminderMessage(message)) {
+          lastUserIndex = index;
+          break;
+        }
+      }
       const request: ScriptedRequest = {
         text: messages.map(textOf).join("\n"),
         lastUser: users.length > 0 ? textOf(users[users.length - 1]) : "",

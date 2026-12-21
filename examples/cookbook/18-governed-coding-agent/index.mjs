@@ -34,7 +34,7 @@ export const LESSON = "write_file only succeeds inside the workspace; ../ escape
 //    ends. The recipe gives it a fresh base of its own, resolved with realpathSync because the local
 //    sandbox refuses a base reached through a symlink (such as /tmp on macOS).
 export async function bootHarness(rootDir, { workspaceBase = realpathSync(tempDir("omega-cookbook-18-workspaces-")) } = {}) {
-  return defineHarness({ name: "coding-harness", rootDir, sandboxOptions: { baseDir: workspaceBase } }).start();
+  return defineHarness({ name: "coding-harness", rootDir, sandboxOptions: { baseDir: workspaceBase }, sandbox: "local" }).start();
 }
 
 // 2. The scripted model. Turn 1 writes outside the workspace; turn 2 writes inside it; turn 3 reports.

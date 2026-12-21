@@ -471,7 +471,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-kuzu.docker.
 
 <details><summary>Source</summary>
 
-The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu.ts:219-221`, and every record load reads one of them at `packages/memory/src/backends/memory-kuzu.ts:278-288`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:620-622`.
+The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu.ts:219-221`, and every record load reads one of them at `packages/memory/src/backends/memory-kuzu.ts:278-288`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:634-636`.
 
 </details>
 

@@ -10,6 +10,7 @@
     "delegated-work": "Records, leases, reviews and merges work handed to external coding agents.",
     "experiment": "Scores alternative approaches to a goal with a deterministic evaluator and picks one.",
     "export": "Writes a runnable Studio project from an agent archive; `examples/docs/deploy/export/export-image.docker.test.ts` builds an exported project with `omega deploy build` and runs it in Docker with no model key, where it answers on the echo model (`OMEGA_DOCS_DOCKER=1 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/deploy/export/export-image.docker.test.ts`); CI does not run it.",
+    "features": "Inspects and toggles user-facing Omega features and defaults without editing JSON.",
     "first-run": "Tracks an agent project's launch checklist: config, key, test run, eval and release.",
     "gaia": "A research harness that runs the GAIA benchmark question set.",
     "learn": "The model-learning dataset pipeline: weak tasks, a curated cohort, then training data.",

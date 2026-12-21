@@ -18,7 +18,7 @@
 
 import "../lib/no-sign-in-preload.mjs";
 import "./resolve.mjs";
-import { installNetworkGuard } from "@omega/core/testing";
+const { installNetworkGuard } = await import("@omega/core/testing");
 
 installNetworkGuard();
 globalThis[Symbol.for("omega.hub.runner")] = true;

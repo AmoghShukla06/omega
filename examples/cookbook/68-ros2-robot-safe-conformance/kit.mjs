@@ -11,7 +11,7 @@
  * `simulator` at a simulator, never at a robot that can move. ROBOT_COMMAND_LOG, when set, is a JSONL
  * file that receives every command the fake clients get.
  */
-import { createOmegaRos2RoboticsProviderConformanceKitOptions } from "../../../packages/robotics-ros2-provider/dist/index.js";
+import { createOmegaRos2RoboticsProviderConformanceKitOptions } from "@future-agi/omega-robotics-ros2-provider";
 import { READ_ONLY, ROBOT, SIMULATOR, capabilityProbes, createRobotClients, transportProbes } from "./index.mjs";
 
 function kitOptions(mode, env) {

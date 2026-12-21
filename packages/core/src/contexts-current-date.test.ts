@@ -56,8 +56,7 @@ describe("bounded current-date answer header", () => {
       expect(historical.generatedAt).toBe(on.generatedAt);
       expect(historical.version.id).not.toBe(on.version.id);
       membership(historical, off);
-      expect(search.mock.calls[2]).toEqual(search.mock.calls[0]);
-      expect(search.mock.calls[2]![0]).not.toHaveProperty("now");
+      expect(search.mock.calls[2]![0]).toEqual({ ...search.mock.calls[0]![0], now: "2023-10-04" });
       expect(search.mock.calls[2]![0]).not.toHaveProperty("asOf");
       accounting(historical);
     } finally { vi.useRealTimers(); }
@@ -86,7 +85,7 @@ describe("bounded current-date answer header", () => {
 
   it.each([false, true])("fits the complete date before optional basis, strict=%s", async (strictBudget) => {
     const { request } = await fixture();
-    // OME-991: measured without the record dates, the pack's lowest priority part, which the budgets below leave no room for.
+    // measured without the record dates, the pack's lowest priority part, which the budgets below leave no room for.
     const off = await assembleContextPack({ ...request, options: { tokenBudget: Infinity, strictBudget, currentDate: false, recordTimes: false } });
     let mandatory = off.answerPolicy!;
     for (const { citation, record } of off.entries) mandatory = mandatory.replace(`\n${JSON.stringify({ citation, ...memoryAnswerBasis(record) })}`, "");

@@ -37,7 +37,7 @@ export interface HeaderProps {
   readonly live: boolean;
   readonly theme: ThemeChoice;
   readonly onTheme: () => void;
-  /** Opens the in-product Help, quickstart orientation and keyboard shortcuts sheet (OME-1547). */
+  /** Opens the in-product Help, quickstart orientation and keyboard shortcuts sheet. */
   readonly onHelp?: () => void;
   /** Quiet words in the status position (the worker reloading). */
   readonly status?: ReactNode;

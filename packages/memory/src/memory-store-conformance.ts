@@ -409,7 +409,7 @@ export async function runMemoryStoreConformance(
   const referenceLegs: MemoryStoreEmbeddingOptions =
     legsMode === "full" ? { ...forwardedLegs, graph: legs.graph ?? true, lexical: legs.lexical ?? true, tenancy } : { embedder: null, lexical: null, tenancy };
   const queries = corpusQueries().map((query) => (tenancy === "multi-tenant" ? { ...query, orgId: "org-conformance" } : query)); // multi-tenant: a search names its org
-  const bundle = await mintBundle(corpusInputs().map((input) => (tenancy === "multi-tenant" && input.scope !== "global" && !Object.hasOwn(input, "orgId") ? { ...input, orgId: "org-conformance" } : input))); // multi-tenant: the corpus names the org its searches name (OME-1045)
+  const bundle = await mintBundle(corpusInputs().map((input) => (tenancy === "multi-tenant" && input.scope !== "global" && !Object.hasOwn(input, "orgId") ? { ...input, orgId: "org-conformance" } : input))); // multi-tenant: the corpus names the org its searches name
 
   const referenceFor = async (options: MemoryStoreEmbeddingOptions): Promise<InMemoryMemoryStore> => {
     const store = new InMemoryMemoryStore(options);

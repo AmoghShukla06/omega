@@ -167,7 +167,7 @@ describe("runSocietyTask — members working at the same time (maxConcurrentSubt
 
   it("createHarnessAgent hands a society profile's maxConcurrentSubtasks to runSociety", async () => {
     runSocietyMock.mockClear();
-    const handle = createHarnessAgent({ profile: { ...leanProfile(), id: "society-parallel", society: { maxConcurrentSubtasks: 2 } }, provider });
+    const handle = createHarnessAgent({ profile: { ...leanProfile(), id: "society-parallel", society: { maxConcurrentSubtasks: 2 } }, provider, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "parallel", goal: "do the thing" });
     expect(result.status).toBe("completed");
     expect(runSocietyMock.mock.calls[0]?.[3]).toMatchObject({ maxConcurrentSubtasks: 2 });

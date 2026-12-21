@@ -1,0 +1,6 @@
+# Require maintainer review before relaxing or growing the workspace test quarantine.
+/test/quarantine.json @nik13 @NVJKKartik
+/scripts/check-test-quarantine.test.mjs @nik13 @NVJKKartik
+/scripts/lib/test-quarantine.mjs @nik13 @NVJKKartik
+/scripts/lib/vitest-quarantine-setup.mjs @nik13 @NVJKKartik
+/scripts/workspace-tests.mjs @nik13 @NVJKKartik

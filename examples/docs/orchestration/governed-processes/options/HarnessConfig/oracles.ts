@@ -26,7 +26,8 @@ export async function main() {
           ]
         })
       }
-    ]
+    ],
+    sandbox: "local"
   }).start();
   const { os } = harness;
   const contract = os.contracts.createGroundTruthContract({

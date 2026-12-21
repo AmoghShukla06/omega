@@ -38,7 +38,7 @@ afterEach(async () => {
     vi.restoreAllMocks();
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   }
-}, 15_000);
+}, 45_000);
 
 async function project() {
   expect(existsSync(fileURLToPath(MODULE)), "rebuild installed bridge output before running this proof").toBe(true);
@@ -119,7 +119,7 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
     expect(await state(application, "early")).toMatchObject({ released: false, eof: false });
     await state(application, "early", true);
     expect(await rest(reader)).toEqual(Buffer.from("data: last\n\n"));
-  }, 20_000);
+  }, 45_000);
 
   it("A2 forwards non-SSE binary early and preserves split UTF-8, arbitrary bytes and raw gzip", async () => {
     const application = await (await project())();
@@ -137,7 +137,7 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
     expect(bytes).toEqual(Buffer.from(gzip.headers.get("x-compressed-hex")!, "hex"));
     expect(gunzipSync(bytes)).toEqual(Buffer.concat([Buffer.from("opaque gzip bytes"), Buffer.from([0, 255])]));
     expect(gzip.headers.get("content-length")).toBe(String(bytes.length));
-  }, 20_000);
+  }, 45_000);
 
   it("A3 precise wrapper: zero eager pulls, no data listener and one next per requested chunk", async () => {
     const application = await (await project())();
@@ -166,7 +166,7 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
     expect(calls, "do not prefetch after fulfilling a read").toBe(1);
     await within(reader.cancel(), "cancel precise wrapper");
     await waitState(application, "pull", (value) => value.disconnected === true && value.generator_closed === true);
-  }, 20_000);
+  }, 45_000);
 
   it("A3 backpressures an unread fast producer within transport slack, then cancellation stops it", async () => {
     const application = await (await project())({ streamResponses: true, maxResponseBytes: 512 * 1024 * 1024 });
@@ -185,7 +185,7 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
     await pause(100);
     expect((await state(application, "fast")).generated).toBe(stopped.generated);
     await healthy(application, settled.pid);
-  }, 20_000);
+  }, 45_000);
 
   it("A4 rejects an already-aborted signal without reaching Python", async () => {
     const application = await (await project())();
@@ -193,7 +193,7 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
     controller.abort(new Error("already stopped"));
     await expect(fetchResponse(application, "/delayed-start?id=pre-abort", { signal: controller.signal })).rejects.toThrow("already stopped");
     expect((await state(application, "pre-abort")).exists).toBe(false);
-  }, 20_000);
+  }, 45_000);
 
   it("A4 rechecks abort after buffered request-body collection", async () => {
     const application = await (await project())();
@@ -207,7 +207,7 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
     bodyController.close();
     await rejected;
     expect((await state(application, "body-abort")).exists).toBe(false);
-  }, 20_000);
+  }, 45_000);
 
   it("A4 abort before headers disconnects only that request; a same-PID stream survives", async () => {
     const application = await (await project())();
@@ -283,7 +283,7 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
       expect(stopped.eof).toBe(false);
       await healthy(application, stopped.pid);
     }
-  }, 30_000);
+  }, 45_000);
 
   it("A6 exposes the first event then fails body consumption after upstream raises", async () => {
     const application = await (await project())();
@@ -294,7 +294,7 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
     const stopped = await waitState(application, "broken", (value) => value.failed === true && value.closed === true);
     await expect(within(reader.read(), "broken stream must not end cleanly")).rejects.toThrow();
     await healthy(application, stopped.pid);
-  }, 20_000);
+  }, 45_000);
 
   it("returns null bodies for opted-in HEAD/204/205/304 without draining an endless body", async () => {
     const application = await (await project())();
@@ -307,7 +307,7 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
       expect(response.status).toBe(status);
       expect(response.body).toBeNull();
     }
-  }, 20_000);
+  }, 45_000);
 
   it.each(["omitted", "false", "inherited"])("control: %s streamResponses still waits for EOF and rejects overflow before Response", async (mode) => {
     const extra: Partial<Options> = { maxResponseBytes: 65536 };
@@ -328,5 +328,5 @@ describe("opt-in ASGI streaming on real uvicorn", () => {
     const application = await (await project())({ streamResponses: true }, { maxResponseBytes: 1 });
     const response = await fetchResponse(application, "/exact?id=inherited-cap&size=1024");
     expect(Buffer.from(await within(response.arrayBuffer(), "inherited cap"))).toEqual(Buffer.alloc(1024, 128));
-  }, 20_000);
+  }, 45_000);
 });

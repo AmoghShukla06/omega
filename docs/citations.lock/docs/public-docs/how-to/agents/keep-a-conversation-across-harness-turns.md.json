@@ -6,8 +6,8 @@
       "packages/agent-harness/src/agent/contract.ts:89-90": [{ "text": "/** Session id to group multi-turn interaction / memory scope; absent ⇒ derived from taskId. */", "sha": "59d12f996c08" }],
       "packages/agent-harness/src/agent/contract.ts:91-101": [{ "text": "/**", "sha": "41fb0d02a68b" }],
       "packages/agent-harness/src/agent/contract.ts:96-99": [{ "text": "* Every profile carries it. Under a society or verified-society profile, each local member run (the integrating run", "sha": "4cfe9681b944" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:1326-1337": [{ "text": "}", "sha": "b14b967f2b30" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:601-604": [{ "text": "...(options.sandboxFor === undefined && harnessTempDirectory(sandbox) === \"private\" ? { tempDirectory: \"private\" } : {})", "sha": "e0d62aa13f77" }]
+      "packages/agent-harness/src/agent/create-harness-agent.ts:1356-1367": [{ "text": "}", "sha": "b14b967f2b30" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:631-634": [{ "text": "...(options.sandboxFor === undefined && harnessTempDirectory(sandbox) === \"private\" ? { tempDirectory: \"private\" } : {})", "sha": "e0d62aa13f77" }]
     }
   }
 }

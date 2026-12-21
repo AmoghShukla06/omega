@@ -3,16 +3,16 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/27-website-and-database-knowledge/README.md": {
-      "packages/core/src/contexts.ts:213-253": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
-      "packages/core/src/runtime.ts:10313-10316": [{ "text": "scope: record.scope,", "sha": "a3afeea86509" }],
-      "packages/core/src/runtime.ts:9286-9339": [{ "text": "turn,", "sha": "f17967176139" }],
+      "packages/core/src/contexts.ts:215-255": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
+      "packages/core/src/runtime.ts:10628-10631": [{ "text": "/**", "sha": "97b3cba5c54a" }],
+      "packages/core/src/runtime.ts:9712-9765": [{ "text": "} else if (review.decision.action === \"escalate\") {", "sha": "da574492f8c9" }],
       "packages/memory/src/ingest/connector-crawl.ts:105-109": [{ "text": "/**", "sha": "c8aff34b8b3c" }],
       "packages/memory/src/ingest/connector-crawl.ts:117-119": [{ "text": "export const DEFAULT_CRAWL_MAX_PAGES = 50;", "sha": "1c9480fe82a4" }],
       "packages/memory/src/ingest/connector-crawl.ts:17-22": [{ "text": "* ## What it does NOT do, said plainly", "sha": "a7f9a4cba783" }],
       "packages/memory/src/ingest/connector-crawl.ts:188-285": [{ "text": "export async function crawlSite(options: MemoryCrawlOptions): Promise<{ pages: CrawledPage[]; log: CrawlLog }> {", "sha": "e5087572c882" }],
       "packages/memory/src/ingest/connector-crawl.ts:199": [{ "text": "const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));", "sha": "7f3694dbb48c" }],
       "packages/memory/src/ingest/connector-crawl.ts:267-283": [{ "text": "let response: MemoryCrawlResponse;", "sha": "9d37a5cd299c" }],
-      "packages/memory/src/ingest/connector-crawl.ts:432-481": [{ "text": "/**", "sha": "9838533add5b" }],
+      "packages/memory/src/ingest/connector-crawl.ts:432-481": [{ "text": "/**", "sha": "d02eb3eabff4" }],
       "packages/memory/src/ingest/connector-crawl.ts:62-66": [{ "text": "export interface MemoryCrawlOptions extends CrawlScope {", "sha": "61d76451058b" }],
       "packages/memory/src/ingest/connector-database.ts:118-133": [{ "text": "/**", "sha": "1391d5f70522" }],
       "packages/memory/src/ingest/connector-database.ts:246-290": [{ "text": "const excluded = new Set((spec.excludeColumns ?? []).map((name) => name.toLowerCase()));", "sha": "15dbfd90e151" }],
@@ -30,7 +30,7 @@
       "packages/memory/src/ingest/source-pull.ts:218-278": [{ "text": "for await (const pulled of puller.pull()) {", "sha": "16487dea1aae" }],
       "packages/memory/src/ingest/source-pull.ts:273-283": [{ "text": "} catch (error) {", "sha": "d89518af5f78" }],
       "packages/memory/src/ingest/source-pull.ts:280-292": [{ "text": "if (truncated) {", "sha": "d032fb4f6a7b" }],
-      "packages/memory/src/stores/memory.ts:4796-4805": [{ "text": "// multi-tenant: the entry also names the global records restored (S4b, ruling 58(a))", "sha": "2549be4dda41" }]
+      "packages/memory/src/stores/memory.ts:4946-4955": [{ "text": "// multi-tenant: the entry also names the global records restored (S4b, ruling 58(a))", "sha": "87821242b724" }]
     }
   }
 }

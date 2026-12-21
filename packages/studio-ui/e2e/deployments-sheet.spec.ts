@@ -1,4 +1,4 @@
-// OME-57: the Deploy sheet's "Deployments…" opens the Deployments sheet, which lists this project's local Docker deployments from
+// the Deploy sheet's "Deployments…" opens the Deployments sheet, which lists this project's local Docker deployments from
 // GET /studio/v1/deployments: name, state, revision and loopback URL, and on a stopped one "Stopped by <who> · <reason>". Opening a
 // row lists its events newest first, with "by <actorDisplayName>" where the event names its actor. Under omega dev, where those
 // routes are absent (404), the sheet says in one line that omega serve lists deployments. Chromium at 1440x900 and 390x844, the
@@ -65,7 +65,7 @@ async function fits(page: Page, width: number): Promise<void> {
   expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
 }
 
-describe("OME-57 the Deployments sheet under omega serve", () => {
+describe("the Deployments sheet under omega serve", () => {
   let serve: ChildProcess | undefined;
   let url = "";
   let token = "";
@@ -150,7 +150,7 @@ describe("OME-57 the Deployments sheet under omega serve", () => {
   }
 });
 
-describe("OME-57 the Deployments sheet under omega dev", () => {
+describe("the Deployments sheet under omega dev", () => {
   let dev: DevServer;
   let ws: Awaited<ReturnType<typeof workspace>>;
   let browser: Browser;

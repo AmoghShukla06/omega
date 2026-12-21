@@ -67,6 +67,7 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       ...(server.headers !== undefined ? { headers: server.headers } : {}),
       trusted: false,
       enabled: true,
+      pluginId: server.pluginId,
       ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {})
     }));
     return {

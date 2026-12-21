@@ -18,20 +18,24 @@ import {
 } from "@omega/sandbox-hosted-provider";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.js";
 import { cutForDisplay } from "./display-cut.js";
+import { runSandboxShell, SandboxShellError, type SignalEventSource, type TerminalResizeSource } from "./sandbox-shell.js";
 
 type Provider = "e2b" | "daytona" | "omega" | "modal";
 export interface SandboxCommandIo {
   readonly stdout?: (text: string) => void;
+  readonly stderr?: (text: string) => void;
+  readonly stdin?: NodeJS.ReadableStream | null; readonly stdoutStream?: TerminalResizeSource | null; readonly signalSource?: SignalEventSource | null;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Control-plane overrides for loopback fixtures; no public override flag. */
   readonly apiUrls?: Readonly<Partial<Record<Provider, string>>>;
   readonly timeoutMs?: number;
 }
 export const SANDBOX_COMMAND_USAGE = [
-  "omega sandbox list [--provider omega|modal|e2b|daytona] [--json]",
-  "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--json]",
+  "omega sandbox list [--provider omega|modal|e2b|daytona] [--metadata <key=value>]... [--json]",
+  "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--metadata <key=value>]... [--json]",
   "omega sandbox info <sandboxId> [--provider omega|modal|e2b|daytona] [--json]",
   "omega sandbox exec <sandboxId> [--provider omega|modal] [--cwd <dir>] [--timeout <sec>] [--json] -- <cmd...>",
+  "omega sandbox shell <sandboxId> [--cmd <command>] [--cwd <dir>] [--tty|-t|--no-tty] [--provider omega] [--json]",
   "omega sandbox code <sandboxId> --code <snippet> [--lang python|js|bash] [--context <id>] [--provider omega] [--json]",
   "omega sandbox processes list|start|logs|stop <sandboxId> [processId] [--cmd <command>] [--provider omega] [--json]",
   "omega sandbox auth-proxy list|set <sandboxId> [--host <pattern>] [--secret-ref <ref>] [--scheme bearer|header|aws_sigv4] [--provider omega] [--json]",
@@ -104,7 +108,7 @@ interface Config {
   workspaceId?: string;
   organizationId?: string;
 }
-interface Row { id: string; provider: Provider; state: string; startedAt?: string }
+interface Row { id: string; provider: Provider; state: string; startedAt?: string; metadata?: Record<string, string> }
 
 function authHeaders(config: Config): Record<string, string> {
   if (config.provider === "e2b") return { "X-API-Key": config.key };
@@ -389,17 +393,51 @@ function owned(value: unknown, provider: Provider): boolean {
     : field(field(value, "labels"), DAYTONA_OWNER_LABEL) === DAYTONA_OWNER_VALUE;
 }
 
-async function list(config: Config, clean: (text: string) => string): Promise<Row[]> {
+/** A `key=value` label filter or label for `--metadata`. */
+export interface MetadataPair { readonly key: string; readonly value: string }
+
+export function parseMetadataPair(raw: string): MetadataPair {
+  const eq = raw.indexOf("=");
+  const key = eq > 0 ? raw.slice(0, eq) : "", value = eq > 0 ? raw.slice(eq + 1) : "";
+  requireUsage(
+    regExpTest(/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}(?![\s\S])/, key) && value.length > 0 && value.length <= 512 && !regExpTest(/[\p{C}\p{Zl}\p{Zp}]/u, value),
+    "Metadata must be key=value with a key of letters, digits, '_', '.', ':', '/' or '-' and a non-empty value."
+  );
+  return { key, value };
+}
+
+/** Labels live under `metadata` on Omega and E2B, and under `labels` on Daytona and Modal. */
+function hasMetadata(item: unknown, provider: Provider, pairs: readonly MetadataPair[]): boolean {
+  const labels = field(item, provider === "omega" || provider === "e2b" ? "metadata" : "labels");
+  return pairs.every((pair) => field(labels, pair.key) === pair.value);
+}
+
+/** The string labels of an Omega sandbox row, cleaned for display; undefined when the server sent none. */
+function rowMetadata(item: unknown, clean: (text: string) => string): Record<string, string> | undefined {
+  const raw = field(item, "metadata");
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === "string").map(([k, v]) => [clean(k), clean(v)]));
+}
+
+/**
+ * The server filters Omega sandboxes by `?metadata=key=value`; every provider is also checked here, so an
+ * older server that ignores the query, or a provider listed without a server-side filter, never widens the result.
+ */
+async function list(config: Config, clean: (text: string) => string, filter: readonly MetadataPair[] = []): Promise<Row[]> {
+  const matches = (item: unknown): boolean => hasMetadata(item, config.provider, filter);
   if (config.provider === "omega") {
-    const { body } = await request(config, "/workspace/sandboxes");
+    const query = filter.length === 0 ? "" : `?${filter.map((pair) => `metadata=${encodeURIComponent(`${pair.key}=${pair.value}`)}`).join("&")}`;
+    const { body } = await request(config, `/workspace/sandboxes${query}`);
     const items = field(body, "sandboxes");
     requireReply(Array.isArray(items));
     const rows: Row[] = [];
     for (const item of items) {
+      if (!matches(item)) continue;
       const id = field(item, "id"), state = field(item, "state"), startedAt = field(item, "createdAt") ?? field(item, "startedAt");
       requireReply(validOmegaId(id) && typeof state === "string" && state.length > 0);
       requireReply(startedAt === undefined || startedAt === null || typeof startedAt === "string");
-      rows.push({ id: clean(id), provider: "omega", state: clean(state), ...(typeof startedAt === "string" ? { startedAt: clean(startedAt) } : {}) });
+      const labels = rowMetadata(item, clean);
+      rows.push({ id: clean(id), provider: "omega", state: clean(state), ...(typeof startedAt === "string" ? { startedAt: clean(startedAt) } : {}), ...(labels !== undefined ? { metadata: labels } : {}) });
     }
     return rows;
   }
@@ -409,7 +447,7 @@ async function list(config: Config, clean: (text: string) => string): Promise<Ro
     requireReply(Array.isArray(items));
     const rows: Row[] = [];
     for (const item of items) {
-      if (!owned(item, "modal")) continue;
+      if (!owned(item, "modal") || !matches(item)) continue;
       const id = field(item, "sandbox_id") ?? field(item, "id");
       const state = field(item, "state") ?? field(item, "status");
       const startedAt = field(item, "created_at") ?? field(item, "startedAt");
@@ -429,7 +467,7 @@ async function list(config: Config, clean: (text: string) => string): Promise<Ro
     const items: unknown = Array.isArray(body) ? body : config.provider === "daytona" ? field(body, "items") : undefined;
     requireReply(Array.isArray(items));
     for (const item of items) {
-      if (!owned(item, config.provider)) continue;
+      if (!owned(item, config.provider) || !matches(item)) continue;
       const id = field(item, config.provider === "e2b" ? "sandboxID" : "id"), state = field(item, "state"), startedAt = field(item, "startedAt");
       requireReply(validHostedId(id) && typeof state === "string" && state.length > 0);
       requireReply(startedAt === undefined || startedAt === null || typeof startedAt === "string");
@@ -545,23 +583,23 @@ type Action =
   | "list" | "tunnel" | "ports" | "stop" | "create" | "info" | "exec"
   | "code" | "processes" | "auth-proxy" | "image" | "warm-pool"
   | "pause" | "hibernate" | "resume" | "resize" | "fork" | "snapshot"
-  | "files" | "metrics" | "logs" | "templates";
+  | "files" | "metrics" | "logs" | "templates" | "shell";
 
 const ACTIONS: ReadonlySet<string> = new Set<Action>([
   "list", "tunnel", "ports", "stop", "create", "info", "exec",
   "code", "processes", "auth-proxy", "image", "warm-pool",
   "pause", "hibernate", "resume", "resize", "fork", "snapshot",
-  "files", "metrics", "logs", "templates"
+  "files", "metrics", "logs", "templates", "shell"
 ]);
 
 function allowedFlagsFor(action: Action): readonly string[] {
   const base = ["--provider", "--json"];
   switch (action) {
-    case "list": return base;
+    case "list": return [...base, "--metadata"];
     case "tunnel":
     case "ports": return [...base, "--port"];
     case "stop": return [...base, "--yes"];
-    case "create": return [...base, "--name", "--template", "--image", "--size", "--gpu", "--network", "--idle-ttl"];
+    case "create": return [...base, "--name", "--template", "--image", "--size", "--gpu", "--network", "--idle-ttl", "--metadata"];
     case "info": return base;
     case "exec": return [...base, "--cwd", "--timeout"];
     case "code": return [...base, "--code", "--lang", "--context", "--timeout"];
@@ -579,15 +617,63 @@ function allowedFlagsFor(action: Action): readonly string[] {
     case "metrics": return base;
     case "logs": return [...base, "--cursor"];
     case "templates": return base;
+    case "shell": return [...base, "--cmd", "--cwd", "--tty", "-t", "--no-tty"];
   }
 }
 
-const BOOLEAN_FLAGS = new Set(["--json", "--yes", "--recursive", "--gpu"]);
+const BOOLEAN_FLAGS = new Set(["--json", "--yes", "--recursive", "--gpu", "--tty", "-t", "--no-tty"]);
+
+const SANDBOX_HELP_FOOTER =
+  "Only Omega-owned hosted sandboxes. Set FUTUREAGI_OMEGA_API_KEY + OMEGA_BASE_URL (or FI_API_KEY/FI_SECRET_KEY), MODAL_TOKEN_ID + MODAL_TOKEN_SECRET, E2B_API_KEY and/or DAYTONA_API_KEY. Tunnel and stop need --provider when multiple providers are configured. Stop requires --yes. Requests time out after 30 seconds.";
+
+const SANDBOX_HELP_FLAG_VALUES = new Set([
+  "--provider", "--name", "--template", "--image", "--size", "--gpu", "--network", "--idle-ttl",
+  "--port", "--cwd", "--timeout", "--code", "--lang", "--context", "--cmd", "--signal", "--host",
+  "--secret-ref", "--scheme", "--header", "--cpu", "--memory", "--snapshot", "--count", "--content",
+  "--dockerfile", "--base", "--tag", "--warm", "--cursor"
+]);
+
+function sandboxUsageLineMatchesAction(line: string, action: Action): boolean {
+  const parts = line.split(" ");
+  const token = parts[2];
+  return token !== undefined && splitLiteral(token, "|").includes(action);
+}
+
+function sandboxHelpActionTarget(args: readonly string[]): Action | undefined {
+  if (args[0] === "help") {
+    const sub = args[1];
+    return sub !== undefined && ACTIONS.has(sub) ? (sub as Action) : undefined;
+  }
+  const stopAt = args.indexOf("--");
+  const head = stopAt === -1 ? args : args.slice(0, stopAt);
+  for (let i = 0; i < head.length; i++) {
+    const arg = head[i]!;
+    if (arg === "--help" || arg === "-h") continue;
+    if (arg.startsWith("-")) {
+      if (SANDBOX_HELP_FLAG_VALUES.has(arg) && !arg.includes("=")) i++;
+      continue;
+    }
+    return ACTIONS.has(arg) ? (arg as Action) : undefined;
+  }
+  return undefined;
+}
+
+function renderSandboxHelp(args: readonly string[]): string {
+  const action = sandboxHelpActionTarget(args);
+  if (action === undefined) {
+    return `${SANDBOX_COMMAND_USAGE.join("\n")}\n${SANDBOX_HELP_FOOTER}\n`;
+  }
+  const usageLines = SANDBOX_COMMAND_USAGE.filter((line) => sandboxUsageLineMatchesAction(line, action));
+  const flags = allowedFlagsFor(action).join(", ");
+  return `${usageLines.join("\n")}\nAllowed flags: ${flags}\n${SANDBOX_HELP_FOOTER}\n`;
+}
 
 export async function sandboxCommand(args: readonly string[], io: SandboxCommandIo = {}): Promise<number> {
   const out = ownField(io, "stdout") ?? ((text: string) => void process.stdout.write(text));
-  if (!args.length || args[0] === "help" || args.includes("--help") || args.includes("-h")) {
-    out(`${SANDBOX_COMMAND_USAGE.join("\n")}\nOnly Omega-owned hosted sandboxes. Set FUTUREAGI_OMEGA_API_KEY + OMEGA_BASE_URL (or FI_API_KEY/FI_SECRET_KEY), MODAL_TOKEN_ID + MODAL_TOKEN_SECRET, E2B_API_KEY and/or DAYTONA_API_KEY. Tunnel and stop need --provider when multiple providers are configured. Stop requires --yes. Requests time out after 30 seconds.\n`);
+  const sep = args.indexOf("--");
+  const headForHelp = sep === -1 ? args : args.slice(0, sep);
+  if (!args.length || args[0] === "help" || headForHelp.includes("--help") || headForHelp.includes("-h")) {
+    out(renderSandboxHelp(args));
     return 0;
   }
   let jsonOut = false;
@@ -602,16 +688,20 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
     const execCmdArgs = sepIdx === -1 ? [] : args.slice(sepIdx + 1);
 
     const allowedFlags = allowedFlagsFor(action);
-    const options = new Map<string, string>(), positional: string[] = [];
+    const options = new Map<string, string>(), positional: string[] = [], metadataRaw: string[] = [];
     for (let i = 0; i < headArgs.length; i++) {
       const arg = headArgs[i]!;
       if (!arg.startsWith("-")) { positional.push(arg); continue; }
-      requireUsage(allowedFlags.includes(arg) && !options.has(arg), "Unknown or repeated sandbox option.");
+      requireUsage(allowedFlags.includes(arg) && (arg === "--metadata" || !options.has(arg)), "Unknown or repeated sandbox option.");
       const isBoolFlag = BOOLEAN_FLAGS.has(arg) && !((action === "create" || action === "resize") && arg === "--gpu");
       const value = isBoolFlag ? "true" : headArgs[++i];
       requireUsage(value !== undefined && value.length > 0 && (arg === "--content" || arg === "--code" || arg === "--cmd" || !value.startsWith("-")), "Missing sandbox option value.");
-      options.set(arg, value);
+      if (arg === "--metadata") metadataRaw.push(value); else options.set(arg, value);
     }
+
+    // `--metadata key=value` may repeat; a sandbox must carry every pair. A key given twice is a usage error.
+    const metadata = metadataRaw.map(parseMetadataPair);
+    requireUsage(metadata.length <= 32 && new Set(metadata.map((pair) => pair.key)).size === metadata.length, "Repeat --metadata with distinct keys (at most 32).");
 
     const selectedRaw = options.get("--provider");
     requireUsage(
@@ -623,7 +713,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
     // Validate positional counts early before any credential or network lookup.
     if (action === "list" || action === "create" || action === "templates" || action === "warm-pool") {
       requireUsage(positional.length === 0, "Wrong number of sandbox arguments.");
-    } else if (action === "tunnel" || action === "ports" || action === "stop" || action === "info" || action === "code" || action === "pause" || action === "hibernate" || action === "resume" || action === "resize" || action === "fork" || action === "metrics" || action === "logs") {
+    } else if (action === "tunnel" || action === "ports" || action === "stop" || action === "info" || action === "code" || action === "pause" || action === "hibernate" || action === "resume" || action === "resize" || action === "fork" || action === "metrics" || action === "logs" || action === "shell") {
       requireUsage(positional.length === 1, "Wrong number of sandbox arguments.");
     } else if (action === "exec") {
       requireUsage(positional.length === 1 && execCmdArgs.length >= 1, "Exec requires <sandboxId> -- <command...>.");
@@ -693,7 +783,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
     } else if (action === "stop") {
       requireUsage(validIdForProvider(idPos, singleProvider), "Stop needs a valid sandbox ID.");
       requireUsage(options.has("--yes"), "Stopping a sandbox requires --yes.");
-    } else if (action === "info" || action === "exec" || action === "code" || action === "processes" || action === "auth-proxy" || action === "pause" || action === "hibernate" || action === "resume" || action === "resize" || action === "fork" || action === "metrics" || action === "logs" || action === "snapshot" || action === "files") {
+    } else if (action === "info" || action === "exec" || action === "code" || action === "processes" || action === "auth-proxy" || action === "pause" || action === "hibernate" || action === "resume" || action === "resize" || action === "fork" || action === "metrics" || action === "logs" || action === "snapshot" || action === "files" || action === "shell") {
       requireUsage(validIdForProvider(idPos, singleProvider), `Invalid sandbox ID for ${action}.`);
     }
 
@@ -702,6 +792,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       "Set FUTUREAGI_OMEGA_API_KEY + OMEGA_BASE_URL, MODAL_TOKEN_ID + MODAL_TOKEN_SECRET, E2B_API_KEY and/or DAYTONA_API_KEY for the selected providers."
     );
     requireUsage(action === "list" || active.length === 1, `Choose --provider omega, modal, e2b, or daytona for this ${action}.`);
+    requireUsage(action !== "create" || metadata.length === 0 || active[0] === "omega", "Create --metadata is supported for --provider omega.");
 
     const timeoutMs = ownField(io, "timeoutMs") ?? 30000;
     requireUsage(Number.isSafeInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 2147483647, "Invalid sandbox request timeout.");
@@ -747,8 +838,12 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
 
     if (action === "list") {
       const rows: Row[] = [];
-      for (const config of configs) rows.push(...await list(config, clean));
-      out(jsonOut ? `${JSON.stringify(rows)}\n` : rows.length ? `${rows.map((row) => `${row.id}  ${row.provider}  ${row.state}  ${ownField(row, "startedAt") ?? "-"}`).join("\n")}\n` : "(no Omega sandboxes)\n");
+      for (const config of configs) rows.push(...await list(config, clean, metadata));
+      out(jsonOut ? `${JSON.stringify(rows)}\n` : rows.length ? `${rows.map((row) => {
+        const labels = ownField(row, "metadata");
+        const labelColumn = labels === undefined ? "" : `  ${Object.entries(labels).map(([k, v]) => `${k}=${v}`).join(",") || "-"}`;
+        return `${row.id}  ${row.provider}  ${row.state}  ${ownField(row, "startedAt") ?? "-"}${labelColumn}`;
+      }).join("\n")}\n` : "(no Omega sandboxes)\n");
       return 0;
     }
 
@@ -757,6 +852,79 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       await stop(config, idPos);
       out(jsonOut ? `${JSON.stringify({ id: clean(idPos), provider: config.provider, stopped: true })}\n` : `Stopped ${clean(idPos)}\n`);
       return 0;
+    }
+    if (action === "shell") {
+      requireUsage(config.provider === "omega", "Sandbox shell is supported for --provider omega.");
+      const headers = authHeaders(config);
+      const shellCmd = options.get("--cmd");
+      const shellCwd = options.get("--cwd");
+      const wantTty = options.has("--tty") || options.has("-t");
+      const wantNoTty = options.has("--no-tty");
+      requireUsage(!(options.has("--tty") && options.has("-t")), "Unknown or repeated sandbox option.");
+      requireUsage(!(wantTty && wantNoTty), "Cannot combine --tty/-t with --no-tty.");
+      const ptyMode = wantTty ? true : wantNoTty ? false : undefined;
+      const stdinOpt = ownField(io, "stdin");
+      const stdinStream = stdinOpt !== undefined ? stdinOpt : process.stdin;
+      const stdoutStreamOpt = ownField(io, "stdoutStream");
+      const signalSourceOpt = ownField(io, "signalSource");
+      const termEnv = ownField(env, "TERM");
+      const stdoutDecoder = new TextDecoder("utf-8", { fatal: false });
+      const stderrDecoder = new TextDecoder("utf-8", { fatal: false });
+      const writeStderrText = (textChunk: string): void => {
+        if (textChunk.length === 0) return;
+        const stderrWriter = ownField(io, "stderr");
+        if (typeof stderrWriter === "function") stderrWriter(textChunk);
+        else process.stderr.write(textChunk);
+      };
+      const flushDecoders = (): void => {
+        if (jsonOut) return;
+        const tailOut = stdoutDecoder.decode();
+        if (tailOut.length > 0) out(tailOut);
+        const tailErr = stderrDecoder.decode();
+        if (tailErr.length > 0) writeStderrText(tailErr);
+      };
+      let result: Awaited<ReturnType<typeof runSandboxShell>>;
+      try {
+        result = await runSandboxShell({
+          id: idPos,
+          base: config.base,
+          headers,
+          ...(shellCmd !== undefined ? { cmd: shellCmd } : {}),
+          ...(shellCwd !== undefined ? { cwd: shellCwd } : {}),
+          ...(ptyMode !== undefined ? { pty: ptyMode } : {}),
+          ...(typeof termEnv === "string" && termEnv.trim().length > 0 ? { term: termEnv } : {}),
+          ...(stdoutStreamOpt !== undefined ? { stdoutStream: stdoutStreamOpt } : stdinStream === process.stdin ? { stdoutStream: process.stdout } : {}),
+          ...(signalSourceOpt !== undefined ? { signalSource: signalSourceOpt } : stdinStream === process.stdin ? { signalSource: process } : {}),
+          timeoutMs: config.timeoutMs,
+          jsonOut,
+          writeStdout: (chunk) => {
+            const textChunk = typeof chunk === "string" ? chunk : stdoutDecoder.decode(chunk, { stream: true });
+            if (textChunk.length > 0) out(textChunk);
+          },
+          writeStderr: (chunk) => {
+            const textChunk = typeof chunk === "string" ? chunk : stderrDecoder.decode(chunk, { stream: true });
+            writeStderrText(textChunk);
+          },
+          stdin: stdinStream
+        });
+      } catch (error) {
+        if (error instanceof SandboxShellError) {
+          const errStatus = ownField(error, "status");
+          const errCode = ownField(error, "code");
+          throw new RemoteError(
+            sanitizeRemoteErrorText(config, error.message),
+            typeof errStatus === "number" ? errStatus : undefined,
+            typeof errCode === "string" ? sanitizeRemoteErrorText(config, errCode) : undefined
+          );
+        }
+        throw error;
+      } finally {
+        flushDecoders();
+      }
+      if (jsonOut) {
+        out(`${JSON.stringify({ id: clean(idPos), provider: config.provider, ...result })}\n`);
+      }
+      return result.exitCode;
     }
     if (action === "tunnel" || (action === "ports" && options.has("--port"))) {
       const url = clean(await tunnel(config, idPos, port, keys));
@@ -806,6 +974,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
           ...(size !== undefined ? { size } : {}),
           ...(gpuOpt !== undefined ? { gpu: gpuOpt } : {}),
           ...(idleTtlSeconds !== undefined ? { idleTtlSeconds } : {}),
+          ...(metadata.length > 0 ? { metadata: Object.fromEntries(metadata.map((pair) => [pair.key, pair.value])) } : {}),
           ...(network !== undefined ? { network: network === "none" ? "none" : network === "egress" ? "egress" : "full" } : {})
         });
         const sbx = field(body, "sandbox") ?? body;

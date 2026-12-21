@@ -5,7 +5,7 @@ import { screenToolResultSecrets } from "./runtime-tool-result-screen.js";
 import { screenUntrustedToolResult } from "./untrusted-tool-result-screen.js";
 
 /**
- * OME-1160: the secret screen also says how many spans it replaced and which detectors named them, so the chat can show
+ * the secret screen also says how many spans it replaced and which detectors named them, so the chat can show
  * one line under a tool's card. `redactions` keeps counting changed leaves: two tokens in one string read as 1 there and
  * 2 in `spans`. Ids only, no value or preview. The fake tokens are built from parts at test time.
  */

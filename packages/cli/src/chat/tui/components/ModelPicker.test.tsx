@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ModelPicker, modelPickerAction } from "./ModelPicker.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { ModelPicker, modelPickerAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
+import { CUSTOM_MODEL_ENTRY, modelsForVendor } from "../model-catalog.js";
+import { resetProviderListedModels, setProviderListedModels } from "../../../connect/models-dev.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import type { TuiModelOption } from "../types.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
+import { setManagedSettingsSystemPathForTests } from "../../managed-settings.js";
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
-afterEach(cleanupInkRenders);
+afterEach(() => { cleanupInkRenders(); setManagedSettingsSystemPathForTests(undefined); });
 
 const options: readonly TuiModelOption[] = [
   { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "connect" },
@@ -129,13 +135,13 @@ describe("ModelPicker (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("openai"));
   });
 
-  it("shows a '＋ Log in / add a provider' row and selecting it calls onLogin (Phase AUTH c)", async () => {
+  it("shows a '＋ connect another provider' row and selecting it calls onLogin (Phase AUTH c)", async () => {
     const onLogin = vi.fn();
     const onSelect = vi.fn();
     const { lastFrame, stdin } = render(
       <ModelPicker theme={defaultTuiTheme} options={options} onSelect={onSelect} onLogin={onLogin} />
     );
-    expect(lastFrame() ?? "").toContain("Log in / add a provider");
+    expect(lastFrame() ?? "").toContain("4. ＋ connect another provider");
     // 3 vendors → the login row is the 4th; quick-pick "4" selects it.
     stdin.write("4");
     await vi.waitFor(() => expect(onLogin).toHaveBeenCalled());
@@ -144,7 +150,79 @@ describe("ModelPicker (render + keystrokes)", () => {
 
   it("does NOT show the login row when onLogin is absent", () => {
     const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={options} onSelect={() => {}} />);
-    expect(lastFrame() ?? "").not.toContain("Log in / add a provider");
+    expect(lastFrame() ?? "").not.toContain("connect another provider");
+    expect(lastFrame() ?? "").not.toContain("＋");
+  });
+
+  it("with no provider connected yet the row reads 'connect a provider'", () => {
+    const none = options.map((option) => ({ ...option, configured: false, via: "none" as const }));
+    expect(connectProviderRowLabel(none)).toBe("connect a provider");
+    expect(connectProviderRowLabel([...none, { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }])).toBe("connect a provider");
+    expect(connectProviderRowLabel(options)).toBe("connect another provider");
+    const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={none} onSelect={() => {}} onLogin={() => {}} />);
+    expect(lastFrame() ?? "").toContain("4. ＋ connect a provider");
+  });
+});
+
+describe("ModelPicker managed model policy", () => {
+  it("shows the managed policy reason and never selects a denied row", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-model-picker-policy-"));
+    const managedPath = path.join(dir, "managed-settings.json");
+    writeFileSync(managedPath, JSON.stringify({ models: { denylist: ["anthropic/blocked-model"] } }), "utf8");
+    setManagedSettingsSystemPathForTests(managedPath);
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={[{ vendor: "anthropic", label: "Anthropic", defaultModel: "blocked-model", configured: true, via: "connect" }]}
+        currentVendor="anthropic"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+      />
+    );
+    try {
+      stdin.write("\r");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("blocked by managed policy"));
+      stdin.write("\r");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(onSelectModel).not.toHaveBeenCalled();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the custom model entry usable under an allowlist", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-model-picker-allowlist-"));
+    const managedPath = path.join(dir, "managed-settings.json");
+    writeFileSync(managedPath, JSON.stringify({ models: { allowlist: ["claude-*"] } }), "utf8");
+    setManagedSettingsSystemPathForTests(managedPath);
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={[{ vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "connect" }]}
+        currentVendor="anthropic"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+      />
+    );
+    try {
+      stdin.write("\r");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+      stdin.write("/");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+      stdin.write("model-that-is-not-listed");
+      await vi.waitFor(() => {
+        const frame = lastFrame() ?? "";
+        expect(frame).toContain("filter: model-that-is-not-listed▏");
+        expect(frame).toContain(CUSTOM_MODEL_ENTRY);
+        expect(frame).not.toContain("blocked:");
+      });
+      stdin.write("\r");
+      await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", CUSTOM_MODEL_ENTRY));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -179,11 +257,13 @@ describe("ModelPicker two-level (M1)", () => {
 });
 
 describe("ModelPicker cost-aware picking (W3-10)", () => {
-  // A single-vendor list whose default is already a real id, so model rows are
-  // [gemini-2.5-flash, gemini-2.5-pro, <custom>] in a predictable order.
+  // A single-vendor list whose default is already a real id. Row 1 is that default; the vendor's own
+  // default and catalog follow, so gemini-2.5-pro's quick-pick digit is read from the same list the
+  // picker renders rather than assumed.
   const costOptions: readonly TuiModelOption[] = [
     { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
   ];
+  const proRow = String(modelsForVendor("google", "gemini-2.5-flash").indexOf("gemini-2.5-pro") + 1);
   // Injected rates that price the ids the google catalog actually yields (gemini-2.5-flash/pro).
   // In production the lead injects the ratified @omega/billing table.
   const rates: ModelRateTable = {
@@ -238,7 +318,8 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     );
     stdin.write("\r"); // → google models
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-    stdin.write("2"); // quick-pick gemini-2.5-pro (expensive)
+    expect(Number(proRow)).toBeGreaterThan(1);
+    stdin.write(proRow); // quick-pick gemini-2.5-pro (expensive)
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toContain("confirm model switch");
@@ -264,7 +345,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     );
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-    stdin.write("2"); // gemini-2.5-pro → confirm
+    stdin.write(proRow); // gemini-2.5-pro → confirm
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
     stdin.write("c"); // take the cheaper suggestion
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));
@@ -426,5 +507,70 @@ describe("ModelPicker — a local server row after the TUI asked it (FR-02)", ()
       <ModelPicker theme={defaultTuiTheme} options={[ollama]} currentModel="gateway/model-fast-v1" onSelect={() => {}} />
     );
     expect(lastFrame() ?? "").toContain("select model · active: gateway/model-fast-v1");
+  });
+
+  it("supports opt-in auto model toggle via hotkey 'a' without shifting 1-9 vendor slots", async () => {
+    const onSelectAuto = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} autoModel={false} onSelect={() => {}} onSelectAuto={onSelectAuto} />
+    );
+    expect(lastFrame() ?? "").toContain("[a] auto model mode: off");
+    stdin.write("a");
+    await vi.waitFor(() => expect(onSelectAuto).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("ModelPicker — refresh model list row and new-model marks", () => {
+  afterEach(() => {
+    resetProviderListedModels();
+  });
+
+  it("shows '↻ refresh model list' before the login row; selecting it refreshes and shows the outcome", async () => {
+    let finish: (text: string) => void = () => {};
+    const onRefresh = vi.fn(() => new Promise<string>((resolve) => { finish = resolve; }));
+    const onLogin = vi.fn();
+    const onSelect = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} onSelect={onSelect} onLogin={onLogin} onRefresh={onRefresh} />
+    );
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("4. ↻ refresh model list");
+    expect(frame).toContain("5. ＋ connect another provider");
+    stdin.write("4"); // 3 vendors → the refresh row is the 4th
+    await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("refreshing the model list…"));
+    stdin.write("4"); // a second press while one runs starts nothing
+    finish("model list updated: +2 new (gpt-live-b, gpt-live-c)\n  models.dev ok · openai ok");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("model list updated: +2 new (gpt-live-b, gpt-live-c)"));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(lastFrame() ?? "").not.toContain("models.dev ok"); // only the summary line fits under the list
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
+  it("does NOT show the refresh row when onRefresh is absent", () => {
+    const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={options} onSelect={() => {}} onLogin={() => {}} />);
+    expect(lastFrame() ?? "").not.toContain("refresh model list");
+    expect(lastFrame() ?? "").toContain("4. ＋ connect another provider");
+  });
+
+  it("marks a model a refresh added as new, and says 'price unknown' when no rate is known", async () => {
+    setProviderListedModels({ openai: ["gpt-live-unpriced"] }, { openai: { "gpt-live-unpriced": Date.now() } });
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} currentVendor="openai" onSelect={() => {}} onSelectModel={() => {}} />
+    );
+    stdin.write("\r"); // Enter on openai → its model list
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write("/");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    stdin.write("gpt-live-unpriced");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/gpt-live-unpriced {2}new {2}price unknown/u));
+  });
+
+  it("modelRowNote: 'new' for a new row, 'price unknown' only where a price would be shown", () => {
+    expect(modelRowNote({ isNew: true, priceUnknown: true }, false)).toBe("  new  price unknown");
+    expect(modelRowNote({ priceUnknown: true }, false)).toBe("");
+    expect(modelRowNote({ priceUnknown: true }, true)).toBe("  price unknown");
+    expect(modelRowNote({ isNew: true }, false)).toBe("  new");
   });
 });

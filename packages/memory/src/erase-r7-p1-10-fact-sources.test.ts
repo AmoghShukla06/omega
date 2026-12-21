@@ -7,7 +7,7 @@ import { verifiablyDeleteMemory, type MemoryDeletionReceipt } from "./memory-del
 import { createTenantScopedMemoryStore } from "./memory-tenant-scoped-store.js";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryConnector, type MemoryStore } from "./stores/memory.js";
 
-// OME-69 r7 P1-10 (fi-security): erasing a conversation turn must reach the conversation facts derived from it. A fact names its
+// r7 P1-10 (fi-security): erasing a conversation turn must reach the conversation facts derived from it. A fact names its
 // supporting turns in metadata.fact.sourceRecordIds, and its metadata.fact.object is writer-supplied text that the write gate does not
 // screen, so it can hold the erased turn's data. Before the fix the erase left such a fact readable (search, get, portable export) and
 // the receipt read verified:true. Rule under test: a fact of the erased record's tenant and scope any of whose sourceRecordIds is the

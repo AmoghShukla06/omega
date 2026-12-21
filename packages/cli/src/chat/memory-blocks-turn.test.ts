@@ -1,4 +1,4 @@
-// OME-1160 (S4): omega chat sends the project's memory blocks to the model each turn. The blocks are read when each turn's
+// (S4): omega chat sends the project's memory blocks to the model each turn. The blocks are read when each turn's
 // context is built, so a block created during the session reaches the next turn; the section is fenced as untrusted data
 // (each block's text one JSON string under a header that says so), bounded by each block's limit and by a total cap per
 // turn; /context lists each block as sent with its token count and shows the cap; --no-memory-blocks (or the chat config's
@@ -37,12 +37,12 @@ async function* scripted(lines: readonly string[]): AsyncIterable<string> {
   for (const line of lines) yield line;
 }
 
-// OME-1160 L4k2 brief: "normalise every machine-specific part of the request the test builds: the cwd/workspace path, the
+// L4k2 brief: "normalise every machine-specific part of the request the test builds: the cwd/workspace path, the
 // OS tmpdir, $HOME, any absolute path that comes from the test's own temp dirs ... keep everything else byte-exact".
 // The test's temp workspace, the run's cwd, the OS tmpdir and the home directory (each also as its real path, as macOS
 // resolves /var to /private/var) become <WS>, <cwd>, <tmp> and <home>, the longest path first; the value of the
 // operating environment's platform line (linux-x64, darwin-arm64) becomes <platform>.
-// OME-1160 L4k2 pins brief: "make the two no-block request pins machine-independent (rig == fleet)". The one part of
+// L4k2 pins brief: "make the two no-block request pins machine-independent (rig == fleet)". The one part of
 // these requests that differs by machine is the deferred browser family in the tools line ("browser automation
 // (`browser_open` and page actions); "): chat lists it when the machine has a Playwright Chromium or a system
 // Chrome/Chromium/Edge. The canonical form drops that clause, so the bytes hash the same with or without a browser.
@@ -62,9 +62,9 @@ function systemOf(request: ModelRequest): string {
   return String(request.messages.find((message) => message.role === "system")?.content ?? "");
 }
 
-describe("omega chat sends the project's memory blocks each turn (OME-1160)", () => {
+describe("omega chat sends the project's memory blocks each turn", () => {
   let workspace: string;
-  beforeEach(() => { workspace = mkdtempSync(path.join(tmpdir(), "omega-ome1160-chat-blocks-")); });
+  beforeEach(() => { workspace = mkdtempSync(path.join(tmpdir(), "omega-ref1160-chat-blocks-")); });
   afterEach(() => { rmSync(workspace, { recursive: true, force: true }); });
 
   async function chat(memory: InMemoryMemoryStore, provider: CaptureProvider, lines: readonly string[], extra: readonly string[] = []): Promise<string> {
@@ -140,26 +140,26 @@ describe("omega chat sends the project's memory blocks each turn (OME-1160)", ()
 });
 
 // sha256 of the normalized chat-agent requests of the no-block scenario above. First recorded at BASE 01863981 (tree 2af89b71).
-// OME-1160 rebase brief: "APPLY, in order, onto BASE" (L4i FINAL 6e6bbcd5) "... the not-in-memory section"; re-recorded on
+// rebase brief: "APPLY, in order, onto BASE" (L4i FINAL 6e6bbcd5) "... the not-in-memory section"; re-recorded on
 // L4i FINAL plus the not-in-memory commits with no block feature (tree 1882627c): its requests and this tree's match
 // byte for byte, so a chat with no block sends that BASE's bytes. Those pins read the run's working directory (the operating
 // environment line), so they held only from packages/cli of the same checkout path.
-// OME-1160 r2 brief: "Shorten the chat not-in-memory instruction ... one short line"; re-recorded (was bbdd2b2f) with the
+// r2 brief: "Shorten the chat not-in-memory instruction ... one short line"; re-recorded (was bbdd2b2f) with the
 // one-line wording: these bytes with that line put back to the earlier two-line section hash to bbdd2b2f.
-// OME-1160 L4k2 brief: "Re-record both pins on the normalised bytes"; re-recorded (was 6ad6016b) on machineNeutral's bytes,
+// L4k2 brief: "Re-record both pins on the normalised bytes"; re-recorded (was 6ad6016b) on machineNeutral's bytes,
 // so the hash reads no checkout path, temp dir, home or platform. These normalised bytes with <cwd> put back to
 // /srv/fleet/work/w1/packages/cli and <platform> to linux-x64 hash to 6ad6016b, the pin whose chain to bbdd2b2f is above.
-// OME-1160 L4k2 pins brief: "Re-pin ONCE to that value"; the rig's bytes (with the browser family, e73bac37) and this fleet
+// L4k2 pins brief: "Re-pin ONCE to that value"; the rig's bytes (with the browser family, e73bac37) and this fleet
 // VM's bytes (without it) both reduce, in machineNeutral's canonical form, to the bytes this hash pins: one pin for every machine.
 // Re-recorded (was 21a7cee2) once the interactive work-style block went to an armed chat skeptic alone: this chat is not a
 // TTY, so its requests carry no "# Interactive turns" block. These bytes with that block put back into both requests hash to 21a7cee2.
 const BASE_NO_BLOCK_REQUEST_SHA256 = "5b0e72507d249dcb245b739347a80c827cd58718b10bc07b47c85681ed19ec60";
 
-// OME-1160 L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
+// L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
 // ... keep it chat-only, so omega chat still reads it ... Do not add it to code-worker-declared-flags.ts." omega chat's
 // reading of the flag and of "memoryBlocks": false is the cell "--no-memory-blocks and "memoryBlocks": false keep the
 // blocks out of the request" above (line mode) and its full-screen twin in tui/live-controller-memory-blocks.test.ts.
-describe("--no-memory-blocks is a flag of omega chat alone (OME-1160)", () => {
+describe("--no-memory-blocks is a flag of omega chat alone", () => {
   it("omega chat's launch accepts it; no module omega code-worker loads reads it, and code-worker does not declare it", async () => {
     const { existsSync, readFileSync } = await import("node:fs");
     const { fileURLToPath } = await import("node:url");

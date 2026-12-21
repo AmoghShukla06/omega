@@ -92,7 +92,7 @@ const partRuns = (result: AgentTaskResult, n: number) =>
 async function runTeam(society: SocietyConfig) {
   const { root, workdir } = scratch();
   const model = teamModel();
-  const outcome = await createHarnessAgent({ profile: teamProfile(society), provider: model.provider, workdirRoot: root })
+  const outcome = await createHarnessAgent({ profile: teamProfile(society), provider: model.provider, workdirRoot: root, sandboxKind: "local" })
     .runTask({ taskId: "seats", goal: "Write the notes", workdir })
     .then((result) => ({ result }), (error: unknown) => ({ error }));
   return { ...outcome, model };

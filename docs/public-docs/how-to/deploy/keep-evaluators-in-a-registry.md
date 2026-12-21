@@ -245,7 +245,7 @@ It checks version changes, unchanged-definition reuse, historical reads, paging 
 
 <details><summary>Source</summary>
 
-Judge size limit: `packages/studio-protocol/src/evaluator-registry.ts:7`. Validation errors and HTTP statuses: `packages/studio-protocol/src/evaluator-registry.ts:10`, `packages/studio-protocol/src/evaluator-registry.ts:16-24`. Judge size and description validation: `packages/studio-protocol/src/evaluator-registry.ts:75-77`. Missing names and versions: `packages/studio/src/evaluators/store.ts:7-7`, `packages/studio/src/evaluators/store.ts:38-44`. Request-body limit: `packages/studio/src/evaluators/routes.ts:28-28`. Oversized declared and streamed bodies return `body_too_large`: `packages/studio/src/http/body.ts:43-48`, `packages/studio/src/http/body.ts:62-66`. Authentication responses: `packages/studio-protocol/src/conformance/openapi-evaluators.ts:4-7`.
+Judge size limit: `packages/studio-protocol/src/evaluator-registry.ts:7`. Validation errors and HTTP statuses: `packages/studio-protocol/src/evaluator-registry.ts:10`, `packages/studio-protocol/src/evaluator-registry.ts:16-24`. Judge size and description validation: `packages/studio-protocol/src/evaluator-registry.ts:75-77`. Missing names and versions: `packages/studio/src/evaluators/store.ts:7-7`, `packages/studio/src/evaluators/store.ts:38-44`. Request-body limit: `packages/studio/src/evaluators/routes.ts:28-28`. Oversized declared and streamed bodies return `body_too_large`: `packages/studio/src/http/body.ts:43-48`, `packages/studio/src/http/body.ts:78-82`. Authentication responses: `packages/studio-protocol/src/conformance/openapi-evaluators.ts:4-7`.
 
 </details>
 

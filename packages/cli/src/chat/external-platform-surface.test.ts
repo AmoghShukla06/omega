@@ -235,11 +235,10 @@ describe("external platform slash commands", () => {
     expect(inventory.parityCoverage.nativeAliasProof).toEqual(expect.objectContaining({
       protocol: "omega-chat-external-platform-native-alias-proof/v0",
       status: "covered",
-      count: 5,
+      count: 4,
       excludedCompatibilityAliases: [],
       rows: expect.arrayContaining([
         expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", proofCommand: "/add-dir <path> --json" }),
-        expect.objectContaining({ externalCommand: "/btw", omegaCommand: "/side <note>", proofCommand: "/btw <note>" }),
         expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", proofCommand: "/memories --json" }),
         expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", proofCommand: "/rename <title> --json" }),
         expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", proofCommand: "/stats --json" })
@@ -285,7 +284,7 @@ describe("external platform slash commands", () => {
       }),
       expect.objectContaining({
         externalCommand: "/effort",
-        omegaCommand: "/effort low|medium|high|xhigh",
+        omegaCommand: "/effort [low|medium|high|xhigh|max]",
         coverage: "native"
       }),
       expect.objectContaining({
@@ -611,7 +610,7 @@ describe("external platform slash commands", () => {
     expect(full.nativeAliasProof).toMatchObject({
       protocol: "omega-chat-external-platform-native-alias-proof/v0",
       status: "covered",
-      count: 5,
+      count: 4,
       safety: {
         commandOnly: true,
         noModelTurn: true,
@@ -652,12 +651,11 @@ describe("external platform slash commands", () => {
       visibleCounts: Record<string, number>;
     };
     expect(aliasOnly.filters).toEqual({ coverage: "native-alias" });
-    expect(aliasOnly.visible).toBe(5);
+    expect(aliasOnly.visible).toBe(4);
     expect(aliasOnly.visible).toBeLessThan(aliasOnly.total);
-    expect(aliasOnly.visibleCounts["native-alias"]).toBe(5);
+    expect(aliasOnly.visibleCounts["native-alias"]).toBe(4);
     expect(aliasOnly.rows).toEqual([
       expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias" }),
-      expect.objectContaining({ externalCommand: "/btw", omegaCommand: "/side <note>", coverage: "native-alias" }),
       expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", coverage: "native-alias" }),
       expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", coverage: "native-alias" }),
       expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", coverage: "native-alias" })
@@ -671,7 +669,7 @@ describe("external platform slash commands", () => {
     expect(compatAliasOnly.filters).toEqual({ coverage: "native-alias", includeCompatibility: true });
     expect(compatAliasOnly.compatibilityOnlyHidden).toBe(0);
     // /install-slack-app is not available in this release, so it is no longer a native alias.
-    expect(compatAliasOnly.rows.map((row) => row.externalCommand)).toEqual(["/add-dir", "/btw", "/memories", "/rename", "/stats"]);
+    expect(compatAliasOnly.rows.map((row) => row.externalCommand)).toEqual(["/add-dir", "/memories", "/rename", "/stats"]);
 
     const workflowOnly = await oneExternalPlatformParity("/platforms --coverage workflow-equivalent --json") as {
       visible: number;
@@ -1236,7 +1234,6 @@ describe("external platform slash commands", () => {
     const surface = createSurface();
 
     for (const line of [
-      "/cd ../next-workspace --json",
       "/chrome --json",
       "/plugin install local-tools --json",
       "/tui fullscreen --json",
@@ -1266,7 +1263,6 @@ describe("external platform slash commands", () => {
       };
     }>;
     expect(receipts.map((entry) => entry.externalPlatform)).toEqual([
-      expect.objectContaining({ command: "/cd", category: "terminal", requestedArgs: ["../next-workspace"] }),
       expect.objectContaining({ command: "/chrome", category: "integration", requestedArgs: [] }),
       expect.objectContaining({ command: "/plugin", category: "integration", requestedArgs: ["install", "local-tools"] }),
       expect.objectContaining({ command: "/tui", category: "terminal", requestedArgs: ["fullscreen"] }),
@@ -1280,12 +1276,8 @@ describe("external platform slash commands", () => {
       expect(externalPlatform.boundary).toEqual(expect.objectContaining({ modelTurn: false }));
       expect(externalPlatform.capability.localAvailable).toBe(true);
     }
+    // /cd is a real command now (cd-surface.ts), so /chrome leads the posture receipts.
     expect(receipts[0]!.externalPlatform.capability).toEqual(expect.objectContaining({
-      status: "local-alternative-available",
-      externalActionRequired: false,
-      futureIntegration: false
-    }));
-    expect(receipts[1]!.externalPlatform.capability).toEqual(expect.objectContaining({
       status: "external-action-required",
       externalActionRequired: true,
       futureIntegration: false,
@@ -1316,15 +1308,15 @@ describe("external platform slash commands", () => {
     const surface = createSurface();
 
     await expect(surface.registry.dispatch("/image screenshot.png", undefined)).resolves.toBe(true);
-    expect(surface.out.text()).toBe("  /image → images cannot be attached here; /add <path> shares a file\n");
+    expect(surface.out.text()).toBe("  /image → attach an image in your message with @<path> (for example @screenshot.png) or paste from the clipboard with Ctrl+V\n");
 
     const receipt = await oneExternalPlatformReceipt("/image screenshot.png --json") as {
-      localAction: { command: string; usesRequestedArgs: boolean };
+      localAction: { kind: string; command: string; usesRequestedArgs: boolean };
       commands: { local: string[]; external: string[] };
     };
-    expect(receipt.localAction).toEqual(expect.objectContaining({ command: "/add screenshot.png", usesRequestedArgs: true }));
-    expect(receipt.commands.local).toEqual(["/context --json", "/add <path>", "/handoff --json"]);
-    expect(receipt.commands.external).toEqual(["attach image input through a host surface that supports multimodal turns"]);
+    expect(receipt.localAction).toEqual(expect.objectContaining({ kind: "composer-input", command: "@screenshot.png", usesRequestedArgs: true }));
+    expect(receipt.commands.local).toEqual(["@<path>", "/context --json", "/handoff --json"]);
+    expect(receipt.commands.external).toEqual(["paste images from the clipboard with Ctrl+V or mention @<path> in chat"]);
   });
 
   it("keeps profile posture on supported inspection actions", async () => {
@@ -1372,7 +1364,7 @@ describe("external platform slash commands", () => {
 
   it("CHAT-LINE-007 bare retired aliases return replacement guidance without arguments", async () => {
     const surface = createSurface();
-    const names = ["/cd", "/enable", "/disable", "/profile", "/image"];
+    const names = ["/enable", "/disable", "/profile", "/image"];
     for (const name of names) await expect(surface.registry.dispatch(`${name} --json`, undefined)).resolves.toBe(true);
     expect(jsonLines(surface.out.text())).toEqual(names.map((command) => ({
       externalPlatform: expect.objectContaining({
@@ -1652,13 +1644,13 @@ describe("external platform slash commands", () => {
         category: "terminal",
         requestedArgs: ["screenshot.png"],
         localAction: expect.objectContaining({
-          kind: "slash-command",
-          command: "/add screenshot.png",
-          template: "/add <path>",
+          kind: "composer-input",
+          command: "@screenshot.png",
+          template: "@<path>",
           usesRequestedArgs: true
         }),
         capability: expect.objectContaining({
-          externalActions: expect.arrayContaining(["attach image input through a host surface that supports multimodal turns"])
+          externalActions: expect.arrayContaining(["paste images from the clipboard with Ctrl+V or mention @<path> in chat"])
         })
       }),
       expect.objectContaining({

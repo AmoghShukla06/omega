@@ -57,7 +57,7 @@ export function isDecisionUnsafeCodePoint(codePoint: number): boolean {
   if (codePoint > 0x10ffff) fail("K1_INVALID_INPUT");
   if (codePoint >= 0xd800 && codePoint <= 0xdfff) return true;
   // Binary search of the sorted, disjoint ranges. A `.some` over the frozen pairs cost about 2 µs per call, and this runs
-  // once for every scalar of every displayed field (OME-1162: K1-P03 spent 2 s of its 5 s budget in it).
+  // once for every scalar of every displayed field (K1-P03 spent 2 s of its 5 s budget in it).
   let low = 0, high = UNSAFE_LOW.length - 1;
   while (low <= high) {
     const middle = (low + high) >>> 1;

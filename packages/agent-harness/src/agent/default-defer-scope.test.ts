@@ -45,7 +45,7 @@ function route() {
 
 async function firstTools(profile: HarnessProfile): Promise<Tool[]> {
   const { main, provider } = route();
-  const result = await createHarnessAgent({ profile, provider, env: {} }).runTask({ taskId: "defer-scope", goal: "Reply Done.", workdir: workdir() });
+  const result = await createHarnessAgent({ profile, provider, env: {}, sandboxKind: "local" }).runTask({ taskId: "defer-scope", goal: "Reply Done.", workdir: workdir() });
   expect(result.status).toBe("completed");
   return (main[0]!["tools"] ?? []) as Tool[];
 }

@@ -22,7 +22,8 @@ describe("promotion decisions use the harness clock", () => {
       name: "clock",
       rootDir,
       now: () => behind,
-      promotionPolicy: { maxReceiptAgeMs: 60_000 }
+      promotionPolicy: { maxReceiptAgeMs: 60_000 },
+      sandbox: "local"
     }).start();
     try {
       const result = await harness.runGovernedCommand({

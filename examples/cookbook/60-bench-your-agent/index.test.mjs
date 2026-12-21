@@ -5,9 +5,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { createSmokeAdapter, runBench, scoreRun } from "../../../packages/agent-harness/dist/index.js";
+import { createSmokeAdapter, runBench, scoreRun } from "@future-agi/omega-agent-harness";
 import { tempDir } from "../_shared/fixtures.mjs";
-import { scriptedModel } from "@omega/core/testing";
+import { scriptedModel } from "@future-agi/omega-core/testing";
 import { ADVERSARIES, benchAgent, benchAll, createModel, createMyAgent, harnessCli } from "./index.mjs";
 
 delete process.env.OMEGA_LIVE_VERTEX;

@@ -27,7 +27,7 @@ The requests below are **illustrative and source-checked**; [Try it on loopback]
 - `packages/agent-server/src/serve/mounts/a2a.ts:890-915`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1237-1238`
 - `packages/agent-server/src/serve/revision-control.ts:9-16`
-- `packages/agent-server/src/serve/mounts/a2a.ts:304-309`, `packages/agent-server/src/serve/front-server.ts:462-486`
+- `packages/agent-server/src/serve/mounts/a2a.ts:304-309`, `packages/agent-server/src/serve/front-server.ts:464-488`
 - `docs/public-docs/deploy/connect-to-a-deployment.md:8-17`
 
 </details>
@@ -128,14 +128,14 @@ This checks the 0.3 card only; the 1.0 card is signed over its own form ([A2A 1.
 
 <details><summary>Source</summary>
 
-The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:305-309`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:793`); the card's capabilities, interfaces and bearer scheme (`packages/agent-server/src/serve/mounts/a2a.ts:896-910`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:1047-1058`); the `401` challenge (`packages/agent-server/src/serve/front-server.ts:482-486`); the filter refusal (`packages/agent-server/src/serve/mounts/a2a.ts:798`); the per-call authorization (`packages/agent-server/src/serve/mounts/a2a.ts:822-832`); the SSE response (`packages/agent-server/src/serve/mounts/a2a.ts:1410`).
+The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:305-309`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:793`); the card's capabilities, interfaces and bearer scheme (`packages/agent-server/src/serve/mounts/a2a.ts:896-910`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:1047-1058`); the `401` challenge (`packages/agent-server/src/serve/front-server.ts:484-488`); the filter refusal (`packages/agent-server/src/serve/mounts/a2a.ts:798`); the per-call authorization (`packages/agent-server/src/serve/mounts/a2a.ts:822-832`); the SSE response (`packages/agent-server/src/serve/mounts/a2a.ts:1410`).
 
 </details>
 
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/a2a.ts:305-309`
-- `packages/agent-server/src/serve/front-server.ts:482-486`
+- `packages/agent-server/src/serve/front-server.ts:513-517`
 - `packages/agent-server/src/serve/mounts/a2a.ts:793-832`
 - `packages/agent-server/src/serve/mounts/a2a.ts:896-910`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1047-1058`
@@ -180,13 +180,13 @@ Each card URL serves JSON-RPC 1.0 and 0.3, with HTTP+JSON under `/v1`. At startu
 - `packages/agent-server/src/serve/mounts/a2a.ts:793`
 - `packages/agent-server/src/serve/mounts/a2a.ts:890-915`
 - `packages/agent-server/src/serve/mounts/a2a.ts:918-922`
-- `packages/agent-server/src/serve/front-server.ts:232-245`
+- `packages/agent-server/src/serve/front-server.ts:238-251`
 - `packages/agent-server/src/serve/mounts/a2a.ts:893-895`
-- `packages/agent-server/src/serve/front-server.ts:298-302`
-- `packages/agent-server/src/serve/front-server.ts:215-220`
+- `packages/agent-server/src/serve/front-server.ts:329-333`
+- `packages/agent-server/src/serve/front-server.ts:221-226`
 - `packages/cli/src/serve-command.ts:328-341`
-- `packages/cli/src/serve-command.ts:437-451`
-- `packages/agent-server/src/serve/agent-server.ts:629-633`
+- `packages/cli/src/serve-command.ts:483-497`
+- `packages/agent-server/src/serve/agent-server.ts:631-636`
 - `packages/agent-server/src/serve/mounts/a2a.test.ts:1409-1422`
 
 </details>
@@ -332,7 +332,7 @@ New-task sends have no A2A deduplication; within one server lifetime, matching t
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/a2a.ts:822-857`
-- `packages/agent-server/src/serve/front-server.ts:402-406`
+- `packages/agent-server/src/serve/front-server.ts:433-437`
 - `packages/agent-server/src/serve/auth/actions.ts:67`
 - `packages/agent-server/src/serve/auth/actions.ts:95-98`
 - `packages/agent-server/src/serve/auth/actions.ts:117`
@@ -361,7 +361,7 @@ Push configurations can be created, read, listed and deleted with `CreateTaskPus
 ### Signing keys and push notification durability
 
 - **Signing keys (multi-replica & rotation):** Configure `OMEGA_A2A_SIGNING_KEY_PEM`, `OMEGA_A2A_SIGNING_KEY_FILE`, or `OMEGA_A2A_SIGNING_KEYRING` (JSON `{ activeKid, keys }`) — optionally alongside `OMEGA_A2A_SIGNING_KEY_ID` and `OMEGA_A2A_SIGNING_PREVIOUS_JWKS` / `OMEGA_A2A_SIGNING_PREVIOUS_KEYS_PEM` — so all replicas share the same Ed25519 signing identity and publish previous keys in `/.well-known/jwks.json` during rotation overlap windows. Only the public members of a configured JWK (`kty`, `crv`, `x`, `kid`, `alg`, `use`) are published: a private member such as `d` is dropped, and an entry that is not an Ed25519 key is ignored. A malformed JSON value names the variable without echoing its content. Without a configured key, the server generates an ephemeral per-process development key and emits an `OMEGA_A2A_EPHEMERAL_SIGNING_KEY` warning when push notifications are used.
-- **Push notification persistence:** Set `OMEGA_A2A_PUSH_STORE_DIR` to persist task push notification configs, context bindings, and last-delivered checkpoints to disk (`FilePushConfigStore`). After a restart, a scope's saved tasks are watched again when the next A2A request arrives for the same caller, tenant and entry; a restart that no request from that scope follows does not yet deliver the pending notifications. A new context binding and every config change are written before the call returns; checkpoint updates are batched into one write per 100 ms and written when the scope closes. Without `OMEGA_A2A_PUSH_STORE_DIR`, push configs are process-local in memory and are lost on restart. Once a task reaches a terminal state and its final push delivery settles, its config, context binding, and delivery generation state are automatically pruned from memory (set `OMEGA_A2A_PUSH_RETAIN_TERMINAL=1` to opt out).
+- **Push notification persistence:** Set `OMEGA_A2A_PUSH_STORE_DIR` to persist task push notification configs, context bindings, and last-delivered checkpoints to disk (`FilePushConfigStore`). At startup, the front server restores watchers for non-terminal saved tasks whose scope files carry a valid persisted principal and matching scope key, without waiting for a new client request; every restored read, change-feed subscription, and delivery re-runs the server's authorization policy for that principal, failing closed (skipping or stopping the watcher without delivery) when scope metadata is missing or invalid, when authorization denies or scopes the caller, or when project authentication is enabled for a previously token-mode scope. A new context binding and every config change are written before the call returns; checkpoint updates are batched into one write per 100 ms and written when the scope closes. Without `OMEGA_A2A_PUSH_STORE_DIR`, push configs are process-local in memory and are lost on restart. Once a task reaches a terminal state and its final push delivery settles, its config, context binding, and delivery generation state are automatically pruned from memory (set `OMEGA_A2A_PUSH_RETAIN_TERMINAL=1` to opt out).
 
 ## Transport and error boundaries
 
@@ -401,7 +401,7 @@ Multi-turn context: every send runs on a thread of this entry. Omit `message.con
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/front-server.ts:462-487`, `packages/agent-server/src/serve/front-server.ts:363-373`, `packages/agent-server/src/serve/front-server.ts:1456-1458`
+- `packages/agent-server/src/serve/front-server.ts:493-518`, `packages/agent-server/src/serve/front-server.ts:394-404`, `packages/agent-server/src/serve/front-server.ts:1533-1535`
 - `packages/agent-server/src/serve/mounts/a2a.ts:56-61`
 - `packages/agent-server/src/serve/auth/credential-refusal.ts:18-43`, `packages/studio-protocol/src/auth.ts:18`
 - `packages/agent-server/src/serve/mounts/a2a.ts:978-987`
@@ -430,7 +430,7 @@ Omega negotiates and advertises extensions; it does not implement any extension'
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/front-server.ts:274-276`
+- `packages/agent-server/src/serve/front-server.ts:280-282`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:285-319`
 - `packages/agent-server/src/serve/mounts/a2a.ts:906`
 - `packages/agent-server/src/serve/mounts/a2a.ts:988-998`

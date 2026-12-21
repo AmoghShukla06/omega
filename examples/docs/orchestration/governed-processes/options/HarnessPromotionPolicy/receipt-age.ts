@@ -17,7 +17,8 @@ export async function main() {
       name: "desk",
       sandboxOptions: { baseDir: join(root, "sandboxes") },
       promotionPolicy,
-      ...(now !== undefined ? { now } : {})
+      ...(now !== undefined ? { now } : {}),
+      sandbox: "local"
     }).start();
     const { decision } = await harness.runGovernedCommand({
       command: process.execPath,

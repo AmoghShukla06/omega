@@ -14,9 +14,9 @@
       "packages/memory/src/ingest/pipeline.ts:451-490": [{ "text": "await previous;", "sha": "047e73f7564a" }],
       "packages/memory/src/ingest/types.ts:203": [{ "text": "export const DEFAULT_INGEST_IMPORTANCE = 0.6;", "sha": "a3ab2104e162" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
-      "packages/memory/src/stores/memory.ts:11403-11408": [{ "text": "* This helper checks persistability but does not enforce readOnly; store update methods enforce that restriction.", "sha": "c98d4fb58b5c" }],
+      "packages/memory/src/stores/memory.ts:11553-11558": [{ "text": "* This helper checks persistability but does not enforce readOnly; store update methods enforce that restriction.", "sha": "c98d4fb58b5c" }],
       "packages/memory/src/stores/memory.ts:334-345": [{ "text": "* similarity to the lexical score.", "sha": "03b6310f8543" }],
-      "packages/memory/src/stores/memory.ts:4786-4803": [{ "text": "before: memoryVersionSnapshotToJson(before),", "sha": "ec4b9d711d69" }]
+      "packages/memory/src/stores/memory.ts:4936-4953": [{ "text": "before: memoryVersionSnapshotToJson(before),", "sha": "ca6c704de750" }]
     }
   }
 }

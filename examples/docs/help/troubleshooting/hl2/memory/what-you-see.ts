@@ -72,7 +72,7 @@ export const CASES: Readonly<Record<string, Case>> = {
     return "promoted";
   },
   "process-memory": async (dir) => {
-    const harness = await defineHarness({ name: "notes", rootDir: join(dir, "state"), sandboxOptions: { baseDir: dir } }).start();
+    const harness = await defineHarness({ name: "notes", rootDir: join(dir, "state"), sandboxOptions: { baseDir: dir }, sandbox: "local" }).start();
     try {
       const noter = harness.defineAgentProcess({
         name: "noter",

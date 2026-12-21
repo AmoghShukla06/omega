@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   colorizeUnifiedDiff,
   computeReviewDiff,
@@ -11,9 +15,11 @@ describe("parseReviewScope", () => {
   it("defaults to freeform when no flag is present", () => {
     expect(parseReviewScope("the auth module")).toEqual({ mode: "freeform", rest: "the auth module" });
   });
-  it("parses --uncommitted and --staged", () => {
+  it("parses --uncommitted and --staged and keeps --json on the same scope", () => {
     expect(parseReviewScope("--uncommitted").mode).toBe("uncommitted");
     expect(parseReviewScope("--staged").mode).toBe("staged");
+    expect(parseReviewScope("--uncommitted --json")).toEqual({ mode: "uncommitted", rest: "" });
+    expect(parseReviewScope("--base main --json focus")).toEqual({ mode: "base", ref: "main", rest: "focus" });
   });
   it("parses --base with and without a ref", () => {
     expect(parseReviewScope("--base develop")).toEqual({ mode: "base", ref: "develop", rest: "" });
@@ -91,6 +97,25 @@ describe("computeReviewDiff", () => {
   });
   it("returns not-ok for freeform scope", async () => {
     expect((await computeReviewDiff("/repo", { mode: "freeform", rest: "x" })).ok).toBe(false);
+  });
+
+  const unbornRepos: string[] = [];
+  afterEach(() => {
+    for (const dir of unbornRepos.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("diffs against git empty tree on an unborn HEAD repository", async () => {
+    const repo = mkdtempSync(path.join(tmpdir(), "omega-git-unborn-"));
+    unbornRepos.push(repo);
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    writeFileSync(path.join(repo, "hello.txt"), "hello world\n");
+    execFileSync("git", ["add", "hello.txt"], { cwd: repo });
+
+    const result = await computeReviewDiff(repo, parseReviewScope("--uncommitted --json"));
+    expect(result.ok).toBe(true);
+    expect(result.command).toBe("git diff 4b825dc642cb6eb9a060e54bf8d69288fbee4904");
+    expect(result.diff).toContain("+hello world");
+    expect(result.stat).toEqual({ files: 1, insertions: 1, deletions: 0 });
   });
 });
 

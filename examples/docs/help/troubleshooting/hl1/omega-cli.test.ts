@@ -61,11 +61,28 @@ test("the no-network preload fails every fetch before it is sent, and says so on
   }
 });
 
+test("omega doctor's browser tools row, which depends on the machine, reads <readiness>", () => {
+  const cli = new CliSession();
+  try {
+    const ready = "    ✓ browser tools · ready: playwright 1.65.1 · /home/u/.cache/ms-playwright/chromium-1259/chrome-linux/chrome";
+    const missing = "    ✓ browser tools · not ready: playwright 1.65.1 has no Chromium and there is no system Chrome/Chromium/Edge. Run npx -y playwright@1.65.1 install chromium";
+    for (const row of [ready, missing]) assert.equal(cli.normalize(`  core\n${row}\n  model\n`), "  core\n    ✓ browser tools · <readiness>\n  model\n");
+  } finally {
+    cli.dispose();
+  }
+});
+
 test("omega doctor's host sandbox row, which depends on the machine, is left out with its count", () => {
   const row = "    ▲ shell sandbox · chat's shell runs without filesystem isolation (no user namespaces) · fix: omega doctor sandbox lists every fix";
   const two = ["  core", "    ✓ Node.js · Node v22", row, "  model", "", "  ▲ 2 warnings: AI connection, shell sandbox. Next: omega login", ""].join("\n");
   assert.equal(withoutHostSandboxRow(["doctor"], two), ["  core", "    ✓ Node.js · Node v22", "  model", "", "  ▲ 1 warning: AI connection. Next: omega login", ""].join("\n"));
   assert.equal(withoutHostSandboxRow(["doctor", "--fix"], [row, "", "  ▲ 1 warning: shell sandbox.", ""].join("\n")), ["", "  ✓ all good", ""].join("\n"));
+  // A found key not checked with its vendor: the footer is the CLI's unverified-key line, not "all good".
+  const key = "    ✓ AI connection · key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-sonnet-4-6 --live";
+  assert.equal(
+    withoutHostSandboxRow(["doctor", "--fix"], [key, row, "", "  ▲ 1 warning: shell sandbox.", ""].join("\n")),
+    [key, "", "  ✓ local checks passed (API key unverified — run `omega doctor --online` to verify)", ""].join("\n")
+  );
   const json = { protocol: "omega-doctor-report/v1", ok: true, summary: { ok: 9, warn: 2, fail: 0 }, checks: [{ id: "node", status: "ok" }, { id: "host-sandbox", status: "warn" }] };
   assert.deepEqual(JSON.parse(withoutHostSandboxRow(["doctor", "--json"], JSON.stringify(json))), { ...json, summary: { ok: 9, warn: 1, fail: 0 }, checks: [{ id: "node", status: "ok" }] });
   // A host that confines prints no row: the output is unchanged, as is every other command's.

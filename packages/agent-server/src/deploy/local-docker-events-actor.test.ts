@@ -64,7 +64,7 @@ it("EVENTS-ACTOR-CHAIN: events from before actors were kept hash exactly as befo
   expect(page.integrity).toMatchObject({ count: 2, headHash: second, verified: true });
 });
 
-// OME-57 follow-up (RL): the events page names each kind of actor as status does (cli deploy-local-stop-actor-name.test.ts KINDS).
+// follow-up (RL): the events page names each kind of actor as status does (cli deploy-local-stop-actor-name.test.ts KINDS).
 it("EVENTS-ACTOR-KINDS: a signed-in user, a bare user, the platform service and a dispatch credential are named in plain words", () => {
   const kinds: ReadonlyArray<readonly [string, string]> = [
     ["token", "the deployment token (Studio or the API)"],

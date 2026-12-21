@@ -75,6 +75,13 @@ export function toManagedAgentSpec(
     );
   }
 
+  if (opts.sandboxKind !== "local" && opts.sandboxKind !== "container") {
+    throw new HarnessSdkError(
+      "invalid_config",
+      'Graduation requires an explicit sandbox choice in opts.sandboxKind (no silent local host execution). Add `sandboxKind: "container"` for isolated execution or `sandboxKind: "local"` to explicitly allow local host execution.',
+      { name: def.name }
+    );
+  }
   const id = (opts.id ?? slugify(def.name)).trim();
   // Admitted-only grants: a draft/un-admitted handle throws its own typed refusal here (no silent drop).
   const allowedTools = (opts.toolGrants ?? []).map((tool) => tool.toGrant());

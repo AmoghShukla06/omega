@@ -73,7 +73,7 @@ interface Captured { readonly status: number; readonly value: unknown; readonly 
  * stays open: a server that stops between the two commits leaves a share no caller received (a retry once the lease
  * lapses meets share_exists), and an unshare whose answer is not stored answers its retry 404.
  */
-// eraseProjectMemory erases from the project memory file, outside any run store transaction (OME-1160).
+// eraseProjectMemory erases from the project memory file, outside any run store transaction.
 const SEPARATE_COMMITS = new Set(["deleteRun", "cancelRun", "evaluateRun", "seedThread", "shareRun", "unshareRun", "eraseProjectMemory"]);
 
 /**
@@ -386,7 +386,7 @@ const OTHER_WRITES: Readonly<Record<string, string>> = {
   addTeamMember: "Added an agent to the team",
   createPreset: "Saved a setting", setDefaultPreset: "Chose the default setting", deletePreset: "Deleted a setting",
   createPresetVersion: "Saved a new version of a setting", updatePreset: "Updated a setting", activatePresetVersion: "Chose a version of a setting",
-  startExperiment: "Ran the tests", cancelExperiment: "Cancelled the tests", deleteExperiment: "Deleted the tests",
+  startExperiment: "Ran the tests", importExperiment: "Imported local experiment results", cancelExperiment: "Cancelled the tests", deleteExperiment: "Deleted the tests",
   createPromptVersion: "Saved a version of a prompt", setPromptTag: "Pointed a prompt tag at a version", deletePromptTag: "Removed a prompt tag",
   addRunFeedback: "Left feedback on the turn",
   deleteRunFeedback: "Removed feedback from the turn",

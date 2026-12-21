@@ -282,6 +282,41 @@ describe("session lifecycle slash commands", () => {
     expect(empty.output()).toContain("Workflow: needs setup: next action Inspect /history --json before claiming transcript recovery readiness.");
   });
 
+  it("exposes a failed turn as one searchable JSON and human failure row", async () => {
+    const h = await createHarness();
+    h.history.push(
+      { role: "user", content: "run the task" },
+      {
+        role: "assistant",
+        content: "Turn failed: provider disconnected\n\nPartial answer:\nstarted",
+        metadata: {
+          omegaFailedTurn: {
+            protocol: "omega-chat-failed-turn/v1",
+            version: 1,
+            partialText: "started",
+            error: "provider disconnected",
+            toolCalls: [],
+            toolResults: [],
+            outputs: []
+          }
+        }
+      }
+    );
+
+    await h.run("/history --json");
+    const receipt = jsonLines(h.output())[0] as { history: { results: Array<Record<string, unknown>> } };
+    expect(receipt.history.results[3]).toMatchObject({
+      role: "assistant",
+      failedTurn: expect.objectContaining({ protocol: "omega-chat-failed-turn/v1", error: "provider disconnected" })
+    });
+
+    const human = await createHarness();
+    human.history.push(...h.history);
+    await human.run("/history");
+    expect(human.output()).toContain("failure (turn 3)");
+    expect(human.output()).toContain("Turn failed: provider disconnected");
+  });
+
   it("renders recent transcript history for humans without mutating the session store", async () => {
     const h = await createHarness();
 
@@ -743,7 +778,7 @@ describe("session lifecycle slash commands", () => {
     human.history.length = 0;
     await human.run("/resume recovery-human");
     expect(human.output()).toContain("Prior workflow: needs setup: next action Inspect /resume --json before claiming resumed session readiness.");
-    // Cell moved by OME-1135 S5 (brief: "Human /compact, /context and resume output: no internal route/mode names
+    // Cell moved by S5 (brief: "Human /compact, /context and resume output: no internal route/mode names
     // (elastic, auto, direct, organism, society, or similar)"); paired RED: compact-plain-screen.test.ts.
     expect(human.output()).toContain("details=/route last --json | change=/route");
     expect(human.output()).not.toContain("control=/route elastic|auto|direct|organism|society");
@@ -1508,8 +1543,8 @@ describe("/offload — session handoff to the personal service", () => {
     expect(review.offloadReview.review).toMatchObject({ mergeRequired: true });
   });
 
-  it("/offload review says no runner is armed and recommends real shipped runner commands (OME-1569, f0004)", async () => {
-    // OME-1569 / f0004: with no runner armed, /offload must never tell users to start the
+  it("/offload review says no runner is armed and recommends real shipped runner commands (f0004)", async () => {
+    // / f0004: with no runner armed, /offload must never tell users to start the
     // non-shipped `omega personal` daemon; it marks handoffs record-only and points to real commands.
     const store = await offloadStore();
     const h = await createHarness({ handoffStore: store, runnerArmed: () => false });

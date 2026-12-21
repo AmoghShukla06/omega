@@ -23,7 +23,7 @@ describe("cost budget boundary", () => {
 
 describe("ctx.exec on a stopped process", () => {
   it("runs while the process is live and throws budget_exceeded after a budget kill", async () => {
-    const harness = await defineHarness({ name: "gov", rootDir: scratch(), sandboxOptions: { baseDir: scratch() } }).start();
+    const harness = await defineHarness({ name: "gov", rootDir: scratch(), sandboxOptions: { baseDir: scratch() }, sandbox: "local" }).start();
     let before: { exitCode?: number | null } | undefined;
     let after: unknown;
     const run = await harness

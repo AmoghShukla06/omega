@@ -196,7 +196,7 @@ describe("G5 line command regressions", () => {
     expect(records(out.text())[0]).toMatchObject({ schedule: { available: false, scheduled: false } });
   });
 
-  it.each(["/profile", "/image", "/enable", "/disable", "/cd"])("CHAT-LINE-007 bare retired alias returns guidance without effects: %s", async (name) => {
+  it.each(["/profile", "/image", "/enable", "/disable"])("CHAT-LINE-007 bare retired alias returns guidance without effects: %s", async (name) => {
     for (const json of [false, true]) {
       for (const inline of [false, true]) {
         const out = capture();

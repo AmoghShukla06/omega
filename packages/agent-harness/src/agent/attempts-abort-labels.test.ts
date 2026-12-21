@@ -37,7 +37,7 @@ function scriptedChecks(byIndex: Record<number, string[]>): AttemptFactory {
         return command === undefined ? { content: "done", usage } : { content: "", usage,
           toolCalls: [{ id: `call-${commands.length}`, name: "shell", arguments: { command } }] };
       } };
-    return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks });
+    return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks, sandboxKind: "local" });
   };
 }
 

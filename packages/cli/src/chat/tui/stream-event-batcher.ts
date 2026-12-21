@@ -17,8 +17,8 @@
  */
 import type { TuiThinking } from "./types.js";
 
-/** ~30 fps, Ink's own output cadence: faster buys nothing on screen. */
-export const STREAM_EVENT_BATCH_MS = 32;
+/** ~60 fps frame-paced coalescing so tokens stream smoothly without full-app thrashing. */
+export const STREAM_EVENT_BATCH_MS = 16;
 
 export interface StreamEventBatcherSinks {
   readonly delta: (text: string) => void;

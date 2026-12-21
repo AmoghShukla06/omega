@@ -3,25 +3,25 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/erasure-and-retention-mechanics.md": {
-      "packages/core/src/sqlite.ts:2423-2444": [{ "text": "function setupMemoryTextIndex(db: SqliteDatabase): void {", "sha": "9f6ee442145d" }],
-      "packages/core/src/sqlite.ts:287-311": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "82a771ef7791" }],
-      "packages/core/src/sqlite.ts:287-353": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "9abbc81f457b" }],
-      "packages/core/src/sqlite.ts:328-331": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "c6cb232195c7" }],
-      "packages/core/src/sqlite.ts:3522-3525": [{ "text": "function sqliteTenantRedactionAllowed(options: object | undefined, record: MemoryRecord | undefined, operations: () => MemoryOperation[]): boolean {", "sha": "ac7c599bd642" }],
-      "packages/core/src/sqlite.ts:3596-3619": [{ "text": "/**", "sha": "6139fccd91e5" }],
-      "packages/core/src/sqlite.ts:3621-3632": [{ "text": "/** The open's rebuild and the clear of the index-dirty marker, in one `BEGIN IMMEDIATE`: a delete another connection commits between them would otherwise have its mark cleared while its boundary keys stay in the index. */", "sha": "0d3dd055b596" }],
-      "packages/core/src/sqlite.ts:3634-3666": [{ "text": "/**", "sha": "5d368bf1c407" }],
-      "packages/core/src/sqlite.ts:3678-3685": [{ "text": "/**", "sha": "3fe020621900" }],
-      "packages/core/src/sqlite.ts:3687-3705": [{ "text": "/**", "sha": "2fdb75d078a4" }],
+      "packages/core/src/sqlite.ts:2686-2707": [{ "text": "function setupMemoryTextIndex(db: SqliteDatabase): void {", "sha": "9f6ee442145d" }],
+      "packages/core/src/sqlite.ts:3792-3795": [{ "text": "function sqliteTenantRedactionAllowed(options: object | undefined, record: MemoryRecord | undefined, operations: () => MemoryOperation[]): boolean {", "sha": "ac7c599bd642" }],
+      "packages/core/src/sqlite.ts:3866-3889": [{ "text": "/**", "sha": "6139fccd91e5" }],
+      "packages/core/src/sqlite.ts:3891-3902": [{ "text": "/** The open's rebuild and the clear of the index-dirty marker, in one `BEGIN IMMEDIATE`: a delete another connection commits between them would otherwise have its mark cleared while its boundary keys stay in the index. */", "sha": "0d3dd055b596" }],
+      "packages/core/src/sqlite.ts:3904-3936": [{ "text": "/**", "sha": "5d368bf1c407" }],
+      "packages/core/src/sqlite.ts:393-490": [{ "text": "}", "sha": "338e282f2f5a" }],
+      "packages/core/src/sqlite.ts:3948-3955": [{ "text": "/**", "sha": "3fe020621900" }],
+      "packages/core/src/sqlite.ts:3957-3975": [{ "text": "/**", "sha": "2fdb75d078a4" }],
+      "packages/core/src/sqlite.ts:426-450": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "157ba2bad400" }],
+      "packages/core/src/sqlite.ts:467-470": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "9ea92edd6f57" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:445-468": [{ "text": "/**", "sha": "e48c513e22e7" }],
       "packages/memory/src/event-log/vector-store.ts:1-45": [{ "text": "/**", "sha": "cd80fba52eb9" }],
       "packages/memory/src/memory-deletion.ts:197-198": [{ "text": "/** Past operation-log entries whose retained content was redacted (0 if the store can't redact or redaction was declined). */", "sha": "a657b4a3e875" }],
       "packages/memory/src/mgmt/export.ts:1-11": [{ "text": "/**", "sha": "eeff1283fd3b" }],
       "packages/memory/src/stores/memory-store-guards.ts:120-136": [{ "text": "export function canonicalMemoryJson(value: JsonValue): string {", "sha": "8ba897a28f30" }],
       "packages/memory/src/stores/memory.ts:228-247": [{ "text": "/** Options for one `put`, `update` or `delete` on a memory store. */", "sha": "ce61ae8eacc2" }],
-      "packages/memory/src/stores/memory.ts:3080-3105": [{ "text": "/**", "sha": "c51bc634fb16" }],
-      "packages/memory/src/stores/memory.ts:3595-3601": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "cf119ca28d40" }],
-      "packages/memory/src/stores/memory.ts:3814-3819": [{ "text": "this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.", "sha": "1ffc94525ddf" }]
+      "packages/memory/src/stores/memory.ts:3081-3106": [{ "text": "/**", "sha": "6ea47bcc0aa5" }],
+      "packages/memory/src/stores/memory.ts:3708-3714": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "7dc18dfcaf67" }],
+      "packages/memory/src/stores/memory.ts:3928-3933": [{ "text": "this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.", "sha": "1ffc94525ddf" }]
     }
   }
 }

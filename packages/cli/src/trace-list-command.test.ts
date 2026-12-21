@@ -368,7 +368,7 @@ describe("local trace list and get with no --trace-file", () => {
   });
 });
 
-describe("OME-72 step 7: trace list names each trace's agent, and who asked an asked agent", () => {
+describe("step 7: trace list names each trace's agent, and who asked an asked agent", () => {
   const ran = (id: string, traceId: string, runId: string, seconds: number, kind: string, data: Record<string, unknown>) => ({ ...event(id, traceId, seconds, kind, data), runId });
   const walk = () => [
     ran("w1", "wf", "workflow_run_1", 1, "workflow.started", { workflowId: "chat-turn" }),

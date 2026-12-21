@@ -54,7 +54,7 @@ describe("fileNotSentNotice", () => {
   it("covers every reason with a why and a next step", () => {
     for (const reason of REASONS) {
       const text = fileNotSentNotice([{ filename: "a.bin", reason, platform: "Slack", limitBytes: 20 * MIB, accepted: "PNG images", bytes: 5 * MIB }]);
-      // A one-file type refusal says it was not attached and why, then offers to paste the content (OME-74); every other reason keeps the Not attached form.
+      // A one-file type refusal says it was not attached and why, then offers to paste the content; every other reason keeps the Not attached form.
       if (reason === "platform_type") expect(text.startsWith("I couldn't attach a\u200b.bin: ") && text.endsWith(" Want me to paste its content here as text?")).toBe(true);
       else expect(text.startsWith("Not attached: a\u200b.bin (file")).toBe(true);
       expect(text).toMatch(reason === "platform_type" ? /Want me to / : /Ask /);
@@ -208,7 +208,7 @@ describe("file names in the Not attached notice are plain text, not links", () =
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   it("polish: one file of an unsupported type says why, with This lower-cased, then offers to paste it (s6)", () => {
     expect(fileNotSentNotice([{ filename: "lakeside-weekly-report.pdf", mimeType: "application/pdf", reason: "platform_type", platform: "Teams",
       accepted: "PNG, JPEG or GIF images (up to 1 MB)" }])).toBe(
@@ -251,7 +251,7 @@ describe("OME-74 polish", () => {
 });
 
 // Blind grade t13 (s6): a one-file type refusal states the non-delivery and its reason first, then the offer to paste the content.
-describe("OME-74 t13-fix", () => {
+describe("t13-fix", () => {
   const NOT_DELIVERED = /(couldn't|could not|can't|cannot|didn't|did not) attach|(wasn't|was not|isn't|is not|not) (attached|sent)/i;
   const offerAfterWhy = (text: string, name: string, why: RegExp) => {
     const plain = text.replace(/\u200b/g, ""), offer = plain.search(/paste/i);
@@ -265,13 +265,13 @@ describe("OME-74 t13-fix", () => {
     expect(named, "the file is named before the offer").toBeLessThan(offer);
     expect(plain.startsWith("Want me to paste")).toBe(false);
   };
-  it("OME-74 t13-fix C: a Teams type refusal says the file was not attached and why before the offer to paste it", () => {
+  it("t13-fix C: a Teams type refusal says the file was not attached and why before the offer to paste it", () => {
     const text = fileNotSentNotice([{ filename: "lakeside-weekly-report.pdf", mimeType: "application/pdf", reason: "platform_type", platform: "Teams",
       accepted: "PNG, JPEG or GIF images (up to 1 MB)" }]);
     offerAfterWhy(text, "lakeside-weekly-report.pdf", /sends only PNG, JPEG or GIF images \(up to 1 MB\) in Teams/i);
     expect(text).not.toMatch(BANNED);
   });
-  it("OME-74 t13-fix C: a WhatsApp unsupported-type refusal shares the order: non-delivery and reason, then the offer", () => {
+  it("t13-fix C: a WhatsApp unsupported-type refusal shares the order: non-delivery and reason, then the offer", () => {
     const text = fileNotSentNotice([{ filename: "lakeside-floor-plan.pdf", mimeType: "application/pdf", reason: "platform_type", platform: "WhatsApp" }]);
     offerAfterWhy(text, "lakeside-floor-plan.pdf", /WhatsApp rejected it as an unsupported file type/i);
     expect(text).not.toMatch(BANNED);
@@ -290,7 +290,7 @@ describe("dropAttachedClaim keeps a Here is sentence that carries its own answer
   });
 });
 
-describe("OME-74 round 4 RED", () => {
+describe("round 4 RED", () => {
   it("r4: an upload refusal offers a retry of that file; a type refusal keeps the paste offer", () => {
     const plan = { filename: "lakeside-floor-plan.pdf", mimeType: "application/pdf", reason: "upload_refused", platform: "WhatsApp" } as const;
     expect(fileNotSentNotice([plan])).toBe("Not attached: lakeside-floor-plan​.pdf (PDF document). WhatsApp could not accept this file. Ask me to send just this file again.");

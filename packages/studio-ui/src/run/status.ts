@@ -46,7 +46,7 @@ const RUN_STATUS_NODE: Readonly<Record<RunPhase, NodeStatus>> = {
 const QUEUED_LOOK: StatusLook = { word: "Queued", icon: "wait", tone: "muted" };
 
 /**
- * A run that ended refused (OME-1182): a stop, not an error, so neutral like a cancel, but in its own word. A view that
+ * A run that ended refused: a stop, not an error, so neutral like a cancel, but in its own word. A view that
  * reads the run's steps says Rejected for a person's rejection (runLook); one that has the status alone says Refused.
  */
 const REFUSED_LOOK: StatusLook = { word: "Refused", icon: "stop", tone: "muted" };
@@ -94,7 +94,7 @@ export function runStatusLook(status: RunPhase): StatusLook {
 }
 
 /**
- * Whether a person's rejection ended the run: it failed, or (OME-1182) it ended refused, at a step whose approval was rejected.
+ * Whether a person's rejection ended the run: it failed, or it ended refused, at a step whose approval was rejected.
  * Either way it reads Rejected, with who rejected it and why, not Cancelled or a bare Failed.
  */
 export function isRejectedRun(status: RunPhase | undefined, view: Pick<StudioRunView, "steps"> | undefined): boolean {

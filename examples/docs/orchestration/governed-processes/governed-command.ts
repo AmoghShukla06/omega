@@ -14,7 +14,8 @@ export async function main() {
   const harness = await defineHarness({
     name: "build-desk",
     rootDir: join(root, "state"),
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const result = await harness.runGovernedCommand({
     files: { "src.txt": "hello" }, // (1)

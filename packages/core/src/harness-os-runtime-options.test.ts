@@ -58,7 +58,8 @@ describe("memory write gate options", () => {
     const harness = await defineHarness({
       name: "gate",
       rootDir: scratchDir(),
-      memory: { writeGate: { extraDetectors: [acmeKeyDetector] } }
+      memory: { writeGate: { extraDetectors: [acmeKeyDetector] } },
+      sandbox: "local"
     }).start();
     expect(() => appendNote(harness.os, "ACME-KEY-9999 for staging")).toThrow(/write gate/);
     await harness.stop();
@@ -155,7 +156,7 @@ describe("plane switches", () => {
   });
 
   it("defineHarness forwards realtime false and keeps the disabled runtime observable", async () => {
-    const harness = await defineHarness({ name: "cloud", rootDir: scratchDir(), planes: { realtime: false } }).start();
+    const harness = await defineHarness({ name: "cloud", rootDir: scratchDir(), planes: { realtime: false }, sandbox: "local" }).start();
     try {
       await expect(harness.os.realtime.createRoom()).rejects.toMatchObject({ code: "plane_disabled" });
       await expect(harness.os.osStateSources.realtime()).resolves.toMatchObject({ summary: { available: false } });
@@ -165,7 +166,7 @@ describe("plane switches", () => {
   });
 
   it("defineHarness().start() rejects a plane it cannot turn off", async () => {
-    await expect(defineHarness({ name: "planes", planes: { memory: false } }).start()).rejects.toMatchObject({
+    await expect(defineHarness({ name: "planes", planes: { memory: false }, sandbox: "local" }).start()).rejects.toMatchObject({
       code: "invalid_options"
     });
   });

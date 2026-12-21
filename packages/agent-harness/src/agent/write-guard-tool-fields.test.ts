@@ -52,7 +52,7 @@ async function run(profile: ReturnType<typeof leanProfile>, tools: ToolDefinitio
   const workdir = mkdtempSync(join(tmpdir(), "write-guard-fields-"));
   const recording = scripted(responses);
   try {
-    const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: tools })
+    const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: tools, sandboxKind: "local" })
       .runTask({ taskId: "wgf", goal: "Use the tool", workdir, allowedTools: tools.map((t) => t.name) });
     return { result, requests: recording.requests };
   } finally { rmSync(workdir, { recursive: true, force: true }); }

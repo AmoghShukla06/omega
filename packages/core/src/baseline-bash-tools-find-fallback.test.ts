@@ -9,7 +9,7 @@ import { createBaselineBashTools } from "./baseline-bash-tools.js";
 const dirs: string[] = [];
 
 function makeNoRgBinDir(): string {
-  const binDir = mkdtempSync(path.join(tmpdir(), "omega-ome1581-norg-bin-"));
+  const binDir = mkdtempSync(path.join(tmpdir(), "omega-ref1581-norg-bin-"));
   dirs.push(binDir);
   for (const bin of ["bash", "sh", "find", "head", "sort"]) {
     try {
@@ -23,7 +23,7 @@ function makeNoRgBinDir(): string {
 }
 
 function makeGitRepo(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), "omega-ome1581-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-ref1581-"));
   dirs.push(dir);
   execFileSync("git", ["init", "-q"], { cwd: dir });
   mkdirSync(path.join(dir, "src"), { recursive: true });
@@ -49,7 +49,7 @@ const hasRg = (() => {
   }
 })();
 
-describe("OME-1581: find_files excludes .git unconditionally in real LocalSandbox with and without rg", () => {
+describe("find_files excludes .git unconditionally in real LocalSandbox with and without rg", () => {
   it("never trips anti-leak .git rules or returns .git metadata across all search modes without rg (engine==='find')", async () => {
     const repo = makeGitRepo();
     // Build an isolated PATH with only bash/sh/find/head/sort (never rg, even when /usr/bin/rg is installed).

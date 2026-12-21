@@ -431,8 +431,8 @@
           "note": "Ready docs pages teach it."
         },
         "./framework": {
-          "tier": "experimental",
-          "note": "No ready docs page imports it yet."
+          "tier": "stable",
+          "note": "The framework functions the stable SDK forwards (createOmega, agent, tool, runAgent), the same ones the root exports, held to the SDK's semver promise so everything those functions reference stays stable."
         },
         "./prototype-readiness": {
           "tier": "experimental",
@@ -445,7 +445,7 @@
         "./oss-telemetry": {
           "tier": "experimental",
           "note": "Privacy-first anonymous OSS telemetry and scrubbed crash reporting primitives."
-        }
+        }, "./leaf-utilities": { "tier": "evolving", "note": "Helpers (secret masking, trace events, proxy fetch, ids, run control, workflow-run approvals) that the SDK and the Studio protocol import without loading the root barrel; the same values the root exports. What the stable SDK re-exports or references from it is stable (the SDK's floor)." }
       }
     },
     "@omega/sdk": {
@@ -714,6 +714,85 @@
         "./browser": {
           "tier": "experimental",
           "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        }
+      }
+    },
+    "@omega/langchain-adapter": {
+      "entries": {
+        ".": {
+          "tier": "evolving",
+          "note": "LangChain tool, chat model, and retriever wrappers and the LangGraph store adapter."
+        }
+      }
+    },
+    "@omega/computer-use-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/hub": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/bridge-runtime-node": {
+      "entries": {}
+    },
+    "@omega/studio-adapter-bridge": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        },
+        "./ambient-configurable": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        },
+        "./postgres-provision": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        }
+      }
+    },
+    "@omega/studio": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./testing": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        },
+        "./module-scope": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        }
+      }
+    },
+    "@omega/agent-server": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./deploy-client": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        },
+        "./acp": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point: the Agent Client Protocol server over stdio; importability is not a stability or live-provider qualification claim."
         }
       }
     }

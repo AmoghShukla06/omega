@@ -4,6 +4,8 @@ description: Researches a list of companies and writes a cited market brief.
 model: openai:gpt-4o-mini
 tools: [wide_research, cite_source]
 memory: workspace
+sandbox:
+  kind: local
 approvals:
   riskyActions: require_approval
 budgets:

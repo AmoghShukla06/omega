@@ -311,7 +311,7 @@ describe("createHarnessAgent: a task's repair run acts on what its first run loo
       }
     };
     try {
-      const result = await createHarnessAgent({ profile: leanProfile({ maxTurns: 4, writeGuard: true }), provider, env: {}, extraTools: t.list })
+      const result = await createHarnessAgent({ profile: leanProfile({ maxTurns: 4, writeGuard: true }), provider, env: {}, extraTools: t.list, sandboxKind: "local" })
         .runTask({
           taskId: "wg-repair", goal: "Cancel my open order.", workdir, allowedTools: t.list.map((tool) => tool.name),
           completionCheck: () => (t.cancelled.length > 0 ? { passed: true } : { passed: false, reason: "the order is still open" })

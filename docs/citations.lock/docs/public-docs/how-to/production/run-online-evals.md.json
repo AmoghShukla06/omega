@@ -15,7 +15,7 @@
       "packages/cli/src/release-command.ts:4366-4380": [{ "text": "function releaseOnlineEvalPromotionGateFromArgs(args: string[]): Parameters<typeof runAgentReleaseOnlineEvalWorkerCycle>[0][\"schedule\"][\"promotionGate\"] {", "sha": "52ab13b8663b" }],
       "packages/cli/src/release-command.ts:4506-4520": [{ "text": "function intervalMsFromArgs(args: string[]): number {", "sha": "c8af9bcb5713" }],
       "packages/cli/src/run-stores.ts:16-20": [{ "text": "export async function durableRunStoreFromPath(storePath: string): Promise<DurableRunStore> {", "sha": "d294db6b8fe5" }],
-      "packages/core/src/evals.ts:451-453": [{ "text": "sessionId: string,", "sha": "7e02a05c4106" }],
+      "packages/core/src/evals.ts:452-454": [{ "text": "judgeSpecs: EvalJudgeSpec[],", "sha": "d8316e617c65" }],
       "packages/core/src/online-eval-worker.ts:324-465": [{ "text": "export function onlineEvalWorkerDueState(", "sha": "54a381a57b88" }],
       "packages/core/src/online-eval-worker.ts:340": [{ "text": "if (now >= lastRun.nextRunAt) {", "sha": "eae860b18d34" }],
       "packages/core/src/online-eval-worker.ts:379": [{ "text": "const startedAt = options.now ?? nowIso();", "sha": "7f48e31970db" }],

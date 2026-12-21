@@ -3,21 +3,21 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/24-cross-session-user-profile/README.md": {
-      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/framework.ts:7577-7579": [{ "text": "if (isWorkflowShape(value)) assertSerializableWorkflowReducers(value as unknown as AgentWorkflow);", "sha": "9be95fe62a79" }],
+      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/framework.ts:7681-7683": [{ "text": "if (isWorkflowShape(value)) assertSerializableWorkflowReducers(value as unknown as AgentWorkflow);", "sha": "9be95fe62a79" }],
       "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
-      "packages/core/src/runtime.ts:10313-10319": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
-      "packages/core/src/runtime.ts:11390-11402": [{ "text": "", "sha": "2932c5b71445" }],
-      "packages/core/src/runtime.ts:2314": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
-      "packages/core/src/runtime.ts:7878-7910": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }],
-      "packages/core/src/types.ts:1718-1787": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
-      "packages/memory/src/stores/memory.ts:11036-11049": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
-      "packages/memory/src/stores/memory.ts:11064-11065": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],
-      "packages/memory/src/stores/memory.ts:2853-2858": [{ "text": "*/", "sha": "3dd7ce5c3326" }],
-      "packages/memory/src/stores/memory.ts:4789-4798": [{ "text": "// recovered an unreadable document, because only the second means bytes were lost.", "sha": "0d2ab86eb8cf" }],
-      "packages/memory/src/stores/memory.ts:9381-9389": [{ "text": "case \"add_record\": {", "sha": "fff574812216" }],
-      "packages/memory/src/stores/memory.ts:9422-9438": [{ "text": "break;", "sha": "3ceced5dcd87" }],
-      "packages/memory/src/stores/memory.ts:9604-9617": [{ "text": "? \"Receipt is approved for apply.\"", "sha": "624eb9094393" }]
+      "packages/core/src/runtime.ts:10628-10634": [{ "text": "/**", "sha": "e8549e1a0934" }],
+      "packages/core/src/runtime.ts:11734-11746": [{ "text": "", "sha": "2932c5b71445" }],
+      "packages/core/src/runtime.ts:2315": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
+      "packages/core/src/runtime.ts:8146-8203": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
+      "packages/core/src/types.ts:1728-1797": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
+      "packages/memory/src/stores/memory.ts:11186-11199": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
+      "packages/memory/src/stores/memory.ts:11214-11215": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],
+      "packages/memory/src/stores/memory.ts:2854-2859": [{ "text": "*/", "sha": "3dd7ce5c3326" }],
+      "packages/memory/src/stores/memory.ts:4939-4948": [{ "text": "// recovered an unreadable document, because only the second means bytes were lost.", "sha": "cb4793df0f6b" }],
+      "packages/memory/src/stores/memory.ts:9531-9539": [{ "text": "case \"add_record\": {", "sha": "fff574812216" }],
+      "packages/memory/src/stores/memory.ts:9572-9588": [{ "text": "break;", "sha": "3ceced5dcd87" }],
+      "packages/memory/src/stores/memory.ts:9754-9767": [{ "text": "? \"Receipt is approved for apply.\"", "sha": "624eb9094393" }]
     }
   }
 }

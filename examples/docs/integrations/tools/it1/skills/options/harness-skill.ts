@@ -2,7 +2,7 @@
 import { defineHarness } from "@omega/sdk";
 
 export async function main(rootDir: string) {
-  const harness = await defineHarness({ name: "support", rootDir }).start();
+  const harness = await defineHarness({ name: "support", rootDir, sandbox: "local" }).start();
   try {
     const skill = harness.defineSkill({
       manifest: { name: "refunds", version: "1.2.0", description: "Refund policy." }, // (1)

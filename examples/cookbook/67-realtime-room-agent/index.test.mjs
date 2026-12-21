@@ -5,8 +5,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
-import { createEnvironmentOmegaSecretProvider, createRealtimeRoomDataChannelAdapter } from "@omega/core";
-import { scriptedModel } from "@omega/core/testing";
+import { createEnvironmentOmegaSecretProvider, createRealtimeRoomDataChannelAdapter } from "@future-agi/omega-core";
+import { scriptedModel } from "@future-agi/omega-core/testing";
 import {
   FakeRoom,
   ORDER_DESK_TURNS,

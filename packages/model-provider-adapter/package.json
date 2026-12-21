@@ -1,10 +1,13 @@
 {
   "name": "@omega/model-provider-adapter",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "type": "module",
   "description": "Provider-neutral model adapter helpers and executable conformance kit for Omega.",
-  "files": ["dist", "bin"],
+  "files": [
+    "dist",
+    "bin"
+  ],
   "bin": {
     "omega-model-provider-kit": "./bin/cli.mjs"
   },
@@ -27,5 +30,16 @@
     "@omega/core": "workspace:*"
   },
   "devDependencies": {},
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "model-provider",
+    "llm",
+    "adapter",
+    "conformance",
+    "typescript"
+  ]
 }

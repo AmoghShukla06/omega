@@ -10,7 +10,8 @@ export async function main() {
   const harness = await defineHarness({
     name: "notes-desk",
     rootDir: join(root, "state"),
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const noter = harness.defineAgentProcess({
     name: "noter",

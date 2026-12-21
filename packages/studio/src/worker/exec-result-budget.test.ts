@@ -1,5 +1,5 @@
 // A worker run whose events and result are too large to send the parent ends failed with a reason that names only sizes,
-// instead of an attempt the parent loses (OME-74: a reply carrying a ~21 MiB file left its channel run without an answer).
+// instead of an attempt the parent loses (a reply carrying a ~21 MiB file left its channel run without an answer).
 import { describe, expect, it } from "vitest";
 import type { AgentWorkflow } from "@omega/core";
 import { executeWorkerAttempt, returnableRun, runResultTooLargeMessage } from "./exec.js";

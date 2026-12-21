@@ -113,7 +113,7 @@ export function assertStudioModel(state: StudioServerState, entryId: string | un
   if (model == null) return;
   const configured = studioConfiguredModels(entryId === undefined ? undefined : state.executions.get(entryId)?.fixture);
   // An entry on the offline `echo` stub may switch directly to a standard vendor model once that provider has a
-  // credential in env or session keys (OME-1553), without editing omega.agent.json or restarting omega dev.
+  // credential in env or session keys, without editing omega.agent.json or restarting omega dev.
   if (model.includes(":") && configured.some((item) => item.id.toLowerCase() === "echo") && !configured.some((item) => item.id === model)) {
     const keys = state.calls?.keys;
     if (keys !== undefined) {

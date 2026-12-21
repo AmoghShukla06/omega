@@ -4,19 +4,19 @@
   "docs": {
     "examples/cookbook/12-approval-gated-ops-agent/README.md": {
       "packages/core/src/agent-toolkit.ts:216": [{ "text": "options = ownOptions(options, \"createFullAccessAgentToolkit options\"); const fullAccess = options.fullAccess !== false; // default ON; P-POLL: own options only, failing closed", "sha": "3d079110f493" }],
-      "packages/core/src/runtime.ts:10123-10128": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "121ee7351b2e" }],
-      "packages/core/src/runtime.ts:10138": [{ "text": "if (typeof raw === \"object\" && Object.getOwnPropertyNames(raw).every(key => key === \"usage\" || key === \"content_block\")) return false;", "sha": "18d1b2e150d0" }],
-      "packages/core/src/runtime.ts:10169-10181": [{ "text": "let productionRecorded = false;", "sha": "884d5d345dad" }],
-      "packages/core/src/runtime.ts:10882-10922": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "98ea1e4427aa" }],
-      "packages/core/src/runtime.ts:10937-10947": [{ "text": "try {", "sha": "a3ef0622cb8d" }],
-      "packages/core/src/runtime.ts:10998-11019": [{ "text": "", "sha": "86acbd9cfa9e" }],
-      "packages/core/src/runtime.ts:2399": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/core/src/runtime.ts:6098-6157": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
-      "packages/core/src/runtime.ts:7118-7161": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
-      "packages/core/src/runtime.ts:9976": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/types.ts:2132": [{ "text": "export interface ToolApprovalRequest {", "sha": "4625640658c2" }],
-      "packages/core/src/types.ts:2152": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "a8e8936149cb" }],
-      "packages/core/src/types.ts:2788-2795": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }]
+      "packages/core/src/runtime.ts:10274": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:10461-10466": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "121ee7351b2e" }],
+      "packages/core/src/runtime.ts:10476": [{ "text": "if (typeof raw === \"object\" && Object.getOwnPropertyNames(raw).every(key => key === \"usage\" || key === \"content_block\")) return false;", "sha": "18d1b2e150d0" }],
+      "packages/core/src/runtime.ts:10507-10519": [{ "text": "let productionRecorded = false;", "sha": "884d5d345dad" }],
+      "packages/core/src/runtime.ts:11226-11266": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "98ea1e4427aa" }],
+      "packages/core/src/runtime.ts:11281-11291": [{ "text": "try {", "sha": "a3ef0622cb8d" }],
+      "packages/core/src/runtime.ts:11315-11336": [{ "text": "if (typeof value === \"string\") { account(value); return value; }", "sha": "2e0ad2b83288" }],
+      "packages/core/src/runtime.ts:2400": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/core/src/runtime.ts:6132-6196": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:7226-7269": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/types.ts:2142": [{ "text": "export interface ToolApprovalRequest {", "sha": "4625640658c2" }],
+      "packages/core/src/types.ts:2162": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "a8e8936149cb" }],
+      "packages/core/src/types.ts:2798-2805": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }]
     }
   }
 }

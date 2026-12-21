@@ -27,7 +27,7 @@ function box(prefix: string): Box {
   return { root, project: root.project, env };
 }
 
-/** The operator trusted this folder: OME-1015 runs a folder with no decision reduced, and that withholds its project skill folders. */
+/** The operator trusted this folder: runs a folder with no decision reduced, and that withholds its project skill folders. */
 function trusted(b: Box, workspaceRoot: string = b.project): void {
   recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: "test", env: b.env });
 }

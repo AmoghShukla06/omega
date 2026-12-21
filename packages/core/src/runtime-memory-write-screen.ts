@@ -53,7 +53,7 @@ export type MemoryRecordScreen =
  */
 export function screenMemoryRecordForWrite(gate: MemoryWriteGate, record: RecordInput): MemoryRecordScreen {
   try {
-    return { blocked: false, record: screenMemoryRecordFactWrite(gate, record) }; // OME-848: content and conversation fact metadata, as a store put screens them
+    return { blocked: false, record: screenMemoryRecordFactWrite(gate, record) }; // content and conversation fact metadata, as a store put screens them
   } catch (error) {
     if (!isMemoryWriteBlockedError(error)) {
       throw error;

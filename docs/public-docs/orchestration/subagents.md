@@ -213,7 +213,7 @@ The CLI paths on this page (`subagent run`, `delegated-work run`, `adapter-run`,
 
 <details><summary>Source</summary>
 
-The policy is `packages/cli/src/subagent-env-policy.ts:23-39`; the secret names and the values redacted are `packages/cli/src/subagent-env-policy.ts:41-102`, the fields the record redaction touches are `packages/cli/src/subagent-env-policy.ts:104-142`, and the redacting store is `packages/cli/src/subagent-env-policy.ts:166-191`. The commands use them at `packages/cli/src/subagent-command.ts:68-74`, `packages/cli/src/delegated-work-run-command.ts:429-431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:332-334` and `packages/cli/src/delegated-work-adapter-command.ts:171-173`. Verified by `packages/cli/src/subagent-env-policy.test.ts`.
+The policy is `packages/cli/src/subagent-env-policy.ts:23-39`; the secret names and the values redacted are `packages/cli/src/subagent-env-policy.ts:41-102`, the fields the record redaction touches are `packages/cli/src/subagent-env-policy.ts:104-142`, and the redacting store is `packages/cli/src/subagent-env-policy.ts:166-191`. The commands use them at `packages/cli/src/subagent-command.ts:68-74`, `packages/cli/src/delegated-work-run-command.ts:429-431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:333-335` and `packages/cli/src/delegated-work-adapter-command.ts:171-173`. Verified by `packages/cli/src/subagent-env-policy.test.ts`.
 
 </details>
 
@@ -308,7 +308,7 @@ From code, `FileAgentMailboxStore` reads and writes the same file, and `InMemory
 
 <details><summary>Source</summary>
 
-The default store (`packages/cli/src/agent-mailbox-command.ts:407`), the lease (`packages/core/src/agent-mailbox.ts:826`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:98-104`).
+The default store (`packages/cli/src/agent-mailbox-command.ts:410`), the lease (`packages/core/src/agent-mailbox.ts:957`) and the session policy's default lease (`packages/core/src/agent-mailbox-policy.ts:98-104`).
 
 </details>
 
@@ -497,7 +497,7 @@ Admission is evidence, not a lock: `delegated-work run` runs whatever command it
 > - A spawn tool built without profiles runs any command a call names. Pass `allowInlineCommands: false`, or a list of commands, to restrict it. [Options](subagents-options.md#subagentspawntooloptions)
 > - `replay-compare` counts a rerun slower than its tolerance, by default the larger of 250 ms and 10% of the baseline, as `regressed`. Gate on `passed` to ignore timing.
 > - A kit result's fingerprint is an unkeyed hash: reading it back refuses an edited `kit.json`, not one whose writer also recomputed the hash. Keep kit results where the worker cannot write.
-> - CI runs two subagent test files on a Windows runner for every pull request and keeps their results as an artifact, but that job does not gate merges, and recipes that call `/bin/sh` or `git` need those tools on Windows. [Known issue](../help/known-issues.md#subagents-are-untested-on-windows).
+> - CI runs a setup-and-one-shell smoke and two subagent test files on a Windows runner for every pull request, gates merges on that job and keeps the test results as an artifact. The rest of the subagent tests are not run on Windows, and recipes that call `/bin/sh` or `git` need those tools on Windows. [Known issue](../help/known-issues.md#subagents-have-partial-windows-coverage).
 
 ## Related
 

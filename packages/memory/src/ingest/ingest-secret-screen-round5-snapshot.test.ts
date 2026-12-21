@@ -4,7 +4,7 @@ import { ingestChunkedDocument, ingestMemoryDocument } from "./pipeline.js";
 import type { MemoryChunk, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 round 5, NAMES-1/2/3 (fi-security ca58011a, in-process SDK): the ingest reads a caller's document and chunks
+ * round 5, NAMES-1/2/3 (fi-security ca58011a, in-process SDK): the ingest reads a caller's document and chunks
  * once, into a plain-data snapshot (snapshot.ts), and screens and writes only that. Each RED stores the key at
  * ff85b333 and is refused here with one value-free reason code, nothing stored. The benign set is stored. Synthetic test
  * keys only, built by concatenation.

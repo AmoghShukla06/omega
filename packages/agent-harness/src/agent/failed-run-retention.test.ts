@@ -82,7 +82,8 @@ describe("failed run retention without replay", () => {
     const { provider, requests } = failingProvider(responses);
     const executions = { value: 0 };
     const result = await createHarnessAgent({
-      provider, profile: leanProfile({ webSearch: false }), extraTools: [recordTool(executions)]
+      provider, profile: leanProfile({ webSearch: false }), extraTools: [recordTool(executions)],
+      sandboxKind: "local"
     }).runTask(task());
 
     expect(requests).toHaveLength(turns + 1); // N completed requests and one failed dispatch, no replay.
@@ -110,7 +111,7 @@ describe("failed run retention without replay", () => {
     const { provider, requests, skepticRequests } = failingProvider([
       { content: "Unfinished answer.", usage: CALL_USAGE }
     ]);
-    const result = await createHarnessAgent({ provider, profile }).runTask({
+    const result = await createHarnessAgent({ provider, profile, sandboxKind: "local" }).runTask({
       ...task(),
       ...(continuation === "completion_contract" ? { requiredOutputs: ["answer.txt"] } : {})
     });
@@ -138,7 +139,7 @@ describe("failed run retention without replay", () => {
       { content: "Draft 2.", usage: CALL_USAGE }
     ]);
     const executions = { value: 0 };
-    const result = await createHarnessAgent({ provider, profile, extraTools: [recordTool(executions)] }).runTask(task());
+    const result = await createHarnessAgent({ provider, profile, extraTools: [recordTool(executions)], sandboxKind: "local" }).runTask(task());
 
     expect(requests).toHaveLength(4);
     expect(skepticRequests).toHaveLength(2);
@@ -164,7 +165,7 @@ describe("failed run retention without replay", () => {
 
   it("reports zero turns and no transcript when the first dispatched request fails without retry", async () => {
     const { provider, requests } = failingProvider([]);
-    const result = await createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }) }).runTask(task());
+    const result = await createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }), sandboxKind: "local" }).runTask(task());
 
     expect(requests).toHaveLength(1);
     expect(result.status).toBe("failed");

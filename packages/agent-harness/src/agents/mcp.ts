@@ -1,4 +1,19 @@
+import { readFileSync } from "node:fs";
 import { lstat } from "node:fs/promises";
+
+const AGENT_HARNESS_VERSION: string = (() => {
+  for (const rel of ["../../package.json", "../package.json", "./package.json"]) {
+    try {
+      const parsed = JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")) as { name?: unknown; version?: unknown };
+      if (typeof parsed.name === "string" && /^@(omega|future-agi)\//.test(parsed.name) && typeof parsed.version === "string" && parsed.version.trim().length > 0) {
+        return parsed.version;
+      }
+    } catch {
+      // try next manifest path
+    }
+  }
+  return "0.0.0-dev";
+})();
 import path from "node:path";
 import { importMcpTools, McpStdioClient, type JsonObject, type McpClient, type ToolDefinition } from "@omega/core";
 import type { OmegaAgentMcpOptions, OmegaAgentMcpServer } from "./extension-types.js";
@@ -108,19 +123,19 @@ async function stopClient(client: McpClient, pid: number | undefined): Promise<v
 export async function mountMcp(config: ResolvedMcp, workspaceRoot: string, signal: AbortSignal): Promise<McpMount> {
   const started: { client: McpClient; pid: number | undefined }[] = [];
   let closed: Promise<void> | undefined;
-  const close = () => closed ??= Promise.all(started.map(({ client, pid }) => stopClient(client, pid))).then(() => undefined);
+  const close = () => closed ??= Promise.all(started.map(({ client, pid }) => stopClient(client, pid ?? (client as unknown as { child?: { pid?: number } }).child?.pid))).then(() => undefined);
   const stopOnAbort = () => { void close(); };
   signal.addEventListener("abort", stopOnAbort, { once: true });
   try {
     const tools: ToolDefinition[] = [];
     const reads = new Set<string>(), writes = new Set<string>();
-    for (const server of config.servers) {
-      signal.throwIfAborted();
-      const cwd = server.cwd ?? workspaceRoot;
-      const info = await lstat(cwd);
-      if (!info.isDirectory()) throw new Error(`mcp server "${server.name}": cwd is not a directory`);
+    signal.throwIfAborted();
+    const cwds = await checkCwds(config.servers, workspaceRoot), firstBad = cwds.findIndex((cwd) => cwd.status === "rejected");
+    signal.throwIfAborted(); // aborted during lstat: close() has run, so start nothing it would miss
+    const results = await Promise.allSettled(config.servers.slice(0, firstBad < 0 ? undefined : firstBad + 1).map(async (server, index) => {
+      const checked = cwds[index]!; if (checked.status === "rejected") throw checked.reason; const cwd = checked.value; // no server after a bad cwd starts
       const client = new McpStdioClient({ command: server.command, args: server.args ?? [], cwd, env: { ...(server.env ?? {}) },
-        clientInfo: { name: "omega-agents", version: "0.0.1" }, ...(server.requestTimeoutMs !== undefined ? { requestTimeoutMs: server.requestTimeoutMs } : {}) });
+        clientInfo: { name: "omega-agents", version: AGENT_HARNESS_VERSION }, ...(server.requestTimeoutMs !== undefined ? { requestTimeoutMs: server.requestTimeoutMs } : {}) });
       const entry: { client: McpClient; pid: number | undefined } = { client, pid: undefined };
       started.push(entry);
       // importMcpTools maps the listed tools in order, so index i of the import IS listed[i].
@@ -130,9 +145,9 @@ export async function mountMcp(config: ResolvedMcp, workspaceRoot: string, signa
       const imported = await importMcpTools(recording, { namePrefix: toolPrefix(server.name), source: `omega-agents-mcp:${server.name}`, trustedServer: false,
         ...(Object.hasOwn(server, "deferLoading") && server.deferLoading !== undefined ? { deferLoading: typeof server.deferLoading === "boolean" ? server.deferLoading : [...server.deferLoading] } : {}) });
       entry.pid = (client as unknown as { child?: { pid?: number } }).child?.pid;
-      signal.throwIfAborted();
-      const declared = new Set(server.readOnlyTools ?? []);
-      for (const name of declared) if (!listed.some((tool) => tool.name === name)) throw new Error(`mcp server "${server.name}" does not offer the declared read-only tool "${name}"`);
+      return { server, imported, listed };
+    }));
+    for (const { server, imported, listed, declared } of inConfigOrder(results, signal)) {
       for (const [index, tool] of imported.entries()) {
         if (tools.length >= MAX_MCP_TOOLS) throw new Error(`MCP servers offer more than ${MAX_MCP_TOOLS} tools`);
         const original = listed[index]!.name;
@@ -157,4 +172,33 @@ export async function mountMcp(config: ResolvedMcp, workspaceRoot: string, signa
 /** Identity of the configured MCP batteries for a named session (server names only; tools vary per run). */
 export function mcpFeature(config: ResolvedMcp | undefined): JsonObject | undefined {
   return config ? { servers: config.servers.map((server) => server.name) } : undefined;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * The servers `mountMcp` started together, in config order, each with its checked read-only declaration. A failure is
+ * thrown at its own server's place, after the servers before it were applied, as a one-at-a-time mount would throw it.
+ */
+function* inConfigOrder<T extends { readonly server: OmegaAgentMcpServer; readonly listed: readonly { readonly name: string }[] }>(
+  results: readonly PromiseSettledResult<T>[], signal: AbortSignal): Generator<T & { readonly declared: ReadonlySet<string> }> {
+  for (const result of results) {
+    if (result.status === "rejected") throw result.reason;
+    signal.throwIfAborted();
+    const { server, listed } = result.value;
+    const declared = new Set(server.readOnlyTools ?? []);
+    for (const name of declared) if (!listed.some((tool) => tool.name === name)) throw new Error(`mcp server "${server.name}" does not offer the declared read-only tool "${name}"`);
+    yield { ...result.value, declared };
+  }
+}
+
+/**
+ * Every server's working directory, checked at once before any server starts: each result is that server's cwd or its
+ * error. `mountMcp` then starts only the servers before the first bad cwd, so that cwd's error keeps its config place.
+ */
+async function checkCwds(servers: readonly OmegaAgentMcpServer[], workspaceRoot: string): Promise<PromiseSettledResult<string>[]> {
+  return Promise.allSettled(servers.map(async (server) => {
+    const cwd = server.cwd ?? workspaceRoot, info = await lstat(cwd);
+    if (!info.isDirectory()) throw new Error(`mcp server "${server.name}": cwd is not a directory`);
+    return cwd;
+  }));
 }

@@ -147,13 +147,8 @@ function writerArgvTargets(words: readonly string[]): readonly string[] {
     }
   } else if (verb === "touch") {
     collect(targets, rest.filter((word) => !word.startsWith("-")));
-  } else if (verb === "sort") {
-    for (let index = 0; index < rest.length; index += 1) {
-      const word = rest[index]!;
-      if (word === "-o" || word === "--output") collect(targets, rest.slice(index + 1, index + 2));
-      else if (word.startsWith("--output=")) collect(targets, [word.slice(9)]);
-      else if (word.startsWith("-o")) collect(targets, [word.slice(2)]);
-    }
+  } else if (verb === "sort" || verb === "uniq" || verb === "tree" || verb === "xxd") {
+    collect(targets, readOnlyBinaryWriteTargets(verb, rest));
   } else if (verb === "patch") {
     // `patch <file> < diff` names its target; `patch -pN` reads the paths from the diff body, which
     // this module cannot see. Report the named operand when there is one.
@@ -267,6 +262,106 @@ function basename(word: string): string {
   const cleaned = unquote(word);
   const slash = cleaned.lastIndexOf("/");
   return slash >= 0 ? cleaned.slice(slash + 1) : cleaned;
+}
+
+const UNIQ_VALUE_FLAGS = new Set(["-f", "--skip-fields", "-s", "--skip-chars", "-w", "--check-chars"]);
+const TREE_VALUE_FLAGS = new Set(["-L", "-P", "-I", "-T", "-H", "--charset", "--filelimit", "--timefmt", "--sort"]);
+const XXD_VALUE_FLAGS = new Set(["-c", "--cols", "-g", "--groupsize", "-l", "--len", "-o", "-s", "--seek", "-n", "--name"]);
+
+function isSortOutputLongFlag(flag: string): boolean {
+  return flag.startsWith("--out") && "--output".startsWith(flag);
+}
+
+/**
+ * File-write targets for commands often treated as purely read-only (`sort`, `uniq`, `tree`, `xxd`).
+ * Shared with `sandbox-command-risk.ts` so file-write tracking and command risk gating stay aligned.
+ */
+export function readOnlyBinaryWriteTargets(verb: string, rest: readonly string[]): readonly string[] {
+  const targets: string[] = [];
+  if (verb === "sort") {
+    const sortValueFlags = new Set([
+      "-k", "-t", "-S", "-T", "--key", "--field-separator", "--buffer-size",
+      "--temporary-directory", "--compress-program", "--files0-from"
+    ]);
+    for (let i = 0; i < rest.length; i += 1) {
+      const word = rest[i]!;
+      if (word === "--") break;
+      const eq = word.indexOf("=");
+      const longFlag = eq >= 0 ? word.slice(0, eq) : word;
+      if (word === "-o" || (eq < 0 && isSortOutputLongFlag(longFlag))) {
+        collect(targets, rest.slice(i + 1, i + 2));
+        i += 1;
+      } else if (eq >= 0 && isSortOutputLongFlag(longFlag)) {
+        collect(targets, [word.slice(eq + 1)]);
+      } else if (word.startsWith("-") && !word.startsWith("--") && word.length > 1) {
+        const oIdx = word.indexOf("o", 1);
+        if (oIdx >= 1) {
+          const attached = word.slice(oIdx + 1);
+          if (attached.length > 0) collect(targets, [attached]);
+          else {
+            collect(targets, rest.slice(i + 1, i + 2));
+            i += 1;
+          }
+        } else if (sortValueFlags.has(word)) {
+          i += 1;
+        }
+      } else if (word.startsWith("--") && eq < 0 && sortValueFlags.has(word)) {
+        i += 1;
+      }
+    }
+    return targets;
+  }
+  if (verb === "uniq" || verb === "xxd") {
+    const valueFlags = verb === "uniq" ? UNIQ_VALUE_FLAGS : XXD_VALUE_FLAGS;
+    const operands: string[] = [];
+    let afterDash = false;
+    for (let i = 0; i < rest.length; i += 1) {
+      const word = rest[i]!;
+      if (!afterDash && word === "--") { afterDash = true; continue; }
+      if (!afterDash && word.startsWith("-") && word !== "-") {
+        if (!word.includes("=") && valueFlags.has(word)) i += 1;
+        continue;
+      }
+      operands.push(word);
+    }
+    const target = operands[1];
+    if (operands.length >= 2 && target !== undefined && target !== "-" && !isDevicePath(target)) {
+      collect(targets, [target]);
+    }
+    return targets;
+  }
+  if (verb === "tree") {
+    for (let i = 0; i < rest.length; i += 1) {
+      const word = rest[i]!;
+      if (word === "--") break;
+      if (word === "-o" || word === "--output") {
+        const candidate = rest[i + 1];
+        if (candidate !== undefined && !isDevicePath(candidate)) collect(targets, [candidate]);
+        i += 1;
+      } else if (word.startsWith("--output=")) {
+        const candidate = word.slice("--output=".length);
+        if (!isDevicePath(candidate)) collect(targets, [candidate]);
+      } else if (word.startsWith("-") && !word.startsWith("--") && word.length > 1) {
+        const oIdx = word.indexOf("o", 1);
+        if (oIdx >= 1) {
+          const attached = word.slice(oIdx + 1);
+          if (attached.length > 0) {
+            if (!isDevicePath(attached)) collect(targets, [attached]);
+          } else {
+            const candidate = rest[i + 1];
+            if (candidate !== undefined && !isDevicePath(candidate)) collect(targets, [candidate]);
+            i += 1;
+          }
+        } else if (TREE_VALUE_FLAGS.has(word)) {
+          i += 1;
+        }
+      } else if (word.startsWith("--") && TREE_VALUE_FLAGS.has(word)) {
+        i += 1;
+      }
+    }
+    return targets;
+  }
+  return targets;
 }
 
 /** Only exact standard sinks; the rest of /dev can contain aliases to ordinary files. */

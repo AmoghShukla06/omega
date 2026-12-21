@@ -25,7 +25,7 @@ async function runOptions(extra: Pick<CreateHarnessAgentOptions, "actionFollowTh
     id: "aft-script", supports: ["text"],
     async generate(_request: ModelRequest): Promise<ModelResponse> { return { content: "Done." }; }
   };
-  const result = await createHarnessAgent({ profile: { ...leanProfile(), webSearch: false }, provider, ...extra })
+  const result = await createHarnessAgent({ profile: { ...leanProfile(), webSearch: false }, provider, ...extra, sandboxKind: "local" })
     .runTask({ taskId: "aft", goal: "Say done.", workdir: root, maxTurns: 4, allowedTools: ["file_read"] });
   expect(result.status).toBe("completed");
   expect(seen.length).toBeGreaterThan(0);
@@ -34,8 +34,8 @@ async function runOptions(extra: Pick<CreateHarnessAgentOptions, "actionFollowTh
 
 describe("createHarnessAgent actionFollowThrough", () => {
   it("rejects bad actionFollowThrough policies before starting a task", () => {
-    expect(() => createHarnessAgent({ provider: { id: "stub", supports: ["text"], async generate() { return { content: "Noted." }; } }, actionFollowThrough: { maxContinuations: -1 } })).toThrow(RangeError);
-    expect(() => createHarnessAgent({ actionFollowThrough: true as never })).toThrow(TypeError);
+    expect(() => createHarnessAgent({ provider: { id: "stub", supports: ["text"], async generate() { return { content: "Noted." }; } }, actionFollowThrough: { maxContinuations: -1 }, sandboxKind: "local" })).toThrow(RangeError);
+    expect(() => createHarnessAgent({ actionFollowThrough: true as never, sandboxKind: "local" })).toThrow(TypeError);
   });
 
   it("a task check repair is not a user reply to a file_write proposal", async () => {
@@ -49,7 +49,7 @@ describe("createHarnessAgent actionFollowThrough", () => {
       return { content: requests.length === 1 ? "Shall I run file_write on the note?" : "Noted." };
     } };
     let checks = 0;
-    const result = await createHarnessAgent({ provider, profile: { ...leanProfile(), webSearch: false } }).runTask({
+    const result = await createHarnessAgent({ provider, profile: { ...leanProfile(), webSearch: false }, sandboxKind: "local" }).runTask({
       taskId: "repair", goal: "Check the note.", workdir: root, maxTurns: 6, allowedTools: ["file_write"],
       completionCheck: async () => ({ passed: ++checks === 2 })
     });

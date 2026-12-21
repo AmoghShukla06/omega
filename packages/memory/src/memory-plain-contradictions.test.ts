@@ -3,7 +3,7 @@ import { createMemoryConflictReview, InMemoryMemoryStore } from "./stores/memory
 import { runDreamCycle } from "./dreaming/engine.js";
 import { detectContradictions } from "./guards/contradiction.js";
 
-describe("Memory deduplication, plain-language supersession, and dream zero-model accounting (OME-1584)", () => {
+describe("Memory deduplication, plain-language supersession, and dream zero-model accounting", () => {
   it("deduplicates exact and whitespace/case-normalized duplicates when put with deduplicate: true", async () => {
     const store = new InMemoryMemoryStore({ embedder: null });
     const first = await store.put(
@@ -72,7 +72,7 @@ describe("Memory deduplication, plain-language supersession, and dream zero-mode
     expect(review.stats.total).toBeGreaterThanOrEqual(1);
     expect(review.conflicts.some((c) => c.target.id === paris.id && c.kind === "supersession")).toBe(true);
 
-    // Pre-dream retrieval ranks the newer Berlin fact strictly above superseded Paris (OME-1584 AC2)
+    // Pre-dream retrieval ranks the newer Berlin fact strictly above superseded Paris (AC2)
     const preDreamResults = await store.search({
       text: "Where does Alice live?",
       scopes: ["workspace"],
@@ -159,5 +159,69 @@ describe("Memory deduplication, plain-language supersession, and dream zero-mode
     );
     expect(detected).toHaveLength(1);
     expect(detected[0]?.existingEventId).toBe("ev_1");
+  });
+
+  it("detects dated plain-language updates (As of <date> ... changed to ...) in conflicts, pre-dream search ranking, and dreaming", async () => {
+    let tick = 0;
+    const now = () => new Date(Date.parse("2026-05-01T10:00:00.000Z") + tick++ * 60_000).toISOString();
+    const store = new InMemoryMemoryStore({ embedder: null, now });
+
+    const older = await store.put({
+      scope: "workspace",
+      workspaceId: "ws-dated",
+      content: "The deployment region is us-east-1.",
+      tags: [],
+      importance: 0.7
+    });
+    const newer = await store.put({
+      scope: "workspace",
+      workspaceId: "ws-dated",
+      content: "As of 2026-05-01, the deployment region changed to eu-west-1.",
+      tags: [],
+      importance: 0.7
+    });
+
+    const olderLead = await store.put({
+      scope: "workspace",
+      workspaceId: "ws-dated",
+      content: "Alice's home city is Paris.",
+      tags: [],
+      importance: 0.7
+    });
+    const newerLead = await store.put({
+      scope: "workspace",
+      workspaceId: "ws-dated",
+      content: "As of May 1, 2026, Alice's home city changed to Berlin.",
+      tags: [],
+      importance: 0.7
+    });
+
+    const review = createMemoryConflictReview({
+      records: await store.list(),
+      blocks: [],
+      links: [],
+      options: { workspaceId: "ws-dated" }
+    });
+    expect(review.conflicts.some((c) => c.target.id === older.id && c.kind === "supersession")).toBe(true);
+    expect(review.conflicts.some((c) => c.target.id === olderLead.id && c.kind === "supersession")).toBe(true);
+
+    const search = await store.search({
+      text: "What is the deployment region?",
+      scopes: ["workspace"],
+      workspaceId: "ws-dated"
+    });
+    expect(search[0]?.record.id).toBe(newer.id);
+    const oldHit = search.find((h) => h.record.id === older.id);
+    expect(oldHit).toBeDefined();
+    expect(search[0]!.score).toBeGreaterThan(oldHit!.score);
+
+    const receipt = await runDreamCycle(store, {
+      now: () => "2026-05-02T03:00:00.000Z",
+      decayEviction: false
+    });
+    expect(receipt.metrics.conflictsDetected).toBeGreaterThanOrEqual(2);
+    expect(receipt.metrics.conflictsResolved).toBeGreaterThanOrEqual(2);
+    expect(receipt.metrics.tokensUsed).toBe(0);
+    expect(receipt.metrics.costUsd).toBe(0);
   });
 });

@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  checkoutCommand, checkoutNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
+  checkoutCommand, checkoutNodeCommand, hubNodeCommand, currentProcessCommand, execOwnShellScript, firstOwnFile, keptPackageCommand, keptPackageDir, ModuleScopeError, omegaCheckoutRoot,
   ownCliCommand, ownFile, ownNodeCommand, ownPackage, ownPackageFile, refuseHeldPath, resolveProjectDependency, runKeptPackageSync, spawnUserShellCommand, userModuleUrl,
   userNodeCommand
 } from "./module-scope.js";
@@ -226,5 +226,17 @@ describe("shell scripts and shell commands", () => {
     expect(code).toBe(0);
     expect(realpathSync(stdout)).toBe(realpathSync(project));
     expect(() => spawnUserShellCommand("   ", project)).toThrow(ModuleScopeError);
+  });
+});
+
+describe("hubNodeCommand", () => {
+  it("builds a node command for a valid Hub root and refuses empty or held paths", () => {
+    const { root, project } = installedLayout();
+    expect(hubNodeCommand(root, ["--import", "preload.mjs", "main.mjs"])).toEqual({
+      command: process.execPath,
+      args: ["--import", "preload.mjs", "main.mjs"]
+    });
+    expect(() => hubNodeCommand("   ", [])).toThrow(ModuleScopeError);
+    expect(() => hubNodeCommand(path.join(project, "node_modules", "@omega", "core"), [])).toThrow(ModuleScopeError);
   });
 });

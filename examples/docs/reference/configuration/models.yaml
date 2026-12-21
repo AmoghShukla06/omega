@@ -1,0 +1,33 @@
+# ~/.omega/models.yaml (or models.json). A project's .omega/models.yaml wins over it, field by field.
+version: 1
+providers:
+  my-vllm:
+    label: My vLLM
+    baseUrl: https://vllm.example.com/v1
+    auth:
+      env: MY_VLLM_API_KEY
+    headers:
+      X-Team: agents
+models:
+  - id: qwen3-coder-30b
+    provider: my-vllm
+    name: Qwen3 Coder 30B
+    contextWindow: 262144
+    maxOutputTokens: 32768
+    pricing: {input: 0.1, output: 0.4}
+    capabilities:
+      tools: true
+      reasoning: [low, high, max]
+    defaultEffort: high
+  - id: claude-sonnet-4-6
+    provider: anthropic
+    contextWindow: 1000000
+    compaction:
+      autoCompactPercent: 80
+      strategy: tool-gist
+hide:
+  - "openai/*-preview"
+compaction:
+  autoCompactPercent: 85
+  strategy: keep-recent
+  keepRecentTurns: 6

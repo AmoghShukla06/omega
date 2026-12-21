@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/observability/otel-collector.md": {
       "packages/core/src/otel-egress.ts:1062-1063": [{ "text": "* Encoding: `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, else `OTEL_EXPORTER_OTLP_PROTOCOL` selects", "sha": "07597df72cc1" }],
-      "packages/core/src/otel-egress.ts:1107-1113": [{ "text": "const protocol = env[protocolVariable];", "sha": "c25e3cfe3488" }],
+      "packages/core/src/otel-egress.ts:1107-1114": [{ "text": "const protocol = env[protocolVariable];", "sha": "e6e18663fe3b" }],
       "packages/core/src/otel-egress.ts:123-127": [{ "text": "/**", "sha": "545105f4519a" }],
       "packages/core/src/otel-egress.ts:488": [{ "text": "this.protobuf = options.protocol === \"http/protobuf\";", "sha": "00f9ea80b910" }],
       "packages/core/src/otel-egress.ts:918-932": [{ "text": "requests.push(this.protobuf", "sha": "7ef3322aa2ed" }]

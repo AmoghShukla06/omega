@@ -93,7 +93,7 @@ This staging option publishes nothing and does not change `publish-local.mjs`, w
 ## Public registries hold only releases
 
 What an anonymous user sees on npm and Docker Hub is what Omega releases: the `x.y.z` versions of the
-25 `@future-agi/omega*` packages that `.github/workflows/publish.yml` publishes with trusted publishing, and
+32 `@future-agi/omega*` packages that `.github/workflows/publish.yml` publishes with trusted publishing, and
 the five images (`omega-cli`, `omega-server`, `omega-studio`, `omega-sandbox`, `omega-computer`) with release
 tags and `latest`: `docker-publish.yml` pushes them to GHCR on a `v<version>` tag, and the `futureagi`
 Docker Hub organisation carries the same names (nothing in this repository pushes to Docker Hub). A

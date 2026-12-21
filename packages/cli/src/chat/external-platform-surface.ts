@@ -878,20 +878,10 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
     summary: "image attachment posture - /image <path>",
     category: "terminal",
     argumentMode: { kind: "required-freeform" },
-    purpose: "Make image attachment intent explicit while terminal chat v1 stays text, file, diff, and receipt oriented.",
-    external: ["attach image input through a host surface that supports multimodal turns"],
-    local: ["/context --json", "/add <path>", "/handoff --json"],
-    next: ["/context --json", "/add <path>", "/handoff --json"]
-  },
-  {
-    name: "/cd",
-    summary: "workspace relocation posture - /cd <path>",
-    category: "terminal",
-    argumentMode: { kind: "required-freeform" },
-    purpose: "Explain how to move workspaces without silently changing this running chat's root.",
-    external: ["start a new terminal chat in the target working directory"],
-    local: ["omega chat --workspace <path>", "/handoff --json", "/sessions --json"],
-    next: ["/handoff --json", "omega chat --workspace <path>"]
+    purpose: "Guide users to inline @<path> mentions or Ctrl+V clipboard image paste instead of a retired /image command.",
+    external: ["paste images from the clipboard with Ctrl+V or mention @<path> in chat"],
+    local: ["@<path>", "/context --json", "/handoff --json"],
+    next: ["@<path>", "/context --json", "/handoff --json"]
   },
   {
     name: "/chrome",
@@ -1297,9 +1287,9 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/autofix-pr", omegaCommand: "/pr-comments --json | /code-review [scope] | /test | /lint", coverage: "posture", note: "hosted PR autofix requires backend support and stays hidden from end-user slash UX" },
   { externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent", note: "Omega launches bounded local background lanes instead of detaching the whole session" },
   { externalCommand: "/batch", omegaCommand: "/agents --json | /background coder <task> | /tasks --json", coverage: "posture", note: "not available in this release: no hosted batch orchestration; /background and /tasks run here" },
-  { externalCommand: "/branch", omegaCommand: "/branch <name>", coverage: "native", note: "branch workflow is a governed model-backed prompt" },
-  { externalCommand: "/btw", omegaCommand: "/side <note>", coverage: "native-alias", note: "quick aside is carried as side-channel operator context" },
-  { externalCommand: "/cd", omegaCommand: "/cd <path>", coverage: "posture", note: "workspace relocation intent is guidance-only; start a new chat at the target root" },
+  { externalCommand: "/branch", omegaCommand: "/fork [session-id]", coverage: "native", note: "branching the conversation is /fork; Omega's /branch <name> makes a governed git branch and points to /fork" },
+  { externalCommand: "/btw", omegaCommand: "/btw <question>", coverage: "native", note: "side question answered from the current context; the exchange is not added to the conversation" },
+  { externalCommand: "/cd", omegaCommand: "/cd <path>", coverage: "native", note: "moves the chat to another folder after a directory-trust check and keeps its history (the chat restarts there)" },
   { externalCommand: "/chrome", omegaCommand: "/chrome", coverage: "posture", note: "browser integration setup is inspected without launching Chrome" },
   { externalCommand: "/claude-api", omegaCommand: "/claude-api", coverage: "posture", note: "provider API helper intent maps to local model, MCP, resource, prompt, and skill inspection" },
   { externalCommand: "/clear", omegaCommand: "/clear [chat|context|screen]", coverage: "native", note: "fresh chat/context clearing is native; /cls keeps the screen-only terminal clear" },
@@ -1308,7 +1298,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/compact", omegaCommand: "/compact [instructions]", coverage: "native", note: "context compaction is a native chat workflow" },
   { externalCommand: "/config", omegaCommand: "/config [key=value ...] [--help] [--json]", coverage: "native", note: "configuration posture plus session-local direct setting is native and no-turn" },
   { externalCommand: "/context", omegaCommand: "/context [all] --json", coverage: "native", note: "context usage, expanded all-mode, and repair links are native typed receipts" },
-  { externalCommand: "/copy", omegaCommand: "/copy [N] --json", coverage: "native", note: "latest and Nth-latest response copy/fallback posture is native" },
+  { externalCommand: "/copy", omegaCommand: "/copy [N] --json", coverage: "native", note: "latest and Nth-latest response copy, single code-block copy (/copy code [n]), and the fallback posture are native" },
   { externalCommand: "/cost", omegaCommand: "/cost --json", coverage: "native", note: "cost is a native compact usage receipt" },
   { externalCommand: "/debug", omegaCommand: "/debug --json", coverage: "native", note: "debug/runtime posture is native and no-turn" },
   { externalCommand: "/deep-research", omegaCommand: "/background researcher <question> | /resources --json", coverage: "posture", note: "hosted deep research requires backend support and is not exposed as an end-user slash command" },
@@ -1316,10 +1306,10 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/desktop", omegaCommand: "/export [file]", coverage: "posture", note: "retired: there is no desktop app; typed, it answers one line pointing at /export" },
   { externalCommand: "/diff", omegaCommand: "/diff --json", coverage: "native", note: "recent edit/diff inspection is native" },
   { externalCommand: "/doctor", omegaCommand: "/doctor --json", coverage: "native", note: "health diagnostics are native no-turn receipts" },
-  { externalCommand: "/effort", omegaCommand: "/effort low|medium|high|xhigh", coverage: "native", note: "reasoning effort is native operator state and maps to provider request parameters on supported models" },
+  { externalCommand: "/effort", omegaCommand: "/effort [low|medium|high|xhigh|max]", coverage: "native", note: "reasoning effort is native operator state, lists only the levels the current model takes, is remembered per model, and maps to provider request parameters" },
   { externalCommand: "/exit", omegaCommand: "/exit", coverage: "native", note: "session exit is native" },
   { externalCommand: "/export", omegaCommand: "/export [workspace-relative-file]", coverage: "native", note: "transcript export is native and governed" },
-  { externalCommand: "/fast", omegaCommand: "/fast [on|off|status]", coverage: "native", note: "fast-response steering and status inspection are native operator state" },
+  { externalCommand: "/fast", omegaCommand: "/fast [on|off|status]", coverage: "native", note: "turns the route's fast tier (Anthropic fast mode, OpenAI priority processing) on or off where it has one, else low-effort steering; status inspection is native operator state" },
   { externalCommand: "/feedback", omegaCommand: "/feedback <note>", coverage: "native", note: "feedback/bug receipts are local and no-turn" },
   { externalCommand: "/fewer-permission-prompts", omegaCommand: "/fewer-permission-prompts", coverage: "posture", note: "permission tuning maps to explicit approvals and sandbox controls" },
   { externalCommand: "/focus", omegaCommand: "/focus", coverage: "posture", note: "focus-view intent maps to statusline, compact dry-run, and context receipts" },
@@ -1718,9 +1708,6 @@ function buildExternalPlatformNativeAliasProof(
 function nativeAliasProofCommand(externalCommand: string): string {
   if (externalCommand === "/add-dir") {
     return "/add-dir <path> --json";
-  }
-  if (externalCommand === "/btw") {
-    return "/btw <note>";
   }
   if (externalCommand === "/memories" || externalCommand === "/stats") {
     return `${externalCommand} --json`;

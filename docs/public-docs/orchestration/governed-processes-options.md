@@ -52,7 +52,8 @@ export async function main() {
     name: "nightly-desk", // (1)
     sandboxOptions: { baseDir: join(root, "sandboxes") },
     now: () => Date.parse("2026-09-25T02:00:00.000Z") + 1_000 * tick++, // (2)
-    newId: (prefix) => `${prefix}_${++serial}` // (3)
+    newId: (prefix) => `${prefix}_${++serial}`,
+    sandbox: "local" // (3)
   }).start();
   const run = await harness
     .defineAgentProcess({
@@ -69,7 +70,6 @@ export async function main() {
     receiptId: run.receipts[0]?.id,
     receiptAt: run.receipts[0]?.generatedAt
   };
-}
 ```
 
 <!-- annotations -->
@@ -123,17 +123,17 @@ async function bootAndRun(config: HarnessConfig) {
 export async function main() {
   const root = tempRoot();
   const sandboxOptions = { baseDir: join(root, "sandboxes") };
-  const inMemory = await bootAndRun({ name: "desk", sandboxOptions });
-  const onDisk = await bootAndRun({ name: "desk", rootDir: join(root, "state"), sandboxOptions });
+  const inMemory = await bootAndRun({ name: "desk", sandbox: "local", sandboxOptions });
+  const onDisk = await bootAndRun({ name: "desk", rootDir: join(root, "state"), sandbox: "local", sandboxOptions });
   const noArtifacts = await bootAndRun({
     name: "desk",
-    rootDir: join(root, "state"),
+    rootDir: join(root, "state"), sandbox: "local",
     sandboxOptions,
     planes: { artifacts: false } // (2)
   });
 
   const rootDir = join(root, "state");
-  const reboot = await defineHarness({ name: "desk", rootDir, sandboxOptions }).start();
+  const reboot = await defineHarness({ name: "desk", rootDir, sandboxOptions, sandbox: "local" }).start();
   const remembered = reboot.os.processes.listProcesses().map((record) => record.status); // (3)
   await reboot.stop();
   return { root, inMemory, onDisk, noArtifacts, remembered };
@@ -169,7 +169,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`durable` is `rootDir !== undefined`, and the artifact store is built only when `durable && planes.artifacts !== false` (`packages/core/src/harness-os/runtime/create-harness-os.ts:374-376`, `:501-519`). Required-plane refusal and disabled realtime behavior are defined in `packages/core/src/harness-os/runtime/create-harness-os.ts:222-271`. `requireArtifacts` throws `artifacts_unavailable` (`packages/core/src/harness-os/sdk/internal.ts:168-177`). The root lock and its take-over rules: `packages/core/src/harness-os/runtime/root-lock.ts:1-13`. The workspace ledger and the boot sweep: `packages/core/src/harness-os/sdk/workspace-ledger.ts:1-13`.
+`durable` is `rootDir !== undefined`, and the artifact store is built only when `durable && planes.artifacts !== false` (`packages/core/src/harness-os/runtime/create-harness-os.ts:374-376`, `:501-519`). Required-plane refusal and disabled realtime behavior are defined in `packages/core/src/harness-os/runtime/create-harness-os.ts:222-271`. `requireArtifacts` throws `artifacts_unavailable` (`packages/core/src/harness-os/sdk/internal.ts:174-183`). The root lock and its take-over rules: `packages/core/src/harness-os/runtime/root-lock.ts:1-13`. The workspace ledger and the boot sweep: `packages/core/src/harness-os/sdk/workspace-ledger.ts:1-13`.
 
 </details>
 
@@ -193,7 +193,8 @@ export async function main() {
       baseDir: join(root, "sandboxes"),
       defaultTimeoutMs: 300, // (1)
       maxOutputBytes: 64
-    }
+    },
+    sandbox: "local"
   }).start();
   const limited = await harness
     .defineAgentProcess({
@@ -236,7 +237,6 @@ export async function main() {
     .start();
   await custom.stop();
   return { root, limited: limited.value, seen };
-}
 ```
 
 <!-- annotations -->
@@ -261,7 +261,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`resolveSandboxProvider` (`packages/core/src/harness-os/sdk/internal.ts:121-141`); the Windows and deletion-mode checks for `"container"` are in `validateConfig` (`packages/core/src/harness-os/sdk/internal.ts:54-85`).
+`resolveSandboxProvider` (`packages/core/src/harness-os/sdk/internal.ts:127-147`); the Windows and deletion-mode checks for `"container"` are in `validateConfig` (`packages/core/src/harness-os/sdk/internal.ts:60-91`).
 
 </details>
 
@@ -282,7 +282,8 @@ export async function main() {
   const harness = await defineHarness({
     name: "desk",
     sandboxOptions: { baseDir: join(root, "sandboxes") },
-    budgetDefaults: { maxTokens: 1_000, maxWallMs: 50 } // (1)
+    budgetDefaults: { maxTokens: 1_000, maxWallMs: 50 },
+    sandbox: "local" // (1)
   }).start();
 
   const tokens = await harness
@@ -322,7 +323,6 @@ export async function main() {
     flagged: { status: flagged.record.status, value: flagged.value, pressure },
     slowSilent: { status: slowSilent.record.status, error: slowSilent.error?.message.replace(/ \S+ killed/, " killed") }
   };
-}
 ```
 
 <!-- annotations -->
@@ -359,7 +359,7 @@ Call `recordSpend` after every paid or slow step, with the tokens and cost you k
 
 <details><summary>Source</summary>
 
-`resolveBudget` merges the two and defaults `killOnExceeded` to `true` (`packages/core/src/harness-os/sdk/internal.ts:158-174`). The kernel measures wall time at `recordSpend` and compares with a strict `>` (`packages/core/src/harness-os/process/kernel.ts:339-383`, `packages/core/src/harness-os/process/budget.ts:44-68`).
+`resolveBudget` merges the two and defaults `killOnExceeded` to `true` (`packages/core/src/harness-os/sdk/internal.ts:164-180`). The kernel measures wall time at `recordSpend` and compares with a strict `>` (`packages/core/src/harness-os/process/kernel.ts:346-390`, `packages/core/src/harness-os/process/budget.ts:44-68`).
 
 </details>
 
@@ -416,7 +416,8 @@ export async function main() {
     const harness = await defineHarness({
       name: "release-desk",
       sandboxOptions: { baseDir: join(root, "sandboxes") },
-      ...(promotionPolicy !== undefined ? { promotionPolicy } : {})
+      ...(promotionPolicy !== undefined ? { promotionPolicy } : {}),
+      sandbox: "local"
     }).start();
     const promotedAt = new Date().toISOString();
     const context = { release, environment: "staging" as const, promotedAt };
@@ -430,7 +431,6 @@ export async function main() {
     strongRelease: await decide({ releaseTrustTier: "strong" }), // (3)
     strongFloor: await decide({ minTrustTier: "strong" }) // (4)
   };
-}
 ```
 
 <!-- annotations -->
@@ -471,7 +471,8 @@ export async function main() {
       name: "desk",
       sandboxOptions: { baseDir: join(root, "sandboxes") },
       promotionPolicy,
-      ...(now !== undefined ? { now } : {})
+      ...(now !== undefined ? { now } : {}),
+      sandbox: "local"
     }).start();
     const { decision } = await harness.runGovernedCommand({
       command: process.execPath,
@@ -487,7 +488,6 @@ export async function main() {
     slow: await check({ maxReceiptAgeMs: 60_000 }, twoMinutesPerCall), // (3)
     slowNoLimit: await check({}, twoMinutesPerCall)
   };
-}
 ```
 
 <!-- annotations -->
@@ -526,7 +526,8 @@ export async function main() {
     const harness = await defineHarness({
       name: "desk",
       sandboxOptions: { baseDir: join(root, "sandboxes") },
-      promotionPolicy
+      promotionPolicy,
+      sandbox: "local"
     }).start();
     const { decision } = await harness.runGovernedCommand({
       command: process.execPath,
@@ -554,7 +555,6 @@ export async function main() {
       allowPrivateData: true
     })
   };
-}
 ```
 
 <!-- annotations -->
@@ -588,7 +588,7 @@ Keep `allowSelfAuthoredGrader` off. With it on, a result the grader produced its
 
 <details><summary>Source</summary>
 
-The three rules (`packages/core/src/harness-os/promotion/rules.ts:344-389`). Declared hygiene is read from the decision input or the subject's metadata (`packages/core/src/harness-os/promotion/internal.ts:85-103`); `promoteReceipt` passes a governed command's or `ctx.verify`'s `evidenceHygiene` as the decision input (`packages/core/src/harness-os/sdk/internal.ts:249-262`). The release gate declares none (`packages/core/src/harness-os/runtime/release-gate.ts:179-216`).
+The three rules (`packages/core/src/harness-os/promotion/rules.ts:344-389`). Declared hygiene is read from the decision input or the subject's metadata (`packages/core/src/harness-os/promotion/internal.ts:85-103`); `promoteReceipt` passes a governed command's or `ctx.verify`'s `evidenceHygiene` as the decision input (`packages/core/src/harness-os/sdk/internal.ts:255-268`). The release gate declares none (`packages/core/src/harness-os/runtime/release-gate.ts:179-216`).
 
 </details>
 
@@ -641,7 +641,8 @@ export async function main() {
           ]
         })
       }
-    ]
+    ],
+    sandbox: "local"
   }).start();
   const { os } = harness;
   const contract = os.contracts.createGroundTruthContract({
@@ -661,7 +662,6 @@ export async function main() {
     bad: bad.status,
     verifier: good.verifier
   };
-}
 ```
 
 <!-- annotations -->
@@ -727,12 +727,12 @@ export async function main() {
   const rootDir = join(root, "state");
   const sandboxOptions = { baseDir: join(root, "sandboxes") };
 
-  const first = await defineHarness({ name: "desk", rootDir, sandboxOptions }).start();
+  const first = await defineHarness({ name: "desk", rootDir, sandboxOptions, sandbox: "local" }).start();
   first.os.memory.append({ ...note, content: { text: "Backups run at 02:00." } });
   await first.stop();
   appendFileSync(join(rootDir, "memory", "events.jsonl"), "{not json\n"); // a corrupt line
 
-  const tolerant = await defineHarness({ name: "desk", rootDir, sandboxOptions }).start(); // (1)
+  const tolerant = await defineHarness({ name: "desk", rootDir, sandboxOptions, sandbox: "local" }).start(); // (1)
   const loaded = tolerant.os.memory.list().length;
   const quarantined = tolerant.os.memory.loadReport()?.quarantined.length;
   await tolerant.stop();
@@ -740,7 +740,7 @@ export async function main() {
   let strictError = "";
   try {
     const memory = { strictLoad: true }; // (2)
-    await defineHarness({ name: "desk", rootDir, sandboxOptions, memory }).start();
+    await defineHarness({ name: "desk", rootDir, sandboxOptions, memory, sandbox: "local" }).start();
   } catch (error) {
     strictError = (error as { code?: string }).code ?? String(error);
   }
@@ -750,7 +750,8 @@ export async function main() {
     name: "desk",
     rootDir: sqliteDir,
     sandboxOptions,
-    memory: { sqliteEventLogPath: join(sqliteDir, "memory.db"), sqliteTimeoutMs: 500 } // (3)
+    memory: { sqliteEventLogPath: join(sqliteDir, "memory.db"), sqliteTimeoutMs: 500 },
+    sandbox: "local" // (3)
   }).start();
   sqlite.os.memory.append({ ...note, content: { text: "Stored in SQLite." } });
   await sqlite.stop();
@@ -759,7 +760,6 @@ export async function main() {
     jsonl: existsSync(join(sqliteDir, "memory"))
   };
   return { root, loaded, quarantined, strictError, inSqlite };
-}
 ```
 
 <!-- annotations -->
@@ -818,7 +818,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const run = await harness
     .defineAgentProcess({
@@ -832,7 +833,6 @@ export async function main() {
   await harness.stop();
   const { identity, permissions, ref, kind } = run.record;
   return { root, identity, permissions, societyId: ref.societyId, kind, memoryScope: run.value };
-}
 ```
 
 <!-- annotations -->
@@ -875,7 +875,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const outcome = async (body: Parameters<typeof harness.defineAgentProcess>[0]["main"]) => {
     const { record, value, error } = await harness
@@ -899,7 +900,6 @@ export async function main() {
   };
   await harness.stop();
   return { root, ...results };
-}
 ```
 
 <!-- annotations -->
@@ -968,7 +968,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const passing = await harness.runGovernedCommand({
     files: { "pkg/VERSION": "2.4.0" },
@@ -988,7 +989,6 @@ export async function main() {
   const line = (result: typeof passing) =>
     `${result.receipt.status} -> ${result.decision.decision}`;
   return { root, passing: line(passing), failing: line(failing), literal: line(literal) };
-}
 ```
 
 <!-- annotations -->
@@ -1017,7 +1017,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const kept = await harness.runGovernedCommand({
     label: "nightly-build", // (1)
@@ -1036,7 +1037,6 @@ export async function main() {
   const destroyed = !existsSync(workspace.rootDir);
   await harness.stop();
   return { root, receipt: kept.receipt.status, label: workspace.label, seeded, destroyed };
-}
 ```
 
 <!-- annotations -->
@@ -1066,7 +1066,7 @@ export async function main() {
   const root = tempRoot();
   const sandboxOptions = { baseDir: join(root, "sandboxes") };
   const rootDir = join(root, "state");
-  const durable = await defineHarness({ name: "desk", rootDir, sandboxOptions }).start();
+  const durable = await defineHarness({ name: "desk", rootDir, sandboxOptions, sandbox: "local" }).start();
   const collected = await durable.runGovernedCommand({
     command: node,
     args: ["-e", REPORT],
@@ -1080,7 +1080,7 @@ export async function main() {
   });
   await durable.stop();
 
-  const inMemory = await defineHarness({ name: "desk", sandboxOptions }).start();
+  const inMemory = await defineHarness({ name: "desk", sandboxOptions, sandbox: "local" }).start();
   const refused = await inMemory
     .runGovernedCommand({ command: node, args: ["-e", REPORT], collect: ["out/*.md"] }) // (1)
     .catch((error: { code?: string }) => error.code);
@@ -1123,7 +1123,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "build-desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const byAgent = await harness.runGovernedCommand({
     command: node,
@@ -1151,7 +1152,6 @@ export async function main() {
     selfGraded: summary(selfGraded),
     weakContract: summary(weakContract)
   };
-}
 ```
 
 <!-- annotations -->
@@ -1170,7 +1170,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`runGovernedCommand` seeds, runs setup, verifies, collects and decides in `packages/core/src/harness-os/sdk/run-governed-command.ts:79-152`. The producer reaches the decision in `promoteReceipt` (`packages/core/src/harness-os/sdk/internal.ts:249-262`), and the independence rule is in `packages/core/src/harness-os/promotion/rules.ts:344-363`.
+`runGovernedCommand` seeds, runs setup, verifies, collects and decides in `packages/core/src/harness-os/sdk/run-governed-command.ts:79-152`. The producer reaches the decision in `promoteReceipt` (`packages/core/src/harness-os/sdk/internal.ts:255-268`), and the independence rule is in `packages/core/src/harness-os/promotion/rules.ts:344-363`.
 
 </details>
 
@@ -1217,7 +1217,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const producer = { id: "ops", source: "runtime" } as const;
   const notes: [OmegaMemoryScopeRef, string][] = [
@@ -1251,7 +1252,6 @@ export async function main() {
     exactPlusTeam,
     header: `${translatorId} v${translatorVersion} (${scopeInheritance})`
   };
-}
 ```
 
 <!-- annotations -->
@@ -1285,10 +1285,10 @@ export async function main() {
 
 <!-- include: examples/docs/orchestration/governed-processes/memory-views.ts#L59-L62 -->
 ```ts
+
   const trusted = harness.defineMemoryView({ id: "billing-facts", scope: ACME }).entries(); // (4)
   const review = harness
     .defineMemoryView({ id: "billing-review", scope: ACME, includeUnverified: true })
-    .entries();
 ```
 
 <details><summary>Source</summary>
@@ -1326,7 +1326,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const writer = harness.defineAgentProcess({
     name: "Nightly Report Writer",
@@ -1354,7 +1355,6 @@ export async function main() {
     named: summary(named),
     refused
   };
-}
 ```
 
 <!-- annotations -->
@@ -1388,7 +1388,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const converter = harness.defineTool({ // (1) a draft: no probes, so never admitted
     name: "converter",
@@ -1412,7 +1413,6 @@ export async function main() {
     allowedSkills: withoutGrants.allowedSkills,
     refused
   };
-}
 ```
 
 <!-- annotations -->
@@ -1439,7 +1439,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const writer = harness.defineAgentProcess({ name: "report-writer", main: async () => "ok" });
 
@@ -1480,7 +1481,6 @@ export async function main() {
     denying: JSON.stringify(denying.approvalPolicy),
     badSchedule: refused("every morning")
   };
-}
 ```
 
 <!-- annotations -->
@@ -1510,7 +1510,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`toManagedAgentSpec` (`packages/core/src/harness-os/sdk/graduate.ts:62-105`) and the handle's default sandbox kind (`packages/core/src/harness-os/sdk/define-agent-process.ts:151-155`). `createManagedAgentSpec` checks the schedule's format only (`packages/core/src/harness-os/managed/spec.ts:9-10`, `:382-416`, `packages/core/src/harness-os/managed/types.ts:262`) and the approval policy (`packages/core/src/harness-os/managed/spec.ts:310-331`). The managed server is part of the hosted Future AGI product (`docs/OPEN-CORE-BOUNDARY.md:10`).
+`toManagedAgentSpec` (`packages/core/src/harness-os/sdk/graduate.ts:62-112`) and the handle's default sandbox kind (`packages/core/src/harness-os/sdk/define-agent-process.ts:151-155`). `createManagedAgentSpec` checks the schedule's format only (`packages/core/src/harness-os/managed/spec.ts:9-10`, `:382-416`, `packages/core/src/harness-os/managed/types.ts:262`) and the approval policy (`packages/core/src/harness-os/managed/spec.ts:310-331`). The managed server is part of the hosted Future AGI product (`docs/OPEN-CORE-BOUNDARY.md:10`).
 
 </details>
 

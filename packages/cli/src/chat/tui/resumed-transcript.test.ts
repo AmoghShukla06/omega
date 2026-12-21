@@ -45,7 +45,7 @@ describe("resumed transcript repaint", () => {
     }
   });
 
-  it("repaints a compaction summary as a labelled summary row with its stored text (OME-1102)", () => {
+  it("repaints a compaction summary as a labelled summary row with its stored text", () => {
     const stored = `${COMPACT_SUMMARY_HEADER}\nThe user asked for X; we did Y.`;
     const resumed = resumedConversationMessages([
       { role: "user", content: stored },

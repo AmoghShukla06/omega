@@ -126,10 +126,12 @@ describe("checkout-only command guidance", () => {
     expect(registry.requests).toEqual([]);
   });
 
-  it("shows the built-in URL and local/default selection in help", () => {
-    expect(hubUsage()).toContain(DEFAULT_REGISTRY);
-    expect(hubUsage()).toContain("registry by default");
-    expect(hubUsage()).toContain("--local reads the checkout");
+  it("leads help with local/GitHub usage and keeps registry options accurate", () => {
+    const usage = hubUsage();
+    expect(usage).toContain(DEFAULT_REGISTRY);
+    expect(usage).toContain("omega hub run <id> [--from src]");
+    expect(usage).not.toContain("registry by default");
+    expect(usage.indexOf("Checkout and GitHub sources")).toBeLessThan(usage.indexOf("Hosted Hub registry"));
   });
 });
 

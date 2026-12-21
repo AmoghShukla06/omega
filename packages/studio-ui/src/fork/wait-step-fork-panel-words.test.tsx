@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The fork takeover opened to edit a Wait or Approval step (OME-154, JOURNEY-STUDIO S6): it says that step's answer
+// The fork takeover opened to edit a Wait or Approval step (JOURNEY-STUDIO S6): it says that step's answer
 // can't be edited in the map's word for its kind ("Wait", "Approval"; graph/node-words.ts), never "Decisions", since
 // the map's Decision node can be edited. Real panel and hooks on jsdom; the entry read and the connection are stubbed.
 import { act } from "react";

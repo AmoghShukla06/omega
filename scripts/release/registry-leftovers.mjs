@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // What an anonymous user sees on the public registries, checked against what Omega releases: every
-// published npm package (release/distribution.json, all 25) and the omega-* repositories of the
+// published npm package (release/distribution.json, all 32) and the omega-* repositories of the
 // `futureagi` Docker Hub organisation. It reads only public documents, with no credentials, and changes
 // nothing; the cleanup it names needs the owner's npm and Docker Hub accounts (scripts/release/README.md,
 // "Public registries hold only releases").

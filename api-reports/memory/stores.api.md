@@ -563,6 +563,25 @@ export function diffContextPackVersions(from: ContextPackVersion, to: ContextPac
 // @public
 export function diffMemorySnapshotBundles(from: MemorySnapshotBundle, to: MemorySnapshotBundle): MemorySnapshotBundleDiff;
 
+// @public (undocumented)
+interface DreamRollbackStorePatch {
+    // (undocumented)
+    readonly actor?: {
+        readonly agentId?: string;
+        readonly userId?: string;
+    };
+    // (undocumented)
+    readonly deleteIds: readonly string[];
+    // (undocumented)
+    readonly restorePurged: readonly MemoryRecord[];
+    // (undocumented)
+    readonly restoreUpdated: readonly {
+        readonly id: string;
+        readonly before: MemoryRecord;
+        readonly afterSha256?: string;
+    }[];
+}
+
 // @public
 export interface DurableMemoryReadBack {
     // (undocumented)
@@ -661,6 +680,10 @@ export interface FileMemoryEncryptionKeySource {
 
 // @public
 export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+    // (undocumented)
+    [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
+        readonly skippedRecordIds: readonly string[];
+    }>;
     constructor(filePath: string, options?: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -972,8 +995,12 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
     save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
 }
 
-// @public
+// @public (undocumented)
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+    // (undocumented)
+    [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
+        readonly skippedRecordIds: readonly string[];
+    }>;
     constructor(options?: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -993,6 +1020,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     detachBlock(id: string, agentId: string, actor?: MemoryOperationActor): Promise<MemoryBlock>;
     // (undocumented)
     eraseBlock(id: string): Promise<MemoryBlockErasureResult>;
+    erasedIds(): Promise<readonly string[]>;
     // (undocumented)
     exportSnapshot(options?: MemorySnapshotExportOptions): Promise<MemorySnapshotBundle>;
     get(id: string, opts?: {
@@ -1099,6 +1127,9 @@ export function markLoggedRowOrg<T>(entry: T, org: unknown): T;
 
 // @public
 export function maskedMemoryWrite(record: Pick<MemoryRecord, "content" | "metadata">, optIn?: string): MemoryWriteMasked | undefined;
+
+// @public
+const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL: unique symbol;
 
 // @public
 export const MEMORY_CHAIN_REANCHOR_OP = "chain_reanchor";

@@ -47,7 +47,8 @@ import type {
  *   • the built-in table must be complete (`incomplete_categories`) and no category may verify by bare
  *     model opinion unless it launches read-only (`invalid_config`);
  *   • an autonomy override for an unknown category is `unknown_category`;
- *   • an autonomy override below a category's floor is `floor_violation`.
+ *   • an autonomy override below a category's floor is `floor_violation`;
+ *   • a config with no `sandbox` is `invalid_config` (no silent local host execution).
  * The underlying durable harness is authored through `defineHarness` (the OS-first invariant, §7).
  */
 export function defineWorkAgent(config: WorkAgentConfig): WorkAgentDefinition {
@@ -62,9 +63,17 @@ export function defineWorkAgent(config: WorkAgentConfig): WorkAgentDefinition {
   }
 
   const categories = resolveCategories(config.autonomy);
+  if (config.sandbox === undefined) {
+    // No silent local host execution: the caller picks where the agent's commands run.
+    throw new WorkAgentError(
+      "invalid_config",
+      'Work agent config.sandbox is required. Add `sandbox: "container"` for isolated execution, `sandbox: "local"` to allow running commands on this host, or pass a SandboxProvider.'
+    );
+  }
 
   const harness: HarnessDefinition = defineHarness({
     name: config.name,
+    sandbox: config.sandbox,
     ...(config.rootDir !== undefined ? { rootDir: config.rootDir } : {}),
     ...(config.budgetDefaults !== undefined ? { budgetDefaults: config.budgetDefaults } : {}),
     ...(config.now !== undefined ? { now: config.now } : {}),

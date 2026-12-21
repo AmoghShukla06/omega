@@ -140,12 +140,15 @@ describe("daytona error mapping", () => {
     expect(fake.sandboxes.size).toBe(0);
   });
 
-  it("reports a network failure without echoing URLs or headers", async () => {
-    const provider = createDaytonaSandboxProvider({ apiKey: "k-should-not-leak", apiUrl: "http://127.0.0.1:1/api" });
+  it("reports a network failure with the target host:port but without credentials, the URL path or headers", async () => {
+    const provider = createDaytonaSandboxProvider({ apiKey: "k-should-not-leak", apiUrl: "http://127.0.0.1:1/api-path-should-not-leak" });
     const error = (await provider.sandboxId().catch((e: unknown) => e)) as HostedSandboxError;
     expect(error.reason).toBe("unavailable");
+    expect(error.message).toContain("127.0.0.1:1");
     expect(error.message).not.toContain("k-should-not-leak");
-    expect(error.message).not.toContain("127.0.0.1");
+    expect(error.message).not.toContain("http://");
+    expect(error.message).not.toContain("api-path-should-not-leak");
+    expect(error.message).not.toContain("/sandbox");
   });
 
   it("maps the service's 408 on execute to a timed-out result", async () => {

@@ -222,7 +222,7 @@ The gates a record can be withheld by are `scope_not_requested`, `expired`, `qua
 
 <details><summary>Source</summary>
 
-The result types are `MemoryRecallExplanation`, `MemorySurfacedExplanation` and `MemoryWithheldExplanation` (`packages/memory/src/memory-explain.ts:72-127`). The gate union is `MemoryAdmissionGate` (`packages/memory/src/stores/memory.ts:12733-12744`).
+The result types are `MemoryRecallExplanation`, `MemorySurfacedExplanation` and `MemoryWithheldExplanation` (`packages/memory/src/memory-explain.ts:72-127`). The gate union is `MemoryAdmissionGate` (`packages/memory/src/stores/memory.ts:12875-12886`).
 
 </details>
 
@@ -523,7 +523,7 @@ Together with the other memory components, an operator can also prove:
 
 <details><summary>Source</summary>
 
-Admission uses `memoryAdmissionVerdict`, and `matchesMemoryQuery` (recall's filter) is its boolean projection (`packages/memory/src/stores/memory.ts:12754-12814`). Withheld entries do not carry content (`packages/memory/src/memory-explain.ts:102-107`). Bundle verification is `verifyPortableMemoryBundle` (`packages/memory/src/memory-portability.ts:305`). A verifiable delete records a keyed digest of the content as `contentSha256`, omitted for a store with no data key, and no tags (`packages/memory/src/memory-deletion.ts:200-207`, `packages/memory/src/memory-deletion.ts:279-283`). A promotion decision passes `assertHumanReviewAuthority` before a receipt is appended to the chain (`packages/memory/src/memory-promotion-queue.ts:281-299`).
+Admission uses `memoryAdmissionVerdict`, and `matchesMemoryQuery` (recall's filter) is its boolean projection (`packages/memory/src/stores/memory.ts:12896-12956`). Withheld entries do not carry content (`packages/memory/src/memory-explain.ts:102-107`). Bundle verification is `verifyPortableMemoryBundle` (`packages/memory/src/memory-portability.ts:305`). A verifiable delete records a keyed digest of the content as `contentSha256`, omitted for a store with no data key, and no tags (`packages/memory/src/memory-deletion.ts:200-207`, `packages/memory/src/memory-deletion.ts:279-283`). A promotion decision passes `assertHumanReviewAuthority` before a receipt is appended to the chain (`packages/memory/src/memory-promotion-queue.ts:281-299`).
 
 </details>
 
@@ -558,7 +558,7 @@ Admission uses `memoryAdmissionVerdict`, and `matchesMemoryQuery` (recall's filt
 
 <details><summary>Source</summary>
 
-The keyword row reads `keywordMass`, the mass the ranker echoes when it pays a stem-only match at 0.75 or weighs tokens by `termSpecificity`, and `keywordOverlap` otherwise (`packages/memory/src/memory-explain-arithmetic.ts:62`, `packages/memory/src/memory-explain-arithmetic.ts:74`, `packages/memory/src/memory-explain-arithmetic.ts:190-195`, `packages/memory/src/stores/memory.ts:14877`). A `termSpecificity` ranking therefore reconciles, which `examples/docs/memory/explain-recall/term-specificity-limit.test.ts` pins.
+The keyword row reads `keywordMass`, the mass the ranker echoes when it pays a stem-only match at 0.75 or weighs tokens by `termSpecificity`, and `keywordOverlap` otherwise (`packages/memory/src/memory-explain-arithmetic.ts:62`, `packages/memory/src/memory-explain-arithmetic.ts:74`, `packages/memory/src/memory-explain-arithmetic.ts:190-195`, `packages/memory/src/stores/memory.ts:15019`). A `termSpecificity` ranking therefore reconciles, which `examples/docs/memory/explain-recall/term-specificity-limit.test.ts` pins.
 
 </details>
 

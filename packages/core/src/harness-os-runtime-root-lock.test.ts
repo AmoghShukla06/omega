@@ -117,7 +117,7 @@ describe("harness root lock", () => {
     os.close();
 
     writeLock(rootDir, process.ppid);
-    const harness = await defineHarness({ name: "takeover", rootDir, rootLock: { takeOver: true } }).start();
+    const harness = await defineHarness({ name: "takeover", rootDir, rootLock: { takeOver: true }, sandbox: "local" }).start();
     expect(lockOwner(rootDir).pid).toBe(process.pid);
     await harness.stop();
   });
@@ -158,7 +158,7 @@ describe("harness root lock", () => {
 
   it("refuses a malformed rootLock option", () => {
     expect(() => createHarnessOs({ rootDir: scratchDir(), rootLock: "on" as never })).toThrow(/rootLock must be false/);
-    expect(() => defineHarness({ name: "bad", rootLock: { takeOver: "yes" } as never })).toThrow(/config.rootLock/);
+    expect(() => defineHarness({ name: "bad", rootLock: { takeOver: "yes" } as never, sandbox: "local" })).toThrow(/config.rootLock/);
   });
 
   it("a non-durable harness takes no lock", () => {
@@ -182,9 +182,10 @@ describe("harness root lock", () => {
     const rootDir = scratchDir();
     const boot = defineHarness({ name: "bad", rootDir, oracles: [{
       id: "bad-oracle", kind: "unknown" as never, trustTier: "strong", run: async () => ({ checks: [] })
-    }] });
+    }],
+    sandbox: "local" });
     await expect(boot.start()).rejects.toThrow(/oracle kind/);
-    const harness = await defineHarness({ name: "retry", rootDir }).start();
+    const harness = await defineHarness({ name: "retry", rootDir, sandbox: "local" }).start();
     await harness.stop();
     expect(existsSync(path.join(rootDir, HARNESS_ROOT_LOCK_FILE))).toBe(false);
   });

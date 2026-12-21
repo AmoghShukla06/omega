@@ -1239,7 +1239,7 @@ function readCodeWorkerHarnessTrace(
 ): readonly TraceEvent[] {
   try {
     const records = splitLiteral(readFileSync(traceFile, "utf8"), "\n")
-      // A literal separator, split without consulting String.prototype[Symbol.split] (RL1906 r3).
+      // A literal separator, split without consulting String.prototype[Symbol.split].
       .filter((line) => line.length > 0)
       .map((line) => JSON.parse(line) as TraceEvent);
     return records.length > 0 ? records : fallback;

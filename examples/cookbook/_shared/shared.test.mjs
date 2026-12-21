@@ -5,11 +5,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import * as testing from "@omega/core/testing";
 import { runAgent } from "@omega/core";
+import { classifyCookbookImports } from "../../../scripts/check-repository-hygiene.mjs";
 import * as fixtures from "./fixtures.mjs";
 import * as model from "./model.mjs";
 import { envShowingWarnings, printedWarnings, unexplainedWarnings } from "./warnings.mjs";
@@ -191,4 +193,34 @@ test("printedWarnings names each warning once, by code or else by type; unexplai
   assert.deepEqual(unexplainedWarnings(stderr, readme), ["OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT"]);
   const env = envShowingWarnings({ NODE_NO_WARNINGS: "1", OMEGA_LIVE_VERTEX: "1", PATH: "/bin" });
   assert.deepEqual(env, { PATH: "/bin" });
+});
+
+function walkCookbookFiles(dir, files = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walkCookbookFiles(full, files);
+    else if (/\.(?:[cm]?[jt]s|[cm]?tsx|md)$/i.test(entry.name)) files.push(full);
+  }
+  return files;
+}
+
+test("cookbook recipes import published @future-agi/omega-* packages instead of relative packages/ build paths", () => {
+  const cookbookRoot = fileURLToPath(new URL("..", import.meta.url));
+  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const violations = [];
+  for (const file of walkCookbookFiles(cookbookRoot)) {
+    const rel = relative(repoRoot, file).split("\\").join("/");
+    const text = readFileSync(file, "utf8");
+    for (const item of classifyCookbookImports(rel, text)) violations.push(`${item.path}: ${item.reason}`);
+    if (/\.(?:[cm]?[jt]s|[cm]?tsx)$/i.test(rel)) {
+      const pre = ts.preProcessFile(text, true, true);
+      for (const imp of pre.importedFiles) {
+        if (/(?:^|[\\/])packages(?:[\\/]|$)/.test(imp.fileName)) {
+          violations.push(`${rel}: TS import "${imp.fileName}" references a relative packages/ path`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
 });

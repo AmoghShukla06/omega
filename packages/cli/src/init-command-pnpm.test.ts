@@ -217,7 +217,7 @@ describe("omega init writes the pnpm settings where pnpm 10+ reads them (RC walk
     expect(JSON.stringify(result)).not.toContain("corepack");
   });
 
-  it("a checkout CLI writing into a temp dir outside the checkout scaffolds with link: (RL ruling b keys on the CLI, never the target)", async () => {
+  it("a checkout CLI writing into a temp dir outside the checkout scaffolds with link: (keyed on the CLI origin, never the target)", async () => {
     // As project-structure.md's output-of markers do: the checkout-built CLI, `omega init "$TMPDIR/greeter"`.
     const checkoutRoot = path.dirname(path.dirname(CHECKOUT_CORE));
     const target = path.join(directory, "outside");

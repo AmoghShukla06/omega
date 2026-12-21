@@ -34,7 +34,7 @@ export async function main() {
   const tightened = tightenApprovalPolicy(autonomyToApprovalPolicy("free"), "deny");
   console.log(`org tightens to: ${tightened.riskyActions}`);
 
-  const work = await defineWorkAgent({ name: "w", rootDir: mkdtempSync(join(tmpdir(), "floor-")) })
+  const work = await defineWorkAgent({ name: "w", sandbox: "local", rootDir: mkdtempSync(join(tmpdir(), "floor-")) })
     .start();
   const offList = refusal(() => work.defineCategoryTool("research", {
     name: "send_email",

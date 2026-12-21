@@ -45,7 +45,8 @@ export async function main() {
   const harness = await defineHarness({
     name: "status-desk",
     rootDir: join(root, "state"), // (1)
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   try {
     const writer = harness.defineAgentProcess({
@@ -71,7 +72,6 @@ export async function main() {
   }
 }
 
-if (process.argv[1] === import.meta.filename) await main();
 ```
 
 <!-- annotations -->
@@ -172,6 +172,7 @@ A process's budget is checked each time `main` calls `ctx.recordSpend`, and only
 
 <!-- include: examples/docs/orchestration/governed-processes/budget.ts#L13-L29 -->
 ```ts
+  }).start();
   const scanner = harness.defineAgentProcess({
     name: "page-scanner",
     budget: { maxCostUsd: 0.05 },
@@ -188,7 +189,6 @@ A process's budget is checked each time `main` calls `ctx.recordSpend`, and only
   console.log(`status: ${result.record.status} (${result.record.endReasonCategory})`);
   console.log(`error: ${(result.error as { code?: string } | undefined)?.code}`);
   console.log(`spent: $${result.record.spend.costUsd.toFixed(2)}`);
-  console.log(`pages noted: ${notes.length}`);
 ```
 
 <!-- annotations -->
@@ -206,7 +206,7 @@ Spend equal to a limit is still within it. Spend is whatever your code reports: 
 
 <details><summary>Source</summary>
 
-The check compares each dimension with a strict `>` (`packages/core/src/harness-os/process/budget.ts:44-68`). On a breach the kernel records a `pressure` event and kills the process with the category `budget` (`packages/core/src/harness-os/process/kernel.ts:367-381`), and `ctx.recordSpend` throws (`packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`).
+The check compares each dimension with a strict `>` (`packages/core/src/harness-os/process/budget.ts:44-68`). On a breach the kernel records a `pressure` event and kills the process with the category `budget` (`packages/core/src/harness-os/process/kernel.ts:374-388`), and `ctx.recordSpend` throws (`packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`).
 
 </details>
 
@@ -221,6 +221,7 @@ Here an operator kills a process in the middle of a 30-second command:
 
 <!-- include: examples/docs/orchestration/governed-processes/stop.ts#L19-L40 -->
 ```ts
+  let workspace: string | undefined;
   const exporter = harness.defineAgentProcess({
     name: "nightly-export",
     main: async (ctx) => {
@@ -242,7 +243,6 @@ Here an operator kills a process in the middle of a 30-second command:
   const error = result.error as HarnessSdkError;
   console.log(`status: ${result.record.status}`);
   console.log(`error: ${error.code}: ${error.message.replace(row!.ref.id, "<id>")}`);
-  console.log(`start() resolved within a second: ${Date.now() - killedAt < 1_000}`);
 ```
 
 <!-- annotations -->
@@ -273,6 +273,7 @@ A pause stops nothing. While the process is `paused`, `ctx.exec`, `ctx.verify` a
 
 <!-- include: examples/docs/orchestration/governed-processes/pause.ts#L17-L42 -->
 ```ts
+  const nextStep = new Promise<void>((resolve) => (carryOn = resolve));
   const writer = harness.defineAgentProcess({
     name: "report-writer",
     main: async (ctx) => {
@@ -298,7 +299,6 @@ A pause stops nothing. While the process is `paused`, `ctx.exec`, `ctx.verify` a
   console.log(`after 200 ms: ${harness.os.processes.getProcess(row!.ref.id)!.status}`);
   harness.os.processes.resume(row!.ref.id); // (4)
   const result = await started;
-  console.log(`status: ${result.record.status}`);
 ```
 
 <!-- annotations -->
@@ -319,7 +319,7 @@ status: stopped
 
 <details><summary>Source</summary>
 
-The process table tells its subscribers about each committed transition (`onTransition`, `packages/core/src/harness-os/process/kernel.ts:481-489`, `packages/core/src/harness-os/process/kernel.ts:539-555`). The harness subscribes once and turns a stop into an abort with a typed reason (`packages/core/src/harness-os/sdk/process-stop.ts:48-66`, `packages/core/src/harness-os/sdk/process-stop.ts:118-200`, `packages/core/src/harness-os/sdk/define-harness.ts:125-127`). `ctx.exec` and `ctx.verify` pass the signal to the provider, `start()` races `main` against the stop, and a stop request is recorded `stopped` (`packages/core/src/harness-os/sdk/define-agent-process.ts:254-277`, `packages/core/src/harness-os/sdk/define-agent-process.ts:312-326`, `packages/core/src/harness-os/sdk/sandbox-command-exec.ts:38`, `packages/core/src/harness-os/sdk/define-agent-process.ts:367-388`, `packages/core/src/harness-os/sdk/define-agent-process.ts:409-417`). On abort, the local provider terminates the process group (`packages/core/src/harness-os/sandbox/exec.ts:107-123`), the container provider signals the verified container (`packages/core/src/harness-os/sandbox-docker/container-exec.ts:114-141`), and `machine-exec` kills the command's process group inside the machine (`packages/core/src/harness-os/machine/machine-exec-provider.ts:298-303`). The managed provider only stops waiting (`packages/sandbox-hosted-provider/src/provider.ts:23-24`).
+The process table tells its subscribers about each committed transition (`onTransition`, `packages/core/src/harness-os/process/kernel.ts:488-496`, `packages/core/src/harness-os/process/kernel.ts:546-562`). The harness subscribes once and turns a stop into an abort with a typed reason (`packages/core/src/harness-os/sdk/process-stop.ts:48-66`, `packages/core/src/harness-os/sdk/process-stop.ts:118-200`, `packages/core/src/harness-os/sdk/define-harness.ts:125-127`). `ctx.exec` and `ctx.verify` pass the signal to the provider, `start()` races `main` against the stop, and a stop request is recorded `stopped` (`packages/core/src/harness-os/sdk/define-agent-process.ts:254-277`, `packages/core/src/harness-os/sdk/define-agent-process.ts:312-326`, `packages/core/src/harness-os/sdk/sandbox-command-exec.ts:38`, `packages/core/src/harness-os/sdk/define-agent-process.ts:367-388`, `packages/core/src/harness-os/sdk/define-agent-process.ts:409-417`). On abort, the local provider terminates the process group (`packages/core/src/harness-os/sandbox/exec.ts:107-123`), the container provider signals the verified container (`packages/core/src/harness-os/sandbox-docker/container-exec.ts:114-141`), and `machine-exec` kills the command's process group inside the machine (`packages/core/src/harness-os/machine/machine-exec-provider.ts:298-303`). The managed provider only stops waiting (`packages/sandbox-hosted-provider/src/provider.ts:23-24`).
 
 </details>
 
@@ -327,8 +327,9 @@ The process table tells its subscribers about each committed transition (`onTran
 
 `ctx.verify` runs a check command in the workspace. Its exit code is the ground truth: 0 gives a `passed` receipt, anything else `failed`. The harness then records a [promotion decision](../reference/glossary.md#promotion-decision) for the receipt in its ledger, at once, so a later crash cannot lose it:
 
-<!-- include: examples/docs/orchestration/governed-processes/receipts.ts#L16-L27 -->
+<!-- include: examples/docs/orchestration/governed-processes/receipts.ts#L16-L28 -->
 ```ts
+  }).start();
   const fixer = harness.defineAgentProcess({
     name: "fixer",
     main: async (ctx) => {
@@ -362,7 +363,7 @@ The agent checks; the harness decides. The rules a decision applies, and what ca
 
 <details><summary>Source</summary>
 
-`ctx.verify` runs the command through the runtime's command oracle and promotes the receipt, with the process name as producer (`packages/core/src/harness-os/sdk/define-agent-process.ts:311-339`, `packages/core/src/harness-os/sdk/internal.ts:208-229`). The oracle runs it through a route bound to the process workspace, which calls the provider's `exec` (`packages/core/src/harness-os/sdk/sandbox-command-exec.ts:25-64`, `packages/core/src/harness-os/runtime/command-routes.ts:63-79`); the local provider starts the command from a minimal environment (`packages/core/src/harness-os/sandbox/exec.ts:294-315`).
+`ctx.verify` runs the command through the runtime's command oracle and promotes the receipt, with the process name as producer (`packages/core/src/harness-os/sdk/define-agent-process.ts:311-339`, `packages/core/src/harness-os/sdk/internal.ts:214-235`). The oracle runs it through a route bound to the process workspace, which calls the provider's `exec` (`packages/core/src/harness-os/sdk/sandbox-command-exec.ts:25-64`, `packages/core/src/harness-os/runtime/command-routes.ts:63-79`); the local provider starts the command from a minimal environment (`packages/core/src/harness-os/sandbox/exec.ts:294-315`).
 
 </details>
 
@@ -372,6 +373,7 @@ The agent checks; the harness decides. The rules a decision applies, and what ca
 
 <!-- include: examples/docs/orchestration/governed-processes/governed-command.ts#L19-L29 -->
 ```ts
+  }).start();
   const result = await harness.runGovernedCommand({
     files: { "src.txt": "hello" }, // (1)
     setup: [{ command: node, args: ["-e", BUILD] }], // (2)
@@ -382,7 +384,6 @@ The agent checks; the harness decides. The rules a decision applies, and what ca
   console.log(`receipt: ${result.receipt.status}`);
   console.log(`decision: ${result.decision.decision} (${result.decision.subject.kind})`);
   const stored = result.artifacts.map((artifact) => artifact.metadata?.relativePath);
-  console.log(`artifacts: ${stored.join(", ")}`);
 ```
 
 <!-- annotations -->
@@ -412,6 +413,7 @@ A failing command is a `reject` decision, not a thrown error. The workspace is d
 
 <!-- include: examples/docs/orchestration/governed-processes/memory-views.ts#L28-L64 -->
 ```ts
+
   const note = (kind: "observe" | "claim", text: string) =>
     os.memory.append({ kind, scope: ACME, producer, content: { text } }); // (1)
   note("observe", "Invoices go out on the 1st.");
@@ -448,7 +450,6 @@ A failing command is a `reject` decision, not a thrown error. The workspace is d
     .defineMemoryView({ id: "billing-review", scope: ACME, includeUnverified: true })
     .entries();
   for (const entry of trusted) console.log(`facts:  ${show(entry)}`);
-  for (const entry of review) console.log(`review: ${show(entry)}`);
 ```
 
 <!-- annotations -->
@@ -470,6 +471,7 @@ review: Billing runs in us-east-1. (claim, unverified, label unverified)
 
 <!-- include: examples/docs/orchestration/governed-processes/process-memory.ts#L15-L27 -->
 ```ts
+  }).start();
   const noter = harness.defineAgentProcess({
     name: "noter",
     main: async (ctx) => {
@@ -482,7 +484,6 @@ review: Billing runs in us-east-1. (claim, unverified, label unverified)
   const second = await noter.start(); // (2)
   console.log(`first run saw ${first.value?.seen.length} notes`);
   console.log(`second run saw ${second.value?.seen.length} notes`);
-  console.log(`notes in the log: ${harness.os.memory.list().length}`);
 ```
 
 <!-- annotations -->
@@ -537,7 +538,7 @@ The rerun is a new process with a fresh budget; the dead process's spend stays o
 
 <details><summary>Source</summary>
 
-`heartbeat` and `markStale` are on the process kernel (`packages/core/src/harness-os/process/kernel.ts:248`, `:358-392`). The workspace is destroyed in a `finally` block that a killed host does not reach (`packages/core/src/harness-os/sdk/define-agent-process.ts:399-404`).
+`heartbeat` and `markStale` are on the process kernel (`packages/core/src/harness-os/process/kernel.ts:255`, `:358-392`). The workspace is destroyed in a `finally` block that a killed host does not reach (`packages/core/src/harness-os/sdk/define-agent-process.ts:399-404`).
 
 </details>
 
@@ -547,6 +548,7 @@ A process definition can become a managed agent spec: the data a managed agent r
 
 <!-- include: examples/docs/orchestration/governed-processes/graduation.ts#L13-L25 -->
 ```ts
+  }).start();
   const writer = harness.defineAgentProcess({
     name: "Report Writer",
     duty: "write tonight's support status report",
@@ -559,7 +561,6 @@ A process definition can become a managed agent spec: the data a managed agent r
   console.log(`id: ${spec.id}; purpose: ${spec.purpose}`);
   console.log(`budget: ${JSON.stringify(spec.budget)}`);
   console.log(`approval: ${JSON.stringify(spec.approvalPolicy)}`);
-  console.log(`sandbox: ${spec.sandboxPolicy.kind}`);
 ```
 
 <!-- annotations -->
@@ -578,7 +579,7 @@ sandbox: local
 
 <details><summary>Source</summary>
 
-The mapping is `toManagedAgentSpec` (`packages/core/src/harness-os/sdk/graduate.ts:62-105`); the handle method adds the harness's sandbox kind as the default (`packages/core/src/harness-os/sdk/define-agent-process.ts:151-155`).
+The mapping is `toManagedAgentSpec` (`packages/core/src/harness-os/sdk/graduate.ts:62-112`); the handle method adds the harness's sandbox kind as the default (`packages/core/src/harness-os/sdk/define-agent-process.ts:151-155`).
 
 </details>
 
@@ -588,6 +589,7 @@ A harness exposes its work queue as `harness.os.workQueue`. With `rootDir` and n
 
 <!-- include: examples/docs/orchestration/governed-processes/work-queue.ts#L14-L26 -->
 ```ts
+  };
   const first = await defineHarness(config).start();
   const queue = first.os.workQueue;
   for (const day of ["2026-09-25", "2026-09-26"]) {
@@ -600,7 +602,6 @@ A harness exposes its work queue as `harness.os.workQueue`. With `rootDir` and n
   const second = await defineHarness(config).start(); // (2)
   const states = second.os.workQueue.list().map((item) => `${item.payload.day}: ${item.state}`);
   console.log(states.join("\n"));
-  await second.stop();
 ```
 
 <!-- annotations -->

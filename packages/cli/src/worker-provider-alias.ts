@@ -1,31 +1,92 @@
-import type { ModelProvider } from "@omega/core";
+import type { DurableRunWorkerResult, ModelProvider } from "@omega/core";
 import { withProviderId } from "./cli-model-providers.js";
 import { maskEchoedSpan } from "./environment-variable-name.js";
 
 /**
  * `omega worker`'s providers. The runtime looks a claimed run's provider up by its spec's `model`, and a provider built
- * from `--provider <kind> --model <id>` keeps its default id (omega-gateway, omega-anthropic, ...), so a run whose spec
- * names that model failed with "No provider is registered" unless the worker was also given `--provider-id <id>`. With
- * no `--provider-id`, the worker registers the same provider under the `--model` value too. The echo provider answers
+ * from `--provider <kind> --model <id>` keeps its default id (`openrouter:<id>`, `omega-gateway`, ...), so a run whose
+ * spec names that model failed with "No provider is registered" unless the worker was also given `--provider-id <id>`.
+ * With no `--provider-id`, the worker also serves its provider under the model it runs (`--model`, else `OMEGA_MODEL`
+ * when `--model` was not passed) and under the model its adapter names in each request, when the adapter says. Both are
+ * models this worker really sends, so the alias never serves a run with another model. The echo provider answers
  * whatever model it is asked for and ignores `--model`, so it gets no alias: a spec meant for a real model still fails
  * instead of being served by echo.
  */
-export function workerProviders(args: readonly string[], provider: ModelProvider): ModelProvider[] {
-  const model = flagValue(args, "--model");
+export function workerProviders(
+  args: readonly string[],
+  provider: ModelProvider,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ModelProvider[] {
   const kind = flagValue(args, "--provider") ?? "echo";
-  if (
-    kind === "echo" ||
-    model === undefined ||
-    model.trim() === "" ||
-    model === provider.id ||
-    flagValue(args, "--provider-id") !== undefined
-  ) {
-    return [provider];
-  }
-  return [provider, withProviderId(provider, model).provider];
+  if (kind === "echo" || flagValue(args, "--provider-id") !== undefined) return [provider];
+  const configuredModel = args.includes("--model") ? flagValue(args, "--model") : env.OMEGA_MODEL;
+  const requestModel = (provider as { readonly requestModel?: unknown }).requestModel;
+  const aliases = new Set(
+    [configuredModel, typeof requestModel === "string" ? requestModel : undefined]
+      .map((model) => model?.trim())
+      .filter((model): model is string => model !== undefined && model !== "" && model !== provider.id),
+  );
+  return [provider, ...[...aliases].map((model) => withProviderId(provider, model).provider)];
 }
 
 const MISSING_PROVIDER_RE = /No provider is registered for model '([^'\n]+)'/u;
+
+const MISSING_PROVIDER_SDK_ADVICE_RE =
+  /(No provider is registered for model '([^'\n]*)')\. Register a provider matching the agent's model id:[^\n]*?no providers are given\./gu;
+
+const ECHO_WORKER_PROVIDER_ID_ADVICE_RE =
+  /(No provider is registered for model '([^'\n:]*)')\. Pass --provider-id [^\n]+? on omega worker,/gu;
+
+/**
+ * Rewrites any SDK missing-provider advice (`providers: [model]`, `registry.register(model)`) on a drained run error
+ * into worker and queue CLI flags (`--model`, `--provider-id`, `--backend`). For an `echo` worker (which ignores
+ * `--provider-id`), replaces `Pass --provider-id <model> on omega worker` with `--provider <kind> --model <model>`.
+ * Other errors pass through unchanged.
+ */
+export function workerRunErrorText(error: string, providerId?: string): string {
+  const withoutSdk = error.replace(
+    MISSING_PROVIDER_SDK_ADVICE_RE,
+    (_match, lead: string, model: string) =>
+      providerId === "echo"
+        ? `${lead}. Start omega worker with --provider <kind> --model ${model}, or queue the run with --backend <vendor> --model <a model this worker serves>.`
+        : `${lead}. Start omega worker with --provider <kind> --model ${model} (or add --provider-id ${model} when its --model already is that model), or queue the run with --backend <vendor> --model <a model this worker serves>.`,
+  );
+  if (providerId !== "echo") return withoutSdk;
+  return withoutSdk.replace(
+    ECHO_WORKER_PROVIDER_ID_ADVICE_RE,
+    (_match, lead: string, model: string) =>
+      `${lead}. Start omega worker with --provider <kind> --model ${model},`,
+  );
+}
+
+/** Local worker result with each run error normalized through `workerRunErrorText` for text and `--json` output. */
+export function withWorkerRunAdvice(
+  result: DurableRunWorkerResult,
+  providerId?: string,
+): DurableRunWorkerResult {
+  return {
+    ...result,
+    runs: result.runs.map((run) =>
+      typeof run.error === "string" && run.error !== ""
+        ? { ...run, error: workerRunErrorText(run.error, providerId) }
+        : run,
+    ),
+  };
+}
+
+/** Remote `--server` worker result with each run error normalized through `workerRunErrorText` for text and `--json` output. */
+export function withRemoteWorkerRunAdvice<
+  T extends { readonly runs: ReadonlyArray<{ readonly error?: unknown }> },
+>(result: T): T {
+  return {
+    ...result,
+    runs: result.runs.map((run) =>
+      typeof run.error === "string" && run.error !== ""
+        ? { ...run, error: workerRunErrorText(run.error) }
+        : run,
+    ),
+  };
+}
 
 /**
  * One hint per model a drained run failed on for want of a provider: the flags that give it one. Printed under the run

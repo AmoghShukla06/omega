@@ -80,7 +80,7 @@ test("challenge 3: a script pipes the lines into omega chat --json, and the test
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.trim(), 'PASS greet("Ada") = Hello, Ada!');
   const records = readFileSync(join(project, "session.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as ChatRecord);
-  // OME-1579: where chat's shell gets no Linux mount namespace, no command runs unasked, so with nobody at the terminal
+  // where chat's shell gets no Linux mount namespace, no command runs unasked, so with nobody at the terminal
   // the model's own test run is declined; the script's own `node test.mjs` still decides.
   const shellRan = !(await chatShellHost()).unconfined;
   assert.deepEqual(turnOf(records).toolResults.map((r) => [r.name, r.ok]), [["file_read", true], ["edit_file", true], ["shell", shellRan]]);

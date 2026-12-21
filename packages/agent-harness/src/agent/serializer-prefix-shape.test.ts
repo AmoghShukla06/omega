@@ -55,7 +55,7 @@ it("keeps every serialized system/tools/earlier-message shape across three defau
       get(target, key) { const value = Reflect.get(target, key, target); return key === "stream" ? undefined : typeof value === "function" ? value.bind(target) : value; },
       has(target, key) { return key !== "stream" && Reflect.has(target, key); }
     });
-    const result = await createHarnessAgent({ provider, env: {} }).runTask({
+    const result = await createHarnessAgent({ provider, env: {}, sandboxKind: "local" }).runTask({
       taskId: "serializer-prefix", goal: "Read note-1.txt and note-2.txt, then confirm both were read.", workdir: root,
       seedFiles: [1, 2].map((turn) => ({ path: `note-${turn}.txt`, contents: `note ${turn}` }))
     });

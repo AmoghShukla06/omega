@@ -235,7 +235,8 @@ describe.sequential("benchmark adapter verifier isolation policy", () => {
           return { content: "must not run" };
         }
       },
-      ...wired.harness
+      ...wired.harness,
+      sandboxKind: "local"
     }).runTask({
       ...prepared.input,
       metadata: { benchId: "smoke" }
@@ -268,7 +269,8 @@ describe.sequential("benchmark adapter verifier isolation policy", () => {
     const result = await createHarnessAgent({
       profile: alphaParityProfile(),
       provider,
-      ...wired.harness
+      ...wired.harness,
+      sandboxKind: "local"
     }).runTask({
       ...prepared.input,
       metadata: { benchId: "coding-local" }

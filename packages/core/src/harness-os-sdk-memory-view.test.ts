@@ -43,7 +43,7 @@ function seedMemory(h: HarnessHandle): {
 
 describe("defineMemoryView - read-only deterministic projection", () => {
   it("hierarchy inherits an ancestor scope but not a sibling, and hides an unverified claim by default", async () => {
-    const h = await defineHarness({ name: "memview", rootDir: scratchDir() }).start();
+    const h = await defineHarness({ name: "memview", rootDir: scratchDir(), sandbox: "local" }).start();
     const { procScope } = seedMemory(h);
     const view = h.defineMemoryView({ id: "v", scope: procScope });
     const texts = view.entries().map((e) => e.text);
@@ -56,7 +56,7 @@ describe("defineMemoryView - read-only deterministic projection", () => {
   });
 
   it("exact mode sees only the declared scope id (no ancestor inheritance)", async () => {
-    const h = await defineHarness({ name: "memview-exact", rootDir: scratchDir() }).start();
+    const h = await defineHarness({ name: "memview-exact", rootDir: scratchDir(), sandbox: "local" }).start();
     const { procScope } = seedMemory(h);
     const view = h.defineMemoryView({ id: "v-exact", scope: procScope, scopeInheritance: "exact" });
     const texts = view.entries().map((e) => e.text);
@@ -65,7 +65,7 @@ describe("defineMemoryView - read-only deterministic projection", () => {
   });
 
   it("includeUnverified surfaces the claim, labeled unverified", async () => {
-    const h = await defineHarness({ name: "memview-unv", rootDir: scratchDir() }).start();
+    const h = await defineHarness({ name: "memview-unv", rootDir: scratchDir(), sandbox: "local" }).start();
     const { procScope } = seedMemory(h);
     const view = h.defineMemoryView({ id: "v-unv", scope: procScope, includeUnverified: true });
     const claim = view.entries().find((e) => e.text === "proc-claim");
@@ -75,7 +75,7 @@ describe("defineMemoryView - read-only deterministic projection", () => {
   });
 
   it("is deterministic (same log => identical view) and equals the raw translator (escape hatch parity)", async () => {
-    const h = await defineHarness({ name: "memview-det", rootDir: scratchDir() }).start();
+    const h = await defineHarness({ name: "memview-det", rootDir: scratchDir(), sandbox: "local" }).start();
     const { procScope } = seedMemory(h);
     const view = h.defineMemoryView({ id: "v", scope: procScope });
     // Deterministic: two reads over the same log are identical.
@@ -93,7 +93,7 @@ describe("defineMemoryView - read-only deterministic projection", () => {
   });
 
   it("rejects a malformed config with a typed invalid_config", async () => {
-    const h = await defineHarness({ name: "memview-bad", rootDir: scratchDir() }).start();
+    const h = await defineHarness({ name: "memview-bad", rootDir: scratchDir(), sandbox: "local" }).start();
     const { procScope } = seedMemory(h);
     expect(() => h.defineMemoryView({ id: "", scope: procScope })).toThrow(HarnessSdkError);
     try {
@@ -107,7 +107,7 @@ describe("defineMemoryView - read-only deterministic projection", () => {
   });
 
   it("a view read after stop() fails closed (stopped)", async () => {
-    const h = await defineHarness({ name: "memview-stop", rootDir: scratchDir() }).start();
+    const h = await defineHarness({ name: "memview-stop", rootDir: scratchDir(), sandbox: "local" }).start();
     const { procScope } = seedMemory(h);
     const view = h.defineMemoryView({ id: "v", scope: procScope });
     await h.stop();

@@ -1,4 +1,4 @@
-// Item B on L4h (RL, with OME-1250): a live record whose running server's stop could not be read reads "unknown", never "live"; a
+// Item B on L4h (RL, with): a live record whose running server's stop could not be read reads "unknown", never "live"; a
 // stop it holds still folds in as stopped with stoppedBy, and the record's own stop keeps precedence. Pure: the builders and parser.
 import { expect, it } from "vitest";
 import { parseStudioLocalDeployments, studioLocalDeploymentDetailOf, studioLocalDeploymentOf } from "./local-deployments.js";

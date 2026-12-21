@@ -46,7 +46,7 @@ describe.skipIf(process.platform === "win32")("orphan workspace sweep", () => {
     expect(workspaceRoot.length).toBeGreaterThan(0);
     expect(existsSync(workspaceRoot)).toBe(true); // left behind by the kill
 
-    const harness = await defineHarness({ name: "reboot", rootDir, sandboxOptions: { baseDir } }).start();
+    const harness = await defineHarness({ name: "reboot", rootDir, sandboxOptions: { baseDir }, sandbox: "local" }).start();
     expect(existsSync(workspaceRoot)).toBe(false);
     expect(readdirSync(path.join(rootDir, "sdk", "process-workspaces"))).toEqual([]);
     await harness.stop();
@@ -97,7 +97,7 @@ describe.skipIf(process.platform === "win32")("orphan workspace sweep", () => {
   it("an in-process reopen keeps the workspace of a process the closed harness still runs", async () => {
     const rootDir = scratchDir();
     const sandboxOptions = { baseDir: path.join(scratchDir(), "sandboxes") };
-    const first = await defineHarness({ name: "first", rootDir, sandboxOptions }).start();
+    const first = await defineHarness({ name: "first", rootDir, sandboxOptions, sandbox: "local" }).start();
     let release!: () => void;
     let workspaceRoot = "";
     let finished = false;
@@ -118,7 +118,7 @@ describe.skipIf(process.platform === "win32")("orphan workspace sweep", () => {
     // stop() would wait for the running process before releasing the root; closing the runtime
     // releases it at once, leaving the process running when the next harness boots.
     first.os.close();
-    const second = await defineHarness({ name: "second", rootDir, sandboxOptions }).start();
+    const second = await defineHarness({ name: "second", rootDir, sandboxOptions, sandbox: "local" }).start();
     expect(existsSync(workspaceRoot)).toBe(true);
     release();
     await expect.poll(() => finished).toBe(true);
@@ -146,7 +146,7 @@ describe.skipIf(process.platform === "win32")("orphan workspace sweep", () => {
 
   it("a normal run leaves no ledger entry", async () => {
     const rootDir = scratchDir();
-    const harness = await defineHarness({ name: "tidy", rootDir, sandboxOptions: { baseDir: path.join(scratchDir(), "s") } }).start();
+    const harness = await defineHarness({ name: "tidy", rootDir, sandboxOptions: { baseDir: path.join(scratchDir(), "s") }, sandbox: "local" }).start();
     await harness.defineAgentProcess({ name: "quick", main: async () => "ok" }).start();
     const dir = path.join(rootDir, "sdk", "process-workspaces");
     expect(existsSync(dir) ? readdirSync(dir) : []).toEqual([]);

@@ -65,7 +65,7 @@ async function runStrict(script: readonly Step[], extra: Partial<AgentTaskInput>
     }
   };
   const trace = new InMemoryTraceSink();
-  const result = await createHarnessAgent({ profile: { ...leanProfile(), webSearch: false, toolConcurrency: 1 }, provider, traceSinks: [trace] })
+  const result = await createHarnessAgent({ profile: { ...leanProfile(), webSearch: false, toolConcurrency: 1 }, provider, traceSinks: [trace], sandboxKind: "local" })
     .runTask({ taskId: "trace", goal: "Write answer.txt.", workdir: workspace(), maxTurns: 12, allowedTools: ["file_write", "shell"], verifyGate: "strict", ...extra });
   return { result, events: trace.events };
 }

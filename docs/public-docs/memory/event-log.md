@@ -1011,7 +1011,7 @@ With `fsync` on, each append waits for the disk, which makes it the largest cost
 
 <details><summary>Source</summary>
 
-The measurements are in `docs/memory/12-operations.md:1431-1463`. The store interface is `MemoryEventStore` (`packages/memory/src/event-log/event-log.ts:116-133`). The SQLite and Postgres schemas are in `packages/memory/src/event-log/sqlite-store.ts:234-292` and `packages/memory/src/event-log/postgres-store.ts:250-311`. The cache key and its rules are in `packages/memory/src/event-log/vector-store.ts:26-81`, and the default sidecar is resolved at `packages/memory/src/event-log/vector-store.ts:280-291`.
+The measurements are in `docs/memory/12-operations.md:1441-1473`. The store interface is `MemoryEventStore` (`packages/memory/src/event-log/event-log.ts:116-133`). The SQLite and Postgres schemas are in `packages/memory/src/event-log/sqlite-store.ts:234-292` and `packages/memory/src/event-log/postgres-store.ts:250-311`. The cache key and its rules are in `packages/memory/src/event-log/vector-store.ts:26-81`, and the default sidecar is resolved at `packages/memory/src/event-log/vector-store.ts:280-291`.
 
 </details>
 

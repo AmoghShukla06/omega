@@ -72,7 +72,7 @@ describe("a chat reply's tool outcomes across approval segments", () => {
   });
 });
 
-describe("OME-72 step 4: a collected ask reads collected in the chat view, in ask and result, whatever order its events came in", () => {
+describe("step 4: a collected ask reads collected in the chat view, in ask and result, whatever order its events came in", () => {
   const ask = (extra: Record<string, unknown>) => ({
     status: "done", code: null, agentId: "travel-desk", agentName: "Travel Desk", sent: 1, limit: 2, runId: "run_desk_1", open: false, ...extra
   });

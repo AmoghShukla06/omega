@@ -1,10 +1,10 @@
-// The LangGraph SDK v3 thread-centric stream protocol over SSE (OME-1062): `POST /threads/{id}/commands` and
+// The LangGraph SDK v3 thread-centric stream protocol over SSE: `POST /threads/{id}/commands` and
 // `POST /threads/{id}/stream/events`, as `@langchain/langgraph-sdk` 1.17.0 and `langgraph_sdk` 0.4.14 speak it (wire shapes:
 // `@langchain/protocol` 0.0.21). The protocol rides the existing run engine: a command becomes the same Studio run start or
 // resume the LangGraph run routes make, and an event stream is Studio's thread stream (the one `GET /threads/{id}/stream` reads)
 // translated by the v1/v2 frame translator and then re-framed as protocol events. Nothing here keeps a second run engine; the
 // only state is the per-connection translation and a bounded map of the runs a command started (see `deliverable`).
-// The WebSocket transport (OME-1063) is a GET upgrade on the event stream path (thread-stream-ws.ts), re-issued as these routes.
+// The WebSocket transport is a GET upgrade on the event stream path (thread-stream-ws.ts), re-issued as these routes.
 import { createLangGraphFrameTranslator, LangGraphRequestError } from "./translate.js";
 
 type Json = Record<string, unknown>;

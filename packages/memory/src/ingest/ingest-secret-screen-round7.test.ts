@@ -5,7 +5,7 @@ import { ingestChunkedDocument, ingestMemoryConversation, ingestMemoryDocument }
 import type { MemoryChunk, MemoryConversation, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 round 7 (fi-security 8adee8af, in-process SDK).
+ * round 7 (fi-security 8adee8af, in-process SDK).
  *
  * NEW-1: a connector is handed the source copy `ingestMemorySource` takes, which is shallow (its nested values are the
  * caller's). A connector that passes that copy on to `ingestMemoryDocument` or `ingestChunkedDocument` gets it copied

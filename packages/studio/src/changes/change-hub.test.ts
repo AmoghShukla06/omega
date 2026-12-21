@@ -3,7 +3,7 @@
 // moving wakes it; a read that fails is tried again at the next poll though nothing moved; the last listener leaving
 // stops the timers and the watch, and the next one starts from a fresh read.
 import { describe, expect, it } from "vitest";
-import { EMPTY_STUDIO_PROJECT_STATE, type StudioChangeDelta, type StudioProjectState } from "@omega/studio-protocol";
+import { EMPTY_STUDIO_PROJECT_STATE, type StudioChangeDelta, type StudioInterrupt, type StudioProjectState } from "@omega/studio-protocol";
 import { StudioChangeHub, type StudioChangeSources } from "./change-hub.js";
 
 const run = (id: string, status: "running" | "succeeded") => ({
@@ -78,5 +78,79 @@ describe("the change hub", () => {
     expect(second.snapshot.epoch).toBe(first.snapshot.epoch);
     expect(second.snapshot.seq).toBeGreaterThanOrEqual(first.snapshot.seq);
     second.close();
+  });
+
+  it("awaits async settled interrupt lookups so deltas keep resolved details and retries transient lookup failures", async () => {
+    const pending: StudioInterrupt = {
+      id: "int_ext_1",
+      runId: "run_1",
+      threadId: "thread_1",
+      entryId: "entry_1",
+      workflowId: "wf_1",
+      kind: "tool",
+      nodeId: "agent",
+      label: "write_file",
+      key: "call_1",
+      checkpointId: "cp_1",
+      reason: "Approve write",
+      input: null,
+      answerSchema: null,
+      breakpoint: null,
+      expiresAt: null,
+      since: "2026-12-18T00:00:00.000Z",
+      decisions: ["approve", "reject", "respond"],
+      status: "pending",
+      createdAt: "2026-12-18T00:00:00.000Z",
+      updatedAt: "2026-12-18T00:00:00.000Z",
+      resolution: null
+    };
+    const resolved: StudioInterrupt = {
+      ...pending,
+      status: "resolved",
+      updatedAt: "2026-12-18T00:00:05.000Z",
+      resolution: {
+        decision: "approve",
+        reason: "Looks good",
+        answer: null,
+        actor: "reviewer",
+        resolvedAt: "2026-12-18T00:00:05.000Z",
+        receiptId: "receipt_1"
+      }
+    };
+    const gone: StudioInterrupt = { ...pending, id: "int_gone" };
+
+    let current: StudioProjectState = {
+      ...EMPTY_STUDIO_PROJECT_STATE,
+      interrupts: { [pending.id]: pending, [gone.id]: gone }
+    };
+    let signature = "0";
+    let failSettled = 1;
+    const sources: StudioChangeSources = {
+      read: async () => current,
+      signature: () => signature,
+      settled: async (id) => {
+        if (failSettled > 0) {
+          failSettled -= 1;
+          throw new Error("transient external lookup failure");
+        }
+        return id === resolved.id ? resolved : undefined;
+      },
+      recover: () => undefined,
+      watch: () => () => undefined
+    };
+
+    const hub = new StudioChangeHub(sources, 10, 1_000);
+    const deltas: StudioChangeDelta[] = [];
+    const subscription = await hub.open((delta) => deltas.push(delta));
+    expect(subscription.snapshot.interrupts.map((item) => item.id).sort()).toEqual(["int_ext_1", "int_gone"]);
+
+    current = EMPTY_STUDIO_PROJECT_STATE;
+    signature = "1";
+    await until(() => deltas.length > 0);
+
+    expect(deltas).toHaveLength(1);
+    expect(deltas[0]?.interrupts).toEqual([resolved]);
+    expect(deltas[0]?.removedInterruptIds).toEqual(["int_gone"]);
+    subscription.close();
   });
 });

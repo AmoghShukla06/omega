@@ -83,7 +83,7 @@ const GENERIC_TOOL_REASONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * OME-842: the reason a tool call asks, as the API lists it (the tool's approval `reason`: "Refunds move money."), shown on
+ * the reason a tool call asks, as the API lists it (the tool's approval `reason`: "Refunds move money."), shown on
  * its card; none for any other kind, or when the tool gave none (the runtime's generic words, or its tag).
  */
 export function toolReason(interrupt: { readonly kind: string; readonly reason: string }): string | undefined {
@@ -98,7 +98,7 @@ export function isHandoffGate(interrupt: Pick<StudioInterrupt, "kind" | "key">):
 }
 
 /**
- * OME-842: why a handoff gate offers Approve and Reject only, with the agents' names ("from Triage to Security"); `from`
+ * why a handoff gate offers Approve and Reject only, with the agents' names ("from Triage to Security"); `from`
  * is undefined when neither the graph nor the run names the agent the handoff comes from.
  */
 export function handoffWords(from: string | undefined, to: string): string {

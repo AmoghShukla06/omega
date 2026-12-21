@@ -26,7 +26,11 @@ async function write(file, text) {
 
 test("published links come only from the config, including the declared public repository", async () => {
   const fields = linkFields(dist, "/repo/packages/core", "/repo");
-  assert.deepEqual(fields, { homepage: dist.links.homepage, repository: { type: "git", url: `git+${dist.links.repository}.git`, directory: "packages/core" } });
+  assert.deepEqual(fields, {
+    homepage: dist.links.homepage,
+    bugs: dist.links.issues,
+    repository: { type: "git", url: `git+${dist.links.repository}.git`, directory: "packages/core" }
+  });
   const withoutRepo = { ...dist, links: { docs: dist.links.docs } };
   assert.deepEqual(linkFields(withoutRepo, "/repo/packages/core", "/repo"), { homepage: dist.links.docs });
   const withRepo = linkFields({ ...dist, links: { ...dist.links, repository: "https://github.com/example/omega", issues: "https://support.futureagi.com/omega" } }, "/repo/packages/core", "/repo");
@@ -51,7 +55,7 @@ test("the staged CLI carries the release identity and one Node requirement in it
     await write(path.join(repo, "LICENSE"), "Apache-2.0\n");
     const bundle = path.join(repo, "packages", "cli", "dist-bundle");
     await write(path.join(repo, "packages", "cli", "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", license: "Apache-2.0" }));
-    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", type: "module", description: "CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "held-name-guard.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"], engines: { node: ">=22" } }));
+    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", type: "module", description: "CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "held-name-guard.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"], engines: { node: ">=22" }, optionalDependencies: { playwright: "1.65.1" } }));
     for (const rel of [
       "node_runtime/runtime.mjs",
       "node_runtime/registry.mjs",
@@ -59,9 +63,10 @@ test("the staged CLI carries the release identity and one Node requirement in it
       "node_runtime/adapters/vercel-ai.js",
       "node_runtime/adapters/mastra.js",
       "python-bridge/omega_bridge/bootstrap.py",
+      "python-bridge/omega_bridge/_orjson_compat.py",
       "python-bridge/omega_bridge/adapters/langgraph.py"
     ]) {
-      await write(path.join(bundle, rel), "// bridge fixture\n");
+      await write(path.join(bundle, rel), rel.endsWith(".py") ? "# fixture\n" : "export {};\n");
     }
     await write(path.join(bundle, "omega-launch.cjs"), "#!/usr/bin/env node\n// launcher\n");
     await write(path.join(bundle, "THIRD-PARTY-NOTICES"), 'Fixture legal artifact. '.repeat(10));
@@ -88,6 +93,14 @@ test("the staged CLI carries the release identity and one Node requirement in it
     assert.match(readme, /Package-specific CLI instructions/);
     assert.equal(readme.split(HELD_NAME_WARNING).length, 2, "the README carries the one warning about held names");
     assert.deepEqual(await lintStagedText(result.stageDir, { workspace: "@omega/cli", owed: [] }), []);
+    // Playwright reaches the published manifest as an optional dependency, so npm installs it next to the CLI.
+    assert.deepEqual(manifest.optionalDependencies, { playwright: "1.65.1" });
+    assert.equal(manifest.peerDependencies, undefined);
+    // Any other optional dependency is refused: the CLI inlines everything else.
+    const thinPath = path.join(bundle, "package.json");
+    const thin = JSON.parse(await readFile(thinPath, "utf8"));
+    await write(thinPath, JSON.stringify({ ...thin, optionalDependencies: { ...thin.optionalDependencies, "left-pad": "1.3.0" } }));
+    await assert.rejects(stageCli(dist, { repoRoot: repo, version: "1.2.3", outDir: path.join(repo, "out") }), /may name only playwright as an optional dependency, not left-pad/);
   });
 });
 
@@ -121,7 +134,7 @@ test("a library is staged under its published name with exact versions and no wo
     assert.deepEqual(manifest.publishConfig, { registry: dist.channel.placeholderRegistry });
     assert.deepEqual(manifest.repository, { type: "git", url: `git+${dist.links.repository}.git`, directory: "packages/core" });
     assert.equal(manifest.homepage, dist.links.homepage);
-    assert.equal(manifest.bugs, undefined);
+    assert.equal(manifest.bugs, dist.links.issues);
     // npm view and the registry page show the description; the README repeats it.
     assert.equal(manifest.description, "Core, over the stores in @future-agi/omega-memory.");
     assert.deepEqual(manifest.keywords, ["omega", "@future-agi/omega-core"]);
@@ -210,7 +223,193 @@ test("the staged @omega/bench leaves out the memory DEV loop, and its run-time l
   });
 });
 
+test("stageCli copies thin.optionalDependencies (playwright) into the staged package.json and omits it when absent", async () => {
+  await withTemp(async (repo) => {
+    await write(path.join(repo, "LICENSE"), "Apache-2.0\n");
+    const bundle = path.join(repo, "packages", "cli", "dist-bundle");
+    await write(path.join(repo, "packages", "cli", "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", license: "Apache-2.0" }));
+    await write(path.join(repo, "packages", "cli", "README.md"), "# CLI\n\nPackage-specific CLI instructions.\n");
+    await write(
+      path.join(bundle, "package.json"),
+      JSON.stringify({
+        name: "@omega/cli",
+        version: "0.0.1",
+        type: "module",
+        description: "CLI.",
+        bin: { omega: "./omega-launch.cjs" },
+        files: ["omega-launch.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"],
+        engines: { node: ">=22" },
+        optionalDependencies: { playwright: "1.60.0" }
+      })
+    );
+    for (const rel of [
+      "node_runtime/runtime.mjs",
+      "node_runtime/registry.mjs",
+      "node_runtime/adapters/langgraph-js.js",
+      "node_runtime/adapters/vercel-ai.js",
+      "node_runtime/adapters/mastra.js",
+      "python-bridge/omega_bridge/bootstrap.py",
+      "python-bridge/omega_bridge/_orjson_compat.py",
+      "python-bridge/omega_bridge/adapters/langgraph.py"
+    ]) {
+      await write(path.join(bundle, rel), "// bridge fixture\n");
+    }
+    await write(path.join(bundle, "omega-launch.cjs"), "#!/usr/bin/env node\n// launcher\n");
+    await write(path.join(bundle, "THIRD-PARTY-NOTICES"), "Fixture legal artifact. ".repeat(10));
+    await write(path.join(bundle, "omega.mjs"), "// entry\n");
+    const result = await stageCli(dist, { repoRoot: repo, version: "1.2.3", outDir: path.join(repo, "out") });
+    const manifest = JSON.parse(await readFile(path.join(result.stageDir, "package.json"), "utf8"));
+    assert.deepEqual(manifest.optionalDependencies, { playwright: "1.60.0" });
+    assert.equal(manifest.optionalDependencies?.playwright, "1.60.0");
+
+    // Verify omitting optionalDependencies on the thin manifest omits the field on staged output as well.
+    await write(
+      path.join(bundle, "package.json"),
+      JSON.stringify({
+        name: "@omega/cli",
+        version: "0.0.1",
+        type: "module",
+        description: "CLI.",
+        bin: { omega: "./omega-launch.cjs" },
+        files: ["omega-launch.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"],
+        engines: { node: ">=22" }
+      })
+    );
+    const stripped = await stageCli(dist, { repoRoot: repo, version: "1.2.3", outDir: path.join(repo, "out-stripped") });
+    const strippedManifest = JSON.parse(await readFile(path.join(stripped.stageDir, "package.json"), "utf8"));
+    assert.equal(strippedManifest.optionalDependencies, undefined);
+  });
+});
+
 test("the engines.node every staged package declares is the support matrix floor", async () => {
   const matrix = JSON.parse(await readFile(path.join(REPO_ROOT, "release", "support-matrix.json"), "utf8"));
   assert.equal(NODE_ENGINES, `>=${matrix.node.floor}`);
+});
+
+test("staged packages expose a default export condition alongside import and load via tsx and node --import tsx in a default CommonJS npm project", async () => {
+  const { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } = await import("node:fs");
+  const { spawnSync } = await import("node:child_process");
+  const { tmpdir } = await import("node:os");
+  const { REPO_ROOT, loadDistribution } = await import("./coordinates.mjs");
+  const { ensureDefaultExportConditions } = await import("./stage-npm.mjs");
+  const dist = loadDistribution();
+
+  assert.deepEqual(
+    ensureDefaultExportConditions({
+      ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+      "./sub": { types: "./dist/sub.d.ts", import: "./dist/sub.js", default: "./dist/custom.js" }
+    }),
+    {
+      ".": { types: "./dist/index.d.ts", import: "./dist/index.js", default: "./dist/index.js" },
+      "./sub": { types: "./dist/sub.d.ts", import: "./dist/sub.js", default: "./dist/custom.js" }
+    }
+  );
+
+  // The source manifests keep exactly one JS condition (packages/core/src/publish-metadata.test.ts);
+  // staging adds `default` beside `import` for every shipped library.
+  // Live check: stage core, memory, and langchain-adapter into a clean npm init -y project (no "type": "module").
+  const root = mkdtempSync(path.join(tmpdir(), "omega-stage-tsx-cjs-"));
+  try {
+    const stageRoot = path.join(root, "staged");
+    await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: "@omega/memory", version: "1.0.1", outDir: stageRoot, publicRegistry: true });
+    await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: "@omega/core", version: "1.0.1", outDir: stageRoot, publicRegistry: true });
+    await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: "@omega/langchain-adapter", version: "1.0.1", outDir: stageRoot, publicRegistry: true });
+    for (const dir of ["memory", "core", "langchain-adapter"]) {
+      const staged = JSON.parse(await readFile(path.join(stageRoot, dir, "package.json"), "utf8"));
+      for (const [subpath, cond] of Object.entries(staged.exports ?? {})) {
+        if (cond && typeof cond === "object" && typeof cond.import === "string") {
+          assert.equal(cond.default, cond.import, `staged ${dir} exports[${subpath}] must include default alongside import`);
+        }
+      }
+    }
+
+    const proj = path.join(root, "proj");
+    mkdirSync(path.join(proj, "node_modules", "@future-agi"), { recursive: true });
+    writeFileSync(path.join(proj, "package.json"), JSON.stringify({ name: "cjs-consumer", version: "1.0.0" }, null, 2));
+    cpSync(path.join(stageRoot, "memory"), path.join(proj, "node_modules", "@future-agi", "omega-memory"), { recursive: true });
+    cpSync(path.join(stageRoot, "core"), path.join(proj, "node_modules", "@future-agi", "omega-core"), { recursive: true });
+    cpSync(path.join(stageRoot, "langchain-adapter"), path.join(proj, "node_modules", "@future-agi", "omega-langchain-adapter"), { recursive: true });
+    symlinkSync(path.join(REPO_ROOT, "node_modules", "zod"), path.join(proj, "node_modules", "zod"));
+    symlinkSync(path.join(REPO_ROOT, "node_modules", "tsx"), path.join(proj, "node_modules", "tsx"));
+
+    writeFileSync(path.join(proj, "smoke.ts"), [
+      'import { InMemoryMemoryStore, agent, defineCrew } from "@future-agi/omega-core";',
+      'import { toLangGraphStore } from "@future-agi/omega-langchain-adapter";',
+      'async function run() {',
+      '  const store = toLangGraphStore(new InMemoryMemoryStore());',
+      '  await store.put(["memories", "user-1"], "diet", { text: "vegetarian" });',
+      '  const hits = await store.search(["memories", "user-1"], { query: "vegetarian", limit: 1 });',
+      '  console.log("CJS_TSX_OK", typeof agent, typeof defineCrew, hits[0]?.key);',
+      '}',
+      'run().catch((err) => { console.error(err); process.exit(1); });'
+    ].join("\n") + "\n");
+
+    const tsxBin = path.join(REPO_ROOT, "node_modules", ".bin", "tsx");
+    const r1 = spawnSync(tsxBin, ["smoke.ts"], { cwd: proj, encoding: "utf8" });
+    assert.equal(r1.status, 0, `tsx smoke.ts failed: ${r1.stderr}`);
+    assert.match(r1.stdout, /CJS_TSX_OK function function diet/);
+
+    const r2 = spawnSync(process.execPath, ["--import", "tsx", "smoke.ts"], { cwd: proj, encoding: "utf8" });
+    assert.equal(r2.status, 0, `node --import tsx smoke.ts failed: ${r2.stderr}`);
+    assert.match(r2.stdout, /CJS_TSX_OK function function diet/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+test("every shipped workspace package declares rich npm searchability metadata and a README", async () => {
+  const allShipped = [dist.ship.cli, ...dist.ship.libraries];
+  assert.equal(allShipped.length, 32);
+  for (const ws of allShipped) {
+    const dir = path.join(REPO_ROOT, "packages", ws.slice("@omega/".length));
+    const pkg = JSON.parse(await readFile(path.join(dir, "package.json"), "utf8"));
+    assert.ok(typeof pkg.description === "string" && pkg.description.trim().length >= 15, `${ws}: description too short`);
+    assert.ok(Array.isArray(pkg.keywords) && pkg.keywords.length >= 5, `${ws}: must declare >=5 keywords`);
+    for (const required of ["omega", "future-agi", "ai-agents", "agent-framework"]) {
+      assert.ok(pkg.keywords.includes(required), `${ws}: missing keyword ${required}`);
+    }
+    assert.ok(existsSync(path.join(dir, "README.md")), `${ws}: missing README.md`);
+  }
+});
+
+test("stageCli preserves workspace keywords and stageLibrary adds default fallback for Node 22 CJS require(esm)", async () => {
+  await withTemp(async (repo) => {
+    await write(path.join(repo, "LICENSE"), "Apache-2.0\n");
+    const bundle = path.join(repo, "packages", "cli", "dist-bundle");
+    await write(path.join(repo, "packages", "cli", "package.json"), JSON.stringify({ name: "@omega/cli", version: "1.0.1", license: "Apache-2.0", keywords: ["omega", "future-agi", "cli"] }));
+    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "1.0.1", type: "module", description: "Omega CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"], engines: { node: ">=22.18.0" } }));
+    for (const rel of [
+      "node_runtime/runtime.mjs",
+      "node_runtime/registry.mjs",
+      "node_runtime/adapters/langgraph-js.js",
+      "node_runtime/adapters/vercel-ai.js",
+      "node_runtime/adapters/mastra.js",
+      "python-bridge/omega_bridge/bootstrap.py",
+      "python-bridge/omega_bridge/_orjson_compat.py",
+      "python-bridge/omega_bridge/adapters/langgraph.py"
+    ]) {
+      await write(path.join(bundle, rel), "// bridge fixture\n");
+    }
+    await write(path.join(bundle, "omega-launch.cjs"), "#!/usr/bin/env node\n// launcher\n");
+    await write(path.join(bundle, "THIRD-PARTY-NOTICES"), "Fixture legal artifact. ".repeat(10));
+    await write(path.join(repo, "packages/cli/README.md"), "# CLI\n\nCLI docs.\n");
+    await write(path.join(bundle, "omega.mjs"), "// entry\n");
+    const cliResult = await stageCli(dist, { repoRoot: repo, version: "1.0.2", outDir: path.join(repo, "out"), publicRegistry: true });
+    const cliManifest = JSON.parse(await readFile(path.join(cliResult.stageDir, "package.json"), "utf8"));
+    assert.deepEqual(cliManifest.keywords, ["omega", "future-agi", "cli"]);
+    assert.equal(cliManifest.bugs, dist.links.issues);
+
+    const lib = path.join(repo, "packages", "memory");
+    await write(path.join(lib, "package.json"), JSON.stringify({
+      name: "@omega/memory", version: "1.0.1", private: true, type: "module", license: "Apache-2.0",
+      description: "Memory package.", keywords: ["omega", "future-agi", "memory"],
+      files: ["dist", "README.md", "LICENSE"],
+      exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }
+    }));
+    await write(path.join(lib, "dist/index.js"), "export const ok = true;\n");
+    await write(path.join(lib, "dist/index.d.ts"), "export declare const ok: boolean;\n");
+    await write(path.join(lib, "README.md"), "# Memory\n");
+    const libResult = await stageLibrary(dist, { repoRoot: repo, workspaceName: "@omega/memory", version: "1.0.2", outDir: path.join(repo, "out"), publicRegistry: true });
+    const libManifest = JSON.parse(await readFile(path.join(libResult.stageDir, "package.json"), "utf8"));
+    assert.deepEqual(libManifest.exports["."], { types: "./dist/index.d.ts", import: "./dist/index.js", default: "./dist/index.js" });
+  });
 });

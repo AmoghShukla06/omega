@@ -96,7 +96,8 @@ describe("runAttempts swarm", () => {
           return { usage, content: "done" };
         } };
       return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(provider), traceSinks: ctx.traceSinks,
-        extraTools: ctx.swarm!.tools });
+        extraTools: ctx.swarm!.tools,
+        sandboxKind: "local" });
     };
     const { attempts } = await runAttempts(factory, task(workspace()), { ...limits, swarm: true, critic: decline });
     expect(peerToolOutputs.join("")).toContain("parser accepts empty input");
@@ -647,11 +648,19 @@ describe("runAttempts swarm", () => {
 
   it("counts deadline stops separately from promotion and skips critic checks on canceled tasks", async () => {
     const interrupted: number[] = [];
+    const settled: Promise<void>[] = [];
     const critic = vi.fn(async () => ({ pass: true, failures: [] }));
     const result = await runAttempts(agents(async ({ signal, index }) => {
-      await pauseForStop(signal);
-      if (signal.aborted) interrupted.push(index);
-    }), task(workspace()), { ...limits, budgetMs: 150, selectionReserveMs: 25, swarm: true, critic });
+      let done!: () => void;
+      settled.push(new Promise<void>((resolve) => { done = resolve; }));
+      try {
+        await pauseForStop(signal);
+        if (signal.aborted) interrupted.push(index);
+      } finally {
+        done();
+      }
+    }), task(workspace()), { ...limits, budgetMs: 500, selectionReserveMs: 250, swarm: true, critic });
+    await Promise.all(settled);
     expect(interrupted.sort()).toEqual([0, 1]);
     expect(result.attempts).toMatchObject({ budgetStops: 2, swarm: { promotedIndex: -1, stoppedByPromotion: 0, criticChecksRun: 0 } });
     expect(critic).not.toHaveBeenCalled();
@@ -670,7 +679,7 @@ describe("runAttempts swarm", () => {
     });
     const factory: AttemptFactory = ctx => {
       const profile = { ...leanProfile(), webSearch: false };
-      const worker = createHarnessAgent({ profile, provider: ctx.wrapProvider(fixture(1, workerResponse)), traceSinks: ctx.traceSinks });
+      const worker = createHarnessAgent({ profile, provider: ctx.wrapProvider(fixture(1, workerResponse)), traceSinks: ctx.traceSinks, sandboxKind: "local" });
       return { runTask(input) {
         writeFileSync(join(input.workdir!, "draft"), "candidate");
         return worker.runTask(input);
@@ -932,7 +941,7 @@ const ownCheckFactory: AttemptFactory = (ctx) => {
       return command === undefined ? { content: "done", usage } : { content: "", usage,
         toolCalls: [{ id: `call-${commands.length}`, name: "shell", arguments: { command } }] };
     } };
-  return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks });
+  return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks, sandboxKind: "local" });
 };
 
 /**
@@ -967,7 +976,7 @@ function slowCheckFactory(dir: string, onRerun: "cross" | (() => void)) {
           toolCalls: [{ id: `call-${commands.length}`, name: "shell", arguments: { command } }] };
       } };
     const metered = ctx.wrapProvider(script);
-    const agent = createHarnessAgent({ profile: leanProfile(), provider: metered, traceSinks: ctx.traceSinks });
+    const agent = createHarnessAgent({ profile: leanProfile(), provider: metered, traceSinks: ctx.traceSinks, sandboxKind: "local" });
     return { async runTask(input) {
       const result = await agent.runTask(input);
       if (ctx.index === 1) {
@@ -993,6 +1002,6 @@ function scriptedChecks(byIndex: Record<number, string[]>): AttemptFactory {
         return command === undefined ? { content: "done", usage } : { content: "", usage,
           toolCalls: [{ id: `call-${commands.length}`, name: "shell", arguments: { command } }] };
       } };
-    return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks });
+    return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks, sandboxKind: "local" });
   };
 }

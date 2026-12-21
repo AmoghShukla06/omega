@@ -142,7 +142,7 @@ describe("Python LangGraph root projection", () => {
     expect(projectStudioGraph({ ...entry, kind: "agent" }, { agent, agents: [], tools: [] }, 0).nodes.map(node => node.id)).toEqual(["helper"]);
   });
 
-  it("OME-1558: projects bridgeWorkflow entries with kind='bridge' and non-boundary nodes as kind='node'", () => {
+  it("projects bridgeWorkflow entries with kind='bridge' and non-boundary nodes as kind='node'", () => {
     const projected = projectStudioGraph(entry, body, 0);
     expect(projected.kind).toBe("bridge");
     expect(projected.nodes.map((node) => ({ id: node.id, kind: node.kind }))).toEqual([

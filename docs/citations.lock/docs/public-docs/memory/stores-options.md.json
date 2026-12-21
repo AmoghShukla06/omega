@@ -3,22 +3,22 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/stores-options.md": {
-      "packages/core/src/contexts.ts:689-717": [{ "text": "", "sha": "dc07b5be857d" }],
-      "packages/core/src/sqlite.ts:3338-3372": [{ "text": "function matchesMemoryBlockFilter(block: MemoryBlock, filter: MemoryBlockFilter): boolean {", "sha": "d2542b658f02" }],
-      "packages/core/src/sqlite.ts:476-483": [{ "text": "async listOperations(filter: MemoryOperationFilter = {}): Promise<MemoryOperation[]> {", "sha": "a115529c4f9e" }],
-      "packages/memory/src/stores/memory.ts:1281-1437": [{ "text": "/**", "sha": "ffcdba2b9583" }],
-      "packages/memory/src/stores/memory.ts:13306-13314": [{ "text": "value === \"custom\"", "sha": "e68206aed7d2" }],
-      "packages/memory/src/stores/memory.ts:13334-13357": [{ "text": "});", "sha": "3d20957497de" }],
-      "packages/memory/src/stores/memory.ts:13359-13379": [{ "text": "...(ownField(value, \"ownerId\") !== undefined ? { ownerId: ownField(value, \"ownerId\")! } : {}),", "sha": "d2f5a133ca9c" }],
-      "packages/memory/src/stores/memory.ts:13385-13506": [{ "text": "return false;", "sha": "4b4b6de1509e" }],
-      "packages/memory/src/stores/memory.ts:13512-13518": [{ "text": "...filteredBlocks.map((block) => ({", "sha": "17b37f40e00a" }],
-      "packages/memory/src/stores/memory.ts:1368-1411": [{ "text": "/**", "sha": "6dbece9c377f" }],
-      "packages/memory/src/stores/memory.ts:13799-13813": [{ "text": "risk,", "sha": "17e4fb15d273" }],
-      "packages/memory/src/stores/memory.ts:13815-13837": [{ "text": "generatedAt: review.generatedAt,", "sha": "e89a365d7bac" }],
-      "packages/memory/src/stores/memory.ts:1481-1508": [{ "text": "/**", "sha": "6198ceef9926" }],
-      "packages/memory/src/stores/memory.ts:3726-3729": [{ "text": "if (deleted && existing) {", "sha": "071a44964e3e" }],
-      "packages/memory/src/stores/memory.ts:3746-3754": [{ "text": "const prepared = preparePortableMemoryState({ records: [], blocks: [], links: [], operations: [] }, state); refuseBlockedMemoryWrites(this.options, prepared.records); refuseParkedMemoryIds(this, prepared.records.map((record) => record.id), \"import\"); const allowErased = options !== undefined && ownField(ownCopy(options), \"allowErased\") === true; /* OME-69 v3.8 H5 (review #18486 F-3): an own allowErased only, as restoreSnapshot reads it */ refuseErasedIds(new Map(memoryHeldErasedIds(this).map((id): [string, string] => [id, \"\"])), prepared.records.map((record) => record.id), allowErased, \"import\"); /* OME-69 v3.8 H4 (fi-security 57657cd9 R3(a)): the File store's erased-id refusal of an import, before any change; allowErased re-adds */ const stored = scrubErasedIdsFromIncoming(prepared, memoryIncomingScrubIds([...memoryRedactedRecordIds(this.operations, this.records), ...memoryParkedScrubIds(this, this.records), ...memoryHeldErasedIds(this)], ownField(state, \"erasedIds\"), prepared.records), undefined, erasureIncomingGuard(this, new Map([...this.records, ...prepared.records.map((record): [string, MemoryRecord] => [record.id, record])]), this.operations)); // the copy that is stored is the copy that is screened; an id parked here refuses the whole import, before any change; C4: an id erased here leaves the incoming links and log entries first", "sha": "a9e8c4c10ba1" }],
-      "packages/memory/src/stores/memory.ts:3756-3769": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "a4fbb6c1ce2b" }]
+      "packages/core/src/contexts.ts:701-729": [{ "text": "", "sha": "dc07b5be857d" }],
+      "packages/core/src/sqlite.ts:3570-3604": [{ "text": "/** Index tag membership, not block content. Backfill old files once; triggers also cover restore and older writers. */", "sha": "28efa1d070ee" }],
+      "packages/core/src/sqlite.ts:613-620": [{ "text": "}", "sha": "d2261bff7677" }],
+      "packages/memory/src/stores/memory.ts:1282-1438": [{ "text": "/**", "sha": "ffcdba2b9583" }],
+      "packages/memory/src/stores/memory.ts:13456-13464": [{ "text": "value === \"custom\"", "sha": "e68206aed7d2" }],
+      "packages/memory/src/stores/memory.ts:13484-13507": [{ "text": "});", "sha": "3d20957497de" }],
+      "packages/memory/src/stores/memory.ts:13509-13529": [{ "text": "...(ownField(value, \"ownerId\") !== undefined ? { ownerId: ownField(value, \"ownerId\")! } : {}),", "sha": "d2f5a133ca9c" }],
+      "packages/memory/src/stores/memory.ts:13535-13656": [{ "text": "return false;", "sha": "4b4b6de1509e" }],
+      "packages/memory/src/stores/memory.ts:13662-13668": [{ "text": "...filteredBlocks.map((block) => ({", "sha": "17b37f40e00a" }],
+      "packages/memory/src/stores/memory.ts:1369-1412": [{ "text": "/**", "sha": "6dbece9c377f" }],
+      "packages/memory/src/stores/memory.ts:13949-13963": [{ "text": "risk,", "sha": "17e4fb15d273" }],
+      "packages/memory/src/stores/memory.ts:13965-13987": [{ "text": "generatedAt: review.generatedAt,", "sha": "e89a365d7bac" }],
+      "packages/memory/src/stores/memory.ts:1482-1509": [{ "text": "/**", "sha": "6198ceef9926" }],
+      "packages/memory/src/stores/memory.ts:3839-3842": [{ "text": "if (deleted && existing) {", "sha": "071a44964e3e" }],
+      "packages/memory/src/stores/memory.ts:3860-3868": [{ "text": "const prepared = preparePortableMemoryState({ records: [], blocks: [], links: [], operations: [] }, state); refuseBlockedMemoryWrites(this.options, prepared.records); refuseParkedMemoryIds(this, prepared.records.map((record) => record.id), \"import\"); const allowErased = options !== undefined && ownField(ownCopy(options), \"allowErased\") === true; /* v3.8 H5 (review #18486 F-3): an own allowErased only, as restoreSnapshot reads it */ refuseErasedIds(new Map(memoryHeldErasedIds(this).map((id): [string, string] => [id, \"\"])), prepared.records.map((record) => record.id), allowErased, \"import\"); /* v3.8 H4 (fi-security 57657cd9 R3(a)): the File store's erased-id refusal of an import, before any change; allowErased re-adds */ const stored = scrubErasedIdsFromIncoming(prepared, memoryIncomingScrubIds([...memoryRedactedRecordIds(this.operations, this.records), ...memoryParkedScrubIds(this, this.records), ...memoryHeldErasedIds(this)], ownField(state, \"erasedIds\"), prepared.records), undefined, erasureIncomingGuard(this, new Map([...this.records, ...prepared.records.map((record): [string, MemoryRecord] => [record.id, record])]), this.operations)); // the copy that is stored is the copy that is screened; an id parked here refuses the whole import, before any change; C4: an id erased here leaves the incoming links and log entries first", "sha": "3e29c90b7cf0" }],
+      "packages/memory/src/stores/memory.ts:3870-3883": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "a4fbb6c1ce2b" }]
     }
   }
 }

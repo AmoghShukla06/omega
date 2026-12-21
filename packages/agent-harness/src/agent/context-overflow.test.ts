@@ -79,7 +79,7 @@ describe("lean profile: a request longer than the model's context window", () =>
       writeFileSync(join(workdir, "docs", `doc-${doc}.txt`), `${lines.join("\n")}\n`);
     }
     const provider = windowedProvider();
-    const result = await createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }) }).runTask({
+    const result = await createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }), sandboxKind: "local" }).runTask({
       taskId: "audit",
       goal: "Read every file in docs/ and write output/summary.md.",
       workdir,

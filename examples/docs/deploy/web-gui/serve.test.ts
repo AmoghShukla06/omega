@@ -234,7 +234,7 @@ test("POST /api/eval runs each case through the agent and scores a substring; ba
     assert.deepEqual([bad.status, bad.text], [400, '{"error":"invalid JSON body"}']);
     const get = await call(web, { path: "/api/eval" });
     assert.deepEqual([get.status, get.text], [404, '{"error":"not found"}']);
-    const anonymous = await call(web, { method: "POST", path: "/api/eval", headers: { cookie: "" }, body: { cases: [] } });
+    const anonymous = await call(web, { method: "POST", path: "/api/eval", headers: { "x-omega-web-session": "" }, body: { cases: [] } });
     assert.deepEqual([anonymous.status, anonymous.text], [401, '{"error":"unauthorized","reason":"open the address omega web printed when it started"}']);
   } finally {
     await web.stop();

@@ -56,7 +56,7 @@ function route(baseUrl?: string) {
 
 async function firstRequest(profile: HarnessProfile, baseUrl?: string): Promise<Body> {
   const { main, provider } = route(baseUrl);
-  const result = await createHarnessAgent({ profile, provider, env: {} }).runTask({ taskId: "default-cost", goal: "Reply Done.", workdir: workdir() });
+  const result = await createHarnessAgent({ profile, provider, env: {}, sandboxKind: "local" }).runTask({ taskId: "default-cost", goal: "Reply Done.", workdir: workdir() });
   expect(result.status).toBe("completed");
   return main[0]!;
 }

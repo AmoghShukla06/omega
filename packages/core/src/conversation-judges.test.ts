@@ -413,7 +413,7 @@ describe("fromSimulationResult", () => {
     const tool = transcript.find((message) => message.role === "tool")!;
     expect(tool.content).toEqual(output.messages.find((message) => message.role === "tool")!.content);
     expect(JSON.stringify(tool.content)).toContain("Paris");
-    // OME-1160 brief: "the model-facing tool result carries one plain note the model reads ... placed with the masked content." Paired RED: packages/core/src/runtime-tool-result-screen-model-note.test.ts.
+    // brief: "the model-facing tool result carries one plain note the model reads ... placed with the masked content." Paired RED: packages/core/src/runtime-tool-result-screen-model-note.test.ts.
     expect(JSON.parse(tool.content as string)).toEqual({ city: "Paris", apiKey: "[Omega masked 1 secret-named field in this result before you saw it; its value was not available to you.]\n[redacted]" });
     const judge = fixture();
     await judgeConversation(judge.options, transcript);

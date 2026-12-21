@@ -11,7 +11,8 @@ export async function main() {
   const harness = await defineHarness({
     name: "fix-desk",
     rootDir: join(root, "state"),
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const fixer = harness.defineAgentProcess({
     name: "fixer",

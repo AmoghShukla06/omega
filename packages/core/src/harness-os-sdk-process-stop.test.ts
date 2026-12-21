@@ -64,7 +64,8 @@ async function startHarness(name: string, rootDir?: string): Promise<HarnessHand
   const harness = await defineHarness({
     name,
     sandboxOptions: { baseDir: scratchDir() },
-    ...(rootDir !== undefined ? { rootDir } : {})
+    ...(rootDir !== undefined ? { rootDir } : {}),
+    sandbox: "local"
   }).start();
   harnesses.push(harness);
   return harness;
@@ -257,7 +258,7 @@ describe("governed calls after a stop verb", () => {
   });
 
   it("with a rootDir, harness.stop() after a kill does not wait for a main that ignores the signal", async () => {
-    const harness = await defineHarness({ name: "root-stop", rootDir: scratchDir(), sandboxOptions: { baseDir: scratchDir() } }).start();
+    const harness = await defineHarness({ name: "root-stop", rootDir: scratchDir(), sandboxOptions: { baseDir: scratchDir() }, sandbox: "local" }).start();
     const started = harness.defineAgentProcess({ name: "ignores-kill", main: async () => sleep(2_000).then(() => "done") }).start();
     const id = await waitFor(() => harness.os.processes.listProcesses({ status: "running" })[0]?.ref.id);
     harness.os.processes.kill(id, { reason: "operator kill" });
@@ -268,7 +269,7 @@ describe("governed calls after a stop verb", () => {
   });
 
   it("with a rootDir, harness.stop() wakes a call waiting out a pause, which throws stopped", async () => {
-    const harness = await defineHarness({ name: "root-pause", rootDir: scratchDir(), sandboxOptions: { baseDir: scratchDir() } }).start();
+    const harness = await defineHarness({ name: "root-pause", rootDir: scratchDir(), sandboxOptions: { baseDir: scratchDir() }, sandbox: "local" }).start();
     const run = await heldProcess(harness, (ctx) => codeOf(() => ctx.exec({ command: node, args: ["-e", "0"] })));
     harness.os.processes.pause(run.id, { reason: "operator pause" });
     run.release();

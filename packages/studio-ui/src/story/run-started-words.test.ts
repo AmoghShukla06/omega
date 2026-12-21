@@ -1,4 +1,4 @@
-// The "Run started → result" line's words (OME-40): plain words from a markdown answer, one bounded line, the failure
+// The "Run started → result" line's words: plain words from a markdown answer, one bounded line, the failure
 // TurnView hands it (not a raw step error), and "Run queued" for a run that waits its turn to start.
 import { describe, expect, it } from "vitest";
 import { answerShape } from "../render/answer-shape.js";

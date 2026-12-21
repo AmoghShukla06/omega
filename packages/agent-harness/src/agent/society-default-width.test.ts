@@ -60,8 +60,8 @@ vi.mock("./create-harness-agent.js", async (importOriginal) => {
     // Only the CLI's call has no provider: it gets the scripted model and the lean components, and keeps its profile's society.
     createHarnessAgent: (options: CreateHarnessAgentOptions = {}) =>
       options.provider !== undefined || cliRun.provider === undefined || options.profile === undefined
-        ? actual.createHarnessAgent(options)
-        : actual.createHarnessAgent({ ...options, provider: cliRun.provider, profile: { ...options.profile, organs: lean().organs, webSearch: false } })
+        ? actual.createHarnessAgent({ sandboxKind: "local", ...options })
+        : actual.createHarnessAgent({ ...options, provider: cliRun.provider, profile: { ...options.profile, organs: lean().organs, webSearch: false }, sandboxKind: "local" })
   };
 });
 
@@ -314,7 +314,7 @@ describe("createHarnessAgent: the society profile's default width is 3", () => {
   it("a society profile that sets no width runs a first wave of three parts with three members in flight at once", async () => {
     const root = scratch();
     const provider = teamModel([AGENDA, OWNERS, RISKS], gate(3, 5_000));
-    const result = await createHarnessAgent({ profile: teamProfile(), provider, workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(), provider, workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "default-width", goal: GOAL });
     const rows = result.societyMemberRuns ?? [];
     expect({
@@ -337,7 +337,7 @@ describe("createHarnessAgent: the society profile's default width is 3", () => {
 describe("createHarnessAgent: a team core ran through its own fallback lanes, at the default width with a workdir", () => {
   it("the planner answered \"single\" and nothing failed: the run is completed on its answer, and the record says the plan was substituted", async () => {
     const root = scratch();
-    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(SINGLE_ANSWER, "ok"), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(SINGLE_ANSWER, "ok"), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "single-answer", goal: GOAL, workdir: givenWorkdir(root) });
     // No integrating run (the verifier-only default): the answer is core's, the fallback member's reply.
     expect(result.output).toContain("ok");
@@ -361,7 +361,7 @@ describe("createHarnessAgent: a team core ran through its own fallback lanes, at
 
   it("the planner gave a chain with no chainReason, its society.requireChainReason false, and nothing failed: the team runs it in chain order, the run is completed on its answer, and the plan was not substituted", async () => {
     const root = scratch();
-    const result = await createHarnessAgent({ profile: budgetedTeamProfile({ maxConcurrentSubtasks: 3, requireChainReason: false }), provider: substitutedModel(REASONLESS_CHAIN, "ok"), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: budgetedTeamProfile({ maxConcurrentSubtasks: 3, requireChainReason: false }), provider: substitutedModel(REASONLESS_CHAIN, "ok"), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "reasonless-chain", goal: GOAL, workdir: givenWorkdir(root) });
     const rows = result.societyMemberRuns ?? [];
     const draft = rows.find((row) => row.subtaskId === "draft");
@@ -391,7 +391,7 @@ describe("createHarnessAgent: a team core ran through its own fallback lanes, at
 
   it("the planner gave a chain with no chainReason and nothing failed: by default core does not accept it and runs its own fallback lanes, the run is completed on its answer, and the record says why", async () => {
     const root = scratch();
-    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(REASONLESS_CHAIN, "ok"), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(REASONLESS_CHAIN, "ok"), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "reasonless-chain-default", goal: GOAL, workdir: givenWorkdir(root) });
     // No integrating run (the verifier-only default): the answer is core's, the fallback members' replies joined.
     expect(result.output).toContain("ok");
@@ -419,7 +419,7 @@ describe("createHarnessAgent: a team core ran through its own fallback lanes, at
 
   it("the planner's reply did not parse as a plan and nothing failed: the run is completed on its answer, and the record says the plan was substituted", async () => {
     const root = scratch();
-    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(UNPARSEABLE_REPLY, "ok"), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(UNPARSEABLE_REPLY, "ok"), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "unparseable-reply", goal: GOAL, workdir: givenWorkdir(root) });
     // No integrating run (the verifier-only default): the answer is core's, the fallback member's reply.
     expect(result.output).toContain("ok");
@@ -441,7 +441,7 @@ describe("createHarnessAgent: a team core ran through its own fallback lanes, at
 
   it("the planner's reply did not parse as a plan and its part failed: the run ends failed, with that part's reason in its answer", async () => {
     const root = scratch();
-    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(UNPARSEABLE_REPLY, ""), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(UNPARSEABLE_REPLY, ""), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "unparseable-failed", goal: GOAL, workdir: givenWorkdir(root) });
     const [part, ...others] = coreOf(result).unfinishedSubtasks ?? [];
     expect({ status: result.status, planSubstituted: result.societyWork?.planSubstituted, partState: part?.state, others })
@@ -451,7 +451,7 @@ describe("createHarnessAgent: a team core ran through its own fallback lanes, at
 
   it("a substituted run whose part failed ends failed, with that part's reason in its answer", async () => {
     const root = scratch();
-    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(SINGLE_ANSWER, ""), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(), provider: substitutedModel(SINGLE_ANSWER, ""), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "single-failed", goal: GOAL, workdir: givenWorkdir(root) });
     const [part, ...others] = coreOf(result).unfinishedSubtasks ?? [];
     expect({ status: result.status, planSubstituted: result.societyWork?.planSubstituted, partState: part?.state, others })
@@ -476,7 +476,7 @@ describe("createHarnessAgent: a team core ran through its own fallback lanes, at
 
   it("a substituted run whose every part was done but whose integrating run did not integrate (it gave no answer) ends failed", async () => {
     const root = scratch();
-    const result = await createHarnessAgent({ profile: rewriting(teamProfile()), provider: substitutedModel(SINGLE_ANSWER, "ok", ""), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: rewriting(teamProfile()), provider: substitutedModel(SINGLE_ANSWER, "ok", ""), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "single-not-integrated", goal: GOAL, workdir: givenWorkdir(root) });
     // Only the integration keeps it from completed: no part left, no conflict, nothing unmerged, and the check passed.
     expect({ status: result.status, planSubstituted: result.societyWork?.planSubstituted, core: coreStatusOf(result) }).toStrictEqual({
@@ -489,7 +489,7 @@ describe("createHarnessAgent: a team core ran through its own fallback lanes, at
   it("a substituted run whose every part was done and integrated but whose completion check did not pass (a required output is missing) ends failed", async () => {
     const root = scratch();
     // The rewriting integrator, so the parts were integrated and only the check keeps the run from completed.
-    const result = await createHarnessAgent({ profile: rewriting(teamProfile()), provider: substitutedModel(SINGLE_ANSWER, "ok"), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: rewriting(teamProfile()), provider: substitutedModel(SINGLE_ANSWER, "ok"), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "single-check-not-passed", goal: GOAL, workdir: givenWorkdir(root), requiredOutputs: ["summary.md"] });
     // Only the check keeps it from completed: no part left, no conflict, nothing unmerged, and the parts were integrated.
     expect({ status: result.status, planSubstituted: result.societyWork?.planSubstituted, core: coreStatusOf(result) }).toStrictEqual({
@@ -510,7 +510,7 @@ describe("createHarnessAgent: a team's members are offered ask_member by default
       const asked = request.messages.filter((message) => message.role === "user").map(textOf).join("\n");
       if (tools.length > 0 && !asked.includes(INTEGRATING)) offered.push(tools);
     });
-    const result = await createHarnessAgent({ profile, provider, workdirRoot: root }).runTask({ taskId, goal: GOAL });
+    const result = await createHarnessAgent({ profile, provider, workdirRoot: root, sandboxKind: "local" }).runTask({ taskId, goal: GOAL });
     expect(result.status).toBe("completed");
     return offered;
   }
@@ -531,7 +531,7 @@ describe("createHarnessAgent: a team's members are offered ask_member by default
 describe("a team that ends on a merge conflict it did not settle says so, and what to do next", () => {
   it("two parts that write one path differently end the run failed; its error and its answer carry the sentence naming the path and the folder, and the parts stay in the record", async () => {
     const root = scratch();
-    const result = await createHarnessAgent({ profile: teamProfile(3), provider: teamModel([FIRST_DRAFT, SECOND_DRAFT]), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(3), provider: teamModel([FIRST_DRAFT, SECOND_DRAFT]), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "one-conflict", goal: GOAL, workdir: givenWorkdir(root) });
     const kept = result.societyWork?.workDirectory?.conflictsDirectory;
     expect(kept).toBeDefined();
@@ -547,7 +547,7 @@ describe("a team that ends on a merge conflict it did not settle says so, and wh
 
   it("four conflicting paths are named as the first three and \"and 1 more\"; the record keeps all four", async () => {
     const root = scratch();
-    const result = await createHarnessAgent({ profile: teamProfile(3), provider: teamModel([FIRST_SET, SECOND_SET]), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(3), provider: teamModel([FIRST_SET, SECOND_SET]), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "four-conflicts", goal: GOAL, workdir: givenWorkdir(root) });
     const kept = result.societyWork?.workDirectory?.conflictsDirectory;
     expect(kept).toBeDefined();
@@ -574,7 +574,7 @@ describe("a team that ends on a merge conflict it did not settle says so, and wh
   it("createHarnessAgent made the task's folder under a workdirRoot its caller chose: the sentence does not say that folder is among the system's temporary files", async () => {
     const root = scratch();
     // No task workdir: createHarnessAgent makes the task's folder (omega-harness-*) under the caller's workdirRoot.
-    const result = await createHarnessAgent({ profile: teamProfile(3), provider: teamModel([FIRST_DRAFT, SECOND_DRAFT]), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(3), provider: teamModel([FIRST_DRAFT, SECOND_DRAFT]), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "caller-root", goal: GOAL });
     const kept = result.societyWork?.workDirectory?.conflictsDirectory;
     expect(kept?.startsWith(`${root}/omega-harness-`)).toBe(true);
@@ -644,7 +644,7 @@ describe("createHarnessAgent: a team stopped by its own spend budget or call lim
   it("stopped by its spend budget (a width of 1): budget_exhausted, the error names the budget, what was spent and the limit, and the finished work is kept", async () => {
     const root = scratch();
     const LIMIT = 1_000;
-    const result = await createHarnessAgent({ profile: budgetedTeamProfile({ maxConcurrentSubtasks: 1 }, { maxRunTokens: LIMIT }), provider: spendingModel(LIMIT), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: budgetedTeamProfile({ maxConcurrentSubtasks: 1 }, { maxRunTokens: LIMIT }), provider: spendingModel(LIMIT), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "spend-stop", goal: GOAL });
     expect({ status: result.status, error: result.error, rows: result.societyMemberRuns?.map((row) => [row.subtaskId, row.status]) }).toStrictEqual({
       status: "budget_exhausted",
@@ -658,13 +658,13 @@ describe("createHarnessAgent: a team stopped by its own spend budget or call lim
     // How many calls the team makes before its integrating run's first, counted on a run of the same team with no limit.
     const counter = callCounter();
     const first = scratch();
-    await createHarnessAgent({ profile: rewriting(teamProfile()), provider: teamModel([FIRST_DRAFT, SECOND_DRAFT], undefined, counter.onCall), workdirRoot: first })
+    await createHarnessAgent({ profile: rewriting(teamProfile()), provider: teamModel([FIRST_DRAFT, SECOND_DRAFT], undefined, counter.onCall), workdirRoot: first, sandboxKind: "local" })
       .runTask({ taskId: "count-calls", goal: GOAL, workdir: givenWorkdir(first) });
     const limit = counter.beforeIntegrating();
     expect(limit).toBeGreaterThan(0);
     // With that limit, the integrating run's first call is refused after the wave's merge left notes.md open.
     const root = scratch();
-    const result = await createHarnessAgent({ profile: budgetedTeamProfile({ maxConcurrentSubtasks: 3, maxModelCalls: limit!, integratorMode: "rewrite" }), provider: teamModel([FIRST_DRAFT, SECOND_DRAFT]), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: budgetedTeamProfile({ maxConcurrentSubtasks: 3, maxModelCalls: limit!, integratorMode: "rewrite" }), provider: teamModel([FIRST_DRAFT, SECOND_DRAFT]), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "call-limit-conflict", goal: GOAL, workdir: givenWorkdir(root) });
     const kept = result.societyWork?.workDirectory?.conflictsDirectory;
     expect({ status: result.status, error: result.error, open: openPaths(result), kept: kept !== undefined }).toStrictEqual({

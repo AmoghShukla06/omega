@@ -31,6 +31,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { mkdir, writeFile, readFile, readdir, realpath, rm, chmod, stat, cp } from 'node:fs/promises';
+import { assertLauncherEnvFileHandling, renderOmegaLauncher } from './launcher-env-file.mjs';
 import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
 import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
 import { HELD_NAME_WARNING } from '../../../scripts/release/held-text-lint.mjs';
@@ -93,7 +94,7 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
         `it must not reach node:sqlite on Node < ${MIN_NODE_VERSION}`,
     );
   }
-  // Both reasons, matching docs/public-docs/get-started/installation.md (OME-2555).
+  // Both reasons, matching docs/public-docs/get-started/installation.md.
   if (!/node:sqlite, available without a flag from Node 22\.13/.test(result.stderr) ||
       !result.stderr.includes(`type stripping, on by default from Node ${MIN_NODE_VERSION}`)) {
     throw new Error(
@@ -105,6 +106,77 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
     throw new Error(
       `the Node engine preflight refused without naming the requirement; stderr was: ${result.stderr.trim()}`,
     );
+  }
+}
+
+/**
+ * Prove the generated launcher opts into Node's env proxy at startup while preserving the
+ * launcher path and user arguments. The probe is skipped on build hosts older than Node 22.21,
+ * where this native Node feature does not exist yet.
+ */
+async function assertLauncherReexecsWithEnvProxy(launcherPath) {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (!(major >= 24 || (major === 22 && minor >= 21))) return;
+
+  const probeDir = path.join(outDir, `.env-proxy-launcher-probe-${process.pid}`);
+  const probeLauncher = path.join(probeDir, 'omega-launch.cjs');
+  const probeEntry = path.join(probeDir, 'omega.mjs');
+  try {
+    await mkdir(probeDir, { recursive: true });
+    await cp(launcherPath, probeLauncher);
+    await chmod(probeLauncher, 0o755);
+    await writeFile(
+      probeEntry,
+      "process.stdout.write(JSON.stringify({ execArgv: process.execArgv, argv: process.argv.slice(1), nodeUseEnvProxy: process.env.NODE_USE_ENV_PROXY }) + '\\n');\n",
+    );
+    const env = {
+      ...process.env,
+      HTTPS_PROXY: 'http://127.0.0.1:9',
+      HTTP_PROXY: '',
+      https_proxy: '',
+      http_proxy: '',
+      NO_PROXY: '',
+      no_proxy: '',
+      NODE_USE_ENV_PROXY: '',
+    };
+    if (env.NODE_OPTIONS !== undefined) {
+      env.NODE_OPTIONS = env.NODE_OPTIONS.replace(/(?:^|\s)--use-env-proxy(?=\s|$)/gu, ' ').trim();
+    }
+    const result = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [probeLauncher, '--probe', 'value'], {
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => (stdout += chunk.toString('utf8')));
+      child.stderr.on('data', (chunk) => (stderr += chunk.toString('utf8')));
+      child.on('error', (error) => resolve({ code: -1, stdout, stderr: String(error) }));
+      child.on('close', (code) => resolve({ code: code ?? -1, stdout, stderr }));
+    });
+    let observed;
+    try {
+      observed = JSON.parse(result.stdout);
+    } catch {
+      throw new Error(
+        `omega-launch.cjs env-proxy probe returned invalid JSON: code=${result.code} ` +
+          `stdout=${JSON.stringify(result.stdout)} stderr=${JSON.stringify(result.stderr)}`,
+      );
+    }
+    if (
+      result.code !== 0 ||
+      observed.execArgv.includes('--use-env-proxy') ||
+      observed.nodeUseEnvProxy !== '1' ||
+      observed.argv[0] !== probeEntry ||
+      observed.argv.slice(1).join('\\0') !== '--probe\\0value'
+    ) {
+      throw new Error(
+        `omega-launch.cjs did not re-exec with native env proxy support: code=${result.code} ` +
+          `observed=${JSON.stringify(observed)} stderr=${JSON.stringify(result.stderr)}`,
+      );
+    }
+  } finally {
+    await rm(probeDir, { recursive: true, force: true });
   }
 }
 
@@ -249,6 +321,93 @@ async function main() {
     },
   };
 
+
+  // Hub runtime entrypoints let `omega hub run --from github:...` resolve `@future-agi/omega-core`,
+  // `@future-agi/omega-core/testing`, `@future-agi/omega-gateway`, and `@future-agi/omega-memory`
+  // from a globally installed CLI in an empty directory with no local node_modules. The CLI bundle
+  // enforces strict static load-site verification (scripts/release/load-sites.mjs), so the Hub
+  // runtime barrels omit the few server-only worker/psql/optional-native re-exports that the CLI
+  // itself already tree-shakes out.
+  const HUB_CORE_OMITTED_EXPORTS = new Set([
+    './quality-gated-evaluator-worker.js',
+    './evolutionary-branch-population.js',
+    './harness-os-managed-agents.js',
+    './harness-os-tenant-lease.js',
+    './harness-os-machine.js',
+    './harness-os-runtime.js',
+    './harness-os-process-queue.js',
+    './harness-os-sdk.js',
+    './harness-os-app.js',
+    './harness-os-promotion-kernel.js',
+    './harness-os-process-kernel.js',
+    './harness-os/work-agent/index.js',
+  ]);
+  const HUB_MEMORY_BACKENDS_OMITTED_EXPORTS = new Set([
+    './memory-kuzu-local.js',
+    './memory-lancedb.js',
+    './memory-faiss.js',
+  ]);
+  const hubRuntimeEntryPlugin = {
+    name: 'hub-runtime-entry',
+    setup(build) {
+      build.onResolve({ filter: /^omega-hub-runtime:(core|memory|memory-backends|memory-machinery)$/ }, (args) => ({
+        path: args.path.slice('omega-hub-runtime:'.length),
+        namespace: 'omega-hub-runtime',
+      }));
+      build.onLoad({ filter: /.*/, namespace: 'omega-hub-runtime' }, async (args) => {
+        if (args.path === 'core') {
+          const coreDist = path.resolve(repoRoot, 'packages', 'core', 'dist');
+          const lines = (await readFile(path.join(coreDist, 'index.js'), 'utf8')).split('\n');
+          const filtered = lines
+            .filter((line) => {
+              const m = line.match(/from\s+["']([^"']+)["']/);
+              return !m || !HUB_CORE_OMITTED_EXPORTS.has(m[1]);
+            })
+            .map((line) => {
+              if (line.includes('from "@omega/memory/backends"') || line.includes("from '@omega/memory/backends'")) {
+                return 'export * from "omega-hub-runtime:memory-backends";';
+              }
+              if (line.includes('from "@omega/memory/machinery"') || line.includes("from '@omega/memory/machinery'")) {
+                return 'export * from "omega-hub-runtime:memory-machinery";';
+              }
+              return line;
+            });
+          return { contents: filtered.join('\n'), loader: 'js', resolveDir: coreDist };
+        }
+        if (args.path === 'memory') {
+          const memDist = path.resolve(repoRoot, 'packages', 'memory', 'dist');
+          const src = await readFile(path.join(memDist, 'index.js'), 'utf8');
+          const contents = src
+            .replace(
+              /export\s+\*\s+from\s+["']\.\/backends\/index\.js["'];?/,
+              'export * from "omega-hub-runtime:memory-backends";',
+            )
+            .replace(
+              /export\s+\*\s+from\s+["']\.\/machinery\.js["'];?/,
+              'export * from "omega-hub-runtime:memory-machinery";',
+            );
+          return { contents, loader: 'js', resolveDir: memDist };
+        }
+        if (args.path === 'memory-backends') {
+          const backendsDist = path.resolve(repoRoot, 'packages', 'memory', 'dist', 'backends');
+          const lines = (await readFile(path.join(backendsDist, 'index.js'), 'utf8')).split('\n');
+          const filtered = lines.filter((line) => {
+            const m = line.match(/from\s+["']([^"']+)["']/);
+            return !m || !HUB_MEMORY_BACKENDS_OMITTED_EXPORTS.has(m[1]);
+          });
+          return { contents: filtered.join('\n'), loader: 'js', resolveDir: backendsDist };
+        }
+        if (args.path === 'memory-machinery') {
+          const memDist = path.resolve(repoRoot, 'packages', 'memory', 'dist');
+          const lines = (await readFile(path.join(memDist, 'machinery.js'), 'utf8')).split('\n');
+          const filtered = lines.filter((line) => !line.includes('./memory-optional-dependency.js'));
+          return { contents: filtered.join('\n'), loader: 'js', resolveDir: memDist };
+        }
+        return null;
+      });
+    },
+  };
+
   const prewarm = prewarmNoopPlugin();
 
   try {
@@ -259,7 +418,14 @@ async function main() {
 
   const result = await esbuild.build({
     absWorkingDir: repoRoot,
-    entryPoints: { omega: entry, 'studio-worker': studioWorkerEntry },
+    entryPoints: {
+      omega: entry,
+      'studio-worker': studioWorkerEntry,
+      'hub-core': 'omega-hub-runtime:core',
+      'hub-core-testing': path.join(here, 'hub-core-testing-entry.mjs'),
+      'hub-gateway': path.resolve(repoRoot, 'packages', 'gateway', 'dist', 'index.js'),
+      'hub-memory': 'omega-hub-runtime:memory',
+    },
     outdir: outDir,
     outExtension: { '.js': '.mjs' },
     entryNames: '[name]',
@@ -273,7 +439,7 @@ async function main() {
       __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ''),
     },
     external,
-    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, prewarm.plugin],
+    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, hubRuntimeEntryPlugin, prewarm.plugin],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
     logLevel: 'info',
     metafile: true,
@@ -302,8 +468,14 @@ async function main() {
     ) + '\n',
   );
 
-  // Collect all emitted files (entries + chunks).
-  const chunkFiles = [outFile, studioWorkerFile];
+  // Collect all emitted files (entries + hub-runtime entrypoints + chunks).
+  const hubRuntimeFiles = [
+    path.join(outDir, 'hub-core.mjs'),
+    path.join(outDir, 'hub-core-testing.mjs'),
+    path.join(outDir, 'hub-gateway.mjs'),
+    path.join(outDir, 'hub-memory.mjs'),
+  ];
+  const chunkFiles = [outFile, studioWorkerFile, ...hubRuntimeFiles];
   try {
     const chunkDir = path.join(outDir, 'chunks');
     for (const f of await readdir(chunkDir)) {
@@ -336,6 +508,8 @@ async function main() {
   }
   const guardPath = path.join(outDir, GUARD_NAME);
   await cp(path.join(here, GUARD_NAME), guardPath);
+  const hubResolvePath = path.join(outDir, 'hub-resolve.mjs');
+  await cp(path.join(here, 'hub-resolve.mjs'), hubResolvePath);
   await assertHeldNameGuard(guardPath);
   await assertPackageScope(guardPath);
 
@@ -419,10 +593,12 @@ async function main() {
     throw new Error('bundle contains the source checkout path and is not portable');
   }
 
-  // Playwright stays external and opt-in. Declare it as an OPTIONAL PEER, not
-  // an optionalDependency: npm does not auto-install optional peers, so the
-  // normal CLI install still does not fetch Playwright or browser binaries.
-  // Its version matches the browser-tools runtime and the opt-in instructions.
+  // Playwright stays external (lazy chunk) and ships as an OPTIONAL DEPENDENCY,
+  // so `npm i -g @future-agi/omega` installs the package next to the CLI where
+  // the browser tools resolve it (an optional peer is never installed, and then
+  // `npx playwright install chromium` alone could not help:). The
+  // package does not download browsers on install; Chromium stays a separate,
+  // version-pinned step. Its version matches the browser-tools runtime.
   const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.65.1';
   const playwrightReferenced = importedExternally('playwright');
 
@@ -546,42 +722,11 @@ async function main() {
   // package is `"type": "module"`, and CJS lets the version check run to
   // completion before a dynamic `import()` resolves the real entry.
   const launcherName = 'omega-launch.cjs';
-  const launcher = `#!/usr/bin/env node
-'use strict';
-// Generated by packages/cli/scripts/bundle.mjs — do not edit by hand.
-// Checks the Node version BEFORE the real ESM entry is resolved (see bundle.mjs).
-const path = require('node:path');
-
-const REQUIRED_MAJOR = ${MIN_NODE_MAJOR};
-const REQUIRED_MINOR = ${MIN_NODE_MINOR};
-const REQUIRED_VERSION = '${MIN_NODE_VERSION}';
-const [major, minor] = String(process.versions.node).split('.').map(Number);
-if (!Number.isInteger(major) || !Number.isInteger(minor) ||
-    major < REQUIRED_MAJOR || (major === REQUIRED_MAJOR && minor < REQUIRED_MINOR)) {
-  process.stderr.write(
-    'omega requires Node.js ' + REQUIRED_VERSION + ' or later (this is ' + process.version + ').\\n' +
-      "It uses Node's built-in node:sqlite, available without a flag from Node 22.13, and loads\\n" +
-      'TypeScript through type stripping, on by default from Node ' + REQUIRED_VERSION + '.\\n\\n' +
-      '  Homebrew   brew install node\\n' +
-      '  nvm        nvm install ' + REQUIRED_VERSION + ' && nvm use ' + REQUIRED_VERSION + '\\n' +
-      '  download   https://nodejs.org/en/download\\n\\n' +
-      'Then re-run: omega --version\\n',
-  );
-  process.exit(1);
-}
-
-// The real entry runs main() only when process.argv[1] is itself; \`omega update\`
-// install detection and the CHANGELOG / release-proof lookups also resolve
-// relative to argv[1]. Point argv[1] at the entry so every one of those keeps
-// seeing omega.mjs rather than this launcher.
-// The import names the file beside this one literally, so nothing is looked up by name
-// (scripts/release/load-sites.mjs).
-process.argv[1] = path.join(__dirname, 'omega.mjs');
-import('./omega.mjs').catch((error) => {
-  process.stderr.write((error && error.stack ? error.stack : String(error)) + '\\n');
-  process.exit(1);
-});
-`;
+  const launcher = renderOmegaLauncher({
+    minNodeMajor: MIN_NODE_MAJOR,
+    minNodeMinor: MIN_NODE_MINOR,
+    minNodeVersion: MIN_NODE_VERSION,
+  });
   const launcherPath = path.join(outDir, launcherName);
   await writeFile(launcherPath, launcher);
   await chmod(launcherPath, 0o755);
@@ -593,6 +738,8 @@ import('./omega.mjs').catch((error) => {
   for (const spoofed of [`${MIN_NODE_MAJOR - 1}.0.0`, `${MIN_NODE_MAJOR}.${MIN_NODE_MINOR - 1}.0`]) {
     await assertLauncherRefusesOldNode(launcherPath, spoofed);
   }
+  await assertLauncherEnvFileHandling(launcherPath);
+  await assertLauncherReexecsWithEnvProxy(launcherPath);
 
   // Every place the bundle loads a module or starts JavaScript goes through the one resolver
   // (packages/studio/src/module-scope.ts), or names a builtin, a file the bundle ships, or the optional
@@ -603,6 +750,7 @@ import('./omega.mjs').catch((error) => {
   const loadFiles = Object.fromEntries(
     [
       ...Object.entries(chunkSources), [launcherPath, launcher], [guardPath, await readFile(guardPath, 'utf8')],
+      [hubResolvePath, await readFile(hubResolvePath, 'utf8')],
       [swapPath, await readFile(swapPath, 'utf8')], [pythonBridgeLauncherPath, pythonBridgeLauncher],
     ].map(
       ([file, text]) => [path.relative(outDir, file).split(path.sep).join('/'), text],
@@ -618,12 +766,18 @@ import('./omega.mjs').catch((error) => {
     version: releaseVersion,
     type: 'module',
     description: cliPkg.description,
+    ...(Array.isArray(cliPkg.keywords) && cliPkg.keywords.length > 0 ? { keywords: cliPkg.keywords } : {}),
     bin: { omega: `./${launcherName}` },
     files: [
       launcherName,
       GUARD_NAME,
       'omega.mjs',
       'studio-worker.mjs',
+      'hub-resolve.mjs',
+      'hub-core.mjs',
+      'hub-core-testing.mjs',
+      'hub-gateway.mjs',
+      'hub-memory.mjs',
       'chunks',
       'studio-ui-app',
       'python-bridge',
@@ -634,8 +788,7 @@ import('./omega.mjs').catch((error) => {
       'apply-bundle-swap.sh',
     ],
     engines: { node: `>=${MIN_NODE_VERSION}.0` },
-    peerDependencies: { playwright: browserToolsPlaywright },
-    peerDependenciesMeta: { playwright: { optional: true } },
+    optionalDependencies: { playwright: browserToolsPlaywright },
   };
 
   if (JSON.stringify(thinPkg).includes('workspace:')) {
@@ -689,13 +842,15 @@ reads the other CLI's credential store read-only and never writes to it.
 
 ## Enabling browser tools (opt-in)
 
-Browser automation is powered by Playwright and is **not** installed by default
-(it would download hundreds of MB of browser binaries). To enable it:
+Browser automation is powered by Playwright. The CLI installs the Playwright
+package, but not a browser (that would download hundreds of MB). To enable it,
+install the Chromium build that Playwright version launches:
 
 \`\`\`
-npm i -g playwright@${browserToolsPlaywright}
-npx playwright install chromium
+npx -y playwright@${browserToolsPlaywright} install chromium
 \`\`\`
+
+\`omega doctor\` shows whether the browser tools are ready.
 
 Until then, browser tools report "browser: unavailable" and every other feature
 works normally.
@@ -726,7 +881,7 @@ after the CLI and its workspace dependencies are built.
       `  modules inlined: ${totalInputs.size}\n` +
       `  runtime deps: none (normal CLI and TUI bundled)\n` +
       `  lazy Ink TUI chunks: ${tuiChunks.map((file) => path.relative(outDir, file)).join(', ')}\n` +
-      `  browser tools (playwright): ${playwrightReferenced ? 'opt-in optional peer (see README)' : 'not referenced'}\n` +
+      `  browser tools (playwright): ${playwrightReferenced ? 'optional dependency; Chromium is a separate step (see README)' : 'not referenced'}\n` +
       `  eager externals in entry: ${eagerInEntry.length ? eagerInEntry.join(', ') : 'none'}\n` +
       `  neutralized bin self-exec guards: ${strippedBinSelfExec.length}${strippedBinSelfExec.length ? ' (' + strippedBinSelfExec.map((p) => path.basename(path.dirname(path.dirname(p))) + '/cli.js').join(', ') + ')' : ''}\n` +
       `  thin package.json + README written to ${outDir}\n`,

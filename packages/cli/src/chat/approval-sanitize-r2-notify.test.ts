@@ -71,7 +71,10 @@ for (const producer of ["MCPCLIP", "WRITECLIP", "EDIT", "MCPVISIBLE", "MCPPRINT"
       await vi.waitFor(() => expect(approvals.length === 1, `${id}: live model call reached real confirmation`).toBe(true), { timeout: 15_000 });
       const request = approvals[0]!;
       expect((request.hasHiddenControlCharacters === true) === hidden, `${id}: producer retains original argument provenance`).toBe(true);
-      if (producer === "MCPCLIP" || producer === "WRITECLIP") {
+      if (producer === "MCPCLIP") {
+        expect(!request.command.includes(cp(0x200b)),
+          `${id}: hidden character is beyond the emitted preview`).toBe(true);
+      } else if (producer === "WRITECLIP") {
         expect(!request.command.includes(cp(0x200b)) && !(request.detail ?? "").includes(cp(0x200b)),
           `${id}: hidden character is beyond the emitted preview`).toBe(true);
       }

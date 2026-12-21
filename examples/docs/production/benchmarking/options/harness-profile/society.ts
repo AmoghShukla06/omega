@@ -11,7 +11,8 @@ const tempDir = () => mkdtempSync(join(tmpdir(), "omega-harness-"));
 export async function main(provider: () => ModelProvider) {
   const flat = await createHarnessAgent({
     provider: provider(),
-    profile: societyProfile({ webSearch: false }) // (1)
+    profile: societyProfile({ webSearch: false }),
+    sandboxKind: "local" // (1)
   }).runTask({ taskId: "trip", goal: "Plan a two-day trip." });
 
   const verified = createHarnessAgent({
@@ -19,7 +20,8 @@ export async function main(provider: () => ModelProvider) {
     profile: leanProfile({
       webSearch: false,
       society: { mode: "verified", verifiedMaxDepth: 1 } // (2)
-    })
+    }),
+    sandboxKind: "local"
   });
   const goal = "Write hi to out.txt.";
   const dirs = { checked: tempDir(), unchecked: tempDir() };

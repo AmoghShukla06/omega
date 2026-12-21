@@ -151,7 +151,7 @@ describe("Agents step 12: a deployment's runs from serve's Studio", () => {
   });
 });
 
-describe("OME-57 project serve stop wording and stopped local deployment start hint", () => {
+describe("project serve stop wording and stopped local deployment start hint", () => {
   it("names this omega serve server in the stop controls and shows the CLI start command on stopped rows only", async () => {
     use(null, [{ ...walk, status: "stopped", runCount: undefined }, { ...quiet, runCount: 1 }]);
     const sheet = await openDeploy();

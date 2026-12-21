@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { coalesceProgressSegments, summarizeToolProgressGroup } from "../tool-progress.js";
 import { Box, Text, useStdout } from "ink";
 import type { TuiThinking, TuiTool, TuiToolCard, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
@@ -61,6 +62,14 @@ export interface StreamingAssistantProps extends WithTheme {
   readonly columns?: number;
   /** Fullscreen (alternate screen) has no scrollback: the earlier-lines note points at the transcript view instead. */
   readonly fullscreen?: boolean;
+  /** Group completed read/search/edit/command items cleanly in the live progress lane. */
+  readonly progressGrouping?: boolean;
+  /**
+   * The App's live activity line is on screen below this block and owns "what is happening": the
+   * block then drops its own pre-answer shimmer and "thinking…" wording, and shows the reasoning
+   * summary as a quiet `✻` row.
+   */
+  readonly activityLine?: boolean;
 }
 
 /** Cells a tool-lane row needs besides its label: the spinner/glyph, separators and the elapsed clock. */
@@ -70,6 +79,11 @@ const CURSOR_CELL = "▍";
 
 function earlierNote(count: number, noun: string): string {
   return `↑ ${count} earlier ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function sharedExecutionTarget(tools: readonly { readonly executionTarget?: string }[]): string | undefined {
+  const targets = [...new Set(tools.map((tool) => tool.executionTarget).filter((target): target is string => target !== undefined))];
+  return targets.length === 1 ? targets[0] : undefined;
 }
 
 /** Open-table pending is pipe-paragraph flicker if painted; hold a cursor until the block closes. */
@@ -87,7 +101,41 @@ function isTablePending(pending: string): boolean {
  * live streaming markdown body. Mirrors the settled assistant block's `omega`
  * label so the stream lands in place when the turn settles.
  */
-export function StreamingAssistant({ theme, streamingText, thinking, tools, settledRun, verbose = false, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false }: StreamingAssistantProps) {
+const MemoSettledProgressGroup = memo(function MemoSettledProgressGroup({
+  theme,
+  tools,
+}: WithTheme & { readonly tools: readonly TuiToolCard[] }) {
+  const grp = summarizeToolProgressGroup(tools);
+  const elapsed = grp.totalMs > 0 ? (grp.totalMs / 1000 < 10 ? `(${(grp.totalMs / 1000).toFixed(1)}s)` : `(${Math.round(grp.totalMs / 1000)}s)`) : undefined;
+  const executionTarget = sharedExecutionTarget(tools);
+  return (
+    <Text wrap="truncate-end">
+      <Text color={theme.success}>{"✓ "}</Text>
+      <Text color={theme.accent}>{grp.title}</Text>
+      <Text color={theme.muted}>{` ${grp.summary}`}</Text>
+      {elapsed !== undefined ? <Text color={theme.dim} dimColor>{` · ${elapsed}`}</Text> : null}
+      {executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${executionTarget}`}</Text> : null}
+    </Text>
+  );
+});
+
+const MemoSettledToolRow = memo(function MemoSettledToolRow({
+  theme,
+  tool,
+}: WithTheme & { readonly tool: TuiToolCard }) {
+  const detail = salientToolDetail(tool.detail ?? "");
+  return (
+    <Text wrap="truncate-end">
+      <Text color={theme.success}>{"✓ "}</Text>
+      <Text color={theme.accent}>{toolDisplayName(tool.name)}</Text>
+      {detail.length > 0 ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
+      {tool.summary !== undefined ? <Text color={theme.dim} dimColor>{` · ${tool.summary}`}</Text> : null}
+      {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
+    </Text>
+  );
+});
+
+export const StreamingAssistant = memo(function StreamingAssistant({ theme, streamingText, thinking, tools, settledRun, verbose = false, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false, progressGrouping = true, activityLine = false }: StreamingAssistantProps) {
   const { stdout } = useStdout();
   const cadenceOn = revealCadenceMs !== undefined && revealCadenceMs > 0;
   // ST1a — paced reveal: `committedLength` trails `streamingText`, advanced one whole line per tick so the
@@ -163,7 +211,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
   // delta (even a partial line held back) flips `streamingText.length > 0`, so the shimmer gives way to the
   // real body + writing cursor. StreamingAssistant only mounts once a turn is active (App gates it), so an
   // empty `streamingText` here means "turn running, answer not started yet".
-  const awaitingFirstToken = streamingText.length === 0;
+  const awaitingFirstToken = streamingText.length === 0 && !activityLine;
   const trailingCursor = !showWritingLine && (writingLine || pending.length > 0 || moreToReveal);
 
   // F16 — the row budget. Every row this block paints is counted at the real width (the body sits in a
@@ -244,7 +292,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
       ) : showWritingLine ? (
         <Text wrap="wrap">
           <Text color={theme.text}>{writingTail.text}</Text>
-          <BlinkingCursor color={theme.dim} />
+          <BlinkingCursor color={theme.dim} motion={activityLine ? "off" : DEFAULT_MOTION_LEVEL} />
         </Text>
       ) : null}
     </>
@@ -272,10 +320,14 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
                 </Text>
               </>
             ) : (
+              activityLine ? (
+                <Text color={theme.muted} wrap="truncate-end">{`✻ ${thinkingShown.length > 0 ? thinkingShown : "thinking…"}`}</Text>
+              ) : (
               <Text color={theme.muted} wrap="truncate-end">
                 {thinkingShown.length > 0 ? `thinking… ${thinkingShown}` : "thinking…"}
                 {thinking!.streaming ? <BlinkingCursor color={theme.muted} motion={motion} /> : null}
               </Text>
+              )
             )}
           </Box>
         ) : null}
@@ -285,20 +337,20 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
         ) : null}
 
         {settledShown.length > 0
-          ? settledShown.map((tool, index) => {
-              const detail = salientToolDetail(tool.detail ?? "");
-              return (
-                <Text key={`run-${index}`} wrap="truncate-end">
-                  <Text color={theme.success}>{"✓ "}</Text>
-                  <Text color={theme.accent}>{toolDisplayName(tool.name)}</Text>
-                  {detail.length > 0 ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
-                  {tool.summary !== undefined ? <Text color={theme.dim} dimColor>{` · ${tool.summary}`}</Text> : null}
-                </Text>
-              );
-            })
+          ? (progressGrouping && !verbose
+              ? coalesceProgressSegments(settledShown, 2).map((segment, index) =>
+                  segment.kind === "group" ? (
+                    <MemoSettledProgressGroup key={`grp-${index}-${segment.category}-${segment.tools.length}`} theme={theme} tools={segment.tools} />
+                  ) : (
+                    <MemoSettledToolRow key={`run-${index}-${segment.tool.name}`} theme={theme} tool={segment.tool} />
+                  ),
+                )
+              : settledShown.map((tool, index) => (
+                  <MemoSettledToolRow key={`run-${index}-${tool.name}`} theme={theme} tool={tool} />
+                )))
           : null}
 
-        <ActivityLane theme={theme} tools={toolsShown} columns={bodyWidth} motion={motion} {...(frames !== undefined ? { frames } : {})} />
+        <ActivityLane theme={theme} tools={toolsShown} columns={bodyWidth} motion={motion} still={activityLine} {...(frames !== undefined ? { frames } : {})} />
 
         {/* ST1c — the answer hasn't started: a subtle shimmer marks where it will materialize, replaced by the
             body below the moment the first delta arrives. */}
@@ -324,8 +376,8 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
           </Box>
         ) : bodyContent}
 
-        {trailingCursor ? <BlinkingCursor color={theme.dim} motion={motion} /> : null}
+        {trailingCursor ? <BlinkingCursor color={theme.dim} motion={activityLine ? "off" : motion} /> : null}
       </Box>
     </Box>
   );
-}
+});

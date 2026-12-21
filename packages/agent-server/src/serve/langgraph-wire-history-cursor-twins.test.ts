@@ -1,4 +1,4 @@
-// OME-330 WA33: a wire history page after an Omega cursor must not repeat its native checkpoint
+// WA33: a wire history page after an Omega cursor must not repeat its native checkpoint
 // (mounts/langgraph/README.md). Studio's `before` uses Omega ids, but bridge `checkpoint` uses native ids.
 import { canonicalJson } from "@omega/core";
 import {

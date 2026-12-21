@@ -1,5 +1,5 @@
 /**
- * OME-82 repair r8 (P3-a): the floor-off entry `screenUntrustedToolResultWithoutFloor` is a test-only export of
+ * repair r8 (P3-a): the floor-off entry `screenUntrustedToolResultWithoutFloor` is a test-only export of
  * untrusted-tool-result-screen.ts. No public entry of `@omega/core` may carry it: not the package index, not any other
  * subpath of the package.json `exports` map (every subpath and wildcard, every condition), and no api-report of the
  * package may name it.

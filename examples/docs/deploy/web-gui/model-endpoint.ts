@@ -32,9 +32,16 @@ export function messageText(message: ChatMessage): string {
   return "";
 }
 
+const PURE_SYSTEM_REMINDER = /^\s*(?:<system-reminder>(?:(?!<\/system-reminder>)[\s\S])*<\/system-reminder>\s*)+$/u;
+const TRAILING_SYSTEM_REMINDER = /(?:\n\n<system-reminder>(?:(?!<\/system-reminder>)[\s\S])*<\/system-reminder>)+$/u;
+
 /** The user messages of a request, oldest first. */
 export function userMessages(request: EndpointRequest): string[] {
-  return request.messages.filter((message) => message.role === "user").map(messageText);
+  return request.messages
+    .filter((message) => message.role === "user")
+    .map(messageText)
+    .filter((text) => !PURE_SYSTEM_REMINDER.test(text))
+    .map((text) => text.replace(TRAILING_SYSTEM_REMINDER, ""));
 }
 
 export async function startModelEndpoint(answer: (request: EndpointRequest) => string): Promise<ModelEndpoint> {

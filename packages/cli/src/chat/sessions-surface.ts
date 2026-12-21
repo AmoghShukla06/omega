@@ -3,6 +3,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { CHAT_SESSION_LIST_DEFAULT_LIMIT, formatSessionList } from "./session-controls.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
+import { formatLiveSessions, listLiveSessions } from "./live-sessions.js";
 import { resolveChatColor } from "./theme.js";
 import { chatOutputColumns } from "./terminal-io.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
@@ -13,10 +14,12 @@ export interface SessionsSlashCommandInput {
   readonly json: boolean;
   readonly projectId: string;
   readonly sessionId: string;
-  /** The chat's user (OME-1160): only that user's sessions are listed. */
+  /** The chat's user: only that user's sessions are listed. */
   readonly userId?: string;
   readonly listSessions: () => Promise<readonly DurableRunRecord[]>;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** `/sessions live` reads the running chats from the Omega home of this environment. */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput): ChatSlashCommand<Ctx> {
@@ -27,6 +30,11 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
     match: (line) => slashToken(line) === "/sessions",
     run: async (line) => {
       const parsed = parseJsonOnlySessionsArgs(line, input.json);
+      if (parsed.ok && parsed.live) {
+        const entries = listLiveSessions({ env: input.env ?? input.io.env ?? process.env });
+        writeOut(input.io, parsed.json ? `${JSON.stringify({ liveSessions: entries })}\n` : formatLiveSessions(entries, { currentPid: process.pid }));
+        return;
+      }
       if (!parsed.ok) {
         writeOut(input.io, formatSessionsArgumentError(line, parsed.args, parsed.json));
         return;
@@ -62,14 +70,17 @@ function parseJsonOnlySessionsArgs(
   line: string,
   globalJson: boolean
 ):
-  | { readonly ok: true; readonly json: boolean; readonly all: boolean }
+  | { readonly ok: true; readonly json: boolean; readonly all: boolean; readonly live: boolean }
   | { readonly ok: false; readonly json: boolean; readonly args: string } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const all = args.includes("--all");
   const extras = args.filter((arg) => arg !== "--json" && arg !== "--all");
   if (extras.length === 0) {
-    return { ok: true, json, all };
+    return { ok: true, json, all, live: false };
+  }
+  if (extras.length === 1 && (extras[0] === "live" || extras[0] === "--live") && !all) {
+    return { ok: true, json, all: false, live: true };
   }
   return {
     ok: false,
@@ -85,15 +96,15 @@ function formatSessionsArgumentError(line: string, args: string, json: boolean):
     token: "/sessions",
     reason: "unexpected-arguments",
     args,
-    valid: ["--json", "--all"],
-    examples: ["/sessions --json", "/sessions --all"]
+    valid: ["--json", "--all", "live"],
+    examples: ["/sessions --json", "/sessions --all", "/sessions live"]
   };
   if (json) {
     return `${JSON.stringify({ commandError: error })}\n`;
   }
   return [
     "",
-    "  Command not run: /sessions only accepts --json and --all.",
+    "  Command not run: /sessions only accepts --json, --all and live.",
     `  Extra arguments: ${args}`,
     "  Try: /sessions --all",
     "  Search: /help sessions",

@@ -51,7 +51,7 @@ const scriptedModel: ModelProvider = {
   }
 };
 
-describe("OME-72 S4/S5 ask_agent_result collection by agent", () => {
+describe("S4/S5 ask_agent_result collection by agent", () => {
   it("C1: makes askId optional and adds an agent string to the result schema", () => {
     const result = createAskAgentTools({ directory: { resolve: () => [], run: async () => ({ status: "done", answer: "never" }) } })
       .find((tool) => tool.name === ASK_AGENT_RESULT_TOOL_NAME)!;

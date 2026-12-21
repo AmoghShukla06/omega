@@ -8,8 +8,8 @@
       "packages/studio-adapter-bridge/src/thread-state.ts:161-168": [{ "text": "const dir = threadDirOf(this.dataRoot, this.entryId);", "sha": "b127018a5442" }],
       "packages/studio/src/routes/threads.ts:358-359": [{ "text": "// Keep the permanent publication fence and idempotent restart cleanup obligation.", "sha": "1be244ce1307" }],
       "sdks/python/omega_bridge/adapters/google_adk.py:101-108": [{ "text": "async def run(agent, input, thread_state):", "sha": "072bb7cb24ce" }],
-      "sdks/python/omega_bridge/bootstrap.py:1506-1527": [{ "text": "threads = {(entry_id, thread_id) for entry_id in entry_ids}", "sha": "5d79c7ba1d52" }],
-      "sdks/python/omega_bridge/bootstrap.py:472-475": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
+      "sdks/python/omega_bridge/bootstrap.py:1517-1538": [{ "text": "threads = {(entry_id, thread_id) for entry_id in entry_ids}", "sha": "5d79c7ba1d52" }],
+      "sdks/python/omega_bridge/bootstrap.py:483-486": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
       "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }],
       "sdks/python/omega_bridge/registry.py:958-971": [{ "text": "def state_parts(body):", "sha": "ce9fe1e63ad0" }]
     }

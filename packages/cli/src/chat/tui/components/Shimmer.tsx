@@ -40,11 +40,14 @@ export function Shimmer({ theme, frameMs = 90, motion = DEFAULT_MOTION_LEVEL, la
   );
   // M10K-012 — show live elapsed time beside `synthesizing…` / `thinking…` during long waits
   // (starts showing after 1s so first-frame snapshots stay deterministic, pauses when motion is off for M10K-002).
-  useEffect(() => {
-    if (motion === "off" || label === undefined || label.length === 0) return;
-    const id = setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => clearInterval(id);
-  }, [motion, label]);
+  // Routed through motion.ts like the sweep (the motion lint forbids a raw timer here); the count is read
+  // from the mount time, so a stretched `reduced` cadence still shows true seconds.
+  const [mountAt] = useState(() => Date.now());
+  const counting = label !== undefined && label.length > 0;
+  useEffect(
+    () => subscribeMotion({ level: motion, baseMs: 1000, active: counting, onTick: () => setElapsedSec(Math.floor((Date.now() - mountAt) / 1000)) }),
+    [motion, counting, mountAt],
+  );
   // A 3-cell gradient trails the sweep head (brightest at the head, fading behind it); the rest is a dim base.
   // Shade glyphs (░▒▓) + accent color BOTH encode the brightness, so the glow reads even on 16-color terminals.
   const cells = Array.from({ length: SHIMMER_WIDTH }, (_, i) => {

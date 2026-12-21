@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 6 (copy-mask lane): the run record's disclosure says only what holds. It names what the shown entries
+// round 6 (copy-mask lane): the run record's disclosure says only what holds. It names what the shown entries
 // store (instructions, edited arguments, or both); the way to stop capture names omega dev's option and says omega serve
 // has none; the trace file removal is qualified to the local SQLite run store; with capture off it says the entries are
 // shown masked (an entry sealed under local capture still holds its values), that recognized instruction text is masked

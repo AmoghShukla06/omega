@@ -27,11 +27,20 @@
       "@future-agi/omega-agent-server": [
         "../../packages/agent-server/dist/index.d.ts"
       ],
+      "@future-agi/omega-agent-server/acp": [
+        "../../packages/agent-server/dist/acp-server.d.ts"
+      ],
       "@future-agi/omega-agent-server/deploy-client": [
         "../../packages/agent-server/dist/deploy/client.d.ts"
       ],
       "@future-agi/omega-bench": [
         "../../packages/bench/dist/index.d.ts"
+      ],
+      "@future-agi/omega-bridge-runtime-node": [
+        "../../packages/bridge-runtime-node/dist/registry.mjs"
+      ],
+      "@future-agi/omega-bridge-runtime-node/runtime": [
+        "../../packages/bridge-runtime-node/dist/runtime.mjs"
       ],
       "@future-agi/omega-browser-tools-provider": [
         "../../packages/browser-tools-provider/dist/index.d.ts"
@@ -182,7 +191,7 @@
       ],
       "@future-agi/omega-core/harness-os-society-scheduler": [
         "../../packages/core/dist/harness-os-society-scheduler.d.ts"
-      ],
+      ], "@future-agi/omega-core/leaf-utilities": ["../../packages/core/dist/leaf-utilities.d.ts"],
       "@future-agi/omega-core/learning": [
         "../../packages/core/dist/learning.d.ts"
       ],
@@ -399,6 +408,9 @@
       "@future-agi/omega-realtime-room-provider": [
         "../../packages/realtime-room-provider/dist/index.d.ts"
       ],
+      "@future-agi/omega-realtime-soniox-provider": [
+        "../../packages/realtime-soniox-provider/dist/index.d.ts"
+      ],
       "@future-agi/omega-realtime-telephony-provider": [
         "../../packages/realtime-telephony-provider/dist/index.d.ts"
       ],
@@ -431,6 +443,15 @@
       ],
       "@future-agi/omega-studio": [
         "../../packages/studio/dist/index.d.ts"
+      ],
+      "@future-agi/omega-studio-adapter-bridge": [
+        "../../packages/studio-adapter-bridge/dist/index.d.ts"
+      ],
+      "@future-agi/omega-studio-adapter-bridge/ambient-configurable": [
+        "../../packages/studio-adapter-bridge/dist/ambient-configurable.d.ts"
+      ],
+      "@future-agi/omega-studio-adapter-bridge/postgres-provision": [
+        "../../packages/studio-adapter-bridge/dist/postgres-provision.d.ts"
       ],
       "@future-agi/omega-studio-adapter-omega-agents": [
         "../../packages/studio-adapter-omega-agents/dist/index.d.ts"
@@ -477,17 +498,11 @@
       "@future-agi/omega/os-serve-provider": [
         "../../packages/cli/dist/os-serve-provider.d.ts"
       ],
-      "@omega/agent-harness": [
-        "../../packages/agent-harness/dist/index.d.ts"
-      ],
-      "@omega/agent-harness/agent": [
-        "../../packages/agent-harness/dist/agent/index.d.ts"
-      ],
-      "@omega/agent-harness/agents": [
-        "../../packages/agent-harness/dist/agents/index.d.ts"
-      ],
       "@omega/agent-server": [
         "../../packages/agent-server/dist/index.d.ts"
+      ],
+      "@omega/agent-server/acp": [
+        "../../packages/agent-server/dist/acp-server.d.ts"
       ],
       "@omega/agent-server/deploy-client": [
         "../../packages/agent-server/dist/deploy/client.d.ts"
@@ -495,17 +510,14 @@
       "@omega/bench": [
         "../../packages/bench/dist/index.d.ts"
       ],
+      "@omega/bridge-runtime-node": [
+        "../../packages/bridge-runtime-node/dist/registry.mjs"
+      ],
+      "@omega/bridge-runtime-node/runtime": [
+        "../../packages/bridge-runtime-node/dist/runtime.mjs"
+      ],
       "@omega/browser-tools-provider": [
         "../../packages/browser-tools-provider/dist/index.d.ts"
-      ],
-      "@omega/code-worker-adapter": [
-        "../../packages/code-worker-adapter/dist/index.d.ts"
-      ],
-      "@omega/code-worker-adapter/cli": [
-        "../../packages/code-worker-adapter/dist/cli.d.ts"
-      ],
-      "@omega/gateway": [
-        "../../packages/gateway/dist/index.d.ts"
       ],
       "@omega/hub": [
         "../../packages/hub/index.d.ts"
@@ -516,26 +528,11 @@
       "@omega/langchain-adapter": [
         "../../packages/langchain-adapter/dist/index.d.ts"
       ],
-      "@omega/model-chat-provider": [
-        "../../packages/model-chat-provider/dist/index.d.ts"
-      ],
-      "@omega/model-provider-adapter": [
-        "../../packages/model-provider-adapter/dist/index.d.ts"
-      ],
-      "@omega/model-provider-adapter/cli": [
-        "../../packages/model-provider-adapter/dist/cli.d.ts"
-      ],
       "@omega/model-response-provider": [
         "../../packages/model-response-provider/dist/index.d.ts"
       ],
-      "@omega/realtime-adapter": [
-        "../../packages/realtime-adapter/dist/index.d.ts"
-      ],
-      "@omega/realtime-adapter/cli": [
-        "../../packages/realtime-adapter/dist/cli.d.ts"
-      ],
-      "@omega/realtime-room-provider": [
-        "../../packages/realtime-room-provider/dist/index.d.ts"
+      "@omega/realtime-soniox-provider": [
+        "../../packages/realtime-soniox-provider/dist/index.d.ts"
       ],
       "@omega/realtime-telephony-provider": [
         "../../packages/realtime-telephony-provider/dist/index.d.ts"
@@ -549,9 +546,6 @@
       "@omega/robotics-adapter/cli": [
         "../../packages/robotics-adapter/dist/cli.d.ts"
       ],
-      "@omega/robotics-ros2-provider": [
-        "../../packages/robotics-ros2-provider/dist/index.d.ts"
-      ],
       "@omega/sandbox-hosted-provider": [
         "../../packages/sandbox-hosted-provider/dist/index.d.ts"
       ],
@@ -560,6 +554,15 @@
       ],
       "@omega/studio": [
         "../../packages/studio/dist/index.d.ts"
+      ],
+      "@omega/studio-adapter-bridge": [
+        "../../packages/studio-adapter-bridge/dist/index.d.ts"
+      ],
+      "@omega/studio-adapter-bridge/ambient-configurable": [
+        "../../packages/studio-adapter-bridge/dist/ambient-configurable.d.ts"
+      ],
+      "@omega/studio-adapter-bridge/postgres-provision": [
+        "../../packages/studio-adapter-bridge/dist/postgres-provision.d.ts"
       ],
       "@omega/studio-adapter-omega-agents": [
         "../../packages/studio-adapter-omega-agents/dist/index.d.ts"

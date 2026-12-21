@@ -4,7 +4,7 @@ import { createSessionSearchTool, type SessionSearchToolInput } from "./session-
 import { renderSuccessfulTurnOutput } from "./turn-output.js";
 
 /**
- * OME-1160 chat S6, line mode: the recall card after a turn counts the memories recalled AND the earlier sessions
+ * chat S6, line mode: the recall card after a turn counts the memories recalled AND the earlier sessions
  * the turn's session_search calls returned, naming session search once. A turn with memory recall only prints the
  * memory card byte for byte. The tool results are the real session_search answers over synthetic sessions.
  */
@@ -56,7 +56,7 @@ function render(overrides: Partial<RunOutput>): string {
 
 const recallLines = (text: string) => text.split("\n").filter((line) => line.startsWith("  ↺"));
 
-describe("OME-1160 chat S6: the line-mode recall card counts memories and session-search hits", () => {
+describe("chat S6: the line-mode recall card counts memories and session-search hits", () => {
   it("a turn with 1 recalled memory and session_search over 2 earlier sessions prints both counts", async () => {
     const text = render({ memoriesRecalled: [memory("m1", "The user runs a pottery studio.")], toolResults: [await sessionSearch("s1", { recent: true })] });
     const lines = recallLines(text);

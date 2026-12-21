@@ -1,4 +1,4 @@
-// OME-57: the Deployments sheet's registration (app/lazy-sheets.tsx), its frame and its loading line. The sheet's code
+// the Deployments sheet's registration (app/lazy-sheets.tsx), its frame and its loading line. The sheet's code
 // (DeploymentsSheet.tsx) is its own chunk (deploymentssheet, app/lazy-chunk.ts) that opens in the frame its shell shows. Only the
 // Deploy sheet opens it, so none of this is in the page's first load.
 

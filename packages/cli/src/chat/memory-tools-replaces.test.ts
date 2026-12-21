@@ -1,4 +1,4 @@
-// OME-1160 (Console memory step 10): omega chat's `remember` stores a correction. `recall` answers the ids of the facts it
+// (Console memory step 10): omega chat's `remember` stores a correction. `recall` answers the ids of the facts it
 // found; `remember` with `replaces` (ids of the user's own facts) writes the newer fact with `metadata.supersedes`, the link
 // Core's memory_remember and the run memory PATCH write, so the older fact stays stored, recall serves the newer one, and
 // the records view marks the older one replaced. An id that is not the user's own fact in this project is refused and
@@ -12,7 +12,7 @@ const deps = (memory: InMemoryMemoryStore, userId = "dana") => ({ memory, worksp
 const NO_CONTEXT = {} as unknown as Parameters<ReturnType<typeof createChatMemoryTools>[number]["execute"]>[1];
 const tool = (memory: InMemoryMemoryStore, name: string, userId?: string) => createChatMemoryTools(deps(memory, userId)).find((item) => item.name === name)!;
 
-describe("chat remember: a correction replaces the older fact (OME-1160)", () => {
+describe("chat remember: a correction replaces the older fact", () => {
   it("recall answers each fact's id; remember with replaces stores the link; both facts stay stored and recall serves the newer", async () => {
     const memory = new InMemoryMemoryStore();
     await tool(memory, "remember").execute({ fact: "Dana lives in Lisbon." }, NO_CONTEXT);

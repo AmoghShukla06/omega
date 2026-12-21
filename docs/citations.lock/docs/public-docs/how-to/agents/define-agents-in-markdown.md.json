@@ -6,7 +6,7 @@
       "docs/OPEN-CORE-BOUNDARY.md:10": [{ "text": "| Private product repository | The hosted Future AGI product: Console, product site, managed server and control plane, billing, authentication, organization operations, desktop app, deployment, and proprietary hosted implementations. |", "sha": "dbfa02394433" }],
       "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
       "packages/core/src/harness-os-managed-agents.ts:1-8": [{ "text": "/**", "sha": "b676293fcb16" }],
-      "packages/core/src/harness-os/agent-definition/compile.ts:43-107": [{ "text": "/** Compile a definition into a `ManagedAgentSpecInput`. Pure mapping; the registry validates the result. */", "sha": "5deb2e9332af" }],
+      "packages/core/src/harness-os/agent-definition/compile.ts:44-117": [{ "text": "/** Compile a definition into a `ManagedAgentSpecInput`. Pure mapping; the registry validates the result. */", "sha": "b4cea0137238" }],
       "packages/core/src/harness-os/agent-definition/errors.ts:15-33": [{ "text": "export type AgentDefinitionErrorCode =", "sha": "35a8c5d6e83a" }],
       "packages/core/src/harness-os/agent-definition/frontmatter.ts:1-14": [{ "text": "/**", "sha": "539ec847698a" }],
       "packages/core/src/harness-os/agent-definition/loader.ts:40-96": [{ "text": "/** Discover + parse every `*.md` definition in `dir`. A missing directory yields an empty result. */", "sha": "f80509c4ef85" }],

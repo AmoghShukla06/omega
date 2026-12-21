@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The stop controls (app/StopControls.tsx) in the Stop sheet and in Chat (chat/ChatStop.tsx) tell the page's shared stop
 // state (deployment/stop-state.ts) what each read, stop and resume reported, as the Deploy panel's inline controls did
-// (OME-845 S6): a Resume pressed in Chat or the Stop sheet clears the stopped notice and the stop refusals that wait for
+// (S6): a Resume pressed in Chat or the Stop sheet clears the stopped notice and the stop refusals that wait for
 // a confirmed return to running (useChat, the LangGraph composer, a message edit), and a stop there shows the notice.
 // A read that started before a newer stop or resume does not put the older mode back. Unit interaction assertions
 // against a mocked client in jsdom, not browser or live-server evidence.

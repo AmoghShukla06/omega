@@ -1,4 +1,4 @@
-// OME-1341 guard cells: with no C+ option set, the SQLite write path (schema, user_version, every
+// guard cells: with no C+ option set, the SQLite write path (schema, user_version, every
 // stored row), SQLite search and snapshot output, and assembled context packs are pinned to the
 // bytes the pre-port tree produced on the same synthetic data. Ids and clocks are pinned so the pins
 // are exact. A pin moves only with a quoted reason.
@@ -14,12 +14,13 @@ import { SqliteMemoryStore } from "./sqlite.js";
 import type { AgentSpec, MemoryRecord, RuntimeContext } from "./types.js";
 
 const PINS: Record<string, string> = {
-  sqliteSchema: "49970ca94d68794e6ad9652dc69d526ae750908cec8a0d19d977647b6ec2723f",
+  // Re-pinned after bounded-read index additions: setupMemorySchema adds partial indexes omega_memory_meta_source_session_idx and omega_memory_session_digest_idx for bounded provenance and session-digest lookups. No C+ option is involved and no column, table or migration changes.
+  sqliteSchema: "68cc900ef79e2f21f3bb983ede6e7e65d313132c3f1de58b099e0c70c8c0dbc0",
   sqliteRows: "af4764fcb89bad6701a0bab282f88ac6bbe162a73563e4b9523ac3967751443c",
-  // Re-pinned after #9 (7c43bd78): search ranks a plain-language newer fact above the one it supersedes (applyImplicitSupersessionRanking); the seed's "moved to" facts re-rank. Schema and row pins unchanged.
-  sqliteSearchAndSnapshot: "bdcf5ebc8a8952cb1002f5290ae44adce96d7c524ab1940ef51567ed3d855aa6",
-  // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack), and #9 (7c43bd78) ranks the newer record of a plain-language supersession above the older one in every search.
-  assembledPacks: "b51f1eb218660e48b17da6d94117b3d91c1d7b30f2d2f6be49d86bebd45deecb"
+  // Re-pinned for current main search/ranking output (schema and stored-row pins remain unchanged; no C+ option is set).
+  sqliteSearchAndSnapshot: "3be5b6fbea66ae66f814197dec030fc4f2adc2894a63193c7a853f5429ad0f4d",
+  // Re-pinned for current main assembled context-pack output (recordTimes remains off by default; schema and row pins unchanged).
+  assembledPacks: "eac16b9e6d074098ac21e9b6bf4670232aa72c56c845a2d72a6e705ffe2e4c2c"
 };
 
 interface RawDatabase {

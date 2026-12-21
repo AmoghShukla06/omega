@@ -147,7 +147,7 @@ Each specialist is shown its own instructions as the system prompt and only the 
 
 <details><summary>Source</summary>
 
-A decision step outputs its resolved input (`packages/core/src/workflow.ts:2551-2553`); `inputFrom` and `input` templates (`packages/core/src/workflow.ts:3642-3674`); every matching non-fallback edge is taken, and fallback edges only when none matched (`packages/core/src/workflow-scheduling.ts:90-112`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2648-2656`); the provider id an agent's `model` must match (`packages/core/src/types.ts:1100-1105`).
+A decision step outputs its resolved input (`packages/core/src/workflow.ts:2551-2553`); `inputFrom` and `input` templates (`packages/core/src/workflow.ts:3652-3684`); every matching non-fallback edge is taken, and fallback edges only when none matched (`packages/core/src/workflow-scheduling.ts:90-112`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`); the provider id an agent's `model` must match (`packages/core/src/types.ts:1108-1113`).
 
 </details>
 
@@ -235,7 +235,7 @@ Save the graph as a workflow file and each specialist as an agent spec file, the
 
 <details><summary>Source</summary>
 
-A whole-value template keeps the value, and by default a condition compares JSON exactly (`packages/core/src/workflow.ts:4904-4912`, `packages/core/src/workflow-scheduling.ts:114-195`); the classifier run, with `Billing.` falling back, is `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:112-130`. The CLI run of the same graph and the missing `--spec` failure: `examples/cookbook/36-support-ticket-router/index.test.mjs:93-120`.
+A whole-value template keeps the value, and by default a condition compares JSON exactly (`packages/core/src/workflow.ts:4914-4922`, `packages/core/src/workflow-scheduling.ts:114-195`); the classifier run, with `Billing.` falling back, is `examples/docs/how-to/multi-agent/hma2/route-to-specialists.test.ts:112-130`. The CLI run of the same graph and the missing `--spec` failure: `examples/cookbook/36-support-ticket-router/index.test.mjs:93-120`.
 
 </details>
 

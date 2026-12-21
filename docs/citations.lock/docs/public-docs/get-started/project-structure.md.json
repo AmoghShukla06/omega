@@ -3,20 +3,20 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/get-started/project-structure.md": {
-      "packages/cli/src/init-command.ts:126-143": [{ "text": "});", "sha": "fcf6d710e060" }],
+      "packages/cli/src/init-command.ts:126-143": [{ "text": "});", "sha": "8e918806d298" }],
       "packages/cli/src/init-command.ts:130-132": [{ "text": "const plannedSandbox = sandboxMode === \"auto\"", "sha": "66f9871c3045" }],
-      "packages/cli/src/init-command.ts:145-149": [{ "text": "const workflow = scaffoldWorkflowFromBriefPlan(briefPlan.workflow, agentSpec, name, id);", "sha": "7fab21d75eb9" }],
-      "packages/cli/src/init-command.ts:221-232": [{ "text": "// Where the host moved the sandbox to Docker, pulling its image comes first: otherwise the first command's", "sha": "205b8b3053f5" }],
-      "packages/cli/src/init-command.ts:403-438": [{ "text": "function sandboxForInit(mode: SandboxPolicy[\"mode\"], generated: SandboxPolicy | undefined, provider?: string): SandboxPolicy {", "sha": "dad32d09bc23" }],
+      "packages/cli/src/init-command.ts:145-149": [{ "text": "recommendedHandoffs: briefPlan.recommendedHandoffs,", "sha": "f8acccc2f10c" }],
+      "packages/cli/src/init-command.ts:221-232": [{ "text": "override: process.env.OMEGA_INIT_CORE_DEPENDENCY,", "sha": "937d09632025" }],
+      "packages/cli/src/init-command.ts:403-438": [{ "text": "...(node.config ?? {}),", "sha": "ba04ab1973f7" }],
       "packages/cli/src/init-sandbox-host.ts:43-83": [{ "text": "/** The `fix` wording of a refused line: how to get a docker sandbox, and the explicit opt-in to full network. */", "sha": "6aa033107009" }],
       "packages/cli/src/run-spec-file.ts:102-119": [{ "text": "/**", "sha": "d163ced183f2" }],
       "packages/cli/src/scaffold-sandbox.ts:20-36": [{ "text": "const MODEL_KEY_ENV =", "sha": "997333c0ec92" }],
       "packages/cli/src/scaffold-sandbox.ts:47-63": [{ "text": "/** The spec with `sandbox` replaced by the scaffold's own policy, or removed when there is none. */", "sha": "94f598be2ec1" }],
-      "packages/core/src/builder.ts:2548-2584": [{ "text": "const refusedHost = sandbox?.mode === \"local\" && sandbox.network === \"none\"", "sha": "d5583f8e6295" }],
+      "packages/core/src/builder.ts:2548-2584": [{ "text": "{ id: \"input-agent\", source: \"input\", target: \"agent\", kind: \"next\" },", "sha": "783a31ae3b5c" }],
       "packages/core/src/sandbox-network-host.ts:154-209": [{ "text": "/** `docker info`'s `SecurityOptions` (5 s at most), or `undefined` where it does not answer with a JSON list. */", "sha": "c55ca759a9e3" }],
-      "packages/core/src/sandbox.ts:2053-2059": [{ "text": "createResult = await local.run({", "sha": "13597d79f510" }],
-      "packages/core/src/sandbox.ts:2231-2244": [{ "text": "/**", "sha": "a757db4d969d" }],
-      "packages/core/src/sandbox.ts:3444-3459": [{ "text": "/**", "sha": "b09c705a18bd" }]
+      "packages/core/src/sandbox.ts:2151-2157": [{ "text": "createResult = await local.run({", "sha": "13597d79f510" }],
+      "packages/core/src/sandbox.ts:2329-2342": [{ "text": "/**", "sha": "a757db4d969d" }],
+      "packages/core/src/sandbox.ts:3542-3557": [{ "text": "/**", "sha": "b09c705a18bd" }]
     }
   }
 }

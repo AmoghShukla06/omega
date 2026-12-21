@@ -16,7 +16,7 @@ import * as serverChecks from "./server-checks.js";
 // route answers 404 { error: { code: "not_found", message: "route not found" } }; a served route with an unknown
 // resource answers 404 with its own message. All values are synthetic.
 const TOKEN = "SYNTHETICdoctorToken0000TEST";
-const USAGE = "usage: omega doctor [--fix] [--json]\n       omega doctor sandbox [--json]\n       omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]\n";
+const USAGE = "usage: omega doctor [--fix] [--online] [--json]\n       omega doctor sandbox [--json]\n       omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]\n";
 const exec = promisify(execFile);
 const dirs: string[] = [];
 const fifos: string[] = [];
@@ -722,48 +722,52 @@ describe("omega doctor --server says why (UX walk 1)", () => {
     };
     const lastLine = (text: string): string | undefined => text.split("\n").at(-2);
 
-    // All good: problems 0, every fix null, next is the human Next: command.
-    const served = await startFake();
-    const file = await tokenFile();
-    const good = parse((await doctor(["--server", served.url, "--token-file", file, "--json"])).out);
-    const goodHuman = (await doctor(["--server", served.url, "--token-file", file])).out;
-    expect(good.problems).toBe(0);
-    expect(good.next).toBe(`omega runs list --server ${served.url} --token-file ${file}`);
-    expect(lastLine(goodHuman)).toBe(`  Next: ${good.next!}`);
-    for (const row of good.checks) expect(row.fix, row.id).toBeNull();
-    fixesMatchDetails(good, goodHuman);
+    const date = "Sat, 21 Nov 2026 10:00:00 GMT";
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse(date) + 300);
+    try {
+      // All good: problems 0, every fix null, next is the human Next: command.
+      const served = await startFake({ ...SERVED_PATHS, "/studio/v1/info": ok(INFO, { date }) });
+      const file = await tokenFile();
+      const good = parse((await doctor(["--server", served.url, "--token-file", file, "--json"])).out);
+      const goodHuman = (await doctor(["--server", served.url, "--token-file", file])).out;
+      expect(good.problems).toBe(0);
+      expect(good.next).toBe(`omega runs list --server ${served.url} --token-file ${file}`);
+      expect(lastLine(goodHuman)).toBe(`  Next: ${good.next!}`);
+      for (const row of good.checks) expect(row.fix, row.id).toBeNull();
+      fixesMatchDetails(good, goodHuman);
 
-    // Problems: the count and the checks' fixes the human footer and rows print; next is the re-run command.
-    const page: Route = (res) => { res.writeHead(200, { "content-type": "text/html" }); res.end("<html>welcome</html>"); };
-    const notStudio = await startFake({}, page);
-    const missing = join(await newDir("omega-doctor-missing-"), "missing.token");
-    const bad = parse((await doctor(["--server", notStudio.url, "--token-file", missing, "--json"])).out);
-    const badHuman = (await doctor(["--server", notStudio.url, "--token-file", missing])).out;
-    expect(bad.ok).toBe(false);
-    expect(bad.problems).toBe(2);
-    expect(bad.next).toBe(`omega doctor --server ${notStudio.url} --token-file <path>`);
-    expect(bad.next).not.toContain(missing);
-    // The human re-run line and --json next both put <path> for the bad token file, never the path that failed.
-    expect(lastLine(badHuman)).toBe(`  ✗ 2 problems: token-file, protocol. Fix them and re-run: omega doctor --server ${notStudio.url} --token-file <path>`);
-    expect(check(bad, "token-file")?.fix).toBe("pass --token-file with the token file the server wrote (omega serve prints its path at start)");
-    expect(check(bad, "protocol")?.fix).toBe("check that the URL is a Studio server");
-    expect(check(bad, "url")?.fix).toBeNull();
-    fixesMatchDetails(bad, badHuman);
+      // Problems: the count and the checks' fixes the human footer and rows print; next is the re-run command.
+      const page: Route = (res) => { res.writeHead(200, { "content-type": "text/html", date }); res.end("<html>welcome</html>"); };
+      const notStudio = await startFake({}, page);
+      const missing = join(await newDir("omega-doctor-missing-"), "missing.token");
+      const bad = parse((await doctor(["--server", notStudio.url, "--token-file", missing, "--json"])).out);
+      const badHuman = (await doctor(["--server", notStudio.url, "--token-file", missing])).out;
+      expect(bad.ok).toBe(false);
+      expect(bad.problems).toBe(2);
+      expect(bad.next).toBe(`omega doctor --server ${notStudio.url} --token-file <path>`);
+      expect(bad.next).not.toContain(missing);
+      // The human re-run line and --json next both put <path> for the bad token file, never the path that failed.
+      expect(lastLine(badHuman)).toBe(`  ✗ 2 problems: token-file, protocol. Fix them and re-run: omega doctor --server ${notStudio.url} --token-file <path>`);
+      expect(check(bad, "token-file")?.fix).toBe("pass --token-file with the token file the server wrote (omega serve prints its path at start)");
+      expect(check(bad, "protocol")?.fix).toBe("check that the URL is a Studio server");
+      expect(check(bad, "url")?.fix).toBeNull();
+      fixesMatchDetails(bad, badHuman);
 
-    // From OMEGA_RUNS_TOKEN_FILE with a bad file, next asks for a path too: the variable points at the bad file.
-    const fromEnv = parse((await doctor(["--server", notStudio.url, "--json"], { OMEGA_RUNS_TOKEN_FILE: missing })).out);
-    expect(fromEnv.next).toBe(`omega doctor --server ${notStudio.url} --token-file <path>`);
+      // From OMEGA_RUNS_TOKEN_FILE with a bad file, next asks for a path too: the variable points at the bad file.
+      const fromEnv = parse((await doctor(["--server", notStudio.url, "--json"], { OMEGA_RUNS_TOKEN_FILE: missing })).out);
+      expect(fromEnv.next).toBe(`omega doctor --server ${notStudio.url} --token-file <path>`);
 
-    // Warnings alone: problems 0, the warning's fix, and next null; the human footer names the warning and its runnable fix.
-    const shared = await tokenFile(0o644);
-    const warned = parse((await doctor(["--server", served.url, "--token-file", shared, "--json"])).out);
-    const warnedHuman = (await doctor(["--server", served.url, "--token-file", shared])).out;
-    expect(warned.ok).toBe(true);
-    expect(warned.problems).toBe(0);
-    expect(warned.next).toBeNull();
-    expect(check(warned, "token-file")).toMatchObject({ status: "warn", fix: `chmod 600 ${shared}` });
-    expect(lastLine(warnedHuman)).toBe(`  ▲ 1 warning: token-file. Next: chmod 600 ${shared}`);
-    fixesMatchDetails(warned, warnedHuman);
+      // Warnings alone: problems 0, the warning's fix, and next null; the human footer names the warning and its runnable fix.
+      const shared = await tokenFile(0o644);
+      const warned = parse((await doctor(["--server", served.url, "--token-file", shared, "--json"])).out);
+      const warnedHuman = (await doctor(["--server", served.url, "--token-file", shared])).out;
+      expect(warned.ok).toBe(true);
+      expect(warned.problems).toBe(0);
+      expect(warned.next).toBeNull();
+      expect(check(warned, "token-file")).toMatchObject({ status: "warn", fix: `chmod 600 ${shared}` });
+      expect(lastLine(warnedHuman)).toBe(`  ▲ 1 warning: token-file. Next: chmod 600 ${shared}`);
+      fixesMatchDetails(warned, warnedHuman);
+    } finally { now.mockRestore(); }
   });
 
   it("--server with no token file names --token-file first and OMEGA_RUNS_TOKEN_FILE as the environment alternative", async () => {

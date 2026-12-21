@@ -42,7 +42,7 @@ contents: [ 'FACT TWO' ]      # FACT ONE erased
 ```
 
 **Honest severity:** `importance` is *required* in the `MemoryRecord` type
-(`packages/core/src/types.ts:454`), so TypeScript callers are compiler-protected. This is reachable only
+(`packages/core/src/types.ts:462`), so TypeScript callers are compiler-protected. This is reachable only
 from untyped boundaries — JS SDK consumers, JSON crossing an HTTP edge, hand-written fixtures, or a
 future deserialization path. It is a **write-accept / read-reject asymmetry**, and the write side should
 fail loudly rather than accept-then-erase. Recommended fix: validate in `put()` with the same predicate

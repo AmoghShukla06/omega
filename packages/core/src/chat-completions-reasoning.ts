@@ -120,7 +120,7 @@ export function replayedReasoningChars(message: Message): number {
     if (typeof meta.reasoning === "string") maxChars = Math.max(maxChars, meta.reasoning.length);
     if (Array.isArray(meta.reasoningDetails) && meta.reasoningDetails.length > 0) {
       let detailChars = 0;
-      for (const entry of meta.reasoningDetails) detailChars += reasoningDetailChars(entry);
+      for (let i = 0; i < meta.reasoningDetails.length; i += 1) detailChars += reasoningDetailChars(meta.reasoningDetails[i]!);
       maxChars = Math.max(maxChars, detailChars);
     }
     if (maxChars > 0) return maxChars;

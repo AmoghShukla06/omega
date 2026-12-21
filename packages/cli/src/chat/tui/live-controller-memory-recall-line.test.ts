@@ -13,7 +13,7 @@ import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
 /**
- * OME-1160 chat S6: the recall line counts what the answer drew on. A recap turn ("What did we talk about last
+ * chat S6: the recall line counts what the answer drew on. A recap turn ("What did we talk about last
  * time?") that recalls one memory and reads two earlier sessions with session_search shows a line naming both
  * counts, so "recalled 1 thing" does not stand alone against a reply built from session search. A turn with
  * memory recall only shows the memory chip, byte for byte. Synthetic sessions and facts only.
@@ -23,7 +23,7 @@ const PROMPT = "What did we talk about last time?";
 const WORKSPACE = "recall-line";
 const SKEPTIC = { content: 'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}' };
 const RECAP = "Last time we planned the kiln schedule, the glaze order, the shelf repair and the open-studio date.";
-const MEMORY_CHIP = "\u{1F4AD} recalled 1 thing I remember about you";
+const MEMORY_CHIP = "◇ recalled 1 thing I remember about you";
 
 class ScriptedProvider implements ModelProvider {
   readonly id = "fixture";
@@ -65,7 +65,7 @@ const EARLIER = [
 
 const chips = (messages: TuiMessage[]) => messages.filter((m) => m.id.startsWith("mem-")).map((m) => m.text);
 
-describe("OME-1160 chat S6: the TUI recall line counts memories and session-search hits", () => {
+describe("chat S6: the TUI recall line counts memories and session-search hits", () => {
   let root: string;
   let workspaceRoot: string;
   let brainDir: string;
@@ -132,7 +132,7 @@ describe("OME-1160 chat S6: the TUI recall line counts memories and session-sear
 
   it("a recap turn with 1 recalled memory and session_search over 2 earlier sessions names both counts", async () => {
     expect(await runTurn({ fact: true, search: { recent: true } }))
-      .toEqual([MEMORY_CHIP, "\u{1F4AD} recalled 1 memory · session search found 2 earlier sessions"]);
+      .toEqual([MEMORY_CHIP, "◇ recalled 1 memory · session search found 2 earlier sessions"]);
   }, 40_000);
 
   it("a turn with memory recall only shows the memory chip byte for byte", async () => {
@@ -141,6 +141,6 @@ describe("OME-1160 chat S6: the TUI recall line counts memories and session-sear
 
   it("a turn with session_search and no recalled memory names session search alone", async () => {
     expect(await runTurn({ fact: false, search: { query: "kiln" } }))
-      .toEqual(["\u{1F4AD} session search found 2 earlier sessions"]);
+      .toEqual(["◇ session search found 2 earlier sessions"]);
   }, 40_000);
 });

@@ -13,7 +13,7 @@ async function offeredTools(profileId: string): Promise<string[]> {
     async generate(request): Promise<ModelResponse> { requests.push(request); return { content: "Done." }; }
   };
   const profile = { ...resolveProfile(profileId), webSearch: false };
-  const result = await createHarnessAgent({ profile, provider }).runTask({ taskId: `background-jobs-${profileId}`, goal: "Finish." });
+  const result = await createHarnessAgent({ profile, provider, sandboxKind: "local" }).runTask({ taskId: `background-jobs-${profileId}`, goal: "Finish." });
   expect(result.status).toBe("completed");
   return (requests[0]?.tools ?? []).map((tool) => tool.name);
 }

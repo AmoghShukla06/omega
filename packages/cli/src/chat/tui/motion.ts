@@ -126,3 +126,18 @@ export function subscribeMotion(
   const handle = scheduler.setInterval(sub.onTick, intervalMs);
   return () => scheduler.clearInterval(handle);
 }
+
+/** Env switch for a still TUI (`OMEGA_REDUCED_MOTION=1`): every animation holds, clocks keep counting. */
+export const REDUCED_MOTION_ENV = "OMEGA_REDUCED_MOTION";
+
+/**
+ * The motion level a launch must start at regardless of the saved `/motion`, or undefined to use the
+ * saved one: `off` when `OMEGA_REDUCED_MOTION` is set to anything but `0`/`false`/`no`/`off`, or when
+ * stdout is not a terminal (a pipe, a log, CI), where repainted animation frames are only noise.
+ * Session-only: nothing is persisted, and `/motion` still changes it afterwards. Pure.
+ */
+export function launchMotionOverride(env: Readonly<Record<string, string | undefined>>, stdoutIsTTY: boolean): MotionLevel | undefined {
+  const raw = (env[REDUCED_MOTION_ENV] ?? "").trim().toLowerCase();
+  if (raw.length > 0 && !["0", "false", "no", "off"].includes(raw)) return "off";
+  return stdoutIsTTY ? undefined : "off";
+}

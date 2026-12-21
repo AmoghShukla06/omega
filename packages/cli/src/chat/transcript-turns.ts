@@ -1,5 +1,5 @@
 /**
- * Turn counting for a chat transcript that may hold `/compact` summary rows (OME-989 S7).
+ * Turn counting for a chat transcript that may hold `/compact` summary rows (S7).
  *
  * A fold replaces the oldest turns with ONE `role: "user"` summary row. Counted as a user row, that
  * summary made a resumed 4-turn session report "3 turns restored", and `/history` (which paired rows
@@ -33,9 +33,30 @@ function isTaggedSyntheticTurn(message: Message): boolean {
  * controller wrote to the model as a user row (a steering row, which a resume hides from the user).
  * A steering row is known by its origin tag first, and by its exact header for rows saved untagged.
  */
+const RUNTIME_GENERATED_ORIGINS = new Set(["runtime", "system", "gate", "steering"]);
+
+/**
+ * True for a synthetic `role: "user"` row written by the controller (steering notes, completion
+ * gates, or `/compact` summaries), identified by origin metadata or exact steering headers.
+ */
+export function isRuntimeGeneratedUserMessage(message: Message): boolean {
+  if (message.role !== "user") return false;
+  if (isCompactionSummaryMessage(message) || isTaggedSyntheticTurn(message)) return true;
+  if (message.metadata !== undefined) {
+    if (ownField(message.metadata, "runtimeContinuation") === true || ownField(message.metadata, "steering") === true) {
+      return true;
+    }
+    const origin = ownField(message.metadata, "origin");
+    if (typeof origin === "string" && RUNTIME_GENERATED_ORIGINS.has(origin)) {
+      return true;
+    }
+  }
+  return typeof message.content === "string" && isRuntimeSteeringText(message.content);
+}
+
 export function opensTranscriptTurn(message: Message): boolean {
-  if (message.role !== "user" || isCompactionSummaryMessage(message) || isTaggedSyntheticTurn(message)) return false;
-  return typeof message.content !== "string" || !isRuntimeSteeringText(message.content);
+  if (message.role !== "user") return false;
+  return !isRuntimeGeneratedUserMessage(message);
 }
 
 /** True for a user row the controller wrote to steer the model: tagged `steering`, or untagged with a steering header. */
@@ -220,7 +241,7 @@ export function resumedTurnCount(messages: readonly import("./tui/types.js").Tui
 }
 
 /**
- * The tail of a repainted transcript a resume paints (OME-1135 S5): at most `limit` rows, starting on a
+ * The tail of a repainted transcript a resume paints (S5): at most `limit` rows, starting on a
  * row that opens a turn (a user row or a summary row), so the notice can name the painted rows in turns.
  * With no turn opening inside the last `limit` rows, the plain last `limit` rows are painted.
  */

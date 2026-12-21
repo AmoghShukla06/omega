@@ -134,7 +134,7 @@ function compareDescending(left: string, right: string): number {
 }
 
 /**
- * The members of `items.sort(full).slice(0, limit)`, in no particular order, without sorting every item (OME-988). `full`
+ * The members of `items.sort(full).slice(0, limit)`, in no particular order, without sorting every item. `full`
  * must order first by `primary` (`full` is `primary || rest`, `rest` a total order), so the first `limit` are every item
  * `primary` puts before the `limit`-th, plus the first of the items `primary` ties with it, by `full`. Only that tied
  * block is sorted. The pool keeps its picks in a set, so their order is not read.

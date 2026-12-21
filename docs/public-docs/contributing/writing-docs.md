@@ -263,7 +263,7 @@ A number of integrations, providers, backends, recipes, CLI families, servers, p
 The cookbook has <!-- n: cookbook-recipes -->NN<!-- /n --> recipes.
 ```
 
-The values are read from the code by `node scripts/docs/generators/claims.mjs`.
+The values are read from the code by `node scripts/docs/generators/claims.mjs`. It also sets each `version:<package>` token outside code to the version it reads.
 
 ## Fill an options table
 

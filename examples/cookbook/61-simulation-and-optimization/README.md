@@ -106,7 +106,7 @@ An optimizer needs candidates that behave differently. The built-in `echo` model
 
 <details><summary>Source</summary>
 
-`EchoModelProvider` returns `Echo: ` and the last user message (`packages/core/src/models.ts:610-619`). The test checks each rule fires only when the prompt states it, and that the endpoint saw the three candidates' instructions (`examples/cookbook/61-simulation-and-optimization/index.test.mjs:31-36`, `:73-79`).
+`EchoModelProvider` returns `Echo: ` and the last user message (`packages/core/src/models.ts:611-620`). The test checks each rule fires only when the prompt states it, and that the endpoint saw the three candidates' instructions (`examples/cookbook/61-simulation-and-optimization/index.test.mjs:31-36`, `:73-79`).
 
 </details>
 
@@ -152,7 +152,7 @@ Each command's exit code is its verdict. `omega simulate` exits 0 only when ever
 
 <details><summary>Source</summary>
 
-The provider flags (`packages/cli/src/cli-main.ts:7614-7692`); the missing-provider error (`packages/core/src/agent-contract.ts:1011`); `simulate` exits on `result.passed` (`packages/cli/src/cli-main.ts:6136`); `optimize` exits on `result.selected.passed` and writes `--selected-out` (`packages/cli/src/cli-main.ts:6172-6193`).
+The provider flags (`packages/cli/src/cli-main.ts:7718-7796`); the missing-provider error (`packages/core/src/agent-contract.ts:1011`); `simulate` exits on `result.passed` (`packages/cli/src/cli-main.ts:6240`); `optimize` exits on `result.selected.passed` and writes `--selected-out` (`packages/cli/src/cli-main.ts:6276-6297`).
 
 </details>
 
@@ -241,7 +241,7 @@ The plan's eval suite, `agent/omega.eval.json`, has two cases: a refund question
 
 <details><summary>Source</summary>
 
-`SimulationRunner.runTurn` (`packages/core/src/simulation.ts:130-154`), the scenario verdict (`packages/core/src/simulation.ts:95-98`) and the persona in the trace (`packages/core/src/simulation.ts:129`); plan paths (`packages/cli/src/cli-main.ts:6202`); candidate scores (`packages/core/src/optimization.ts:201-206`); constraint defaults (`packages/core/src/optimization.ts:328-336`) and checks (`packages/core/src/optimization.ts:350-374`); selection (`packages/core/src/optimization.ts:338-348`, `packages/core/src/optimization.ts:160-162`).
+`SimulationRunner.runTurn` (`packages/core/src/simulation.ts:130-154`), the scenario verdict (`packages/core/src/simulation.ts:95-98`) and the persona in the trace (`packages/core/src/simulation.ts:129`); plan paths (`packages/cli/src/cli-main.ts:6306`); candidate scores (`packages/core/src/optimization.ts:201-206`); constraint defaults (`packages/core/src/optimization.ts:328-336`) and checks (`packages/core/src/optimization.ts:350-374`); selection (`packages/core/src/optimization.ts:338-348`, `packages/core/src/optimization.ts:160-162`).
 
 </details>
 
@@ -267,7 +267,7 @@ The proposal always says `applied: false`, and its `rollbackRef` is the baseline
 
 <details><summary>Source</summary>
 
-The built-in evaluator (`packages/cli/src/experiment-command.ts:61-76`) the blocked message and exit code (`packages/cli/src/experiment-command.ts:275-276`, `packages/cli/src/experiment-command.ts:307-308`), and exit 2 on a bad `--baseline-margin` (`packages/cli/src/experiment-command.ts:163-173`); the winner and its tie-break (`packages/core/src/experiment.ts:224-234`); the strict margin and the proposal (`packages/core/src/experiment.ts:236-253`); `VariantEvaluator` (`packages/core/src/experiment.ts:130-133`).
+The built-in evaluator (`packages/cli/src/experiment-command.ts:61-76`) the blocked message and exit code (`packages/cli/src/experiment-command.ts:316-317`, `packages/cli/src/experiment-command.ts:353-354`), and exit 2 on a bad `--baseline-margin` (`packages/cli/src/experiment-command.ts:169-179`); the winner and its tie-break (`packages/core/src/experiment.ts:224-234`); the strict margin and the proposal (`packages/core/src/experiment.ts:236-253`); `VariantEvaluator` (`packages/core/src/experiment.ts:130-133`).
 
 </details>
 
@@ -336,7 +336,7 @@ The default scorer, `deterministicStringSimilarityScorer`, is exact match, else 
 
 <details><summary>Source</summary>
 
-A turn is one `runtime.run` (`packages/core/src/simulation.ts:130-143`); no tool list returns every tool (`packages/core/src/tools.ts:572-591`), and `"tools": []` turns on the strict allowlist (`packages/core/src/agent-tool-allowlist.ts:16-22`); the CLI's `remember` tool (`packages/cli/src/contract-registries.ts:30-33`); one provider for every candidate (`packages/cli/src/cli-main.ts:6121-6138`).
+A turn is one `runtime.run` (`packages/core/src/simulation.ts:130-143`); no tool list returns every tool (`packages/core/src/tools.ts:572-591`), and `"tools": []` turns on the strict allowlist (`packages/core/src/agent-tool-allowlist.ts:16-22`); the CLI's `remember` tool (`packages/cli/src/contract-registries.ts:30-33`); one provider for every candidate (`packages/cli/src/cli-main.ts:6225-6242`).
 
 </details>
 

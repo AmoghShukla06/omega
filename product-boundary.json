@@ -198,6 +198,11 @@
       "classification": "framework"
     },
     {
+      "path": "packages/realtime-soniox-provider",
+      "name": "@omega/realtime-soniox-provider",
+      "classification": "framework"
+    },
+    {
       "path": "packages/realtime-telephony-provider",
       "name": "@omega/realtime-telephony-provider",
       "classification": "framework"

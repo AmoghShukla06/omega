@@ -15,7 +15,7 @@ import {
   type RunOutput
 } from "./index.js";
 
-// OME-51 finding 5: the claim check on a dispatch's terminal write is made by the store under its
+// finding 5: the claim check on a dispatch's terminal write is made by the store under its
 // write lock, so a re-claim that lands after the controller's own read still refuses the write.
 
 const agent: AgentSpec = { id: "fence-atomic", name: "Fence", instructions: "Work.", model: "echo" };

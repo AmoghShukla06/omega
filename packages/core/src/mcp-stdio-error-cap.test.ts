@@ -1,5 +1,5 @@
 /**
- * OME-531 (RED): the text of a stdio MCP server's JSON-RPC error is bounded like the HTTP transport's.
+ * (RED): the text of a stdio MCP server's JSON-RPC error is bounded like the HTTP transport's.
  *
  * The HTTP transport masks the values it knows and then cuts a JSON-RPC error's text at 512 characters
  * (sanitizeMcpHttpErrorText). These cases spawn a small Node stdio MCP server whose `tools/call` answers with a JSON-RPC
@@ -146,7 +146,7 @@ function expectNoPieceOfValue(text: string, offset: number): void {
   for (const piece of PIECES) expect(text).not.toContain(piece);
 }
 
-describe("OME-531: a stdio MCP server's JSON-RPC error text is masked whole, then cut at 512 characters", () => {
+describe("a stdio MCP server's JSON-RPC error text is masked whole, then cut at 512 characters", () => {
   const offsets = Array.from({ length: VALUE.length - 1 }, (_, index) => index + 1);
 
   it.each(offsets)("a known value straddling character 512 at offset %i leaves no piece in the model-bound error", async (offset) => {
@@ -194,7 +194,7 @@ describe("OME-531: a stdio MCP server's JSON-RPC error text is masked whole, the
   });
 });
 
-describe("OME-531: the stdio cut keeps a secret-shaped span whole and withholds what it cannot bound", () => {
+describe("the stdio cut keeps a secret-shaped span whole and withholds what it cannot bound", () => {
   /** Secret-shaped (an OpenAI key shape), and not a known value: the runtime's secret screen finds it by its shape. */
   const SHAPED_KEY = "sk-" + "a1b2c3d4e5f6g7h8i9j0k1l2m3n4";
   const SHAPED_PIECES = Array.from({ length: SHAPED_KEY.length - 5 }, (_, index) => SHAPED_KEY.slice(index, index + 6));

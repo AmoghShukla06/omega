@@ -44,7 +44,7 @@ export async function readTokenErrorBody(response: Response, maxBytes = TOKEN_ER
  */
 async function readCappedTokenErrorBody(
   response: Response,
-  maxBytes: number, maskWhole: (text: string) => string = (text) => text // OME-952 FOUR-SITES-2: a body read whole is masked whole before the cut at :53
+  maxBytes: number, maskWhole: (text: string) => string = (text) => text // FOUR-SITES-2: a body read whole is masked whole before the cut at :53
 ): Promise<{ readonly text: string; readonly capped: boolean } | undefined> {
   try {
     const stream = response.body;
@@ -179,18 +179,24 @@ export function screenTokenErrorBody(text: string, secretValues: readonly (strin
       // JSON with "/" escaped as "\/" (PHP's json_encode default).
       if (value.includes("/")) out = maskKnownSecretSpellings(out, secretValueSpellingsOf(value.replaceAll("/", "\\/")));
     }
+    const containsSecretInViews = (candidate: string): boolean => {
+      const views = decodedViews(candidate);
+      for (const value of values) {
+        let percent = value;
+        try { percent = encodeURIComponent(value); } catch { /* a lone surrogate has no percent spelling */ }
+        for (const spelling of [value, percent, formSpelling(value)]) {
+          const folded = spelling.normalize("NFC").toLowerCase(), bare = [controlsStripped(folded), normalisedForDisplay(folded, { keepTab: true, keepNewline: true })].filter((form) => form.length > 0 && form !== folded); // r8 P2-4: the value as the normalised body and the stripped views hold it (core's twin)
+          if (views.some((view) => view.includes(folded) || bare.some((form) => view.includes(form)))) return true;
+        }
+      }
+      return false;
+    };
+    // Withhold before generic shape redaction can partially replace a prefix of an encoded echo and hide it from decodedViews.
+    if (containsSecretInViews(out)) return TOKEN_ERROR_BODY_WITHHELD;
     out = redactSecretsInText(out, { values });
+    if (containsSecretInViews(out)) return TOKEN_ERROR_BODY_WITHHELD;
   } catch {
     return TOKEN_ERROR_BODY_WITHHELD;
-  }
-  const views = decodedViews(out);
-  for (const value of values) {
-    let percent = value;
-    try { percent = encodeURIComponent(value); } catch { /* a lone surrogate has no percent spelling */ }
-    for (const spelling of [value, percent, formSpelling(value)]) {
-      const folded = spelling.normalize("NFC").toLowerCase(), bare = [controlsStripped(folded), normalisedForDisplay(folded, { keepTab: true, keepNewline: true })].filter((form) => form.length > 0 && form !== folded); // OME-50 r8 P2-4: the value as the normalised body and the stripped views hold it (core's twin)
-      if (views.some((view) => view.includes(folded) || bare.some((form) => view.includes(form)))) return TOKEN_ERROR_BODY_WITHHELD;
-    }
   }
   return out;
 }
@@ -378,7 +384,7 @@ function codePoint(value: number, whole: string): string {
 export async function screenedTokenErrorText(response: Response, secretValues: readonly (string | undefined)[], max: number): Promise<string> {
   const read = await readCappedTokenErrorBody(response, TOKEN_ERROR_BODY_READ_LIMIT, (whole) => displayText(whole, { keepTab: true, keepNewline: true })); // a body read whole: masked whole before the cap (:52)
   if (read === undefined) return TOKEN_ERROR_BODY_UNREADABLE;
-  const body = displayText(read.text, { keepTab: true, keepNewline: true, keepPartialEscape: read.capped }); // NORMALISED, then masked whole (also across kept tabs and newlines) before the mask below and any cut (OME-50 r5 R1/R2)
+  const body = displayText(read.text, { keepTab: true, keepNewline: true, keepPartialEscape: read.capped }); // NORMALISED, then masked whole (also across kept tabs and newlines) before the mask below and any cut (r5 R1/R2)
   const text = read.capped ? cappedRegisteredMasked(body) : maskForDisplay(body); // token-error-body.ts:381: masked whole before any cut (:94, :386)
   if (read.capped && endsWithValuePrefix(text, secretValues)) return TOKEN_ERROR_BODY_WITHHELD;
   const screened = screenTokenErrorBody(text, secretValues);
@@ -398,7 +404,7 @@ export async function screenedTokenErrorText(response: Response, secretValues: r
  */
 function cappedRegisteredMasked(text: string): string {
   const tail = withoutCutTail(maskForDisplay(text));
-  const kept = displayText(tail, { keepTab: true, keepNewline: true, endWasCut: true, keepPartialEscape: true }); // the trailing registered start dropped, kept tabs and newlines inside it ignored (OME-50 r5)
+  const kept = displayText(tail, { keepTab: true, keepNewline: true, endWasCut: true, keepPartialEscape: true }); // the trailing registered start dropped, kept tabs and newlines inside it ignored (r5)
   return kept === tail ? tail : withoutCutTail(kept);
 }
 

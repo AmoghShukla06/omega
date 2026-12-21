@@ -207,7 +207,7 @@ export function omegaCoreFolder(from = path.dirname(fileURLToPath(import.meta.ur
 
 /** The core folder for {@link omegaCoreFolder}, and whether it is the bundle's (found by CORE_LAYOUTS, not node_modules). */
 function findOmegaCore(from: string): { readonly folder: string; readonly bundled: boolean } {
-  // The bundle's own core first: an unrelated @omega/core reachable above an installed bundle must never win.
+  // Resolve the bundle's own core library first so a copy higher in the directory tree never wins.
   // In the workspace these layouts (src/start-sample/omega-core, src/omega-core) never exist.
   for (const layout of CORE_LAYOUTS) {
     const candidate = path.resolve(from, layout);

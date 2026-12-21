@@ -16,7 +16,7 @@ function omega(home: string, args: string[]) {
   const bin = join(home, "bin");
   mkdirSync(bin, { recursive: true });
   const run = spawnSync(process.execPath, [CLI, ...args], {
-    env: { PATH: bin, HOME: home, OMEGA_HOME: join(home, ".omega"), NODE_NO_WARNINGS: "1" },
+    env: { PATH: bin, HOME: home, OMEGA_HOME: join(home, ".omega"), OMEGA_OFFLINE: "1", NODE_NO_WARNINGS: "1" },
     encoding: "utf8",
     input: ""
   });
@@ -53,7 +53,7 @@ test("omega login --reuse reads no Claude credential: without Claude Code it say
   assert.match(absent.out, /Claude Code \(`claude`\) was not found/);
 
   const claude = join(home, "bin", "claude");
-  writeFileSync(claude, "#!/bin/sh\nexit 0\n");
+  writeFileSync(claude, "#!/bin/sh\nprintf '{\"loggedIn\":true}\\n'\n");
   chmodSync(claude, 0o755);
   const found = omega(home, ["login", "--reuse"]);
   assert.equal(found.code, 0, found.out);

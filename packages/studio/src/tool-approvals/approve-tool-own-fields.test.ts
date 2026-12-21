@@ -95,7 +95,7 @@ it("does not add prototype provenance to a no-reason human approval or a deseria
   expect(Object.hasOwn(results[1]!.decision, "reviewerId")).toBe(false);
 });
 
-// OME-842: the tool's own approval allowedDecisions crosses with the ask, read as Core reads it.
+// the tool's own approval allowedDecisions crosses with the ask, read as Core reads it.
 it("asks with the tool's own approval allowedDecisions, read as Core reads it", async () => {
   const asks: Array<Record<string, unknown>> = [];
   const calls = { askTool: async (ask: Record<string, unknown>) => { asks.push(ask); return { approved: false, reason: "no" }; } };

@@ -17,7 +17,7 @@ Each release line, and the date its fixes end, is listed here as releases are pu
 
 <details><summary>Source</summary>
 
-Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-102`.
+Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-144`.
 </details>
 
 ## The version promise
@@ -51,15 +51,15 @@ Every entry point of every published library, such as `@omega/sdk` or `@omega/co
 | Evolving | May break in a minor release, not in a patch release. Every break is listed under **Changed**, with what to change. |
 | Experimental | May change or go away in any minor release, without a deprecation period. The changelog still lists the change. |
 
-An item is also held to the tier of every entry point that exposes it. `@omega/sdk` is stable and re-exports `createOmega` from `@omega/core`, which is evolving, and its signatures use types declared in `@omega/core`. Those names, and every type their signatures reach, are stable in `@omega/core` too. The rest of `@omega/core` can change in a minor release; the SDK and everything it reaches cannot. This prints the tiers and how far the SDK's promise reaches:
+An item is also held to the tier of every entry point that exposes it. `@omega/sdk` is stable. It forwards `createOmega`, `agent`, `tool` and `runAgent` from `@omega/core/framework` (stable; the root re-exports the same functions) and its types from `@omega/core` (evolving). Each name the SDK takes, and every type its signatures reach, is stable in the entry point it comes from. The rest of `@omega/core` can change in a minor release; what the SDK reaches cannot. This prints the tiers and how far the SDK's promise reaches:
 
 <!-- output-of: node scripts/version-policy/stability-summary.mjs --totals -->
 ```text
-stable entry points: @omega/sdk
-evolving entry points: @omega/memory, @omega/memory/eval, @omega/core, @omega/core/evolution, @omega/core/harness-os-memory-event-log, @omega/core/harness-os-sandbox-docker, @omega/core/harness-os-managed-agents, @omega/core/realtime-replay, @omega/core/testing, @omega/studio-protocol, @omega/studio-protocol/client, @omega/studio-protocol/zone, @omega/studio-protocol/testing, @omega/studio-ui, @omega/gateway
-experimental entry points: 130
-@omega/core exports 12246 names; 1141 of them are stable through the SDK
-exported names in all reports: 1952 stable, 19721 evolving, 6079 experimental
+stable entry points: @omega/core/framework, @omega/sdk
+evolving entry points: @omega/memory, @omega/memory/eval, @omega/core, @omega/core/evolution, @omega/core/harness-os-memory-event-log, @omega/core/harness-os-sandbox-docker, @omega/core/harness-os-managed-agents, @omega/core/realtime-replay, @omega/core/testing, @omega/core/leaf-utilities, @omega/studio-protocol, @omega/studio-protocol/client, @omega/studio-protocol/zone, @omega/studio-protocol/testing, @omega/studio-ui, @omega/gateway, @omega/langchain-adapter
+experimental entry points: 140
+@omega/core exports 12298 names; 868 of them are stable through the SDK
+exported names in all reports: 1863 stable, 20133 evolving, 7217 experimental
 ```
 
 To build on the version promise alone, import from `@omega/sdk`. If you import from an evolving entry point, pin the minor version (`~1.4.0` in npm) and read the **Changed** entries before you move to the next minor. Do not depend on an experimental entry point in code you cannot change in step with Omega. Ready pages that teach experimental entry points mark the package surface as experimental; `docsAllowed` in the tier record records that exception.
@@ -79,7 +79,7 @@ Every tier, with the reason for it: `release/export-stability.json:1-27`. The fl
 
 <details><summary>Source</summary>
 
-The window: `release/version-policy.json:39-43`. The dry-run's check: `scripts/version-policy/release-plan.mjs:238-242`.
+The window: `release/version-policy.json:46-50`. The dry-run's check: `scripts/version-policy/release-plan.mjs:238-242`.
 
 </details>
 
@@ -93,7 +93,7 @@ Report a vulnerability as [SECURITY.md](../../../SECURITY.md) describes.
 
 <details><summary>Source</summary>
 
-The window: `release/version-policy.json:44-47`. How each line's end date follows from the releases: `scripts/version-policy/lib/release-history.mjs:118-136`. What the dry-run's `--line` checks: `scripts/version-policy/release-plan.mjs:134-141`. How a maintenance branch reads the release record and what its release commit already shipped: `scripts/version-policy/lib/release-line.mjs:1-17`.
+The window: `release/version-policy.json:51-54`. How each line's end date follows from the releases: `scripts/version-policy/lib/release-history.mjs:118-136`. What the dry-run's `--line` checks: `scripts/version-policy/release-plan.mjs:134-141`. How a maintenance branch reads the release record and what its release commit already shipped: `scripts/version-policy/lib/release-line.mjs:1-17`.
 
 </details>
 
@@ -295,7 +295,7 @@ portable_trace_replay: experimental
 
 <details><summary>Source</summary>
 
-The version and the kinds: `packages/core/src/schema-versioning.ts:14-18` and `packages/core/src/schema-versioning.ts:265-275`. The verdicts: `packages/core/src/schema-versioning.ts:52-56`. What `omega init` stamps: `packages/cli/src/init-command.ts:167-178` (eval suite and simulation scenario), `packages/cli/src/init-command.ts:357-372` (spec) and `packages/cli/src/init-command.ts:375-400` (workflow).
+The version and the kinds: `packages/core/src/schema-versioning.ts:14-18` and `packages/core/src/schema-versioning.ts:265-275`. The verdicts: `packages/core/src/schema-versioning.ts:52-56`. What `omega init` stamps: `packages/cli/src/init-command.ts:170-181` (eval suite and simulation scenario), `packages/cli/src/init-command.ts:367-385` (spec) and `packages/cli/src/init-command.ts:388-413` (workflow).
 
 </details>
 
@@ -350,7 +350,7 @@ Some protocol ids, strings that end in a version such as `/v1`, are declared in 
 
 <details><summary>Source</summary>
 
-`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:52-87`.
+`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:61-104`.
 
 </details>
 

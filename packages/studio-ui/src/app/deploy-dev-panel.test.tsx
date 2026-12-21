@@ -130,7 +130,7 @@ describe("Studio Deploy panel & Deployments sheet under omega dev (v1.0.1)", () 
     expect(context.connection.api.send).toHaveBeenCalledWith("POST", "/studio/v1/deployments/order-support/resume", {});
   });
 
-  it("reflects stopped/gone state even when the local deployment URL is null, and shows the local Docker secrets notice (OME-1570 / C1283)", async () => {
+  it("reflects stopped/gone state even when the local deployment URL is null, and shows the local Docker secrets notice (/ C1283)", async () => {
     const connection = createDevConnection("stopped");
     connection.api.listLocalDeployments = vi.fn(async () => [{
       ...makeDeployment("stopped"),
@@ -166,7 +166,7 @@ describe("Studio Deploy panel & Deployments sheet under omega dev (v1.0.1)", () 
     expect(goneDialog.textContent).not.toContain(">Deployed.<");
   });
 
-  it("names the project's actual required model key in the pre-deploy secret notice when model-need reports an unrecorded key (OME-1570 AC2/AC3)", async () => {
+  it("names the project's actual required model key in the pre-deploy secret notice when model-need reports an unrecorded key (AC2/AC3)", async () => {
     const connection = createDevConnection("live");
     const origSend = connection.api.send;
     connection.api.send = vi.fn(async (method: string, route: string) => {
@@ -198,5 +198,31 @@ describe("Studio Deploy panel & Deployments sheet under omega dev (v1.0.1)", () 
     expect(note).toContain("OPENROUTER_API_KEY");
     expect(note).toContain("omega deploy --local-docker --secret OPENROUTER_API_KEY");
     expect(note).not.toContain("VAR_NAME");
+  });
+
+  it("shows the structured refusal cause naming the dependency and registry fix when a deploy fails", async () => {
+    const connection = createDevConnection("live");
+    const origSend = connection.api.send;
+    const reason = "Cannot deploy: local-lib is a local-path dependency. Publish local-lib to a reachable registry, update package.json and your lockfile, then deploy again.";
+    connection.api.send = vi.fn(async (method: string, route: string) => {
+      if (method === "GET" && route === "/studio/v1/deploy") {
+        return { attempt: 1, attemptId: "att-1", version: 2, state: "failed", logs: [], url: null, failureReason: reason };
+      }
+      return origSend(method, route);
+    });
+    context = { connection, gate: connection.gate, epoch: connection.epoch };
+
+    render();
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="header-deploy"]')!.click());
+    const statusText = await waitFor(
+      () => {
+        const el = document.querySelector('[aria-labelledby="deploy-title"] [role="status"]');
+        return el?.textContent?.includes("local-lib") ? el.textContent : null;
+      },
+      "deploy failure reason naming local-lib"
+    );
+    expect(statusText).toContain("local-lib");
+    expect(statusText).toMatch(/reachable registry/i);
+    expect(statusText).not.toContain("The omega dev terminal says why");
   });
 });

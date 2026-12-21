@@ -1,4 +1,4 @@
-// serve ask_agent (OME-72 step 4): an ask that timed out (call-1) and that a later ask_agent_result call (call-2) of the
+// serve ask_agent (step 4): an ask that timed out (call-1) and that a later ask_agent_result call (call-2) of the
 // same chat turn collects is not left "open for collect": the Calls list (GET /studio/v1/runs/{id}/calls), the trace
 // tree and the chat poll show call-1's ask with open false and collectedBy { callId: "call-2", afterMs }, and the trace
 // records agent.ask.collected on the ask. Deterministic: functionModel scripted per agent id, in-process Studio serve.
@@ -61,7 +61,7 @@ describe("serve ask_agent: a collected ask is shown as collected on the call tha
     expect(message?.toolCalls.find((call) => call.id === "call-1")?.ask).toMatchObject({ status: "timed_out", open: false, collectedBy: { callId: "call-2" } });
   });
 
-  it("OME-72 step 4: the chat poll's result of call-1 agrees with its ask: open false and the same collectedBy; status and code as the model was told, the message collected", async () => {
+  it("step 4: the chat poll's result of call-1 agrees with its ask: open false and the same collectedBy; status and code as the model was told, the message collected", async () => {
     const { s, run, thread } = await timedOutThenCollected();
     const view = await s.client.chat(thread.id);
     const message = view.transcript.find((item) => item.role === "agent" && item.runId === run.id) as { toolCalls: Array<{ id: string; ask?: { collectedBy?: unknown }; result?: unknown }> } | undefined;

@@ -223,6 +223,11 @@
       "include": "^packages/realtime-room-provider/src/"
     },
     {
+      "name": "@omega/realtime-soniox-provider",
+      "tsconfig": "packages/realtime-soniox-provider/tsconfig.json",
+      "include": "^packages/realtime-soniox-provider/src/"
+    },
+    {
       "name": "@omega/realtime-telephony-provider",
       "tsconfig": "packages/realtime-telephony-provider/tsconfig.json",
       "include": "^packages/realtime-telephony-provider/src/"
@@ -335,6 +340,10 @@
     {
       "pattern": "^packages/agent-server/src/serve/langgraph-sdk-v3/driver\\.mjs$",
       "reason": "the standalone LangGraph SDK v3 contract driver: the agent-server integration test (src/serve/langgraph-sdk-v3.integration.test.ts) copies it into a temp folder and runs it as its own process against omega serve; no Omega source imports it and it is outside the package's tsconfig"
+    },
+    {
+      "pattern": "^packages/computer-use-provider/vendor/novnc/",
+      "reason": "vendored upstream noVNC browser viewer assets (hash-pinned in packages/computer-use-provider/src/novnc-manifest.ts): served to the viewer's browser page, never loaded or executed by a Node process"
     }
   ],
   "securityGateFiles": [
@@ -575,7 +584,9 @@
         "OmegaPreActionDecision",
         "DefaultDenyPreActionAuthorizerOptions"
       ],
-      "requiredFields": ["allowed"],
+      "requiredFields": [
+        "allowed"
+      ],
       "why": "a pre-action decision's allowed, reason and leaseId, and the default-deny authorizer's trustedTools and allow: one only Object.prototype holds lets a call the authorizer never allowed run (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2))"
     },
     {
@@ -651,7 +662,9 @@
       "receiverTypes": [
         "ChatOmegaRuntimeOptions"
       ],
-      "requiredFields": ["approveTool"],
+      "requiredFields": [
+        "approveTool"
+      ],
       "why": "the chat's copy of the runtime's approver and plan-mode approval step: one only Object.prototype holds becomes the app's own option (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2))"
     },
     {

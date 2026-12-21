@@ -182,3 +182,95 @@ function copyWorkflowReceipt(): ChatWorkflowTurnReceipt {
     }
   };
 }
+
+describe("/copy code [n] copies one code block of the latest reply", () => {
+  const reply = "Two snippets:\n\n```ts\nconst a = 1;\n```\n\n```sh\npnpm test\n```\n";
+
+  function copyCommand(text: string) {
+    const out = capture();
+    const copied: string[] = [];
+    const command = createCopySlashCommand({
+      io: { stdout: out.stdout, copyText: async (value) => { copied.push(value); } },
+      json: false,
+      getText: (ordinal) => (ordinal === 1 ? text : "")
+    });
+    return { out, copied, run: (line: string) => command.run(line, undefined as never) };
+  }
+
+  it("lists the blocks with their first lines and copies nothing when there are several and no n", async () => {
+    const h = copyCommand(reply);
+    await h.run("/copy code");
+    expect(h.copied).toEqual([]);
+    expect(h.out.text()).toContain("The latest reply has 2 code blocks. Copy one with /copy code <n>:");
+    expect(h.out.text()).toContain("1. [ts] const a = 1;");
+    expect(h.out.text()).toContain("2. [sh] pnpm test");
+  });
+
+  it("copies block n without its fences, through the same delivery as /copy", async () => {
+    const h = copyCommand(reply);
+    await h.run("/copy code 2");
+    expect(h.copied).toEqual(["pnpm test"]);
+    expect(h.out.text()).toContain("Copied code block 2 of 2 (sh, 1 line)");
+  });
+
+  it("copies the only block when the reply has one", async () => {
+    const h = copyCommand("```py\nprint(1)\n```");
+    await h.run("/copy code --json");
+    expect(h.copied).toEqual(["print(1)"]);
+    expect(JSON.parse(h.out.text())).toEqual({
+      copy: expect.objectContaining({ command: "/copy code --json", ok: true, status: "copied", target: "code_block", chars: 8, modelTurn: false })
+    });
+  });
+
+  it("reports a number past the last block, a reply without blocks, and no reply, copying nothing", async () => {
+    const past = copyCommand(reply);
+    await past.run("/copy code 3");
+    expect(past.copied).toEqual([]);
+    expect(past.out.text()).toContain("There is no code block 3: the latest reply has 2 code blocks. /copy code lists them.");
+
+    const prose = copyCommand("no code here");
+    await prose.run("/copy code --json");
+    expect(prose.copied).toEqual([]);
+    expect(JSON.parse(prose.out.text())).toEqual({
+      copy: expect.objectContaining({ ok: false, status: "empty", target: "code_block", reason: "no_code_blocks" })
+    });
+
+    const empty = copyCommand("");
+    await empty.run("/copy code");
+    expect(empty.copied).toEqual([]);
+    expect(empty.out.text()).toContain("Nothing to copy yet");
+  });
+
+  it("returns the numbered list as JSON with the next commands", async () => {
+    const h = copyCommand(reply);
+    await h.run("/copy code --json");
+    expect(JSON.parse(h.out.text())).toEqual({
+      copy: expect.objectContaining({
+        status: "choose",
+        target: "code_block",
+        blocks: [
+          { n: 1, lang: "ts", lines: 1, firstLine: "const a = 1;" },
+          { n: 2, lang: "sh", lines: 1, firstLine: "pnpm test" }
+        ],
+        next: ["/copy code 1", "/copy code 2"],
+        copiedToClipboard: false
+      })
+    });
+  });
+
+  it("strips terminal escapes from block previews", async () => {
+    const h = copyCommand("```\n\u001b]0;title\u0007evil()\n```\n```\nok()\n```");
+    await h.run("/copy code");
+    expect(h.out.text()).not.toContain("\u001b");
+    expect(h.out.text()).toContain("evil()");
+  });
+
+  it("keeps /copy and /copy <n> unchanged and refuses other arguments", async () => {
+    const h = copyCommand(reply);
+    await h.run("/copy");
+    expect(h.copied).toEqual([reply]);
+    await h.run("/copy code two");
+    expect(h.out.text()).toContain("Command not run: /copy only accepts");
+    expect(h.copied).toHaveLength(1);
+  });
+});

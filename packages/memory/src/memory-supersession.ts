@@ -63,7 +63,7 @@ export function newestMemoryFirst(a: Pick<MemoryRecord, "updatedAt">, b: Pick<Me
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "./internal/own-fields.js";
 
-/** OME-1160: what a records view shows of a correction, with no value: the id that replaces a record, and the id a record replaces. */
+/** what a records view shows of a correction, with no value: the id that replaces a record, and the id a record replaces. */
 export interface MemorySupersessionMark {
   /** On a record a later record replaces: the id of the newest record that replaces it. */
   readonly supersededBy?: string;
@@ -72,7 +72,7 @@ export interface MemorySupersessionMark {
 }
 
 /**
- * OME-1160: the supersession marks among `records`, by record id, from the links records store in `metadata.supersedes`
+ * the supersession marks among `records`, by record id, from the links records store in `metadata.supersedes`
  * (memory_remember's `replaces`, the run memory PATCH, omega chat's remember). A link counts as recall's does
  * ({@link supersededMemoryIds}): both records are in `records`, they share scope, owner and tenant ids, and the replacing
  * record is not older. Pass the records the caller may see, so a mark names only records it can read. Records with

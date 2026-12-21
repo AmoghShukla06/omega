@@ -2,7 +2,7 @@
 // one port. The platform speaks the existing omega-deploy/1 client contract; this file only decides WHERE (base, path) and HOW
 // the caller authenticates. Where. The calls go to Future AGI's omega-gateway at `<FA origin>/omega/api`, which admits only its
 // route manifest's pairs: GET and POST /workspace/deployments, GET and DELETE /workspace/deployments/{deployment}, and GET .../health,
-// GET .../logs and POST .../revisions/{revision}/rollback under it. OMEGA_PLATFORM_FA_URL names the FA origin (no built-in default yet);
+// GET .../logs and POST .../revisions/{revision}/rollback under it. OMEGA_PLATFORM_FA_URL overrides the default FA origin;
 // OMEGA_PLATFORM_URL may change the deploy base's path on that same origin. A deploy base on any other origin (an
 // OMEGA_PLATFORM_URL, or an adopted futureagi.com --control-plane) is refused before any request, so neither the key pair
 // nor an assertion ever goes anywhere but the FA origin.
@@ -48,10 +48,10 @@ export const PLATFORM_DEPLOY_PATH = "/omega/api";
 /** The route under the mount that every platform verb uses; the key pair goes only under it (platformKeyPairAllowed). */
 export const PLATFORM_DEPLOYMENTS_ROUTE = "/workspace/deployments";
 /**
- * Future AGI's origin: the session exchange and, plus PLATFORM_DEPLOY_PATH, the deploy base. OPEN: set by the deploy
- * owner. The expected value is https://app.futureagi.com, pending confirmation; until then there is no built-in host.
+ * Future AGI's origin: the session exchange and, plus PLATFORM_DEPLOY_PATH, the deploy base. Defaults to
+ * https://app.futureagi.com; set OMEGA_PLATFORM_FA_URL to override it (for example, for a self-hosted install).
  */
-export const PLATFORM_FA_BASE_DEFAULT: string | undefined = undefined;
+export const PLATFORM_FA_BASE_DEFAULT: string | undefined = "https://app.futureagi.com";
 /** The one line a --platform command prints (exit 1, before any request) while the FA origin is unknown. */
 export const PLATFORM_NOT_CONFIGURED = "Hosted deployments are not configured in this CLI yet: set OMEGA_PLATFORM_FA_URL to your Future AGI origin (deploys then use <origin>/omega/api).";
 /** The one line for a gateway 401 after the exchange fallback (and its one expired-assertion retry). */

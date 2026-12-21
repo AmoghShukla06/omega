@@ -1,6 +1,6 @@
 {
   "name": "@omega/gateway",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -17,5 +17,18 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {},
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "gateway",
+    "messaging",
+    "telegram",
+    "slack",
+    "whatsapp",
+    "webhooks",
+    "typescript"
+  ]
 }

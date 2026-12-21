@@ -1,6 +1,6 @@
 {
   "name": "@omega/model-response-provider",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "type": "module",
   "description": "Concrete structured response model provider package for Omega model adapter admission.",
@@ -20,5 +20,16 @@
     "@omega/model-provider-adapter": "workspace:*"
   },
   "devDependencies": {},
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "model-provider",
+    "responses-api",
+    "openai-compatible",
+    "llm",
+    "typescript"
+  ]
 }

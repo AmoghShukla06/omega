@@ -5,7 +5,18 @@ import {
   describeClipboardDelivery,
   type ClipboardDelivery
 } from "./clipboard-delivery.js";
+import {
+  codeBlockChooseHeader,
+  codeBlockFirstLine,
+  codeBlockLabel,
+  codeBlockListRow,
+  codeBlockNoneMessage,
+  codeBlockOutOfRangeMessage,
+  selectCodeBlock,
+  type CodeBlock
+} from "./code-blocks.js";
 import type { ChatMessagingHandoffPath } from "./connection-surface.js";
+import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,
@@ -18,6 +29,7 @@ import { writeOut } from "./utils.js";
 const COPY_PROTOCOL = "omega-chat-copy/v0";
 
 type CopyReceiptStatus = "copied" | "empty" | "fallback-ready" | "failed";
+type CopyTarget = "assistant_reply" | "context" | "code_block";
 
 export interface ChatCopyReleasePackageSequenceReference {
   readonly protocol: "omega-chat-m1-release-package-sequence/v0";
@@ -52,7 +64,7 @@ export interface CopyCommandInput {
   readonly text: string;
   readonly label?: string;
   readonly emptyReason?: string;
-  readonly target?: "assistant_reply" | "context";
+  readonly target?: CopyTarget;
   readonly command?: string;
   readonly sourceCommand?: string;
   readonly next?: readonly string[];
@@ -66,7 +78,7 @@ export interface CopyCommandInput {
 export function createCopySlashCommand<Ctx>(input: CopySlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/copy",
-    summary: "copy the latest or Nth-latest assistant reply",
+    summary: "copy the latest or Nth-latest assistant reply, or one code block from the latest reply",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/copy",
@@ -76,8 +88,12 @@ export function createCopySlashCommand<Ctx>(input: CopySlashCommandInput): ChatS
         writeOut(input.io, formatCopyArgumentError(line, parsed.args, parsed.json));
         return;
       }
-      const ordinal = parsed.ordinal;
       const workflow = copyWorkflow(input);
+      if (parsed.code) {
+        await copyCodeBlock(input, parsed.json, parsed.codeOrdinal, workflow);
+        return;
+      }
+      const ordinal = parsed.ordinal;
       await handleCopyCommand({
         io: input.io,
         json: parsed.json,
@@ -205,7 +221,7 @@ function formatCopyReceipt(input: {
   readonly json: boolean;
   readonly ok: boolean;
   readonly status: CopyReceiptStatus;
-  readonly target: "assistant_reply" | "context";
+  readonly target: CopyTarget;
   readonly label: string;
   readonly chars?: number;
   readonly reason?: string;
@@ -262,6 +278,12 @@ function formatCopyReceipt(input: {
   if (input.reason === "no_assistant_reply" || input.reason === "no_context") {
     return `\n  Nothing to copy yet (${input.label} is empty).${workflow}\n`;
   }
+  if (input.reason === "no_code_blocks") {
+    return `\n  ${codeBlockNoneMessage()}${workflow}\n`;
+  }
+  if (input.reason === "no_such_code_block") {
+    return `\n  ${input.label}${workflow}\n`;
+  }
   return `\n  Could not copy to clipboard: ${input.reason ?? "unknown"}${workflow}${messaging}\n`;
 }
 
@@ -276,20 +298,31 @@ function copyWorkflow(input: CopySlashCommandInput): ChatWorkflowCockpitSummary 
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }
 
-function parseCopyArgs(
-  line: string,
-  globalJson: boolean
-): { readonly ok: true; readonly json: boolean; readonly ordinal: number } | { readonly ok: false; readonly json: boolean; readonly args: string } {
+type ParsedCopyArgs =
+  | { readonly ok: true; readonly json: boolean; readonly code: false; readonly ordinal: number }
+  | { readonly ok: true; readonly json: boolean; readonly code: true; readonly codeOrdinal?: number }
+  | { readonly ok: false; readonly json: boolean; readonly args: string };
+
+function parseCopyArgs(line: string, globalJson: boolean): ParsedCopyArgs {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const extras = args.filter((arg) => arg !== "--json");
   if (extras.length === 0) {
-    return { ok: true, json, ordinal: 1 };
+    return { ok: true, json, code: false, ordinal: 1 };
   }
-  if (extras.length === 1 && /^[1-9]\d*$/u.test(extras[0] ?? "")) {
-    const ordinal = Number(extras[0]);
-    if (Number.isSafeInteger(ordinal)) {
-      return { ok: true, json, ordinal };
+  if (extras[0]?.toLowerCase() === "code" && extras.length <= 2) {
+    if (extras.length === 1) {
+      return { ok: true, json, code: true };
+    }
+    const codeOrdinal = positiveOrdinal(extras[1]);
+    if (codeOrdinal !== undefined) {
+      return { ok: true, json, code: true, codeOrdinal };
+    }
+  }
+  if (extras.length === 1) {
+    const ordinal = positiveOrdinal(extras[0]);
+    if (ordinal !== undefined) {
+      return { ok: true, json, code: false, ordinal };
     }
   }
   return {
@@ -299,6 +332,99 @@ function parseCopyArgs(
   };
 }
 
+function positiveOrdinal(value: string | undefined): number | undefined {
+  if (value === undefined || !/^[1-9]\d*$/u.test(value)) return undefined;
+  const ordinal = Number(value);
+  return Number.isSafeInteger(ordinal) ? ordinal : undefined;
+}
+
+/**
+ * `/copy code [n]` — copy one fenced code block of the latest reply. One block, or a chosen `n`, is
+ * copied through the same delivery as `/copy` (the injected copier, else the OSC 52 escape); several
+ * blocks and no `n` print a numbered list and copy nothing.
+ */
+async function copyCodeBlock(
+  input: CopySlashCommandInput,
+  json: boolean,
+  ordinal: number | undefined,
+  workflow: ChatWorkflowCockpitSummary | undefined
+): Promise<void> {
+  const command = ordinal === undefined ? "/copy code --json" : `/copy code ${ordinal} --json`;
+  const reply = input.getText(1);
+  const base = {
+    io: input.io,
+    json,
+    target: "code_block" as const,
+    command,
+    ...(workflow !== undefined ? { workflow } : {})
+  };
+  if (reply.length === 0) {
+    await handleCopyCommand({ ...base, text: "", label: "latest assistant reply", emptyReason: "no_assistant_reply" });
+    return;
+  }
+  const selection = selectCodeBlock(reply, ordinal);
+  if (selection.kind === "none") {
+    await handleCopyCommand({ ...base, text: "", label: "latest assistant reply", emptyReason: "no_code_blocks" });
+    return;
+  }
+  if (selection.kind === "out-of-range") {
+    await handleCopyCommand({
+      ...base,
+      text: "",
+      label: codeBlockOutOfRangeMessage(selection.ordinal, selection.total),
+      emptyReason: "no_such_code_block"
+    });
+    return;
+  }
+  if (selection.kind === "choose") {
+    writeOut(input.io, formatCodeBlockChoice(selection.blocks, json, command, workflow));
+    return;
+  }
+  await handleCopyCommand({
+    ...base,
+    text: selection.block.code,
+    label: codeBlockLabel(selection.block, selection.total)
+  });
+}
+
+function terminalSafeLine(text: string): string {
+  return replaceControlCharsWithSpaces(sanitizeExternalTerminalText(text));
+}
+
+function formatCodeBlockChoice(
+  blocks: readonly CodeBlock[],
+  json: boolean,
+  command: string,
+  workflow: ChatWorkflowCockpitSummary | undefined
+): string {
+  if (json) {
+    return `${JSON.stringify({
+      copy: {
+        protocol: COPY_PROTOCOL,
+        command,
+        ok: false,
+        status: "choose",
+        target: "code_block",
+        reason: "several_code_blocks",
+        blocks: blocks.map((block) => ({
+          n: block.n,
+          ...(block.lang !== undefined ? { lang: block.lang } : {}),
+          lines: block.lines,
+          firstLine: codeBlockFirstLine(block)
+        })),
+        next: blocks.map((block) => `/copy code ${block.n}`),
+        ...(workflow !== undefined ? { workflow } : {}),
+        copiedToClipboard: false,
+        fallbackReady: false,
+        modelTurn: false
+      }
+    })}\n`;
+  }
+  const rows = blocks.map((block) => `  ${codeBlockListRow(block, terminalSafeLine)}`);
+  const cockpit = workflow !== undefined ? `\n  Workflow: ${formatWorkflowCockpitSummary(workflow)}` : "";
+  return `\n  ${codeBlockChooseHeader(blocks.length)}\n${rows.join("\n")}${cockpit}\n`;
+}
+
 function formatCopyArgumentError(line: string, args: string, json: boolean): string {
   const error = {
     protocol: "omega-chat-command-error/v0",
@@ -306,17 +432,17 @@ function formatCopyArgumentError(line: string, args: string, json: boolean): str
     token: "/copy",
     reason: "unexpected-arguments",
     args,
-    valid: ["[N]", "--json", "N --json"],
-    examples: ["/copy", "/copy --json", "/copy 2", "/copy 2 --json"]
+    valid: ["[N]", "--json", "N --json", "code [N]"],
+    examples: ["/copy", "/copy --json", "/copy 2", "/copy 2 --json", "/copy code", "/copy code 2"]
   };
   if (json) {
     return `${JSON.stringify({ commandError: error })}\n`;
   }
   return [
     "",
-    "  Command not run: /copy only accepts an optional positive response number and --json.",
+    "  Command not run: /copy only accepts an optional positive response number, code [N], and --json.",
     `  Extra arguments: ${args}`,
-    "  Try: /copy | /copy --json | /copy 2 --json",
+    "  Try: /copy | /copy --json | /copy 2 --json | /copy code 2",
     "  Search: /help copy",
     ""
   ].join("\n");

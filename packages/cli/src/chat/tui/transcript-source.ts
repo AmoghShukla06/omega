@@ -15,7 +15,18 @@
  *  - `/copy [n]` + `/raw` parsing, copy-target resolution, the OSC-52 escape, the OS clipboard
  *    bridge command table, and TRUE receipt copy for each delivery outcome.
  */
+import {
+  codeBlockChooseHeader,
+  codeBlockFirstLine,
+  codeBlockLabel,
+  codeBlockListRow,
+  codeBlockNoneMessage,
+  codeBlockOutOfRangeMessage,
+  selectCodeBlock,
+  type CodeBlock
+} from "../code-blocks.js";
 import type { TuiMessage, TuiRole } from "./types.js";
+import { summarizeToolProgressGroup } from "./tool-progress.js";
 
 // ---------------------------------------------------------------------------
 // Entries — what `/copy <n>` addresses and the pager numbers.
@@ -55,7 +66,8 @@ function toolBodySource(tool: TuiMessage["tool"], fallback: string): string {
 /** The tool card's one-line header: `tool ✓ name — detail 2.1s`. */
 function toolTitle(message: TuiMessage): string {
   if (message.toolGroup !== undefined && message.toolGroup.length > 0) {
-    return `tool ✓ Explored · ${message.toolGroup.length} tools`;
+    const grp = summarizeToolProgressGroup(message.toolGroup);
+    return `tool ✓ ${grp.title} · ${message.toolGroup.length} tools`;
   }
   const tool = message.tool;
   if (tool === undefined) {
@@ -81,7 +93,7 @@ export function buildTranscriptEntries(
   live: readonly TuiMessage[],
   durable: readonly TuiMessage[] | undefined
 ): TranscriptSource {
-  // OME-1102 — a restored `/compact` summary row is part of the record but not a turn: it takes no
+  // a restored `/compact` summary row is part of the record but not a turn: it takes no
   // part in the turn alignment and is listed under its own label with the stored summary text.
   const durableRows = (durable ?? []).filter((m) => m.compactionSummary !== undefined || m.role === "user" || m.role === "assistant");
   const recordTurns = durableRows.filter((m) => m.compactionSummary === undefined);
@@ -283,6 +295,7 @@ export function centerOn(line: number, totalLines: number, viewport: number): nu
 export type TuiPagerCommand =
   | { readonly kind: "copy"; readonly ordinal?: number; readonly json?: true }
   | { readonly kind: "copy-invalid"; readonly args: string }
+  | { readonly kind: "copy-code"; readonly ordinal?: number; readonly json?: true }
   | { readonly kind: "raw"; readonly mode: "on" | "off" | "toggle" | "status"; readonly json?: true }
   | { readonly kind: "raw-invalid"; readonly args: string };
 
@@ -323,6 +336,15 @@ export function parsePagerCommand(line: string): TuiPagerCommand | undefined {
   }
   if (values.length === 1 && /^[1-9]\d*$/.test(values[0]!)) {
     return { kind: "copy", ordinal: Number(values[0]), ...jsonField };
+  }
+  // `/copy code [n]` — one fenced code block of the latest reply.
+  if (values[0]!.toLowerCase() === "code" && values.length <= 2) {
+    if (values.length === 1) {
+      return { kind: "copy-code", ...jsonField };
+    }
+    if (/^[1-9]\d*$/.test(values[1]!) && Number.isSafeInteger(Number(values[1]))) {
+      return { kind: "copy-code", ordinal: Number(values[1]), ...jsonField };
+    }
   }
   return { kind: "copy-invalid", args: args.join(" ") };
 }
@@ -378,6 +400,69 @@ export function resolveCopyTarget(
     }
   }
   return { ok: false, reason: "nothing to copy yet — no assistant reply in this transcript" };
+}
+
+/** What `/copy code [n]` resolved to on this screen: a block to copy, a list to show, or a reason. */
+export type CodeBlockCopyTarget =
+  | { readonly kind: "copy"; readonly entry: TranscriptEntry; readonly block: CodeBlock; readonly total: number }
+  | { readonly kind: "choose"; readonly entry: TranscriptEntry; readonly blocks: readonly CodeBlock[] }
+  | { readonly kind: "empty"; readonly reason: string; readonly code: "no_assistant_reply" | "no_code_blocks" | "no_such_code_block" };
+
+/** `/copy code [n]` reads the newest non-empty assistant reply, the same entry a bare `/copy` takes. */
+export function resolveCodeBlockCopyTarget(entries: readonly TranscriptEntry[], ordinal?: number): CodeBlockCopyTarget {
+  const reply = resolveCopyTarget(entries);
+  if (!reply.ok) {
+    return { kind: "empty", reason: reply.reason, code: "no_assistant_reply" };
+  }
+  const selection = selectCodeBlock(reply.entry.rawText, ordinal);
+  switch (selection.kind) {
+    case "none":
+      return { kind: "empty", reason: codeBlockNoneMessage(), code: "no_code_blocks" };
+    case "out-of-range":
+      return { kind: "empty", reason: codeBlockOutOfRangeMessage(selection.ordinal, selection.total), code: "no_such_code_block" };
+    case "choose":
+      return { kind: "choose", entry: reply.entry, blocks: selection.blocks };
+    case "copy":
+      return { kind: "copy", entry: reply.entry, block: selection.block, total: selection.total };
+  }
+}
+
+/** The numbered list shown when the reply has several blocks and no `n` was given (nothing is copied). */
+export function codeBlockChoiceText(blocks: readonly CodeBlock[], clean: (text: string) => string): string {
+  return [codeBlockChooseHeader(blocks.length), ...blocks.map((block) => `  ${codeBlockListRow(block, clean)}`)].join("\n");
+}
+
+/** How a code block copy landed — the receipt states exactly this, never more. */
+export function codeBlockReceiptLine(block: CodeBlock, total: number, delivery: CopyDelivery): string {
+  const what = codeBlockLabel(block, total);
+  if (delivery === "clipboard") {
+    return `\u2713 copied ${what} to the clipboard`;
+  }
+  if (delivery === "osc52") {
+    return `\u2197 sent ${what} via the terminal's OSC-52 escape \u2014 no local clipboard bridge found; terminals that support OSC-52 place it on your clipboard`;
+  }
+  return `\u2717 couldn't copy ${what} \u2014 no clipboard bridge (pbcopy/xclip/\u2026) and it exceeds the OSC-52 escape cap (${OSC52_MAX_TEXT_BYTES} bytes)`;
+}
+
+/** `/copy code [n] --json` — the `omega-chat-copy/v0` receipt with target `code_block`. */
+export function codeBlockReceiptJson(target: CodeBlockCopyTarget, delivery: CopyDelivery | undefined, ordinal: number | undefined): string {
+  const command = ordinal === undefined ? "/copy code --json" : `/copy code ${ordinal} --json`;
+  const common = { protocol: "omega-chat-copy/v0", command, target: "code_block" };
+  if (target.kind === "empty") {
+    return JSON.stringify({ copy: { ...common, ok: false, status: "empty", reason: target.code, detail: target.reason,
+      copiedToClipboard: false, fallbackReady: false, modelTurn: false } });
+  }
+  if (target.kind === "choose") {
+    return JSON.stringify({ copy: { ...common, ok: false, status: "choose", reason: "several_code_blocks", entry: target.entry.n,
+      blocks: target.blocks.map((block) => ({ n: block.n, ...(block.lang !== undefined ? { lang: block.lang } : {}), lines: block.lines, firstLine: codeBlockFirstLine(block) })),
+      next: target.blocks.map((block) => `/copy code ${block.n}`),
+      copiedToClipboard: false, fallbackReady: false, modelTurn: false } });
+  }
+  const landed = delivery === "clipboard" || delivery === "osc52";
+  return JSON.stringify({ copy: { ...common, ok: landed, status: landed ? "copied" : "failed", entry: target.entry.n,
+    codeBlock: target.block.n, codeBlocks: target.total, chars: target.block.code.length,
+    ...(delivery !== undefined ? { delivery } : {}), ...(landed ? {} : { reason: "clipboard_unavailable" }),
+    copiedToClipboard: delivery === "clipboard", fallbackReady: false, modelTurn: false } });
 }
 
 /**

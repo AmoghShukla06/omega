@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Box, Text } from "ink";
 import type { TuiTool, WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
@@ -17,7 +17,8 @@ function Spinner({ color, frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_L
   const [frame, setFrame] = useState(0);
   useEffect(() => {
     if (motion === "off") return;
-    const intervalMs = motion === "reduced" ? 240 : 80;
+    // 10 fps at most (the activity line's cadence); 3x slower under reduced motion.
+    const intervalMs = motion === "reduced" ? 300 : 100;
     const id = setInterval(() => {
       setFrame((f) => (f + 1) % cels.length);
     }, intervalMs);
@@ -38,6 +39,11 @@ export interface ActivityLaneProps extends WithTheme {
   readonly columns?: number;
   /** W2-12 / M10K-002 — motion level; `off` freezes spinners (e.g. while an approval overlay waits). */
   readonly motion?: MotionLevel;
+  /**
+   * The live activity line below already animates for the turn: running rows show a still `•` instead of
+   * a second spinner, so the screen repaints at the line's 10 fps, not at the sum of every spinner.
+   */
+  readonly still?: boolean;
 }
 
 function fmtElapsed(ms: number): string {
@@ -65,7 +71,8 @@ function RunningElapsed({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly col
  * finished ones a green ✓ or red ✗. Muted, ephemeral feel — meant to live just
  * above the live assistant text while a turn is in flight.
  */
-export function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_MOTION_LEVEL }: ActivityLaneProps) {
+export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_MOTION_LEVEL, still = false }: ActivityLaneProps) {
+  const runningGlyph = (color: string) => (still ? <Text color={color}>{"•"}</Text> : <Spinner color={color} motion={motion} {...(frames !== undefined ? { frames } : {})} />);
   if (tools.length === 0) {
     return null;
   }
@@ -76,7 +83,7 @@ export function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_M
           const chip = columns === undefined ? tool.detail : fitOrchestrationChipText(tool.detail, columns - 2);
           return (
             <Text key={tool.id} color={theme.muted} wrap="truncate-end">
-              <Spinner color={theme.accent} motion={motion} {...(frames !== undefined ? { frames } : {})} />
+              {runningGlyph(theme.accent)}
               {` ${chip}`}
             </Text>
           );
@@ -96,7 +103,7 @@ export function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_M
               </Text>
             ) : tool.state === "running" ? (
               <>
-                <Spinner color={theme.accent} motion={motion} {...(frames !== undefined ? { frames } : {})} />
+                {runningGlyph(theme.accent)}
                 <Text color={theme.muted}>
                   {" "}
                   {toolDisplayName(tool.name)}
@@ -136,4 +143,4 @@ export function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_M
       })}
     </Box>
   );
-}
+});

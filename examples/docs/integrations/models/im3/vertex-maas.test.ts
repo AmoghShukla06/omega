@@ -80,7 +80,7 @@ test("no key file, or no project, stops the run before any request", async () =>
 
 test("the harness agent and Omega Agents take the same spec as their model, with no call made", async () => {
   const env = standInEnv();
-  assert.equal(createHarnessAgent({ model: "vertex-maas:zai-org/glm-5-maas", env }).modelId, "vertex-maas:zai-org/glm-5-maas");
+  assert.equal(createHarnessAgent({ model: "vertex-maas:zai-org/glm-5-maas", env, sandboxKind: "local" }).modelId, "vertex-maas:zai-org/glm-5-maas");
   const workspaceRoot = realpathSync(mkdtempSync(join(tmpdir(), "omega-vertex-maas-agents-")));
   const handle = await createOmegaAgent({ model: "vertex-maas:zai-org/glm-5-maas", env, workspaceRoot });
   try {

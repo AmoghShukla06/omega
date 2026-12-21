@@ -601,20 +601,20 @@ describe("Composer slash dropdown (integration)", () => {
     expect(frame).toContain("/model");
     expect(frame).toContain("/models");
     expect(frame).toContain("list models");
-    // The menu-mode hint row. TUI-B09: /model (Basics) and /models (Settings) are two groups now, so at 60 columns
-    // the row also names ←/→ tabs and ends at "esc".
-    expect(frame).toContain("↑/↓ select · ←/→ tabs · ⇥ complete · ⏎ run typed · esc");
+    // The menu-mode hint row names what Enter will do on the highlighted row. ←/→ browse the group tabs
+    // only on a bare "/", so a typed query's row does not offer them (they move the cursor).
+    expect(frame).toContain("↑/↓ select · ⇥ complete · ⏎ run /model · esc dismiss");
   });
 
-  it("Enter applies the highlighted command instead of submitting", async () => {
+  it("Enter runs the highlighted command (Tab is the key that completes)", async () => {
     const onChange = vi.fn();
     const onSubmit = vi.fn();
     const { stdin } = render(
       <Composer theme={defaultTuiTheme} value="/mo" onChange={onChange} onSubmit={onSubmit} commandEntries={entries} columns={60} />
     );
     stdin.write("\r"); // Enter while menu open
-    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith("/model "));
-    expect(onSubmit).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("/model"));
+    expect(onChange).toHaveBeenCalledWith("");
   });
 
   it("Enter runs an exact no-argument slash command instead of requiring a second Enter", async () => {
@@ -713,7 +713,7 @@ describe("Composer slash dropdown (integration)", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("right arrow switches slash category tabs before applying a command", async () => {
+  it("right arrow switches slash category tabs on a bare / and Enter runs the row it lands on", async () => {
     const onChange = vi.fn();
     const onSubmit = vi.fn();
     const { lastFrame, stdin } = render(
@@ -725,8 +725,7 @@ describe("Composer slash dropdown (integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /mcp"));
     await settleInkInput();
     stdin.write("\r");
-    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith("/mcp "));
-    expect(onSubmit).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("/mcp"));
   });
 
   it("opens bare slash on the first group tab instead of dumping every command at once", () => {
@@ -812,10 +811,12 @@ describe("Composer slash dropdown (integration)", () => {
       { name: "/connect", summary: "connection handoff", category: "setup", categoryLabel: "Setup and Safety" },
     ];
     const { lastFrame, stdin } = render(
-      <Composer theme={defaultTuiTheme} value="/worflow" onChange={onChange} onSubmit={onSubmit} commandEntries={commandEntries} columns={80} />
+      <Composer theme={defaultTuiTheme} value="/wrokflow" onChange={onChange} onSubmit={onSubmit} commandEntries={commandEntries} columns={80} />
     );
     const flattened = (lastFrame() ?? "").replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(flattened).toContain("No command /worflow — did you mean:");
+    // A transposition is a typo, not a letter match (the picker finds `/worflow` by its letters; the
+    // did-you-mean card is for what the letters cannot reach).
+    expect(flattened).toContain("No command /wrokflow — did you mean:");
     expect(flattened).toContain("/workflow choose route");
     expect(lastFrame() ?? "").toContain("↑/↓ pick suggestion");
     // GATE-TUI-001..004 — Enter used to APPLY the suggestion here, rewriting the composer to
@@ -825,7 +826,7 @@ describe("Composer slash dropdown (integration)", () => {
     // to a command they never chose. So Enter runs what was typed and the layer that knows answers:
     // a genuine typo gets the unknown-command card naming the suggestion, one keystroke away.
     stdin.write("\r");
-    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("/worflow"));
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("/wrokflow"));
     expect(onChange).not.toHaveBeenCalledWith("/workflow ");
   });
 
@@ -839,7 +840,7 @@ describe("Composer slash dropdown (integration)", () => {
       { name: "/connect", summary: "connection handoff", category: "setup", categoryLabel: "Setup and Safety" },
     ];
     const { stdin } = render(
-      <Composer theme={defaultTuiTheme} value="/worflow" onChange={onChange} onSubmit={onSubmit} commandEntries={commandEntries} columns={80} />
+      <Composer theme={defaultTuiTheme} value="/wrokflow" onChange={onChange} onSubmit={onSubmit} commandEntries={commandEntries} columns={80} />
     );
     stdin.write("\t");
     await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith("/workflow "));
@@ -1020,7 +1021,8 @@ describe("SlashMenu fits the terminal height (X01: ROB-04)", () => {
     const seven: readonly SlashMenuEntry[] = Array.from({ length: 7 }, (_, i) => ({ name: `/me${i + 1}`, summary: `memory ${i + 1}`, usage: `/me${i + 1} <arg>`, examples: [`/me${i + 1} one`], safeNext: ["/help"] }));
     const frame = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={seven} selected={0} columns={100} maxRows={slashMenuRowBudget(18)} />).lastFrame());
     expect(frame.split("\n").length, frame).toBeLessThanOrEqual(slashMenuRowBudget(18));
-    for (let i = 1; i <= 7; i += 1) expect(frame).toMatch(new RegExp(`/me${i}\\s+${i}\\s`));
+    // Each row: the name, its argument hint, then the ordinal the digit picks.
+    for (let i = 1; i <= 7; i += 1) expect(frame).toMatch(new RegExp(`/me${i}\\s+<arg>\\s+${i}\\s`));
     expect(frame).not.toMatch(/↓ \d+ more/);
     expect(frame).toContain("1-9 jump");
   });

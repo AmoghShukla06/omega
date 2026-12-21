@@ -446,7 +446,7 @@ export function buildLocalSurfaceOrgans(options: {
   const getProvider = options.getProvider ?? ((): ModelProvider => options.provider);
   return {
     ...buildChatFlagshipOrgans({
-      provider: options.provider,
+      provider: options.provider, skipUnreadMetacognition: true, // no lowConfidence here: a model FOK could change no decision
       ...(options.env !== undefined ? { env: options.env } : {}),
       ...(options.fetchImpl !== undefined ? { fetchImpl: options.fetchImpl } : {})
     }),
@@ -1241,18 +1241,40 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   const rewindCheckpoints = forgeWorkspace !== undefined && benchmarkAssembly === undefined
     ? (options.rewindCheckpoints ?? createRewindCheckpointStore({ workspaceRoot: forgeWorkspace }))
     : options.rewindCheckpoints;
+  const untrustedTurnRead = options.tools.some((tool) => tool.name === "remember")
+    ? createUntrustedTurnReadTracker(options.tools, {
+        excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
+      })
+    : undefined;
   const runtimeMiddleware: RuntimeMiddleware[] = [
     ...(benchmarkAssembly === undefined ? [createFileMoveUndoMiddleware()] : []), // an approved file_move overwrite reaches /undo only once it ran
     ...(benchmarkAssembly === undefined ? [createApprovedFileEditMiddleware()] : []), // an approved file_write reaches /undo only once it landed (approval-file-edit-pin.ts)
+    ...(untrustedTurnRead !== undefined ? [untrustedTurnRead.middleware] : []),
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined
       ? [
-          createChatLifecycleHooksMiddleware({
-            workspaceRoot: forgeWorkspace,
-            env: options.io.env ?? process.env,
-            excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS,
-            ...(options.onLifecycleHookAudit !== undefined ? { onAudit: options.onLifecycleHookAudit } : {})
-          })
+          (() => {
+            const seenHookWarnings = new Set<string>();
+            return createChatLifecycleHooksMiddleware({
+              workspaceRoot: forgeWorkspace,
+              env: options.io.env ?? process.env,
+              excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS,
+              onAudit: (audit) => {
+                options.onLifecycleHookAudit?.(audit);
+                if (audit.errors !== undefined && audit.errors.length > 0) {
+                  const key = audit.errors.join("\n");
+                  if (!seenHookWarnings.has(key)) {
+                    seenHookWarnings.add(key);
+                    const summary = audit.errors.join("; ");
+                    const detail = audit.skipped === "invalid_config"
+                      ? `⚠ .omega/hooks.json invalid (no hooks loaded): ${summary}\n`
+                      : `⚠ .omega/hooks.json has invalid entries (valid hooks still active; skipped invalid): ${summary}\n`;
+                    options.io.stdout?.write(detail);
+                  }
+                }
+              }
+            });
+          })()
         ]
       : []),
     ...(rewindCheckpoints !== undefined && benchmarkAssembly === undefined
@@ -1301,7 +1323,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     memoryWriteGate: true,
     redactToolResultSecrets: true,
     ...(approvalOptions.approveTool === undefined ? {} : { approveTool: chatRuntimeApproveTool({ ...options, approveTool: forgeWiring?.approveTool(approvalOptions.approveTool) ?? approvalOptions.approveTool }, toolForgeEngine, reducedRunStop) }),
-    ...chatForgeApprovalRequired(forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired, options.trustAllowsAutoApprovals, toolForgeEngine),
+    ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired, rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead)) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
     trace: options.trace,
     maxTurns: chatMaxTurns,
     ...(options.unboundedTurns === true ? { unboundedTurns: true } : {}),
@@ -1428,6 +1450,8 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
+import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement } from "./approval-gate.js";
+import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 
 const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([
   "chat-metacognition-monitor",

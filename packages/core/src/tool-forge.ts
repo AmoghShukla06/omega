@@ -290,7 +290,7 @@ export function proposeToolForGap(
   const codegen = options.codegenPort ?? DEFAULT_CODEGEN_PORT;
 
   // Derive a safe, deterministic tool name from the capability.
-  // The forge's ONE name rule (forge-tool-name.ts, OME-1236): the name the forge reports, guards and registers under.
+  // The forge's ONE name rule (forge-tool-name.ts): the name the forge reports, guards and registers under.
   const proposedName = normaliseForgedToolName(gap.capability) ?? "forged_tool";
   const proposedDescription = `Synthesized tool for capability: ${gap.capability}. Reason: ${gap.reason}`;
 
@@ -434,5 +434,5 @@ export function isToolImprovementProposal(value: unknown): value is ToolImprovem
     (value as Record<string, unknown>)["applied"] === false
   );
 }
-// OME-1236: the forge's one tool-name rule. At the end so that no line above it moves (the docs cite this file by line number).
+// the forge's one tool-name rule. At the end so that no line above it moves (the docs cite this file by line number).
 import { normaliseForgedToolName } from "./forge-tool-name.js";

@@ -250,7 +250,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--resume"], families: ["deploy"], gate: "cron update: resume scheduled firings; mutually exclusive with --pause" },
   { options: ["--events"], families: ["deploy"], gate: "scale: print the autoscaler's last decisions instead of changing anything" },
   { options: ["--min"], families: ["deploy"], authored: "scale: the fewest replicas, a whole number from 0 to 16 and at most --max" },
-  { options: ["--size"], families: ["deploy"], authored: "scale: a size class, small, medium or large, as omega deploy sizes lists them" },
+  { options: ["--size"], families: ["deploy"], authored: "deploy, scale: a size class (small, medium, large, gpu-t4, gpu-l4, gpu-a10g or gpu-a100), as omega deploy sizes lists them" },
   { options: ["--idempotency-key"], families: ["deploy"], authored: "restart, redeploy, env set/unset, scale, domains add, alerts create, run-limits set, github rotate-secret, github connect, github disconnect or previews rm: a reader-chosen key of 1 to 256 printable characters sent as the Idempotency-Key header; repeating it retries the same change instead of making a new one (for domains add, the same key and hostname replays its first answer for 24 hours, until the control plane restarts; for alerts create, repeating the create with the same key cannot make a second rule; for github rotate-secret, a used key rotates nothing and answers without the secret, which was shown once when it first ran); omitted sends a fresh key per invocation" },
   { options: ["--metric"], families: ["deploy"], authored: "alerts create: the watched metric, error_rate, p95_ms or restarts" },
   { options: ["--threshold"], families: ["deploy"], authored: "alerts create: error_rate a fraction above 0 and at most 1; p95_ms whole milliseconds 1 to 600000; restarts a whole count from 1" },
@@ -335,6 +335,14 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   // Stores and files public commands write.
   { options: ["--memory-store"], writtenBy: ["memory put", "chat"] },
   { options: ["--session-store"], writtenBy: ["chat"] },
+  { options: ["--worktree"], families: ["chat"], authored: "a worktree name (letters, digits, dot, dash or underscore): the chat starts in <repo>/.omega/worktrees/<name> on branch omega/worktree/<name>, made on first use and reopened after" },
+  { options: ["--from"], families: ["sessions"], authored: "import: claude-code or codex, the coding-agent CLI whose local session files are read; they are never changed" },
+  { options: ["--all"], families: ["sessions"], authored: "import: import every session found, not only the ones that ran in this folder" },
+  { options: ["--dry-run"], families: ["sessions"], authored: "import: list what would be imported and write nothing" },
+  { options: ["--home"], families: ["sessions"], authored: "import: the home folder the other CLI's files live under (default: your home folder)" },
+  { options: ["--workspace"], families: ["sessions"], authored: "import: the folder whose chat sessions receive the import (default: the current folder)" },
+  { options: ["--live"], families: ["sessions"], authored: "list the omega chat sessions running on this machine, from their live entries under the Omega home" },
+  { options: ["--json"], families: ["sessions"], authored: "one JSON line: the import receipt, or the running sessions" },
   { options: ["--forged-tool-store"], families: ["chat"], writtenBy: ["chat"] },
   { options: ["--brain-dir"], families: ["chat"], writtenBy: ["chat"] },
   { options: ["--run-store"], writtenBy: ["run", "workflow run", "durable-task"] },
@@ -615,5 +623,14 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   },
   // release report --out writes the scorecard JSON whose shipCockpitRouteDispatchPlan this reads (cli-main.ts loadShipCockpitRouteDispatchOptimizationPlan).
   { options: ["--ship-cockpit-route-dispatch-plan"], families: ["workflow"], writtenBy: ["release report"] },
-  { options: ["--ship-cockpit-target-closure-latency-ms"], families: ["release"], authored: "a closure-latency target in milliseconds for release report's route-dispatch plan" }
+  { options: ["--ship-cockpit-target-closure-latency-ms"], families: ["release"], authored: "a closure-latency target in milliseconds for release report's route-dispatch plan" },
+  { options: ["--template-file"], families: ["prompt"], authored: "a prompt template file" },
+  { options: ["--token-file"], families: ["fleet"], authored: "a file containing an authentication token" },
+  { options: ["--markdown"], families: ["fleet"], authored: "a Markdown agent specification file" },
+  { options: ["--payload-file"], families: ["fleet"], authored: "a JSON payload file for fleet trigger" },
+  { options: ["--output-schema"], families: ["chat"], authored: "a JSON Schema file for structured chat output" },
+  { options: ["--dockerfile"], families: ["sandbox"], authored: "a Dockerfile for the sandbox image" },
+  { options: ["--allow-secret-file"], families: ["deploy"], authored: "an allowlist file for deploy secret scanning" },
+  { options: ["--file"], families: ["ide"], authored: "a source file path for IDE inspection" },
+  { options: ["--proposed"], families: ["ide"], authored: "a proposed replacement file for IDE diffing" }
 ];

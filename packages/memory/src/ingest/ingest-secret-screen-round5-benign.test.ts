@@ -4,7 +4,7 @@ import { ingestMemoryDocument } from "./pipeline.js";
 import type { MemoryDocument } from "./types.js";
 
 /**
- * OME-963 round 5 (fi-security ca58011a): the benign set for the shared separator rule and the longer widening. Each
+ * round 5 (fi-security ca58011a): the benign set for the shared separator rule and the longer widening. Each
  * text is stored with no false refusal: separators the join reads across inside ordinary prose and CSV or markdown
  * tables near long base64 and hex runs, 6,000 and 8,000 character base64 blobs (not a JWT) with an invisible character,
  * and code with long string literals.

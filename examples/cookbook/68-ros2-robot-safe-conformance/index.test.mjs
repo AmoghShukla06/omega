@@ -158,7 +158,7 @@ test("the status agent reads the robot through read-only tools and has no way to
 });
 
 test("a model that asks to drive the robot gets a rejected tool call, and nothing moves", async () => {
-  const { scriptedModel } = await import("@omega/core/testing");
+  const { scriptedModel } = await import("@future-agi/omega-core/testing");
   const model = scriptedModel({
     id: "scripted-robot-status",
     turns: [{ content: "", toolCalls: [{ id: "go", name: "navigate_to_pose", arguments: { x: 9, y: 9 } }] }, "I can't move the robot."]

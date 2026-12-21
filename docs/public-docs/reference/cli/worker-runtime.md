@@ -1,4 +1,53 @@
 # omega worker-runtime
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
-Synopsis, subcommands, flags, examples and exit codes of `omega worker-runtime`.
+Describes, runs and admits an external worker CLI as a delegated-work runtime. See [Full CLI help](../cli.md#omega-worker-runtime) for every flag inline.
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/worker-runtime-command.test.ts -->
+```text
+  omega worker-runtime manifest --command <cmd> [--arg value ...] [--out runtime.json] [--json]
+  omega worker-runtime run --contract runtime.json --task "..." [--worker-control-answer "..."] [--sandbox-root .] [--out session.json]
+      [--adapter-out adapter.json] [--check] [--json]
+  omega worker-runtime eval <session.json> [--minimum-score 0.9] [--require-control-answer] [--out eval.json] [--check] [--json]
+  omega worker-runtime admit --contract runtime.json --task "..." [--worker-control-answer "..."] [--require-control-answer]
+      [--admission-store .omega/worker-runtime-admissions.json|--server http://127.0.0.1:8787] [--adapter-store .omega/delegated-worker-adapters.json]
+      [--session-out session.json] [--eval-out eval.json] [--adapter-out adapter.json] [--out admission.json] [--check] [--json]
+  omega worker-runtime admission-save admission.json (--admission-store .omega/worker-runtime-admissions.json|--server http://127.0.0.1:8787)
+      [--adapter-store .omega/delegated-worker-adapters.json] [--json]
+  omega worker-runtime admission-list (--admission-store .omega/worker-runtime-admissions.json|--server http://127.0.0.1:8787) [--ready] [--control-ready]
+      [--role implementer] [--capability code_edit] [--json]
+  omega worker-runtime admission-get <record-id> (--admission-store .omega/worker-runtime-admissions.json|--server http://127.0.0.1:8787) [--json]
+  omega worker-runtime to-delegated-adapter --contract runtime.json [--out adapter.json] [--json]
+```
+
+## Options and usage
+
+Subcommands documented in `omega worker-runtime --help`:
+
+- `manifest`
+- `run`
+- `eval`
+- `admit`
+- `admission-save`
+- `admission-list`
+- `admission-get`
+- `to-delegated-adapter`
+
+Accepted flags:
+
+- `--command`, `--arg`, `--out`, `--json`, `--contract`, `--task`, `--worker-control-answer`, `--sandbox-root`
+- `--adapter-out`, `--check`, `--minimum-score`, `--require-control-answer`, `--admission-store`, `--server`, `--adapter-store`, `--session-out`
+- `--eval-out`, `--ready`, `--control-ready`, `--role`, `--capability`
+
+Run `omega worker-runtime --help` for interactive option descriptions and defaults without performing writes or network calls.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Command or target check failed at runtime. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

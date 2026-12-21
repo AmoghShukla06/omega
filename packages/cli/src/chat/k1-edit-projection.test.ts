@@ -269,4 +269,22 @@ describe("G3 r4 bound current custody and file-change counts", () => {
     expect(display.status).toBe("complete");
     expect(rendered.text.split("\n")[1]).toBe("  ┌ edit · fixture.txt · -1 +2");
   });
+
+  it("discloses masked spans on the K1 direct edit diff card when any rendered field is redacted", () => {
+    const proposed = "api_key = \"sk-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A\"\n";
+    const result = write("secret.py", "api_key = \"placeholder\"\n", proposed);
+    expect(result.display.status).toBe("complete");
+    const rendered = card(result.identity, result.display, false, false);
+    expect(rendered.text).not.toContain("sk-proj-Zq3vT8bLm2Xr7Kp1");
+    expect(rendered.text).toContain("Display masked: 2 spans redacted in view; you approve the original.");
+    const single = write("secret.py", "plain = 1\n", proposed);
+    const renderedSingle = card(single.identity, single.display, false, false);
+    expect(renderedSingle.text).toContain("Display masked: 1 span redacted in view; you approve the original.");
+
+    const pathPreserved = write("/home/alice/.ssh/authorized_keys", "", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureKey\n");
+    const renderedPath = card(pathPreserved.identity, pathPreserved.display, false, false);
+    expect(renderedPath.text).toContain("┌ edit · /home/alice/.ssh/authorized_keys");
+    expect(renderedPath.text).not.toContain("[redacted");
+    expect(renderedPath.text).not.toContain("Display masked");
+  });
 });

@@ -43,7 +43,8 @@ for (const vendor of matrix) {
         profile: fullProfile({ maxTurns: 6 }),
         provider: spied,
         instructions: "You are a careful operator. You can only change files by CALLING the file_write tool: never say a file is written unless you called it and it succeeded. When the work is done, reply with one short sentence.",
-        env: {}
+        env: {},
+        sandboxKind: "local"
       });
       try {
         const result = await handle.runTask({

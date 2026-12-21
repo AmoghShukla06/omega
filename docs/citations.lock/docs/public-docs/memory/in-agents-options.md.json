@@ -3,20 +3,20 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/in-agents-options.md": {
-      "packages/core/src/contexts.ts:179-259": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "24f3dccd305b" }],
-      "packages/core/src/contexts.ts:689-717": [{ "text": "", "sha": "dc07b5be857d" }],
-      "packages/core/src/framework.ts:7518-7545": [{ "text": "const framework: JsonObject = isObject(omega.framework) ? { ...omega.framework } : {};", "sha": "af12a2a9aa22" }],
-      "packages/core/src/runtime.ts:10238-10288": [{ "text": "await syntheticStream?.({ kind: \"model.stream.started\", metadata: syntheticMetadata });", "sha": "40c52d9cfe96" }],
-      "packages/core/src/runtime.ts:10772-10784": [{ "text": "\"push a subgoal when you commit to it, pop it when it is verified done (or abandoned), \" +", "sha": "667923802081" }],
-      "packages/core/src/runtime.ts:8458-8511": [{ "text": "// physical settlement boundary. Fire before journal/projection/admission bookkeeping:", "sha": "1f7930fa070f" }],
+      "packages/core/src/contexts.ts:181-271": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "e36cc0deeee6" }],
+      "packages/core/src/contexts.ts:701-729": [{ "text": "", "sha": "dc07b5be857d" }],
+      "packages/core/src/framework.ts:7598-7625": [{ "text": "}", "sha": "3c79c941b5cb" }],
+      "packages/core/src/runtime.ts:10553-10603": [{ "text": "traceEvent(context.traceId, context.runId, \"model.stream.failed\", { turn, timeToFirstChunkMs: streamTiming.firstChunkMs,", "sha": "c261dece0c7d" }],
+      "packages/core/src/runtime.ts:11090-11102": [{ "text": "},", "sha": "7dfa0493befc" }],
+      "packages/core/src/runtime.ts:8844-8919": [{ "text": ").catch(raiseToolFailure);", "sha": "de3fb7717f42" }],
       "packages/core/src/semantic-goal.ts:124-130": [{ "text": "finish() {", "sha": "9d119397d0cf" }],
       "packages/core/src/semantic-goal.ts:3-6": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "9f6198e2adbb" }],
-      "packages/memory/src/stores/memory.ts:11548-11570": [{ "text": "", "sha": "ce0846327ea7" }],
-      "packages/memory/src/stores/memory.ts:13279-13281": [{ "text": "(value.after === undefined || isJsonObject(value.after)) &&", "sha": "9c2a0ac71664" }],
-      "packages/memory/src/stores/memory.ts:13334-13357": [{ "text": "});", "sha": "3d20957497de" }],
-      "packages/memory/src/stores/memory.ts:13546": [{ "text": "const allRecordsById = new Map(input.records.map((record) => [record.id, record] as const));", "sha": "c52f63076f33" }],
-      "packages/memory/src/stores/memory.ts:13679-13738": [{ "text": "clusters: clusters.map(memoryConflictClusterToJson),", "sha": "4fabad96fdfc" }],
-      "packages/memory/src/stores/memory.ts:13998-14011": [{ "text": "if (seen.has(conflict.id)) {", "sha": "a7e54e002c92" }],
+      "packages/memory/src/stores/memory.ts:11698-11720": [{ "text": "", "sha": "ce0846327ea7" }],
+      "packages/memory/src/stores/memory.ts:13429-13431": [{ "text": "(value.after === undefined || isJsonObject(value.after)) &&", "sha": "9c2a0ac71664" }],
+      "packages/memory/src/stores/memory.ts:13484-13507": [{ "text": "});", "sha": "3d20957497de" }],
+      "packages/memory/src/stores/memory.ts:13696": [{ "text": "const allRecordsById = new Map(input.records.map((record) => [record.id, record] as const));", "sha": "c52f63076f33" }],
+      "packages/memory/src/stores/memory.ts:13829-13888": [{ "text": "clusters: clusters.map(memoryConflictClusterToJson),", "sha": "4fabad96fdfc" }],
+      "packages/memory/src/stores/memory.ts:14148-14161": [{ "text": "if (seen.has(conflict.id)) {", "sha": "a7e54e002c92" }],
       "packages/memory/src/types.ts:87-229": [{ "text": "export interface MemoryPolicy {", "sha": "3030cb7d0cab" }]
     }
   }

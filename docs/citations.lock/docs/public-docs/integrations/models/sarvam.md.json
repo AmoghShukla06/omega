@@ -6,16 +6,16 @@
       "packages/core/src/model-registry/models-dev-providers.ts:182": [{ "text": "{\"id\":\"sarvam\",\"name\":\"Sarvam AI\",\"npm\":\"@ai-sdk/openai-compatible\",\"api\":\"https://api.sarvam.ai/v1\",\"env\":[\"SARVAM_API_KEY\"],\"doc\":\"https://docs.sarvam.ai/api-reference-docs/getting-started/models\",\"protocol\":\"openai-compatible\",\"baseUrl\":\"https://api.sarvam.ai/v1\",\"urlEnv\":[],\"keyEnv\":[\"SARVAM_API_KEY\"]},", "sha": "27c7b6579c05" }],
       "packages/core/src/model-registry/models-dev-routes.ts:107-115": [{ "text": "export function modelsDevBaseUrl(route: ModelsDevRoute, env: Readonly<Record<string, string | undefined>>, modelSpec: string): string {", "sha": "3becf37c51bb" }],
       "packages/core/src/model-registry/models-dev-routes.ts:83-101": [{ "text": "export function modelsDevRoute(provider: ModelsDevProvider): ModelsDevRoute | ModelsDevNoRoute {", "sha": "5213477db265" }],
-      "packages/core/src/models.ts:6775-6796": [{ "text": "* with one gate per check.", "sha": "3ef12df895aa" }],
-      "packages/core/src/models.ts:6833-6850": [{ "text": ") as AgentReleaseEvidence;", "sha": "9a913b3976cf" }],
-      "packages/core/src/models.ts:6886-6906": [{ "text": "*/", "sha": "49f7401a3cd3" }],
-      "packages/core/src/models.ts:6920-6922": [{ "text": "* promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of", "sha": "e14cc0199e75" }],
-      "packages/core/src/models.ts:6975-6977": [{ "text": "* model in its instructions only); `true` forces it. Set either way, a vendor's 400 or 422 is returned", "sha": "a27aa9502231" }],
-      "packages/core/src/models.ts:6978-7026": [{ "text": "* `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and", "sha": "c6743b7ea26d" }],
-      "packages/core/src/models.ts:7040-7042": [{ "text": "* env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider", "sha": "9790fe327f99" }],
-      "packages/core/src/models.ts:7071-7083": [{ "text": "return /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? \"\");", "sha": "878a852b92e3" }],
-      "packages/core/src/models.ts:9757-9761": [{ "text": "}", "sha": "ceae7c9be929" }],
-      "packages/core/src/models.ts:9881-9903": [{ "text": "modelSpec: string,", "sha": "bf6ad3ca5884" }]
+      "packages/core/src/models.ts:10081-10103": [{ "text": "const capped = envelope && isObject(value.incomplete_details)", "sha": "db26852e1467" }],
+      "packages/core/src/models.ts:6902-6923": [{ "text": "challengePassed: false", "sha": "7d746c54835e" }],
+      "packages/core/src/models.ts:6960-6977": [{ "text": "const status = modelProviderConformanceStatus(finalGates);", "sha": "67940a1a44e1" }],
+      "packages/core/src/models.ts:7013-7033": [{ "text": "metadata: mergeJsonObjects(options.metadata, {", "sha": "1ed2f1def890" }],
+      "packages/core/src/models.ts:7047-7049": [{ "text": "/** `false`: `anthropic:`, `claude:` and `vertex-anthropic:` models send cache markers with no one-hour `ttl`. */", "sha": "f31e068740a9" }],
+      "packages/core/src/models.ts:7102-7104": [{ "text": "* builds. When absent, or 0 or less, there is none.", "sha": "5545e8ef4906" }],
+      "packages/core/src/models.ts:7109-7157": [{ "text": "/**", "sha": "d553d72da34e" }],
+      "packages/core/src/models.ts:7171-7173": [{ "text": "const [name] = Object.keys(responsesOnlyOptionsSet(options));", "sha": "95cdff6bad60" }],
+      "packages/core/src/models.ts:7202-7214": [{ "text": "return wrapped;", "sha": "bcda7697bdcb" }],
+      "packages/core/src/models.ts:9957-9961": [{ "text": "", "sha": "43aef85995dd" }]
     }
   }
 }

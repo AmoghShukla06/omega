@@ -143,7 +143,19 @@ export async function runEntry(located: { dir: string; label: string }, checkout
     out(`${located.label}/${MANIFEST_FILE} cannot be read: ${maskEchoedValue(findings[0]?.message ?? "unknown error")}\n`);
     return 1;
   }
-  const spawnRun = io.spawn ?? spawnAttached;
+  const nodeSearchDirs: string[] = [];
+  for (const start of [io.cwd, ...(process.argv[1] ? [path.dirname(path.resolve(process.argv[1]))] : [])]) {
+    for (let dir = path.resolve(start); ; dir = path.dirname(dir)) {
+      const candidate = path.join(dir, "node_modules");
+      if (existsSync(candidate) && !nodeSearchDirs.includes(candidate)) nodeSearchDirs.push(candidate);
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+    }
+  }
+  const existingNodePath = (io.env.NODE_PATH ?? "").split(path.delimiter).filter(Boolean);
+  for (const dir of existingNodePath) if (!nodeSearchDirs.includes(dir)) nodeSearchDirs.push(dir);
+  const childNodePath = nodeSearchDirs.length > 0 ? { NODE_PATH: nodeSearchDirs.join(path.delimiter) } : {};
+  const spawnRun = io.spawn ?? ((args: readonly string[], opts: { cwd: string; env: NodeJS.ProcessEnv }) => spawnAttached(args, { ...opts, hubRoot: checkout.repoRoot }));
   if (question !== undefined) {
     if (!options.yes) {
       if (!io.isTty) {
@@ -161,7 +173,7 @@ export async function runEntry(located: { dir: string; label: string }, checkout
   if (options.live === undefined) {
     out(`Keyless run of ${manifest.id}. ${manifest.demo?.caption ?? DEFAULT_CAPTIONS[manifest.models.keyless]}\nRunning ${located.label}.\n\n`);
     const args = runnerArgv(manifest.run.keyless, checkout, "keyless", options.args);
-    return normalizeExit(await spawnRun(args, { cwd: located.dir, env: keylessEnv(io.env, filesEnv, checkout, (manifest.keys ?? []).map((key) => key.name)) }));
+    return normalizeExit(await spawnRun(args, { cwd: located.dir, env: keylessEnv(io.env, { ...filesEnv, ...childNodePath }, checkout, (manifest.keys ?? []).map((key) => key.name)) }));
   }
 
   const model = options.live;
@@ -213,7 +225,7 @@ export async function runEntry(located: { dir: string; label: string }, checkout
   const argv = manifest.run.live ?? manifest.run.keyless;
   const extra = envFile ? [`--env-file=${envFile}`] : [];
   const args = runnerArgv([argv[0] ?? "node", ...extra, ...argv.slice(1)], checkout, "live", options.args);
-  const env: NodeJS.ProcessEnv = withPreload({ ...io.env, ...filesEnv, OMEGA_LIVE_MODEL: model, OMEGA_HUB_MAX_CALLS: String(maxCalls) }, checkout.livePreload);
+  const env: NodeJS.ProcessEnv = withPreload({ ...io.env, ...filesEnv, ...childNodePath, OMEGA_LIVE_MODEL: model, OMEGA_HUB_MAX_CALLS: String(maxCalls) }, checkout.livePreload, checkout.runtimeResolve);
   return normalizeExit(await spawnRun(args, { cwd: located.dir, env }));
 }
 

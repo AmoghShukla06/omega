@@ -83,7 +83,7 @@ A host that scales a deployment to zero can probe `/health` with the serve token
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/health.ts:76-111`: How the health body is built, and when the activity count is left out.
-- `packages/agent-server/src/serve/agent-server.ts:506-509`: The server reads the count from memory, for an authenticated probe only.
+- `packages/agent-server/src/serve/agent-server.ts:508-511`: The server reads the count from memory, for an authenticated probe only.
 
 </details>
 

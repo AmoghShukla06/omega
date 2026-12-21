@@ -1,0 +1,82 @@
+# Per-framework --local-docker live deployment matrix check.
+# Runs on RC tags and manual workflow_dispatch.
+
+name: Deploy framework matrix
+
+on:
+  push:
+    tags:
+      - "v*-rc*"
+  workflow_dispatch:
+    inputs:
+      framework:
+        description: "Optional comma-separated framework ids to run (default: all)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Set true to print the matrix plan without starting Docker containers"
+        required: false
+        default: "false"
+
+concurrency:
+  group: deploy-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  deploy-matrix:
+    name: Framework local Docker matrix
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          # Runs on release tags: never restore a cache another ref wrote (zizmor cache-poisoning).
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Check deploy-matrix docs table synchronization
+        run: node scripts/docs/update-deploy-matrix.mjs --check
+
+      - name: Run per-framework local Docker verification matrix
+        env:
+          OMEGA_LIVE_DOCKER: "1"
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MATRIX_FRAMEWORK: ${{ github.event.inputs.framework }}
+          MATRIX_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          args=(--out "$RUNNER_TEMP/deploy-matrix-results.json")
+          if [ -n "$MATRIX_FRAMEWORK" ]; then
+            args+=(--framework "$MATRIX_FRAMEWORK")
+          fi
+          if [ "$MATRIX_DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          node scripts/deploy/check-framework-deploy-matrix.mjs "${args[@]}"
+
+      - name: Upload deploy-matrix results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-matrix-results
+          path: ${{ runner.temp }}/deploy-matrix-results.json

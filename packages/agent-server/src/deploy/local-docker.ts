@@ -6,7 +6,7 @@
 // Same-port replacement retains stop/start behavior. Both share the run store volume; failed readiness
 // restores N-1 only while this attempt still owns the captured record generation.
 
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import path from "node:path";
@@ -27,6 +27,10 @@ import { dockerOk, spawnDocker, type DockerResult, type DockerRunner } from "./d
 import { RUN_STORE_COPY_DIR, runStoreCopy } from "./run-store-copy.js";
 import { CONTAINER_STOP_TIMEOUT_S, MANAGED_REVISION_RUNTIME_CONTRACT, projectServeCommand, SERVE_CONTAINER_PORT, serveGraceMsFor } from "./dockerfile.js";
 import { waitForHealth } from "./health-wait.js";
+
+function isTerminalHealthWaitError(error: unknown): boolean {
+  return error instanceof Error && error.name === "HealthWaitError" && Object.hasOwn(error, "terminalEntryDiagnostics") && (error as { readonly terminalEntryDiagnostics?: unknown }).terminalEntryDiagnostics !== undefined;
+}
 import { buildProjectImage, ensureDependencyImage, readImageSbom, relabelImage, type DependencyImage } from "./local-images.js";
 import { KEPT_REVISION_IMAGES, retentionWarning, revisionImageHistory, revisionList, rollbackTargetsSentence, sourceBuildRevision } from "./local-image-history.js";
 import { assertLocalNamespaceOwner, containerAliveFirstTime, containerRunning, existingRevisions, gatedRuntimeStop, loopbackBearerGate, managedBootProven, pruneUntaggedImages, readTokenFile } from "./local-docker-ops.js";
@@ -44,7 +48,7 @@ import { copyRevisionStopRequest, type StopState } from "../serve/revision-contr
 import { prepareDeploymentFanout, resumeDeploymentReplicas, startStoppedEnv, stopDeploymentReplicas, type DeploymentFanoutOptions } from "./deployment-stop-fanout.js";
 import { deployEnvNameProblem } from "./protocol.js";
 import { keepRevisionLog, lastLogLine, maskRevisionOutput, releaseCommandSha256, removeRevisionLog } from "./local-docker-buildlog.js";
-import { REVISION_CONTROL_PORT_IN_CONTAINER, controlField, readActiveStateForRefresh, readBootstrapReceipt, revisionControlExec, revisionCompensateExec, RevisionControlError, type ActivationReceipt, type ControlReply } from "./revision-control-client.js"; // Never published on the host.
+import { REVISION_CONTROL_PORT_IN_CONTAINER, controlField, readActiveStateForRefresh, readBootstrapReceipt, revisionCloseBarrierExec, revisionControlExec, revisionCompensateExec, revisionReleaseBarrierExec, RevisionControlError, type ActivationReceipt, type ControlReply } from "./revision-control-client.js"; // Never published on the host.
 import { controlUnmanagedLocked } from "./local-docker-unmanaged.js";
 import { copyActivationRequest } from "./revision-control-client.js";
 import { recordedResumeStop, type LocalResumeConfirmation, type LocalResumeStop, type LocalStopFetch } from "./local-runtime-stop.js";
@@ -203,7 +207,7 @@ async function readManagedResumeStop(docker: DockerRunner, config: LocalDeployme
   const runtime = await gatedRuntimeStop(docker, config.projectRoot, config.name, record, state, typeof config.fetch === "function" ? config.fetch : undefined);
   return runtime.readable ? { readable: true, stop: runtime.stop } : { readable: false, stop: undefined };
 }
-/** OME-57: the runtime's own stop as the record holds a stop: its masked at, by and reason, and whether it was an emergency stop. */
+/** the runtime's own stop as the record holds a stop: its masked at, by and reason, and whether it was an emergency stop. */
 function carriedRuntimeStop(stop: LocalResumeStop): NonNullable<StopState> {
   const field = (key: "at" | "by" | "reason") => typeof stop[key] === "string" && stop[key] !== "" ? stop[key] as string : undefined;
   const reason = field("reason");
@@ -307,7 +311,7 @@ export interface LocalDockerDeployOptions {
    */
   readonly runStore?: LocalRunStore;
   readonly log?: (line: string) => void;
-  readonly onPhase?: (phase: StudioDeployPhase) => void;
+  readonly onPhase?: (phase: StudioDeployPhase) => void; readonly signal?: AbortSignal;
   /** Internal opt-in; the cutover coordinator supplies the durable admission generation. */
   readonly managedRevision?: {
     readonly expectedAdmissionGeneration: number;
@@ -686,10 +690,29 @@ export async function rollbackLocked(config: LocalDockerDeployOptions & { readon
     // The settings set with env set on revision n stay so on the new revision (a malformed list fails closed here, before anything stops).
     const envSet = same ? [] : revisionEnvSetSettings(chosen, name);
     const secrets = recorded === undefined ? supplied : Object.fromEntries(recorded.secrets.map((key) => [key, supplied[key]!]));
+    const bridge = detectBridgeProjectRoot(root);
     const { bundle: _b, sbom: _s, dependencies: _d, runtimeImage: _r, runtimeBuilt: _rb, ...served } =
       await withKeptDeploySecrets(config, root, name, secrets, () => deployLocalLocked({ ...config, secrets, ...(recorded === undefined ? {} : { env: recorded.env }),
-        projectPath: root, name, docker }, { root } as DeployProject, kept as LocalRevision, same, undefined, "scale", envSet), n);
+        projectPath: root, name, docker }, { root, ...(bridge === true ? { bridge: true as const } : {}) } as DeployProject, kept as LocalRevision, same, undefined, "scale", envSet), n);
     return served;
+}
+
+/** Detect whether `root` is a bridge project for reuse operations (rollback, scale, env) without failing on stub/edited working trees. */
+function detectBridgeProjectRoot(root: string): true | undefined {
+  try {
+    const checked = checkDeployProject(root, undefined, { bundleOnly: true });
+    if (checked.bridge === true) return true;
+  } catch { /* fall back to manifest inspection */ }
+  try {
+    const manifestPath = path.join(root, STUDIO_PROJECT_MANIFEST_FILE);
+    if (!existsSync(manifestPath)) return undefined;
+    const parsed: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+    if (parsed !== null && typeof parsed === "object" && Object.hasOwn(parsed, "bridge")) {
+      const bridge = (parsed as { readonly bridge?: unknown }).bridge;
+      if (bridge !== undefined && bridge !== null) return true;
+    }
+  } catch { /* unreadable manifest */ }
+  return undefined;
 }
 
 /** omega deploy scale --local-docker: a new revision from the live image (a `FROM` relabel, nothing bundled) with new limits; one alone keeps the other. */
@@ -736,8 +759,9 @@ export async function scaleLocalDocker(options: LocalDockerDeployOptions): Promi
     // this scale is given with --env join them: set by hand as env set's are, so a plain deploy keeps them too (envSetSettings in local-record.ts).
     const given = Object.keys(Object.hasOwn(config, "env") ? config.env ?? {} : {});
     const envSet = [...new Set([...revisionEnvSetSettings(live, name), ...given])].filter((key) => Object.hasOwn(env, key)).sort();
+    const bridge = detectBridgeProjectRoot(root);
     const { bundle: _b, sbom: _s, dependencies: _d, runtimeImage: _r, runtimeBuilt: _rb, ...served } =
-      await withKeptDeploySecrets(config, root, name, supplied, () => deployLocalLocked({ ...config, env, projectPath: root, name, docker }, { root } as DeployProject, undefined, false, live, "scale", envSet));
+      await withKeptDeploySecrets(config, root, name, supplied, () => deployLocalLocked({ ...config, env, projectPath: root, name, docker }, { root, ...(bridge === true ? { bridge: true as const } : {}) } as DeployProject, undefined, false, live, "scale", envSet));
     return served;
   });
 }
@@ -794,9 +818,10 @@ export async function changeLocalDockerEnv(options: LocalDockerDeployOptions & {
     const managedRevision = frontEnvRevision(record);
     // The names set with env set, now and before (unset ones leave): a plain deploy keeps them (envSetSettings in local-record.ts).
     const envSet = [...new Set([...revisionEnvSetSettings(live, name), ...Object.keys(set)])].filter((key) => Object.hasOwn(env, key)).sort();
+    const bridge = detectBridgeProjectRoot(root);
     const { bundle: _b, sbom: _s, dependencies: _d, runtimeImage: _r, runtimeBuilt: _rb, ...served } =
       await withKeptDeploySecrets(config, root, name, secrets, () => deployLocalLocked({ ...config, env, secrets, ...(managedRevision === undefined ? {} : { managedRevision }), projectPath: root, name,
-        docker }, { root } as DeployProject, undefined, false, live, "env", envSet));
+        docker }, { root, ...(bridge === true ? { bridge: true as const } : {}) } as DeployProject, undefined, false, live, "env", envSet));
     return served;
   });
 }
@@ -1281,7 +1306,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       managed = { ...managed, expectedAdmissionGeneration: boot.receipt.committedAdmissionGeneration };
     }
   }
-  // OME-1974: when Docker's restart policy restarted the live container (crash or OOM kill), the container
+  // when Docker's restart policy restarted the live container (crash or OOM kill), the container
   // self-activated at a higher admission generation than the record still holds. Sync the record to the live
   // container's current active receipt before starting a candidate so env set / scale / cutover do not fail
   // with "Revision ownership lost".
@@ -1307,7 +1332,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       }
     }
   }
-  // OME-57: a stop made on the running deployment itself (a token or Studio stop through POST /studio/v1/deployment/stop, an emergency
+  // a stop made on the running deployment itself (a token or Studio stop through POST /studio/v1/deployment/stop, an emergency
   // stop included) is held by its runtime only, not in the record. A managed redeploy carries it as it carries the record's own: the
   // record takes it (masked fields only), so the new revision boots stopped, takes over stopped and comes back stopped, and the start
   // that clears it reviews it. Read through the same gate status and start use; unreadable or no stop changes nothing.
@@ -1424,13 +1449,11 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
     };
   }
   // A bridge project's revisions cannot share its `/data` directory, so its redeploy stops the live revision before the
-  // candidate starts (exclusiveBridgeData below). That is an in-place replace, which refuseInPlaceReplace forbids, and behind
-  // a front the candidate would need the user's port, which the front holds. Refused once an identical repeat (a no-op) has
-  // returned, before the release command runs or anything is stopped.
-  if (project.bridge === true && managed !== undefined && record !== undefined && record.current !== null && (refuseInPlace || behindFront !== undefined)) {
-    throw new LocalDeployError(behindFront !== undefined
-      ? `${name} is a bridge project served behind a front on port ${record.port}: its revisions cannot share their data directory, so revision ${record.current} would have to stop before the new one starts, and the front holds the port. Tear it down (omega deploy teardown --local-docker --name ${name}) and deploy again.`
-      : `${name} is a bridge project: its revisions cannot share their data directory, so revision ${record.current} would have to stop before the new one starts, and this deploy refuses to stop a live revision in place. Deploy without refusing an in-place replace, or tear it down first.`);
+  // candidate starts (exclusiveBridgeData below). That is an in-place replace, which refuseInPlaceReplace forbids. Behind
+  // an existing front, the candidate instead uses an ephemeral loopback port on the deployment network and retargets the
+  // existing front after sequential handover. Refused once an identical repeat (a no-op) has returned, before anything stops.
+  if (project.bridge === true && managed !== undefined && record !== undefined && record.current !== null && refuseInPlace) {
+    throw new LocalDeployError(`${name} is a bridge project: its revisions cannot share their data directory, so revision ${record.current} would have to stop before the new one starts, and this deploy refuses to stop a live revision in place. Deploy without refusing an in-place replace, or tear it down first.`);
   }
   const previous = record?.current ?? null;
   // A rollback allocates a new revision; a token rotation serves the live revision in place.
@@ -1523,12 +1546,33 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   // candidate publishes an ephemeral loopback port beside the old revision, and the front, not a revision, owns the user's port.
   const frontMode = !exclusiveBridgeData && managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && port === record.port &&
     (behindFront !== undefined || managed.frontCutover || managed.refuseInPlaceReplace);
-  const servePort = frontMode ? await freePort() : port;
+  // A bridge project already served behind an existing front hands over sequentially (stopping the live revision first to release
+  // exclusive /data locks) while keeping the front on the user's port: the new candidate publishes an ephemeral loopback port on
+  // the deployment network, then the existing front is retargeted to it.
+  const bridgeBehindFront = exclusiveBridgeData && managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && port === record.port &&
+    behindFront !== undefined;
+  const usesFront = frontMode || bridgeBehindFront;
+  const servePort = usesFront ? await freePort() : port;
   const parallel = !exclusiveBridgeData && managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && (port !== record.port || frontMode);
   // The live revision served again (rotate-token): the new container takes its name, so the old one moves aside by id
   // once stopped, and back if the new one fails.
   const parked = same && previousContainer !== undefined && previousId !== undefined ? parkedName(previousContainer, previousId) : undefined;
   if (same && (parked === undefined || managed !== undefined)) throw new LocalDeployError(`Revision ${previous} of ${name} has no container to replace; deploy it again.`);
+  // Validate/prepare the existing front infrastructure BEFORE stopping the live bridge container so a preflight failure never causes an outage.
+  let bridgeFrontNetwork: string | undefined;
+  let bridgeFrontId = behindFront?.containerId;
+  if (bridgeBehindFront) {
+    bridgeFrontNetwork = await ensureFrontNetwork(docker, prefix, name, owner);
+    await ensureFrontStateVolume(docker, prefix, name, owner, false);
+    if (!await containerRunning(docker, behindFront!.containerId)) {
+      const liveImage = record!.revisions.find((item) => item.revision === previous)?.image ?? image;
+      const restarted = await startFrontContainer(docker, { prefix, name, owner, image: liveImage, port, existingId: behindFront!.containerId,
+        publish: (attempt, cleanup) => whilePortHeld(docker, port, options.portReleaseMs ?? PORT_RELEASE_MS, attempt, cleanup) });
+      bridgeFrontId = restarted;
+      try { await aimFront(docker, restarted, prefix, name, behindFront!.generation, previous!); }
+      catch (error) { if (await frontHolds(docker, restarted, prefix, name, behindFront!.generation, previous!) === undefined) throw error; }
+    }
+  }
   if (!parallel && previousContainer !== undefined && await containerRunning(docker, previousContainer)) {
     log(`Stopping revision ${previous} (it drains: in-flight runs get ${previousStopS} s)`);
     await dockerOk(docker, ["stop", "--time", String(previousStopS), previousContainer]);
@@ -1555,7 +1599,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   // rollback target's old MAC is replaced by one for the entry as it is now, never kept.
   const signed = signedUnlessDerivedUnproven(served, release.kept?.command);
   // Behind a front the entry names the revision's own port (a rollback's entry takes this run's, never the one it last had).
-  const entry: LocalRevision = frontMode ? { ...signed, port: servePort } : signed;
+  const entry: LocalRevision = usesFront ? { ...signed, port: servePort } : signed;
   let candidateId: string | undefined;
   // Where this revision's token-bearing loopback reads go: its own container (by id once captured) on its serve port.
   const ownRead = (): LoopbackRead => ({ docker, container: candidateId ?? container, port: servePort });
@@ -1564,7 +1608,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   let liveManaged: ManagedRevision | undefined;
   let activationSent = false, bootstrapReserved = false, placeholderUnreserved = false;
   let settled: LocalDeployError | undefined, candidateRetired = false;
-  // OME-57: the admission CAS's own fixed refusal the candidate's activate answered with, said in the cutover's error (never other text).
+  // the admission CAS's own fixed refusal the candidate's activate answered with, said in the cutover's error (never other text).
   let activationRefusal: string | undefined;
   const refusedBecause = () => activationRefusal === undefined ? "" :
     activationRefusal === "Revision admission refused: tickets"
@@ -1574,7 +1618,8 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   const controlUrl = `http://127.0.0.1:${controlPort}`;
   // A managed record names the volume its admission generation was read from (the record keeps the first one it was given).
   // Behind a front, the committed record also names the front at the generation and revision this cutover wrote.
-  let frontRecord: LocalDeploymentRecord["front"] | undefined;
+  let frontRecord: LocalDeploymentRecord["front"] | undefined = bridgeBehindFront && bridgeFrontId !== undefined && bridgeFrontId !== behindFront!.containerId
+    ? { ...behindFront!, containerId: bridgeFrontId } : undefined;
   const removedImages = new Set([...history?.removed ?? [], ...history?.removedFailed ?? []]);
   const nextRecord = () => ({ ...recordWith(record, { name, prefix, port, volume: names.volume, studio, ...runStoreFields, ...environmentIdentity }, entry, revision, release),
     ...(managed === undefined || volumeCreatedAt === undefined ? {} : { admission: { generation: managed.expectedAdmissionGeneration, volumeCreatedAt } }),
@@ -1591,7 +1636,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   const frontTarget: FrontCutoverTarget | undefined = frontMode ? { fromGeneration: behindFront?.generation ?? 0,
     toGeneration: (behindFront?.generation ?? 0) + 1, fromRevision: previous!, toRevision: revision } : undefined;
   let cutoverRequest: Parameters<typeof markFrontRetargeted>[3] | undefined;
-  let frontProbeId: string | undefined, retargetAttempted = false, portHandedOff = false, liveFrontId = behindFront?.containerId, firstFrontId: string | undefined, firstSeeded = false;
+  let frontProbeId: string | undefined, retargetAttempted = false, bridgeRetargetAttempted = false, portHandedOff = false, liveFrontId = bridgeFrontId ?? behindFront?.containerId, firstFrontId: string | undefined, firstSeeded = false;
   // The real front observation for this cutover's reconcile; nothing at all for a front-less one.
   const frontObserver = () => frontTarget === undefined ? {} : { observeFront: async () => {
     const now = readLocalRecord(project.root, name)!;
@@ -1716,7 +1761,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
     delete childEnv[REVISION_CONTROL_DIGEST_ENV];
     if (credential !== undefined) childEnv[REVISION_CONTROL_DIGEST_ENV] = revisionControlDigest(credential);
     // Behind a front the candidate joins the deployment network, where the front reaches it by its container name.
-    const network = frontMode ? await ensureFrontNetwork(docker, prefix, name, owner) : undefined;
+    const network = bridgeFrontNetwork ?? (frontMode ? await ensureFrontNetwork(docker, prefix, name, owner) : undefined);
     // The front's state volume, checked (and for a first front emptied) before any candidate starts, so a foreign one refuses early.
     if (frontMode && behindFront === undefined) await removeIdleFirstFront(docker, prefix, name); // an interrupted deploy's unstarted front
     if (frontMode) await ensureFrontStateVolume(docker, prefix, name, owner, behindFront === undefined);
@@ -1798,27 +1843,61 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       placeholderUnreserved = false;
       activationSent = true; // From here on, a transport failure is not permission to delete either boot.
       let receipt;
-      const ticketsRetryDeadline = Date.now() + Math.min(options.healthTimeoutMs ?? 120_000, 4_000);
+      const ticketsRetryTimeoutMs = options.healthTimeoutMs !== undefined && Number.isFinite(options.healthTimeoutMs) ? Math.max(0, options.healthTimeoutMs) : 4_000;
+      const ticketsRetryDeadline = Date.now() + ticketsRetryTimeoutMs;
       let ticketsRetryDelayMs = 25;
+      let barrierClosed = false;
+      let barrierCloseAttempted = false;
+      let activationCommitted = false;
+      const releaseBarrierIfHeld = async () => {
+        if (!barrierCloseAttempted || previous === null || previousManaged === undefined) return;
+        barrierCloseAttempted = false;
+        barrierClosed = false;
+        const cred = controlCredential(project.root, name, previous);
+        const releaseReq = { deploymentId: name, switchId: request.operationId };
+        // On a committed cutover the CAS already released the barrier atomically; on failure/abort/timeout, retry up to 3 times.
+        const maxAttempts = activationCommitted ? 1 : 3;
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+          const released = await revisionReleaseBarrierExec(docker, previousManaged.containerId, controlPort, cred, releaseReq).catch(() => false);
+          if (released) return;
+          if (attempt + 1 < maxAttempts) await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+        }
+      };
       try {
-        for (;;) {
-          try {
-            receipt = await revisionControlExec(docker, candidateId!, controlPort, activationCredential, request.runtime, "activate", request);
-            if (receipt.phase !== "active") throw new RevisionControlError("unknown");
-            break;
-          } catch (attemptError) {
-            if (
-              attemptError instanceof RevisionControlError &&
-              attemptError.refusal === "Revision admission refused: tickets" &&
-              Date.now() < ticketsRetryDeadline
-            ) {
+        try {
+          for (;;) {
+            try {
+              receipt = await revisionControlExec(docker, candidateId!, controlPort, activationCredential, request.runtime, "activate", request);
+              if (receipt.phase !== "active") throw new RevisionControlError("unknown");
+              activationCommitted = true;
+              break;
+            } catch (attemptError) {
               const remainingMs = ticketsRetryDeadline - Date.now();
-              await new Promise((resolve) => setTimeout(resolve, Math.min(ticketsRetryDelayMs, Math.max(1, remainingMs))));
-              ticketsRetryDelayMs = Math.min(150, ticketsRetryDelayMs + 25);
-              continue;
+              if (attemptError instanceof RevisionControlError &&
+                attemptError.refusal === "Revision admission refused: tickets" &&
+                !options.signal?.aborted && remainingMs > 0) {
+                if (!barrierClosed && previous !== null && previousManaged !== undefined) {
+                  // Mark before sending so a client timeout after a server-side close still triggers release in finally.
+                  barrierCloseAttempted = true;
+                  barrierClosed = await revisionCloseBarrierExec(docker, previousManaged.containerId, controlPort,
+                    controlCredential(project.root, name, previous), {
+                      deploymentId: name,
+                      switchId: request.operationId,
+                      expectedGeneration: managed!.expectedAdmissionGeneration,
+                      oldRuntime: previousManaged.receipt.runtime
+                    }).catch(() => false);
+                }
+                await waitRetryDelay(Math.min(ticketsRetryDelayMs, remainingMs), options.signal);
+                if (options.signal?.aborted) throw attemptError;
+                ticketsRetryDelayMs = Math.min(150, ticketsRetryDelayMs + 25);
+                continue;
+              }
+              throw attemptError;
             }
-            throw attemptError;
           }
+        } finally {
+          // Always release the barrier on exit (on success, the CAS already released it atomically; on abort/timeout, traffic resumes immediately).
+          await releaseBarrierIfHeld();
         }
       } catch (error) {
         if (error instanceof RevisionControlError && error.refusal !== undefined) activationRefusal = error.refusal;
@@ -1879,7 +1958,12 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       log(servePort === port ? `Started ${container}; waiting for ${base}/health to report revision ${revision}`
         : `Started ${container}; checking revision ${revision} on a private port before it takes traffic`);
       options.onPhase?.("health");
-      await waitForHealth(base, { revision, timeoutMs: options.healthTimeoutMs ?? 120_000, alive: () => containerAliveFirstTime(docker, container) });
+      await waitForHealth(base, { revision, timeoutMs: options.healthTimeoutMs ?? 120_000, alive: () => containerAliveFirstTime(docker, container) }).catch(async (error: unknown) => {
+        if (isTerminalHealthWaitError(error)) {
+          await assertEntriesLoaded(ownRead(), token);
+        }
+        throw error;
+      });
       // /health is 200 once any one entry can run: every entry must have loaded, or the revision is not live.
       // Verify every entry BEFORE moving the front proxy so a partially loaded revision never receives live traffic.
       await assertEntriesLoaded(ownRead(), token);
@@ -1928,8 +2012,18 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
         markFrontRetargeted(project.root, name, cutoverGeneration, cutoverRequest!);
         cutoverGeneration += 1;
         frontRecord = { containerId: frontId, network: names.network, generation: frontTarget.toGeneration, targetRevision: revision };
+      } else if (bridgeBehindFront && liveFrontId !== undefined) {
+        const nextFrontGeneration = behindFront!.generation + 1;
+        bridgeRetargetAttempted = true;
+        await aimFront(docker, liveFrontId, prefix, name, nextFrontGeneration, revision);
+        frontRecord = { containerId: liveFrontId, network: names.network, generation: nextFrontGeneration, targetRevision: revision };
       }
     } catch (error) {
+      if (bridgeBehindFront && bridgeRetargetAttempted && liveFrontId !== undefined && previous !== null) {
+        const rollbackFrontGeneration = behindFront!.generation + 2;
+        const restoredFront = await aimFront(docker, liveFrontId, prefix, name, rollbackFrontGeneration, previous).then(() => true, () => false);
+        if (restoredFront) frontRecord = { containerId: liveFrontId, network: names.network, generation: rollbackFrontGeneration, targetRevision: previous };
+      }
       if (frontTarget === undefined || !activationSent || settled !== undefined) throw error;
       throw await abortFrontCutover(error, cutoverGeneration);
     }
@@ -1938,7 +2032,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
     if (parallel) {
       commitPendingCutover(project.root, markRemovedRevisionImages(nextRecord(), removedImages), cutoverGeneration, liveManaged!.receipt);
       await adoptCommittedRestartPolicy(docker, candidateId!, revision, log);
-    } else if (bootstrapReserved) consumePendingBootstrap(project.root, name, generation, liveManaged!.receipt, undefined, false, undefined, removedImages);
+    } else if (bootstrapReserved) consumePendingBootstrap(project.root, name, generation, liveManaged!.receipt, undefined, false, undefined, removedImages, frontRecord);
     else writeLocalRecord(project.root, markRemovedRevisionImages(nextRecord(), removedImages), generation);
     if (storeCopied) await runStoreCopy(docker, names.volume, image, "discard").catch((error: unknown) => log(`Warning: revision ${revision} is live; the copy of the old store could not be removed (${(error instanceof Error ? error.message : String(error)).replace(/\.$/, "")}). Remove ${RUN_STORE_COPY_DIR} from the run-store volume ${names.volume}.`));
   } catch (error) {
@@ -2044,7 +2138,8 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
     // A failed rollback records its new revision as failed and leaves revision n as it was: it served before, and still can.
     // A placeholder whose cutover was not reserved is reported failed by this write (no reservation settles it).
     const failedRecord = { ...recordWith(record, rollbackBase, inPlace ? back : signedUnlessDerivedUnproven({ ...entry, status: "failed" }, recordRelease(record)?.command), running),
-      ...(rollbackManaged === undefined ? {} : { managed: rollbackManaged }) };
+      ...(rollbackManaged === undefined ? {} : { managed: rollbackManaged }),
+      ...(frontRecord === undefined ? {} : { front: frontRecord }) };
     if (placeholderUnreserved) writeCandidateFailure(project.root, failedRecord, generation, revision);
     else writeLocalRecord(project.root, failedRecord, generation);
     const raw = `${output.stdout}${output.stderr}`;
@@ -2435,7 +2530,7 @@ async function restartManagedRevision(docker: DockerRunner, root: string, record
   env[REVISION_CONTROL_DIGEST_ENV] = revisionControlDigest(credential);
   env[SERVE_TOKEN_ENV] = serveTokenDigest(token);
   const oldDrainS = recordDrainTimeoutS(record);
-  // OME-1958: preserve the live revision's recorded memory and CPU limits across restart, redeploy, rotate-token, and rollback restore.
+  // preserve the live revision's recorded memory and CPU limits across restart, redeploy, rotate-token, and rollback restore.
   const oldLimits = revisionResources(old);
   // Behind a front the boot comes back on its own port and network, so the front's target (its container name) reaches it again.
   const ownPort = revisionServePort(record, old.revision);
@@ -2587,7 +2682,7 @@ function startupNotReadyMessage(revision: number, timeoutMs: number, resources: 
   return `Revision ${revision} did not become ready within ${seconds} s${limitHint}. Check container logs with omega deploy logs --local-docker.`;
 }
 
-/** OME-1976: detect an OOM-killed or exited candidate container immediately instead of polling control for 2 minutes. */
+/** detect an OOM-killed or exited candidate container immediately instead of polling control for 2 minutes. */
 async function checkCandidateStartupAlive(docker: DockerRunner, containerId: string, revision: number, resources: LocalRevisionResources | undefined): Promise<void> {
   const inspected = await docker(["container", "inspect", "--format", "{{json .State}}", containerId]).catch(() => undefined);
   if (inspected === undefined || controlField(inspected, "code") !== 0) return;
@@ -2683,7 +2778,12 @@ async function deployImage(options: LocalDockerDeployOptions, image: string): Pr
     created = identity;
     await dockerOk(docker, ["start", created]);
     options.onPhase?.("health");
-    await waitForHealth(url, { revision, timeoutMs: options.healthTimeoutMs ?? 120_000, alive: () => containerAliveFirstTime(docker, container) });
+    await waitForHealth(url, { revision, timeoutMs: options.healthTimeoutMs ?? 120_000, alive: () => containerAliveFirstTime(docker, container) }).catch(async (error: unknown) => {
+      if (isTerminalHealthWaitError(error)) {
+        await assertEntriesLoaded({ docker, container: created, port }, token);
+      }
+      throw error;
+    });
     entries = await entriesOf({ docker, container: created, port }, token, true);
     writeLocalRecord(root, recordWith(undefined, base, withSecretsMac(withReleaseBinding(entry, undefined), root, name, options.log), revision));
   } catch (error) {
@@ -3113,4 +3213,19 @@ export class LocalContainerMissing extends LocalDeployError {
 /** Gives a docker inspect result's stderr to the unmanaged path's missing-container test. */
 export function dockerSaysNoSuchContainer(result: unknown): boolean {
   return NO_SUCH_CONTAINER.test(String(controlField(result, "stderr") ?? ""));
+}
+
+function waitRetryDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted || ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }

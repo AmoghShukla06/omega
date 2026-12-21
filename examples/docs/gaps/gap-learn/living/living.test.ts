@@ -118,7 +118,7 @@ test("three deploys: promote, refuse the forgetting candidate, promote; the tren
   assert.equal(result.trend.c3.memoryOnLift > result.trend.c3.memoryOffLift, true);
 });
 
-test("three deploys: the output ends with one line per step, then improved, gate and rollback (OME-128)", async (t) => {
+test("three deploys: the output ends with one line per step, then improved, gate and rollback", async (t) => {
   const printed = captured(t);
   const { result } = await threeDeploysOutput();
   assert.deepEqual(printed.slice(-8, -3), STEP_LINES, "recorded, candidates, held-out replay, decisions, rolled back");

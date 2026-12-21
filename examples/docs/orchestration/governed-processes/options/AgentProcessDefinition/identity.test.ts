@@ -20,7 +20,7 @@ test("identity fields are recorded on the process", async () => {
 
 test("a nameless definition or one without a main function is refused", async () => {
   const root = tempRoot();
-  const harness = await defineHarness({ name: "desk", sandboxOptions: { baseDir: join(root, "sandboxes") } }).start();
+  const harness = await defineHarness({ name: "desk", sandboxOptions: { baseDir: join(root, "sandboxes") }, sandbox: "local" }).start();
   assert.throws(() => harness.defineAgentProcess({ name: "", main: async () => 1 }), { code: "invalid_member" });
   const noMain = { name: "idle" } as unknown as AgentProcessDefinition;
   assert.throws(() => harness.defineAgentProcess(noMain), { code: "invalid_member" });

@@ -242,6 +242,12 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(readFileSync(join(root, path), "utf8")).toBe("blue blue\n");
   });
 
+  it("edit_file: rejects missing or non-string path directly without host schema validation", async () => {
+    await expect(call("edit_file", { oldString: "a", newString: "b" })).rejects.toThrow("'path' must be a non-empty string");
+    await expect(call("edit_file", { path: "" as string, oldString: "a", newString: "b" })).rejects.toThrow("'path' must be a non-empty string");
+    await expect(call("edit_file", { path: 123 as unknown as string, oldString: "a", newString: "b" })).rejects.toThrow("'path' must be a non-empty string");
+  });
+
   it("edit_file: fails closed when oldString or newString is omitted; deletes only with explicit empty newString", async () => {
     const path = "delete.txt";
     const original = "remove me\nkeep me\n";

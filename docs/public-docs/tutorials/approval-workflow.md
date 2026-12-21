@@ -221,7 +221,7 @@ Release 2.4.0
 
 <details><summary>Source</summary>
 
-An approval step with no decision returns a `waiting` state with its reason and input; with one, it outputs `approved` and `reason`: `packages/core/src/workflow.ts:3977-4040`. An agent step whose spec lists `tools: []` runs with no tools: `packages/core/src/workflow.ts:2648-2656`.
+An approval step with no decision returns a `waiting` state with its reason and input; with one, it outputs `approved` and `reason`: `packages/core/src/workflow.ts:3987-4050`. An agent step whose spec lists `tools: []` runs with no tools: `packages/core/src/workflow.ts:2650-2658`.
 
 </details>
 
@@ -295,7 +295,7 @@ The CLI can make the same decision from a terminal, with `omega workflow approve
 
 <details><summary>Source</summary>
 
-The store's lock and merge: `packages/core/src/workflow-runs.ts:408-431`. `"latest"` and the refusal of a finished run: `packages/core/src/workflow-runs.ts:539-569`. The queue, oldest first: `packages/core/src/workflow-runs.ts:625-644`. Resume starts from the checkpoint's next steps: `packages/core/src/workflow.ts:997-1013`. `continueWorkflowRunRecord` keeps the stored id: `packages/core/src/workflow-run-lineage.ts:130-177`.
+The store's lock and merge: `packages/core/src/workflow-runs.ts:608-631`. `"latest"` and the refusal of a finished run: `packages/core/src/workflow-runs.ts:882-912`. The queue, oldest first: `packages/core/src/workflow-runs.ts:968-987`. Resume starts from the checkpoint's next steps: `packages/core/src/workflow.ts:997-1013`. `continueWorkflowRunRecord` keeps the stored id: `packages/core/src/workflow-run-lineage.ts:130-177`.
 
 </details>
 
@@ -402,7 +402,7 @@ The same holds for every step: one that was running when the process died runs a
 
 <details><summary>Source</summary>
 
-The runner awaits `onEvent`, and emits each round's checkpoint before it schedules the next round: `packages/core/src/workflow.ts:1938-1951`, `packages/core/src/workflow.ts:3319-3328`.
+The runner awaits `onEvent`, and emits each round's checkpoint before it schedules the next round: `packages/core/src/workflow.ts:1938-1951`, `packages/core/src/workflow.ts:3329-3338`.
 
 </details>
 

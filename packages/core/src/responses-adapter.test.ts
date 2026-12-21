@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { isRetryingModelProvider } from "./model-retry.js";
 import {
   HeadlessChildProcessReaper,
   InMemoryTraceSink,
@@ -248,7 +249,9 @@ describe("CLTH v3.5 Upgrade A: Native OpenAI /v1/responses + Sticky prompt_cache
       apiMode: "responses",
       fetch: fakeFetch
     });
-    expect(provider).toBeInstanceOf(OpenAIResponsesAdaptiveProvider);
+    expect(isRetryingModelProvider(provider)).toBe(true);
+    const wrappedInner = (provider as unknown as Record<symbol, { inner?: unknown } | undefined>)[Symbol.for("omega.model-retry.inner")]?.inner;
+    expect(wrappedInner).toBeInstanceOf(OpenAIResponsesAdaptiveProvider);
 
     const probeTool = defineTool({
       name: "probe",

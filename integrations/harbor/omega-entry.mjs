@@ -874,7 +874,7 @@ async function main() {
         // An older deployment can accept the options object but omit the board. Fail before its agent runs.
         if (attempts?.swarm && !ctx?.swarm?.tools?.length) throw new Error("Swarm tools are unavailable");
         const attemptProvider = ctx ? ctx.wrapProvider(provider) : provider;
-        const worker = createHarnessAgent({ profile: agentProfile, provider: attemptProvider,
+        const worker = createHarnessAgent({ profile: agentProfile, provider: attemptProvider, sandboxKind: "local",
           ...(ctx ? { traceSinks: ctx.traceSinks } : {}),
           ...(ctx?.swarm ? { extraTools: ctx.swarm.tools } : mcp ? { extraTools: mcp.tools } : {}),
           ...(skillsDir !== undefined ? { skills: { directories: [skillsDir] } } : {}) });

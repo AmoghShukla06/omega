@@ -7,7 +7,7 @@ import { createTenantScopedMemoryStore } from "./memory-tenant-scoped-store.js";
 import { FileMemoryStore, InMemoryMemoryStore, searchMemoryRecords, type MemoryStore } from "./stores/memory.js";
 import type { MemoryQuery, MemoryRecord, MemorySearchResult } from "./types.js";
 
-// OME-989 round 2 (review #18970 R1, R2). Evidence class: deterministic synthetic fixtures.
+// round 2 (review #18970 R1, R2). Evidence class: deterministic synthetic fixtures.
 // R1: a tenant view's tenancy and its backing store's can differ; for a recap (session-summary) row the stricter one
 // holds. A multi-tenant view over a single-org store does not prove an org-less turn's org, so a caller in any org
 // gets no recap row from it. The ranked (non-recap) rows through the view are the general admission law's, the same
@@ -64,7 +64,7 @@ function view(store: MemoryStore, orgId: string | undefined, tenancy: "single-or
   return createTenantScopedMemoryStore(store, { ...(orgId === undefined ? {} : { orgId }), ownerId: "ari", workspaceId: "w" }, { tenancy });
 }
 
-describe.each(KINDS)("OME-989 R1 the stricter tenancy holds for a tenant view's recap rows (%s)", (kind) => {
+describe.each(KINDS)("R1 the stricter tenancy holds for a tenant view's recap rows (%s)", (kind) => {
   for (const orgId of ["acme", "globex"]) {
     it(`RED-V1: a multi-tenant view (org ${orgId}) over a default single-org store with org-less turns: no recap row`, async () => {
       const scoped = view(await seeded(kind, { ownerId: "ari" }), orgId, "multi-tenant");
@@ -108,7 +108,7 @@ describe.each(KINDS)("OME-989 R1 the stricter tenancy holds for a tenant view's 
   });
 });
 
-describe("OME-989 R2 an unstated tenancy proves no org for an org-less turn", () => {
+describe("R2 an unstated tenancy proves no org for an org-less turn", () => {
   it("RED-U1: searchMemoryRecords (no store states a tenancy), org-less turns and caller, same owner: no recap row", () => {
     const records = turns({ ownerId: "ari" }).map((row, index) => ({ ...row, id: `t${index}`, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" }));
     const rows = searchMemoryRecords(records, query(true, { ownerId: "ari" }));

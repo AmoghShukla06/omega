@@ -73,10 +73,10 @@ import {
   createRealtimeRoomDataChannelAdapter,
   decodeRealtimeDataChannelOutgoingMessage,
   tool
-} from "@omega/core";
-import { createOmegaRoomRealtimeProvider } from "../../../packages/realtime-room-provider/dist/index.js";
+} from "@future-agi/omega-core";
+import { createOmegaRoomRealtimeProvider } from "@future-agi/omega-realtime-room-provider";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
-import { isLive, lastToolOutputs, liveOrScripted, scriptedModel } from "@omega/core/testing";
+import { isLive, lastToolOutputs, liveOrScripted, scriptedModel } from "@future-agi/omega-core/testing";
 ```
 
 </details>
@@ -162,7 +162,7 @@ A realtime session runs each committed turn with `runtime.run(agent, …)`, so t
 
 <details><summary>Source</summary>
 
-The session's `runtime.run` call (`packages/core/src/realtime.ts:1539`); audio parts transcribed before the model call (`packages/core/src/runtime.ts:9567-9605`); the modality check (`packages/core/src/runtime.ts:9656-9659`).
+The session's `runtime.run` call (`packages/core/src/realtime.ts:1539`); audio parts transcribed before the model call (`packages/core/src/runtime.ts:9996-10034`); the modality check (`packages/core/src/runtime.ts:9989-9992`).
 
 </details>
 

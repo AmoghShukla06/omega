@@ -106,6 +106,296 @@ export const REVIEWED_COMPUTED_IMPORTS = Object.freeze([
     count: 1,
     reason: "the testing fake re-imports its own sibling ../credential-custody-refusal.js (a URL relative to import.meta.url inside the package, made unique with a query) to get a separate module instance; it never resolves a name from the user's tree"
   },
+  {
+    "artifact": "@omega/studio",
+    "file": "dist/module-scope.js",
+    "module": "dist/module-scope.js",
+    "line": 273,
+    "call": "resolve",
+    "argument": "reference",
+    "count": 1,
+    "reason": "resolves a user project module reference inside cwd after refuseHeldName(reference)"
+  },
+  {
+    "artifact": "@omega/studio",
+    "file": "dist/module-scope.js",
+    "module": "dist/module-scope.js",
+    "line": 285,
+    "call": "import",
+    "argument": "userModuleUrl(reference, cwd)",
+    "count": 1,
+    "reason": "imports a validated file: URL for the user's project entry module"
+  },
+  {
+    "artifact": "@omega/studio",
+    "file": "dist/module-scope.js",
+    "module": "dist/module-scope.js",
+    "line": 296,
+    "call": "import",
+    "argument": "url",
+    "count": 1,
+    "reason": "imports an admitted file: URL after verifying new URL(url).protocol === \"file:\""
+  },
+  {
+    "artifact": "@omega/studio",
+    "file": "dist/module-scope.js",
+    "module": "dist/module-scope.js",
+    "line": 340,
+    "call": "resolve",
+    "argument": "name",
+    "count": 1,
+    "reason": "resolves an optional project dependency relative to the project manifest after refuseHeldPath"
+  },
+  {
+    "artifact": "@omega/studio",
+    "file": "dist/module-scope.js",
+    "module": "dist/module-scope.js",
+    "line": 487,
+    "call": "import",
+    "argument": "url",
+    "count": 1,
+    "reason": "loads Studio's own native worker core via a verified file: URL"
+  },
+  {
+    "artifact": "@omega/studio",
+    "file": "dist/module-scope.js",
+    "module": "dist/module-scope.js",
+    "line": 871,
+    "call": "import",
+    "argument": "publishedUrl",
+    "count": 1,
+    "reason": "loads a verified file: URL for the published core package namespace inside the admitted worker"
+  },
+  {
+    "artifact": "@omega/studio",
+    "file": "dist/ui/bundle.js",
+    "module": "dist/ui/bundle.js",
+    "line": 17,
+    "call": "resolve",
+    "argument": "specifier",
+    "count": 1,
+    "reason": "resolves React/ReactDOM from the fixed 5-entry REACT_RESOLVERS allowlist relative to studio-ui"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/adapters/claude-agent-sdk.js",
+    "module": "dist/adapters/claude-agent-sdk.js",
+    "line": 156,
+    "call": "resolve",
+    "argument": "IMPORT_ROOTS[0]",
+    "count": 1,
+    "reason": "resolves the project's installed @anthropic-ai/claude-agent-sdk relative to the user module file before verifying exact package name and version"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/adapters/claude-agent-sdk.js",
+    "module": "dist/adapters/claude-agent-sdk.js",
+    "line": 159,
+    "call": "import",
+    "argument": "pathToFileURL(resolved).href",
+    "count": 1,
+    "reason": "loads the verified project-local @anthropic-ai/claude-agent-sdk file URL"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/adapters/langgraph-js.js",
+    "module": "dist/adapters/langgraph-js.js",
+    "line": 40,
+    "call": "resolve",
+    "argument": "`${name}/package.json`",
+    "count": 1,
+    "reason": "resolves the project's installed @langchain/langgraph package manifest relative to module.__file__"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/adapters/langgraph-js.js",
+    "module": "dist/adapters/langgraph-js.js",
+    "line": 48,
+    "call": "import",
+    "argument": "pathToFileURL(destination).href",
+    "count": 1,
+    "reason": "loads the containment-checked @langchain/langgraph export entry via file URL"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/adapters/mastra.js",
+    "module": "dist/adapters/mastra.js",
+    "line": 20,
+    "call": "import",
+    "argument": "pathToFileURL(resolve(dirname(packageFile), target)).href",
+    "count": 1,
+    "reason": "loads the project's installed @mastra/core ./agent ESM export via file URL"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/adapters/vercel-ai.js",
+    "module": "dist/adapters/vercel-ai.js",
+    "line": 25,
+    "call": "import",
+    "argument": "pathToFileURL(createRequire(module.__file__).resolve('ai')).href",
+    "count": 1,
+    "reason": "loads the project's installed Vercel AI SDK relative to module.__file__ via file URL"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/registry.mjs",
+    "module": "dist/registry.mjs",
+    "line": 62,
+    "call": "import",
+    "argument": "pathToFileURL(file).href",
+    "count": 1,
+    "reason": "loads trusted non-symlink adapter modules located beside registry.mjs via file URL"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/registry.mjs",
+    "module": "dist/registry.mjs",
+    "line": 128,
+    "call": "import",
+    "argument": "pathToFileURL(plan.file).href",
+    "count": 1,
+    "reason": "loads a verified project entry file selected by the bridge discovery plan via file URL"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/registry.mjs",
+    "module": "dist/registry.mjs",
+    "line": 154,
+    "call": "import",
+    "argument": "pathToFileURL(file).href",
+    "count": 1,
+    "reason": "loads a realpath-verified project entry file matching an installed adapter via file URL"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/registry.mjs",
+    "module": "dist/registry.mjs",
+    "line": 183,
+    "call": "import",
+    "argument": "pathToFileURL(file).href",
+    "count": 1,
+    "reason": "loads a LangGraph JS graph module file explicitly declared in langgraph.json via file URL"
+  },
+  {
+    "artifact": "@omega/bridge-runtime-node",
+    "file": "dist/runtime.mjs",
+    "module": "dist/runtime.mjs",
+    "line": 34,
+    "call": "import",
+    "argument": "pathToFileURL(file).href",
+    "count": 1,
+    "reason": "loads the explicit project-contained callable target module verified with realpathSync via file URL"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/adapters/claude-agent-sdk.js",
+    "module": "dist/node_runtime/adapters/claude-agent-sdk.js",
+    "line": 156,
+    "call": "resolve",
+    "argument": "IMPORT_ROOTS[0]",
+    "count": 1,
+    "reason": "resolves the project's installed @anthropic-ai/claude-agent-sdk relative to the user module file before verifying exact package name and version"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/adapters/claude-agent-sdk.js",
+    "module": "dist/node_runtime/adapters/claude-agent-sdk.js",
+    "line": 159,
+    "call": "import",
+    "argument": "pathToFileURL(resolved).href",
+    "count": 1,
+    "reason": "loads the verified project-local @anthropic-ai/claude-agent-sdk file URL"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/adapters/langgraph-js.js",
+    "module": "dist/node_runtime/adapters/langgraph-js.js",
+    "line": 40,
+    "call": "resolve",
+    "argument": "`${name}/package.json`",
+    "count": 1,
+    "reason": "resolves the project's installed @langchain/langgraph package manifest relative to module.__file__"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/adapters/langgraph-js.js",
+    "module": "dist/node_runtime/adapters/langgraph-js.js",
+    "line": 48,
+    "call": "import",
+    "argument": "pathToFileURL(destination).href",
+    "count": 1,
+    "reason": "loads the containment-checked @langchain/langgraph export entry via file URL"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/adapters/mastra.js",
+    "module": "dist/node_runtime/adapters/mastra.js",
+    "line": 20,
+    "call": "import",
+    "argument": "pathToFileURL(resolve(dirname(packageFile), target)).href",
+    "count": 1,
+    "reason": "loads the project's installed @mastra/core ./agent ESM export via file URL"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/adapters/vercel-ai.js",
+    "module": "dist/node_runtime/adapters/vercel-ai.js",
+    "line": 25,
+    "call": "import",
+    "argument": "pathToFileURL(createRequire(module.__file__).resolve('ai')).href",
+    "count": 1,
+    "reason": "loads the project's installed Vercel AI SDK relative to module.__file__ via file URL"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/registry.mjs",
+    "module": "dist/node_runtime/registry.mjs",
+    "line": 62,
+    "call": "import",
+    "argument": "pathToFileURL(file).href",
+    "count": 1,
+    "reason": "loads trusted non-symlink adapter modules located beside registry.mjs via file URL"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/registry.mjs",
+    "module": "dist/node_runtime/registry.mjs",
+    "line": 128,
+    "call": "import",
+    "argument": "pathToFileURL(plan.file).href",
+    "count": 1,
+    "reason": "loads a verified project entry file selected by the bridge discovery plan via file URL"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/registry.mjs",
+    "module": "dist/node_runtime/registry.mjs",
+    "line": 154,
+    "call": "import",
+    "argument": "pathToFileURL(file).href",
+    "count": 1,
+    "reason": "loads a realpath-verified project entry file matching an installed adapter via file URL"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/registry.mjs",
+    "module": "dist/node_runtime/registry.mjs",
+    "line": 183,
+    "call": "import",
+    "argument": "pathToFileURL(file).href",
+    "count": 1,
+    "reason": "loads a LangGraph JS graph module file explicitly declared in langgraph.json via file URL"
+  },
+  {
+    "artifact": "@omega/studio-adapter-bridge",
+    "file": "dist/node_runtime/runtime.mjs",
+    "module": "dist/node_runtime/runtime.mjs",
+    "line": 34,
+    "call": "import",
+    "argument": "pathToFileURL(file).href",
+    "count": 1,
+    "reason": "loads the explicit project-contained callable target module verified with realpathSync via file URL"
+  }
 ]);
 
 function stringValue(ts, node) {
@@ -229,11 +519,13 @@ export function checkRuntimeLoads(files, { artifact, reviewed = REVIEWED_COMPUTE
         problems.push(`${where}: ${site.call}(${site.argument}) builds a third-party-held name at run time`);
         continue;
       }
-      const known = mine.find((entry) => entry.call === site.call && entry.argument === site.argument && (
+      const matchesShape = (entry) => entry.call === site.call && entry.argument === site.argument && (
         entry.file !== undefined
           ? file === entry.file && site.module === entry.module
           : site.module === entry.module || site.module.endsWith(`/${entry.module}`)
-      ));
+      );
+      const known = mine.find((entry) => matchesShape(entry) && entry.line !== undefined && site.line === entry.line)
+        ?? mine.find((entry) => matchesShape(entry));
       // Count same-shaped calls for duplicate diagnostics, not permission to load at another site.
       // Even one call in the exact file is refused if it moved off its reviewed line.
       if (known) hits.set(known, hits.get(known) + 1);

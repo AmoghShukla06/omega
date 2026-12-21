@@ -18,5 +18,5 @@ test("now and newId shape timestamps and receipt ids", async () => {
 });
 
 test("an empty name fails defineHarness with invalid_config", () => {
-  assert.throws(() => defineHarness({ name: " " }), { code: "invalid_config" });
+  assert.throws(() => defineHarness({ name: " ", sandbox: "local" }), { code: "invalid_config" });
 });

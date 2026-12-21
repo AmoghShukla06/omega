@@ -8,7 +8,7 @@ import {
 } from "@omega/core";
 
 const file = (approvals: string) =>
-  `---\nname: ops-bot\ndescription: Restarts services.\napprovals:\n${approvals}\n---\nRestart.`;
+  `---\nname: ops-bot\ndescription: Restarts services.\nsandbox:\n  kind: container\napprovals:\n${approvals}\n---\nRestart.`;
 
 export async function main() {
   for (const approvals of [

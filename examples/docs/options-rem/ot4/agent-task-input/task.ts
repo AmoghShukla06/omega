@@ -5,7 +5,7 @@ import { createHarnessAgent, leanProfile, type AgentTaskInput } from "@omega/age
 import type { ModelProvider } from "@omega/core";
 
 export async function main(provider: ModelProvider, root: string) {
-  const agent = createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }) });
+  const agent = createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }), sandboxKind: "local" });
 
   const task: AgentTaskInput = {
     taskId: "greet-1", // (1)

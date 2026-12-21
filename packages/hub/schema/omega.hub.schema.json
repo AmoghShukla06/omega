@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://futureagi.com/schemas/omega-hub-v1.json",
   "title": "Omega Hub entry (omega-hub/v1)",
-  "description": "One entry of the Omega Hub: hub/<id>/omega.hub.json. The validator in @omega/hub (omega hub check) is the judge; this schema gives editors the same shape.",
+  "description": "One entry of the Omega Hub: hub/<id>/omega.hub.json. The Omega Hub validator (omega hub check) is the judge; this schema gives editors the same shape.",
   "type": "object",
   "additionalProperties": false,
   "required": [

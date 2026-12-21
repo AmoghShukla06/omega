@@ -67,7 +67,7 @@ test("fix-event-log: a healthy log opens; a damaged one refuses to open instead 
 
 test("fix-promotion and fix-process-memory: the claim is durable, and the second run reads the first run's note", async (t) => {
   const root = dir(t);
-  const harness = await defineHarness({ name: "desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: root } }).start();
+  const harness = await defineHarness({ name: "desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: root }, sandbox: "local" }).start();
   t.after(() => harness.stop());
   assert.equal(await promotion(harness), "durable");
   assert.deepEqual(await processMemory(harness), { first: [], second: ["the build cache lives in .cache/"] });

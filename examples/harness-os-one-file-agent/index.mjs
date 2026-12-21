@@ -25,7 +25,7 @@ const rootDir = mkdtempSync(path.join(tmpBase, "omega-one-file-agent-"));
 
 async function main() {
   // 1. Boot a durable, governed harness (one call; every plane wired, fail-closed).
-  const harness = await defineHarness({ name: "one-file-demo", rootDir, sandboxOptions: { baseDir: tmpBase } }).start();
+  const harness = await defineHarness({ name: "one-file-demo", rootDir, sandboxOptions: { baseDir: tmpBase }, sandbox: "local" }).start();
   console.log(`[boot]  harness "${harness.name}" up; durable=${harness.durable}`);
 
   // 2. Define a one-file agent. Its body gets a governed context.

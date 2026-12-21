@@ -11,7 +11,7 @@ export interface CreateMemoryStatusToolOptions {
   readonly getProjectId: () => string;
   readonly getSessionId: () => string;
   readonly getAgentId: () => string;
-  /** OME-1160 — the chat's `--user`, when one is named. */
+  /** the chat's `--user`, when one is named. */
   readonly userId?: string;
   readonly getBrain?: () => SocietyBrain | undefined;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;

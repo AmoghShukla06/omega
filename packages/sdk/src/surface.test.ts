@@ -39,7 +39,7 @@ describe("@omega/sdk public surface (8G)", () => {
       expect(Object.keys(sdk), name).not.toContain(name);
       expect(PUBLIC_SDK_VALUE_EXPORTS as readonly string[], name).not.toContain(name);
     }
-    const harness = await defineHarness({ name: "sdk-internals", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "sdk-internals", rootDir: scratchDir(), sandbox: "local" }).start();
     for (const method of ["defineAgentProcess", "defineSociety", "runGovernedCommand", "defineMemoryView"] as const) {
       expect(typeof harness[method], method).toBe("function");
     }
@@ -107,7 +107,7 @@ describe("@omega/sdk public surface (8G)", () => {
 
 describe("@omega/sdk fresh-consumer smoke (governed agent from the facade alone)", () => {
   it("boots a durable harness and runs a governed command to a receipt-backed promote", async () => {
-    const harness = await defineHarness({ name: "facade-smoke", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "facade-smoke", rootDir: scratchDir(), sandbox: "local" }).start();
     const NODE = process.execPath;
     const result = await harness.runGovernedCommand({
       setup: [{ command: NODE, args: ["-e", "require('fs').writeFileSync('ok.txt','ok')"] }],
@@ -128,7 +128,7 @@ describe("@omega/sdk fresh-consumer smoke (governed agent from the facade alone)
   });
 
   it("names a tool definition via the public SdkToolDefinition alias and drives it", async () => {
-    const harness = await defineHarness({ name: "facade-tool", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "facade-tool", rootDir: scratchDir(), sandbox: "local" }).start();
     // The SDK's tool definition type is public under the collision-free alias SdkToolDefinition.
     const def: SdkToolDefinition<{ x: number }, number> = {
       name: "inc",
@@ -139,5 +139,22 @@ describe("@omega/sdk fresh-consumer smoke (governed agent from the facade alone)
     expect(tool.admitted).toBe(false); // draft (no probes)
     expect(await tool.call({ x: 41 })).toBe(42);
     await harness.stop();
+  });
+});
+
+describe("SDK facade explicit sandbox requirement", () => {
+  it("requires explicit sandbox selection on defineHarness and toManagedAgentSpec", () => {
+    expect(() => defineHarness({ name: "implicit-local" })).toThrow(/sandbox: "container"/);
+    expect(() =>
+      sdk.toManagedAgentSpec(
+        {
+          id: "proc",
+          name: "Proc",
+          purpose: "Test",
+          main: async () => ({ status: "completed", output: "ok" })
+        },
+        { accountId: "acct" }
+      )
+    ).toThrow(/sandboxKind: "container"/);
   });
 });

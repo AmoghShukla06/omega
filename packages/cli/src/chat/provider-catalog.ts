@@ -1,143 +1,24 @@
 import { resolveOneKeyGateway, resolveVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS } from "@omega/core";
 import { findClaudeCodeBinary } from "@omega/code-worker-adapter";
 import { gatewayCompletionsBaseUrl } from "../gateway-auth-store.js";
-import {
-  CONNECT_VENDORS,
-  VENDOR_PROFILES
-} from "../connect/backend.js";
-import type { VendorProfile } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
+import { VERTEX_CREDENTIALS_ENV, VERTEX_DEFAULT_MODEL, VERTEX_MODEL_ENV } from "./vertex-backend.js";
+export {
+  CHAT_PROVIDER_CATALOG,
+  chatProviderBackendChoices,
+  chatProviderBackendId,
+  chatProviderCatalog,
+  chatProviderCatalogEntryForBackend,
+  chatProviderDefaultModel,
+  type ChatProviderCatalogEntry,
+  type ChatProviderCredentialMode,
+} from "./provider-catalog-data.js";
 import {
-  CLAUDE_CODE_BACKEND,
-  CLAUDE_CODE_DEFAULT_MODEL
-} from "./claude-code-backend.js";
-import {
-  VERTEX_CREDENTIALS_ENV,
-  VERTEX_DEFAULT_MODEL,
-  VERTEX_MODEL_ENV
-} from "./vertex-backend.js";
-
-export type ChatProviderCredentialMode = "none" | "gateway" | "omega-connect" | "service-account" | "local-cli";
-
-export interface ChatProviderCatalogEntry {
-  readonly backend: string;
-  readonly label: string;
-  readonly defaultModel: string;
-  readonly kind: "echo" | "gateway" | "vertex" | "claude-code" | VendorProfile["kind"];
-  readonly aliases: readonly string[];
-  readonly credential: ChatProviderCredentialMode;
-  readonly vendor?: ConnectVendor;
-  readonly modelEnv?: string;
-  readonly apiKeyEnv?: string;
-  /** A local server (Ollama, LM Studio) that answers with no key; `apiKeyEnv` is then optional, sent when set. */
-  readonly keyless?: boolean;
-}
-
-const LOCAL_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = [
-  {
-    backend: "echo",
-    label: "Local Echo (offline)",
-    defaultModel: "echo",
-    kind: "echo",
-    aliases: ["local", "offline"],
-    credential: "none"
-  },
-  {
-    backend: "gateway",
-    label: "Omega Gateway",
-    defaultModel: "omega-default",
-    kind: "gateway",
-    aliases: ["omega", "futureagi"],
-    credential: "gateway",
-    modelEnv: "OMEGA_MODEL",
-    apiKeyEnv: "OMEGA_MODEL_API_KEY"
-  },
-  {
-    // The house model: gemini-3.5-flash on Google Vertex AI, service-account auth. Not a Connect
-    // vendor (see `chat/vertex-backend.ts`'s docstring) — a local built-in like echo/gateway, backed
-    // by the SAME provider construction the harness and the registry already use for Vertex.
-    backend: "vertex",
-    label: "Google Vertex AI (house model, service account)",
-    defaultModel: VERTEX_DEFAULT_MODEL,
-    kind: "vertex",
-    aliases: ["vertex-ai", "gcp-vertex"],
-    credential: "service-account",
-    modelEnv: VERTEX_MODEL_ENV,
-    apiKeyEnv: VERTEX_CREDENTIALS_ENV
-  },
-  {
-    // Local Claude Code CLI (`claude -p --output-format stream-json`): uses the user's own Claude
-    // subscription directly through the unmodified Claude Code binary, reading or storing no token.
-    backend: CLAUDE_CODE_BACKEND,
-    label: "Claude Code (local CLI, Claude subscription)",
-    defaultModel: CLAUDE_CODE_DEFAULT_MODEL,
-    kind: "claude-code",
-    aliases: ["claude-sub", "claude-subscription"],
-    credential: "local-cli"
-  }
-];
-
-const CONNECT_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = CONNECT_VENDORS.map((vendor) => {
-  const profile = VENDOR_PROFILES[vendor];
-  return {
-    backend: vendor,
-    label: profile.label,
-    defaultModel: profile.defaultModel,
-    kind: profile.kind,
-    aliases: profile.aliases ?? [],
-    credential: "omega-connect",
-    vendor,
-    modelEnv: profile.modelEnv,
-    apiKeyEnv: profile.apiKeyEnv,
-    ...(profile.keyless === true ? { keyless: true } : {})
-  };
-});
-
-const CHAT_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = [
-  ...LOCAL_PROVIDER_CATALOG,
-  ...CONNECT_PROVIDER_CATALOG
-];
-
-export function chatProviderCatalog(): readonly ChatProviderCatalogEntry[] {
-  return CHAT_PROVIDER_CATALOG;
-}
-
-export function chatProviderBackendChoices(): readonly string[] {
-  return CHAT_PROVIDER_CATALOG.map((entry) => entry.backend);
-}
-
-export function chatProviderCatalogEntryForBackend(
-  backend: string | undefined
-): ChatProviderCatalogEntry | undefined {
-  if (backend === undefined) {
-    return undefined;
-  }
-  const normalized = backend.trim().toLowerCase();
-  if (normalized.length === 0) {
-    return undefined;
-  }
-  return CHAT_PROVIDER_CATALOG.find(
-    (entry) => entry.backend === normalized || entry.aliases.includes(normalized)
-  );
-}
-
-export function chatProviderBackendId(backend: string | undefined, fallback = "echo"): string {
-  const entry = chatProviderCatalogEntryForBackend(backend);
-  if (entry !== undefined) {
-    return entry.backend;
-  }
-  const trimmed = backend?.trim();
-  return trimmed !== undefined && trimmed.length > 0 ? trimmed.toLowerCase() : fallback;
-}
-
-export function chatProviderDefaultModel(backend: string | undefined): string {
-  const entry = chatProviderCatalogEntryForBackend(backend);
-  if (entry !== undefined) {
-    return entry.defaultModel;
-  }
-  const trimmed = backend?.trim();
-  return trimmed !== undefined && trimmed.length > 0 ? trimmed.toLowerCase() : "echo";
-}
+  chatProviderBackendId,
+  chatProviderCatalogEntryForBackend,
+  type ChatProviderCatalogEntry,
+} from "./provider-catalog-data.js";
 
 export function chatProviderCredentialEnv(backend: string | undefined): string | undefined {
   return chatProviderCatalogEntryForBackend(backend)?.apiKeyEnv;

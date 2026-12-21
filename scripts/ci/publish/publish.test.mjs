@@ -556,3 +556,14 @@ test("the guard refuses staging and rehearsal versions, and still passes x.y.z a
   const pushEnv = { ...GOOD_ENV, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
   assert.deepEqual(refusals({ version: "1.0.3", registries: "npm", env: pushEnv, policy: WITH_REPO, tagCommit: () => null }), []);
 });
+
+test("publish.yml runs pnpm docs:options-check before building a release", () => {
+  const text = readFileSync(join(REPO_ROOT, ".github/workflows/publish.yml"), "utf8");
+  const jobs = Object.fromEntries(jobsOf(parseWorkflow(text, "publish.yml").workflow.value));
+  const buildSteps = jobs.build.steps.map((step) => step.run ?? "").join("\n");
+  assert.match(buildSteps, /pnpm docs:options-check/);
+  assert.ok(
+    buildSteps.indexOf("pnpm docs:options-check") < buildSteps.indexOf("scripts/ci/publish/build.mjs"),
+    "options-check runs before build.mjs",
+  );
+});

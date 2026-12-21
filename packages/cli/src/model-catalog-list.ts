@@ -51,12 +51,12 @@ export async function modelCatalogList(
   const write = (line: string): void => {
     (io.stdout ?? process.stdout).write(`${line}\n`);
   };
-  const env = io.env ?? process.env;
+  const env = io.env ?? process.env; if (args[0] === "refresh") { const [, ...rest] = args; return await (await import("./connect/model-list-refresh.js")).modelsRefreshCommand(rest, io); } // `omega models refresh`
   const json = args.includes("--json");
   const providerFilter = parseFlag(args, "--provider")?.trim().toLowerCase();
   const grep = parseFlag(args, "--grep")?.trim().toLowerCase();
 
-  const { registry, source, models } = await catalogBackedRegistry({ env });
+  const { registry, source, models } = await catalogBackedRegistry({ env }); const overlay = loadModelRegistry({ env: env as NodeJS.ProcessEnv }); if (providerFilter !== undefined && overlay.providers.some((p) => p.id === providerFilter)) return listCustomProvider(providerFilter, overlay, grep, json, write);
   /** A usage error: exit 2, in either output mode, before anything is listed (on standard error with `--json`). */
   const refuse = (text: string): number => {
     if (json) (io.stderr ?? process.stderr).write(`${text}\n`);
@@ -86,17 +86,28 @@ export async function modelCatalogList(
         ...new Set([
           ...registry.listModelIds(p.id),
           ...registry.listEndpoints(p.id).flatMap((e) => (e.defaultModel !== undefined ? [e.defaultModel] : [])),
-          ...catalogModelIdsForVendor(p.id)
+          ...catalogModelIdsForVendor(p.id),
+          // The model registry overlay (~/.omega/models.json, ./.omega/models.json): added models join, hidden ones leave.
+          ...overlayModelsForVendor(p.id, overlay).map((model) => model.id)
         ])
       ]
+        .filter((id) => !isModelHidden(p.id, id, overlay))
         .filter((id) => grep === undefined || id.toLowerCase().includes(grep))
     }))
+    .concat(overlay.providers
+      .filter((custom) => providerFilter === undefined || custom.id === providerFilter)
+      .map((custom) => ({
+        id: custom.id,
+        label: custom.label ?? custom.id,
+        modelIds: overlayModelsForVendor(custom.id, overlay).map((model) => model.id).filter((id) => grep === undefined || id.toLowerCase().includes(grep))
+      })))
     .filter((p) => p.modelIds.length > 0 || providerFilter !== undefined);
 
   if (json) {
-    write(JSON.stringify({ source, catalogModels: models, providers }, null, 2));
+    write(JSON.stringify({ source, catalogModels: models, providers, ...overlayListingJson(overlay) }, null, 2));
     return 0;
   }
+  for (const error of overlay.errors) write(`models.json error (file not applied): ${error}`);
 
   if (source === "builtin") {
     // Say so plainly: an operator comparing this against a vendor's website needs to know the local
@@ -122,12 +133,48 @@ export async function modelCatalogList(
     // A full listing is thousands of lines; show a sample and tell the operator how to see the rest,
     // rather than making them pipe a wall of text into `less` to answer "is my model here?".
     const shown = grep !== undefined || providerFilter !== undefined ? provider.modelIds : provider.modelIds.slice(0, 8);
-    for (const id of shown) write(`  ${id}`);
+    for (const id of shown) write(`  ${id}${overlayRowNote(provider.id, id, overlay)}`);
     if (shown.length < count) {
       write(`  … ${count - shown.length} more — \`omega models --provider ${provider.id}\``);
     }
     write("");
   }
   write("Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--json`");
+  return 0;
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
+import { isModelHidden, loadModelRegistry, overlayModelsForVendor, type MergedModelRegistry } from "./connect/model-registry-overlay.js";
+import { describeOverlayModel } from "./models-registry-command.js";
+
+/** `  · models.json: 1M ctx · $2/$8 per 1M` after a model the overlay defines; empty for a catalog-only model. */
+function overlayRowNote(provider: string, id: string, overlay: MergedModelRegistry): string {
+  const entry = overlay.models.find((model) => model.provider.toLowerCase() === provider.toLowerCase() && model.id === id);
+  return entry !== undefined ? `  · models.json: ${describeOverlayModel(entry)}` : "";
+}
+
+/** The overlay's part of `omega models list --json`: present only when an overlay file exists (the shape is unchanged otherwise). */
+function overlayListingJson(overlay: MergedModelRegistry): { readonly overlay?: Record<string, unknown> } {
+  if (!overlay.files.some((file) => file.exists)) return {};
+  return {
+    overlay: {
+      files: overlay.files.filter((file) => file.exists).map((file) => ({ layer: file.layer, path: file.path, errors: file.errors })),
+      models: overlay.models,
+      hide: overlay.hide
+    }
+  };
+}
+
+/** `omega models --provider <custom id>`: a provider the model registry overlay defines (the catalog has none of it). */
+function listCustomProvider(id: string, overlay: MergedModelRegistry, grep: string | undefined, json: boolean, write: (line: string) => void): number {
+  const custom = overlay.providers.find((provider) => provider.id === id)!;
+  const rows = overlayModelsForVendor(id, overlay).filter((model) => grep === undefined || model.id.toLowerCase().includes(grep));
+  if (json) {
+    write(JSON.stringify({ source: "models.json", catalogModels: 0, providers: [{ id, label: custom.label ?? id, modelIds: rows.map((model) => model.id) }], ...overlayListingJson(overlay) }, null, 2));
+    return 0;
+  }
+  write(`${custom.label ?? id} (${id}) — ${rows.length} model${rows.length === 1 ? "" : "s"} · custom provider, ${custom.baseUrl} (${custom.layer} models.json)`);
+  for (const model of rows) write(`  ${model.id}  · ${describeOverlayModel(model)}`);
+  if (rows.length === 0) write(`  (none yet: omega providers discover ${id}, or omega models add <model> --provider ${id})`);
   return 0;
 }

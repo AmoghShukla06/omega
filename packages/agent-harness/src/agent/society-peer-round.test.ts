@@ -149,7 +149,7 @@ describe("createHarnessAgent's composition record declares only the peer rounds 
   // createHarnessAgent wires no revision executor, so no society run of its takes a round, whatever its profile asks.
   const memberDeclarationHashes = async (taskId: string, society: SocietyConfig) => {
     const { model, peerRequests } = countingModel();
-    const result = await createHarnessAgent({ profile: leanProfile({ id: "lean-peer-declared", society }), provider: model })
+    const result = await createHarnessAgent({ profile: leanProfile({ id: "lean-peer-declared", society }), provider: model, sandboxKind: "local" })
       .runTask({ taskId, goal: "Build a parser and review it", workdir: mkdtempSync(join(tmpdir(), "harness-peer-declared-")) });
     expect(result.status, result.error).toBe("completed");
     expect(peerRequests).toHaveLength(0);

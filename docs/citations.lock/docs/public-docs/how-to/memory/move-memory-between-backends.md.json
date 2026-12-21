@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/memory/move-memory-between-backends.md": {
       "packages/core/src/runtime-tool-forge.ts:289-314": [{ "text": "/**", "sha": "262ac183c497" }],
-      "packages/core/src/sqlite.ts:529-570": [{ "text": "async restoreSnapshot(given: MemorySnapshotBundle, options: MemorySnapshotRestoreOptions = {}): Promise<MemoryVersionSnapshot> {", "sha": "239149e2b036" }],
+      "packages/core/src/sqlite.ts:666-707": [{ "text": "}", "sha": "d88bcb2e352a" }],
       "packages/memory/src/backends/memory-pgvector.ts:339": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "2fa859cbd279" }],
       "packages/memory/src/event-log/hash-chain.ts:73-75": [{ "text": "export function hashCanonical(value: unknown): string {", "sha": "f7ee9ddf128f" }],
       "packages/memory/src/memory-portability-transfer.ts:127-203": [{ "text": "export async function importPortableMemoryBundle(", "sha": "5c69242ecc9a" }],
@@ -18,8 +18,8 @@
       "packages/memory/src/memory-store-conformance.ts:30-39": [{ "text": "*", "sha": "f8710c01c4cd" }],
       "packages/memory/src/memory-store-conformance.ts:393-397": [{ "text": "const legsMode: MemoryStoreConformanceReport[\"legsMode\"] = subject.legs === \"options\" ? \"full\" : \"base-only\";", "sha": "d0b8bfff2c3c" }],
       "packages/memory/src/memory-store-conformance.ts:457": [{ "text": "const baseStore = await createSubject(referenceLegs, bundle);", "sha": "a53f360ef512" }],
-      "packages/memory/src/stores/memory.ts:2953-2955": [{ "text": "* Options for `MemoryConnector.restoreSnapshot`. A restore replaces the store's whole contents (every record,", "sha": "2c451ae920f0" }],
-      "packages/memory/src/stores/memory.ts:2987-2991": [{ "text": "/**", "sha": "933b0da1fa3c" }]
+      "packages/memory/src/stores/memory.ts:2954-2956": [{ "text": "* Options for `MemoryConnector.restoreSnapshot`. A restore replaces the store's whole contents (every record,", "sha": "2c451ae920f0" }],
+      "packages/memory/src/stores/memory.ts:2988-2992": [{ "text": "/**", "sha": "933b0da1fa3c" }]
     }
   }
 }

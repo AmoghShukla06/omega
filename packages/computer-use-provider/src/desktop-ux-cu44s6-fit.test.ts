@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { openBrowserViewer, type BrowserViewer } from "./viewer-bridge.js";
 
 /**
- * OME-44 S6 fit, the viewer page's layout around a failed Hand back. Item 1: at 1440x900 a failed Hand back's error box sat between the
+ * S6 fit, the viewer page's layout around a failed Hand back. Item 1: at 1440x900 a failed Hand back's error box sat between the
  * bar and the 800 px desktop and pushed the desktop's bottom edge below the window. Item 2: the licence line covered the desktop's
  * bottom-right corner. The page runs in headless Chromium against a loopback fake VNC server (security None, one Raw rectangle of a
  * 1280x800 screen) and the boxes are measured; the suite is skipped when Playwright's Chromium is not installed. Nothing leaves 127.0.0.1.
@@ -80,7 +80,7 @@ const overlap = (a: Box, b: Box): number =>
 
 const HAS_CHROMIUM = (() => { try { return existsSync(chromium.executablePath()); } catch { return false; } })();
 
-describe.skipIf(!HAS_CHROMIUM)("OME-44 S6 fit in headless Chromium against a loopback fake desktop", () => {
+describe.skipIf(!HAS_CHROMIUM)("S6 fit in headless Chromium against a loopback fake desktop", () => {
   let server: Server;
   let port = 0;
   let browser: Browser;

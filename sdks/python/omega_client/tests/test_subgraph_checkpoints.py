@@ -82,6 +82,84 @@ class SubgraphCheckpointContracts(_helpers.RemoteClientTests):
                 call()
         self.assertEqual(server.calls, [])
 
+    def test_get_history_preserves_checkpoint_ns_on_items(self):
+        page = {
+            "order": "newest_first",
+            "items": [
+                {
+                    "threadId": "t 1",
+                    "checkpointNs": "mid:leaf",
+                    "checkpoint": {"id": "c/2", "state": {"step": 2}, "nextNodeIds": [], "createdAt": "2026-12-15T10:00:02Z"},
+                    "metadata": {"source": "loop"},
+                },
+                {
+                    "threadId": "t 1",
+                    "checkpointNs": "mid:leaf",
+                    "checkpoint": {"id": "c/1", "state": {"step": 1}, "nextNodeIds": ["next"], "createdAt": "2026-12-15T10:00:01Z"},
+                    "metadata": {},
+                },
+            ],
+            "before": None,
+        }
+        server = self.fixture(responder=lambda call: json_reply(page))
+        history = self.client(server).threads.get_history("t 1", checkpoint={"checkpoint_ns": "mid:leaf"})
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]["checkpoint"]["checkpoint_ns"], "mid:leaf")
+        self.assertEqual(history[0]["checkpoint"]["checkpoint_id"], "c/2")
+        self.assertEqual(history[0]["parent_checkpoint"]["checkpoint_ns"], "mid:leaf")
+        self.assertEqual(history[0]["parent_checkpoint"]["checkpoint_id"], "c/1")
+        self.assertEqual(history[1]["checkpoint"]["checkpoint_ns"], "mid:leaf")
+        self.assertIsNone(history[1]["parent_checkpoint"])
+
+    def test_get_history_pages_namespaced_history_with_before_checkpoint(self):
+        page = {
+            "order": "newest_first",
+            "items": [
+                {
+                    "threadId": "t 1",
+                    "checkpointNs": "mid:leaf",
+                    "checkpoint": {"id": "c/2", "state": {"step": 2}, "nextNodeIds": [], "createdAt": "2026-12-15T10:00:02Z"},
+                    "metadata": {"source": "loop"},
+                },
+                {
+                    "threadId": "t 1",
+                    "checkpointNs": "mid:leaf",
+                    "checkpoint": {"id": "c/1", "state": {"step": 1}, "nextNodeIds": ["next"], "createdAt": "2026-12-15T10:00:01Z"},
+                    "metadata": {},
+                },
+            ],
+            "before": "c/1",
+        }
+        server = self.fixture(responder=lambda call: json_reply(page))
+        threads = self.client(server).threads
+        history = threads.get_history("t 1", checkpoint={"checkpoint_ns": "mid:leaf"})
+        # Paging with the documented before=<last item>["checkpoint"] pattern with matching selector
+        threads.get_history("t 1", checkpoint={"checkpoint_ns": "mid:leaf"}, before=history[-1]["checkpoint"])
+        # Paging with before=<last item>["checkpoint"] alone carries its checkpoint_ns as checkpointNs
+        threads.get_history("t 1", before=history[-1]["checkpoint"])
+        # Paging with a LangGraph config carrying checkpoint_ns under configurable
+        threads.get_history("t 1", before={"configurable": {"checkpoint_id": "c/1", "checkpoint_ns": "mid:leaf"}})
+        # Paging with a before dict omitting checkpoint_ns keeps the selector namespace
+        threads.get_history("t 1", checkpoint={"checkpoint_ns": "mid:leaf"}, before={"checkpoint_id": "c/1"})
+        self.assertEqual([(m, p) for m, p, _ in self.calls(server)], [
+            ("GET", THREAD + "/history?checkpointNs=mid%3Aleaf"),
+            ("GET", THREAD + "/history?before=c%2F1&checkpointNs=mid%3Aleaf"),
+            ("GET", THREAD + "/history?before=c%2F1&checkpointNs=mid%3Aleaf"),
+            ("GET", THREAD + "/history?before=c%2F1&checkpointNs=mid%3Aleaf"),
+            ("GET", THREAD + "/history?before=c%2F1&checkpointNs=mid%3Aleaf"),
+        ])
+        # Explicit namespace mismatches and invalid before checkpoint_ns values are refused before dispatch
+        for bad_call in (
+            lambda: threads.get_history("t 1", checkpoint={"checkpoint_ns": "mid:leaf"}, before={"checkpoint_id": "c/1", "checkpoint_ns": "other"}),
+            lambda: threads.get_history("t 1", checkpoint={"checkpoint_ns": "mid:leaf"}, before={"checkpoint_id": "c/1", "checkpoint_ns": ""}),
+            lambda: threads.get_history("t 1", before={"checkpoint_id": "c/1", "checkpoint_ns": "   "}),
+            lambda: threads.get_history("t 1", before={"checkpoint_id": "c/1", "checkpoint_ns": 1}),
+            lambda: threads.get_history("t 1", before={"checkpoint_id": "c/1", "checkpoint_ns": None}),
+        ):
+            with self.assertRaises(ValueError):
+                bad_call()
+        self.assertEqual(len(server.calls), 5)
+
     def test_async_facade_sends_the_namespace(self):
         aio = importlib.import_module("omega_client.aio")
         server = self.fixture(responder=lambda call: json_reply(STATE))

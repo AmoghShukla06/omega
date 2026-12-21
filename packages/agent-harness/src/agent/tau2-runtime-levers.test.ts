@@ -85,7 +85,8 @@ describe("harness opt-in runtime levers (dedupeIdenticalMutations, rawStringTool
           strictAllowedTools: true
         }),
         provider,
-        extraTools: [lookup, cancel]
+        extraTools: [lookup, cancel],
+        sandboxKind: "local"
       });
 
       const res = await agent.runTask({
@@ -134,7 +135,8 @@ describe("harness opt-in runtime levers (dedupeIdenticalMutations, rawStringTool
       const agent = createHarnessAgent({
         profile: leanProfile({ webSearch: false, verifyGate: "off", dedupeIdenticalMutations: true }),
         provider,
-        extraTools: [charge]
+        extraTools: [charge],
+        sandboxKind: "local"
       });
       const res = await agent.runTask({ taskId: "t2", goal: "Refund R9", workdir: dir, allowedTools: ["issue_refund"] });
       expect(res.status).toBe("completed");

@@ -1,4 +1,4 @@
-// OME-1579: where this host gives chat's shell no Linux mount namespace, nothing auto-runs.
+// where this host gives chat's shell no Linux mount namespace, nothing auto-runs.
 import { describe, expect, it, vi } from "vitest";
 import type { LocalSandbox, ToolApprovalRequest } from "@omega/core";
 import { makeChatApproveTool } from "./approval-gate.js";
@@ -32,7 +32,7 @@ function terminal(command: string, args: string[]): ToolApprovalRequest {
 
 const trusted = (): boolean => true;
 
-describe("OME-1579 unconfined chat shell", () => {
+describe("unconfined chat shell", () => {
   it("reads the sandbox's mount namespace report", () => {
     expect(chatShellUnconfined(sandboxWithMount({ enforced: false }))).toBe(true);
     expect(chatShellUnconfined(sandboxWithMount({ enforced: true }))).toBe(false);

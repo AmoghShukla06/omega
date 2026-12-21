@@ -695,7 +695,7 @@ Checkpoint = CheckpointState
 
 class ThreadHistoryState(TypedDict, total=False):
     """One item of LangGraph's thread history (threads.get_history): the checkpoint's values, next nodes and tasks, its interrupts
-    (empty for a checkpoint of this server), created_at, a checkpoint reference (thread_id, checkpoint_ns "", checkpoint_id,
+    (empty for a checkpoint of this server), created_at, a checkpoint reference (thread_id, checkpoint_ns, checkpoint_id,
     checkpoint_map {}), the next older item's as parent_checkpoint (None for the oldest of a page) and metadata. A server-sent
     native LangGraph view is passed through whole."""
     values: JsonObject

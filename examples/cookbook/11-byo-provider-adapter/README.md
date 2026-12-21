@@ -78,17 +78,17 @@ Live mode skips the agent and certifies with `live: true`: `examples/cookbook/11
 
 <!-- include: examples/cookbook/11-byo-provider-adapter/index.mjs#L17-L24 -->
 ```js
-import { estimateSerializedInputTokensUpperBound, runAgent, tool } from "@omega/core";
+import { estimateSerializedInputTokensUpperBound, runAgent, tool } from "@future-agi/omega-core";
 import {
   createOmegaModelProviderAdapter,
   runOmegaModelProviderConformanceKit
-} from "../../../packages/model-provider-adapter/dist/index.js";
+} from "@future-agi/omega-model-provider-adapter";
 import { isMain } from "../_shared/fixtures.mjs";
-import { isLive, lastToolOutputs, liveOrScripted } from "@omega/core/testing";
+import { isLive, lastToolOutputs, liveOrScripted } from "@future-agi/omega-core/testing";
 import { startInferenceService } from "./inference-service.mjs";
 ```
 
-The model provider adapter is published as `@future-agi/omega-model-provider-adapter`. This checkout-based recipe imports its built file by path.
+The model provider adapter is published as `@future-agi/omega-model-provider-adapter`, and this recipe imports it directly by package name.
 
 </details>
 
@@ -109,7 +109,7 @@ The service takes `POST /v1/generate` with `authorization: Bearer <key>`. Each f
 
 <details><summary>Source</summary>
 
-`ModelRequest`: `packages/core/src/types.ts:363`. `ModelResponse`: `packages/core/src/types.ts:689`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
+`ModelRequest`: `packages/core/src/types.ts:363`. `ModelResponse`: `packages/core/src/types.ts:697`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
 
 </details>
 
@@ -160,7 +160,7 @@ Keep the call ids. The model's call and the tool's result are linked only by `ca
 
 <details><summary>Source</summary>
 
-The request the runtime builds: `packages/core/src/runtime.ts:5248-5277`, with the run's abort signal from `packages/core/src/runtime.ts:5252`.
+The request the runtime builds: `packages/core/src/runtime.ts:5278-5307`, with the run's abort signal from `packages/core/src/runtime.ts:5282`.
 
 </details>
 
@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6698-6800`. The single smoke call: `packages/core/src/models.ts:6444`. The challenge: `packages/core/src/models.ts:9570-9600`. The exact match: `packages/core/src/models.ts:9562-9568`. The status rule: `packages/core/src/models.ts:7402-7412`. The redaction: `packages/core/src/models.ts:7424-7441`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6836-6938`. The single smoke call: `packages/core/src/models.ts:6582`. The challenge: `packages/core/src/models.ts:9820-9850`. The exact match: `packages/core/src/models.ts:9812-9818`. The status rule: `packages/core/src/models.ts:7546-7556`. The redaction: `packages/core/src/models.ts:7568-7585`.
 
 </details>
 

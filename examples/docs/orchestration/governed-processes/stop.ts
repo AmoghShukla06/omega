@@ -13,7 +13,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "export-desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   let workspace: string | undefined;
   const exporter = harness.defineAgentProcess({

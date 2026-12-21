@@ -126,7 +126,7 @@ describe("a canceled run reports the usage it spent, through createHarnessAgent'
         return response;
       }
     };
-    const result = await createHarnessAgent({ profile: leanProfile({ id: "lean-usage", maxTurns: MAX_TURNS }), provider }).runTask({
+    const result = await createHarnessAgent({ profile: leanProfile({ id: "lean-usage", maxTurns: MAX_TURNS }), provider, sandboxKind: "local" }).runTask({
       taskId: "single-abort-usage",
       goal: "Write the step files.",
       workdir: mkdtempSync(join(tmpdir(), "harness-usage-")),
@@ -166,7 +166,7 @@ describe("a canceled run reports the usage it spent, through createHarnessAgent'
         }
       };
       const profile = leanProfile({ id: ledger ? "lean-usage-ledger" : "lean-usage-no-ledger", maxTurns: MAX_TURNS });
-      const result = await createHarnessAgent({ profile: ledger ? withLedger(profile) : profile, provider, extraTools: [recordStep] }).runTask({
+      const result = await createHarnessAgent({ profile: ledger ? withLedger(profile) : profile, provider, extraTools: [recordStep], sandboxKind: "local" }).runTask({
         taskId: ledger ? "between-calls-ledger" : "between-calls",
         goal: "Record the steps.",
         workdir: mkdtempSync(join(tmpdir(), "harness-usage-")),
@@ -210,7 +210,7 @@ describe("a canceled run reports the usage it spent, through createHarnessAgent'
         return response;
       }
     };
-    const result = await createHarnessAgent({ profile: ledger ? withLedger(profile) : profile, provider }).runTask({
+    const result = await createHarnessAgent({ profile: ledger ? withLedger(profile) : profile, provider, sandboxKind: "local" }).runTask({
       taskId: ledger ? "society-member-usage-ledger" : "society-member-usage",
       goal: "Build a parser and review it",
       workdir: mkdtempSync(join(tmpdir(), "harness-usage-"))

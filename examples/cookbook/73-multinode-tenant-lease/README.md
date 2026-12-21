@@ -264,7 +264,7 @@ Only the write is refused. The model call is not stopped, and any side effect th
 
 <details><summary>Source</summary>
 
-Core's default Postgres client (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-348`) and the `psql` call it shares, with the password in `PGPASSWORD` and the SQL in `--command` (`packages/core/src/harness-os/runtime/psql-bridge.ts:532-548`); the reference client (`examples/multinode/pg-client.mjs:27-34`); the router's status (`examples/multinode/router.mjs:33`); `routedFetch` (`packages/core/src/harness-os/tenant-lease/routed-fetch.ts:50`).
+Core's default Postgres client (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:351-402`) and the `psql` call it shares, with the password in `PGPASSWORD` and the SQL in `--command` (`packages/core/src/harness-os/runtime/psql-bridge.ts:587-604`); the reference client (`examples/multinode/pg-client.mjs:27-34`); the router's status (`examples/multinode/router.mjs:33`); `routedFetch` (`packages/core/src/harness-os/tenant-lease/routed-fetch.ts:50`).
 
 </details>
 

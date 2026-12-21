@@ -634,7 +634,7 @@
       "owner": "nik13",
       "tracking": "the workspace move to vitest 4 (OSS public gate, READINESS 3.13)",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+      "accepted": "2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
     },
     {
       "tool": "osv-scanner",
@@ -648,7 +648,7 @@
       "owner": "nik13",
       "tracking": "the workspace move to vitest 4 (OSS public gate, READINESS 3.13)",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+      "accepted": "2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
     },
     {
       "tool": "osv-scanner",
@@ -662,7 +662,7 @@
       "owner": "nik13",
       "tracking": "watch Semgrep releases for an mcp pin of 1.30.0 or later; bump this lock and SEC-S0's together",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+      "accepted": "2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
     },
     {
       "tool": "osv-scanner",
@@ -676,7 +676,7 @@
       "owner": "nik13",
       "tracking": "watch Semgrep releases for an mcp pin of 1.30.0 or later; bump this lock and SEC-S0's together",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: re-review 2026-12-30; no Semgrep release lifts the mcp==1.29.0 pin yet"
+      "accepted": "2026-11-30 triage: re-review 2026-12-30; no Semgrep release lifts the mcp==1.29.0 pin yet"
     },
     {
       "tool": "semgrep",
@@ -779,7 +779,7 @@
       "owner": "nik13",
       "tracking": "the robotics-ros2-provider package's live conformance test image (packages/robotics-ros2-provider/test/rosbridge)",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: re-read; still a test-only image that is never published or deployed, accepted again until the expiry"
+      "accepted": "2026-11-30 triage: re-read; still a test-only image that is never published or deployed, accepted again until the expiry"
     },
     {
       "tool": "semgrep",
@@ -789,7 +789,7 @@
       "file": "packages/cli/src/runs-search.ts",
       "line": 220,
       "reason": "no wkhtmltoimage (or any HTML-to-image tool) is used there: the match is a call to the configured model provider's generate() with run-search planner messages; false positive",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; any edit to the matched lines makes it a new finding"
+      "reviewed": "2026-11-30 triage: the match read in its file; any edit to the matched lines makes it a new finding"
     },
     {
       "tool": "semgrep",
@@ -799,7 +799,7 @@
       "file": "packages/studio-adapter-bridge/src/postgres-provision.ts",
       "line": 644,
       "reason": "every interpolated name and value goes through ident() (double-quote escaping of an identifier) or literal() (quote escaping of a string literal) in this file; the database name here is ident() of current_database(), so nothing reaches the statement unescaped",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; any edit to the matched lines makes it a new finding"
+      "reviewed": "2026-11-30 triage: the match read in its file; any edit to the matched lines makes it a new finding"
     },
     {
       "tool": "semgrep",
@@ -809,7 +809,7 @@
       "file": "rsi/components/landlock-exec.py",
       "line": 357,
       "reason": "the research sandbox's Landlock wrapper: it execs the argv and env of the spec its own parent harness wrote, after the Landlock ruleset, rlimits and PR_SET_DUMPABLE 0 are applied; executing exactly that command is its purpose, and the environment is the spec's, not the caller's",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; any edit to the matched lines makes it a new finding"
+      "reviewed": "2026-11-30 triage: the match read in its file; any edit to the matched lines makes it a new finding"
     },
     {
       "tool": "semgrep",
@@ -822,7 +822,7 @@
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -835,7 +835,7 @@
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -848,7 +848,7 @@
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -861,7 +861,7 @@
       "owner": "nik13",
       "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -874,7 +874,7 @@
       "owner": "nik13",
       "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -887,7 +887,7 @@
       "owner": "nik13",
       "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -900,7 +900,7 @@
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -913,7 +913,7 @@
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -926,7 +926,7 @@
       "owner": "nik13",
       "tracking": "the omega_bridge crewai proof fixture: add a non-root USER before the ENTRYPOINT",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -939,7 +939,7 @@
       "owner": "nik13",
       "tracking": "the omega_bridge crewai proof fixture: parse the report with defusedxml or read pytest's result another way",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -952,7 +952,7 @@
       "owner": "nik13",
       "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -965,7 +965,7 @@
       "owner": "nik13",
       "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -978,7 +978,7 @@
       "owner": "nik13",
       "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
       "expires": "2026-12-30",
-      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "gitleaks",
@@ -1234,9 +1234,9 @@
     },
     {
       "tool": "gitleaks",
-      "fingerprint": "1507a0e7e8f8f800e19738756d7b446d6521e46763c213ee221b6ef4c15e53d3",
+      "fingerprint": "02150311e645a099e07a39cf09e4f133f0265099fffe0fc22785ee3dc93ec0cd",
       "rule": "generic-api-key",
-      "file": "packages/cli/src/chat/rl1906-chat-regexp-boundaries.test.ts",
+      "file": "packages/cli/src/chat/chat-regexp-boundaries.test.ts",
       "kind": "false-positive",
       "reason": "An environment variable name in a test dotenv file, not a value; the test checks that only names are read from the file.",
       "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
@@ -1405,20 +1405,11 @@
     },
     {
       "tool": "gitleaks",
-      "fingerprint": "a9b9a0afbb321f818f0e608c0eb90fb84ebd43dc5d8e5c2042a3f306d652d6de",
+      "fingerprint": "aea57fb01e1c7aa7c1cfe8f9ab610011cc2356e2f5902dbdd05283d396103dac",
       "rule": "generic-api-key",
-      "file": "packages/cli/src/rl1906-regexp-boundaries.test.ts",
+      "file": "packages/cli/src/regexp-boundaries.test.ts",
       "kind": "false-positive",
       "reason": "A made-up token built from plain words, used to prove the token check and the masker catch it.",
-      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
-    },
-    {
-      "tool": "gitleaks",
-      "fingerprint": "1d61c98be4b62886d0c05f282bc2a69d39202f3a775c006b90cb31858c5a4dc8",
-      "rule": "generic-api-key",
-      "file": "packages/cli/src/rl1906-regexp-boundaries.test.ts",
-      "kind": "false-positive",
-      "reason": "An environment variable name used as a key in test environment maps and dotenv text, not a value.",
       "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
     },
     {
@@ -1617,7 +1608,7 @@
       "file": "packages/core/src/skill-artifact-secret-pattern.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1626,7 +1617,7 @@
       "file": "packages/memory/src/guards/secret-scan-aws-secret-key.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1635,7 +1626,7 @@
       "file": "packages/studio-ui/src/interrupts/decision-answer-echo-r2.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1644,7 +1635,7 @@
       "file": "docs/public-docs/integrations/tools/browser-options.md",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1653,7 +1644,7 @@
       "file": "packages/agent-server/src/serve/langgraph-stream-errors.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1662,7 +1653,7 @@
       "file": "packages/agent-server/src/serve/langgraph-wire-thread-stream.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1671,7 +1662,7 @@
       "file": "packages/agent-server/src/serve/mounts/custom-asgi.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1680,7 +1671,7 @@
       "file": "packages/agent-server/src/serve/run-store-url.postgres.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1689,7 +1680,7 @@
       "file": "packages/browser-tools-provider/src/cdp-pipe-bridge.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1698,7 +1689,7 @@
       "file": "packages/browser-tools-provider/src/page-logs-r12.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1707,7 +1698,7 @@
       "file": "packages/browser-tools-provider/src/page-logs-r12.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1716,7 +1707,7 @@
       "file": "packages/browser-tools-provider/src/page-logs-r13.test.ts",
       "kind": "false-positive",
       "reason": "synthetic, confirmed by owner 11-30",
-      "reviewed": "2026-11-30 OME-1283: held at triage, then confirmed synthetic by its owner; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 held at triage, then confirmed synthetic by its owner; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1725,7 +1716,7 @@
       "file": "packages/browser-tools-provider/src/page-logs-r14-live.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1734,7 +1725,7 @@
       "file": "packages/browser-tools-provider/src/page-logs-r16.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1743,7 +1734,7 @@
       "file": "packages/browser-tools-provider/src/page-logs-r16.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1752,7 +1743,7 @@
       "file": "packages/browser-tools-provider/src/page-logs-r16.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1761,7 +1752,7 @@
       "file": "packages/browser-tools-provider/src/page-logs-r19-oracles.test-support.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1770,7 +1761,7 @@
       "file": "packages/browser-tools-provider/src/page-logs-r19.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1779,7 +1770,7 @@
       "file": "packages/cli/src/connect/token-error-body-trailing-escape-r6.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1788,7 +1779,7 @@
       "file": "packages/cli/src/delegated-work-review-merge-run.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1797,7 +1788,7 @@
       "file": "packages/cli/src/deploy-cut-invisible-r5.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1806,7 +1797,7 @@
       "file": "packages/cli/src/deploy-cut-invisible-r5.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1815,7 +1806,7 @@
       "file": "packages/cli/src/deploy-cut-straddle-r4.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1824,7 +1815,7 @@
       "file": "packages/cli/src/deploy-cut-straddle-r4.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1833,7 +1824,7 @@
       "file": "packages/cli/src/deploy-env-real-gates.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1842,7 +1833,7 @@
       "file": "packages/cli/src/deploy-local-reuse-unproven.e2e.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1851,7 +1842,7 @@
       "file": "packages/cli/src/deploy-project-env.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1860,7 +1851,7 @@
       "file": "packages/cli/src/deploy-trailing-escape-r6.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1869,7 +1860,7 @@
       "file": "packages/cli/src/deploy-trailing-escape-r6.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1878,7 +1869,7 @@
       "file": "packages/cli/src/display-complete-text-short-start.red.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1887,7 +1878,7 @@
       "file": "packages/cli/src/display-remembered-short-r6.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1896,7 +1887,7 @@
       "file": "packages/cli/src/display-split-csi-introducer-r6.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1905,7 +1896,7 @@
       "file": "packages/cli/src/evidence-integrity-masking.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1914,7 +1905,7 @@
       "file": "packages/cli/src/experiment-start.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1923,7 +1914,7 @@
       "file": "packages/cli/src/prompt-remote.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1932,7 +1923,7 @@
       "file": "packages/cli/src/runs-compare.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1941,7 +1932,7 @@
       "file": "packages/cli/src/runs-cost-unpriced-line.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1950,7 +1941,7 @@
       "file": "packages/cli/src/runs-create.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1959,7 +1950,7 @@
       "file": "packages/cli/src/sandbox-command.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1968,7 +1959,7 @@
       "file": "packages/cli/src/sandbox-stop.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1977,7 +1968,7 @@
       "file": "packages/cli/src/serve-run-store-url.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1986,7 +1977,7 @@
       "file": "packages/cli/src/threads-command.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -1995,7 +1986,7 @@
       "file": "packages/cli/src/threads-command.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2004,7 +1995,7 @@
       "file": "packages/cli/src/trace-ship.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2013,7 +2004,7 @@
       "file": "packages/cli/src/workflow-interrupt-polish.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2022,7 +2013,7 @@
       "file": "packages/computer-use-provider/src/novnc-manifest.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2031,7 +2022,7 @@
       "file": "packages/computer-use-provider/src/novnc-manifest.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2040,7 +2031,7 @@
       "file": "packages/computer-use-provider/src/novnc-manifest.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2049,7 +2040,7 @@
       "file": "packages/computer-use-provider/src/novnc-manifest.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2058,7 +2049,7 @@
       "file": "packages/computer-use-provider/src/novnc-manifest.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2067,7 +2058,7 @@
       "file": "packages/computer-use-provider/src/viewer-refuse.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2076,7 +2067,7 @@
       "file": "packages/core/src/a2a-client-v1.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2085,7 +2076,7 @@
       "file": "packages/core/src/durable-task-partial-tenancy.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2094,7 +2085,7 @@
       "file": "packages/core/src/mcp-logging.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2103,7 +2094,7 @@
       "file": "packages/core/src/mcp-logging.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2112,7 +2103,7 @@
       "file": "packages/core/src/model-requested-applied-defaults.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2121,7 +2112,7 @@
       "file": "packages/core/src/workflow-expiry-due.test.ts",
       "kind": "false-positive",
       "reason": "synthetic, confirmed by owner 11-30",
-      "reviewed": "2026-11-30 OME-1283: held at triage, then confirmed synthetic by its owner; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 held at triage, then confirmed synthetic by its owner; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2130,7 +2121,7 @@
       "file": "packages/langchain-adapter/src/langgraph-store.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2139,7 +2130,7 @@
       "file": "packages/memory/src/memory-tombstones-erasure-wins.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2148,7 +2139,7 @@
       "file": "packages/memory/src/memory-tombstones.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2157,7 +2148,7 @@
       "file": "packages/memory/src/pollution-red/medium-low-b2-clean-fuzz.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2166,7 +2157,7 @@
       "file": "packages/sdk/examples/experiments.test.mjs",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2175,7 +2166,7 @@
       "file": "packages/studio-adapter-bridge/src/preset-context.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2184,7 +2175,7 @@
       "file": "packages/studio-ui/src/app/run-name-title.test.tsx",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2193,7 +2184,7 @@
       "file": "packages/studio-ui/src/fork/credential-guard.test.tsx",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2202,7 +2193,7 @@
       "file": "packages/studio-ui/src/graph/tt8-edited-preview.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2211,7 +2202,7 @@
       "file": "packages/studio-ui/src/interrupts/decision-withdrawn-draft-mask.test.tsx",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2220,7 +2211,7 @@
       "file": "packages/studio/src/approvals/approvals-r3.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2229,7 +2220,7 @@
       "file": "packages/studio/src/presets/bridge-context-presets.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2238,7 +2229,7 @@
       "file": "packages/studio/src/runs/postgres-crons.postgres.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2247,7 +2238,7 @@
       "file": "packages/studio/src/stream/modes/langgraph-interleaved-redaction.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2256,7 +2247,7 @@
       "file": "packages/studio/src/stream/modes/langgraph-list-content-lanes.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2265,7 +2256,7 @@
       "file": "packages/studio/src/stream/modes/langgraph-tool-calls.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2274,7 +2265,7 @@
       "file": "packages/studio/src/subagents/subagent-tap-mask.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2283,7 +2274,7 @@
       "file": "sdks/python/omega_bridge/test_langgraph_content_free.py",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2292,7 +2283,7 @@
       "file": "sdks/python/omega_bridge/test_langgraph_messages_tool_calls.py",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2301,7 +2292,7 @@
       "file": "sdks/python/omega_bridge/test_langgraph_stream_fidelity.py",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2310,7 +2301,7 @@
       "file": "packages/studio-ui/src/fork/credential-guard.test.tsx",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2319,7 +2310,7 @@
       "file": "packages/studio-ui/src/fork/credential-value-name.test.tsx",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2328,7 +2319,7 @@
       "file": "packages/memory/src/guards/secret-scan-aws-secret-key.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2337,7 +2328,7 @@
       "file": "packages/cli/src/connect/token-error-body.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2346,7 +2337,7 @@
       "file": "packages/cli/src/web-command-spec-vertex.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2355,7 +2346,7 @@
       "file": "packages/core/src/secret-redaction.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2364,7 +2355,7 @@
       "file": "packages/core/src/token-endpoint-error-body.test.ts",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2373,7 +2364,7 @@
       "file": "packages/studio-ui/src/fork/credential-guard.test.tsx",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "gitleaks",
@@ -2382,7 +2373,7 @@
       "file": "packages/studio-ui/src/fork/credential-value-name.test.tsx",
       "kind": "false-positive",
       "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
-      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+      "reviewed": "2026-11-30 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
     },
     {
       "tool": "osv-scanner",
@@ -2738,7 +2729,25 @@
       "file": "packages/cli/src/connect/foreign-readers.test.ts",
       "kind": "false-positive",
       "reason": "synthetic unit-test fixture for OpenCode read-only auth.json reader coverage, never issued",
-      "reviewed": "2026-12-15 OME-2694 triage: the match read in its file; synthetic test fixture, not a credential"
+      "reviewed": "2026-12-15 triage: the match read in its file; synthetic test fixture, not a credential"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d8dc2e5f0abae809b82c616fca866bee6491db9de2547dd0c9ef2dbde1322628",
+      "rule": "curl-auth-header",
+      "file": "packages/cli/src/chat/approval-gate-previews.test.ts",
+      "kind": "false-positive",
+      "reason": "synthetic Authorization Bearer test fixture in renderConfirmGate approval masking unit test, never issued",
+      "reviewed": "2026-12-16 triage: read in approval-gate-previews.test.ts; synthetic sk-proj test string exercising credential redaction"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ecccc4a442c0302d18706a974ef655d066d1ad4358044a0b3f8cbccb3807ab1b",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/credential-value.test.ts",
+      "kind": "false-positive",
+      "reason": "synthetic sk-proj/sk-or-v1 fixture literals in MUST_REDACT unit test table verifying secret prefix detection, never issued",
+      "reviewed": "2026-12-16 triage: read in credential-value.test.ts; synthetic test table fixture only"
     }
   ]
 }

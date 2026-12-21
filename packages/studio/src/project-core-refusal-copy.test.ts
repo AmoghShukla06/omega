@@ -1,4 +1,4 @@
-// OME-1047: the project-core refusal names what was refused, why, and the fix.
+// the project-core refusal names what was refused, why, and the fix.
 // `omega init` from a source checkout prints a `pnpm install` that places a copy or link of the core in the
 // project's node_modules. Served by another omega, that @omega/core is refused at the one catch in
 // projectDependencyNamespaces (module-scope.ts), and the user sees only this message. The catch covers more than

@@ -95,7 +95,7 @@ export async function main(name = "failed-calls"): Promise<string> {
     }
     case "draft-tool": {
       const rootDir = mkdtempSync(path.join(tmpdir(), "omega-draft-tool-"));
-      const harness = await defineHarness({ name: "tools", rootDir }).start();
+      const harness = await defineHarness({ name: "tools", rootDir, sandbox: "local" }).start();
       try {
         const doubler = harness.defineTool({
           name: "doubler",

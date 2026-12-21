@@ -210,7 +210,7 @@ export function createPromptWorkflowSlashCommands<Ctx extends PromptWorkflowSlas
     },
     {
       name: "/branch",
-      summary: "ask the agent to create/switch a governed git branch \u2014 /branch <name>",
+      summary: "ask the agent to create/switch a governed git branch \u2014 /branch <name> (to branch this conversation, use /fork)",
       acceptsArgs: true,
       source: "builtin",
       run: (line, ctx) => {
@@ -231,6 +231,8 @@ export function createPromptWorkflowSlashCommands<Ctx extends PromptWorkflowSlas
           sourceBuilder: "buildBranchPrompt",
           next: ["/branch <name>", "/git branch", "/status --json"]
         });
+        // People who know `/branch` from other tools expect it to branch the conversation.
+        if (!parsed.json) writeOut(input.io, `  ${BRANCH_FORK_POINTER}.\n`);
       }
     },
     {
@@ -738,6 +740,9 @@ export function buildCommitPrompt(message: string): string {
   ].join("\n");
 }
 
+/** The one-line pointer `/branch` prints: in Omega, the conversation is branched with `/fork`. */
+export const BRANCH_FORK_POINTER = "To branch this conversation, use /fork";
+
 export function buildBranchPrompt(branchName: string): string {
   return [
     `Create or switch to git branch '${branchName}' for this work.`,
@@ -760,9 +765,11 @@ function formatMissingBranch(parsed: ParsedBranchArgs): string {
         detail: "missing branch name",
         valid: ["/branch <name>", "--json"],
         examples: ["/branch feature/chat-polish"],
+        hint: BRANCH_FORK_POINTER,
         next: {
           help: "/help branch",
-          commandsJson: "/commands branch --json"
+          commandsJson: "/commands branch --json",
+          forkConversation: "/fork [session-id]"
         }
       }
     })}\n`;
@@ -773,6 +780,7 @@ function formatMissingBranch(parsed: ParsedBranchArgs): string {
     parsed.args.length > 0 ? `  Arguments: ${parsed.args}` : "  Arguments: none",
     "  Valid: /branch <name> | --json",
     "  Try: /branch feature/chat-polish",
+    `  ${BRANCH_FORK_POINTER}: /fork [session-id]`,
     "  Search: /help branch",
     ""
   ].join("\n");

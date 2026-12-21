@@ -31,7 +31,7 @@
 /* Below 1280 px the conversations button and Story / Map, which the header holds for other entries (ChatScreen.tsx). */
 .agent-graph-controls { display: contents; }
 /* Timing in the map pane (calls/TimingView.tsx): its header leaves room at its end for the Chat/Graph toggle above,
-   which is about 124 px wide (OME-842 round 7); a narrow window puts the toggle in a bar of its own (below). */
+   which is about 124 px wide (round 7); a narrow window puts the toggle in a bar of its own (below). */
 .agent-graph .timing-summary { padding-inline-end: 140px; }
 .agent-tools {
   margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; max-width: 280px; padding: 6px 10px;

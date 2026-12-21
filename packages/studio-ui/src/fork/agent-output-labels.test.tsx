@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// An agent step's output, edited as a form (OME-40): History's Edit state (the step's raw state) and Edit output and fork
+// An agent step's output, edited as a form: History's Edit state (the step's raw state) and Edit output and fork
 // (the output with its ids left out) name each field in words a person reads: Answer, Tool results, Things it learned and
 // Memories it wrote, not the keys the run writes (content, toolResults, learningItems, memoriesWritten). The boxes keep
 // their key test ids, and a problem with a box says its words. Real form and panel on jsdom; the connection is stubbed.

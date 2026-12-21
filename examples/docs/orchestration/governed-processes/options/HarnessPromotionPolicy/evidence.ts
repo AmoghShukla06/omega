@@ -12,7 +12,8 @@ export async function main() {
     const harness = await defineHarness({
       name: "desk",
       sandboxOptions: { baseDir: join(root, "sandboxes") },
-      promotionPolicy
+      promotionPolicy,
+      sandbox: "local"
     }).start();
     const { decision } = await harness.runGovernedCommand({
       command: process.execPath,

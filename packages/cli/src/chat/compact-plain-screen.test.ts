@@ -6,7 +6,7 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message, type ModelP
 import { chatCommand } from "../chat-command.js";
 import { formatWorkflowCockpitSummaryForUser } from "./workflow-cockpit-summary.js";
 
-// OME-1135 S5 (OME-1160): the human /compact, /context, /history and /resume screens name no internal route or
+// S5: the human /compact, /context, /history and /resume screens name no internal route or
 // mode (the demo take showed "elastic|auto|direct|organism|society"), and /history rows show the text without raw
 // markdown markers while the stored and model-facing rows keep their bytes.
 const ROUTE_WORDS = ["elastic", "organism", "organisms", "society", "societies"];
@@ -43,11 +43,11 @@ async function* scripted(lines: readonly string[]): AsyncIterable<string> {
   for (const line of lines) yield line;
 }
 
-describe("human screens speak in user terms and /history shows plain text (OME-1135 S5)", () => {
+describe("human screens speak in user terms and /history shows plain text (S5)", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-plain-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-plain-"));
     workspace = path.join(parent, "porto-ws");
     mkdirSync(workspace);
   });

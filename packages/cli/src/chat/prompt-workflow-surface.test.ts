@@ -97,7 +97,8 @@ describe("prompt workflow slash surface", () => {
         examples: ["/branch feature/chat-polish"],
         next: {
           help: "/help branch",
-          commandsJson: "/commands branch --json"
+          commandsJson: "/commands branch --json",
+          forkConversation: "/fork [session-id]"
         }
       })
     });

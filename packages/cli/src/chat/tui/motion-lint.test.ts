@@ -49,9 +49,15 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "managed-stream.ts",
   "mock-controller.ts",
   "terminal-background.ts",
+  // Non-animation: an Esc read together with the next key delivers that key after the Esc deadline
+  // (COMPOSER_ALT_ENTER_MS), so it must fire with motion off or the typed key is lost.
+  "terminal-input-guard.ts",
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",
+  // Non-animation: the terminal title's rate limit (one write a second). Its trailing write carries the
+  // newest title (a turn that just ended) and must fire with motion off, or the tab keeps a stale title.
+  "terminal-title.ts",
   // Non-animation: the deadline on a turn's pre-model waits (@file reads, memory recall), which must
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",
@@ -59,6 +65,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",
+  // Calm 35s idle footer tip rotation (self-disabled when motion === "off", isolated leaf component).
+  "components/TipsBar.tsx",
   // The approval card's auto-deny deadline. A SECURITY timer, not an animation: it must fire even when
   // motion is off, which is exactly why it cannot ride the motion tick — and why it lives outside
   // ApprovalOverlay.tsx, which is motion-routed and must stay timer-free.

@@ -30,7 +30,7 @@ const CACHE_FILE = "models-dev.json";
 export const CATALOG_TTL_MS = 60 * 60 * 1000;
 
 /**
- * Per-vendor sanity bound on a live models.dev refresh. OME-2198: this was 50, applied after an
+ * Per-vendor sanity bound on a live models.dev refresh. this was 50, applied after an
  * alphabetical sort, so the picker showed OpenRouter's first 50 ids (aion-labs/… to deepseek/…) and no
  * current GPT, Gemini, Llama, Grok or Qwen model was reachable. The bound is now far above any vendor's
  * real catalog, and the picker has a `/` filter for long lists. The bundled offline snapshot
@@ -121,9 +121,9 @@ export function catalogModelIdsForVendor(vendor: string): readonly string[] {
   }
   const live = refreshedCatalog[vendor];
   if (live !== undefined && live.models.length > 0) {
-    return live.models;
+    return withProviderListed(vendor, live.models);
   }
-  return MODELS_DEV_SNAPSHOT[vendor]?.models ?? [];
+  return withProviderListed(vendor, MODELS_DEV_SNAPSHOT[vendor]?.models ?? []);
 }
 
 /**
@@ -259,7 +259,7 @@ async function readDiskCache(cachePath: string): Promise<DiskCache | undefined> 
 async function writeDiskCache(cachePath: string, dir: string, cache: DiskCache): Promise<void> {
   try {
     await mkdir(dir, { recursive: true, mode: 0o700 });
-    // Private like every other file under ~/.omega (OME-2555). `mode` only applies on create, so an
+    // Private like every other file under ~/.omega. `mode` only applies on create, so an
     // existing cache written 0664 by an older release is repaired with an explicit chmod.
     await writeFile(cachePath, JSON.stringify(cache), { encoding: "utf8", mode: 0o600 });
     await chmod(cachePath, 0o600);
@@ -267,3 +267,130 @@ async function writeDiskCache(cachePath: string, dir: string, cache: DiskCache):
     // cache write is best-effort; the in-memory refresh already applies for this process
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Provider-listed models and "new" marks (filled by connect/model-list-refresh.ts)
+// ---------------------------------------------------------------------------------------------
+//
+// models.dev is one source. A connected provider's own model-listing endpoint can name ids models.dev
+// does not list yet; connect/model-list-refresh.ts fetches those lists and hands them here. The sync
+// accessor above appends them after the catalog ids, so the /model picker, `omega models` and the
+// `--model` check all see them. Nothing in this section touches the network.
+
+/** Disk cache of the provider lists and new-model marks, under the Connect home (written 0600). */
+export const MODEL_LIST_CACHE_FILE = "model-list.json";
+
+/** How long a model a refresh added keeps its "new" mark in /model (7 days). */
+export const NEW_MODEL_MARK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Model ids each provider's own endpoint listed at the last refresh, per Omega vendor. */
+let providerListedModels: Partial<Record<ConnectVendor, readonly string[]>> = {};
+/** When a refresh first added each model id (ms epoch), per Omega vendor. */
+let newModelFirstSeen: Partial<Record<ConnectVendor, Readonly<Record<string, number>>>> = {};
+/** False until a refresh or the disk cache has filled the two maps above in this process. */
+let providerListsLoaded = false;
+
+/** Replace the provider-listed ids and new-model marks the sync accessors read. */
+export function setProviderListedModels(
+  lists: Partial<Record<ConnectVendor, readonly string[]>>,
+  firstSeen: Partial<Record<ConnectVendor, Readonly<Record<string, number>>>>
+): void {
+  providerListedModels = lists;
+  newModelFirstSeen = firstSeen;
+  providerListsLoaded = true;
+}
+
+/**
+ * SYNC: the ids a vendor's own endpoint listed at the last refresh, or `[]`. The first read in a process
+ * that has not refreshed yet reads `~/.omega/model-list.json` once, so `omega chat --model <id>` and
+ * `omega models` know a provider-listed id before any refresh runs in that process. Under vitest the
+ * disk is left alone (tests load it explicitly), as the network tier is.
+ */
+export function providerListedModelIds(vendor: string): readonly string[] {
+  if (!providerListsLoaded && process.env.VITEST === undefined) {
+    loadProviderListsFromDisk();
+  }
+  return isConnectVendorKey(vendor) ? (providerListedModels[vendor] ?? []) : [];
+}
+
+/** True when a refresh added `modelId` to `vendor`'s list less than {@link NEW_MODEL_MARK_MS} ago. */
+export function isNewCatalogModel(vendor: string, modelId: string, now: number = Date.now()): boolean {
+  if (!isConnectVendorKey(vendor)) {
+    return false;
+  }
+  const firstSeen = newModelFirstSeen[vendor]?.[modelId];
+  return typeof firstSeen === "number" && now - firstSeen >= 0 && now - firstSeen < NEW_MODEL_MARK_MS;
+}
+
+/** Forget the provider-listed ids and marks (tests). */
+export function resetProviderListedModels(): void {
+  providerListedModels = {};
+  newModelFirstSeen = {};
+  providerListsLoaded = false;
+}
+
+/** Catalog ids first, then the provider-only ids in the provider's order (deduplicated). */
+function withProviderListed(vendor: ConnectVendor, catalog: readonly string[]): readonly string[] {
+  const listed = providerListedModelIds(vendor);
+  if (listed.length === 0) {
+    return catalog;
+  }
+  const known = new Set(catalog);
+  const extra = listed.filter((id) => !known.has(id));
+  return extra.length === 0 ? catalog : [...catalog, ...extra];
+}
+
+/** Read the provider lists and marks once from the disk cache; a missing or malformed file leaves them empty. */
+function loadProviderListsFromDisk(): void {
+  providerListsLoaded = true;
+  try {
+    const parsed = JSON.parse(readFileSync(path.join(connectHomeDir(), MODEL_LIST_CACHE_FILE), "utf8")) as {
+      providers?: unknown;
+      firstSeen?: unknown;
+    };
+    providerListedModels = sanitizeVendorLists(parsed.providers);
+    newModelFirstSeen = sanitizeFirstSeen(parsed.firstSeen);
+  } catch {
+    // no cache yet, or unreadable: the catalog alone stands
+  }
+}
+
+/** Keep only `{ vendor: string[] }` entries for known vendors, each id a non-empty string. */
+export function sanitizeVendorLists(value: unknown): Partial<Record<ConnectVendor, readonly string[]>> {
+  const out: Partial<Record<ConnectVendor, readonly string[]>> = {};
+  if (value === null || typeof value !== "object") {
+    return out;
+  }
+  for (const [vendor, ids] of Object.entries(value as Record<string, unknown>)) {
+    if (!isConnectVendorKey(vendor) || !Array.isArray(ids)) {
+      continue;
+    }
+    const clean = [...new Set(ids.filter((id): id is string => typeof id === "string" && id.trim().length > 0).map((id) => id.trim()))];
+    out[vendor] = clean.slice(0, VENDOR_MODEL_CAP);
+  }
+  return out;
+}
+
+/** Keep only `{ vendor: { id: msEpoch } }` entries for known vendors. */
+export function sanitizeFirstSeen(value: unknown): Partial<Record<ConnectVendor, Readonly<Record<string, number>>>> {
+  const out: Partial<Record<ConnectVendor, Readonly<Record<string, number>>>> = {};
+  if (value === null || typeof value !== "object") {
+    return out;
+  }
+  for (const [vendor, marks] of Object.entries(value as Record<string, unknown>)) {
+    if (!isConnectVendorKey(vendor) || marks === null || typeof marks !== "object") {
+      continue;
+    }
+    const clean: Record<string, number> = {};
+    for (const [id, at] of Object.entries(marks as Record<string, unknown>)) {
+      if (id.trim().length > 0 && typeof at === "number" && Number.isFinite(at)) {
+        clean[id] = at;
+      }
+    }
+    out[vendor] = clean;
+  }
+  return out;
+}
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { readFileSync } from "node:fs";

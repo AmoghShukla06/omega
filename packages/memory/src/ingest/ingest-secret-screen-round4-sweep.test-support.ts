@@ -3,7 +3,7 @@ import { OMEGA_MEMORY_SCOPE_REF_PROTOCOL } from "../contracts.js";
 import { normalizedSecretViews } from "./write-screen.js";
 
 /**
- * OME-963 round 4 (fi-security 7e0a69d5, N-1 and R3-2): the sweep of one invisible character's position around every
+ * round 4 (fi-security 7e0a69d5, N-1 and R3-2): the sweep of one invisible character's position around every
  * wrap of a line-wrapped real-size JWT. Each cell is the text the ingest screens (the raw text whole and its normalized
  * views) with a ZWSP at one position; a cell passes when the gate refuses it. Synthetic test keys only.
  */

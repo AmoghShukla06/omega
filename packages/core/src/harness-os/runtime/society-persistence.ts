@@ -8,12 +8,20 @@
 import { statSync } from "node:fs";
 import {
   createSocietyScheduler,
+  isTerminalAssignmentStatus,
+  type Assignment,
+  type CommitmentReceipt,
+  type CommitmentRecord,
   type SocietyEvent,
   type SocietyScheduler,
   type SocietySchedulerSnapshot,
+  type SocietyWorkItem,
 } from "../../harness-os-society-scheduler.js";
+import { ownField } from "../../own-fields.js";
+import type { JsonObject } from "../../types.js";
 import { withJsonlLogLock } from "./jsonl-log-lock.js";
 import { getSocietySchedulerFastPersistenceHooks } from "../society/live-snapshot-internal.js";
+import { OMEGA_COMMITMENT_RECEIPT_PROTOCOL } from "../society/constants.js";
 import { appendJsonlSync, readJsonSync, readJsonlSync, writeJsonAtomicSync } from "./persistence.js";
 
 /** Durable society persistence port. One implementation may serve many society ids. */
@@ -71,11 +79,29 @@ export function createDurableSociety(
   const fastHooks = getSocietySchedulerFastPersistenceHooks(inner);
   const fileStore = isFileSocietyPersistenceStore(store);
   const societyId = inner.getSocietyId();
-  let lastSeq = maxLedgerSeq(inner.getLedger());
+  const initialLedger = inner.getLedger();
+  const unprunableLegacy = createUnprunableState(initialLedger);
+  let lastSeq = maxLedgerSeq(initialLedger);
   const persistNew = (): void => {
     const events = lastSeq < 0 ? inner.getLedger() : inner.getLedger(lastSeq);
+    trackUnprunableLegacyEvents(events, unprunableLegacy);
     if (fileStore && fastHooks !== undefined) {
-      store.persistCompact(societyId, events, fastHooks.liveSnapshot(), fastHooks.getEventBySeq);
+      const compact = mergeLegacyWorkIntoCompactSnapshot(fastHooks.liveSnapshot(), () => inner.snapshot(), unprunableLegacy);
+      store.persistCompact(societyId, events, compact, fastHooks.getEventBySeq);
+    } else if (fileStore) {
+      const full = inner.snapshot();
+      const compactBase: SocietySchedulerSnapshot = {
+        ...full,
+        assignments: full.assignments.filter((a) => !isTerminalAssignmentStatus(a.status)),
+        commitments: full.commitments.filter((c) => c.status === "open"),
+        ledger: full.ledger.length > 64 ? full.ledger.slice(-64) : [...full.ledger],
+      };
+      const compact = mergeLegacyWorkIntoCompactSnapshot(compactBase, () => full, unprunableLegacy);
+      const bySeq = new Map<number, SocietyEvent>();
+      for (const e of full.ledger) {
+        if (typeof e.seq === "number") bySeq.set(e.seq, e);
+      }
+      store.persistCompact(societyId, events, compact, (seq) => bySeq.get(seq));
     } else {
       store.persist(societyId, events, inner.snapshot());
     }
@@ -170,25 +196,352 @@ function isFileSocietyPersistenceStore(store: SocietyPersistenceStore): store is
   return "__compactFileStore" in store && (store as FileSocietyPersistenceStore).__compactFileStore === true;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function asStringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out = value.filter((entry): entry is string => typeof entry === "string");
+  return out.length === value.length ? out : undefined;
+}
+
+function asCommitmentReceipt(value: unknown): CommitmentReceipt | undefined {
+  if (!isPlainRecord(value)) return undefined;
+  if (
+    typeof value.id !== "string" ||
+    !isPlainRecord(value.committer) ||
+    typeof value.committer.id !== "string" ||
+    typeof value.workItem !== "string" ||
+    !Array.isArray(value.evidenceExpected) ||
+    typeof value.createdAt !== "string"
+  ) {
+    return undefined;
+  }
+  return value as unknown as CommitmentReceipt;
+}
+
+function workItemFromPayload(payload: JsonObject | undefined, fallbackId: string, fallbackDesc?: string): SocietyWorkItem {
+  const rawVal = payload !== undefined ? ownField(payload, "workItem") : undefined;
+  const raw = isPlainRecord(rawVal) ? rawVal : undefined;
+  const rawId = raw !== undefined ? ownField(raw, "id") : undefined;
+  const rawDesc = raw !== undefined ? ownField(raw, "description") : undefined;
+  const rawMeta = raw !== undefined ? ownField(raw, "metadata") : undefined;
+  const id = typeof rawId === "string" && rawId.length > 0 ? rawId : fallbackId;
+  const description =
+    typeof rawDesc === "string" && rawDesc.length > 0
+      ? rawDesc
+      : fallbackDesc !== undefined && fallbackDesc.length > 0
+        ? fallbackDesc
+        : id;
+  return isPlainRecord(rawMeta)
+    ? { id, description, metadata: rawMeta as JsonObject }
+    : { id, description };
+}
+
+interface UnprunableLegacyIds {
+  readonly assignmentIds: Set<string>;
+  readonly commitmentIds: Set<string>;
+  readonly legacyWorkIds: Set<string>;
+}
+
+function trackUnprunableLegacyEvents(events: readonly SocietyEvent[], state: UnprunableLegacyIds): void {
+  for (const event of events) {
+    const payload = event.payload;
+    if (event.kind === "schedule" && event.scheduleAction === "assign") {
+      const assignmentId = payload !== undefined ? ownField(payload, "assignmentId") : undefined;
+      const workItemId = payload !== undefined ? ownField(payload, "workItemId") : undefined;
+      const resolvedWorkId = typeof workItemId === "string" ? workItemId : event.commitment?.workItem;
+      const payloadWorkItem = payload !== undefined ? ownField(payload, "workItem") : undefined;
+      if (typeof assignmentId === "string" && !isPlainRecord(payloadWorkItem)) {
+        state.assignmentIds.add(assignmentId);
+        if (typeof resolvedWorkId === "string") state.legacyWorkIds.add(resolvedWorkId);
+      }
+    } else if (event.kind === "handoff") {
+      const workItemId = payload !== undefined ? ownField(payload, "workItemId") : undefined;
+      const resolvedWorkId = typeof workItemId === "string" ? workItemId : event.handoff?.workItem;
+      const newAssignmentId = payload !== undefined ? ownField(payload, "newAssignmentId") : undefined;
+      const newCommitmentId = payload !== undefined ? ownField(payload, "newCommitmentId") : undefined;
+      const newCommitment = payload !== undefined ? ownField(payload, "newCommitment") : undefined;
+      const missingNewCommitment = !isPlainRecord(newCommitment);
+      const isLegacyChain = missingNewCommitment || (typeof resolvedWorkId === "string" && state.legacyWorkIds.has(resolvedWorkId));
+      if (isLegacyChain && typeof newAssignmentId === "string") {
+        state.assignmentIds.add(newAssignmentId);
+      }
+      if (missingNewCommitment && typeof newCommitmentId === "string") {
+        state.commitmentIds.add(newCommitmentId);
+      }
+    }
+  }
+}
+
+function createUnprunableState(events: readonly SocietyEvent[]): UnprunableLegacyIds {
+  const state: UnprunableLegacyIds = {
+    assignmentIds: new Set<string>(),
+    commitmentIds: new Set<string>(),
+    legacyWorkIds: new Set<string>(),
+  };
+  trackUnprunableLegacyEvents(events, state);
+  return state;
+}
+
+function mergeLegacyWorkIntoCompactSnapshot(
+  compact: SocietySchedulerSnapshot,
+  fullSnapshot: () => SocietySchedulerSnapshot,
+  legacy: UnprunableLegacyIds
+): SocietySchedulerSnapshot {
+  if (legacy.assignmentIds.size === 0 && legacy.commitmentIds.size === 0) return compact;
+  const full = fullSnapshot();
+  const seenAssignments = new Set(compact.assignments.map((a) => a.id));
+  const extraAssignments: Assignment[] = [];
+  for (const assignment of full.assignments) {
+    if (legacy.assignmentIds.has(assignment.id) && !seenAssignments.has(assignment.id)) {
+      extraAssignments.push(assignment);
+      seenAssignments.add(assignment.id);
+    }
+  }
+  const seenCommitments = new Set(compact.commitments.map((c) => c.receipt.id));
+  const extraCommitments: CommitmentRecord[] = [];
+  for (const commitment of full.commitments) {
+    if (legacy.commitmentIds.has(commitment.receipt.id) && !seenCommitments.has(commitment.receipt.id)) {
+      extraCommitments.push(commitment);
+      seenCommitments.add(commitment.receipt.id);
+    }
+  }
+  if (extraAssignments.length === 0 && extraCommitments.length === 0) return compact;
+  return {
+    ...compact,
+    assignments: [...extraAssignments, ...compact.assignments],
+    commitments: [...extraCommitments, ...compact.commitments],
+  };
+}
+
+function reconstructClosedWorkFromLedger(
+  snapshot: SocietySchedulerSnapshot,
+  events: readonly SocietyEvent[]
+): { readonly assignments: readonly Assignment[]; readonly commitments: readonly CommitmentRecord[] } {
+  const liveAssignments = new Map<string, Assignment>(snapshot.assignments.map((a) => [a.id, a]));
+  const trackedAssignments = new Map<string, Assignment>();
+  const openAssignmentIdByWork = new Map<string, string>();
+  const trackedCommitments = new Map<string, CommitmentRecord>();
+
+  const releaseCommitmentById = (commitmentId: string | undefined, at: string): void => {
+    if (commitmentId === undefined) return;
+    const existing = trackedCommitments.get(commitmentId);
+    if (existing !== undefined && existing.status === "open") {
+      trackedCommitments.set(commitmentId, { ...existing, status: "released", releasedAt: at });
+    }
+  };
+
+  for (const event of events) {
+    const payload = event.payload;
+    if (event.kind === "schedule") {
+      if (event.scheduleAction === "assign") {
+        const assignmentId = typeof payload?.assignmentId === "string" ? payload.assignmentId : undefined;
+        const memberId = typeof payload?.memberId === "string" ? payload.memberId : undefined;
+        const workItemId = typeof payload?.workItemId === "string" ? payload.workItemId : event.commitment?.workItem;
+        if (assignmentId !== undefined && memberId !== undefined && workItemId !== undefined) {
+          const evidenceDesc = event.commitment?.evidenceExpected[0]?.replace(/^Completed deliverable for:\s*/, "");
+          const liveSnapshotAssignment = liveAssignments.get(assignmentId);
+          const workItem = liveSnapshotAssignment?.workItem ?? workItemFromPayload(payload, workItemId, evidenceDesc);
+          const assignment: Assignment = {
+            id: assignmentId,
+            workItem,
+            memberId,
+            status: "assigned",
+            assignedAt: event.at,
+            updatedAt: event.at,
+            ...(event.commitment !== undefined ? { commitmentId: event.commitment.id } : {}),
+          };
+          trackedAssignments.set(assignmentId, assignment);
+          openAssignmentIdByWork.set(workItem.id, assignmentId);
+        }
+        if (event.commitment !== undefined) {
+          trackedCommitments.set(event.commitment.id, { receipt: event.commitment, status: "open" });
+        }
+      } else if (event.scheduleAction === "accept" || event.scheduleAction === "start" || event.scheduleAction === "complete") {
+        const assignmentId = typeof payload?.assignmentId === "string" ? payload.assignmentId : undefined;
+        if (assignmentId !== undefined) {
+          const existing = trackedAssignments.get(assignmentId);
+          if (existing !== undefined) {
+            const nextStatus =
+              event.scheduleAction === "accept"
+                ? "accepted"
+                : event.scheduleAction === "start"
+                  ? "in_progress"
+                  : "completed";
+            trackedAssignments.set(assignmentId, { ...existing, status: nextStatus, updatedAt: event.at });
+            if (nextStatus === "completed" && openAssignmentIdByWork.get(existing.workItem.id) === assignmentId) {
+              openAssignmentIdByWork.delete(existing.workItem.id);
+            }
+          }
+        }
+        if (event.scheduleAction === "complete" && payload?.fulfilled === true) {
+          const cid = typeof payload.commitmentId === "string" ? payload.commitmentId : event.commitment?.id;
+          const existing = cid !== undefined ? trackedCommitments.get(cid) : undefined;
+          if (cid !== undefined && existing !== undefined) {
+            const refs = asStringArray(payload.evidenceRefs);
+            trackedCommitments.set(cid, {
+              ...existing,
+              status: "fulfilled",
+              fulfilledAt: event.at,
+              ...(refs !== undefined && refs.length > 0 ? { fulfillmentEvidenceRefs: refs } : {}),
+            });
+          }
+        }
+      }
+    } else if (event.kind === "commitment" && payload?.fulfilled === true) {
+      const cid = typeof payload.commitmentId === "string" ? payload.commitmentId : event.commitment?.id;
+      const existing = cid !== undefined ? trackedCommitments.get(cid) : undefined;
+      if (cid !== undefined && existing !== undefined) {
+        const refs = asStringArray(payload.evidenceRefs);
+        trackedCommitments.set(cid, {
+          ...existing,
+          status: "fulfilled",
+          fulfilledAt: event.at,
+          ...(refs !== undefined && refs.length > 0 ? { fulfillmentEvidenceRefs: refs } : {}),
+        });
+      }
+    } else if (event.kind === "handoff") {
+      const workItemId = typeof payload?.workItemId === "string" ? payload.workItemId : event.handoff?.workItem;
+      const toMemberId = typeof payload?.to === "string" ? payload.to : event.handoff?.to.id;
+      const newAssignmentId = typeof payload?.newAssignmentId === "string" ? payload.newAssignmentId : undefined;
+      const newCommitmentId = typeof payload?.newCommitmentId === "string" ? payload.newCommitmentId : undefined;
+      const priorId = workItemId !== undefined ? openAssignmentIdByWork.get(workItemId) : undefined;
+      const prior = priorId !== undefined ? trackedAssignments.get(priorId) : undefined;
+      if (priorId !== undefined && prior !== undefined) {
+        releaseCommitmentById(prior.commitmentId, event.at);
+        trackedAssignments.set(priorId, {
+          ...prior,
+          status: "handed_off",
+          updatedAt: event.at,
+          ...(event.handoff !== undefined ? { handoffReceiptId: event.handoff.id } : {}),
+        });
+      }
+      const fallbackWorkItem: SocietyWorkItem | undefined =
+        prior?.workItem ?? (workItemId !== undefined ? { id: workItemId, description: workItemId } : undefined);
+      const successorMeta = isPlainRecord(payload?.successorMetadata) ? (payload.successorMetadata as JsonObject) : undefined;
+      const nextWorkItem: SocietyWorkItem | undefined =
+        fallbackWorkItem === undefined
+          ? undefined
+          : successorMeta === undefined
+            ? fallbackWorkItem
+            : { ...fallbackWorkItem, metadata: { ...(fallbackWorkItem.metadata ?? {}), ...successorMeta } };
+      const receiptFromPayload = asCommitmentReceipt(payload?.newCommitment);
+      const newCommitmentReceipt: CommitmentReceipt | undefined =
+        receiptFromPayload ??
+        (newCommitmentId !== undefined && event.handoff !== undefined && nextWorkItem !== undefined
+          ? {
+              protocol: OMEGA_COMMITMENT_RECEIPT_PROTOCOL,
+              schemaVersion: event.schemaVersion,
+              id: newCommitmentId,
+              committer: event.handoff.to,
+              workItem: nextWorkItem.id,
+              evidenceExpected: [`Completed deliverable for: ${nextWorkItem.description}`],
+              createdAt: event.at,
+            }
+          : undefined);
+      if (newCommitmentReceipt !== undefined) {
+        trackedCommitments.set(newCommitmentReceipt.id, { receipt: newCommitmentReceipt, status: "open" });
+      }
+      if (newAssignmentId !== undefined && toMemberId !== undefined && nextWorkItem !== undefined) {
+        trackedAssignments.set(newAssignmentId, {
+          id: newAssignmentId,
+          workItem: nextWorkItem,
+          memberId: toMemberId,
+          status: "assigned",
+          assignedAt: event.at,
+          updatedAt: event.at,
+          ...(newCommitmentReceipt !== undefined
+            ? { commitmentId: newCommitmentReceipt.id }
+            : newCommitmentId !== undefined
+              ? { commitmentId: newCommitmentId }
+              : {}),
+          ...(priorId !== undefined ? { previousAssignmentId: priorId } : {}),
+        });
+        openAssignmentIdByWork.set(nextWorkItem.id, newAssignmentId);
+      }
+    } else if (event.kind === "dissent") {
+      if (payload?.breach === true) {
+        const cid = typeof payload.commitmentId === "string" ? payload.commitmentId : event.commitment?.id;
+        const existing = cid !== undefined ? trackedCommitments.get(cid) : undefined;
+        if (cid !== undefined && existing !== undefined && existing.status === "open") {
+          const asOf = payload !== undefined ? ownField(payload, "asOf") : undefined;
+          const breachedAt = typeof asOf === "string" ? asOf : event.at;
+          trackedCommitments.set(cid, { ...existing, status: "breached", breachedAt });
+        }
+      } else if (Array.isArray(payload?.droppedWorkItems)) {
+        for (const wid of payload.droppedWorkItems) {
+          if (typeof wid !== "string") continue;
+          const aid = openAssignmentIdByWork.get(wid);
+          if (aid === undefined) continue;
+          const existing = trackedAssignments.get(aid);
+          if (existing !== undefined) {
+            releaseCommitmentById(existing.commitmentId, event.at);
+            trackedAssignments.set(aid, { ...existing, status: "dropped", updatedAt: event.at });
+          }
+          openAssignmentIdByWork.delete(wid);
+        }
+      }
+    }
+  }
+
+  const assignments: Assignment[] = [];
+  for (const tracked of trackedAssignments.values()) {
+    const live = liveAssignments.get(tracked.id);
+    if (live !== undefined) {
+      assignments.push(live);
+      liveAssignments.delete(tracked.id);
+    } else if (isTerminalAssignmentStatus(tracked.status)) {
+      assignments.push(tracked);
+    }
+  }
+  for (const remaining of liveAssignments.values()) {
+    assignments.push(remaining);
+  }
+
+  const liveCommitments = new Map<string, CommitmentRecord>(snapshot.commitments.map((c) => [c.receipt.id, c]));
+  const commitments: CommitmentRecord[] = [];
+  for (const tracked of trackedCommitments.values()) {
+    const live = liveCommitments.get(tracked.receipt.id);
+    if (live !== undefined) {
+      commitments.push(live);
+      liveCommitments.delete(tracked.receipt.id);
+    } else if (tracked.status !== "open") {
+      commitments.push(tracked);
+    }
+  }
+  for (const remaining of liveCommitments.values()) {
+    commitments.push(remaining);
+  }
+
+  return { assignments, commitments };
+}
+
 function hydrateSnapshotLedger(
   snapshot: SocietySchedulerSnapshot | undefined,
   loadLedger: () => readonly SocietyEvent[]
 ): SocietySchedulerSnapshot | undefined {
   if (snapshot === undefined) return undefined;
   const snapshotMaxSeq = maxLedgerSeq(snapshot.ledger);
-  if (snapshotMaxSeq < 0 || snapshot.ledger.length > snapshotMaxSeq) {
-    return snapshot;
+  if (snapshotMaxSeq < 0) return snapshot;
+  let upToSnapshot: readonly SocietyEvent[] = [];
+  if (snapshot.ledger.length <= snapshotMaxSeq) {
+    try {
+      const diskLedger = loadLedger();
+      upToSnapshot = diskLedger.filter((event) => typeof event.seq === "number" && event.seq <= snapshotMaxSeq);
+    } catch {
+      upToSnapshot = [];
+    }
   }
-  let diskLedger: readonly SocietyEvent[];
-  try {
-    diskLedger = loadLedger();
-  } catch {
-    return snapshot;
-  }
-  if (diskLedger.length === 0) return snapshot;
-  const upToSnapshot = diskLedger.filter((event) => typeof event.seq === "number" && event.seq <= snapshotMaxSeq);
-  if (upToSnapshot.length <= snapshot.ledger.length) return snapshot;
-  return { ...snapshot, ledger: upToSnapshot };
+  const fullLedger = upToSnapshot.length > snapshot.ledger.length ? upToSnapshot : snapshot.ledger;
+  const reconstructed = reconstructClosedWorkFromLedger(snapshot, fullLedger);
+  return {
+    ...snapshot,
+    assignments: reconstructed.assignments,
+    commitments: reconstructed.commitments,
+    ledger: fullLedger,
+  };
 }
 
 function createFileSocietyPersistenceStore(ledgerPath: string, snapshotPath: string): FileSocietyPersistenceStore {
@@ -257,10 +610,19 @@ function createFileSocietyPersistenceStore(ledgerPath: string, snapshotPath: str
       return summary !== undefined ? [summary] : [];
     },
     persist(_societyId: string, events: readonly SocietyEvent[], snapshot: SocietySchedulerSnapshot): void {
-      const lastEvent = snapshot.ledger.length > 0 ? snapshot.ledger[snapshot.ledger.length - 1] : undefined;
+      let fullLedger: readonly SocietyEvent[] = snapshot.ledger;
+      try {
+        const disk = readSocietyLedger(ledgerPath);
+        if (disk.length > fullLedger.length) fullLedger = disk;
+      } catch {
+        // First write before ledger exists.
+      }
+      const unprunable = createUnprunableState([...fullLedger, ...events]);
       const compactSnapshot: SocietySchedulerSnapshot = {
         ...snapshot,
-        ledger: lastEvent !== undefined ? [lastEvent] : [],
+        assignments: snapshot.assignments.filter((a) => !isTerminalAssignmentStatus(a.status) || unprunable.assignmentIds.has(a.id)),
+        commitments: snapshot.commitments.filter((c) => c.status === "open" || unprunable.commitmentIds.has(c.receipt.id)),
+        ledger: snapshot.ledger.length > 64 ? snapshot.ledger.slice(-64) : [...snapshot.ledger],
       };
       const bySeq = new Map<number, SocietyEvent>();
       for (const e of snapshot.ledger) {

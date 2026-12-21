@@ -57,13 +57,13 @@ const PROVIDERS_USAGE = [
   "",
   "  list          show configured provider accounts",
   "  catalog       show the known provider/model catalog",
-  "  add           add a provider account",
-  "  remove        remove a provider account (alias: rm)",
+  "  add           add a provider account (add --openai-compatible <base-url> [--auth-env NAME] [--discover]: a custom endpoint)",
+  "  remove        remove a provider account, or a custom provider by id (alias: rm)",
   "  default       set the default provider account",
   "  capabilities  show a provider's resolved capabilities (alias: caps)",
   "  check         resolve a model reference to its key (add --live to check the key with the vendor)",
   "",
-  "  (`omega providers` is the same command.)",
+  "  (`omega providers` is the same command. discover <id> lists a custom provider's /models into ~/.omega/models.json.)",
   ""
 ].join("\n");
 
@@ -85,7 +85,7 @@ export async function providersCommand(
     io.registry ??
     (await catalogBackedRegistry({ env, ...(io.cacheDir !== undefined ? { cacheDir: io.cacheDir } : {}) }))
       .registry;
-  const sub = args[0] ?? "list";
+  const sub = args[0] ?? "list"; const custom = await customProviderCommand(args, io); if (custom !== undefined) return custom; // add --openai-compatible · discover · remove <custom id>
 
   // `--help` is a help request, not an unknown subcommand: render the inventory and exit 0.
   if (sub === undefined || sub === "help" || sub === "--help" || sub === "-h") {
@@ -149,11 +149,11 @@ async function listAccounts(input: {
   if (input.json) {
     // The view is `ProviderAccount[]` + defaults. There is no secret field to redact, by design;
     // `environment` names the variables only.
-    input.write(JSON.stringify({ ...view, environment }, null, 2));
+    input.write(JSON.stringify({ ...view, environment, ...customProvidersJsonField(input.env) }, null, 2));
     return 0;
   }
   if (view.accounts.length === 0 && environment.length === 0) {
-    input.write("No provider accounts configured. Add one: omega provider add <provider> --key-stdin");
+    input.write("No provider accounts configured. Add one: omega provider add <provider> --key-stdin"); for (const line of customProvidersListLines({ env: input.env as NodeJS.ProcessEnv })) input.write(line);
     return 0;
   }
   if (view.accounts.length > 0) {
@@ -173,7 +173,7 @@ async function listAccounts(input: {
     }
   }
   input.write("");
-  input.write(view.accounts.length > 0 ? "* = this provider's default. Keys are never printed." : "Keys are never printed.");
+  input.write(view.accounts.length > 0 ? "* = this provider's default. Keys are never printed." : "Keys are never printed."); for (const line of customProvidersListLines({ env: input.env as NodeJS.ProcessEnv })) input.write(line);
   return 0;
 }
 
@@ -516,3 +516,16 @@ async function check(input: {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
+import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
+
+/** `omega providers add --openai-compatible …`, `discover <id>` and `remove <custom id>`: the model registry overlay's providers. */
+async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo): Promise<number | undefined> {
+  const registryIo = { stdout: io.stdout, ...(io.stderr !== undefined ? { stderr: io.stderr } : {}), ...(io.env !== undefined ? { env: io.env } : {}), ...(io.store !== undefined ? { store: io.store } : {}), ...(io.readStdin !== undefined ? { readStdin: io.readStdin } : {}) };
+  return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : undefined;
+}
+
+/** `{ custom: [...] }` for `omega providers list --json` when models.json defines providers; `{}` otherwise (the shape is unchanged). */
+function customProvidersJsonField(env: Readonly<Record<string, string | undefined>>): { readonly custom?: readonly Record<string, unknown>[] } {
+  const custom = customProvidersListJson({ env: env as NodeJS.ProcessEnv });
+  return custom !== undefined ? { custom } : {};
+}

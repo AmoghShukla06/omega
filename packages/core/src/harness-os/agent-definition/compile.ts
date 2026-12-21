@@ -8,7 +8,7 @@
  *   instructions-> spec.instructions (the FILE BODY / system prompt the planner threads)
  *   tools       -> spec.allowedTools            skills   -> spec.allowedSkills
  *   memory      -> spec.memoryScope (OmegaMemoryScopeRef; defaults to an `agent` scope keyed on the name)
- *   sandbox     -> spec.sandboxPolicy (kind defaults to `local`)
+ *   sandbox     -> spec.sandboxPolicy (`sandbox.kind` is required: no silent local host execution)
  *   approvals   -> spec.approvalPolicy (riskyActions defaults to the `require_approval` FLOOR)
  *   budgets     -> spec.budget (bare maxCostUsd/maxTokens are perTask sugar)
  *   schedule    -> spec.schedule (validated for FORMAT by the registry)   channels -> spec.channels
@@ -27,6 +27,7 @@ import type {
   ManagedSandboxPolicy
 } from "../../harness-os-managed-agents.js";
 import type { JsonObject } from "../../types.js";
+import { AgentDefinitionError } from "./errors.js";
 import type { AgentDefinition, AgentDefinitionBudgetLimit } from "./types.js";
 import { OMEGA_AGENT_DEFINITION_PROTOCOL } from "./types.js";
 
@@ -86,8 +87,17 @@ function compileMemoryScope(def: AgentDefinition): OmegaMemoryScopeRef {
 }
 
 function compileSandbox(def: AgentDefinition): ManagedSandboxPolicy {
+  const kind = def.sandbox?.kind;
+  if (kind === undefined) {
+    // No silent local host execution: the author picks where the agent's commands run.
+    throw new AgentDefinitionError(
+      "missing_field",
+      `Agent definition "${def.name}" needs an explicit sandbox choice. Add \`sandbox: { kind: container }\` to the frontmatter for isolated execution, or \`sandbox: { kind: local }\` to allow running commands on this host.`,
+      { details: { field: "sandbox.kind", name: def.name } }
+    );
+  }
   return {
-    kind: def.sandbox?.kind ?? "local",
+    kind,
     ...(def.sandbox?.envPassthrough !== undefined ? { envPassthrough: [...def.sandbox.envPassthrough] } : {}),
     ...(def.sandbox?.browserAllowedOrigins !== undefined
       ? { browserAllowedOrigins: [...def.sandbox.browserAllowedOrigins] }

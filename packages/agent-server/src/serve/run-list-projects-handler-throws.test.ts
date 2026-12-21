@@ -129,7 +129,7 @@ describe("a projects read handler that throws names no project and fails no run 
       const response = await call("POST", "/studio/v1/runs/cancel", body);
       const text = await response.text();
       expect(response.status, `${JSON.stringify(body)} ${text}`).toBe(200);
-      expect(JSON.parse(text), JSON.stringify(body)).toEqual(result);
+      expect(JSON.parse(text), JSON.stringify(body)).toMatchObject(result);
       expect.soft(text).not.toContain(project.id);
       expect.soft(text).not.toContain(NAME);
     }

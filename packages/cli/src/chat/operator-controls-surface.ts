@@ -12,7 +12,19 @@ import {
   type ChatOperatorState
 } from "./operator-state.js";
 import { CHAT_EFFORT_ARGUMENT_SPEC, normalizeChatEffortMode } from "./operator-effort.js";
-import { applyExplicitEffortPosture, applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
+import {
+  chatFastTierOn,
+  chatModelEffortProfile,
+  formatChatEffortCard,
+  resolveChatEffort,
+  type ChatEffortRoute
+} from "./model-effort-profile.js";
+import {
+  applyChatEffortSelection,
+  applyChatFastSelection,
+  formatChatEffortSelection,
+  formatChatFastSelection
+} from "./operator-effort-selection.js";
 import type { ChatCommandIo } from "./types.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
@@ -30,6 +42,12 @@ export interface OperatorControlSlashCommandInput {
   readonly rich: boolean;
   readonly state: ChatOperatorState;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /**
+   * The model the session is on and its route. With it, `/effort` and `/fast` are model-aware: the levels are
+   * the model's own, a level it lacks falls back visibly, and `/fast` drives the route's fast tier where it has
+   * one. Absent (or undefined), both keep the model-agnostic behaviour.
+   */
+  readonly getEffortRoute?: () => ChatEffortRoute | undefined;
 }
 
 interface ParsedOperatorArgs {
@@ -67,14 +85,14 @@ export function createOperatorControlSlashCommands<Ctx>(
     },
     {
       name: "/fast",
-      summary: "toggle or show fast-response steering - /fast [on|off|status]",
+      summary: "toggle the model's fast tier where it has one (else low-effort steering) - /fast [on|off|status]",
       acceptsArgs: true,
       source: "builtin",
       run: (line) => runFastCommand(input, line)
     },
     {
       name: "/effort",
-      summary: "set native reasoning effort - /effort low|medium|high|xhigh",
+      summary: "show or set reasoning effort for this model - /effort [low|medium|high|xhigh|max]",
       acceptsArgs: true,
       source: "builtin",
       run: (line) => runEffortCommand(input, line)
@@ -103,7 +121,6 @@ export function createOperatorControlSlashCommands<Ctx>(
     },
     {
       name: "/side",
-      aliases: ["/btw"],
       summary: "add side-channel instruction carried into future turns \u2014 /side <note>",
       acceptsArgs: true,
       source: "builtin",
@@ -174,12 +191,19 @@ function runFastCommand(input: OperatorControlSlashCommandInput, line: string): 
   })) {
     return;
   }
+  const route = input.getEffortRoute?.();
+  if (parsedArgs.value.length === 0 && route !== undefined && chatModelEffortProfile(route).fast !== undefined) {
+    // A bare `/fast` on a route with a fast tier toggles it, like the one-key toggle it reads as.
+    toggleFast(input, route, undefined, parsedArgs.json);
+    return;
+  }
   if (parsedArgs.value.length === 0 || /^status$/i.test(parsedArgs.value)) {
     writeOut(input.io, formatOperatorControlReceipt(input, "fast", {
       ...operatorSnapshot(input.state),
       command: "/fast status",
-      status: input.state.fastMode ? "on" : "off",
-      effectiveEffort: effectiveChatEffort(input.state)
+      status: fastStatusOn(input, route) ? "on" : "off",
+      effectiveEffort: effectiveEffortFor(input, route),
+      ...fastTierPayload(input, route)
     }, parsedArgs.json));
     return;
   }
@@ -192,9 +216,64 @@ function runFastCommand(input: OperatorControlSlashCommandInput, line: string): 
     }));
     return;
   }
-  // GATE-RW-204: fast mode is TEMPORARY — hand the displaced posture back on the way out.
-  writeEffortPosture(input.state, applyFastModePosture(readEffortPosture(input.state), parsed));
-  writeOut(input.io, formatOperatorControlReceipt(input, "fast", { ...operatorSnapshot(input.state) }, parsedArgs.json));
+  toggleFast(input, route, parsed, parsedArgs.json);
+}
+
+function toggleFast(input: OperatorControlSlashCommandInput, route: ChatEffortRoute | undefined, next: boolean | undefined, json: boolean): void {
+  const selection = applyChatFastSelection(input.state, next, route);
+  if (route === undefined) {
+    // No model context: the model-agnostic receipt, exactly as before.
+    writeOut(input.io, formatOperatorControlReceipt(input, "fast", { ...operatorSnapshot(input.state) }, json));
+    return;
+  }
+  if (!json) {
+    const follow = selection.kind === "tier"
+      ? `/fast ${selection.on ? "off" : "on"} turns it ${selection.on ? "off" : "on"} · /effort shows this model's levels`
+      : selection.on && selection.takesEffort ? "/effort shows the levels this model takes" : undefined;
+    writeOut(input.io, formatModelAwareReceipt(input, [formatChatFastSelection(selection), ...(follow !== undefined ? [follow] : [])]));
+    return;
+  }
+  writeOut(input.io, formatOperatorControlReceipt(input, "fast", {
+    ...operatorSnapshot(input.state),
+    effectiveEffort: effectiveEffortFor(input, route),
+    ...fastTierPayload(input, route)
+  }, json));
+}
+
+/** A model-aware human receipt: its own short lines, plus the workflow cockpit line when a workflow ran. */
+function formatModelAwareReceipt(input: OperatorControlSlashCommandInput, lines: readonly string[]): string {
+  const workflow = operatorWorkflowCockpit(input).workflow;
+  const body = lines.map((text) => `  ${text}`).join("\n");
+  return `\n${body}\n${workflow !== undefined ? `  workflow: ${formatWorkflowCockpitSummary(workflow)}\n` : ""}`;
+}
+
+/** Whether "fast" is on for the route: its tier where it has one, else the low-effort steering. */
+function fastStatusOn(input: OperatorControlSlashCommandInput, route: ChatEffortRoute | undefined): boolean {
+  if (route === undefined) return input.state.fastMode;
+  const profile = chatModelEffortProfile(route);
+  return profile.fast !== undefined ? chatFastTierOn(input.state, profile) : input.state.fastMode;
+}
+
+/** The fast-tier fields of a receipt: what the route offers and whether it is on. Empty with no route. */
+function fastTierPayload(input: OperatorControlSlashCommandInput, route: ChatEffortRoute | undefined): Record<string, unknown> {
+  if (route === undefined) return {};
+  const profile = chatModelEffortProfile(route);
+  if (profile.fast === undefined) return { model: profile.model, fastTier: "none" };
+  return {
+    model: profile.model,
+    fastTier: {
+      label: profile.fast.label,
+      on: chatFastTierOn(input.state, profile),
+      source: input.state.fastTier === undefined ? "route-default" : "operator",
+      tradeoff: profile.fast.tradeoff
+    }
+  };
+}
+
+/** The level actually sent: fitted to the route's model when known, else the session's effective effort. */
+function effectiveEffortFor(input: OperatorControlSlashCommandInput, route: ChatEffortRoute | undefined): string {
+  if (route === undefined) return effectiveChatEffort(input.state);
+  return resolveChatEffort(input.state, chatModelEffortProfile(route)).level ?? "none";
 }
 
 function runEffortCommand(input: OperatorControlSlashCommandInput, line: string): void {
@@ -206,12 +285,25 @@ function runEffortCommand(input: OperatorControlSlashCommandInput, line: string)
   })) {
     return;
   }
+  const route = input.getEffortRoute?.();
+  const profile = route === undefined ? undefined : chatModelEffortProfile(route);
   if (parsedArgs.value.length === 0) {
+    if (route !== undefined && profile !== undefined && !parsedArgs.json) {
+      writeOut(input.io, formatChatEffortCard(input.state, profile));
+      return;
+    }
     writeOut(input.io, formatOperatorControlReceipt(input, "effort", {
       effort: input.state.effort,
       fastMode: input.state.fastMode,
-      effectiveEffort: effectiveChatEffort(input.state)
+      effectiveEffort: effectiveEffortFor(input, route),
+      ...effortProfilePayload(input, route)
     }, parsedArgs.json));
+    return;
+  }
+  // The `/effort` menu's `fast` row: on a route with a fast tier it is the fast toggle. Elsewhere `fast` keeps
+  // its older meaning, an alias of `low`.
+  if (/^fast$/i.test(parsedArgs.value) && route !== undefined && profile?.fast !== undefined) {
+    toggleFast(input, route, undefined, parsedArgs.json);
     return;
   }
   if (!isEffortMode(parsedArgs.value)) {
@@ -222,12 +314,31 @@ function runEffortCommand(input: OperatorControlSlashCommandInput, line: string)
     }));
     return;
   }
-  writeEffortPosture(input.state, applyExplicitEffortPosture(normalizeChatEffortMode(parsedArgs.value)!));
+  const selection = applyChatEffortSelection(input.state, normalizeChatEffortMode(parsedArgs.value)!, route);
+  if (route !== undefined && !parsedArgs.json) {
+    writeOut(input.io, formatModelAwareReceipt(input, [formatChatEffortSelection(selection)]));
+    return;
+  }
   writeOut(input.io, formatOperatorControlReceipt(input, "effort", {
     effort: input.state.effort,
     fastMode: input.state.fastMode,
-    effectiveEffort: effectiveChatEffort(input.state)
+    effectiveEffort: effectiveEffortFor(input, route),
+    ...effortProfilePayload(input, route),
+    ...(selection.fellBack ? { fellBackFrom: selection.requested } : {})
   }, parsedArgs.json));
+}
+
+/** The model-aware fields of an `/effort` receipt: the model, the levels it takes, and its fast tier. */
+function effortProfilePayload(input: OperatorControlSlashCommandInput, route: ChatEffortRoute | undefined): Record<string, unknown> {
+  if (route === undefined) return {};
+  const profile = chatModelEffortProfile(route);
+  const resolved = resolveChatEffort(input.state, profile);
+  return {
+    model: profile.model,
+    levels: [...profile.levels],
+    ...(resolved.modelDecides ? { modelDecides: true } : {}),
+    ...(profile.fast !== undefined ? { fast: chatFastTierOn(input.state, profile) ? "on" : "off" } : {})
+  };
 }
 
 function runResponseStyleCommand(

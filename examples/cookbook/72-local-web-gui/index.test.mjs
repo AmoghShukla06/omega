@@ -1,7 +1,7 @@
 // Keyless test for cookbook 72. Run: node --test examples/cookbook/72-local-web-gui/index.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:net";
@@ -130,17 +130,8 @@ test("a task whose tools only read gets one model call; a task that writes gets 
     await readerEndpoint.close();
   }
 
-  const writerModel = scriptedModel({
-    id: "scripted-skeptic-demo",
-    turns: [
-      { toolCalls: [{ id: "call_1", name: "file_write", arguments: { path: "NOTES.md", content: "Build with pnpm.\n" } }] },
-      { content: "Wrote the build steps to NOTES.md." },
-      { content: "VERDICT: CORRECT" }
-    ]
-  });
-  const writerEndpoint = await startModelEndpoint(writerModel, 3);
-  const writerEnv = webEnv({ OMEGA_MODEL_BASE_URL: writerEndpoint.baseUrl, OMEGA_MODEL: writerModel.id });
   const writerWorkspace = tempDir("omega-cookbook-72-ws-");
+  const writerEnv = webEnv();
   // An undecided directory runs reduced in omega web (non-interactive writes are refused); trust the scratch workspace first.
   const trusted = spawnSync(process.execPath, [OMEGA_BIN, "chat", "--backend", "echo", "--json", "--trust-directory", "trusted"], {
     cwd: writerWorkspace,
@@ -150,11 +141,7 @@ test("a task whose tools only read gets one model call; a task that writes gets 
     timeout: 60_000
   });
   assert.equal(trusted.status, 0, trusted.stderr);
-  const writer = await startOmegaWeb({
-    args: ["--backend", "gateway"],
-    env: writerEnv,
-    workspace: writerWorkspace
-  });
+  const { writer, writerEndpoint } = await startWriter(writerWorkspace, writerEnv);
   try {
     const reply = await chat(writer, "Write the build steps to NOTES.md");
     assert.equal(reply.status, 200);
@@ -165,6 +152,50 @@ test("a task whose tools only read gets one model call; a task that writes gets 
     assert.equal(verifier.tools, undefined);
     assert.match(verifier.messages[0].content, /independent skeptic verifier/);
     assert.match(verifier.messages[1].content, /Write the build steps to NOTES\.md/);
+  } finally {
+    await writer.stop();
+    await writerEndpoint.close();
+  }
+});
+
+async function startWriter(workspace, env) {
+  const notes = "Build with pnpm.\n";
+  const writerModel = scriptedModel({
+    id: "scripted-skeptic-demo",
+    turns: [
+      { toolCalls: [{ id: "call_1", name: "file_write", arguments: { path: "NOTES.md", content: notes } }] },
+      ({ messages }) => {
+        const result = messages.find((message) => message.role === "tool" && message.toolCallId === "call_1");
+        const receipt = JSON.parse(result?.content ?? "{}");
+        return receipt.path === "NOTES.md" && receipt.bytes === Buffer.byteLength(notes)
+          ? "Wrote the build steps to NOTES.md."
+          : `Write not confirmed: ${result?.content ?? "no tool result"}`;
+      },
+      { content: "VERDICT: CORRECT" }
+    ]
+  });
+  const writerEndpoint = await startModelEndpoint(writerModel, 3);
+  const writer = await startOmegaWeb({
+    workspace,
+    args: ["--backend", "gateway"],
+    env: { ...env, OMEGA_MODEL_BASE_URL: writerEndpoint.baseUrl, OMEGA_MODEL: writerModel.id }
+  });
+  return { writer, writerEndpoint };
+}
+
+test("an undecided workspace refuses the write and the reply does not claim success", async () => {
+  const workspace = tempDir("omega-cookbook-72-undecided-ws-");
+  const env = webEnv();
+  const { writer, writerEndpoint } = await startWriter(workspace, env);
+  try {
+    const reply = await chat(writer, "Write the build steps to NOTES.md");
+    assert.equal(reply.status, 200);
+    const result = writerEndpoint.requests[1].body.messages.find((message) => message.role === "tool" && message.tool_call_id === "call_1");
+    const refusal = JSON.parse(result.content);
+    assert.equal(refusal.approval, "rejected");
+    assert.match(refusal.reason, /REDUCED \(directory trust\)/);
+    assert.equal(reply.json.reply, `Write not confirmed: ${result.content}`);
+    assert.equal(existsSync(join(workspace, "NOTES.md")), false);
   } finally {
     await writer.stop();
     await writerEndpoint.close();
@@ -233,7 +264,7 @@ const BOUND = await new Promise((resolveProbe) => {
 });
 test("omega web --allow-remote on an address this host cannot bind prints the one boot warning, then exits 1 without listening", { skip: BOUND === "refused" ? false : BOUND === "bindable" ? "192.0.2.1 is bindable on this host (the test needs it to refuse the bind)" : `192.0.2.1 ${BOUND} on this host` }, () => {
   const exposed = runWeb(["--host", "192.0.2.1", "--allow-remote", "--port", "0"]);
-  assert.match(ownStderr(exposed), /^warning: --allow-remote serves the web GUI over plain HTTP, with no TLS here: put a TLS-terminating proxy in front of it on any network you do not fully control\.\n/);
+  assert.match(ownStderr(exposed), /^warning: --allow-remote exposes the unauthenticated web GUI \(authenticates no one\) over plain HTTP, with no TLS here: put an authenticating, TLS-terminating proxy in front of it on any network you do not fully control\.\n/);
   assert.doesNotMatch(ownStderr(exposed).split("\n")[0], /192\.0\.2\.1/, "the warning names no address");
   assert.equal(ownStderr(exposed).split("\n").filter((line) => line.startsWith("warning:")).length, 1);
   assert.equal(exposed.status, 1);
@@ -285,13 +316,11 @@ test("node examples/cookbook/72-local-web-gui/index.mjs prints the tour", () => 
   assert.ok(readme.join("\n").includes(`The model is offered ${core} tools, plus the \`browser_*\` tools`), "the prose gives the block's count");
 });
 
-test("the API refuses a caller with no session (401), a wrong token is 401, and the printed token signs in once (a second use is 403), with a cookie that is HttpOnly and SameSite=Strict", () => {
+test("the API refuses a caller with no session (401), a wrong token is 401, and the printed token signs in once (a second use is 403), via a cookie-free fragment session", () => {
   assert.equal(r.noSession.status, 401);
   assert.equal(r.noSession.json.error, "unauthorized");
   assert.equal(r.wrongToken.status, 401);
-  assert.deepEqual([r.signIn.status, r.signIn.location], [303, "/"]);
-  assert.match(r.signIn.setCookie, /HttpOnly/);
-  assert.match(r.signIn.setCookie, /SameSite=Strict/);
+  assert.deepEqual([r.signIn.status, r.signIn.location, r.signIn.setCookie, r.signIn.hasSessionToken], [303, "/#s=<redacted>", undefined, true]);
   assert.equal(r.reusedToken.status, 403, "an already used one-time address gets the fixed 403, not 401");
   assert.equal(r.reusedToken.json.error, "forbidden");
   for (const reply of [r.noSession, r.wrongToken, r.reusedToken]) assert.doesNotMatch(reply.text, /token=|omega_web_session/);

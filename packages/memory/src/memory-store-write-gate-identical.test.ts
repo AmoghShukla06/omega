@@ -121,7 +121,7 @@ describe("a restore skips the gate only for a held record identical in every fie
       later.arm();
       const bundle = await store.exportSnapshot({ includeOperations: true });
       const records = bundle.records.map((record) => (record.id === held.id ? edit(record) : record));
-      const refused = what === "sparse tags" || what === "tags holding undefined" ? { name: "TypeError", message: expect.stringContaining("tags[0]") } : { code: "MEMORY_WRITE_BLOCKED" }; // OME-69 P1-8: a tag that is not a string is refused before the gate
+      const refused = what === "sparse tags" || what === "tags holding undefined" ? { name: "TypeError", message: expect.stringContaining("tags[0]") } : { code: "MEMORY_WRITE_BLOCKED" }; // P1-8: a tag that is not a string is refused before the gate
       await expect(store.restoreSnapshot({ ...bundle, records }, { allowFingerprintMismatch: true })).rejects.toMatchObject(refused);
     });
   }

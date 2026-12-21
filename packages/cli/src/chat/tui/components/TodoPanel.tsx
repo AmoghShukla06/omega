@@ -1,3 +1,4 @@
+import { memo } from "react";
 /**
  * TodoPanel (W2-04) — the plan checklist anchored under the prompt. THIN SHELL over the pure
  * todo-feed model: every glyph is backed by a task-tree execution receipt event (live fold) or a
@@ -36,7 +37,7 @@ export interface TodoPanelProps extends WithTheme {
 }
 
 /** One wrapped line: `▾ plan 2/5 · ✓ scan repo · ⟳ patch parser · ○ run suite`. */
-export function TodoPanel({ theme, model }: TodoPanelProps) {
+export const TodoPanel = memo(function TodoPanel({ theme, model }: TodoPanelProps) {
   if (model.steps.length === 0) {
     return null;
   }
@@ -59,4 +60,4 @@ export function TodoPanel({ theme, model }: TodoPanelProps) {
       </Text>
     </Box>
   );
-}
+});

@@ -1,4 +1,4 @@
-// OME-973 (walk step 6): Compare with the run it came from says what its count counts, "N changes across M steps", M the
+// (walk step 6): Compare with the run it came from says what its count counts, "N changes across M steps", M the
 // step rows above it that changed; and a step's whole input that repeats an earlier step's write is that write, said once.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +55,7 @@ const compared = (child: StudioRunView, parent: StudioRunView) => {
   return shown(renderToStaticMarkup(<>{host.tree}</>));
 };
 
-describe("Compare's count says what it counts, across the steps that changed (OME-973)", () => {
+describe("Compare's count says what it counts, across the steps that changed", () => {
   it("says the walk's three changes once each, across its three steps", () => {
     const { summary, lines, steps } = compared(walkChild, walkParent);
     expect(steps.map((row) => row.kind)).toEqual(["changed", "changed", "changed"]);

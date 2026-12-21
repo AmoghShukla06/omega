@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/cli-maintenance.md": {
-      "packages/cli/src/memory-command.ts:1438-1505": [{ "text": "}", "sha": "5a94ac928019" }],
-      "packages/cli/src/memory-command.ts:1572-1584": [{ "text": "try {", "sha": "6bc77f3b1aa4" }],
+      "packages/cli/src/memory-command.ts:1459-1526": [{ "text": "}", "sha": "5a94ac928019" }],
+      "packages/cli/src/memory-command.ts:1593-1605": [{ "text": "try {", "sha": "6bc77f3b1aa4" }],
       "packages/cli/src/memory-rest-cycle-apply.ts:24-60": [{ "text": "export function fileMemoryStoreConsolidationPort(store: FileMemoryStore): ConsolidationApplyPort {", "sha": "40f0a034d2ae" }],
       "packages/cli/src/memory-rest-cycle-apply.ts:62-102": [{ "text": "/**", "sha": "72e25702b192" }],
       "packages/memory/src/memory-consolidation-apply.ts:329-359": [{ "text": "// --- Gate 1: plan status must be \"ready\" ----------------------------------", "sha": "12f6e0fec8c9" }],
@@ -13,8 +13,8 @@
       "packages/memory/src/memory-operational-lesson-sweep.ts:147-207": [{ "text": "export async function sweepLegacyOperationalLessons(", "sha": "b236711365da" }],
       "packages/memory/src/memory-operational-lessons.ts:45-62": [{ "text": "/**", "sha": "c5f3fb41e930" }],
       "packages/memory/src/memory-operational-provenance.ts:27-55": [{ "text": "function distillerProvenanceValid(record: MemoryRecord): boolean {", "sha": "11b00782ca4b" }],
-      "packages/memory/src/stores/memory.ts:16051-16089": [{ "text": "* Port round 4b (ATTACK 9 after S4c): `copy`, S4c's governance-ids copy of an apply's or rollback's options, with the", "sha": "1b3c9f67ffb7" }],
-      "packages/memory/src/stores/memory.ts:16289-16294": [{ "text": "\"applyFileMemoryConsolidationBatch\", \"recordId\");", "sha": "607d5c510d34" }]
+      "packages/memory/src/stores/memory.ts:16193-16231": [{ "text": "* Port round 4b (ATTACK 9 after S4c): `copy`, S4c's governance-ids copy of an apply's or rollback's options, with the", "sha": "1b3c9f67ffb7" }],
+      "packages/memory/src/stores/memory.ts:16431-16436": [{ "text": "\"applyFileMemoryConsolidationBatch\", \"recordId\");", "sha": "607d5c510d34" }]
     }
   }
 }

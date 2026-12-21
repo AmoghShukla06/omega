@@ -1,5 +1,5 @@
 /**
- * OME-1058: an `#anchor` on a link to the site root (`<base>/#x`, `./#x`) names the home page,
+ * an `#anchor` on a link to the site root (`<base>/#x`, `./#x`) names the home page,
  * and a bare `#x` inside a page's block of an llms-full part names that page. Both are checked
  * like any other llms anchor: an unresolved one is an llms-anchor-unresolved error, so it fails
  * the default docs check, not only `--release`.

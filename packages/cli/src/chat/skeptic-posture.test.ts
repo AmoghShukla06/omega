@@ -44,7 +44,7 @@ describe("OMEGA_CHAT_SKEPTIC_EFFORT", () => {
   it("refuses an unusable value instead of guessing a level", () => {
     for (const bad of ["lowest", "none", "3"]) {
       expect(() => resolveChatSkepticEffort({ [CHAT_SKEPTIC_EFFORT_ENV]: bad }), bad)
-        .toThrow(/OMEGA_CHAT_SKEPTIC_EFFORT needs low, medium, high, xhigh or default/u);
+        .toThrow(/OMEGA_CHAT_SKEPTIC_EFFORT needs low, medium, high, xhigh, max or default/u);
     }
   });
 });

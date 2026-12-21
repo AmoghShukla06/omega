@@ -2,7 +2,7 @@
 import { createMemoryScopeRef, defineHarness, MemoryEventLogError } from "@omega/core";
 
 export async function screenOnTheGovernedLog(rootDir: string) {
-  const harness = await defineHarness({ name: "memory-desk", rootDir }).start();
+  const harness = await defineHarness({ name: "memory-desk", rootDir, sandbox: "local" }).start();
   try {
     const scope = createMemoryScopeRef({ id: "user-alice", scope: "user", userId: "alice" });
     const producer = { id: "support-agent", source: "conversation" as const };

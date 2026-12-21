@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 6b (walk a28f11ce): the tool card above Chat's message box scrolls inside `.chat-decision`. At 1280x800
+// round 6b (walk a28f11ce): the tool card above Chat's message box scrolls inside `.chat-decision`. At 1280x800
 // and 390x844, with the editor open, "Respond instead — skips this call" sat below the card's sticky foot, past the
 // scroller's bottom, under the message box; and the card's top scrolled out under the reply's "Waiting for you" line,
 // cutting "Refunds move money." in half. jsdom cannot measure, so this reads where Respond sits (in the sticky foot,

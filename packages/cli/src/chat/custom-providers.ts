@@ -6,7 +6,7 @@ export {
 } from "./custom-providers/normalize.js";
 export {
   loadCustomProviders,
-} from "./custom-providers/load.js";
+} from "./custom-providers/with-overlay.js";
 export {
   customProviderOptions,
   customProviderDefaultModel,

@@ -4,7 +4,7 @@
  * scripted; `omega society run`'s rows on each route are in society-run-budget.test.ts.
  */
 import { describe, expect, it } from "vitest";
-import { EchoModelProvider, modelListPrice, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent, type ModelUsage } from "@omega/core";
+import { EchoModelProvider, estimateRequestTokens, modelListPrice, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent, type ModelUsage } from "@omega/core";
 import { formatSessionUsd } from "../chat/turn-cost.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
 import {
@@ -237,6 +237,54 @@ describe("a spent budget", () => {
     await expect(refused).rejects.toBeInstanceOf(SocietyRunBudgetSpentError);
     expect(opened.length).toBe(2);
     expect(budget.stopped()?.used).toBe(150);
+  });
+});
+
+describe("the calls still running at the stop: already sent, so a provider may bill them", () => {
+  it("are named apart with their prompts' estimated input tokens, and add nothing to the stop", async () => {
+    const budget = createSocietyRunBudget({ tokens: 150 }, "gemini-3.5-flash");
+    const scripted = model({ inputTokens: 100, outputTokens: 50, totalTokens: 150 });
+    const wrapped = budget.wrap(scripted.provider);
+    const first = wrapped.generate(held("x".repeat(400), 2_000));
+    const second = wrapped.generate(held("y".repeat(800), 2_000));
+    expect(budget.inFlightAtStop()).toBeUndefined();
+    await wrapped.generate(request("spends it"));
+    await expect(first).rejects.toBeInstanceOf(SocietyRunBudgetSpentError);
+    await expect(second).rejects.toBeInstanceOf(SocietyRunBudgetSpentError);
+    const expected = [scripted.calls[0]!, scripted.calls[1]!]
+      .reduce((sum, call) => sum + estimateRequestTokens(call.messages, 0, call.tools).inputTokens, 0);
+    expect(budget.inFlightAtStop()).toEqual({ calls: 2, estimatedInputTokens: expected });
+    expect(expected).toBeGreaterThan(200);
+    expect(budget.stopped()).toEqual({ flag: "--token-budget", used: 150, limit: 150 });
+  });
+
+  it("leave out a call that settled before the stop, failed or answered, and a stream that was abandoned", async () => {
+    const budget = createSocietyRunBudget({ tokens: 300 }, "gemini-3.5-flash");
+    const scripted = model({ inputTokens: 100, outputTokens: 50, totalTokens: 150 });
+    const failing: ModelProvider = { id: "failing-model", supports: ["text"], async generate(): Promise<ModelResponse> { throw new Error("provider down"); } };
+    const streaming: ModelProvider = {
+      id: "streaming-model", supports: ["text"],
+      async generate(): Promise<ModelResponse> { throw new Error("not used"); },
+      async *stream(): AsyncIterable<ModelStreamEvent> { yield { kind: "model.stream.delta", content: "part" } as ModelStreamEvent; }
+    };
+    await expect(budget.wrap(failing).generate(request("fails"))).rejects.toThrow("provider down");
+    const iterator = budget.wrap(streaming).stream!(request("abandoned"))[Symbol.asyncIterator]();
+    await iterator.next();
+    await iterator.return?.();
+    const wrapped = budget.wrap(scripted.provider);
+    await wrapped.generate(request("1"));
+    await wrapped.generate(request("2"));
+    expect(budget.inFlightAtStop()).toEqual({ calls: 0, estimatedInputTokens: 0 });
+  });
+
+  it("a free model's call in flight counts no tokens", async () => {
+    const budget = createSocietyRunBudget({ tokens: 150 }, "free-model");
+    const free = model({ inputTokens: 100, outputTokens: 50, totalTokens: 150 }, { billing: "free" });
+    const wrapped = budget.wrap(free.provider);
+    const running = wrapped.generate(held("z".repeat(400), 2_000));
+    await wrapped.generate(request("spends it"));
+    await expect(running).rejects.toBeInstanceOf(SocietyRunBudgetSpentError);
+    expect(budget.inFlightAtStop()).toEqual({ calls: 1, estimatedInputTokens: 0 });
   });
 });
 

@@ -25,7 +25,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const producer = { id: "ops", source: "runtime" } as const;
   const notes: [OmegaMemoryScopeRef, string][] = [

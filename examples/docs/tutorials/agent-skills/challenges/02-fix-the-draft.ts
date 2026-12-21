@@ -16,7 +16,7 @@ export async function main(
   rootDir = ".omega/agent-skills/harness"
 ) {
   const { skill } = await readSkill(FIXED_DRAFT); // (1)
-  const harness = await defineHarness({ name: "analytics", rootDir }).start();
+  const harness = await defineHarness({ name: "analytics", rootDir, sandbox: "local" }).start();
   try {
     const admission = await measure(harness, skill, provider, db); // (2)
     printAdmission(skill, admission);

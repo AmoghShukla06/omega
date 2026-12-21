@@ -20,7 +20,7 @@ export const CHANGE_RECOVER_MS = 1_000;
 export interface StudioChangeSources {
   read(): Promise<StudioProjectState>;
   signature(): string | Promise<string>;
-  settled(id: string): StudioInterrupt | undefined;
+  settled(id: string): StudioInterrupt | undefined | Promise<StudioInterrupt | undefined>;
   /** Marks runs whose owner is gone as interrupted and withdraws their tool calls (the signature then moves). */
   recover(): void | Promise<void>;
   /** Starts the immediate wakes and the interrupt sync; returns their stop. */
@@ -83,18 +83,33 @@ export class StudioChangeHub {
           let next: StudioProjectState;
           // A read that failed is tried again at the next poll, whether or not the store moved meanwhile.
           try { next = await this.sources.read(); } catch (error) { this.signature = undefined; throw error; }
-          this.publish(next);
+          await this.publish(next);
         } while (this.again && this.listeners.size > 0);
       } finally { this.reading = undefined; }
     })();
     return this.reading;
   }
 
-  private publish(next: StudioProjectState): void {
+  private async publish(next: StudioProjectState): Promise<void> {
     const before = this.current;
+    if (before === undefined) {
+      if (this.listeners.size > 0) this.current = next;
+      return;
+    }
+    const removedIds = Object.keys(before.interrupts).filter((id) => !Object.hasOwn(next.interrupts, id));
+    const settledById = new Map<string, StudioInterrupt | undefined>();
+    if (removedIds.length > 0) {
+      try {
+        const entries = await Promise.all(removedIds.map(async (id) => [id, await this.sources.settled(id)] as const));
+        for (const [id, interrupt] of entries) settledById.set(id, interrupt);
+      } catch (error) {
+        this.signature = undefined;
+        throw error;
+      }
+    }
+    if (this.listeners.size === 0) return;
     this.current = next;
-    if (before === undefined) return;
-    const body = diffStudioProjectState(before, next, (id) => this.sources.settled(id));
+    const body = diffStudioProjectState(before, next, (id) => settledById.get(id));
     if (body === undefined) return;
     this.seq += 1;
     const delta: StudioChangeDelta = { kind: STUDIO_CHANGE_DELTA, epoch: this.epoch, seq: this.seq, ...body };

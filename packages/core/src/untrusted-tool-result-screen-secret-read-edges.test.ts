@@ -1,5 +1,5 @@
 /**
- * OME-82 repair r5: REDs for the secret read around a neutralised span, at the read edges of c24b2111 (the base of r5),
+ * repair r5: REDs for the secret read around a neutralised span, at the read edges of c24b2111 (the base of r5),
  * from the r4 lens (F1-F4), and GUARDs for the three P1 layers of its resolve step (F6).
  *
  * The injection screen replaces each neutralised span with a marker, and a secret that a marker splits, or whose head a

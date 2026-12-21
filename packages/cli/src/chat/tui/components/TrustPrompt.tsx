@@ -343,7 +343,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     setSel(trustSafeIndex());
   };
 
-  useInput((input, key) => {
+  useInput((input, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
     if (decisionPending.current) {
       return;
     }
@@ -801,3 +801,4 @@ import { directoryTrustStorePath } from "../../directory-trust.js";
 import { homeRelativeDisplayPath } from "../../sandbox-policy.js";
 import { printableText } from "../../directory-trust-inventory.js";
 import { textRowCount } from "../live-viewport.js";
+import { asConsentKey } from "../terminal-input-guard.js";

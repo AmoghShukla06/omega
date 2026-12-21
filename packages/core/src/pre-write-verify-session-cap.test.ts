@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createModelPreWriteAuthorizer } from "./pre-write-verify.js";
 import type { ModelProvider } from "./types.js";
 
-describe("OME-1353 pre-write verify session-keyed block cap", () => {
+describe("pre-write verify session-keyed block cap", () => {
   it("keys block caps by sessionId across multiple runs in the same session, falling back to runId when sessionId is absent", async () => {
     const generate = vi.fn(async () => ({ content: "BLOCK: unsafe write" }));
     const provider: ModelProvider = { id: "mock", generate };

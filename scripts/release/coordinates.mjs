@@ -126,8 +126,17 @@ export function validateDistribution(raw) {
   for (const key of ["docs", "homepage", "issues", "repository"]) {
     if (links[key] === undefined) continue;
     const verdict = ownedHttpsUrl(links[key]);
-    if (key === "repository" ? !/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(links[key]) : !verdict.ok) {
-      fail(`links.${key}: ${key === "repository" ? `${JSON.stringify(links[key])} must be a public https://github.com/<org>/<repo> URL` : verdict.reason}`);
+    if (key === "repository") {
+      if (!/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(links[key])) {
+        fail(`links.repository: ${JSON.stringify(links[key])} must be a public https://github.com/<org>/<repo> URL`);
+      }
+    } else if (key === "issues") {
+      const githubIssues = /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/issues$/.test(links[key]);
+      if (!verdict.ok && !githubIssues) {
+        fail(`links.issues: ${verdict.reason}`);
+      }
+    } else if (!verdict.ok) {
+      fail(`links.${key}: ${verdict.reason}`);
     }
   }
   if (links.docs === undefined) fail("links.docs must name the public documentation URL every published package links to");

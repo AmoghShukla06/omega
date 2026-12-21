@@ -30,7 +30,7 @@ Build the repository's image and run `omega` commands in a container, for a host
 ## Before you start
 
 - Docker, or a runtime with a compatible `docker` command, such as Colima.
-- Pull a prebuilt GA `v1.0.1` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.0.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
+- Pull a prebuilt GA v<!-- n: version:@omega/cli -->1.8.2<!-- /n --> container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.8.2`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
 - The local CLI Dockerfile holds the CLI, not a multi-tenant server. [Self-hosting](self-hosting.md) says what runs where.
 
 ## Steps
@@ -94,11 +94,17 @@ ARG NODE_OPTIONS=--max-old-space-size=6144
 # dist/ and its production dependencies, the workspace ones copied in as packed packages.
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter "@omega/cli..." build
+# Telemetry build defines: the release workflow passes them; a local build leaves them empty (no-op).
+# Declared after the shared build step, so that step's cache layer stays the same across the images.
+ARG OMEGA_POSTHOG_KEY=""
+ARG OMEGA_POSTHOG_HOST=""
+RUN node scripts/release/stamp-telemetry-key.mjs
 # The runtime tree: production dependencies only, and of each package the CLI needs (the ones built
 # above) its manifest, dist/, links and shipped files; no source, tests, docs, examples or scripts.
 # A plain-ESM package with no build step (packages/hub: src/index.mjs, no dist/) ships its JavaScript,
 # its JSON Schema and its templates instead.
-RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
+RUN rm -rf node_modules packages/*/node_modules \
+ && pnpm install --frozen-lockfile --offline --prod \
  && mkdir -p /runtime/packages \
  && cp -a package.json pnpm-workspace.yaml node_modules /runtime/ \
  && for dir in packages/*; do \
@@ -113,11 +119,12 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
           if [ -e "$dir/$part" ]; then cp -a "$dir/$part" "/runtime/$dir/"; fi; \
         done; \
       fi; \
-    done
+    done \
+ && find /runtime/packages -path "*/dist/*" -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" \) -delete
 
 FROM node:22-bookworm-slim AS runtime
 # OCI image metadata. A release build overrides version, revision and created with `--label`.
-ARG OMEGA_VERSION=1.0.1
+ARG OMEGA_VERSION=1.8.2
 LABEL org.opencontainers.image.title="omega-cli" \
       org.opencontainers.image.description="Omega CLI/TUI: terminal-first agent framework, run as the unprivileged node user" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \
@@ -129,7 +136,6 @@ LABEL org.opencontainers.image.title="omega-cli" \
 # not root, so state written from the default working directory (/app/.omega) can be created.
 RUN mkdir -p /app && chown node:node /app
 WORKDIR /app
-RUN corepack enable
 ENV NODE_ENV=production
 COPY --from=build --chown=node:node /runtime ./
 USER node
@@ -178,7 +184,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1424-1443`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1494`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1471-1490`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1541`).
 
 </details>
 
@@ -200,7 +206,7 @@ Pass these with `-e NAME` (the value comes from your shell) or `--env-file`:
 | --- | --- |
 | `NODE_NO_WARNINGS` | `1` hides Node.js warnings on stderr. The CLI drops the SQLite one itself. |
 | [`OMEGA_NO_UPDATE_CHECK`](../reference/env.md#network-and-updates) | Any non-empty value turns off the update check that `omega chat` starts. |
-| [`OMEGA_OFFLINE`](../reference/env.md#network-and-updates) | `1` keeps full-screen `omega chat` from downloading the models.dev catalog. |
+| [`OMEGA_OFFLINE`](../reference/env.md#network-and-updates) | `1` keeps full-screen `omega chat` from refreshing its model list (the models.dev catalog and each connected provider's own model list). |
 | [`OPENAI_API_KEY`](../reference/env.md#model-endpoints), [`ANTHROPIC_API_KEY`](../reference/env.md#model-endpoints), other vendor keys | The key that `--backend <vendor>` uses for `omega run`, `omega chat` and `omega web`. |
 | [`OMEGA_MODEL_BASE_URL`](../reference/env.md#model-endpoints), [`OMEGA_MODEL`](../reference/env.md#model-endpoints), [`OMEGA_MODEL_API_KEY`](../reference/env.md#model-endpoints) | An OpenAI-compatible endpoint for `--backend gateway`, such as a model server you run. |
 | [`OMEGA_STORE_KEY`](../reference/env.md#stores-and-paths) | Encrypts the run, session and approval stores under `.omega/`. Unset, the container makes `/home/node/.omega/store.key`, which `--rm` deletes, and with that key gone the store it wrote cannot be read again. Make one with `openssl rand -base64 32`, save it, and pass the same value to every container that shares the store. |
@@ -217,7 +223,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:674-676`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1182-1186`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1414-1433`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1470`, `packages/core/src/default-trace-sink.ts:374-389`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:621-623`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:31-48`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1351-1355`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1468-1487`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:376-382`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:423`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1524`, `packages/core/src/default-trace-sink.ts:407-422`).
 
 </details>
 
@@ -266,7 +272,7 @@ services:
   # /app/project (the bundled support-desk sample; mount your own project there to serve it).
   # API calls need the bearer token: docker compose exec omega-server cat /data/serve-token
   omega-server:
-    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.0.1}
+    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.8.2}
     environment: *omega-env
     ports:
       - "127.0.0.1:${OMEGA_PORT:-4100}:4100"
@@ -285,7 +291,7 @@ services:
   # Studio: the web app and its API on the same project. Open http://localhost:4110 and paste
   # the token from: docker compose exec omega-studio cat /data/serve-token
   omega-studio:
-    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.0.1}
+    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.8.2}
     environment: *omega-env
     ports:
       - "127.0.0.1:${OMEGA_STUDIO_PORT:-4110}:4110"
@@ -305,18 +311,19 @@ services:
   #   docker compose run --rm omega-cli <command>
   omega-cli:
     profiles: [cli]
-    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.0.1}
+    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.8.2}
     command: ["help"]
     user: "${UID:-1000}:${GID:-1000}"
     environment: *omega-env
 
   # The execution sandbox: no network, read-only root filesystem, a throwaway writable /workspace,
   # every capability dropped. It stays up for `docker compose --profile sandbox exec omega-sandbox bash`.
-  # Default pulls the prebuilt GHCR release image (`OMEGA_SANDBOX_IMAGE` in `.env`). Building from
+  # Default pulls the prebuilt GHCR release image (`ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.8.2}`;
+  # set `OMEGA_SANDBOX_IMAGE` in `.env` to override). Building from
   # source via docker-compose.build.yml tags `omega-sandbox:dev` and `omega-agent-sandbox:latest`.
   omega-sandbox:
     profiles: [sandbox]
-    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.0.1}}
+    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.8.2}}
     command: ["sleep", "infinity"]
     network_mode: none
     read_only: true
@@ -332,7 +339,7 @@ services:
   # server listens on the container's loopback only; no port is published.
   omega-computer-use:
     profiles: [computer-use]
-    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.1}
+    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.8.2}
     network_mode: none
     read_only: true
     user: "1000:1000"
@@ -415,9 +422,16 @@ OMEGA_API_KEY=
 OMEGA_PORT=4100
 OMEGA_STUDIO_PORT=4110
 
-# Execution sandbox image tag: default pulls prebuilt GHCR release image. For local source builds via
-# `docker compose -f docker-compose.yml -f docker-compose.build.yml --profile sandbox build`, use `:dev` or `omega-agent-sandbox:latest`.
-OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
+# Optional: release image tag for all five published GHCR services (`omega-server`, `omega-studio`,
+# `omega-cli`, `omega-sandbox`, `omega-computer-use`). Leave commented to use docker-compose.yml's
+# default (`1.8.2`), or uncomment / export to pin another release or `latest` across every profile.
+# OMEGA_VERSION=1.8.2
+
+# Optional: override the execution sandbox image tag. Leave empty to follow `OMEGA_VERSION` via
+# docker-compose.yml (`ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.8.2}`). For local source builds
+# via `docker compose -f docker-compose.yml -f docker-compose.build.yml --profile sandbox build`,
+# set `omega-sandbox:dev` or `omega-agent-sandbox:latest`.
+OMEGA_SANDBOX_IMAGE=
 
 # Optional: noVNC password for omega-browser-takeover (`--profile computer-use`), 8+ non-whitespace chars
 # VNC_PASSWORD=
@@ -431,7 +445,7 @@ OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
 - Compose reads `.env` to fill in this file. The provider and Future AGI Gateway variables in `x-omega-env` (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OMEGA_API_KEY`, `OMEGA_GATEWAY_URL`) are forwarded into the server, Studio and CLI containers; nothing from the host is mounted.
 - `omega-cli` (profile `cli`) runs the release CLI image (`omega-cli:dev` when built via `docker-compose.build.yml`), prints `help` and exits.
 - `omega-computer-use` pulls `ghcr.io/future-agi/omega-computer` (or builds `docker/computer-use` as `omega-computer:dev` with `docker-compose.build.yml`) and `omega-browser-takeover` (profile `computer-use`) builds `docker/browser-takeover`. The desktop runs the way `@omega/computer-use-provider` starts it: no network, read-only, as UID `1000`. The take-over container publishes noVNC (6080) and CDP (9222) on loopback only, and CDP opens only behind a bearer token installed through `accept-cdp-token` within 30 seconds of the container starting; with none by then, CDP stays closed until the container restarts.
-- `omega-sandbox` (profile `sandbox`) defaults to `OMEGA_SANDBOX_IMAGE` (`ghcr.io/future-agi/omega-sandbox:1.0.1`). Building `docker/sandbox.Dockerfile` (`node:22-bookworm-slim` with `git`, Python 3, `pip`, CA certificates, `ripgrep`, `curl` and `jq`) with `docker-compose.build.yml` tags `omega-sandbox:dev` and `omega-agent-sandbox:latest`, the image Omega's Docker sandbox uses when none is named. The image's own command prints `node --version`; compose keeps the container up (`sleep infinity`) for `docker compose exec`, with no network, a read-only root filesystem, every capability dropped, and `tmpfs` mounts for `/workspace`, `/home/node` and `/tmp`, as the image's `node` user (UID/GID `1000:1000`), selected after package installation. The image's `/workspace` belongs to `node`.
+- `omega-sandbox` (profile `sandbox`) defaults to `ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.8.2}` (overridable via `OMEGA_SANDBOX_IMAGE` in `.env`). Building `docker/sandbox.Dockerfile` (`node:22-bookworm-slim` with `git`, Python 3, `pip`, CA certificates, `ripgrep`, `curl` and `jq`) with `docker-compose.build.yml` tags `omega-sandbox:dev` and `omega-agent-sandbox:latest`, the image Omega's Docker sandbox uses when none is named. The image's own command prints `node --version`; compose keeps the container up (`sleep infinity`) for `docker compose exec`, with no network, a read-only root filesystem, every capability dropped, and `tmpfs` mounts for `/workspace`, `/home/node` and `/tmp`, as the image's `node` user (UID/GID `1000:1000`), selected after package installation. The image's `/workspace` belongs to `node`.
 
 For direct sandbox-image runs, Docker's `--user UID:GID` overrides the image user. On POSIX,
 use the non-root workspace owner's UID/GID for a writable bind mount; on Windows, prepare
@@ -525,7 +539,7 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
 
 <details><summary>Source</summary>
 
-The bind default and the warning: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:1599-1613`. The signal handler: `packages/cli/src/web-command.ts:1641-1655`; the close: `packages/cli/src/web-command.ts:592-594`.
+The bind default and the warning: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:1616-1630`. The signal handler: `packages/cli/src/web-command.ts:1658-1672`; the close: `packages/cli/src/web-command.ts:592-594`.
 
 </details>
 
@@ -611,7 +625,7 @@ ENTRYPOINT ["node", "/app/examples/multinode/node.mjs"]
 
 <details><summary>Source</summary>
 
-Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config's `releaseBaseUrl`, with no default (`packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). The command also accepts an installer-recorded fallback when the install ownership check passes (`packages/cli/src/update/installer-release-source.ts:54-88`); with no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:379-386`). The image-context check: `.github/workflows/ci.yml:145-146`. The example and output jobs: `.github/workflows/ci.yml:275-284`, `.github/workflows/ci.yml:359-361`. The image build and run: `.github/workflows/ci.yml:610-617`.
+Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config's `releaseBaseUrl`, with no default (`packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). The command also accepts an installer-recorded fallback when the install ownership check passes (`packages/cli/src/update/installer-release-source.ts:54-88`); with no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:408-415`). The image-context check: `.github/workflows/ci.yml:149-150`. The example and output jobs: `.github/workflows/ci.yml:331-340`, `.github/workflows/ci.yml:418-420`. The image build and run: `.github/workflows/ci.yml:669-676`.
 
 </details>
 

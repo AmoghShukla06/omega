@@ -11,7 +11,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "build-desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const byAgent = await harness.runGovernedCommand({
     command: node,

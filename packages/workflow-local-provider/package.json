@@ -1,6 +1,6 @@
 {
   "name": "@omega/workflow-local-provider",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -20,5 +20,15 @@
     "@omega/core": "workspace:*",
     "@omega/workflow-runtime-adapter": "workspace:*"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "workflows",
+    "durable-execution",
+    "local-runtime",
+    "typescript"
+  ]
 }

@@ -8,6 +8,7 @@
  */
 
 import { replaceControlCharsWithSpaces } from "../terminal-text-sanitizer.js";
+import { holdTerminalTitle, notificationMayRetitle, repaintTerminalTitle } from "./terminal-title.js";
 
 const ESC = String.fromCharCode(27); // \x1b
 const BEL = String.fromCharCode(7); //  \x07
@@ -33,6 +34,9 @@ export function bell(): string {
  * ("✶ Omega — done", "● Omega — action required") never outlives the state it announced.
  */
 export function resetTerminalTitle(write: (s: string) => void = (s) => { process.stdout.write(s); }): void {
+  // The full-screen chat owns the title (terminal-title.ts): it puts its task title back, or writes nothing after its
+  // exit restore or with titles off.
+  if (repaintTerminalTitle()) return;
   write(setTitle(""));
 }
 
@@ -59,8 +63,10 @@ export function notifyTerminal(opts: NotifyOptions, write: (s: string) => void =
     return;
   }
   let out = osc9(opts.message);
-  if (opts.title !== undefined) {
+  // The notification keeps the title until resetTerminalTitle hands it back; the chat's title waits.
+  if (opts.title !== undefined && notificationMayRetitle()) {
     out += setTitle(opts.title);
+    holdTerminalTitle();
   }
   if (opts.bell !== false) {
     out += bell();

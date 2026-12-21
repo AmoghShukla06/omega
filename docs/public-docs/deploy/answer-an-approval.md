@@ -86,7 +86,7 @@ Invalid decisions (edits without `inputSchema`, `respond` with `edits`, or disal
 
 <details><summary>Source</summary>
 
-Approve answers 200 (202 with `Prefer: respond-async`): `packages/studio/src/interrupts/routes.ts:164-166`; a reject without a reason is refused 422: `packages/studio/src/interrupts/decision.ts:30-35`. Setup field: `packages/cli/src/init-command.ts:1118-1121`. The receipt actor: `packages/agent-server/src/serve/mounts/studio.ts:17-27`; Studio takes it only from the authenticated front: `packages/studio/src/receipts/receipt-actor.ts:4-25`.
+Approve answers 200 (202 with `Prefer: respond-async`): `packages/studio/src/interrupts/routes.ts:164-166`; a reject without a reason is refused 422: `packages/studio/src/interrupts/decision.ts:30-35`. Setup field: `packages/cli/src/init-command.ts:1131-1134`. The receipt actor: `packages/agent-server/src/serve/mounts/studio.ts:17-27`; Studio takes it only from the authenticated front: `packages/studio/src/receipts/receipt-actor.ts:4-25`.
 
 </details>
 <!-- /steps -->

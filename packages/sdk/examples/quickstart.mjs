@@ -18,7 +18,7 @@ const rootDir = mkdtempSync(path.join(tmpdir(), "omega-sdk-quickstart-"));
 
 async function main() {
   // 1. Boot a durable, governed harness (every plane wired, fail-closed) - one call.
-  const harness = await defineHarness({ name: "sdk-quickstart", rootDir }).start();
+  const harness = await defineHarness({ name: "sdk-quickstart", rootDir, sandbox: "local" }).start();
   console.log(`[boot]   harness "${harness.name}" up; durable=${harness.durable}`);
 
   // 2. Write a one-file agent. Its body runs against a governed context; the harness promotes verified work.

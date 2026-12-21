@@ -1,5 +1,5 @@
 /**
- * OME-2453: tell a question-only chat turn from one that states something worth keeping.
+ * tell a question-only chat turn from one that states something worth keeping.
  *
  * A turn that only asks ("What is the vault code for agent a00911? Answer with the code only.") adds no fact to the
  * project. Stored as a workspace record, or turned into a task episode, it shares the next similar question's words

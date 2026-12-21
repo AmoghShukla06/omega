@@ -46,7 +46,7 @@ function openRouter(model: string) {
   return { sent, provider: withoutStream(provider) };
 }
 const run = (profile: HarnessProfile, provider: ModelProvider) =>
-  createHarnessAgent({ profile, provider, env: {} }).runTask({ taskId: "search-off", goal: "Reply Done.", workdir: workdir() });
+  createHarnessAgent({ profile, provider, env: {}, sandboxKind: "local" }).runTask({ taskId: "search-off", goal: "Reply Done.", workdir: workdir() });
 const serverSearch = (body: Body | undefined) => ((body?.["tools"] ?? []) as Array<{ type?: string; name?: string }>).filter((tool) => String(tool.type ?? "").startsWith("web_search"));
 
 describe("a profile with web search off", () => {

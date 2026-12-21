@@ -9,7 +9,8 @@ export async function main() {
   const harness = await defineHarness({
     name: "release-desk",
     rootDir: join(root, "state"), // (1)
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const crew = harness.defineSociety({
     name: "release-crew",

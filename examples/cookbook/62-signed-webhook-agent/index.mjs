@@ -2,7 +2,7 @@
  * Cookbook 62: a signed-webhook agent. An Omega agent behind an HTTP endpoint that only answers
  * requests signed with a shared secret, from senders you allow, once per message id.
  *
- * `@omega/gateway` does the checks: `createGatewayWebhookRegistry` verifies an HMAC-SHA256 signature
+ * `@future-agi/omega-gateway` does the checks: `createGatewayWebhookRegistry` verifies an HMAC-SHA256 signature
  * over a fresh timestamp and the raw body, decodes it, and hands it to `createGatewayRunner`, which denies unknown senders,
  * drops repeated message ids and runs one turn of your agent. You mount it on your own `node:http`
  * server; the open-source CLI does not serve this endpoint.
@@ -14,16 +14,16 @@
  *     node examples/cookbook/62-signed-webhook-agent/index.mjs
  */
 import { createServer } from "node:http";
-import { agent, createOmega } from "@omega/core";
+import { agent, createOmega } from "@future-agi/omega-core";
 import {
   createGatewayRunner,
   createGatewayWebhookRegistry,
   decodeEchoBody,
   ECHO_PLATFORM,
   signTimestampedRequest
-} from "../../../packages/gateway/dist/index.js";
+} from "@future-agi/omega-gateway";
 import { isMain } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { liveOrScripted } from "@future-agi/omega-core/testing";
 
 export const DEMO_SECRET = "whsec-cookbook-62";
 export const ALLOWED_USERS = ["cust-1"];

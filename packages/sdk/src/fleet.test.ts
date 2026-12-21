@@ -727,3 +727,114 @@ describe("FleetClient (real local HTTP/SSE server)", () => {
     expect(listFromClient).toHaveLength(2);
   });
 });
+
+describe("FleetClient 403 route_not_in_manifest fallback", () => {
+  async function startManifestServer(
+    osResponse: { readonly status: number; readonly contentType?: string; readonly body: string }
+  ): Promise<{ readonly url: string; readonly requests: string[]; readonly close: () => Promise<void> }> {
+    const requests: string[] = [];
+    const server = http.createServer((req, res) => {
+      const pathOnly = (req.url ?? "/").split("?")[0] ?? "/";
+      requests.push(`${req.method} ${pathOnly}`);
+      if (pathOnly.startsWith("/os/")) {
+        res.writeHead(osResponse.status, { "content-type": osResponse.contentType ?? "application/json" });
+        res.end(osResponse.body);
+        return;
+      }
+      if (pathOnly === "/workspace/workforce") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ agents: [{ id: "ag_ws_1", name: "sdk-fallback-agent", status: "active" }] }));
+        return;
+      }
+      if (pathOnly === "/workspace/conversations/run_1/events") {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end('id: ev_fb\nevent: done\ndata: {"status":"succeeded"}\n\n');
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { code: "not_found", message: "not found" } }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address() as { port: number };
+    return {
+      url: `http://127.0.0.1:${addr.port}`,
+      requests,
+      close: () => new Promise<void>((resolve) => server.close(() => resolve()))
+    };
+  }
+
+  it("falls back on 403 route_not_in_manifest (JSON + SSE stream) and preserves 404/405/501 fallback", async () => {
+    for (const osResponse of [
+      { status: 403, body: JSON.stringify({ error: { code: "route_not_in_manifest", message: "denied" } }) },
+      { status: 403, body: JSON.stringify({ code: "route_not_in_manifest", message: "denied" }) },
+      { status: 403, body: JSON.stringify({ error: "route_not_allowed", reason: "route_not_in_manifest" }) },
+      { status: 404, body: JSON.stringify({ error: { code: "not_found", message: "missing" } }) },
+      { status: 405, body: JSON.stringify({ error: { code: "method_not_allowed", message: "no" } }) },
+      { status: 501, body: JSON.stringify({ error: { code: "not_implemented", message: "no" } }) }
+    ]) {
+      const srv = await startManifestServer(osResponse);
+      try {
+        const fleet = new FleetClient({ url: srv.url, apiKey: "test-key" });
+        const agents = await fleet.list();
+        expect(agents[0]?.name).toBe("sdk-fallback-agent");
+        expect(srv.requests).toEqual(["GET /os/agents", "GET /workspace/workforce"]);
+      } finally {
+        await srv.close();
+      }
+    }
+
+    const streamSrv = await startManifestServer({
+      status: 403,
+      body: JSON.stringify({ error: { code: "route_not_in_manifest", message: "denied" } })
+    });
+    try {
+      const fleet = new FleetClient({ url: streamSrv.url, apiKey: "test-key" });
+      const events = [];
+      for await (const ev of fleet.stream("agent-1", "", { runId: "run_1" })) events.push(ev);
+      expect(events).toHaveLength(1);
+      expect(events[0]?.id).toBe("ev_fb");
+      expect(streamSrv.requests).toEqual([
+        "GET /os/agents/agent-1/runs/run_1/events",
+        "GET /workspace/conversations/run_1/events"
+      ]);
+    } finally {
+      await streamSrv.close();
+    }
+  });
+
+  it("fails closed without fallback on genuine RBAC/auth 403 or non-JSON 403", async () => {
+    for (const osResponse of [
+      { status: 403, body: JSON.stringify({ error: { code: "forbidden", message: "Access denied" } }) },
+      { status: 403, body: JSON.stringify({ error: { code: "org_not_permitted", message: "Org denied" } }) },
+      { status: 403, body: JSON.stringify({ error: { code: "insufficient_scope", message: "Missing scope" } }) },
+      { status: 403, body: JSON.stringify({ error: { code: "unauthorized", message: "Unauthorized" } }) },
+      { status: 403, body: JSON.stringify({ error: { code: "forbidden", message: "route_not_in_manifest" } }) },
+      { status: 403, contentType: "text/plain", body: "route_not_in_manifest" }
+    ]) {
+      const srv = await startManifestServer(osResponse);
+      try {
+        const fleet = new FleetClient({ url: srv.url, apiKey: "test-key" });
+        await expect(fleet.list()).rejects.toMatchObject({ status: 403 });
+        expect(srv.requests).toEqual(["GET /os/agents"]);
+      } finally {
+        await srv.close();
+      }
+    }
+
+    const streamSrv = await startManifestServer({
+      status: 403,
+      body: JSON.stringify({ error: { code: "insufficient_scope", message: "Missing scope" } })
+    });
+    try {
+      const fleet = new FleetClient({ url: streamSrv.url, apiKey: "test-key" });
+      await expect(async () => {
+        for await (const _ev of fleet.stream("agent-1", "", { runId: "run_1" })) {
+          // should reject before yielding
+        }
+      }).rejects.toMatchObject({ status: 403, code: "insufficient_scope" });
+      expect(streamSrv.requests).toEqual(["GET /os/agents/agent-1/runs/run_1/events"]);
+    } finally {
+      await streamSrv.close();
+    }
+  });
+});

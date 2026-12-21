@@ -12,7 +12,7 @@ Send every Omega run to Langfuse as a trace by setting two environment variables
 
 ## When not to use
 
-- **You need prompts and answers in Langfuse.** The attribute allowlist keeps them in the process, so Langfuse shows no input or output. Future AGI tracing sends content ([Future AGI tracing](futureagi.md#content-and-redaction)).
+- **You want prompts and answers exported without opting in.** By default, the OTLP attribute allowlist keeps prompts, answers and tool payloads in the process; set `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true` to opt in ([OTLP](otlp.md#when-not-to-use)), or use [Future AGI tracing](futureagi.md#content-and-redaction) with `OMEGA_FI_CAPTURE_CONTENT=true`.
 - **You want an open-source trace viewer and nothing else.** Jaeger is one container ([Send straight to Jaeger](otlp.md#send-straight-to-jaeger)); self-hosted Langfuse is six.
 - **Arize Phoenix or LangSmith.** They need protobuf: use a [Collector](otel-collector.md).
 - **Reading the trace in your own code or evals.** Use an `InMemoryTraceSink` ([Observability and tracing](../../production/observability.md#smallest-working-example)).
@@ -28,7 +28,7 @@ Send every Omega run to Langfuse as a trace by setting two environment variables
 | Real-time ingestion header | yes | `x-langfuse-ingestion-version=4`, in the same variable |
 | OTLP/HTTP with a JSON body | yes | `content-type: application/json`; Langfuse accepts JSON and protobuf |
 | Model, provider and token usage | yes | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.*` on each model span |
-| Prompts, answers and tool input and output | no | The attribute allowlist keeps message content in the process |
+| Prompts, answers and tool input and output | opt-in | Omitted by default by the attribute allowlist; set `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true` to export message content on OTLP spans after masking recognized secret patterns |
 | `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | no | Omega reads headers only from `OTEL_EXPORTER_OTLP_HEADERS` |
 
 - **Environment variables:** `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` ([Options](#options)).
@@ -37,7 +37,7 @@ Send every Omega run to Langfuse as a trace by setting two environment variables
 
 <details><summary>Source</summary>
 
-A runtime with no `trace` builds its sink from the environment (`packages/core/src/runtime.ts:2373-2375`, `packages/core/src/default-trace-sink.ts:271-309`); the base URL gets `/v1/traces` (`packages/core/src/otel-egress.ts:385-388`); the header parser (`packages/core/src/otel-egress.ts:1004-1023`); the content type each request carries (`packages/core/src/otel-egress.ts:807`); the attribute allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-44`). Langfuse states that its endpoint takes HTTP/JSON and HTTP/protobuf, and not gRPC, on the guide linked above.
+A runtime with no `trace` builds its sink from the environment (`packages/core/src/runtime.ts:2374-2376`, `packages/core/src/default-trace-sink.ts:271-309`); the base URL gets `/v1/traces` (`packages/core/src/otel-egress.ts:385-388`); the header parser (`packages/core/src/otel-egress.ts:1004-1023`); the content type each request carries (`packages/core/src/otel-egress.ts:807`); the attribute allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-44`); opt-in content capture (`packages/core/src/otel-egress.ts:1074-1075`, `packages/core/src/otel-egress.ts:1119`). Langfuse states that its endpoint takes HTTP/JSON and HTTP/protobuf, and not gRPC, on the guide linked above.
 
 </details>
 
@@ -194,7 +194,7 @@ The other exporter variables, such as sampling, the queue and the timeout, are o
 
 <details><summary>Source</summary>
 
-`parseOtlpHeaders` and its percent-decoding (`packages/core/src/otel-egress.ts:1004-1023`); the two endpoint variables and the order they are read in (`packages/core/src/otel-egress.ts:1095-1119`).
+`parseOtlpHeaders` and its percent-decoding (`packages/core/src/otel-egress.ts:1004-1023`); the two endpoint variables and the order they are read in (`packages/core/src/otel-egress.ts:1095-1120`).
 
 </details>
 
@@ -208,7 +208,7 @@ The other exporter variables, such as sampling, the queue and the timeout, are o
 
 > [!WARNING]
 > **Limits.**
-> - Langfuse gets the run's structure, timing, model, token counts and tool names, but no prompt, answer or tool payload: the attribute allowlist keeps message content in the process, so Langfuse has no input or output to show for a trace.
+> - Prompt, answer and tool payloads are omitted by default by the attribute allowlist. Set `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true` to export message content to Langfuse after recognized secret patterns are masked.
 > - Headers come only from `OTEL_EXPORTER_OTLP_HEADERS`. Langfuse's signal-specific example sets `OTEL_EXPORTER_OTLP_TRACES_HEADERS`, which Omega does not read, so its credentials do not reach Langfuse.
 > - CI tests against a stand-in for Langfuse's endpoint; no CI job sends to Langfuse. A live test you run by hand covers self-hosted Langfuse 4.53.0 (last run 2026-10-06); Langfuse Cloud was not run.
 

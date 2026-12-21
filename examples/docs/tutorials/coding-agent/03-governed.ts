@@ -14,7 +14,8 @@ export async function startHarness(home: string) {
   return defineHarness({
     name: "coding-desk",
     rootDir: join(home, "state"), // (1)
-    sandboxOptions: { baseDir: join(home, "workspaces") }
+    sandboxOptions: { baseDir: join(home, "workspaces") },
+    sandbox: "local"
   }).start();
 }
 

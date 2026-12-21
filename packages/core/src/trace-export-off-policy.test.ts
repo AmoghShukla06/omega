@@ -61,7 +61,7 @@ function refusal(action: () => unknown, variable: string): void {
 }
 
 describe("process trace export OFF admission", () => {
-  it.each(["off", undefined] as const)("real OmegaRuntime run: mode %s keeps local events and changes only FI export", async mode => {
+  it.each(["off", undefined, ""] as const)("real OmegaRuntime run: mode %s keeps local events and changes only FI export", async mode => {
     const baseUrl = await collector();
     const apiKey = `synthetic-api-${randomUUID()}`;
     const secretKey = `synthetic-secret-${randomUUID()}`;
@@ -117,7 +117,7 @@ describe("process trace export OFF admission", () => {
     });
   }
 
-  it.each(["", "OFF", " off ", "on", "synthetic-invalid-mode"])("refuses malformed MODE without echoing it: case %#", value => {
+  it.each([" ", "OFF", " off ", "on", "synthetic-invalid-mode"])("refuses malformed MODE without echoing it: case %#", value => {
     vi.stubEnv("OMEGA_TRACE_EXPORT_MODE", value);
     refusal(() => defaults.resolveDefaultTraceSinkDetail(), "OMEGA_TRACE_EXPORT_MODE");
     refusal(() => fi.resolveFutureAgiTracingConfig(), "OMEGA_TRACE_EXPORT_MODE");

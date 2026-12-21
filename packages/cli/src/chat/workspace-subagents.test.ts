@@ -63,6 +63,8 @@ describe("workspace subagents from .omega/agents", () => {
     expect(ids).toEqual(["researcher", "coder", "auditor", "reviewer"]);
     const auditor = loadWorkspaceSubagents(root).find((agent) => agent.id === "auditor")!;
     expect(auditor).toMatchObject({ scope: "read-only", source: "workspace", path: path.join(".omega", "agents", "auditor.json") });
+    const reviewer = loadWorkspaceSubagents(root).find((agent) => agent.id === "reviewer")!;
+    expect(reviewer).toMatchObject({ scope: "all", source: "workspace" });
     const launchable = Object.fromEntries(discoverAgentFileInventory(root).rows.map((row) => [row.path, row.launchable]));
     expect(launchable).toMatchObject({
       [path.join(".omega", "agents", "reviewer.json")]: true,
@@ -164,6 +166,11 @@ describe("workspace subagents from .omega/agents", () => {
       await command.run(line, {} as never);
       return JSON.parse(out) as Record<string, Record<string, unknown>>;
     };
+    const readerRoot = trustedWorkspace({ ".omega/agents/reader.json": spec({ id: "reader", name: "Reader", tools: ["file_read", "grep"] }) });
+    const reader = loadWorkspaceSubagents(readerRoot).find((agent) => agent.id === "reader")!;
+    expect(reader).toMatchObject({ scope: "read-only", toolNames: ["file_read", "grep"], source: "workspace" });
+    expect(buildChatSubAgent(reader, BASE, TOOLS).spec.tools).toEqual(["file_read", "grep"]);
+
     const ROSTER = ["researcher", "coder", "reviewer"];
     const [agents, society] = commands.roster;
     expect((await run(agents!, "/agents --json")).agents!["commandReference"]).toMatchObject({ validAgentIds: ROSTER });

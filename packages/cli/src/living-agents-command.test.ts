@@ -27,7 +27,7 @@ describe("living-agents-command — the moat's operator surface", () => {
     expect(out).toContain("rate=0.500");
   });
 
-  it("OME-2612: record says how history grades the run, and history agrees", async () => {
+  it("record says how history grades the run, and history agrees", async () => {
     const { io, lines } = harness();
     await livingAgentsCommand(["deploy", "--agent", "triage", "--tenant", "t1", "--spec", "triage tickets"], io);
     lines.length = 0;
@@ -46,7 +46,7 @@ describe("living-agents-command — the moat's operator surface", () => {
     expect(lines.join("")).toContain("v0  graded=2 passed=1 rate=0.500");
   });
 
-  it("OME-2612: record keeps the prior versions rollback needs", async () => {
+  it("record keeps the prior versions rollback needs", async () => {
     const { io } = harness();
     await livingAgentsCommand(["deploy", "--agent", "bot", "--tenant", "t", "--spec", "v1 spec"], io);
     const file = join(io.stateDir!, "t__bot.json");
@@ -58,7 +58,7 @@ describe("living-agents-command — the moat's operator surface", () => {
     expect(JSON.parse(readFileSync(file, "utf8")).agent.activeVersion).toBe("v0");
   });
 
-  it("OME-2612: help says the improvement tick is SDK-only", async () => {
+  it("help says the improvement tick is SDK-only", async () => {
     const { io, lines } = harness();
     await livingAgentsCommand(["help"], io);
     expect(lines.join("")).toContain("runs from the SDK");
@@ -123,7 +123,7 @@ describe("living-agents-command — the moat's operator surface", () => {
     expect(help).toMatch(/--outcome is informational/);
   });
 
-  it("OME-1357: rollback restores an applied AgentSpec modification via rollbackAgentSpecModification", async () => {
+  it("rollback restores an applied AgentSpec modification via rollbackAgentSpecModification", async () => {
     const { writeFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const { applyAgentSpecModification, proposeAgentSpecModification } = await import("@omega/core");

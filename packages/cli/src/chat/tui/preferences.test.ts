@@ -204,7 +204,19 @@ describe("seedTuiAppearance (W1-06 mount seeding)", () => {
       vimEnabled: false,
       verbose: false,
       motionLevel: "full",
+      hardwareCursor: false,
+      progressGrouping: true,
+      tips: true,
     });
+  });
+
+  it("the hardware cursor option is kept only as a boolean, and a saved choice seeds the next launch", () => {
+    expect(sanitizeTuiPreferences({ hardwareCursor: true })).toEqual({ hardwareCursor: true });
+    expect(sanitizeTuiPreferences({ hardwareCursor: "yes" })).toEqual({});
+    expect(seedTuiAppearance({ hardwareCursor: true }, opts).hardwareCursor).toBe(true);
+    const store = memoryTuiPreferencesStore({ motion: "off" });
+    expect(store.save({ hardwareCursor: true })).toBe(true);
+    expect(store.load()).toEqual({ motion: "off", hardwareCursor: true });
   });
 
   it("saved theme/skin/indicator/vim/verbose all seed the next launch", () => {

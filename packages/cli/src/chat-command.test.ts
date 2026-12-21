@@ -750,7 +750,7 @@ describe("chatCommand (Connect --backend fail-closed)", () => {
             protocol: "omega-chat-status/v0",
             sessionId: "retry-start-ready",
             turns: 0,
-            provider: expect.stringContaining("claude")
+            provider: "anthropic"
           })
         }
       ]));
@@ -1867,7 +1867,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
     });
     // /init reported the scan.
     expect(out.text()).toMatch(/initialized project memory/i);
-    expect(out.text()).toContain("Instructions: no AGENTS.md or CLAUDE.md detected; create AGENTS.md when needed.");
+    expect(out.text()).toContain("Instructions: no AGENTS.md or CLAUDE.md detected.");
+    expect(out.text()).toContain("AGENTS.md (proposed draft");
     expect(out.text()).toContain("Next: /instructions --json -> /onboarding --json -> /setup next --json");
     // It wrote a workspace-scoped record carrying the structure + signals…
     const records = await memory.list("workspace");
@@ -1946,6 +1947,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
             skipped: 0,
             failed: 0,
             recordId: expect.any(String)
+          }),
+          agentsMd: expect.objectContaining({
+            path: "AGENTS.md",
+            existedBefore: true,
+            written: false,
+            status: "skipped-existing"
           })
         },
         instructions: {
@@ -1962,7 +1969,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         },
         counts: {
           created: 1,
-          skipped: 0,
+          skipped: 1,
           failed: 0
         },
         safety: {
@@ -2006,15 +2013,21 @@ describe("chatCommand (X7 /init + command palette)", () => {
           skipped: 1,
           failed: 0,
           recordId: initReceipts[0]?.projectInit.writes.memory.recordId
+        }),
+        agentsMd: expect.objectContaining({
+          path: "AGENTS.md",
+          existedBefore: true,
+          written: false,
+          status: "skipped-existing"
         })
       },
       counts: {
         created: 0,
-        skipped: 1,
+        skipped: 2,
         failed: 0
       }
     }));
-    expect(out.text()).toContain("Command not run: /init only accepts --json.");
+    expect(out.text()).toContain("Command not run: /init accepts only --json, --agents, --yes, or --overwrite.");
     expect(out.text()).toContain("Extra arguments: now");
     const errorLine = out.text().split("\n").find((line) => line.startsWith("{\"commandError\":"));
     expect(errorLine, "a /init invalid-args JSON line was emitted").toBeDefined();
@@ -2025,8 +2038,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/init",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json"],
-        examples: ["/init --json"]
+        valid: ["--json", "--agents", "--write-agents", "--yes", "--overwrite"],
+        examples: ["/init --json", "/init --agents --yes"]
       })
     });
 
@@ -3011,7 +3024,6 @@ describe("chatCommand (X7 /init + command palette)", () => {
         filters: { coverage: "native-alias" },
         rows: [
           expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias" }),
-          expect.objectContaining({ externalCommand: "/btw", omegaCommand: "/side <note>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", coverage: "native-alias" })
@@ -3656,12 +3668,13 @@ describe("chatCommand (X7 /init + command palette)", () => {
       expect.objectContaining({ name: "/login", aliases: ["/signin", "/auth"], acceptsArgs: true, category: "setup" })
     ]);
     const shareLine = text.split("\n").find((line) => line.startsWith("{\"commands\":") && line.includes("\"/share\""));
-    expect(shareLine, "a /commands JSON line matching the feedback alias was emitted").toBeDefined();
+    expect(shareLine, "a /commands JSON line for /share was emitted").toBeDefined();
     const shareParsed = JSON.parse(shareLine!) as {
       commands: { rows: Array<{ name: string; aliases: string[]; acceptsArgs: boolean; category: string }> };
     };
+    // /share is its own command (a redacted local page and link); feedback is /feedback.
     expect(shareParsed.commands.rows).toEqual([
-      expect.objectContaining({ name: "/feedback", aliases: ["/share"], acceptsArgs: true, category: "operator" })
+      expect.objectContaining({ name: "/share", aliases: [], acceptsArgs: true, category: "session" })
     ]);
     const reportBugLine = text.split("\n").find((line) => line.startsWith("{\"commands\":") && line.includes("\"/report-bug\""));
     expect(reportBugLine, "a /commands JSON line matching the bug alias was emitted").toBeDefined();
@@ -3854,7 +3867,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       commands: { rows: Array<{ name: string; aliases: string[]; acceptsArgs: boolean; usage: string }> };
     };
     expect(btwParsed.commands.rows).toEqual([
-      expect.objectContaining({ name: "/side", aliases: ["/btw"], acceptsArgs: true, usage: "/side <note> [--json] | /btw <note> [--json]" })
+      expect.objectContaining({ name: "/btw", acceptsArgs: true, usage: "/btw <question> [--json]", turnEffect: "model-turn" })
     ]);
     const learnLine = text.split("\n").find((line) => line.startsWith("{\"commands\":") && line.includes("\"/learn\""));
     expect(learnLine, "a /commands JSON line matching /learn was emitted").toBeDefined();
@@ -5511,7 +5524,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     const healthLine = out.text().split("\n").find((line) => line.startsWith("{\"health\":"));
     expect(healthLine, "a /health JSON line was emitted").toBeDefined();
     const healthParsed = JSON.parse(healthLine!) as { health: { model: { model: string; provider: string } } };
-    expect(healthParsed.health.model).toEqual({ model: "claude-test-model", provider: "claude-test-model" });
+    expect(healthParsed.health.model).toEqual({ model: "claude-test-model", provider: "anthropic" });
     expect(provider.lastUserInput).toBe("");
   });
 
@@ -5541,9 +5554,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     const boundaryTrace = vi.spyOn(InMemoryTraceSink.prototype, "record");
     onTestFinished(() => boundaryTrace.mockRestore());
     const automatic = policy === "default" || policy === "short-auto";
-    // Moved 11-29 with OME-1135 compact r2: a manual /compact that would not shorten the transcript keeps the turns (walk-lead memory grade, frozen 5: 'the compaction grew the transcript'); paired RED: compact r2's 'summary is longer, turns kept' cell.
+    // Moved 11-29 with compact r2: a manual /compact that would not shorten the transcript keeps the turns (walk-lead memory grade, frozen 5: 'the compaction grew the transcript'); paired RED: compact r2's 'summary is longer, turns kept' cell.
     const refuse = policy === "short-auto" || policy === "short-manual";
-    // OME-1135 S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): the short archive
+    // S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): the short archive
     // turn is past the floor (the summary request's own overhead) and still shorter than the oversized summary.
     const archive = policy.startsWith("short-") ? "onyx ".repeat(160).trimEnd() : "onyx ".repeat(256).trimEnd();
     const store = new InMemoryDurableRunStore();
@@ -5631,7 +5644,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
           yield { kind: "model.stream.completed", response: { content: "ok" } }; // Invalid selection exercises the single bounded retry.
           return;
         }
-        // OME-1135 S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): each scripted
+        // S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): each scripted
         // turn gets a substantive reply, so the folded turns are past the floor and outweigh the scripted "ok" summary.
         const user = request.messages.filter(m => m.role === "user").at(-1)?.content;
         const reply = typeof user === "string" && /^[a-e]$/.test(user) && !isChatOrganRequest(request)
@@ -5711,7 +5724,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     };
     expect(parsed.compact.status).toBe("planned");
     expect(parsed.compact.request).toEqual({ dryRun: true, keepRecent: 2, instructions: "preserve setup thread" });
-    // OME-1281 brief: "`/compact --keep-recent 2` on a 5-turn history keeps exactly 2 turns" (it kept 2 messages, 1 turn).
+    // brief: "`/compact --keep-recent 2` on a 5-turn history keeps exactly 2 turns" (it kept 2 messages, 1 turn).
     expect(parsed.compact.plan).toEqual(expect.objectContaining({ totalMessages: 10, summarizeMessages: 6, keepMessages: 4, summarizeTurns: 3, keepTurns: 2 }));
     expect(parsed.compact.safety).toEqual(expect.objectContaining({ modelSummaryCall: false, writesTranscript: false }));
     expect(provider.lastUserInput).toBe("e");
@@ -9446,7 +9459,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       copiedToClipboard: true,
       modelTurn: false
     });
-    expect(text).toContain("Command not run: /copy only accepts an optional positive response number and --json.");
+    expect(text).toContain("Command not run: /copy only accepts an optional positive response number, code [N], and --json.");
     expect(text).toContain("Extra arguments: now");
     const errorLine = text.split("\n").find((line) => line.startsWith("{\"commandError\":"));
     expect(errorLine, "a /copy invalid-args JSON line was emitted").toBeDefined();
@@ -9457,8 +9470,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/copy",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["[N]", "--json", "N --json"],
-        examples: ["/copy", "/copy --json", "/copy 2", "/copy 2 --json"]
+        valid: ["[N]", "--json", "N --json", "code [N]"],
+        examples: ["/copy", "/copy --json", "/copy 2", "/copy 2 --json", "/copy code", "/copy code 2"]
       })
     });
     expect(provider.lastUserInput).toBe("hello");
@@ -11090,8 +11103,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
         expect.objectContaining({ verbose: expect.objectContaining({ verboseMode: true }) }),
         expect.objectContaining({ verbose: expect.objectContaining({ verboseMode: false }) }),
         expect.objectContaining({ fast: expect.objectContaining({ fastMode: true, effort: "low" }) }),
-      expect.objectContaining({ fast: expect.objectContaining({ command: "/fast status", status: "on", effectiveEffort: "low" }) }),
-      expect.objectContaining({ effort: { protocol: "omega-chat-operator-control/v0", effort: "high", fastMode: false, effectiveEffort: "high" } }),
+      // The fixture model takes no effort setting, so the effort actually sent is "none" (model-aware receipts).
+      expect.objectContaining({ fast: expect.objectContaining({ command: "/fast status", status: "on", effort: "low", effectiveEffort: "none", model: "fixture-capture", fastTier: "none" }) }),
+      expect.objectContaining({ effort: { protocol: "omega-chat-operator-control/v0", effort: "high", fastMode: false, effectiveEffort: "none", model: "fixture-capture", levels: [] } }),
       expect.objectContaining({ personality: { protocol: "omega-chat-operator-control/v0", personality: "precise" } }),
       expect.objectContaining({ "output-style": { protocol: "omega-chat-operator-control/v0", outputStyle: "terse" } }),
       expect.objectContaining({ goal: { protocol: "omega-chat-operator-control/v0", goal: "ship --json operator controls" } }),
@@ -11198,8 +11212,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       expect(text).toContain("raw: rawMode=on");
       expect(text).toContain("verbose: rawMode=on");
       expect(text).toContain("verboseMode=on");
-      expect(text).toContain("fast: rawMode=on");
-    expect(text).toContain("effort: medium");
+      expect(text).toContain("fixture-capture has no fast tier and takes no effort setting, so fast mode changes nothing on it");
+    expect(text).toContain("fixture-capture takes no reasoning-effort setting. medium is kept for reasoning models.");
     expect(text).toContain("title: Roadmap Sync");
     expect(text).toContain("theme: plain");
     expect(text).toContain("statusline: off");
@@ -11215,7 +11229,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(text).toContain("ide:");
     expect(text).toContain("ps:");
     expect(text).toContain("agent:");
-    expect(text).toContain("omega auth logout");
+    expect(text).toContain("Log out — nothing to sign out of");
+    expect(text).toContain("omega auth status");
     expect(provider.lastUserInput).toBe("");
   });
 
@@ -11292,7 +11307,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       sessionStore: new InMemoryDurableRunStore(),
       stdin: scriptedLines([
         "/feedback this needs --json preserved --json",
-        "/share share alias keeps --json literal --json",
+        "/feedback second note keeps --json literal --json",
         "/feedback --json",
         "/exit"
       ])
@@ -11319,7 +11334,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       ok: true,
       item: {
         id: "fb-2",
-        text: "share alias keeps --json literal"
+        text: "second note keeps --json literal"
       }
     });
     expect(parsed[2]?.feedback).toMatchObject({
@@ -11330,7 +11345,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         },
         {
           id: "fb-2",
-          text: "share alias keeps --json literal"
+          text: "second note keeps --json literal"
         }
       ]
     });
@@ -13124,7 +13139,7 @@ describe("chatCommand /plan surface", () => {
           token: "/plan",
           reason: "missing-arguments",
           detail: "missing plan goal",
-          valid: ["/plan <goal>", "/plan <goal> --json"]
+          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show"]
         })
       },
       {
@@ -13615,7 +13630,7 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
     expect(parsed.sessions.some((s) => s.id === "json-sess" && s.current)).toBe(true);
     expect(parsed.next.resume).toBe("omega chat --session <id>");
     expect(parsed.next.handoff).toBe("/handoff --json");
-    expect(text).toContain("Command not run: /sessions only accepts --json and --all.");
+    expect(text).toContain("Command not run: /sessions only accepts --json, --all and live.");
     expect(text).toContain("Extra arguments: now");
     const errorLine = text.split("\n").find((item) => item.startsWith("{\"commandError\":"));
     expect(errorLine, "a /sessions invalid-args JSON line was emitted").toBeDefined();
@@ -13626,8 +13641,8 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
         token: "/sessions",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json", "--all"],
-        examples: ["/sessions --json", "/sessions --all"]
+        valid: ["--json", "--all", "live"],
+        examples: ["/sessions --json", "/sessions --all", "/sessions live"]
       })
     });
     expect(provider.lastUserInput).toBe("");
@@ -16541,7 +16556,7 @@ describe("chatCommand (Phase 3C protection — risk-tier confirmation)", () => {
     // FALSIFIABLE real side-effect: the file is now world-writable (mode bits include o+rwx).
     const mode = statSync(target).mode & 0o777;
     expect(mode & 0o007).toBe(0o007);
-  });
+  }, 20_000);
 
   it("(b) a LOW-risk command auto-runs with NO confirmation prompt", async () => {
     writeFileSync(path.join(workspace, "hello.txt"), "low-risk-marker\n", "utf8");
@@ -16663,7 +16678,7 @@ describe("chatCommand (Phase 3C protection — risk-tier confirmation)", () => {
       }
       rmSync(approvalHome, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it("(c) FAIL-CLOSED: non-interactive with NO confirm handler DENIES a high-risk command (not executed)", async () => {
     const provider = new ScriptedToolProvider(
@@ -16971,7 +16986,7 @@ describe("chatCommand (Phase 6B golden session — v1 end-to-end over shared per
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 });
 
 describe("chatCommand /delegate (visible governed sub-agent delegation)", () => {

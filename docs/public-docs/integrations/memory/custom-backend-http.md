@@ -109,6 +109,6 @@ The network drivers also take an injected transport, a `client` or a `fetch` in 
 
 <details><summary>Source</summary>
 
-The imports of each driver in `packages/memory/src/backends/`: `fetch` in the HTTP drivers, `node:net` in `packages/memory/src/backends/memory-redis-client.ts:1`, `packages/memory/src/backends/memory-memgraph-client.ts`, `packages/memory/src/backends/memory-mongodb-client.ts:1-2` and `packages/memory/src/backends/memory-cassandra-client.ts:1`, `node:tls` in `packages/memory/src/backends/memory-mysql-client.ts:1-2`, and `node:child_process` in `packages/memory/src/backends/memory-pgvector-client.ts:1`. FalkorDB reuses the RESP client (`packages/memory/src/backends/memory-falkordb.ts:20`). The optional packages and their error are `packages/memory/src/memory-optional-dependency.ts:69-90`.
+The imports of each driver in `packages/memory/src/backends/`: `fetch` in the HTTP drivers, `node:net` in `packages/memory/src/backends/memory-redis-client.ts:1`, `packages/memory/src/backends/memory-memgraph-client.ts`, `packages/memory/src/backends/memory-mongodb-client.ts:1-2` and `packages/memory/src/backends/memory-cassandra-client.ts:3`, `node:tls` in `packages/memory/src/backends/memory-mysql-client.ts:1-2`, and `node:child_process` in `packages/memory/src/backends/memory-pgvector-client.ts:1`. FalkorDB reuses the RESP client (`packages/memory/src/backends/memory-falkordb.ts:21`). The optional packages and their error are `packages/memory/src/memory-optional-dependency.ts:69-90`.
 
 </details>

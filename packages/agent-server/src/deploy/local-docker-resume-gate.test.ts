@@ -65,7 +65,7 @@ function managedDocker(owner: string, receipt: unknown, gate: { endpoint: string
     if (args[0] === "port") return args[1] === ID && args[2] === `${SERVE_CONTAINER_PORT}/tcp` ? { code: 0, stdout: `${gate.binding}\n`, stderr: "" } : { code: 1, stdout: "", stderr: "no binding" };
     if (args[0] === "exec") {
       const verb = args.at(-2);
-      // OME-1246: this scripted boot has no GET /revision/stop-state (an older boot), so the stop is the serve read these tests script.
+      // this scripted boot has no GET /revision/stop-state (an older boot), so the stop is the serve read these tests script.
       if (verb === "stop-state") return { code: 0, stdout: JSON.stringify({ status: 404, body: { error: "not_found" } }), stderr: "" };
       if (verb === "state") return { code: 0, stdout: JSON.stringify({ status: 200, body: receipt }), stderr: "" };
       return { code: 0, stdout: JSON.stringify({ status: 200, body: { stopped: null } }), stderr: "" };
@@ -110,7 +110,7 @@ describe("managed resume reads the runtime stop only through the status gate", (
     expect(execs(fake.calls)).not.toContain("resume");
   });
 
-  // OME-1246 gate order (Studio, L4h H2): the revision-control stop read (a root exec carrying the control credential) runs only after
+  // gate order (Studio, L4h H2): the revision-control stop read (a root exec carrying the control credential) runs only after
   // the same gate the serve read passes; a remote endpoint or another port mapping sends no "stop-state" exec at all.
   it.each([
     ["tcp://10.0.0.5:2376", `127.0.0.1:${PORT}`], ["ssh://deploy@10.0.0.5", `127.0.0.1:${PORT}`], ["unix:///var/run/docker.sock", `127.0.0.1:${OTHER_PORT}`]
@@ -164,7 +164,7 @@ describe("managed resume reads the runtime stop only through the status gate", (
     const r = await resume(f.root, fake.runner, studio.fetch, () => false);
     expect(r.seen).toEqual([{ stop: body.stopped === null ? undefined : { at: STUDIO_STOP.at, by: STUDIO_STOP.by, reason: STUDIO_STOP.reason, cancelInFlight: true },
       readable: true }]);
-    // OME905 RS-2: the runtime's stop is read a second time through the same gate before dispatch; an equal read is confirmed once.
+    // RS-2: the runtime's stop is read a second time through the same gate before dispatch; an equal read is confirmed once.
     expect(studio.calls.map((call) => call.url)).toEqual([`http://127.0.0.1:${PORT}/studio/v1/deployment/stop`, `http://127.0.0.1:${PORT}/studio/v1/deployment/stop`]);
     expect(r.outcome).toMatchObject({ complete: true, replicas: [{ outcome: "resumed" }] });
     expect(execs(fake.calls)).toContain("resume");

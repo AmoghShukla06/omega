@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/mcp-server.md": {
-      "packages/cli/src/cli-main.ts:1277": [{ "text": "// a different credential with a different lifetime from `omega login`'s model-vendor connection.", "sha": "d5f51b107fd9" }],
+      "packages/cli/src/cli-main.ts:1309": [{ "text": "// a different credential with a different lifetime from `omega login`'s model-vendor connection.", "sha": "d5f51b107fd9" }],
       "packages/cli/src/mcp-serve-command.ts:110-120": [{ "text": "const capabilities = await projectRuntimeCapabilities({ specPath, explicit: valueAfter(args, \"--capabilities\") });", "sha": "fbd55547e878" }],
       "packages/cli/src/mcp-serve-command.ts:66-193": [{ "text": "export async function mcpServeCommand(args: readonly string[], io: McpServeIo = {}): Promise<number> {", "sha": "10fc97ecf0e7" }],
       "packages/core/src/approval-arguments.ts:55-79": [{ "text": "export function settleApprovalDecision(", "sha": "8a41d65cfa22" }],
@@ -16,7 +16,7 @@
       "packages/core/src/mcp-server-transports.ts:241-285": [{ "text": "const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {", "sha": "97570b16f57d" }, { "text": "const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {", "sha": "97570b16f57d" }],
       "packages/core/src/mcp-server-transports.ts:31-32": [{ "text": "/** Sampling response deadline in milliseconds (positive integer, at most 2147483647). @default 60000 */", "sha": "c77cc2dc85f2" }],
       "packages/core/src/mcp-server-transports.ts:339-341": [{ "text": "function isLoopback(host: string): boolean {", "sha": "88f0dca33d08" }],
-      "packages/core/src/mcp-server.ts:184-226": [{ "text": "export function createMcpToolServer(options: McpToolServerOptions): McpToolServer {", "sha": "268648714937" }],
+      "packages/core/src/mcp-server.ts:184-226": [{ "text": "export function createMcpToolServer(options: McpToolServerOptions): McpToolServer {", "sha": "faf78bd741aa" }],
       "packages/core/src/mcp-server.ts:199-205": [{ "text": "const withheldReason = (tool: ToolDefinition): string | undefined => {", "sha": "ecf011fda766" }],
       "packages/core/src/mcp-server.ts:249-295": [{ "text": "async function callTool(id: string | number, params: JsonValue | undefined, signal?: AbortSignal, sample?: McpSamplingHandler): Promise<JsonObject> {", "sha": "8f269bb5d79e" }],
       "packages/core/src/mcp-server.ts:268-294": [{ "text": "let approval: ToolApprovalDecision | undefined;", "sha": "d4f1d6db4f80" }],
@@ -26,8 +26,8 @@
       "packages/core/src/mcp-server.ts:417-439": [{ "text": "/**", "sha": "d918b8061b71" }],
       "packages/core/src/mcp-server.ts:441-459": [{ "text": "/**", "sha": "693caa54be5b" }],
       "packages/core/src/mcp-server.ts:463-490": [{ "text": "function describeTool(tool: ToolDefinition): JsonObject {", "sha": "24550f976000" }],
-      "packages/core/src/mcp-server.ts:68-121": [{ "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "75836183fe1d" }, { "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "75836183fe1d" }],
-      "packages/core/src/runtime.ts:10909-10942": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }]
+      "packages/core/src/mcp-server.ts:68-121": [{ "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "2d9d13676f0d" }, { "text": "/** What `createMcpToolServer` serves and how it governs each call. */", "sha": "2d9d13676f0d" }],
+      "packages/core/src/runtime.ts:11226-11259": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }]
     }
   }
 }

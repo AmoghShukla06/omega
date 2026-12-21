@@ -475,14 +475,14 @@ function splitSet(set: LearnedSkillSet) {
 /** The `/skills` rows of the full-screen terminal: each entry marked learned, with its source and admission. */
 export function learnedSkillRows(set: LearnedSkillSet | undefined): readonly string[] {
   if (set === undefined) return [];
-  if (set.withheld !== undefined) return [`📘 Stored skills: none loaded; ${set.withheld}.`, ...withheldFileRows(set)];
+  if (set.withheld !== undefined) return [`◇ Stored skills: none loaded; ${set.withheld}.`, ...withheldFileRows(set)];
   const split = splitSet(set);
   const rows: string[] = [];
   if (set.projectWithheld !== undefined) {
-    rows.push(`📘 Stored skills: none loaded; ${set.projectWithheld}.`);
+    rows.push(`◇ Stored skills: none loaded; ${set.projectWithheld}.`);
   } else if (split.stored.length > 0 || split.storedSkips.length > 0) {
     rows.push(
-      `📘 Stored skills loaded this session (${split.stored.length}; the model reads one with ${LOAD_SKILL_TOOL_NAME}; none grants a permission):`,
+      `◇ Stored skills loaded this session (${split.stored.length}; the model reads one with ${LOAD_SKILL_TOOL_NAME}; none grants a permission):`,
       ...split.stored.map((entry) => `  • ${entry.name} — ${entry.description}  [source category: ${entry.kind} · ${entry.admission} · ${entry.source}]`),
       ...split.storedSkips.map((skip) => `  ✗ ${skip.name || "(unnamed)"} — not loaded: ${skip.reason}  [${skip.kind} · ${skip.source}]`)
     );

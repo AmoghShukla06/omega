@@ -71,14 +71,14 @@ const INVISIBLE_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001a\u001c-\u00
  * `text` without the characters a terminal shows as nothing ({@link INVISIBLE_CHARACTERS}). A registered value with them
  * between its characters is not an exact registered spelling, so a producer that masks and cuts `text` must delete them
  * FIRST: the terminal's own sanitizer deletes them later, and what the mask missed and the cut left then reads as the
- * value or its start (OME-50 adversarial r2: S1, S3, S5; S2's terminalText does the same).
+ * value or its start (adversarial r2: S1, S3, S5; S2's terminalText does the same).
  */
 export function withoutInvisibleCharacters(text: string): string {
   return text.replace(INVISIBLE_CHARACTERS, "");
 }
 
 /**
- * THE display helper for text that can carry a registered value (OME-50 r5, fi-security ADDENDUM-4 R1/R2): NORMALISE
+ * THE display helper for text that can carry a registered value (r5, fi-security ADDENDUM-4 R1/R2): NORMALISE
  * (C0 but the tab and newline the output keeps, a CR as a newline there, DEL, C1, zero-width, soft hyphen, bidi marks and
  * the other invisible characters deleted), THEN mask registered and `remembered` values WHOLE in every output spelling
  * (also when split only by a kept tab or newline), THEN cut to `max`, THEN drop a trailing start of a registered value of

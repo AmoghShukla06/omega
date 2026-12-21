@@ -1,4 +1,4 @@
-// OME-842 round 5: what Chat shows of a tool call after its decision. Deterministic fixtures only (the round-4 walk's
+// round 5: what Chat shows of a tool call after its decision. Deterministic fixtures only (the round-4 walk's
 // calls, as the chat view listed them), no server and no model.
 // D: a call a reviewer answered with an instruction did not run: its row says so, not "Done".
 // G: a call approved with edited arguments shows those arguments (not "Not recorded"), and its state goes from

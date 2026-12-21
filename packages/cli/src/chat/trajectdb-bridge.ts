@@ -150,7 +150,7 @@ export interface CreateTrajectDbBridgeOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly config?: ChatTrajectDbConfig;
   readonly storePath?: string;
-  /** Optional `--user` identity to isolate trajectories per user in multi-user bots/sessions (OME-1557). */
+  /** Optional `--user` identity to isolate trajectories per user in multi-user bots/sessions. */
   readonly userId?: string;
   readonly url?: string;
   readonly apiKey?: string;
@@ -518,7 +518,7 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
     async ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string, options?: TrajectDbIngestOptions): Promise<void> {
       // Same retry policy as the runtime trace sink (TrajectClient defaults: 15 s timeout, retries on
       // timeouts, network errors and 429/502/503/504 with backoff). A 2.5 s single attempt dropped about
-      // half of the chat-turn records with 500 concurrent agents (OME-2462).
+      // half of the chat-turn records with 500 concurrent agents.
       const client = new TrajectClient({
         baseUrl: url,
         ...(apiKey !== undefined ? { apiKey } : {}),
@@ -836,7 +836,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       }
       // An explicitly configured server (option, env or config) is always tried: the 300 ms start-up
       // probe can miss a busy server, and one failed send must not silently stop every later turn
-      // from reaching TrajectDB (OME-2462). Auto-detected loopback servers still need a healthy probe.
+      // from reaching TrajectDB. Auto-detected loopback servers still need a healthy probe.
       const sendUrl = activeUrl !== undefined && (connected || activeUrl === explicitUrl)
         ? activeUrl
         : undefined;

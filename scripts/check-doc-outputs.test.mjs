@@ -332,7 +332,7 @@ test("parseMarker strips trailing cwd=/timeout= in any order and keeps the comma
   assert.match(parseMarker("<!-- output-of: echo a requires= -->").error, /requires= is not a known host requirement/);
 });
 
-// OME-1579: output that holds only where chat's shell gets its Linux mount namespace.
+// output that holds only where chat's shell gets its Linux mount namespace.
 test("requires=mount-namespace: skipped (never run, never rewritten) where chat's shell has no mount namespace", async (t) => {
   const stale = page("# Host", marked("touch ran.txt; echo printed requires=mount-namespace", "text", ["not what it prints"]));
   const root = writeTree(t, { "docs/public-docs/host.md": stale, "README.md": page("# Repo", marked("echo readme", "text", ["readme"])) });

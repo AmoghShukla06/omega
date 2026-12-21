@@ -41,8 +41,14 @@ export function validateConfig(config: HarnessConfig): void {
       });
     }
   }
+  if (config.sandbox === undefined) {
+    throw new HarnessSdkError(
+      "invalid_config",
+      'Harness config.sandbox is required (no silent local host execution). Add `sandbox: "container"` for isolated Docker execution, `sandbox: "local"` to explicitly allow running commands on this host, or pass a SandboxProvider.',
+      { name: config.name }
+    );
+  }
   if (
-    config.sandbox !== undefined &&
     config.sandbox !== "local" &&
     config.sandbox !== "container" &&
     !isSandboxProvider(config.sandbox)

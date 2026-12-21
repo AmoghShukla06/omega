@@ -13,7 +13,17 @@ const manifest = JSON.parse(read("integrations/vscode/package.json"));
 
 test("vscode release asset: the GitHub release packages a .vsix and lists it in SHA256SUMS", () => {
   assert.ok(workflow.includes('package --no-dependencies --out "$OUT/omega-vscode-${VERSION}.vsix"'));
-  assert.ok(workflow.includes("omega-vscode-\"${VERSION}\".vsix omega.rb > SHA256SUMS.txt"));
+  assert.equal(
+    (workflow.match(/--extra-checksum "\$OUT\/omega-vscode-\$\{VERSION\}\.vsix"/g) ?? []).length,
+    2,
+    "both unsigned and signed provenance steps include the .vsix in SHA256SUMS.txt",
+  );
+  assert.equal(
+    (workflow.match(/--extra-checksum "\$OUT\/omega\.rb"/g) ?? []).length,
+    2,
+    "both unsigned and signed provenance steps include omega.rb in SHA256SUMS.txt",
+  );
+  assert.ok(workflow.includes("sha256sum -c SHA256SUMS.txt"));
   assert.ok(!/omega-vscode-[^\s"]*\.tar\.gz/.test(workflow), "no omega-vscode tarball is built or listed");
   assert.equal((workflow.match(/cp LICENSE integrations\/vscode\/LICENSE/g) ?? []).length, 2, "both package steps add the LICENSE");
 });

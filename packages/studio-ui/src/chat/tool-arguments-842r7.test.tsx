@@ -1,4 +1,4 @@
-// OME-842 round 7 (grade r3, s4): a call a reviewer answered with an instruction reached the reply from its result
+// round 7 (grade r3, s4): a call a reviewer answered with an instruction reached the reply from its result
 // alone, so the reply holds no arguments for it; the approval request does. Its ARGUMENTS block shows them from that
 // request (A-1042 / 80, as the card showed), and says where they are when this page does not hold the request, in place
 // of "Not recorded: the model did not stream this call.". Deterministic fixtures only.
@@ -27,7 +27,7 @@ const ask = (input: unknown): StudioInterrupt => ({
     resolvedAt: "2026-11-27T22:13:30.000Z", receiptId: "rc-2" }
 }) as unknown as StudioInterrupt;
 
-describe("OME-842 r7: the ARGUMENTS block of a call answered with an instruction", () => {
+describe("r7: the ARGUMENTS block of a call answered with an instruction", () => {
   it("R7-ARGS-FROM-REQUEST shows the arguments the approval request holds, not Not recorded", () => {
     const html = renderToStaticMarkup(<ToolCallRow call={responded} review={ask({ order: "A-1042", amount: 80 })} />);
     expect(text(html)).not.toContain("Not recorded");

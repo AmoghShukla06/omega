@@ -153,7 +153,7 @@ export function credentialNames(env: Readonly<Record<string, string | undefined>
   return new Set([...Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== "").map(([name]) => name), ...declared]);
 }
 
-/** True when a project's loaded agents use only the built-in offline `echo` stub model (OME-1553). */
+/** True when a project's loaded agents use only the built-in offline `echo` stub model. */
 export function projectUsesEcho(project: Pick<StudioProject, "entries">): boolean {
   let sawEcho = false;
   for (const entry of project.entries) {

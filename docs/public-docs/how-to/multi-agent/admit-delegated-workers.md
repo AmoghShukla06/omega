@@ -79,7 +79,7 @@ node -e 'process.exit(require("./kit.json").ready ? 0 : 1)' &&
 
 <details><summary>Source</summary>
 
-A manifest without a `protocol` is completed with the code-worker defaults (`packages/cli/src/cli-main.ts:4790-4805`, `packages/code-worker-adapter/src/index.ts:261-285`). The admission command: the adapter, the mailbox delivery and the run (`packages/cli/src/delegated-work-code-worker-admit-command.ts:126-224`), the score and the kit (`packages/cli/src/delegated-work-code-worker-admit-command.ts:297-344`), and its exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:370`). The seven gates and `ready` (`packages/code-worker-adapter/src/index.ts:533-559`). `delegated-work run` takes any `--command` (`packages/cli/src/delegated-work-run-command.ts:404-412`) and captures the patch against `HEAD` (`packages/cli/src/delegated-work-run-command.ts:432-442`).
+A manifest without a `protocol` is completed with the code-worker defaults (`packages/cli/src/cli-main.ts:4859-4874`, `packages/code-worker-adapter/src/index.ts:261-285`). The admission command: the adapter, the mailbox delivery and the run (`packages/cli/src/delegated-work-code-worker-admit-command.ts:126-224`), the score and the kit (`packages/cli/src/delegated-work-code-worker-admit-command.ts:297-344`), and its exit code (`packages/cli/src/delegated-work-code-worker-admit-command.ts:370`). The seven gates and `ready` (`packages/code-worker-adapter/src/index.ts:533-559`). `delegated-work run` takes any `--command` (`packages/cli/src/delegated-work-run-command.ts:404-412`) and captures the patch against `HEAD` (`packages/cli/src/delegated-work-run-command.ts:432-442`).
 
 </details>
 
@@ -127,7 +127,7 @@ The manifest is checked for each `--redaction-secret` value, then for literal se
 > - Admission is evidence, not a lock: nothing stops a later run of a command that was not admitted.
 > - By default the worker starts from a minimal environment (`PATH`, `HOME`, temp, locale and terminal variables, plus `--env` values). The `--pass-env NAME` option copies one host variable, and `--inherit-env` passes them all. Session redaction selects host values of at least eight characters from recognized secret-variable names. For `omega delegated-work run`, explicit worker values with strong secret names are also selected, including shorter values. Saved free-text fields mask selected values; command-line fields require at least eight characters. Other fields are not modified.
 > - Reading a `kit.json` back checks its fingerprint and verdict, but the fingerprint is an unkeyed hash: a worker that can write the file can recompute it. Keep kit results where the worker cannot write.
-> - Workers have not been run on Windows. [Known issue](../../help/known-issues.md#subagents-are-untested-on-windows).
+> - On Windows, CI runs only a setup-and-one-shell smoke and two subagent test files; workers are not otherwise run there. [Known issue](../../help/known-issues.md#subagents-have-partial-windows-coverage).
 
 ## If something goes wrong
 

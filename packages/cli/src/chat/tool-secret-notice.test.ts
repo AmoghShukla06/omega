@@ -15,7 +15,7 @@ import {
 import { renderSuccessfulTurnOutput } from "./turn-output.js";
 
 /**
- * OME-1160: the line the chat prints when the secret screen (`redactToolResultSecrets`) masked a tool's result before
+ * the line the chat prints when the secret screen (`redactToolResultSecrets`) masked a tool's result before
  * the model read it, and the line after a turn whose `remember` fact held a masked span. The fake token is built from
  * parts at test time; no piece of it is in a test name or a line.
  */

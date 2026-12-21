@@ -7,7 +7,7 @@ import { byNameJwtText, columnJwtText, type FoldMark } from "./ingest-secret-scr
 import type { MemoryChunk, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 round 6 (fi-security 8b981305, JW-1): the column and `name: value` views (view 4) are read over the fold of
+ * round 6 (fi-security 8b981305, JW-1): the column and `name: value` views (view 4) are read over the fold of
  * the whole text as well, so one fullwidth letter in a token laid out over table rows or far-apart `name: value` lines
  * does not cut the join. Each RED refuses the whole call with nothing stored. Synthetic test keys only.
  */

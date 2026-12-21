@@ -10,6 +10,7 @@ export async function main() {
   const config = {
     name: "release-desk",
     rootDir: join(root, "state"),
+    sandbox: "local" as const,
     sandboxOptions: { baseDir: join(root, "sandboxes") }
   };
   const definition: SocietyDefinition = {

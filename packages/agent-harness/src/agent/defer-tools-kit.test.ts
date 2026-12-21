@@ -78,7 +78,7 @@ const profile = (toolLoading?: "eager" | "deferred"): HarnessProfile =>
 
 async function firstRequest(toolLoading?: "eager" | "deferred", model?: string): Promise<Body> {
   const { fetchImpl, main } = scripted(() => undefined);
-  const result = await createHarnessAgent({ profile: profile(toolLoading), provider: kitProvider(fetchImpl, model), env: {} }).runTask({
+  const result = await createHarnessAgent({ profile: profile(toolLoading), provider: kitProvider(fetchImpl, model), env: {}, sandboxKind: "local" }).runTask({
     taskId: "kit-first", goal: "Reply Done.", workdir: workdir()
   });
   expect(result.status).toBe("completed");
@@ -109,7 +109,7 @@ describe("toolLoading: deferred on the kit route", () => {
       const dir = workdir();
       writeFileSync(join(dir, "a.txt"), "hello");
       const { fetchImpl } = scripted((turn) => (turn === 1 ? { name: "file_move", input: { from: "a.txt", to: "b.txt" } } : undefined));
-      const result = await createHarnessAgent({ profile: profile(toolLoading), provider: kitProvider(fetchImpl), env: {} }).runTask({
+      const result = await createHarnessAgent({ profile: profile(toolLoading), provider: kitProvider(fetchImpl), env: {}, sandboxKind: "local" }).runTask({
         taskId: `kit-run-${toolLoading}`, goal: "Rename a.txt to b.txt.", workdir: dir
       });
       return { status: result.status, output: result.output, toolsUsed: result.toolsUsed, toolFailures: result.toolFailures, moved: existsSync(join(dir, "b.txt")) && !existsSync(join(dir, "a.txt")) };

@@ -53,7 +53,7 @@ describe("omega runs search --ai (stub provider, no network)", () => {
     expect(stubs.generate).toHaveBeenCalledTimes(1); expect(list).toHaveBeenCalledTimes(1);
     expect(stubs.load).toHaveBeenCalledWith(process.cwd(), process.env);
     expect(stubs.augment).toHaveBeenCalledWith([], { backend: "fixture", model: "saved-model" });
-    expect(stubs.resolve).toHaveBeenCalledWith({ env: process.env }, ["--backend", "fixture", "--model", "saved-model"]);
+    expect(stubs.resolve).toHaveBeenCalledWith({ env: process.env }, ["--backend", "fixture", "--model", "saved-model"], { config: { backend: "fixture", model: "saved-model" } });
   });
 
   it("explicit filters override validated plan fields and are reported in the effective plan", async () => {

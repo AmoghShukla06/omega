@@ -61,7 +61,7 @@ async function runOne(
   options: Parameters<typeof createHarnessAgent>[0],
   task: AgentTaskInput
 ): Promise<AgentTaskResult> {
-  return createHarnessAgent(options).runTask(task);
+  return createHarnessAgent({ sandboxKind: "local", ...options }).runTask(task);
 }
 
 /** An executed-spec profile whose declared posture is fail-OPEN, so an attempt runs without one. */
@@ -311,7 +311,7 @@ describe("the recorded composition answers the transfer question the audit asked
 describe("the run record carries the composition to disk", () => {
   it("persists the surface attestation into attempts.jsonl next to the score", async () => {
     const outDir = mkdtempSync(join(tmpdir(), "bench-surface-record-"));
-    const handle = createHarnessAgent({ profile: leanProfile(), provider: answerProvider });
+    const handle = createHarnessAgent({ profile: leanProfile(), provider: answerProvider, sandboxKind: "local" });
     const run = await runBench(
       createSmokeAdapter(),
       handle.runTask,

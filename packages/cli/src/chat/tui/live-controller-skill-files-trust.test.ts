@@ -3,7 +3,7 @@
  * grade: choosing "run reduced" on the card left the project skill's name and description in the model's instructions
  * and in `load_skill`'s names. Here the card's decision is held as the card holds it, then `applyDirectoryTrust()` runs
  * as the card calls it, and the next model request carries no project skill text in its instructions or its tools. A
- * user skill stays in both. OME-1015 runs a folder with no decision reduced, so the (c) cases record a trusted decision
+ * user skill stays in both. runs a folder with no decision reduced, so the (c) cases record a trusted decision
  * first, and (d) pins that a folder with no decision keeps the project skill out of the first request.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";

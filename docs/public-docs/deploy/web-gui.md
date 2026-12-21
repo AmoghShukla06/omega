@@ -73,7 +73,7 @@ Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. 
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:162-197`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:384`, `packages/cli/src/web-command.ts:581`. The chat route and its per-session history: `packages/cli/src/web-command.ts:611-677`. The signal handlers: `packages/cli/src/web-command.ts:1653-1656`.
+The backends: `packages/cli/src/web-command.ts:162-197`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:384`, `packages/cli/src/web-command.ts:581`. The chat route and its per-session history: `packages/cli/src/web-command.ts:611-677`. The signal handlers: `packages/cli/src/web-command.ts:1670-1673`.
 
 </details>
 
@@ -100,7 +100,7 @@ The second answer counts two questions, so the model was shown the first turn. T
 
 ## Security
 
-Each start makes a new session. The address it prints carries a one-time token: the first visit trades it for an `HttpOnly`, `SameSite=Strict` session cookie and redirects to `/`. The token rides in the URL, so browser history and proxy logs may keep it; it works once, for 10 minutes, and a later visit gets `403`, a wrong token `401`. Every `/api/` request needs that session, as the cookie or as `Authorization: Bearer <session>`, or it gets `401`, from loopback too. No error body repeats a token.
+Each start makes a new session. Its printed address carries a one-time token: the first visit redirects (`303`) to `/#s=<session>` with no `Set-Cookie` header (preventing sibling `127.0.0.1` port cookie leaks), and the page clears the fragment via `history.replaceState`. The token works once for 10 minutes; reuse gets `403`, wrong tokens `401`. Every `/api/` request sends `x-omega-web-session` (`credentials: "omit"`), or gets `401`. No error repeats a token.
 
 Every request also passes two checks first, and one that fails gets `403` with a reason:
 
@@ -111,7 +111,7 @@ The session is what stops another program or user on the same machine: without t
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:331-366` and `packages/cli/src/web-command.ts:468-482`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1600-1608`, `packages/cli/src/web-command.ts:1609-1613`. `--spec`: `packages/cli/src/web-command.ts:132-148`, `packages/cli/src/web-command.ts:1570-1584`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:331-366` and `packages/cli/src/web-command.ts:468-482`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1617-1625`, `packages/cli/src/web-command.ts:1626-1630`. `--spec`: `packages/cli/src/web-command.ts:132-148`, `packages/cli/src/web-command.ts:1587-1601`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -159,7 +159,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:162-197`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1496-1656`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
+`packages/cli/src/web-command.ts:162-197`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1513-1673`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
 
 </details>
 
@@ -172,13 +172,13 @@ By default `omega web` serves one built-in agent, `omega-web-chat`, with session
 - In a directory with reduced trust, one you marked reduced in `omega chat` or one with no trust decision, only tools that read inside the workspace run. A tool that reaches the network asks first, and nobody at the page can answer, so it is refused: `fetch_url`, `web_search`, `web_fetch`, the browser tools and any other tool that declares `openWorld` or a network permission. A model could otherwise send a file it read to another host, in a URL or a search query.
 - In such a directory the server prints one line at start saying so. Each refusal names the way out: run `omega permissions trust-directory trusted` in that directory, at a terminal, or make the request from `omega chat`, which asks you first.
 - The toolkit holds only Omega's own tools. Any other tool, whatever its name, runs here only when it is defined in code or imported from OpenAPI and declares itself read-only. An MCP, forged, team-written or composite tool, or one with no provenance, is refused even when it declares itself read-only.
-- Commands run without inheriting your environment. With `--confine-shell auto`, the default, the operating system confines the shell where it can (macOS): a command writes only inside `--workspace` and the temp directories, and cannot read the off-limits secret paths. Where it cannot (Linux today), and with `--confine-shell off`, the shell is not confined, so point `--workspace` at a directory you are willing to let the model change. `--confine-shell required` refuses to run a command where confinement is unavailable. Without the flag, `OMEGA_SHELL_CONFINEMENT` sets the mode.
+- Commands run without inheriting your environment. With `--confine-shell auto`, the default, the operating system confines the shell where it can: on macOS (Seatbelt), a command writes only inside `--workspace` and the temp directories and cannot read off-limits secret paths; on Linux 5.13+ (Landlock), writes stay confined to `--workspace` and the temp directories while arbitrary reads stay open unless a mount namespace is active. Where kernel confinement is unavailable, and with `--confine-shell off`, the shell is not kernel-confined, so point `--workspace` at a directory you are willing to let the model change. `--confine-shell required` refuses to run a command where confinement is unavailable. Without the flag, `OMEGA_SHELL_CONFINEMENT` sets the mode.
 
 A turn that reads as a task and changes something, such as a file write, also gets a check by an independent verifier call on the same model. On a paid endpoint, such a turn costs more than one call.
 
 <details><summary>Source</summary>
 
-The agent: `packages/cli/src/web-command.ts:129-141`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:137-141`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:60-99`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-199`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:413`). The line at start: `packages/cli/src/web-approval-gate.ts:215-224`, printed at `packages/cli/src/web-command.ts:385`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-167`.
+The agent: `packages/cli/src/web-command.ts:129-141`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:137-141`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:60-99`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-199`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:413`). The line at start: `packages/cli/src/web-approval-gate.ts:215-224`, printed at `packages/cli/src/web-command.ts:385`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-154`.
 
 </details>
 
@@ -237,7 +237,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:828-842`, `packages/cli/src/cli-main.ts:1201-1202`.
+The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:830-844`, `packages/cli/src/cli-main.ts:1233-1234`.
 
 </details>
 

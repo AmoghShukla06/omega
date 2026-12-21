@@ -173,7 +173,7 @@ export function runStudioAttempt(fixture: StudioWorkflowFixture, options: Studio
 function runUntapped(
   fixture: StudioWorkflowFixture, options: StudioAttemptOptions, from?: StudioResumePoint, resolveScope?: () => AskAgentServerScope | undefined
 ): Promise<AgentWorkflowRunOutput> {
-  // When an offline echo-stub entry switches onto a real vendor:model for a run or thread (OME-1553),
+  // When an offline echo-stub entry switches onto a real vendor:model for a run or thread,
   // register its native provider lazily on the runtime so the run executes without restarting omega dev.
   const selectedModel = frozenStudioModel(options.input.metadata)?.effective;
   if (selectedModel !== undefined && selectedModel.includes(":")) {

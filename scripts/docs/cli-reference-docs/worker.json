@@ -8,6 +8,10 @@
       "summary": "The local durable run store to drain, a `.json` or `.sqlite` file.",
       "default": ".omega/runs.json"
     },
+    "--capabilities": {
+      "summary": "Project capabilities file (`omega.capabilities.json`) declaring project tools and skills when draining queued runs from outside the project directory.",
+      "default": "omega.capabilities.json"
+    },
     "--server": "Claim and complete runs through this Omega server instead of a local run store.",
     "--max-runs": {
       "summary": "The most runs to drain before exiting. With `--watch` there is no limit unless you set one.",

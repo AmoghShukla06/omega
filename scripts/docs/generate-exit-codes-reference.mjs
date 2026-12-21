@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1403`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:208`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1535`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:213`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -80,7 +80,7 @@ export const SECTIONS = [
         says: "omega deploy needs a target",
         note: "Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:265`)."
       },
-      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:254`). In the scratch HOME the one warning is `credentials: none connected`." }
+      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:258`). In the scratch HOME the one warning is `credentials: none connected`." }
     ]
   },
   {
@@ -121,14 +121,14 @@ export const SECTIONS = [
       {
         args: ["eval", "--spec", "agent/omega.agent.json", "--suite", "missing.eval.json", "--fail-on-regression"],
         expect: 2,
-        says: "ENOENT: no such file or directory, open 'missing.eval.json'",
+        says: "suite file not found: missing.eval.json",
         note: "With `--fail-on-regression`, a suite file that cannot be read is a configuration error and exits 2. Without the flag, the same command exits 1."
       },
       {
         args: ["contract", "--spec", "agent/omega.agent.json", "--policy", "release"],
         expect: 0,
         says: "Omega agent contract: degraded",
-        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:1835`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
+        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2105`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
       },
       {
         args: ["contract", "--spec", "support-desk/omega.agent.json", "--policy", "release"],
@@ -235,7 +235,7 @@ export const SECTIONS = [
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "0"],
         expect: 2,
         says: "society run: --token-budget needs a whole number of tokens of at least 1",
-        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:86`)."
+        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:87`)."
       },
       {
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "1.5"],
@@ -327,7 +327,7 @@ export const SECTIONS = [
         args: ["worker", "--provider", "opneai", "--max-runs", "1"],
         expect: 2,
         says: 'Unsupported provider: "opneai" (--provider), so nothing was run. Closest: openai.',
-        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7565`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10411-10417`). `omega eval` and the other commands that take `--provider` the same way do the same."
+        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7917`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10834-10840`). `omega eval` and the other commands that take `--provider` the same way do the same."
       },
       {
         args: ["model", "smoke", "--provider", "opneai"],
@@ -351,25 +351,25 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor the same way; `auth login` and `auth logout` refuse the same way (`packages/cli/src/auth-command.ts:320-324`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor the same way; `auth login` and `auth logout` refuse the same way (`packages/cli/src/auth-command.ts:418-422`, `packages/cli/src/auth-command.ts:733-736`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
         expect: 2,
         says: "Unsupported vendor 'opneai'.",
-        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:84-86`, `packages/cli/src/connect/setup-provider-flag.ts:54`)."
+        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:107-111`, `packages/cli/src/connect/setup-provider-flag.ts:59`)."
       },
       {
         args: ["setup", "--provider", "openai"],
         expect: 2,
         says: "omega setup --provider openai asks for the openai key in a terminal, and there is none here, so nothing was stored. Store it with: omega login openai --api-key --key <key>",
-        note: "A vendor that needs a key, with none stored or set and no terminal to ask for one. With no terminal, a vendor whose key is stored or set is reported ready and exits 0, and `ollama` and `lmstudio`, which need no key, exit 0 with nothing stored; with `--add` or `--force`, every vendor that needs a key exits 2 this way. In a terminal it asks for that vendor's key. `--json` and the headless flags refuse `--provider` with exit 2 first, naming the answers' `backend` (`packages/cli/src/connect/setup-provider-flag.ts:53-65`, `packages/cli/src/connect/setup-provider-flag.ts:79-97`)."
+        note: "A vendor that needs a key, with none stored or set and no terminal to ask for one. With no terminal, a vendor whose key is stored or set is reported ready and exits 0, and `ollama` and `lmstudio`, which need no key, exit 0 with nothing stored; with `--add` or `--force`, every vendor that needs a key exits 2 this way. In a terminal it asks for that vendor's key. `--json` and the headless flags refuse `--provider` with exit 2 first, naming the answers' `backend` (`packages/cli/src/connect/setup-provider-flag.ts:58-74`, `packages/cli/src/connect/setup-provider-flag.ts:88-106`)."
       },
       {
         args: ["setup", "--provider", "ollama", "--add"],
         expect: 2,
         says: "omega setup --provider ollama --add asks in a terminal for an optional key, and there is none here, so nothing was stored. ollama is a local model server and needs no key. Start the Ollama server (ollama serve)",
-        note: "`ollama` and `lmstudio` with `--add` or `--force` and no terminal: nothing is stored, and the message says where `omega chat --backend <vendor>` looks for the server and names that command, never `omega login`. With neither flag they exit 0 with the same pointer (`packages/cli/src/connect/setup-provider-flag.ts:79-91`, `packages/cli/src/connect/setup-provider-flag.ts:104-111`)."
+        note: "`ollama` and `lmstudio` with `--add` or `--force` and no terminal: nothing is stored, and the message says where `omega chat --backend <vendor>` looks for the server and names that command, never `omega login`. With neither flag they exit 0 with the same pointer (`packages/cli/src/connect/setup-provider-flag.ts:88-100`, `packages/cli/src/connect/setup-provider-flag.ts:113-120`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--backend", "opneai", "--input", "hello"],
@@ -381,7 +381,7 @@ export const SECTIONS = [
         args: ["web", "--prot", "0"],
         expect: 2,
         says: "omega web: an unrecognised option (argument 1).",
-        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1478-1479`, `packages/cli/src/unrecognised-option.ts:22-29`)."
+        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1495-1496`, `packages/cli/src/unrecognised-option.ts:22-29`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--input", "hello", "--backend"],
@@ -399,7 +399,7 @@ export const SECTIONS = [
         args: ["chat", "--backend", "opneai", "hello"],
         expect: 2,
         says: 'Omega can\'t chat yet: no backend named "opneai"',
-        note: "A prompt given as an argument prints its one-turn card, which names the closest backend, and exits 2 (`packages/cli/src/chat-command/startup.ts:123-131`)."
+        note: "A prompt given as an argument prints its one-turn card, which names the closest backend, and exits 2 (`packages/cli/src/chat-command/startup.ts:130-138`)."
       }
     ]
   },
@@ -410,14 +410,13 @@ export const SECTIONS = [
         args: ["chat", "--print", "hello"],
         expect: 1,
         says: "omega chat did not start: unknown flag --print",
-        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:224-228`)."
+        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:209-217`)."
       },
       {
         args: ["chat", "--json", "hello"],
-        expect: 0,
-        says: "Echo: hello",
-        json: (value) => value?.turn === 1 && value?.input === "hello",
-        note: "A prompt given as an argument is one turn: chat prints one JSON turn record and exits. With no model connected, the offline echo model answers, and the record's `content` says so and names `omega login`."
+        expect: 1,
+        says: "No model is connected, so this non-interactive run was not sent.",
+        note: "A prompt given as an argument is one turn: with a model connected, chat prints one JSON turn record and exits 0. With no model connected, the prompt is not sent: stdout stays empty and stderr names `omega login <vendor> --api-key` and `omega chat --backend <vendor>`. Prompts piped to `--json` are refused the same way. Without `--json`, piped input and an interactive terminal get the labelled offline echo, and `--backend echo` still answers on purpose."
       },
       {
         args: ["chat", "--json", "--backend", "ollama", "--model", "qwen2.5:3b"],
@@ -502,25 +501,25 @@ export const SECTIONS = [
         args: ["memory", "delete", "{deleteVerifiedId}", "--erase", "--store", "delete-erase.json"],
         expect: 0,
         says: "verified ✓",
-        note: "`omega memory delete <id> --erase` (alias `--verify`) erases one record: the record was deleted and its receipt reads `verified: true` (`packages/cli/src/memory-command.ts:725`)."
+        note: "`omega memory delete <id> --erase` (alias `--verify`) erases one record: the record was deleted and its receipt reads `verified: true` (`packages/cli/src/memory-command.ts:732`)."
       },
       {
         args: ["memory", "delete", "no-such-id", "--erase", "--store", "delete-erase.json"],
         expect: 0,
         says: "memory no-such-id not found (already absent) — verified erased",
-        note: "An id that is already gone: the receipt reads `verified: true` (`found: false`, `deleted: false`), so the command exits 0. Re-running `omega memory delete <id> --erase` after an erase re-checks or rewrites the receipt and exits 0 (`packages/cli/src/memory-command.ts:725`)."
+        note: "An id that is already gone: the receipt reads `verified: true` (`found: false`, `deleted: false`), so the command exits 0. Re-running `omega memory delete <id> --erase` after an erase re-checks or rewrites the receipt and exits 0 (`packages/cli/src/memory-command.ts:732`)."
       },
       {
         args: ["memory", "delete", "{deleteSharedId}", "--erase", "--org-id", "acme", "--owner-id", "dana", "--store", "delete-erase.json"],
         expect: 1,
         says: "NOT erased · this tenant may delete no record with this id, so nothing was erased",
-        note: "Nothing erased and not verified (`deleted: false`, `verified: false`): the tenant view of `acme`/`dana` keeps a shared record. A hard-linked store file reads the same way. Exit 1, as for `omega memory erase` when nothing is erased (`packages/cli/src/memory-command.ts:725`)."
+        note: "Nothing erased and not verified (`deleted: false`, `verified: false`): the tenant view of `acme`/`dana` keeps a shared record. A hard-linked store file reads the same way. Exit 1, as for `omega memory erase` when nothing is erased (`packages/cli/src/memory-command.ts:732`)."
       },
       {
         args: ["memory", "delete", "{deleteCopyId}", "--erase", "--store", "delete-copy.json"],
         expect: 3,
         says: "VERIFY FAILED ✗",
-        note: "The record was deleted (`deleted: true`) and its receipt reads `verified: false`: here a record with no owner in the same session holds the same text. A link left by `--no-cascade` reads the same way. Exit 3 is a result to act on, not a refusal (`packages/cli/src/memory-command.ts:725`)."
+        note: "The record was deleted (`deleted: true`) and its receipt reads `verified: false`: here a record with no owner in the same session holds the same text. A link left by `--no-cascade` reads the same way. Exit 3 is a result to act on, not a refusal (`packages/cli/src/memory-command.ts:732`)."
       }
     ]
   },
@@ -533,7 +532,7 @@ export const SECTIONS = [
         args: ["memory", "block", "delete", "--label", "goal", "--workspace-id", "dana", "--store", "block-goal.json"],
         expect: 0,
         says: "erased (workspace/goal) · audit redacted=",
-        note: "Erased, and the receipt reads verified ✓ (`packages/cli/src/memory-command.ts:3697`). The receipt line holds the short block id, the scope and label, and the number of log entries redacted and not the block text."
+        note: "Erased, and the receipt reads verified ✓ (`packages/cli/src/memory-command.ts:3704`). The receipt line holds the short block id, the scope and label, and the number of log entries redacted and not the block text."
       },
       {
         args: ["memory", "block", "delete", "--label", "goal", "--workspace-id", "dana", "--store", "block-goal.json"],
@@ -552,7 +551,7 @@ export const SECTIONS = [
         args: ["memory", "delete", "no-such-id"],
         expect: 0,
         says: "memory no-such-id not found",
-        note: "Deleting an id that does not exist exits 0 (`packages/cli/src/memory-command.ts:728`); `--json` reports `deleted: false`. `omega memory link delete` behaves the same."
+        note: "Deleting an id that does not exist exits 0 (`packages/cli/src/memory-command.ts:735`); `--json` reports `deleted: false`. `omega memory link delete` behaves the same."
       }
     ]
   },
@@ -561,7 +560,7 @@ export const SECTIONS = [
     intro: "`agent-harness` is the `@omega/agent-harness` package's own bin, run here as `node packages/agent-harness/dist/cli.js`.",
     cases: [
       { bin: "agent-harness", args: ["--help"], expect: 0, says: "usage: agent-harness", note: "Help goes to stdout with exit 0." },
-      { bin: "agent-harness", args: ["no-such-command"], expect: 2, says: "usage: agent-harness", note: "An unknown command prints usage to stderr and exits 2; a thrown error exits 1 (`packages/agent-harness/src/cli.ts:355-356`)." },
+      { bin: "agent-harness", args: ["no-such-command"], expect: 2, says: "usage: agent-harness", note: "An unknown command prints usage to stderr and exits 2; a thrown error exits 1 (`packages/agent-harness/src/cli.ts:356-357`)." },
       {
         bin: "agent-harness",
         args: ["run", "x", "--model", "echo", "--max-turns", "0"],
@@ -886,7 +885,7 @@ function renderPage(sections) {
   out.push("## The convention", "");
   out.push(
     "- **0**: the command did what you asked. For a gate (`eval`, `contract`, `release promote`, `bench … gate`), the gate passed.",
-    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:208`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
+    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:213`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
     "- **2**: a usage or input error for `learn`, `attribute`, `account`, `bench self-improvement-gate` and the `agent-harness` bin, or a usage or configuration error for `eval` and `eval runs compare` with `--fail-on-regression`. `worker` uses 2 for a failed run or an invalid `--max-turns`. `run`, `release`, `memory list` and `memory erase` use 2 for an unknown flag or a flag missing its value; `memory erase` also for no selector. Any command uses 2 for an unknown provider, backend or vendor name; `a2a` also uses it for a flag given with its alias or a card URL beside a card file. [Harbor](#harbor-route-switches) uses it for invalid or conflicting route switches. Most other usage errors exit 1.",
     "- **3**: `omega deploy stop` or `omega deploy start` with `--local-docker`, when the live revision's container is missing (removed by hand with `docker rm`, for example). Nothing changed; the message gives the redeploy command, then the start command to run after it. Also an errored run for `eval` and `eval runs compare` with `--fail-on-regression`, if no case failed or regressed, respectively. For `omega memory erase` (with `--blocks`, its blocks too), `omega memory delete <id> --erase` (alias `--verify`) and `omega memory block delete`, the records, record or block were erased and at least one receipt reads verified=false.",
     "",

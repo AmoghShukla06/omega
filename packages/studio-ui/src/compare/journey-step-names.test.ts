@@ -1,4 +1,4 @@
-// Compare's words name a saved point's steps as the map labels them (journey-studio, OME-40); two steps that share a
+// Compare's words name a saved point's steps as the map labels them (journey-studio); two steps that share a
 // label stay two steps in the count of what changed.
 import { describe, expect, it } from "vitest";
 import { changeLines } from "./change-words.js";

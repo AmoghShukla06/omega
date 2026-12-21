@@ -3,18 +3,18 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/custom-routes.md": {
-      "packages/agent-server/src/serve/agent-server.ts:260-265": [{ "text": "if (projectAuth !== undefined && (options.authenticate !== undefined || options.auth !== undefined || options.storePolicy !== undefined)) {", "sha": "19583242a848" }],
-      "packages/agent-server/src/serve/agent-server.ts:514-515": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "7d8f997e4e8a" }],
-      "packages/agent-server/src/serve/agent-server.ts:514-516": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "a7be6e1c7efe" }],
-      "packages/agent-server/src/serve/agent-server.ts:82-86": [{ "text": "/**", "sha": "43c09d977e9b" }],
+      "packages/agent-server/src/serve/agent-server.ts:262-267": [{ "text": "if (projectAuth !== undefined && (options.authenticate !== undefined || options.auth !== undefined || options.storePolicy !== undefined)) {", "sha": "19583242a848" }],
+      "packages/agent-server/src/serve/agent-server.ts:516-517": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "7d8f997e4e8a" }],
+      "packages/agent-server/src/serve/agent-server.ts:516-518": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "a7be6e1c7efe" }],
+      "packages/agent-server/src/serve/agent-server.ts:84-88": [{ "text": "/**", "sha": "43c09d977e9b" }],
       "packages/agent-server/src/serve/auth/actions.ts:40-41": [{ "text": "/** Every operation id of the Studio protocol (serve and dev answer the same ones), classified. */", "sha": "1e86a1a78ba5" }],
       "packages/agent-server/src/serve/auth/actions.ts:42": [{ "text": "getInfo: { resource: \"server\", action: \"read\" },", "sha": "c4969cc92829" }],
       "packages/agent-server/src/serve/auth/actions.ts:649-657": [{ "text": "return configured && !optedIn && decision.allow && !serveHasFilter(decision) ? { status: 403, reason: SERVE_RUN_ANALYTICS_REASON } : undefined;", "sha": "c7564d3d916f" }],
-      "packages/agent-server/src/serve/front-server.ts:1192-1211": [{ "text": "", "sha": "aef64aaa9ed1" }],
-      "packages/agent-server/src/serve/front-server.ts:396": [{ "text": "...(options.auth === undefined ? {} : { presetReadable: (presetId: string) => principal === undefined ? Promise.resolve(false) : servePresetReadable(authOf(options, req), principal, presetId) }),", "sha": "076dfc681327" }],
-      "packages/agent-server/src/serve/front-server.ts:402-406": [{ "text": "...(hostGatedRelative ? { relativeCardHint: () => relativeCardHint(options) } : {}), mounts: options.mounts ?? SERVE_MOUNTS,", "sha": "6796ece7ef0a" }],
-      "packages/agent-server/src/serve/front-server.ts:403": [{ "text": "authHandlers: authConfigured(options), a2aExtensions: options.a2aExtensions,", "sha": "0c6d92b98aff" }],
-      "packages/agent-server/src/serve/front-server.ts:462-487": [{ "text": "if (typeof dispatch === \"number\") { dispatchError(dispatch); return; }", "sha": "c259455bb438" }],
+      "packages/agent-server/src/serve/front-server.ts:1269-1288": [{ "text": "async function authRefusal(", "sha": "a58e16c6c93d" }],
+      "packages/agent-server/src/serve/front-server.ts:427": [{ "text": "if (principal === undefined || findOperation(verb.toLowerCase(), path) === undefined) return { refused: 403 };", "sha": "f3aafb2e4e7b" }],
+      "packages/agent-server/src/serve/front-server.ts:433-437": [{ "text": "authorize: async (verb, path) => {", "sha": "b2905c63d62c" }],
+      "packages/agent-server/src/serve/front-server.ts:434": [{ "text": "if (principal === undefined || findOperation(verb.toLowerCase(), path) === undefined) return 403;", "sha": "bad2e0395460" }],
+      "packages/agent-server/src/serve/front-server.ts:493-518": [{ "text": "const decision = options.origins.decide(req);", "sha": "ebed3a4f2d6c" }],
       "packages/agent-server/src/serve/mounts/custom.ts:18-24": [{ "text": "const METHODS = [\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", \"HEAD\"];", "sha": "b34a5a60c8e6" }],
       "packages/agent-server/src/serve/mounts/custom.ts:205-225": [{ "text": "const prefixes: string[] = [], streaming = new Set<object>();", "sha": "11a9b1aea113" }],
       "packages/agent-server/src/serve/mounts/custom.ts:238-264": [{ "text": "// Layout H: a JS route, middleware or lifespan module is imported into this host process, which cannot take the child identity.", "sha": "6a06214445b7" }],
@@ -28,7 +28,7 @@
       "packages/agent-server/src/serve/mounts/index.ts:28-31": [{ "text": "export function serveMountFor(request: ServeMountRequest, mounts: readonly ServeMount[] = SERVE_MOUNTS): ServeMount {", "sha": "5881f9235c21" }],
       "packages/agent-server/src/serve/mounts/types.ts:29-43": [{ "text": "export interface ServeMountContext extends ServeMountRequest {", "sha": "223a3db12a51" }],
       "packages/studio-protocol/src/conformance/openapi.ts:110-114": [{ "text": "{", "sha": "598b6f793dba" }],
-      "packages/studio-protocol/src/conformance/shape-suite.ts:432-435": [{ "text": "export function findOperation(method: string, url: string): StudioOperation | undefined {", "sha": "01b45a3ad640" }]
+      "packages/studio-protocol/src/conformance/shape-suite.ts:434-437": [{ "text": "export function findOperation(method: string, url: string): StudioOperation | undefined {", "sha": "01b45a3ad640" }]
     }
   }
 }

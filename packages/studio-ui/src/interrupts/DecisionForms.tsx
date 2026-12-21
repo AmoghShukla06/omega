@@ -81,7 +81,7 @@ export function ApprovalForm({ interrupt, busy, problems, decide, othersWaiting 
   const original: JsonRecord = isJsonRecord(interrupt.input) ? interrupt.input : {};
   const input = useInputEditor({ noun: "input", testId: "approval-input", id: interrupt.id, scope: `-${interrupt.id}`, schema: schema ?? null, original, busy, problems });
   // The input edited names the value it approves as the tool card does ("Approve EUR 25 (was EUR 80)" for one number with a
-  // unit, else "Approve with edits"); a problem the editor shows blocks Approve (OME-842).
+  // unit, else "Approve with edits"); a problem the editor shows blocks Approve.
   const approveWords = decision !== undefined ? `Approve ${checked.size} of ${calls.length}`
     : schema !== undefined && input.edited ? approveEditWords(schema, original, input.value, input.changed) : "Approve";
   const blocked = schema === undefined ? undefined : input.blocked;
@@ -281,7 +281,7 @@ export function WaitForm({ interrupt, busy, problems, decide, command: commandRo
 
 /**
  * The interrupt's own decisions, with the legacy controls for a server that omits the list; a decision its step's or tool's
- * `allowedDecisions` leave out is not offered either (OME-842).
+ * `allowedDecisions` leave out is not offered either.
  */
 export function offersReviewDecision(interrupt: StudioInterrupt, decision: "approve" | "reject"): boolean {
   // A server that lists edit as a decision of its own (an edit-only step) takes an approve that carries the edits.

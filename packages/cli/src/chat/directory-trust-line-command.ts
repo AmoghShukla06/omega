@@ -96,7 +96,7 @@ export function createDirectoryTrustLineCommand<Ctx>(input: DirectoryTrustLineCo
         return;
       }
       const gitRoot = resolveGitRoot(input.workspaceRoot);
-      const write = (text: string): void => writeOut(promptIo, text); // OME-2613: the trust card is an approval prompt, so it never passes the receipt filter
+      const write = (text: string): void => writeOut(promptIo, text); // the trust card is an approval prompt, so it never passes the receipt filter
       const decision = await withControlPrompt(promptIo, {}, (session) =>
         runLineModeTrustCard({
           workspaceRoot: input.workspaceRoot,

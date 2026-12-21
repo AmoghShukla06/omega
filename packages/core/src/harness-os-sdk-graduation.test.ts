@@ -37,7 +37,7 @@ function fixedEnv(withoutCode: number, withCode: number): ToolProbeEnv {
 const probe = { id: "outcome-1", script: "#!/usr/bin/env sh\nexit 0\n" };
 
 async function startHarness(name: string): Promise<HarnessHandle> {
-  return defineHarness({ name, rootDir: scratchDir() }).start();
+  return defineHarness({ name, rootDir: scratchDir(), sandbox: "local" }).start();
 }
 
 /** An agent handle with an admitted tool + admitted skill, ready to graduate. */

@@ -131,3 +131,38 @@ test("live readiness rejects model and effort overrides before provider work", (
   assert.equal(trailingOverride.status, 2);
   assert.match(trailingOverride.stderr, /override release model/u);
 });
+
+test("live readiness accepts ordinary bench models when TUI_SIM_ORDINARY_BENCH=1", () => {
+  const root = mkdtempSync(join(tmpdir(), "omega-live-readiness-ordinary-"));
+  try {
+    const corpus = resolve(root, "corpus.json");
+    const runs = resolve(root, "runs");
+    mkdirSync(runs, { recursive: true });
+    writeFileSync(corpus, JSON.stringify([
+      { id: "research-task", family: "synthetic", category: "research", turns: ["Research"] },
+      { id: "coding-task", family: "synthetic", category: "coding", turns: ["Code"] },
+    ], null, 2));
+    const run = spawnSync(process.execPath, [
+      resolve(import.meta.dirname, "live-batch-readiness.mjs"),
+      "--json",
+      "--runs-dir", runs,
+      "--corpus", corpus,
+      "--seed", "7",
+      "--count", "2",
+      "--backend", "openrouter",
+      "--model", "openai/gpt-4o-mini",
+      "--", "--model", "openai/gpt-4o-mini",
+    ], {
+      cwd: import.meta.dirname,
+      env: { ...process.env, TUI_SIM_ORDINARY_BENCH: "1" },
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const readiness = JSON.parse(run.stdout);
+    assert.equal(readiness.model, "openai/gpt-4o-mini");
+    assert.equal(readiness.command.cycle.env.TUI_SIM_REQUIRED_MODEL, "openai/gpt-4o-mini");
+    assert.ok(readiness.command.cycle.argv.includes("openai/gpt-4o-mini"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

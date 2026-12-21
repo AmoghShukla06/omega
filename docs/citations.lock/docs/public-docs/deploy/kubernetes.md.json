@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/kubernetes.md": {
-      ".github/workflows/kind-multinode.yml:11-65": [{ "text": "on:", "sha": "3917ecda88c0" }],
+      ".github/workflows/kind-multinode.yml:11-65": [{ "text": "on:", "sha": "0dd006ee604c" }],
       "examples/multinode/deploy/helm/omega-multinode-node/templates/deployment.yaml:152-161": [{ "text": "{{- $runStoreRef := (.Values.runStore | default dict).urlSecretRef | default dict }}", "sha": "f1ce4fceb1a6" }],
       "examples/multinode/deploy/helm/omega-multinode-node/templates/deployment.yaml:65-83": [{ "text": "{{- if eq .Values.podAntiAffinity \"preferred\" }}", "sha": "2304427cacf9" }],
       "examples/multinode/deploy/helm/omega-multinode-node/templates/schema-job.yaml:31-36": [{ "text": "apiVersion: batch/v1", "sha": "a58c8401e119" }],
@@ -17,7 +17,7 @@
       "examples/multinode/deploy/k8s/paths.mjs:7-13": [{ "text": "export const HERE = path.dirname(fileURLToPath(import.meta.url));", "sha": "a5cf46e89555" }],
       "packages/agent-server/src/deploy/local-run-store.ts:24": [{ "text": "export const RUN_STORE_URL_ENV = \"OMEGA_STUDIO_RUN_STORE_URL\";", "sha": "58aca9f98979" }],
       "packages/cli/src/serve-command.ts:51": [{ "text": "export const SERVE_RUN_STORE_URL_ENV = \"OMEGA_STUDIO_RUN_STORE_URL\";", "sha": "65ac69bf7340" }],
-      "packages/core/src/harness-os/tenant-lease/postgres-store.ts:143-167": [{ "text": "private setup(): void {", "sha": "233888ab0d3e" }]
+      "packages/core/src/harness-os/tenant-lease/postgres-store.ts:160-184": [{ "text": "private setup(): void {", "sha": "233888ab0d3e" }]
     }
   }
 }

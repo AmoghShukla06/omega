@@ -12,7 +12,7 @@ export async function main() {
   const root = tempRoot();
   const sandboxOptions = { baseDir: join(root, "sandboxes") };
   const rootDir = join(root, "state");
-  const durable = await defineHarness({ name: "desk", rootDir, sandboxOptions }).start();
+  const durable = await defineHarness({ name: "desk", rootDir, sandboxOptions, sandbox: "local" }).start();
   const collected = await durable.runGovernedCommand({
     command: node,
     args: ["-e", REPORT],
@@ -26,7 +26,7 @@ export async function main() {
   });
   await durable.stop();
 
-  const inMemory = await defineHarness({ name: "desk", sandboxOptions }).start();
+  const inMemory = await defineHarness({ name: "desk", sandboxOptions, sandbox: "local" }).start();
   const refused = await inMemory
     .runGovernedCommand({ command: node, args: ["-e", REPORT], collect: ["out/*.md"] }) // (1)
     .catch((error: { code?: string }) => error.code);

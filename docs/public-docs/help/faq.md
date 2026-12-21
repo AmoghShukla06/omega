@@ -5,7 +5,7 @@ Short answers to the questions readers ask most. Each answer links the page that
 
 ## Can I install Omega from npm?
 
-Omega's npm coordinates are `@future-agi/omega` for the CLI and 24 libraries under the `@future-agi` scope, each at `1.0.0`. [Installation](../get-started/installation.md) covers npm installation and source builds. [Versioning](versioning.md) explains the stability policy.
+Omega's npm coordinates are `@future-agi/omega` for the CLI and 24 libraries under the `@future-agi` scope, each at <!-- n: version:@omega/cli -->1.8.2<!-- /n -->. [Installation](../get-started/installation.md) covers npm installation and source builds. [Versioning](versioning.md) explains the stability policy.
 
 ## What do I need installed?
 
@@ -32,7 +32,7 @@ Change the `model` string, for example to `anthropic:claude-sonnet-4-6`, and set
 
 <details><summary>Source</summary>
 
-The routes and their key variables: `packages/core/src/models.ts:6807-6817`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7027-7055`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:9781-9836`.
+The routes and their key variables: `packages/core/src/models.ts:6945-6955`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7169-7197`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:10031-10086`.
 
 </details>
 
@@ -70,7 +70,7 @@ Give the agent a memory policy. The runtime then recalls matching records into t
 
 ## Is the sandbox a security boundary?
 
-It depends on the mode. In the local sandbox the file tools stay inside the root, but a shell command is an ordinary process: its reads are not confined, and its writes are confined only on macOS. Docker mode is the process boundary. `describeConfinement()` reports what the host enforces. See [Sandbox](../components/sandbox.md) and its Limits.
+It depends on the mode. In the local sandbox the file tools stay inside the root, and shell writes are kernel-confined on macOS (Seatbelt) and Linux 5.13+ (Landlock); reads are not confined to the workspace (on macOS Seatbelt denies known secret paths). Docker mode is the process boundary. `describeConfinement()` reports what the host enforces. See [Sandbox](../components/sandbox.md) and its Limits.
 
 ## Will an agent run a destructive command without asking?
 

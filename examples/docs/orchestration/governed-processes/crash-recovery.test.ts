@@ -13,7 +13,7 @@ import { tempRoot } from "./temp-root.ts";
 test("the simulated crash leaves a running row with its spend and draft on disk", async (t) => {
   const root = tempRoot();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const config = { name: "report-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: join(root, "sandboxes") } };
+  const config = { name: "report-desk", rootDir: join(root, "state"), sandbox: "local" as const, sandboxOptions: { baseDir: join(root, "sandboxes") } };
   await leaveACrashedWriter(config);
   const harness = await defineHarness(config).start();
   const [row] = harness.os.processes.listProcesses();

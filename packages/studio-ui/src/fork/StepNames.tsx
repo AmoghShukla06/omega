@@ -1,4 +1,4 @@
-// The map's names for steps, for every place a fork, a version or a crumb names one (OME-40): the entry's graph read
+// The map's names for steps, for every place a fork, a version or a crumb names one: the entry's graph read
 // (EntryView provides it), so "Fork: content changed at Draft reply" says what the map's card says ("Draft reply"),
 // never the node's id ("draft") or its kind. A step the graph does not draw, or a surface outside an entry, falls back
 // to the id in words (fork-name.ts stepWords).

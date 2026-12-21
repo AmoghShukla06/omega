@@ -107,13 +107,24 @@ export function runDmBot() {
   });
 }
 
+const isPureSystemReminder = (content) =>
+  typeof content === "string" && /^\s*<system-reminder>[\s\S]*<\/system-reminder>\s*$/u.test(content);
+const stripSystemReminder = (content) =>
+  typeof content === "string" ? content.replace(/\n\n<system-reminder>[\s\S]*<\/system-reminder>$/u, "") : content;
+const logicalMessages = (body) =>
+  body.messages.filter((message) => !(message.role === "user" && isPureSystemReminder(message.content)));
+const userMessages = (body) =>
+  logicalMessages(body)
+    .filter((message) => message.role === "user")
+    .map((message) => stripSystemReminder(message.content));
+
 // 4. The same bot on a model endpoint. `--backend gateway` sends each turn to an OpenAI-compatible
 //    server named by OMEGA_MODEL_BASE_URL; here that is a local fake that says what it was shown. Two
 //    messages in a row show the bot keeps ONE conversation: the second request carries both. The fake
 //    answers up to six requests, because the chat agent may add a verification call to a turn.
 export async function runOnModelEndpoint() {
   const answer = (body) => {
-    const asked = body.messages.filter((message) => message.role === "user").map((message) => message.content);
+    const asked = userMessages(body);
     return { content: `I was shown ${asked.length} message(s) from you. Latest: ${asked.at(-1)}` };
   };
   const model = await startFakeOpenAIServer({ turns: Array(6).fill(answer) });
@@ -141,8 +152,8 @@ export const GROUP = { id: -1001, type: "supergroup" };
 export const BO_FACT = "Bo drinks green tea";
 export async function runGroupWithTwoUsers() {
   const answer = (body) => {
-    const asked = body.messages.filter((message) => message.role === "user").map((message) => message.content);
-    if (asked.at(-1) === "my name is Bo" && body.messages.at(-1)?.role === "user") {
+    const asked = userMessages(body);
+    if (asked.at(-1) === "my name is Bo" && logicalMessages(body).at(-1)?.role === "user") {
       return { toolCalls: [{ id: "call_remember_bo", name: "remember", arguments: { fact: BO_FACT } }] };
     }
     return { content: `I was shown ${asked.length} message(s) from you. Latest: ${asked.at(-1)}` };

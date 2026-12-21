@@ -100,7 +100,7 @@ describe("createHarnessAgent: SocietyConfig.parts runs the caller's parts withou
   it("ten parts at a width of three: no planner call, one member run per part with its goal, at most three at once", async () => {
     const root = scratch();
     const model = teamModel();
-    const result = await createHarnessAgent({ profile: teamProfile({ parts: PARTS }), provider: model.provider, workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile({ parts: PARTS }), provider: model.provider, workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "given-parts", goal: GOAL, workdir: givenWorkdir(root) });
     const runs = partRuns(result);
     expect({
@@ -118,7 +118,7 @@ describe("createHarnessAgent: SocietyConfig.parts runs the caller's parts withou
     const root = scratch();
     const model = teamModel();
     const parts = [{ goal: PARTS[0]!.goal, owner: "harness:critic" }, { goal: PARTS[1]!.goal, owner: "harness:researcher" }];
-    const result = await createHarnessAgent({ profile: teamProfile({ parts }), provider: model.provider, workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile({ parts }), provider: model.provider, workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "given-owners", goal: GOAL, workdir: givenWorkdir(root) });
     const owners = Object.fromEntries(partRuns(result).map((row) => [row.subtaskId, row.memberId]));
     expect({ status: result.status, plannerCalls: model.seen.plannerCalls, owners })
@@ -136,7 +136,7 @@ describe("createHarnessAgent: SocietyConfig.parts runs the caller's parts withou
   ] as const)("%s fails the task with a RangeError before the society plans", async (_label, config, parts, message) => {
     const root = scratch();
     const model = teamModel();
-    const error = await createHarnessAgent({ profile: teamProfile({ ...config, parts }), provider: model.provider, workdirRoot: root })
+    const error = await createHarnessAgent({ profile: teamProfile({ ...config, parts }), provider: model.provider, workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "given-refused", goal: GOAL, workdir: givenWorkdir(root) })
       .then(() => undefined, (thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(RangeError);
@@ -150,7 +150,7 @@ describe("createHarnessAgent: SocietyConfig.parts runs the caller's parts withou
     const model = teamModel();
     // A JavaScript caller can put null in the list; the types do not let a TypeScript caller.
     const parts = [{ goal: "Write a.md" }, null] as unknown as SocietyConfig["parts"];
-    const error = await createHarnessAgent({ profile: teamProfile({ parts }), provider: model.provider, workdirRoot: root })
+    const error = await createHarnessAgent({ profile: teamProfile({ parts }), provider: model.provider, workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "given-null", goal: GOAL, workdir: givenWorkdir(root) })
       .then(() => undefined, (thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(RangeError);

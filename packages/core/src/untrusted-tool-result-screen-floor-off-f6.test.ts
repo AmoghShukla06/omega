@@ -1,5 +1,5 @@
 /**
- * OME-82 repair r7, item 4: the F6 GUARDs of the resolve step (the comments `P1 layer 1` to `P1 layer 3` in
+ * repair r7, item 4: the F6 GUARDs of the resolve step (the comments `P1 layer 1` to `P1 layer 3` in
  * `secretRegions` of untrusted-tool-result-screen.ts) run through the floor-off entry `screenUntrustedToolResultWithoutFloor`.
  *
  * The production entry floors its secret redaction on the frozen c24b2111 read, so a mutation of a P1 layer in HEAD's

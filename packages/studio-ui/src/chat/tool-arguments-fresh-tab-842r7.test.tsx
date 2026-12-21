@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (verifier, ARGUMENTS fallback): a tab opened after a decision holds only the pending requests in its
+// round 7 (verifier, ARGUMENTS fallback): a tab opened after a decision holds only the pending requests in its
 // project snapshot, so a tool row of an earlier reply had no request to show arguments from: a call answered with an
 // instruction showed only "Not in this reply: …", and an approved call whose arguments the model did not stream said
 // "Not recorded". Opening such a row reads the run's decided approval requests (GET /studio/v1/interrupts?runId=…&status=all)
@@ -103,7 +103,7 @@ async function expand(callId: string) {
   await act(async () => { await Promise.resolve(); });
 }
 
-describe("OME-842 r7: a fresh tab's tool row reads its decided approval request", () => {
+describe("r7: a fresh tab's tool row reads its decided approval request", () => {
   it("R7-ARGS-FRESH-RESPOND: an instruction-answered call shows the arguments its request asked about", async () => {
     held.view = viewWith([RESPONDED]);
     held.interrupts.mockReset().mockResolvedValue({ interrupts: [request("refund-2", "respond")] });

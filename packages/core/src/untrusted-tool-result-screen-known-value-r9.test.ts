@@ -1,4 +1,4 @@
-// OME-50 r9 (census re-cut, site class d; owner OME-82): neutralise in untrusted-tool-result-screen.ts cuts the raw
+// r9 (census re-cut, site class d; owner): neutralise in untrusted-tool-result-screen.ts cuts the raw
 // string of a screened tool result at each injection marker (`kept` at packages/core/src/untrusted-tool-result-screen.ts
 // :1779 and :1784) with no mask of the credential values the process knows before the cut. A registered value whose
 // text holds an injection phrase, or that runs into one, is cut there: the marker takes the phrase and the pieces on
@@ -74,7 +74,7 @@ function keyCharacters(shape: Shape, sink: Sink): number {
   return count;
 }
 
-describe("OME-50 r9: a registered value cut by an injection marker shows no key character in the model-bound result", () => {
+describe("r9: a registered value cut by an injection marker shows no key character in the model-bound result", () => {
   afterEach(() => resetKnownSecretValuesSourcesForTests());
 
   for (const shape of SHAPES) {

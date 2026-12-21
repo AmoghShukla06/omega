@@ -84,7 +84,7 @@ import { liveOrScripted } from "@omega/core/testing";
 export async function bootHarness(root) {
   const sandboxes = join(root, "sandboxes");
   mkdirSync(sandboxes, { recursive: true });
-  return defineHarness({ name: "report-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: sandboxes } }).start();
+  return defineHarness({ name: "report-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: sandboxes }, sandbox: "local" }).start();
 }
 ```
 
@@ -103,7 +103,7 @@ The local provider runs commands as child processes in the workspace, with a scr
 
 <details><summary>Source</summary>
 
-`defineHarness`: `packages/core/src/harness-os/sdk/define-harness.ts:75-87`. The files under `rootDir`: `packages/core/src/harness-os/runtime/create-harness-os.ts:414-420`, `packages/core/src/harness-os/runtime/create-harness-os.ts:443`, `packages/core/src/harness-os/runtime/create-harness-os.ts:465`, `packages/core/src/harness-os/runtime/create-harness-os.ts:493`. Mutations persist: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:175-195`. The local provider: `packages/core/src/harness-os/sandbox/local-provider.ts:1-8`, `packages/core/src/harness-os/sandbox/local-provider.ts:139`, `packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66`. The sandbox kinds: `packages/core/src/harness-os/sdk/types.ts:139-148`.
+`defineHarness`: `packages/core/src/harness-os/sdk/define-harness.ts:75-87`. The files under `rootDir`: `packages/core/src/harness-os/runtime/create-harness-os.ts:414-420`, `packages/core/src/harness-os/runtime/create-harness-os.ts:443`, `packages/core/src/harness-os/runtime/create-harness-os.ts:465`, `packages/core/src/harness-os/runtime/create-harness-os.ts:493`. Mutations persist: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:177-197`. The local provider: `packages/core/src/harness-os/sandbox/local-provider.ts:1-8`, `packages/core/src/harness-os/sandbox/local-provider.ts:139`, `packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66`. The sandbox kinds: `packages/core/src/harness-os/sdk/types.ts:139-148`.
 
 </details>
 
@@ -215,7 +215,7 @@ The same rule stops the report writer if the model's usage alone breaks `maxToke
 
 <details><summary>Source</summary>
 
-Budgets merged and kill by default: `packages/core/src/harness-os/sdk/internal.ts:157-174`. Strictly greater: `packages/core/src/harness-os/process/budget.ts:43-68`. Pressure, then kill: `packages/core/src/harness-os/process/kernel.ts:367-381`. The throw: `packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`.
+Budgets merged and kill by default: `packages/core/src/harness-os/sdk/internal.ts:163-180`. Strictly greater: `packages/core/src/harness-os/process/budget.ts:43-68`. Pressure, then kill: `packages/core/src/harness-os/process/kernel.ts:374-388`. The throw: `packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`.
 
 </details>
 
@@ -286,7 +286,7 @@ Failing every running process at boot is safe here because nothing from the new 
 
 <details><summary>Source</summary>
 
-Heartbeats and `markStale`: `packages/core/src/harness-os/process/kernel.ts:248-252`, `packages/core/src/harness-os/process/kernel.ts:394-422`, `packages/core/src/harness-os/process/types.ts:247-253`.
+Heartbeats and `markStale`: `packages/core/src/harness-os/process/kernel.ts:255-259`, `packages/core/src/harness-os/process/kernel.ts:401-429`, `packages/core/src/harness-os/process/types.ts:247-253`.
 
 </details>
 
@@ -317,7 +317,7 @@ Heartbeats and `markStale`: `packages/core/src/harness-os/process/kernel.ts:248-
 
 <details><summary>Source</summary>
 
-Wall time is measured at `recordSpend` (`packages/core/src/harness-os/process/kernel.ts:340-343`) and by a timer (`packages/core/src/harness-os/sdk/define-agent-process.ts:9-13`, `packages/core/src/harness-os/sdk/wall-clock-budget.ts:15-46`). A caught breach: `packages/core/src/harness-os/sdk/types.ts:321-326`. The workspace is destroyed in `finally`: `packages/core/src/harness-os/sdk/define-agent-process.ts:367-405`. `recoverWorkspaceCleanup`: `packages/core/src/harness-os/sandbox/local-provider.ts:447`. The top-level export: `packages/core/src/harness-os/sdk/define-agent-process.ts:136-147`.
+Wall time is measured at `recordSpend` (`packages/core/src/harness-os/process/kernel.ts:347-350`) and by a timer (`packages/core/src/harness-os/sdk/define-agent-process.ts:9-13`, `packages/core/src/harness-os/sdk/wall-clock-budget.ts:15-46`). A caught breach: `packages/core/src/harness-os/sdk/types.ts:321-326`. The workspace is destroyed in `finally`: `packages/core/src/harness-os/sdk/define-agent-process.ts:367-405`. `recoverWorkspaceCleanup`: `packages/core/src/harness-os/sandbox/local-provider.ts:447`. The top-level export: `packages/core/src/harness-os/sdk/define-agent-process.ts:136-147`.
 
 </details>
 

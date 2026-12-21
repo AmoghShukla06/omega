@@ -396,7 +396,7 @@ for (const model of [`${routeModels[0]}-20260910`, `${routeModels[1]}-20260826`,
       ANTHROPIC_API_KEY: "unit-fixture", ANTHROPIC_BASE_URL: "https://messages.invalid" } });
     assert.equal(run.code, 0);
     assert.deepEqual(run.capture().options, { profile: { id: "full", ...routeProfiles.full },
-      provider: { options: baseProviderOptions(model) } });
+      provider: { options: baseProviderOptions(model) }, sandboxKind: "local" });
     assert.equal(run.result.routeAudit?.model.matched, "unlisted");
     assert.deepEqual(run.result.routeAudit.window, { contextTokens: 32000, source: "default", basis: "profile" });
     assert.deepEqual(run.result.routeAudit.replay, { enabled: true, source: "default" });

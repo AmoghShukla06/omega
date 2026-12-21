@@ -192,7 +192,7 @@ describe("memory answer contract on shipped core surfaces", () => {
   it.each(["fitting", "already-overflowing"] as const)("accounts for the complete policy rendering on a %s evidence pack", async (state) => {
     const { memory, hits } = await fixture();
     const request = { memory, agent: spec, context, input: { input: "chicken", userId: "ari" } };
-    // OME-991: the budget is the evidence without the record dates, the lowest priority part, so neither pack below has room for them.
+    // the budget is the evidence without the record dates, the lowest priority part, so neither pack below has room for them.
     const all = await assembleContextPack({ ...request, options: { tokenBudget: Number.POSITIVE_INFINITY, answerContract: false, recordTimes: false } });
     const tokenBudget = state === "fitting" ? Math.ceil(renderContextPack(all).length / 4) : 1;
     const off = await assembleContextPack({ ...request, options: { tokenBudget, answerContract: false } });

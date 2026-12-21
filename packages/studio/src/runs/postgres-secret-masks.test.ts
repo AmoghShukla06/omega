@@ -77,7 +77,7 @@ describe("the shared mask set", () => {
     await expect(gated.query("UPDATE studio_runs SET checkpoints_json = $1 WHERE id = $2", ["[]", "r"])).rejects.toThrow();
     await gated.query("SELECT * FROM studio_runs WHERE id = $1", ["r"]);
     expect(statements.map((item) => item.text)).toEqual(["SELECT * FROM studio_runs WHERE id = $1"]);
-    for (const write of ["INSERT INTO omega_workflow_runs (id) VALUES ($1)", "UPDATE studio_run_events SET event_json = $1", "INSERT INTO studio_interrupts (id) VALUES ($1)", "INSERT INTO studio_run_notices (x) VALUES ($1)"]) {
+    for (const write of ["INSERT INTO omega_workflow_runs (id) VALUES ($1)", 'INSERT INTO "public"."omega_workflow_runs_checkpoints" (run_id, seq, checkpoint_id, payload) VALUES ($1, $2, $3, $4::jsonb)', "UPDATE studio_run_events SET event_json = $1", "INSERT INTO studio_interrupts (id) VALUES ($1)", "INSERT INTO studio_run_notices (x) VALUES ($1)"]) {
       expect(isPostgresContentWrite(write), write).toBe(true);
     }
     expect(isPostgresContentWrite("INSERT INTO studio_secret_masks (deployment) VALUES ($1)")).toBe(false);

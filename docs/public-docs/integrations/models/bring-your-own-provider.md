@@ -16,6 +16,7 @@ Connect agents to a model API that Omega has no provider for: wrap your client w
 
 - **The API already has a route:** use it. [Model providers](index.md#choose-a-provider).
 - **A Chat Completions server, with no kit needed:** [`chatCompletionsModel`](openai-compatible.md) is one call.
+- **A Chat Completions server for `omega chat` and the TUI:** `omega providers add --openai-compatible <base-url>` registers it with its models, no code ([Edit the model and provider list](../../components/models-and-providers.md#edit-the-model-and-provider-list)).
 - **Tests that need fixed replies:** a [scripted provider](scripted-and-echo.md#script-the-model).
 
 ## At a glance
@@ -30,7 +31,7 @@ Connect agents to a model API that Omega has no provider for: wrap your client w
 | Conformance kit | yes | One smoke call bound to a one-time phrase, five gates, a report, release evidence and a proof receipt |
 | Ready-made adapters | yes | `@omega/model-chat-provider` (Chat Completions) and `@omega/model-response-provider` (Responses API) |
 | CLI | yes | `omega model smoke`, `omega model conformance`, `omega model kit` and `omega model smoke-suite` |
-| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at `0.1.0` ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
+| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at <!-- n: version:@omega/cli -->1.8.2<!-- /n --> ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
 
 - **Import:** `import { createOmegaModelProviderAdapter, runOmegaModelProviderConformanceKit } from "@omega/model-provider-adapter"`.
 - **Needs:** only a built checkout. The adapter calls your client; the kit calls the adapter.
@@ -169,7 +170,7 @@ Every gate passes except the live one, so the verdict is `warning` and `ready` i
 
 <details><summary>Source</summary>
 
-The request the kit's smoke call sends: `packages/core/src/models.ts:6426-6470`. The gates and the verdict: `packages/core/src/models.ts:6723-6746`, `packages/core/src/models.ts:7408-7410`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
+The request the kit's smoke call sends: `packages/core/src/models.ts:6564-6608`. The gates and the verdict: `packages/core/src/models.ts:6861-6884`, `packages/core/src/models.ts:7552-7554`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
 
 </details>
 
@@ -280,7 +281,7 @@ The test checks both requests, one tool run, and the mapping of `toolChoice`: `o
 
 <details><summary>Source</summary>
 
-The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6113`, `packages/core/src/runtime.ts:8317-8325`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1692-1700`, `packages/core/src/runtime.ts:4515-4524`.
+The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6147`, `packages/core/src/runtime.ts:8641-8649`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:4519-4528`.
 
 </details>
 
@@ -641,7 +642,7 @@ The test checks that the call went out with `max_tokens: 1024` and was priced, a
 
 <details><summary>Source</summary>
 
-The config and what the adapter copies: `packages/model-provider-adapter/src/index.ts:41-63`, `packages/model-provider-adapter/src/index.ts:91-136`. `isOmegaModelProviderAdapter`: `packages/model-provider-adapter/src/index.ts:213-215`. The budget's checks: `packages/core/src/spend-budget.ts:774-820`, `packages/core/src/spend-budget.ts:1004-1024`. Each call's output allowance comes from the request's `maxOutputTokens`, else `reserveOutputTokens`, else the route's declared output limit or reasoning support, else 1,024: `packages/core/src/spend-budget.ts:1469-1493`, `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4783-4786`.
+The config and what the adapter copies: `packages/model-provider-adapter/src/index.ts:41-63`, `packages/model-provider-adapter/src/index.ts:91-136`. `isOmegaModelProviderAdapter`: `packages/model-provider-adapter/src/index.ts:213-215`. The budget's checks: `packages/core/src/spend-budget.ts:774-820`, `packages/core/src/spend-budget.ts:1004-1024`. Each call's output allowance comes from the request's `maxOutputTokens`, else `reserveOutputTokens`, else the route's declared output limit or reasoning support, else 1,024: `packages/core/src/spend-budget.ts:1469-1493`, `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4812-4816`.
 
 </details>
 
@@ -848,7 +849,7 @@ The test runs it twice and checks the same challenge, the agent on the request, 
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:184-249`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9570-9600`. The smoke call and its deadline: `packages/core/src/models.ts:6426-6470`, `packages/core/src/models.ts:9535-9552`. The gates, the verdict and redaction: `packages/core/src/models.ts:6692-6800`, `packages/core/src/models.ts:7253-7356`, `packages/core/src/models.ts:7402-7412`, `packages/core/src/models.ts:7424-7441`. Release evidence and the proof receipt: `packages/core/src/models.ts:7155-7219`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
+The options: `packages/core/src/models.ts:185-250`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9820-9850`. The smoke call and its deadline: `packages/core/src/models.ts:6564-6608`, `packages/core/src/models.ts:9785-9802`. The gates, the verdict and redaction: `packages/core/src/models.ts:6830-6938`, `packages/core/src/models.ts:7397-7500`, `packages/core/src/models.ts:7546-7556`, `packages/core/src/models.ts:7568-7585`. Release evidence and the proof receipt: `packages/core/src/models.ts:7299-7363`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
 
 </details>
 
@@ -867,7 +868,7 @@ The options: `packages/core/src/models.ts:184-249`, `packages/model-provider-ada
 
 <details><summary>Source</summary>
 
-The smoke request: `packages/core/src/models.ts:6442-6470`. The deadline races the call without a signal: `packages/core/src/models.ts:9535-9552`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
+The smoke request: `packages/core/src/models.ts:6580-6608`. The deadline races the call without a signal: `packages/core/src/models.ts:9785-9802`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
 
 </details>
 

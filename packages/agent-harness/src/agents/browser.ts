@@ -12,7 +12,7 @@ export type BrowserSecretHolds = { readonly origins: readonly string[]; readonly
 
 /** What a browser call returns when no Chromium can be launched on this machine. */
 export const BROWSER_UNAVAILABLE_MESSAGE = "Browser unavailable: no Playwright Chromium or supported system Chrome/Chromium/Edge executable was found on this machine. " +
-  "Install one with `npx playwright install chromium`, then start a new run. Nothing was opened.";
+  "Install one with `npx -y playwright@1.65.1 install chromium` (the Chromium build the bundled Playwright 1.65.1 launches), then start a new run; `omega doctor` shows what is missing. Nothing was opened.";
 
 /**
  * Provider tools this mount cannot serve: an upload needs a host attachment resolver, which agents do not supply, so it would only ever fail.

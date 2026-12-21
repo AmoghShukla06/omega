@@ -34,7 +34,7 @@ async function sentTools(compactToolDefinitions?: boolean): Promise<ModelToolSch
       toolLoading: "eager",
       ...(compactToolDefinitions !== undefined ? { compactToolDefinitions } : {})
     });
-    const result = await createHarnessAgent({ profile, provider, env: {} }).runTask({
+    const result = await createHarnessAgent({ profile, provider, env: {}, sandboxKind: "local" }).runTask({
       taskId: "compact-tools", goal: "Reply with Completed.", workdir
     });
     expect(result.status).toBe("completed");

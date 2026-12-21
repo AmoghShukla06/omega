@@ -274,7 +274,7 @@ describe("LangGraph wire: the v3 thread-stream protocol over SSE (commands + str
     expect(badFilter.status).toBe(422);
   });
 
-  it("THREAD-STREAM-WS: a GET upgrade on the same path opens the WebSocket transport (OME-1063); a plain GET is 405", async () => {
+  it("THREAD-STREAM-WS: a GET upgrade on the same path opens the WebSocket transport; a plain GET is 405", async () => {
     const thread = await newThread();
     const url = new URL(`${server!.url}/threads/${thread}/stream/events`);
     const answer = await new Promise<{ status: number; accept: string }>((resolve, reject) => {

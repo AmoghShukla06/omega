@@ -198,7 +198,7 @@ describe("omega deploy cron: refusals before any request", () => {
     expect(help).toContain("in place of --control-plane, --token-file and --name (omega serve, or omega dev).");
   });
 
-  it("shows the --url form of list, pause, resume and delete, so a cron made in Studio can be stopped (OME-2615)", () => {
+  it("shows the --url form of list, pause, resume and delete, so a cron made in Studio can be stopped", () => {
     const help = deployHelp();
     expect(help).toContain("omega deploy cron list --url <served url> --token-file <path> [--json]");
     expect(help).toContain("omega deploy cron pause|resume <cron-id> --url <served url> --token-file <path> [--json]");
@@ -318,7 +318,7 @@ describe("omega deploy cron --url (a server you run)", () => {
     const api = await deployment("omega serve", (seen) => seen.method === "PATCH" ? { status: 400, body: { error: { code: "invalid_cron", message: raw } } } : undefined);
     const run = capture();
     expect(await deployCommand(["cron", "pause", "cron_a", "--url", api.url, "--token-file", s.serverToken], run.io)).toBe(1);
-    // OME-50 r5: normalisedForDisplay deletes each escape sequence whole (ESC [2J, and C1 CSI with its final byte, the first "a").
+    // r5: normalisedForDisplay deletes each escape sequence whole (ESC [2J, and C1 CSI with its final byte, the first "a").
     expect(run.err.join("\n")).toBe(`${api.url}: ${"a".repeat(489)}[redacted]b…`);
     expect(run.err.join("\n")).not.toContain("test-dep");
   });

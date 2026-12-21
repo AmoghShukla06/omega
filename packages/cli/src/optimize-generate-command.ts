@@ -20,7 +20,7 @@ import {
 import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js"; import { fileReadReason } from "./file-read-reason.js";
 
 /**
- * `omega optimize --generate` (OME-1163): reflective candidate generation. The plan's first candidate is the current
+ * `omega optimize --generate`: reflective candidate generation. The plan's first candidate is the current
  * instructions; the proposer (the --provider model) proposes improved instructions from the fit-set failures; each
  * proposal is scored on the plan's `evalSuites` (the fit set) only; the plan's optional `heldOutEvalSuites` are run
  * after selection and reported separately. Bounded by --rounds, --max-calls and --budget-usd; seeded by --seed.

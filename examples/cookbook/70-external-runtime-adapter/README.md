@@ -268,7 +268,7 @@ An edge with no condition always fires, unless its `kind` is `"fallback"`. Witho
 
 <details><summary>Source</summary>
 
-The approval node (`packages/core/src/workflow.ts:3977-4040`) and its decisions (`packages/core/src/workflow.ts:4023-4042`); edges without a condition (`packages/core/src/workflow-scheduling.ts:90-94`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2648-2656`).
+The approval node (`packages/core/src/workflow.ts:3987-4050`) and its decisions (`packages/core/src/workflow.ts:4033-4052`); edges without a condition (`packages/core/src/workflow-scheduling.ts:90-94`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`).
 
 </details>
 
@@ -325,7 +325,7 @@ The first dispatch comes back `waiting`. Its `metadata.responseMetadata` carries
 
 <details><summary>Source</summary>
 
-The provider (`packages/workflow-graph-provider/src/index.ts:221-236`); its server and routes (`packages/workflow-local-provider/src/index.ts:167-240`, `packages/workflow-local-provider/src/index.ts:397-458`); the token check (`packages/workflow-local-provider/src/request-boundary.ts:61-131`); the approval queue (`packages/core/src/workflow-runs.ts:629-644`).
+The provider (`packages/workflow-graph-provider/src/index.ts:223-238`); its server and routes (`packages/workflow-local-provider/src/index.ts:167-240`, `packages/workflow-local-provider/src/index.ts:397-458`); the token check (`packages/workflow-local-provider/src/request-boundary.ts:61-131`); the approval queue (`packages/core/src/workflow-runs.ts:972-987`).
 
 </details>
 
@@ -361,7 +361,7 @@ The provider resumes a checkpoint at most once, and it reads the answered checkp
 
 <details><summary>Source</summary>
 
-The approval call (`packages/workflow-graph-provider/src/index.ts:346-389`); finding the previous run (`packages/workflow-graph-provider/src/index.ts:1187-1210`); the resume, the once-only check and the stored metadata (`packages/workflow-graph-provider/src/index.ts:416-505`); answered checkpoints read from the store (`packages/workflow-graph-provider/src/index.ts:1254-1269`) and the refusal message (`packages/workflow-graph-provider/src/index.ts:1271-1277`).
+The approval call (`packages/workflow-graph-provider/src/index.ts:351-394`); finding the previous run (`packages/workflow-graph-provider/src/index.ts:1192-1215`); the resume, the once-only check and the stored metadata (`packages/workflow-graph-provider/src/index.ts:421-510`); answered checkpoints read from the store (`packages/workflow-graph-provider/src/index.ts:1299-1321`) and the refusal message (`packages/workflow-graph-provider/src/index.ts:1323-1329`).
 
 </details>
 

@@ -22,7 +22,7 @@ Run agents on Perplexity models by writing `perplexity:<model>` as the agent's m
 
 | Capability | Supported | Notes |
 | --- | --- | --- |
-| Tool calls | route tested | A tool-call round trip is tested against a fake server. Perplexity's own docs: do not state it for these models; which models accept `tools` is the model's ([docs](https://docs.perplexity.ai/docs/sonar/migrate-from-sonar)) |
+| Tool calls | not guaranteed | Perplexity's own docs: do not guarantee function calling for these models; this page's streaming snippet omits `tools` ([docs](https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar)) |
 | Streaming | yes | The runtime streams by default; the test checks `stream: true` |
 | Structured output | partial | The schema goes into the instructions and, by default, as `response_format`, and `runJson` checks the reply; a 400 or 422 that names the field is sent once more without it; a call the one-key gateway routes sends none unless `nativeStructuredOutput: true` |
 | Errors | yes | An HTTP error rejects the run with Perplexity's status and body (both tested) |
@@ -65,7 +65,7 @@ Put the Perplexity model name after the prefix. Omega keeps no list of Perplexit
 
 ## What was checked
 
-Read on 2026-10-08 from [Perplexity's documentation](https://docs.perplexity.ai/docs/sonar/migrate-from-sonar). "Not verified" means the page was empty, did not state the item, or did not match.
+Read on 2026-10-08 from [Perplexity's documentation](https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar). "Not verified" means the page was empty, did not state the item, or did not match.
 
 | Item | State | What the docs say |
 | --- | --- | --- |
@@ -76,28 +76,23 @@ Read on 2026-10-08 from [Perplexity's documentation](https://docs.perplexity.ai/
 
 ## Minimal example
 
-An agent that must call an `add` tool, then answer:
+> [!NOTE]
+> Sonar models specialize in web-grounded answers with citations and do not guarantee function-calling support. Omit `tools` on live Sonar calls as shown below.
 
-<!-- include: examples/docs/integrations/models/live/perplexity.ts#L3-L26 -->
+A minimal grounded-answer agent using `perplexity:sonar`:
+
+<!-- include: examples/docs/integrations/models/live/perplexity.ts#L3-L18 -->
 ```ts
-import { runAgent, tool } from "@omega/core";
-
-const add = tool({
-  name: "add",
-  description: "Add two numbers.",
-  inputSchema: { a: "number", b: "number" },
-  execute: ({ a, b }: { a: number; b: number }) => ({ sum: a + b })
-});
+import { runAgent } from "@omega/core";
 
 export async function main() {
   const result = await runAgent(
     {
-      name: "Adder",
-      instructions: "Call add, then answer in one sentence.",
-      model: "perplexity:sonar", // (1)
-      tools: [add]
+      name: "Researcher",
+      instructions: "Answer concisely with citations.",
+      model: "perplexity:sonar" // (1)
     },
-    "What is 27 + 15?"
+    "Summarize recent WebAssembly WASI milestones."
   );
   console.log(result.content);
   return result;
@@ -112,7 +107,7 @@ if (process.argv[1] === import.meta.filename) await main();
 > [!NOTE]
 > Tested in CI against a fake OpenAI-compatible server; CI does not call Perplexity.
 
-The test `examples/docs/integrations/models/live/vendor-pages.test.ts` runs this snippet unchanged. Every request is sent to `https://api.perplexity.ai/chat/completions` and redirected to a loopback server; the test checks the key header, `model`, `tools`, `stream: true`, the tool result in the second request, the final answer, and that no `response_format` is sent.
+The test `examples/docs/integrations/models/live/vendor-pages.test.ts` runs this snippet unchanged. Every request is sent to `https://api.perplexity.ai/chat/completions` and redirected to a loopback server; the test checks the key header, `model`, `stream: true`, the final answer, and that neither `tools` nor `response_format` is sent.
 
 > [!CAUTION]
 > This command calls Perplexity with your key, and Perplexity bills the calls.
@@ -128,7 +123,7 @@ node --import tsx examples/docs/integrations/models/live/perplexity.ts
 
 `examples/docs/integrations/models/live/perplexity.live.test.ts` runs the same agent through `liveModelMatrix`. It needs `PERPLEXITY_API_KEY or PPLX_API_KEY` and `OMEGA_LIVE_MATRIX=1`, and is skipped by name without them.
 
-**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The test below runs the snippet against a fake OpenAI-compatible server on loopback and checks the URL, the key header, the body, streaming, a tool call and an error. No call has reached Perplexity.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The test below runs the snippet against a fake OpenAI-compatible server on loopback and checks the URL, the key header, the body, streaming, a text reply and an error. No call has reached Perplexity.
 
 > [!CAUTION]
 > This command calls Perplexity, and Perplexity bills the calls.
@@ -159,6 +154,8 @@ OMEGA_LIVE_MATRIX=1 PERPLEXITY_API_KEY=<value> node --import tsx --test examples
 | `fetch` | `typeof fetch` | No | — | `fetch` implementation the provider uses for every request, captured when the provider is built. When absent, `globalModelFetch()`: the global `fetch` as it is then, through the undici global dispatcher with no 300 s limit on a silent response; for `vertex:` model calls, `defaultModelFetch()` (Omega's transport, or a test-marked global `fetch`). Tests pass one to replay recorded responses. You can pass `trackModelFetch(myFetch)`; each request is tracked once. |
 | `timeoutMs` | `number` | No | `300000` | The idle limit of each model call, in milliseconds, passed to the provider this builds: the call fails when the vendor has sent nothing (no response headers, no new part of the answer) for this long, and an answer that keeps arriving is never cut. A value of 0 or less turns it off. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of each model call, in milliseconds, its answer included, passed to the provider this builds. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds; local routes default to 300 seconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds; local routes default to 300 seconds. |
 | `nativeStructuredOutput` | `boolean` | No | — | Whether to send the agent's output schema as the vendor's own structured-output field, passed to the provider this builds (see `OmegaNativeStructuredOutputOptions`). When absent, it is on for every route built on the Responses, Chat Completions or Anthropic Messages protocol (`openai:`, `anthropic:`/`claude:` (API key), `google:`, `groq:`, `mistral:` and the other prefixes, the models.dev catalog and `vertex-anthropic:`), except a JSON-mode-only OpenAI model, a Claude model before 4.5 and a model the one-key gateway routes; when the vendor answers a 400 or 422 that names the format, the request is sent once more without it. `false` turns it off everywhere (the schema then reaches the model in its instructions only); `true` forces it. Set either way, a vendor's 400 or 422 is returned as it came: the provider keeps a format you set. `azure:` (`response_format`), `ollama:` (`format`) and `cohere:` (`response_format` with a `json_schema`) send nothing for the schema when this is absent or `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and keeps the prompt contract, and `cohere:` sends no `response_format` on a turn that carries tools. `vertex:` sends the agent's schema as `responseJsonSchema` whatever this option says, so there is nothing to switch and `true` throws `TypeError`; `bedrock:`, `sap-ai-core:` and `watsonx:` send no native format, and `true` there throws `TypeError` too. |
 | `retry` | `boolean` \| [`ModelRetryOptions`](../../components/models-and-providers.md#createretryingmodelprovider) | No | — | Retry policy for requests the vendor refused: a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529. `ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`, `EHOSTUNREACH`, `ENETUNREACH` and `ENETDOWN` qualify only when Omega's private transport in `createModelHttpFetch()` proves that this attempt's single Chat Completions or native Vertex Gemini POST never left the client. An injected fetch, reset, timeout or cut stream cannot supply this proof; the exception is a socket closed or reset (`UND_ERR_SOCKET` "other side closed", `ECONNRESET`, `EPIPE`) before any response to the call's only request, as on a kept-alive connection the server closed while idle, which is sent again within the same budget (the vendor may have received it). Default: on, with `DEFAULT_MODEL_TRANSPORT_RETRY_POLICY` (3 retries; 0.5 s doubling to 8 s; a vendor's `Retry-After` is honoured up to a minute). `false` turns it off, `true` keeps it on whatever `OMEGA_MODEL_RETRY` says, and options change it. A stream is retried only before its first chunk. |
 | `mcpServers` | `StructuredResponsesOptions["mcpServers"]` | No | — | Remote MCP servers the OpenAI Responses API calls on its own, passed to the `StructuredResponsesProvider` this builds (see `StructuredResponsesOptions.mcpServers`). Needs the OpenAI Responses route (an `openai:` model with its own key); every other route throws `TypeError`. Server tokens and headers travel only in the request body, and the API lists and calls the servers' tools without Omega, so a hard spend budget refuses the provider. |
@@ -176,7 +173,7 @@ OMEGA_LIVE_MATRIX=1 PERPLEXITY_API_KEY=<value> node --import tsx --test examples
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6833-6850`, `packages/core/src/models.ts:7040-7042`, `packages/core/src/models.ts:7071-7083`.
+`packages/core/src/models.ts:6960-6977`, `packages/core/src/models.ts:7171-7173`, `packages/core/src/models.ts:7202-7214`.
 
 </details>
 
@@ -194,7 +191,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9757-9761`, `packages/core/src/models.ts:9881-9903`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6902-6923`, `packages/core/src/models.ts:7109-7157`, `packages/core/src/models.ts:9957-9961`, `packages/core/src/models.ts:10081-10103`. Responses-only option refusal: `packages/core/src/models.ts:7013-7033`, `packages/core/src/models.ts:7047-7049`, `packages/core/src/models.ts:7102-7104`.
 
 </details>
 

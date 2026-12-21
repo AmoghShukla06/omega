@@ -1,4 +1,4 @@
-// OME-57 1b (RL ruling, privacy contract): a stop is named from its recorded principal id at read time; a display-name field planted in
+// Privacy contract: a stop is named from its recorded principal id at read time; a display-name field planted in
 // a stop (a record or a runtime reply) is never printed. Pure display seam; no Docker.
 import { expect, it } from "vitest";
 import { createDeployOutputRedactor } from "./deploy-connection-output.js";

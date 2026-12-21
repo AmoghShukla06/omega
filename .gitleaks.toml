@@ -15,10 +15,8 @@ useDefault = true
 description = "Reviewed synthetic values (exact match on the secret)"
 regexTarget = "secret"
 regexes = [
-  # fca4aef80b59 generic-api-key: provenance key vendor_id in memory docs, not a credential (docs/memory/08-ingestion-connectors.md, docs/programs/memory-eval/LIVE-SOURCES-2026-07-28.md)
+  # fca4aef80b59 generic-api-key: provenance key vendor_id in memory docs, not a credential (docs/memory/08-ingestion-connectors.md)
   '''^\x76endor_id=C-8821$''',
-  # 5cbe763d21ed generic-api-key: model finish reason in an eval write-up, not a credential (docs/programs/memory-eval/ABSTENTION-447-2026-08-02.md)
-  '''^\x66inishReason=STOP$''',
   # befa27d7cc2a generic-api-key: environment flag that turns on docs live tests, not a credential (docs/public-docs/how-to/agents/define-an-agent-in-files.md, docs/public-docs/how-to/agents/stop-a-stuck-loop.md, +5 more)
   '''^\x4fMEGA_DOCS_LIVE=1$''',
   # 6adbfd178516 generic-api-key: Slack's documented example signing secret (docs/public-docs/integrations/channels/end-to-end.md, examples/docs/integrations/channels/vendor-vectors.ts)
@@ -81,8 +79,12 @@ regexes = [
   '''^\x33f2b8a8e6c1d4f7a9b2e0d4c5e6f7a8b$''',
   # 4c489bb11016 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/capability-packs-command.test.ts)
   '''^\x4fRCHIDAA12345678$''',
+  # c325bf5a14a2 curl-auth-header,generic-api-key: synthetic/non-credential fixture: Shared hard-coded KEY fixture, assembled conceptually from the provider-shaped prefix and the preexisting patterned redaction-test text. The six tests pass it as a refused variable name, invalid command/value, evidence ref or redaction input, never an authentication credential. Process tests use a bare environment; model-smoke uses a closed loopback URL or an injected fetch and asserts zero fetches. These are source assertions, not a product test execution in this lane. (packages/cli/src/chat/approval-gate-previews.test.ts, packages/cli/src/cli-error-secret-echo.process.test.ts, +9 more)
+  '''^\x73k-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A$''',
   # 6c2b82b5db2d generic-api-key: sequential OpenAI-shaped fixture in credential-format tests (packages/cli/src/chat/credential-value.test.ts, packages/cli/src/chat/local-diagnostics.test.ts)
   '''^\x73k-abcdefghijklmnop1234$''',
+  # 9868f44a6884 generic-api-key: sequential OpenRouter-shaped fixture in credential-format tests (packages/cli/src/chat/credential-value.test.ts)
+  '''^\x73k-or-v1-AbCdEfGhIjKlMnOpQrSt$''',
   # 7f267263405b slack-bot-token: synthetic: Slack-bot-shaped fixture with sequential digits and an alphabet run, in redaction tests (packages/cli/src/chat/credential-value.test.ts, packages/cli/src/chat/local-diagnostics.test.ts)
   '''^\x78oxb-1111111111-2222222222-abcdefghijklmnop$''',
   # 9b28a0bb0b2f generic-api-key: synthetic: Google-key-shaped fixture with an alphabet run, in a redaction test (packages/cli/src/chat/credential-value.test.ts)
@@ -93,14 +95,12 @@ regexes = [
   '''^\x73k-live12345678901234567890$''',
   # ac29b358a656 generic-api-key: fixture Future AGI keys in a privacy test (packages/cli/src/chat/privacy-surface.test.ts)
   '''^\x66i-secret-5678$''',
-  # 20f8ef6d3320 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/chat/rl1906-chat-regexp-boundaries.test.ts, packages/cli/src/rl1906-regexp-boundaries.test.ts)
+  # 20f8ef6d3320 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/chat/chat-regexp-boundaries.test.ts, packages/cli/src/regexp-boundaries.test.ts)
   '''^\x52L1906_API_KEY$''',
   # 25f94a2a5c7f generic-api-key: fixture token in session-store and brain-store redaction tests (packages/cli/src/chat/session-store-v2.test.ts, packages/cli/src/society/brain-store.test.ts)
   '''^\x61bcdefgh12345678$''',
   # 9e6e4f325ab5 generic-api-key: sequential OpenAI-shaped fixture in a TUI redaction test (packages/cli/src/chat/tui/live-controller.test.ts)
   '''^\x73k-1234567890abcdef1234567890$''',
-  # c325bf5a14a2 generic-api-key: synthetic/non-credential fixture: Shared hard-coded KEY fixture, assembled conceptually from the provider-shaped prefix and the preexisting patterned redaction-test text. The six tests pass it as a refused variable name, invalid command/value, evidence ref or redaction input, never an authentication credential. Process tests use a bare environment; model-smoke uses a closed loopback URL or an injected fetch and asserts zero fetches. These are source assertions, not a product test execution in this lane. (packages/cli/src/cli-error-secret-echo.process.test.ts, packages/cli/src/credential-argument-echo.test.ts, +8 more)
-  '''^\x73k-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A$''',
   # af5f904d46a0 generic-api-key: sequential fixture key in a worker admission test (packages/cli/src/code-worker-admit.deep.test.ts)
   '''^\x73k-live-0123456789abcdef0123456789abcdef$''',
   # 0fc2eb0071cd generic-api-key: synthetic unit-test fixture for OpenCode read-only auth.json reader coverage, never issued (packages/cli/src/connect/foreign-readers.test.ts)
@@ -139,8 +139,6 @@ regexes = [
   '''^\x73k-live-1234567890abcdef$''',
   # 2324eb11f403 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/display-complete-text-short-start.red.test.ts)
   '''^\x616008464-fd2b-4a14-b59a-006dafdf2797$''',
-  # 38cf337c783d generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/display-cut.test.ts, packages/cli/src/echo-boundary-mask.test.ts, +1 more)
-  '''^\x653f2b8a8e6c1d4f7a9b2e0d4c5e6f7a8$''',
   # 877daf47e724 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
   '''^\x5aq3vCornerCred0147$''',
   # 15fbbf041876 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
@@ -151,6 +149,8 @@ regexes = [
   '''^\x61bcdef0123456789abcdef0123456789$''',
   # 153f0c961cd0 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
   '''^\x5aq3vT8bLm2Xr7Kp1\+Wn5Yc9Hd4Gf6Js0A\/=$''',
+  # 38cf337c783d generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/display-cut.test.ts, packages/cli/src/echo-boundary-mask.test.ts, +1 more)
+  '''^\x653f2b8a8e6c1d4f7a9b2e0d4c5e6f7a8$''',
   # e57ffc0eb8fc generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
   '''^\x70lainKey12345678$''',
   # 15adf7c5f601 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
@@ -181,7 +181,7 @@ regexes = [
   '''^\x73k-LEAKCANARY-api-9f2c1a4b7e33d0$''',
   # 775c61668e75 generic-api-key: self-marked canary (RESOLVECANARY) (packages/cli/src/providers/resolve-selection.test.ts)
   '''^\x73k-RESOLVECANARY-4a17c9b2$''',
-  # 2f641efb79f8 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/rl1906-regexp-boundaries.test.ts)
+  # 2f641efb79f8 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/regexp-boundaries.test.ts)
   '''^\x4frchid7Meadow8Fern9$''',
   # 600b914e7736 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/runs-compare.test.ts)
   '''^\x53YNTHETICcompare0000TEST$''',

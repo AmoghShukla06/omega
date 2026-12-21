@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/encrypted-stores.md": {
-      "packages/core/src/permissions.ts:493": [{ "text": "const raw = JSON.parse(await readStoreText(this.filePath, \"permissions\")) as unknown;", "sha": "4d0d4daf583d" }],
-      "packages/core/src/permissions.ts:515": [{ "text": "const text = encodeStoreText(`${JSON.stringify(payload, null, 2)}\\n`, { label: \"permissions\", file: this.filePath });", "sha": "1bc3f422f0cb" }, { "text": "const text = encodeStoreText(`${JSON.stringify(payload, null, 2)}\\n`, { label: \"permissions\", file: this.filePath });", "sha": "1bc3f422f0cb" }],
-      "packages/core/src/permissions.ts:518": [{ "text": "recordStoreWrite(text, { label: \"permissions\", file: this.filePath });", "sha": "f23fd6c32cc5" }],
+      "packages/core/src/permissions.ts:589": [{ "text": "const raw = JSON.parse(await readStoreText(this.filePath, \"permissions\")) as unknown;", "sha": "4d0d4daf583d" }],
+      "packages/core/src/permissions.ts:611": [{ "text": "const text = encodeStoreText(`${JSON.stringify(payload, null, 2)}\\n`, { label: \"permissions\", file: this.filePath });", "sha": "1bc3f422f0cb" }, { "text": "const text = encodeStoreText(`${JSON.stringify(payload, null, 2)}\\n`, { label: \"permissions\", file: this.filePath });", "sha": "1bc3f422f0cb" }],
+      "packages/core/src/permissions.ts:614": [{ "text": "recordStoreWrite(text, { label: \"permissions\", file: this.filePath });", "sha": "f23fd6c32cc5" }],
       "packages/core/src/runs.ts:712": [{ "text": "const raw = JSON.parse(await readStoreText(this.filePath, \"durable-runs\")) as unknown;", "sha": "b68b8335e5aa" }],
       "packages/core/src/runs.ts:736": [{ "text": "const text = encodeStoreText(`${JSON.stringify([...records, ...this.foreign], null, 2)}\\n`, { label: \"durable-runs\", file: this.filePath });", "sha": "5a854a8f1a43" }, { "text": "const text = encodeStoreText(`${JSON.stringify([...records, ...this.foreign], null, 2)}\\n`, { label: \"durable-runs\", file: this.filePath });", "sha": "5a854a8f1a43" }],
       "packages/core/src/runs.ts:742": [{ "text": "recordStoreWrite(text, { label: \"durable-runs\", file: this.filePath });", "sha": "6b23e7237916" }],
@@ -70,9 +70,9 @@
       "packages/core/src/subagents.ts:664": [{ "text": "try {", "sha": "03d9aba63511" }],
       "packages/core/src/subagents.ts:689": [{ "text": "const tmpPath = `${this.filePath}.${process.pid}.${createId(\"subagent_store_tmp\")}.tmp`;", "sha": "f9766bba5b1c" }, { "text": "const tmpPath = `${this.filePath}.${process.pid}.${createId(\"subagent_store_tmp\")}.tmp`;", "sha": "f9766bba5b1c" }],
       "packages/core/src/subagents.ts:692": [{ "text": "await rename(tmpPath, this.filePath);", "sha": "8e83f9539525" }],
-      "packages/core/src/workflow-runs.ts:493": [{ "text": "const raw = JSON.parse(await readStoreText(this.filePath, \"workflow-runs\")) as unknown;", "sha": "0881f925091a" }],
-      "packages/core/src/workflow-runs.ts:512": [{ "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }, { "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }],
-      "packages/core/src/workflow-runs.ts:515": [{ "text": "recordStoreWrite(text, { label: \"workflow-runs\", file: this.filePath });", "sha": "8b8f45ca13ea" }],
+      "packages/core/src/workflow-runs.ts:777": [{ "text": "const raw = JSON.parse(await readStoreText(this.filePath, \"workflow-runs\")) as unknown;", "sha": "0881f925091a" }],
+      "packages/core/src/workflow-runs.ts:854": [{ "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }, { "text": "const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\\n`, { label: \"workflow-runs\", file: this.filePath });", "sha": "3fb4eb971068" }],
+      "packages/core/src/workflow-runs.ts:858": [{ "text": "recordStoreWrite(text, { label: \"workflow-runs\", file: this.filePath });", "sha": "8b8f45ca13ea" }],
       "packages/core/vitest.setup.ts:19-22": [{ "text": "// OMEGA_STORE_KEY they would make a key under the Omega home the test process started with, which the", "sha": "13e84bb9f036" }]
     }
   }

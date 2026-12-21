@@ -202,6 +202,7 @@ interface RunReport {
   route: string; result: string; deliverable: boolean; terminatedBy: string | null; roles: string[];
   members: Array<{ id: string; role: string; status: string }>;
   usage: { inputTokens: number; outputTokens: number };
+  inFlightAtStop?: { calls: number; estimatedInputTokens: number };
 }
 
 /** USD as the stop text prints it: from one cent up (and 0) with 2 decimals, under one cent with 2 significant digits. */
@@ -463,6 +464,9 @@ describe("SOC-S2-spend-d-b: a call that settles with the call that spends the bu
       expect(stop, `${route}: ${report.terminatedBy}`).not.toBeNull();
       expect(report.usage.inputTokens + report.usage.outputTokens, `${route}: the route's usage is the amount the stop reports`).toBe(Number(stop![1]));
       expect(result.out, route).not.toContain(B_MARKER);
+      // B was sent before the stop, so a provider may bill it: named apart, in neither the stop nor the usage.
+      expect(report.inFlightAtStop?.calls, `${route}: B was in flight at the stop`).toBe(1);
+      expect(report.inFlightAtStop?.estimatedInputTokens, route).toBeGreaterThan(0);
     }, 30_000);
   }
 

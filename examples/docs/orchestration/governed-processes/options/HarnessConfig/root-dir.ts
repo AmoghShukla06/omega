@@ -23,17 +23,17 @@ async function bootAndRun(config: HarnessConfig) {
 export async function main() {
   const root = tempRoot();
   const sandboxOptions = { baseDir: join(root, "sandboxes") };
-  const inMemory = await bootAndRun({ name: "desk", sandboxOptions });
-  const onDisk = await bootAndRun({ name: "desk", rootDir: join(root, "state"), sandboxOptions });
+  const inMemory = await bootAndRun({ name: "desk", sandbox: "local", sandboxOptions });
+  const onDisk = await bootAndRun({ name: "desk", rootDir: join(root, "state"), sandbox: "local", sandboxOptions });
   const noArtifacts = await bootAndRun({
     name: "desk",
-    rootDir: join(root, "state"),
+    rootDir: join(root, "state"), sandbox: "local",
     sandboxOptions,
     planes: { artifacts: false } // (2)
   });
 
   const rootDir = join(root, "state");
-  const reboot = await defineHarness({ name: "desk", rootDir, sandboxOptions }).start();
+  const reboot = await defineHarness({ name: "desk", rootDir, sandboxOptions, sandbox: "local" }).start();
   const remembered = reboot.os.processes.listProcesses().map((record) => record.status); // (3)
   await reboot.stop();
   return { root, inMemory, onDisk, noArtifacts, remembered };

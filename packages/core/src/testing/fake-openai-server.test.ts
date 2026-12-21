@@ -48,7 +48,8 @@ describe("startFakeOpenAIServer", () => {
   it("fails a scripted request, reports an exhausted script, and answers 404 off its route", async () => {
     const server = await startFakeOpenAIServer({ turns: [{ status: 429, error: "slow down" }] });
     try {
-      const model = chatCompletionsModel({ id: "local", model: "m", baseUrl: server.baseUrl });
+      // Opt out of default 429 retry so turn 1 rejects directly instead of advancing to turn 2 (exhausted script).
+      const model = chatCompletionsModel({ id: "local", model: "m", baseUrl: server.baseUrl, retry: false });
       await expect(model.generate(request("1"))).rejects.toThrow(/429[\s\S]*slow down/);
       await expect(model.generate(request("2"))).rejects.toThrow(/500[\s\S]*fake OpenAI server: script exhausted at request 2 \(1 scripted\)/);
       const other = await fetch(`${server.baseUrl}/models`);

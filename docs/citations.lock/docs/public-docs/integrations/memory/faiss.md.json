@@ -24,7 +24,7 @@
       "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
       "packages/memory/src/memory-optional-dependency.ts:184-198": [{ "text": "export function requireOptionalExport<T>(", "sha": "205faaaa5c46" }],
       "packages/memory/src/memory-optional-dependency.ts:69-106": [{ "text": "export class MemoryStoreOptionalDependencyError extends Error {", "sha": "8ced68627d1b" }],
-      "packages/memory/src/stores/memory.ts:10971-10979": [{ "text": "} else {", "sha": "e8a3e7275104" }],
+      "packages/memory/src/stores/memory.ts:11121-11129": [{ "text": "} else {", "sha": "e8a3e7275104" }],
       "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }]
     }
   }

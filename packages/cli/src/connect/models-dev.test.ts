@@ -49,7 +49,7 @@ describe("foldModelsDevApi", () => {
   });
 });
 
-describe("foldModelsDevApi catalog size (OME-2198)", () => {
+describe("foldModelsDevApi catalog size", () => {
   it("keeps a large vendor catalog whole instead of the alphabetical first 50 ids", () => {
     const models: Record<string, { cost: { input: number; output: number } }> = {};
     for (let i = 0; i < 400; i += 1) models[`aaa-vendor/model-${String(i).padStart(3, "0")}`] = { cost: { input: 1, output: 2 } };

@@ -162,7 +162,7 @@ export function maskedMemoryWrite(
   record: Pick<MemoryRecord, "content" | "metadata">,
   optIn: string = MEMORY_STORE_KEEP_PERSONAL_DATA
 ): MemoryWriteMasked | undefined {
-  const kinds = maskedMemoryKinds(record), fact = maskedFactMetadataFields(record); // OME-848: the fact metadata fields a write masked (end of file)
+  const kinds = maskedMemoryKinds(record), fact = maskedFactMetadataFields(record); // the fact metadata fields a write masked (end of file)
   return kinds.length === 0 && fact.fields.length === 0 ? undefined : { fields: [...(kinds.length === 0 ? [] : ["content"]), ...fact.fields], kinds: [...kinds, ...fact.kinds.filter((kind) => !kinds.includes(kind))], optIn };
 }
 
@@ -208,7 +208,7 @@ export function refuseBlockedMemoryWrites(options: unknown, records: Iterable<{ 
       content: { text: content }
     }) : undefined;
     if (screened?.blocked && !exempt(record)) throw new MemoryWriteBlockedError(screened.blockedBy);
-    refuseBlockedFactFields(gate, record, scope, exempt); // OME-848: exact-write fact-field screen (end of file)
+    refuseBlockedFactFields(gate, record, scope, exempt); // exact-write fact-field screen (end of file)
   }
 }
 
@@ -458,7 +458,7 @@ export function memoryRecordCanonicalDigest(record: unknown): string | undefined
 // At the end, so that no line above it moves (the docs cite this file by line number).
 import { createHash } from "node:crypto";
 
-// OME-848: the write gate screens a conversation fact's metadata as it screens content. At the end, so that no line above
+// the write gate screens a conversation fact's metadata as it screens content. At the end, so that no line above
 // it moves (the docs cite this file by line number).
 import { OMEGA_MEMORY_GUARD_PROTOCOL, MEMORY_GUARD_METADATA_KEY } from "../guards/types.js";
 
@@ -507,7 +507,7 @@ function ownDataCopy<V extends JsonObject | JsonValue[]>(value: V): { readonly c
 }
 
 /**
- * The screen a store's `put` runs (OME-848): {@link screenMemoryRecordWrite} over the record's content, then the same gate
+ * The screen a store's `put` runs: {@link screenMemoryRecordWrite} over the record's content, then the same gate
  * over its conversation fact metadata: `metadata.fact.object`, `canonicalKey`, `relation`, `subject`, `subjectId`, each
  * `sourceSpans[].quote`, `eventTime.phrase` and each `participants[]` id and name, read as own data only. A detected secret pattern in
  * any of them refuses the write with {@link MemoryWriteBlockedError}. Personal data the gate masks is masked in those
@@ -627,7 +627,7 @@ function maskedFactMetadataFields(record: Pick<MemoryRecord, "content" | "metada
   return { fields, kinds };
 }
 
-// OME-848 follow-up (fi-security ruling 12-01, binding addendum 1), appended at the end so cited lines above keep their
+// follow-up (fi-security ruling 12-01, binding addendum 1), appended at the end so cited lines above keep their
 // exact line numbers.
 // fi-security ruling 12-01: "(a) putExact, restore and import must run the same fact-field screen, or a restore/import
 // writes raw metadata.fact.object straight past it. (b) the agent-harness caller must use the gated writer, or be pinned

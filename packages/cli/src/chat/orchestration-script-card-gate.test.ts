@@ -1,5 +1,5 @@
 /**
- * OME-74 slice 1: the chat approval gate raises the orchestration-script card for `run_orchestration_script`
+ * slice 1: the chat approval gate raises the orchestration-script card for `run_orchestration_script`
  * (the tool whose provenance source is `@omega/cli/chat/orchestration-script-tool`). The card carries the whole
  * escaped script as its detail and offers once or deny only (`grants: []`); a script the card cannot show whole is
  * denied without a card, with the reason code. An approval records the sha256 of the shown bytes under the call id,

@@ -5,8 +5,8 @@ import { ToolRegistry, defineTool } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider, ModelRequest, ModelResponse } from "./types.js";
 
-describe("OME-1369 any_mutation verifyBeforeFinish explicit classifier & OME-1370 budgetWarning", () => {
-  it("OME-1369: unannotated tool is neutral (not forced into mutation), while readOnly:false or destructive:true arms verification", async () => {
+describe("any_mutation verifyBeforeFinish explicit classifier & budgetWarning", () => {
+  it("unannotated tool is neutral (not forced into mutation), while readOnly:false or destructive:true arms verification", async () => {
     const neutralTool = defineTool({
       name: "lookup_item",
       description: "Lookup",
@@ -44,7 +44,7 @@ describe("OME-1369 any_mutation verifyBeforeFinish explicit classifier & OME-137
     expect(await runWithTool("delete_item")).toBe(3);
   });
 
-  it("OME-1370: emits [BUDGET] warning for maxModelCalls when tighter than maxTurns and honors budgetWarning: false opt-out", async () => {
+  it("emits [BUDGET] warning for maxModelCalls when tighter than maxTurns and honors budgetWarning: false opt-out", async () => {
     const ping = defineTool({
       name: "ping",
       description: "Ping",

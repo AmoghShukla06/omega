@@ -98,9 +98,12 @@ export async function hostedRequest(config: HostedHttpConfig, request: HostedReq
     if (controller.signal.aborted) {
       throw new HostedSandboxError("spawn_failed", "timeout", config.service, `${config.service} ${request.what} timed out after ${request.timeoutMs}ms.`);
     }
-    // Network failure: report the error class only, never a URL or header the runtime may echo.
+    // Network failure: report safe host[:port] and error code (never credentials, path tokens, query, or headers).
     const name = error instanceof Error ? error.name : "Error";
-    throw new HostedSandboxError("spawn_failed", "unavailable", config.service, `${config.service} ${request.what} could not reach the service (${name}).`, { cause: error });
+    const code = safeNetworkErrorCode(error);
+    const target = safeHostLabel(request.url) ?? "the service";
+    const detail = code !== undefined ? `${name}: ${code}` : name;
+    throw new HostedSandboxError("spawn_failed", "unavailable", config.service, `${config.service} ${request.what} could not reach ${target} (${detail}).`, { cause: error });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
@@ -126,3 +129,26 @@ async function readDetail(response: Response): Promise<string> {
 }
 // PPOLL-SANDBOX-b: a request's optional fields and the service's error body as their owners hold them.
 import { ownField } from "./own-fields.js";
+
+/** Safe host[:port] from a request URL (never username, password, path, query, or fragment). */
+function safeHostLabel(rawUrl: string): string | undefined {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.host.length > 0 ? parsed.host : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Safe network error code from an error or its cause chain (e.g. UND_ERR_CONNECT_TIMEOUT, ECONNREFUSED). */
+function safeNetworkErrorCode(error: unknown): string | undefined {
+  let cursor: unknown = error;
+  for (let depth = 0; depth < 4 && cursor !== null && typeof cursor === "object"; depth += 1) {
+    const code = ownField(cursor as { readonly code?: unknown }, "code");
+    if (typeof code === "string" && /^[A-Za-z0-9_.-]{2,64}$/.test(code)) {
+      return code;
+    }
+    cursor = ownField(cursor as { readonly cause?: unknown }, "cause");
+  }
+  return undefined;
+}

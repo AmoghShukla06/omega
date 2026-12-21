@@ -39,7 +39,7 @@ It runs one local Node.js command and persists its receipt under `.omega/first-r
 ```js
 import { defineHarness } from "@omega/sdk";
 
-const harness = await defineHarness({ name: "first-run", rootDir: ".omega/first-run" }).start();
+const harness = await defineHarness({ name: "first-run", rootDir: ".omega/first-run", sandbox: "local" }).start();
 try {
   const result = await harness.runGovernedCommand({
     command: process.execPath,
@@ -68,7 +68,7 @@ From [cookbook 31](../../examples/cookbook/31-verified-claims/README.md), which 
 // 1. A durable harness. `rootDir` holds the memory event log (memory/events.jsonl) and the promotion
 //    ledger (promotion/decisions.jsonl), so tiers survive a restart.
 export async function startHarness(rootDir) {
-  return defineHarness({ name: "config-auditor", rootDir }).start();
+  return defineHarness({ name: "config-auditor", rootDir, sandbox: "local" }).start();
 }
 ```
 

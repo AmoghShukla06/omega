@@ -216,7 +216,7 @@ it.each(["turn", "registry"])("keeps %s cancellation sticky when waitMs elapses 
     await active;
     await settle(a.runtime);
   }
-});
+}, 15_000);
 
 it.each(["after detach", "after detach in text mode", "during final save", "before adoption"])("/scripts cancel stops and counts detached lanes %s", async (when) => {
   const root = await workspace();

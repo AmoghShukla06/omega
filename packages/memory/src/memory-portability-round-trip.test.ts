@@ -96,7 +96,7 @@ describe("portable memory complete round trips", () => {
         expect(byId(records)).toEqual(byId(sourceRecords));
         expect(blocks).toEqual(await source.listBlocks());
         expect(links).toEqual(await source.listLinks());
-        expect(byId(carried.map(unmarked))).toEqual(byId(bundle.operations)); // OME-69 v3.8 (V4): the store marks each entry it appends to a held log
+        expect(byId(carried.map(unmarked))).toEqual(byId(bundle.operations)); // v3.8 (V4): the store marks each entry it appends to a held log
         expect(Object.entries(result.idMap ?? {}).every(([from, to]) => from === to)).toBe(true);
       } else {
         expect(sharedIds(records, sourceRecords)).toEqual([]);
@@ -225,7 +225,7 @@ describe("portable memory complete round trips", () => {
   });
 });
 
-/** An appended log entry without the store's import mark (OME-69 v3.8, V4): `metadata.omegaImportedEntry` is the store's, not the bundle's. */
+/** An appended log entry without the store's import mark (v3.8, V4): `metadata.omegaImportedEntry` is the store's, not the bundle's. */
 function unmarked<T extends { metadata?: unknown }>(operation: T): T {
   const metadata = operation.metadata as Record<string, unknown> | undefined;
   if (metadata === undefined || !Object.hasOwn(metadata, "omegaImportedEntry")) return operation;

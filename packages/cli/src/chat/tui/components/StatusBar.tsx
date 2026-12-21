@@ -1,10 +1,30 @@
 import { Box, Text, useStdout } from "ink";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
+import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
+
+/**
+ * The effort tag beside the model: the level in use, shown only when the model takes levels and the level is
+ * not the calm default (`medium`) — the line stays essential-only. Exported for tests.
+ */
+export function statusEffortTag(status: Pick<TuiStatus, "effort" | "effortLevels" | "effortModelDecides">): string | undefined {
+  if (status.effortLevels === undefined || status.effortLevels.length === 0 || status.effortModelDecides === true) return undefined;
+  const effort = (status.effort ?? "").trim().toLowerCase();
+  if (effort.length === 0 || effort === "medium" || !status.effortLevels.includes(effort)) return undefined;
+  return effort;
+}
+
+/**
+ * The fast-tier tag: `» fast` while the route's fast tier is on. Words, not colour alone, so it reads under
+ * NO_COLOR and in a monochrome skin. Exported for tests.
+ */
+export function statusFastTag(status: Pick<TuiStatus, "fast">): string | undefined {
+  return status.fast?.on === true ? "» fast" : undefined;
+}
 
 /** Spinner cadence (ms). Fast enough to read as motion, slow enough to spare re-renders. */
 const SPINNER_TICK_MS = 90;
@@ -68,8 +88,8 @@ function Spinner({ color, frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_L
 }
 
 /** A muted ` · ` segment divider. */
-function Sep({ color }: { color: string }) {
-  return <Text color={color}>{" · "}</Text>;
+function Sep({ color, backgroundColor }: { color: string; backgroundColor?: string | undefined }) {
+  return <Text color={color} {...(backgroundColor !== undefined ? { backgroundColor } : {})}>{" · "}</Text>;
 }
 
 /**
@@ -82,7 +102,7 @@ function Sep({ color }: { color: string }) {
  * `society`/`societyCounts`/`costBudgetUsd`/`frames` remain in the prop type so App.tsx's call site is
  * untouched; only `frames`/`motion` drive rendering now (the rest are intentionally not consumed).
  */
-export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOTION_LEVEL, keys }: WithTheme & { status: TuiStatus; columns: number; keys?: string; frames?: readonly string[]; society?: boolean; societyCounts?: { readonly agents: number; readonly tools: number }; costBudgetUsd?: number; motion?: MotionLevel }) {
+export const StatusBar = memo(function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOTION_LEVEL, keys, settle }: WithTheme & { status: TuiStatus; columns: number; keys?: string; frames?: readonly string[]; society?: boolean; societyCounts?: { readonly agents: number; readonly tools: number }; costBudgetUsd?: number; motion?: MotionLevel; settle?: StatusBarSettle }) {
   const { stdout } = useStdout();
   const effectiveColumns = stdout?.isTTY && (stdout.columns ?? 0) > 0 ? Math.min(columns, stdout.columns) : columns;
   const statusWidth = stdout?.isTTY === true && stdout.columns === effectiveColumns ? ("100%" as const) : Math.max(1, Math.floor(effectiveColumns || 1));
@@ -90,11 +110,14 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
   // screen, because nothing downstream of `state.statusline` ever read the flag (OMEGA-QA-020).
   // The ONE exception is the full-access danger tag: it is a safety posture, not HUD information.
   // Hiding it with the rest left nothing on screen to say every action was being auto-approved.
+  const { backgroundColor: lightBg, footerTextColor } = resolveStatusBarSurface(theme);
+  const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
+
   if (status.statusline === false) {
     if (status.mode !== "full-access") return null;
     return (
       <Box width={statusWidth}>
-        <Text wrap="truncate-end" color={theme.danger} bold>{permissionModeChipLabel(status.mode)}</Text>
+        <Text wrap="truncate-end" color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
       </Box>
     );
   }
@@ -102,11 +125,14 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
   if (keys !== undefined) {
     return (
       <Box width={statusWidth}>
-        <Text wrap="wrap" color={theme.muted}>{keys}</Text>
+        <Text wrap="wrap" color={footerTextColor} {...bgProps}>{keys}</Text>
       </Box>
     );
   }
   const label = status.statusLabel || (status.busy ? "working" : "ready");
+  // The settled summary goes LAST: the line truncates from the right, so on a narrow terminal it gives
+  // way before the model, the full-access tag or the context figure.
+  const showSettle = !status.busy && settle !== undefined && SETTLE_SHOWN_OVER.has(status.statusLabel ?? "");
   // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
   const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
 
@@ -122,7 +148,7 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
   // a hard safety net only (it would cut the context% tail first, never the spinner/label/model).
   return (
     <Box width={statusWidth}>
-      <Text wrap="truncate-end">
+      <Text wrap="truncate-end" {...bgProps}>
       {/* CALM DEFAULT (2026-07-05): the always-on line is essential-only — status · model · context%.
           Everything else (effort, agents, branch, background, sandbox, token totals) moved to `/status`
           and `/overview`, which already carry the full truth. The ONE exception that stays always-on is
@@ -132,10 +158,10 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           society line already own the ONE animated working signal — a status-bar spinner made "thinking"
           appear twice. The status line stays quiet info; only a terminal non-ready idle state
           (interrupted/error) surfaces, and that is not the animated working state. */}
-      {!status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? (
+      {showSettle ? null : !status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? (
         <>
-          <Text color={theme.muted}>{status.statusLabel}</Text>
-          <Sep color={theme.muted} />
+          <Text color={footerTextColor} {...bgProps}>{status.statusLabel}</Text>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
         </>
       ) : null}
 
@@ -152,21 +178,21 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
                   : (status.gateway.userName || status.gateway.userEmail || "Gateway"))
               : "Guest · /login"}
           </Text>
-          <Sep color={theme.muted} />
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
         </>
       ) : null}
 
-      {/* Model — compact name only. "no model — /login" appears ONLY for the keyless fallback. */}
+      {/* Model — compact name only. With no model bound (the keyless fallback) it says how to connect one. */}
       {status.keylessFallback === true ? (
-        <Text color={theme.warn}>{"no model — /login"}</Text>
+        <Text color={theme.warn}>{"offline echo — /login to connect a model"}</Text>
       ) : (
-        <Text color={theme.text} bold>{model}</Text>
+        <Text color={theme.text} bold {...bgProps}>{model}</Text>
       )}
 
       {/* Live Gateway credit balance & real-time session spend (e.g. `$24.82 cr · -$0.014`). */}
       {status.gateway?.authenticated === true && formatCreditBalanceChip(status.gateway.balanceUsd, status.gateway.sessionSpendUsd) !== undefined ? (
         <>
-          <Sep color={theme.muted} />
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text
             color={
               (status.gateway.balanceUsd ?? 0) <= 0
@@ -185,8 +211,8 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
       {/* Memory/Dreaming posture badge when populated. */}
       {status.dreaming !== undefined ? (
         <>
-          <Sep color={theme.muted} />
-          <Text color={status.dreaming.status === "running" ? theme.accentBright : theme.muted}>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={status.dreaming.status === "running" ? theme.accentBright : footerTextColor} {...bgProps}>
             {status.dreaming.status === "running"
               ? "☾ dreaming"
               : status.dreaming.enabled
@@ -199,8 +225,8 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
       {/* Available tool count badge when populated. */}
       {formatToolCountChip(status.toolCount) !== undefined ? (
         <>
-          <Sep color={theme.muted} />
-          <Text color={theme.muted}>{`⚡ ${formatToolCountChip(status.toolCount)}`}</Text>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={footerTextColor} {...bgProps}>{`⚡ ${formatToolCountChip(status.toolCount)}`}</Text>
         </>
       ) : null}
 
@@ -208,8 +234,23 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           actions must be impossible to miss; every other permission mode lives in `/status`. */}
       {status.mode === "full-access" ? (
         <>
-          <Sep color={theme.muted} />
-          <Text color={theme.danger} bold>{permissionModeChipLabel(status.mode)}</Text>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
+        </>
+      ) : null}
+
+      {/* Model-aware effort (only off the calm default) and the fast tier while it is on: what the next turn
+          is billed and paced at. After the full-access tag, so a narrow terminal truncates these before it. */}
+      {status.keylessFallback !== true && statusEffortTag(status) !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={footerTextColor} {...bgProps}>{statusEffortTag(status)}</Text>
+        </>
+      ) : null}
+      {status.keylessFallback !== true && statusFastTag(status) !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={theme.accentBright} bold {...bgProps}>{statusFastTag(status)}</Text>
         </>
       ) : null}
 
@@ -218,13 +259,68 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           ("context: 0%" / "ctx --"). Three extra cells buy a first-time reader the meaning. */}
       {hasContext ? (
         <>
-          <Sep color={theme.muted} />
-          <Text color={theme.muted}>{"ctx "}</Text>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={footerTextColor} {...bgProps}>{"ctx "}</Text>
           {/* `~` while the count is a chars/4 estimate (types.ts contextSegments.estimated). */}
-          <Text color={ctxColor(pct, theme)}>{`${status.contextSegments?.estimated === true ? "~" : ""}${pct}%`}</Text>
+          <Text color={ctxColor(pct, theme)} {...bgProps}>{`${status.contextSegments?.estimated === true ? "~" : ""}${pct}%`}</Text>
+          {/* Usage against the window the model really has (its catalog or model-registry-overlay size); the tail is
+              what a narrow terminal truncates first. */}
+          <Text color={footerTextColor} {...bgProps}>{` ${contextUsageTail(status.contextUsed!, status.contextMax!)}`}</Text>
+        </>
+      ) : null}
+      {showSettle ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={settle!.outcome === "done" ? theme.success : settle!.outcome === "failed" ? theme.danger : footerTextColor} {...bgProps}>{settle!.text}</Text>
         </>
       ) : null}
       </Text>
     </Box>
   );
+});
+
+/** `(42k / 200k)`: the context the next call carries against the model's window, as the status bar shows it. */
+export function contextUsageTail(used: number, max: number): string {
+  return `(${fmtTokens(used)} / ${fmtTokens(max)})`;
+}
+
+/**
+ * How the last busy period ended, shown at the left of the idle status line until the next one
+ * starts: `✓ done in 12s · 3 tools · ~1.2k tokens`, `✗ failed after 4s — rate limited`,
+ * `■ interrupted after 9s` (use-live-activity.ts). It replaces only the plain closing labels; any
+ * other idle label (a login hint, `no backend`) is the more useful thing to show and stays.
+ */
+export interface StatusBarSettle {
+  readonly text: string;
+  readonly outcome: "done" | "failed" | "interrupted";
+}
+
+const SETTLE_SHOWN_OVER: ReadonlySet<string> = new Set(["", "ready", "interrupted", "failed", "error"]);
+
+/**
+ * Resolves whether the active theme is a light theme that requires an explicit light surface
+ * background canvas behind the footer and key hints so dark text stays readable on dark terminals.
+ */
+export function resolveStatusBarSurface(theme: WithTheme["theme"]): {
+  readonly isLightTheme: boolean;
+  readonly backgroundColor: string | undefined;
+  readonly footerTextColor: string;
+} {
+  const maybeDesigner = theme as Partial<DesignerTuiTheme>;
+  if (maybeDesigner.appearance === "light") {
+    return {
+      isLightTheme: true,
+      backgroundColor: Object.hasOwn(maybeDesigner, "surface") ? (maybeDesigner.surface ?? theme.panel) : theme.panel,
+      footerTextColor: theme.text
+    };
+  }
+  const designerTheme = Object.values(DESIGNER_TUI_THEMES).find(
+    (candidate) => candidate.text === theme.text && candidate.muted === theme.muted
+  );
+  const isLightTheme = designerTheme?.appearance === "light";
+  return {
+    isLightTheme,
+    backgroundColor: isLightTheme ? designerTheme?.surface : undefined,
+    footerTextColor: isLightTheme ? theme.text : theme.muted
+  };
 }

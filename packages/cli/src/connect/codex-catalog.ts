@@ -17,6 +17,14 @@ export interface CodexCachedModel {
   readonly priority?: unknown;
   readonly support_verbosity?: unknown;
   readonly default_verbosity?: unknown;
+  /** `[{ effort, description }]`: the reasoning efforts the backend accepts for this model, lowest first. */
+  readonly supported_reasoning_levels?: unknown;
+  /** The effort the backend uses when a request names none. */
+  readonly default_reasoning_level?: unknown;
+  /** `[{ id, name, description }]`: the service tiers the backend offers this model (`priority` is "Fast"). */
+  readonly service_tiers?: unknown;
+  /** Extra speed tiers by name (`["fast"]`). */
+  readonly additional_speed_tiers?: unknown;
 }
 
 /** The explicit per-process output-verbosity override for the Codex backend (`low|medium|high`). */
@@ -69,4 +77,45 @@ export function codexModelVerbosity(
     return override;
   }
   return isResponsesTextVerbosity(row.default_verbosity) ? row.default_verbosity : undefined;
+}
+
+/** What Codex CLI's model cache says about one model's reasoning effort and speed tiers. */
+export interface CodexModelReasoningCatalog {
+  /** The efforts the row lists, lowercased, in the row's order (unknown spellings included; callers filter). */
+  readonly levels: readonly string[];
+  /** The row's default effort, when it names one of {@link levels}. */
+  readonly defaultLevel?: string;
+  /** True when the row offers a fast tier: a `priority`/`fast` service tier or `fast` among the extra speed tiers. */
+  readonly fastTier: boolean;
+}
+
+/**
+ * The reasoning-effort and speed-tier facts Codex CLI's cache holds for `model` (bare or `openai/`-prefixed), or
+ * `undefined` when the cache has no row for it or the row lists no efforts. Fail-soft like every reader here.
+ */
+export function codexModelReasoningCatalog(
+  model: string,
+  env: NodeJS.ProcessEnv = process.env
+): CodexModelReasoningCatalog | undefined {
+  const bare = model.trim().replace(/^openai\//u, "");
+  const row = readCodexCachedModels(env).find((m) => typeof m?.slug === "string" && m.slug.trim() === bare);
+  if (row === undefined) return undefined;
+  const levels = Array.isArray(row.supported_reasoning_levels)
+    ? row.supported_reasoning_levels
+      .map((entry: unknown) => (typeof entry === "string" ? entry : (entry as { effort?: unknown } | null)?.effort))
+      .filter((effort): effort is string => typeof effort === "string" && effort.trim().length > 0)
+      .map((effort) => effort.trim().toLowerCase())
+    : [];
+  if (levels.length === 0) return undefined;
+  const defaultLevel = typeof row.default_reasoning_level === "string" ? row.default_reasoning_level.trim().toLowerCase() : undefined;
+  const tierIds = Array.isArray(row.service_tiers)
+    ? row.service_tiers.map((tier: unknown) => (typeof tier === "string" ? tier : (tier as { id?: unknown } | null)?.id))
+    : [];
+  const speedTiers = Array.isArray(row.additional_speed_tiers) ? row.additional_speed_tiers : [];
+  const fastTier = tierIds.some((id) => id === "priority" || id === "fast") || speedTiers.some((tier) => tier === "fast");
+  return {
+    levels,
+    ...(defaultLevel !== undefined && levels.includes(defaultLevel) ? { defaultLevel } : {}),
+    fastTier
+  };
 }

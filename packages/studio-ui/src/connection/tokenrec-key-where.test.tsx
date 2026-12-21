@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-40 step 1 (token): a key omega serve refuses reaches the rejected card, and that card names where the server token is,
+// step 1 (token): a key omega serve refuses reaches the rejected card, and that card names where the server token is,
 // read from the page's `studio-serve-token` meta (the file given to --token-file and a command that prints it, or the
 // OMEGA_SERVE_TOKEN variable): a wrong token pasted on the first card, and a token this tab signed in with that the server
 // refuses later in the same page load (rotated or expired). The first card, before anything is pasted, names no path
@@ -71,7 +71,7 @@ const problem = (page: HTMLElement) => page.querySelector('[data-testid="gate-pr
 const where = (page: HTMLElement) => page.querySelector('[data-testid="gate-key-where"]')?.textContent ?? null;
 const command = (page: HTMLElement) => page.querySelector('[data-testid="gate-key-where"] [data-testid="token-command"]')?.textContent ?? null;
 
-describe("OME-40: a wrong server token pasted on the first card", () => {
+describe("a wrong server token pasted on the first card", () => {
   it("reaches the rejected card at once, with the refusal and the token file omega serve reads and a command that prints it", async () => {
     servedWith("file:.omega/serve/token");
     let answer = refusedBy(NO_TOKEN);
@@ -105,7 +105,7 @@ describe("OME-40: a wrong server token pasted on the first card", () => {
   });
 });
 
-describe("OME-40: a token this tab signed in with, refused later in the same page load (rotated or expired)", () => {
+describe("a token this tab signed in with, refused later in the same page load (rotated or expired)", () => {
   it("behind omega serve: the rejected card says the server token changed and names the token file and its command", async () => {
     servedWith("file:.omega/serve/token");
     let answer = ok("omega serve");

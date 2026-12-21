@@ -19,7 +19,7 @@ function stubProvider(id: string, respond: (request: ModelRequest) => string): M
   };
 }
 
-describe("Eval model.judge / model-judge evaluator (OME-1566)", () => {
+describe("Eval model.judge / model-judge evaluator", () => {
   it("grades semantic meaning in EvalRunner using both model.judge and model-judge kinds", async () => {
     const agentProvider = stubProvider("agent-stub", (req) => {
       const user = String(req.messages[req.messages.length - 1]?.content ?? "");
@@ -146,7 +146,7 @@ describe("Eval model.judge / model-judge evaluator (OME-1566)", () => {
     ).toThrow(/rubric|criteria|prompt/i);
   });
 
-  it("records actual called model, usage, and estimated cost in SDK results and summarizeEvalSuiteResult (OME-1566 AC3)", async () => {
+  it("records actual called model, usage, and estimated cost in SDK results and summarizeEvalSuiteResult (AC3)", async () => {
     const app = createOmega({
       providers: [stubProvider("mock", () => "Paris is the capital of France.")],
       agents: [{ id: "qa", name: "QA", model: "mock", instructions: "Answer." }]

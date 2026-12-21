@@ -35,7 +35,7 @@ import type { Message } from "@omega/core";
 export const HOST_REJECTED_ANSWER_HEADLINE =
   "Message failed: omega did not accept the draft answer, so it was withheld.";
 
-/** OME-74 — the headline of the same withheld exact answer when the operator chose deny on this turn's script card. */
+/** the headline of the same withheld exact answer when the operator chose deny on this turn's script card. */
 export const SCRIPT_DECLINED_ANSWER_HEADLINE =
   "Message stopped: you declined the script, so it did not run and no computed answer was given.";
 
@@ -72,7 +72,7 @@ export function toolLoopNoAnswerError(): HostRejectedAnswerError {
 /** Turns (keyed by the turn's evidence ledger) in which the operator chose deny on an orchestration-script card. */
 const scriptDeclinedTurns = new WeakSet<object>();
 
-/** OME-74 — marks `turn` when `result` is the approval gate's record of an operator deny of a script card. */
+/** marks `turn` when `result` is the approval gate's record of an operator deny of a script card. */
 export function noteScriptDeclined(turn: object, result: { readonly name: string; readonly error?: unknown }): void {
   if (result.name !== ORCHESTRATION_OUTCOME_TOOL_NAME || typeof result.error !== "string") return;
   if (/^Declined:\s/u.test(result.error) && result.error.includes(APPROVAL_CHOSE_DENY_MARK)) scriptDeclinedTurns.add(turn);

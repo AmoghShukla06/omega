@@ -12,9 +12,13 @@ import {
   slashMenuGroupOrder,
   type SlashDiscoveryFlowGuide,
 } from "../slash-discovery.js";
-import { buildSlashCommandPreview, type SlashCommandPreviewRow } from "../slash-command-preview.js";
+import { buildSlashCommandPreview, slashCommandArgumentHint, type SlashCommandPreviewRow } from "../slash-command-preview.js";
 import { SlashCommandPreviewPanel, slashCommandPreviewPanelRows } from "./SlashCommandPreviewPanel.js";
+import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
+import { slashArgChoices } from "../slash-args.js";
+import type { TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
+import type { ReactNode } from "react";
 
 /** A slash command as shown in the menu. */
 export interface SlashMenuEntry {
@@ -34,10 +38,41 @@ export interface SlashMenuEntry {
   readonly isAlias?: boolean;
   /** Rendered by the curated bare-"/" core view. */
   readonly coreTier?: boolean;
+  /** Indices into `name` of the characters the query matched — highlighted in the row. */
+  readonly matchPositions?: readonly number[];
+  /** How the query matched this row; decides what Enter may do with it (see `slash-menu-enter.ts`). */
+  readonly matchKind?: SlashMatchKind;
+  /** Listed first on bare "/" because the user ran it recently. */
+  readonly recent?: boolean;
+  /** A value row whose list contains digits (`gpt-5`): digits are typed, so the 1-9 quick-pick is off. */
+  readonly digitsOff?: boolean;
+}
+
+/**
+ * How a typed query matched a command:
+ * - `exact` — the name itself; `prefix` — the name starts with it; `alias` — an alias starts with it;
+ * - `fuzzy` — its letters appear in order from a word start (`/mdl` → `/model`, `/cr` → `/code-review`);
+ * - `semantic` — only the command's description, keywords or examples mention it (`/server` → `/mcp`).
+ * Bare "/" rows are `browse`.
+ */
+export type SlashMatchKind = "exact" | "prefix" | "alias" | "fuzzy" | "semantic" | "browse";
+
+/** Options for {@link filterSlashEntries}. */
+export interface SlashFilterOptions {
+  /** Recent use per command token (`slashRecency` over the composer history). Empty ⇒ the catalog order. */
+  readonly recency?: ReadonlyMap<string, number>;
 }
 
 /** Max rows shown at once; extra matches collapse into a "… N more" hint. */
 export const SLASH_MENU_MAX = 8;
+
+/**
+ * The one height (border included) the slash cards hold while a `/` line is being picked: the command
+ * menu, the value list and the did-you-mean card. Room for the eight-row list, its group line, a two-row
+ * detail card and the footer; capped by {@link slashMenuRowBudget} on short terminals. A fixed height is
+ * what keeps the composer from jumping up and down as each keystroke narrows the list.
+ */
+export const SLASH_PANEL_ROWS = 14;
 
 /**
  * X01 (ROB-04) — rows a menu above the composer must leave free: the composer box (3 rows for the one-line
@@ -77,6 +112,8 @@ export interface SlashMenuRowPlanInput {
   readonly hiddenLine: boolean;
   /** Rows the full detail card would take (0 when there is none). */
   readonly previewRows: number;
+  /** Most entry rows to show at once. Default {@link SLASH_MENU_MAX}. */
+  readonly listCap?: number;
 }
 
 export interface SlashMenuRowPlan {
@@ -96,10 +133,11 @@ export interface SlashMenuRowPlan {
  * normal height nothing gives way.
  */
 export function slashMenuRowPlan(input: SlashMenuRowPlanInput): SlashMenuRowPlan {
-  const max = Math.min(input.total, SLASH_MENU_MAX);
+  const cap = Math.max(SLASH_MENU_MAX, input.listCap ?? SLASH_MENU_MAX);
+  const max = Math.min(input.total, cap);
   const room = Math.max(0, input.budget - input.fixedRows);
   const cardRows = (space: number): number => input.previewRows > 0 && space >= 2 ? Math.min(input.previewRows, space) : 0;
-  if (input.total <= SLASH_MENU_MAX && input.total <= room) {
+  if (input.total <= cap && input.total <= room) {
     const hiddenLine = input.hiddenLine && input.total + 1 <= room;
     return { rows: input.total, hiddenLine, previewRows: cardRows(room - input.total - (hiddenLine ? 1 : 0)) };
   }
@@ -138,51 +176,92 @@ export function slashMenuHiddenCount(entries: readonly SlashMenuEntry[]): number
  *
  * Progressive disclosure:
  * - Bare "/" over the real catalog shows ONLY the curated core tier, ranked — everything else stays one
- *   keystroke away (keep typing, or /help all).
+ *   keystroke away (keep typing, or /help all). Commands the user ran recently come first.
  * - Alias stubs are never listed (typing an alias still surfaces its canonical command).
  * - Advanced (operator/diagnostics/release) commands appear only when nothing else matches, or when the
  *   exact name is typed.
+ *
+ * Matching, strongest first: the exact name; names that start with the query; aliases that start with it;
+ * then — only when none of those match — names whose letters it hits in order from a word start (`/mdl` →
+ * `/model`, `/cr` → `/code-review`), followed by commands whose description or keywords mention it. Within
+ * a tier, recent use breaks ties before the catalog's own rank, so an empty history keeps today's order.
+ * Every row carries the positions the query matched in its name, for highlighting.
  */
-export function filterSlashEntries(value: string, entries: readonly SlashMenuEntry[]): SlashMenuEntryList {
+export function filterSlashEntries(
+  value: string,
+  entries: readonly SlashMenuEntry[],
+  options: SlashFilterOptions = {},
+): SlashMenuEntryList {
   if (!value.startsWith("/") || /\s/.test(value)) {
     return [];
   }
   const token = value.toLowerCase();
   if (token === "/") {
-    return bareSlashEntries(entries);
+    return bareSlashEntries(entries, options.recency);
   }
   const query = token.slice(1);
-  const scored = entries
-    .map((entry, index) => {
-      if (entry.isAlias === true) {
-        return undefined; // canonical entries match through their aliases list instead
-      }
-      const name = entry.name.toLowerCase();
-      if (name.startsWith(token)) {
-        return { entry, score: name === token ? 0 : 1, index };
-      }
-      if ((entry.aliases ?? []).some((alias) => alias.toLowerCase().startsWith(token))) {
-        return { entry, score: 2, index };
-      }
-      if (query.length >= 3 && slashDiscoverySearchText(entry).includes(query)) {
-        return { entry, score: 3, index };
-      }
-      return undefined;
-    })
-    .filter((item): item is { readonly entry: SlashMenuEntry; readonly score: number; readonly index: number } => item !== undefined);
-  // A name/alias match NARROWS the list to just those commands. Broad intent search (helper metadata,
-  // keywords, examples) is only a fallback when nothing matches by name — otherwise typing "/help"
-  // would re-open the whole catalog because nearly every command's guidance text mentions "/help".
-  // An EXACT name match is stricter still: `/continue` must not also surface `/resume` (alias) or
+  interface Scored {
+    readonly entry: SlashMenuEntry;
+    /** 0 exact · 1 prefix · 2 alias · 3 fuzzy · 4 semantic */
+    readonly tier: number;
+    readonly fuzzy: number;
+    readonly recency: number;
+    readonly index: number;
+  }
+  const scored: Scored[] = [];
+  entries.forEach((entry, index) => {
+    if (entry.isAlias === true) {
+      return; // canonical entries match through their aliases list instead
+    }
+    const name = entry.name.toLowerCase();
+    const recency = recencyOf(options.recency, entry);
+    const push = (tier: number, matchKind: SlashMatchKind, matchPositions: readonly number[], fuzzy = 0): void => {
+      scored.push({ entry: { ...entry, matchKind, matchPositions }, tier, fuzzy, recency, index });
+    };
+    if (name.startsWith(token)) {
+      push(name === token ? 0 : 1, name === token ? "exact" : "prefix", prefixPositions(query.length, 1));
+      return;
+    }
+    if ((entry.aliases ?? []).some((alias) => alias.toLowerCase().startsWith(token))) {
+      push(2, "alias", []);
+      return;
+    }
+    const byName = name.startsWith("/") ? fuzzyMatch(query, name.slice(1)) : undefined;
+    if (byName !== undefined) {
+      push(3, "fuzzy", byName.positions.map((position) => position + 1), byName.score);
+      return;
+    }
+    const byAlias = (entry.aliases ?? [])
+      .map((alias) => (alias.startsWith("/") ? fuzzyMatch(query, alias.slice(1).toLowerCase()) : undefined))
+      .filter((match): match is NonNullable<typeof match> => match !== undefined)
+      .sort((a, b) => b.score - a.score)[0];
+    if (byAlias !== undefined) {
+      // A match through an alias ranks a little below the same match on the name.
+      push(3, "fuzzy", [], byAlias.score - 8);
+      return;
+    }
+    if (query.length >= 3 && slashDiscoverySearchText(entry).includes(query)) {
+      push(4, "semantic", []);
+    }
+  });
+  // A name/alias match NARROWS the list to just those commands. Fuzzy letters and broad intent search
+  // (helper metadata, keywords, examples) are only a fallback when nothing matches by name — otherwise
+  // typing "/help" would re-open the whole catalog because nearly every command's guidance text mentions
+  // "/help". An EXACT name match is stricter still: `/continue` must not also surface `/resume` (alias) or
   // `/handoff` ("continuation" / "someone else can continue it") — the salvage hint is a first-class verb.
-  const hasExactNameMatch = scored.some((item) => item.score === 0);
-  const hasNameMatch = scored.some((item) => item.score <= 2);
+  const hasExactNameMatch = scored.some((item) => item.tier === 0);
+  const hasNameMatch = scored.some((item) => item.tier <= 2);
   const matches = (hasExactNameMatch
-    ? scored.filter((item) => item.score === 0)
+    ? scored.filter((item) => item.tier === 0)
     : hasNameMatch
-      ? scored.filter((item) => item.score <= 2)
+      ? scored.filter((item) => item.tier <= 2)
       : scored)
-    .sort((a, b) => a.score - b.score || slashDiscoveryRank(a.entry) - slashDiscoveryRank(b.entry) || a.index - b.index)
+    .sort((a, b) =>
+      a.tier - b.tier
+      || b.fuzzy - a.fuzzy
+      || b.recency - a.recency
+      || slashDiscoveryRank(a.entry) - slashDiscoveryRank(b.entry)
+      || a.index - b.index)
     .map((item) => item.entry);
   const visible = matches.filter((entry) =>
     slashDiscoveryVisibility(entry) !== "advanced" || entry.name.toLowerCase() === token
@@ -190,8 +269,14 @@ export function filterSlashEntries(value: string, entries: readonly SlashMenuEnt
   return visible.length > 0 ? visible : matches;
 }
 
-/** The curated bare-"/" view: core tier, ranked, plus the count of commands held back. */
-function bareSlashEntries(entries: readonly SlashMenuEntry[]): SlashMenuEntryList {
+/** How many recently used commands bare "/" lists ahead of the curated core tier. */
+export const SLASH_MENU_RECENT_MAX = 3;
+
+/**
+ * The curated bare-"/" view: the commands the user ran most recently (up to {@link SLASH_MENU_RECENT_MAX}),
+ * then the core tier, ranked, plus the count of commands held back.
+ */
+function bareSlashEntries(entries: readonly SlashMenuEntry[], recency?: ReadonlyMap<string, number>): SlashMenuEntryList {
   if (!slashDiscoveryHasCommandCenter(entries)) {
     // A small local picker (not the real catalog): list it whole, minus alias stubs.
     return entries.filter((entry) => entry.isAlias !== true);
@@ -201,16 +286,28 @@ function bareSlashEntries(entries: readonly SlashMenuEntry[]): SlashMenuEntryLis
   for (const { token, summary } of SLASH_CORE_TIER) {
     const entry = byName.get(token);
     if (entry !== undefined) {
-      core.push({ ...entry, summary, coreTier: true });
+      core.push({ ...entry, summary, coreTier: true, matchKind: "browse" });
     }
   }
   if (core.length === 0) {
     return entries.filter((entry) => entry.isAlias !== true);
   }
-  const shownNames = new Set(core.map((entry) => entry.name.toLowerCase()));
-  const hidden = [...byName.keys()].filter((name) => !shownNames.has(name)).length;
-  const list = core as SlashMenuEntry[] & { hiddenCount?: number };
-  list.hiddenCount = hidden;
+  const recent = recency === undefined || recency.size === 0
+    ? []
+    : [...byName.values()]
+      .map((entry) => ({ entry, weight: recencyOf(recency, entry) }))
+      .filter((item) => item.weight > 0 && slashDiscoveryVisibility(item.entry) !== "advanced")
+      .sort((a, b) => b.weight - a.weight || slashDiscoveryRank(a.entry) - slashDiscoveryRank(b.entry))
+      .slice(0, SLASH_MENU_RECENT_MAX)
+      .map((item) => item.entry.name.toLowerCase());
+  const coreByName = new Map(core.map((entry) => [entry.name.toLowerCase(), entry]));
+  const recentRows: SlashMenuEntry[] = recent.map((name) => ({
+    ...(coreByName.get(name) ?? { ...byName.get(name)!, coreTier: true, matchKind: "browse" as const }),
+    recent: true,
+  }));
+  const list = [...recentRows, ...core.filter((entry) => !recent.includes(entry.name.toLowerCase()))] as SlashMenuEntry[] & { hiddenCount?: number };
+  const shownNames = new Set(list.map((entry) => entry.name.toLowerCase()));
+  list.hiddenCount = [...byName.keys()].filter((name) => !shownNames.has(name)).length;
   return list;
 }
 
@@ -250,7 +347,13 @@ export type SlashMenuAction =
  * else is `none` so the composer falls through to normal text editing. Caller only consults this when
  * the menu is open (`count > 0`).
  */
-export function slashMenuAction(ch: string, key: SlashMenuKey, sel: number, count: number): SlashMenuAction {
+export function slashMenuAction(
+  ch: string,
+  key: SlashMenuKey,
+  sel: number,
+  count: number,
+  options: { readonly digits?: boolean } = {},
+): SlashMenuAction {
   if (count <= 0) {
     return { kind: "none" };
   }
@@ -259,9 +362,10 @@ export function slashMenuAction(ch: string, key: SlashMenuKey, sel: number, coun
   }
   // Digit quick-pick (1-9 → nth row) is only unambiguous when the WHOLE list is visible. Once it scrolls
   // (count > SLASH_MENU_MAX) the visible rows no longer start at index 0, so an absolute 1-9 would pick an
-  // off-screen item — fall through to ↑/↓ navigation instead.
-  const digit = Number.parseInt(ch, 10);
-  if (count <= SLASH_MENU_MAX && Number.isInteger(digit) && digit >= 1 && digit <= Math.min(count, 9)) {
+  // off-screen item — fall through to ↑/↓ navigation instead. `digits: false` turns it off where a digit
+  // is part of what is being typed (model ids such as `gpt-5`).
+  const digit = /^\d$/.test(ch) ? Number.parseInt(ch, 10) : Number.NaN;
+  if (options.digits !== false && count <= SLASH_MENU_MAX && Number.isInteger(digit) && digit >= 1 && digit <= Math.min(count, 9)) {
     return { kind: "apply", index: digit - 1 };
   }
   if ((key.return && !key.shift && !key.meta) || (key.tab && !key.shift)) { // Shift/Alt+Enter inserts newline; Shift+Tab cycles permission mode (W)
@@ -303,6 +407,17 @@ export interface SlashMenuProps extends WithTheme {
   readonly contextEntry?: SlashMenuEntry;
   readonly contextLabel?: string;
   readonly surface?: SlashMenuSurface;
+  /**
+   * Hold the card at exactly this many rows (border included), padding below the list when it has fewer.
+   * The composer passes one height for every slash card it shows while a `/` line is being typed, so the
+   * box does not grow and shrink under the user's eyes as the matches narrow. Omitted ⇒ the card takes
+   * what its content needs, as before.
+   */
+  readonly lockedRows?: number;
+  /** Whether ←/→ switch the group tabs here; only then are the tab strip and its keys drawn. Default true. */
+  readonly groupKeys?: boolean;
+  /** What Enter does on the highlighted row, as the composer's hint line says it (`run`, `fill`). Default `run`. */
+  readonly enterVerb?: string;
 }
 
 /**
@@ -404,7 +519,7 @@ function footerCandidatesFor(surface: SlashMenuSurface, hasTabs: boolean, quickP
  * scrollback). Chrome is intentionally minimal: at most a one-line tab strip above the rows, the rows
  * themselves, an optional compact detail card BELOW the rows, and a single footer line.
  */
-export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntries, activeCategory, contextEntry, contextLabel, surface = "command" }: SlashMenuProps) {
+export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntries, activeCategory, contextEntry, contextLabel, surface = "command", lockedRows, groupKeys = true, enterVerb = "run" }: SlashMenuProps) {
   const { stdout } = useStdout();
   if (entries.length === 0) {
     return null;
@@ -416,15 +531,15 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   const narrow = innerWidth < 50;
   const selectedEntry = entries[Math.max(0, Math.min(selected, entries.length - 1))];
   const allTabEntries = tabEntries ?? entries;
-  const categoryTabs = slashMenuCategoryTabs(allTabEntries, selectedEntry, activeCategory);
-  const tabWindow = slashMenuVisibleTabs(categoryTabs, columns);
+  const categoryTabs = groupKeys ? slashMenuCategoryTabs(allTabEntries, selectedEntry, activeCategory) : [];
+  const tabWindow = slashMenuVisibleTabs(slashMenuStripFits(maxRows ?? slashMenuRowBudget(stdout?.rows), lockedRows, contextEntry !== undefined) ? categoryTabs : [], columns);
   const hiddenCount = slashMenuHiddenCount(entries);
   // The ordinal is a CONTROL, not decoration: `slashMenuAction` maps 1-9 onto these rows, but only
   // while the WHOLE list is visible — once it scrolls, an absolute digit would pick an off-screen
   // row, so the action falls through to text. The `@`-file list routes through `mention-menu.ts`,
   // which has no digit branch at all (digits are path characters). One flag drives both the ordinal
   // column and the footer that names it, so the two can never disagree with the key handler.
-  const quickPickEnabled = surface !== "file" && total <= SLASH_MENU_MAX;
+  const quickPickEnabled = surface !== "file" && total <= SLASH_MENU_MAX && !entries.some((entry) => entry.digitsOff === true);
   const coreView = entries.some((entry) => entry.coreTier === true);
   const showCard = contextEntry === undefined
     && !coreView
@@ -433,13 +548,17 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   const selectedPreview = showCard ? buildSlashCommandPreview(selectedEntry!) : undefined;
   // X01 (ROB-04) — the whole card fits the terminal: entries scroll inside it (`↑/↓ N more`), and the
   // detail card and the "… N more" line give way first. Border 2 + footer 1, plus the context and tab lines.
+  const terminalBudget = maxRows ?? slashMenuRowBudget(stdout?.rows);
+  const budget = lockedRows !== undefined ? Math.min(terminalBudget, lockedRows) : terminalBudget;
   const plan = slashMenuRowPlan({
     total,
     selected,
-    budget: maxRows ?? slashMenuRowBudget(stdout?.rows),
+    budget,
     fixedRows: 3 + (contextEntry !== undefined ? 1 : 0) + (tabWindow.tabs.length > 0 ? 1 : 0),
     hiddenLine: hiddenCount > 0,
-    previewRows: selectedPreview !== undefined ? slashCommandPreviewPanelRows(selectedPreview) : 0
+    previewRows: selectedPreview !== undefined ? slashCommandPreviewPanelRows(selectedPreview) : 0,
+    // A held height with no detail card (the bare-"/" view) fills with rows rather than blank space.
+    ...(lockedRows !== undefined && selectedPreview === undefined ? { listCap: Number.POSITIVE_INFINITY } : {})
   });
   const { start, count } = slashMenuWindow(total, selected, plan.rows);
   const shown = entries.slice(start, start + count);
@@ -452,12 +571,18 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   const longestName = Math.max(...shown.map((e) => e.name.length));
   const nameWidth = fileRows
     ? Math.max(1, Math.min(longestName, innerWidth - 2 - summaryCells))
-    : Math.min(narrow ? 12 : 16, longestName);
+    : Math.min(surface === "value" ? Math.max(narrow ? 12 : 16, Math.floor(innerWidth * 0.6)) : narrow ? 12 : 16, longestName);
+  // The argument hint after each command name (`[model]`, `<agent> <task>`), in its own dim column so the
+  // summaries still start at one x. It gives way first as the terminal narrows.
+  const hints = surface === "command" ? shown.map((entry) => slashMenuArgHint(entry) ?? "") : shown.map(() => "");
+  const hintCap = innerWidth >= 90 ? 22 : innerWidth >= 70 ? 16 : innerWidth >= 56 ? 10 : 0;
+  const hintWidth = Math.min(hintCap, Math.max(0, ...hints.map((hint) => hint.length)));
   // QA #16 — the footer degrades gracefully instead of wrapping: full → terse → minimal.
   // The verb has to match the surface. The `@`-file list rendered "Enter run · /help all": nothing
   // runs (Enter inserts a path) and `/help all` browses SLASH COMMANDS, which is not what the list
   // in front of the user contains.
-  const footerCandidates = footerCandidatesFor(surface, categoryTabs.length > 0, quickPickEnabled);
+  const footerCandidates = footerCandidatesFor(surface, categoryTabs.length > 0, quickPickEnabled)
+    .map((candidate) => (enterVerb === "run" ? candidate : candidate.replace("Enter run", `Enter ${enterVerb}`)));
   const footer = footerCandidates.find((candidate) => candidate.length <= innerWidth)
     ?? footerCandidates[footerCandidates.length - 1]!;
   return (
@@ -468,13 +593,14 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
       backgroundColor={theme.panel}
       paddingX={1}
       {...(columns !== undefined ? { width: columns } : {})}
+      {...(lockedRows !== undefined ? { height: Math.max(3, Math.min(lockedRows, terminalBudget)) } : {})}
     >
       {contextEntry !== undefined ? (
-        <Box>
+        <Text wrap="truncate">
           <Text color={theme.accentBright}>{"choose "}</Text>
           <Text bold color={theme.text}>{contextEntry.name}</Text>
           <Text color={theme.muted}>{` value — ${contextEntry.summary}`}</Text>
-        </Box>
+        </Text>
       ) : null}
       {tabWindow.tabs.length > 0 ? (
         <Box>
@@ -491,16 +617,23 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
       {shown.map((entry, i) => {
         const active = start + i === selected;
         const quickPick = quickPickEnabled ? start + i + 1 : undefined;
+        const truncated = !fileRows && entry.name.length > nameWidth;
         const name = fileRows
           ? truncatePathMiddle(entry.name, nameWidth).padEnd(nameWidth)
-          : entry.name.length > nameWidth ? entry.name.slice(0, nameWidth - 1) + "…" : entry.name.padEnd(nameWidth);
+          : truncated ? entry.name.slice(0, nameWidth - 1) + "…" : entry.name.padEnd(nameWidth);
+        // Only positions inside the visible text (a cut name keeps its ellipsis plain).
+        const visibleChars = fileRows ? 0 : truncated ? nameWidth - 1 : entry.name.length;
+        const hint = hintWidth > 0 ? truncateToWidth(hints[i] ?? "", hintWidth).padEnd(hintWidth) : "";
         // Budget the one-line summary against what remains of the row; never let it wrap.
-        const used = 2 + nameWidth + (quickPick !== undefined ? 2 + String(quickPick).length : 0) + 2;
-        const summary = truncateToWidth(entry.summary, innerWidth - used);
+        const used = 2 + nameWidth + (hintWidth > 0 ? 1 + hintWidth : 0) + (quickPick !== undefined ? 2 + String(quickPick).length : 0) + 2;
+        const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${entry.summary}`, innerWidth - used);
         return (
           <Box key={entry.name}>
             <Text wrap="truncate" color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
-            <Text wrap="truncate" bold={active} color={active ? theme.accent : theme.text}>{name}</Text>
+            <Text wrap="truncate" bold={active} color={active ? theme.accent : theme.text}>
+              {highlightMatches(name, (entry.matchPositions ?? []).filter((position) => position < visibleChars), theme)}
+            </Text>
+            {hintWidth > 0 ? <Text wrap="truncate" color={theme.dim}>{` ${hint}`}</Text> : null}
             {quickPick !== undefined ? <Text wrap="truncate" color={theme.dim}>{`  ${quickPick}`}</Text> : null}
             {summary.length > 0 ? <Text wrap="truncate" color={theme.muted}>{`  ${summary}`}</Text> : null}
           </Box>
@@ -520,9 +653,60 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
         // every menu frame.
         <SlashCommandPreviewPanel theme={theme} preview={selectedPreview} label="learn" showSummary={false} maxRows={plan.previewRows} {...(columns !== undefined ? { columns } : {})} />
       ) : null}
-      <Text color={theme.dim}>{footer}</Text>
+      {lockedRows !== undefined ? <Box flexGrow={1} /> : null}
+      <Text wrap="truncate" color={theme.dim}>{footer}</Text>
     </Box>
   );
+}
+
+/**
+ * The text of a row with the characters the query matched marked: bold and underlined in the bright
+ * accent, so the highlight still reads on a terminal without color (NO_COLOR keeps bold and underline).
+ * The plain text is unchanged — only its styling differs.
+ */
+export function highlightMatches(text: string, positions: readonly number[], theme: TuiTheme): ReactNode {
+  if (positions.length === 0) {
+    return text;
+  }
+  const hit = new Set(positions);
+  const parts: ReactNode[] = [];
+  let run = "";
+  let runHit = false;
+  const flush = (): void => {
+    if (run.length === 0) {
+      return;
+    }
+    parts.push(runHit
+      ? <Text key={parts.length} bold underline color={theme.accentBright}>{run}</Text>
+      : run);
+    run = "";
+  };
+  [...text].forEach((char, index) => {
+    const isHit = hit.has(index);
+    if (isHit !== runHit) {
+      flush();
+      runHit = isHit;
+    }
+    run += char;
+  });
+  flush();
+  return parts;
+}
+
+/**
+ * The argument hint a command row shows after its name: from its usage (`/model [model]` → `[model]`),
+ * else from its value picker (`/effort` → `<low|medium|high|xhigh|max>`). Undefined when it takes none.
+ */
+export function slashMenuArgHint(entry: SlashMenuEntry): string | undefined {
+  if (!entry.name.startsWith("/")) {
+    return undefined;
+  }
+  const fromUsage = slashCommandArgumentHint(entry);
+  if (fromUsage !== undefined) {
+    return fromUsage;
+  }
+  const values = slashArgChoices(entry.name).map((choice) => choice.value);
+  return values.length > 0 ? `<${values.join("|")}>` : undefined;
 }
 
 export interface SlashCommandHintProps extends WithTheme {
@@ -561,15 +745,20 @@ export interface SlashNoMatchesHintProps extends WithTheme {
   readonly suggestions?: readonly SlashMenuEntry[];
   readonly selected?: number;
   readonly columns?: number;
+  /** Hold the card at this many rows (see {@link SlashMenuProps.lockedRows}). */
+  readonly lockedRows?: number;
 }
 
 /**
  * The did-you-mean card for an unknown slash command. Deliberately light: one "no command" line, up to
  * three suggestions, one footer. No preview card, no legend — recovery should weigh less than the typo.
  */
-export function SlashNoMatchesHint({ theme, token, suggestions = [], selected = 0, columns }: SlashNoMatchesHintProps) {
+export function SlashNoMatchesHint({ theme, token, suggestions = [], selected = 0, columns, lockedRows }: SlashNoMatchesHintProps) {
   const suggestionIndex = Math.max(0, Math.min(selected, suggestions.length - 1));
   const nameWidth = suggestions.length > 0 ? Math.min(16, Math.max(...suggestions.map((entry) => entry.name.length))) : 0;
+  // Border, the "No command" line, the suggestions and the footer: hold the height only when they fit it.
+  const contentRows = 2 + 1 + suggestions.length + 1;
+  const held = lockedRows !== undefined && lockedRows >= contentRows ? lockedRows : undefined;
   return (
     <Box
       flexDirection="column"
@@ -578,6 +767,7 @@ export function SlashNoMatchesHint({ theme, token, suggestions = [], selected = 
       backgroundColor={theme.panel}
       paddingX={1}
       {...(columns !== undefined ? { width: columns } : {})}
+      {...(held !== undefined ? { height: held } : {})}
     >
       <Box>
         <Text color={theme.accentBright}>{"No command "}</Text>
@@ -594,6 +784,7 @@ export function SlashNoMatchesHint({ theme, token, suggestions = [], selected = 
           </Box>
         );
       })}
+      {held !== undefined ? <Box flexGrow={1} /> : null}
       {/* GATE-TUI-001..004 — this line said `Enter accept` while Enter silently replaced the typed
           token with the highlighted suggestion, in argument mode. Enter now RUNS what was typed
           (the registry answers it, or says honestly why it cannot); ⇥ and 1-9 apply a suggestion. */}
@@ -616,8 +807,8 @@ export function slashMenuEntryCategory(entry: SlashMenuEntry): string {
 }
 
 /**
- * The ONE tab id for an entry — the shared 7-group taxonomy (+ "More"). The curated core view collapses
- * to a single "core" tab so the bare-"/" list renders whole, without a tab strip.
+ * The ONE tab id for an entry — the shared 7-group taxonomy (+ "More"). The curated core rows share one
+ * tab, Essentials, which a bare "/" opens on; the group tabs after it browse {@link slashMenuBrowseRows}.
  */
 export function slashMenuEntryTabId(entry: SlashMenuEntry, entries: readonly SlashMenuEntry[]): string {
   void entries;
@@ -754,4 +945,28 @@ export type SlashMenuDetailRow = SlashCommandPreviewRow;
 
 export function slashMenuDetailRows(entry: SlashMenuEntry): readonly SlashMenuDetailRow[] {
   return buildSlashCommandPreview(entry).rows;
+}
+
+/**
+ * What the group tabs of a bare "/" list after Essentials: every command the menu offers, alias stubs and
+ * advanced tooling left out as everywhere else in the menu, each under its own group, ranked like the
+ * rest of the menu. Every row is a browse row, so Enter fills it until the arrows choose it.
+ */
+export function slashMenuBrowseRows(entries: readonly SlashMenuEntry[]): readonly SlashMenuEntry[] {
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.isAlias !== true && entry.coreTier !== true && slashDiscoveryVisibility(entry) !== "advanced")
+    .sort((a, b) => slashDiscoveryRank(a.entry) - slashDiscoveryRank(b.entry) || a.index - b.index)
+    .map(({ entry }) => ({ ...entry, matchKind: "browse" as const, matchPositions: [] }));
+}
+
+/**
+ * Whether the tab strip has room. On a very short terminal it is the first line to go: a row scrolled into
+ * the middle of the list needs its `↑ N more` and `↓ N more` lines, and without the room for all three the
+ * rows drew over each other. ←/→ still switch the groups when the strip is not drawn.
+ */
+export function slashMenuStripFits(terminalBudget: number, lockedRows: number | undefined, contextLine: boolean): boolean {
+  const budget = lockedRows !== undefined ? Math.min(terminalBudget, lockedRows) : terminalBudget;
+  // Border 2 and footer 1 (and the context line), the strip, then one row with a line above and below it.
+  return budget - 3 - (contextLine ? 1 : 0) - 1 >= 3;
 }

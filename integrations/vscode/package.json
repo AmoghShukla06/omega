@@ -2,7 +2,7 @@
   "name": "omega-vscode",
   "displayName": "Omega Agent",
   "description": "Sidebar Omega chat, workspace file context, inline diff preview/apply, and Agent Client Protocol (ACP) bridge for VS Code and Cursor.",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "publisher": "future-agi",
   "license": "Apache-2.0",
   "repository": {
@@ -108,6 +108,11 @@
           "type": "boolean",
           "default": true,
           "description": "Enable anonymous Omega extension usage analytics and scrubbed crash reports. Also respects VS Code's global telemetry setting, OMEGA_TELEMETRY=0, DO_NOT_TRACK=1, and ~/.omega/telemetry.json."
+        },
+        "omega.ideBridge.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start the loopback bridge that lets `omega ide` in this workspace's terminal read the active file and open diff previews."
         }
       }
     }

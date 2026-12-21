@@ -50,7 +50,7 @@ function alive(pid: number): boolean {
 async function harnessWithLowWorker() {
   const baseDir = mkdtempSync(path.join(tmpdir(), "omega-preempt-ctl-"));
   dirs.push(baseDir);
-  const harness = await defineHarness({ name: "preempt-ctl", sandboxOptions: { baseDir } }).start();
+  const harness = await defineHarness({ name: "preempt-ctl", sandboxOptions: { baseDir }, sandbox: "local" }).start();
   harnesses.push(harness);
   let workspaceDir: string | undefined;
   const started = harness

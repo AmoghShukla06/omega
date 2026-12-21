@@ -47,12 +47,12 @@ function fixedEnv(withoutCode: number, withCode: number): ToolProbeEnv {
 const probe = { id: "outcome-1", script: "#!/usr/bin/env sh\nexit 0\n" };
 
 async function startWorkAgent(name: string): Promise<WorkAgentHandle> {
-  return defineWorkAgent({ name, rootDir: scratchDir() }).start();
+  return defineWorkAgent({ sandbox: "local", name, rootDir: scratchDir() }).start();
 }
 
 describe("defineWorkAgent — definition validity + the seven-category table", () => {
   it("boots a durable harness through the SDK and exposes the seven categories", async () => {
-    const def = defineWorkAgent({ name: "flagship", rootDir: scratchDir() });
+    const def = defineWorkAgent({ sandbox: "local", name: "flagship", rootDir: scratchDir() });
     expect(def.categories).toHaveLength(7);
     // Authored through the public harness definition (OS-first invariant): it is startable, not a class.
     expect(typeof def.harness.start).toBe("function");
@@ -61,6 +61,18 @@ describe("defineWorkAgent — definition validity + the seven-category table", (
     expect(work.harness.durable).toBe(true);
     expect(typeof work.harness.os.reality.verify).toBe("function");
     await work.stop();
+  });
+
+  it("refuses a config with no sandbox instead of running on the host", () => {
+    let caught: unknown;
+    try {
+      defineWorkAgent({ name: "no-sandbox", rootDir: scratchDir() });
+    } catch (error) {
+      caught = error;
+    }
+    expect(isWorkAgentError(caught, "invalid_config")).toBe(true);
+    expect(String((caught as Error).message)).toMatch(/config\.sandbox is required/);
+    expect(defineWorkAgent({ sandbox: "container", name: "boxed", rootDir: scratchDir() }).name).toBe("boxed");
   });
 
   it("rejects a blank name with a typed invalid_config", () => {

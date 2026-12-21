@@ -13,7 +13,8 @@ export async function bootHarness(root: string) {
   return defineHarness({
     name: "report-desk",
     rootDir: join(root, "state"), // (1)
-    sandboxOptions: { baseDir: join(root, "sandboxes") } // (2)
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local" // (2)
   }).start();
 }
 

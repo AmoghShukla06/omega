@@ -99,7 +99,7 @@ export async function main(
   rootDir = ".omega/agent-skills/harness"
 ) {
   const pack = await readCapabilityPackFromDirectory({ root: SKILLS_DIR });
-  const harness = await defineHarness({ name: "analytics", rootDir }).start();
+  const harness = await defineHarness({ name: "analytics", rootDir, sandbox: "local" }).start();
   const kept: SkillManifest[] = [];
   const admissions: SkillAdmissionResult[] = [];
   const failed: string[] = [];

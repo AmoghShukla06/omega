@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/background/memory-doc-integrity.md": {
-      ".github/workflows/ci.yml:112-116": [{ "text": "- name: Check memory citations", "sha": "52e2e26a382a" }],
+      ".github/workflows/ci.yml:116-120": [{ "text": "- name: Check memory citations", "sha": "52e2e26a382a" }],
       "docs/memory/scripts/check-citations.mjs:114-122": [{ "text": "/**", "sha": "1538a04ce3f2" }],
       "docs/memory/scripts/check-citations.mjs:126-133": [{ "text": "/**", "sha": "752b7f19fe7a" }],
       "docs/memory/scripts/check-citations.mjs:183-206": [{ "text": "export function locateElsewhere(sourceLines, anchor, limit = 6) {", "sha": "eb28fdf6293b" }],
@@ -32,8 +32,8 @@
       "docs/memory/scripts/citation-scan.mjs:46-57": [{ "text": "export const EXTERNAL_PATH_PREFIXES = [", "sha": "cdfccc22d93d" }],
       "packages/core/src/docs-memory-citations.test.ts:297-345": [{ "text": "describe(\"docs/memory citation integrity\", () => {", "sha": "b16c10835841" }],
       "packages/core/src/docs-memory-citations.test.ts:34-120": [{ "text": "describe(\"docs/memory citation grammar\", () => {", "sha": "84f60ef1e9b1" }],
-      "packages/memory/src/stores/memory.ts:13042-13050": [{ "text": "for (const [field, gate] of fields) { if (field === \"ownerId\" && !administratorAcrossTenants && automaticRecordOwnerWithheld(record, ids.ownerId)) return AUTOMATIC_OWNER_WITHHELD; // OME-987 r2; the query's and the record's own ids: one only a prototype holds is absent (P-POLL B2)", "sha": "ef2fb8f5a93e" }],
-      "packages/memory/src/stores/memory.ts:14966-14984": [{ "text": "/** Weight on the usage-decay term when a policy names none (ki7). An explicit `decayWeight: 0` opts out. */", "sha": "b956fab7d67e" }],
+      "packages/memory/src/stores/memory.ts:13050-13058": [{ "text": "/**", "sha": "b15acc0fe2fb" }],
+      "packages/memory/src/stores/memory.ts:15116-15134": [{ "text": "/** Weight on the usage-decay term when a policy names none (ki7). An explicit `decayWeight: 0` opts out. */", "sha": "b956fab7d67e" }],
       "scripts/check-public-docs.mjs:31-47": [{ "text": "*   citation-lock Every citation the citation check accepts must still show the text recorded for it", "sha": "a04c5231a8e5" }],
       "scripts/check-public-docs.mjs:555-562": [{ "text": "/**", "sha": "f51a0d0057a8" }],
       "scripts/check-public-docs.mjs:606-614": [{ "text": "export function lockEntriesForPage(tree, scan) {", "sha": "9573c1c916f9" }],

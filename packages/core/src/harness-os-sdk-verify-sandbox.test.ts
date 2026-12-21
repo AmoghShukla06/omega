@@ -88,7 +88,7 @@ describe("verified commands run through the sandbox provider", () => {
 
   it("a verify whose cwd escapes the workspace never passes", async () => {
     const root = scratchDir();
-    const harness = await defineHarness({ name: "verify-sandbox-escape", rootDir: root }).start();
+    const harness = await defineHarness({ name: "verify-sandbox-escape", rootDir: root, sandbox: "local" }).start();
     try {
       const result = await harness.runGovernedCommand({
         command: process.execPath,

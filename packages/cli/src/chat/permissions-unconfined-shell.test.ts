@@ -1,4 +1,4 @@
-// OME-1579: where this host gives chat's shell no Linux mount namespace, /permissions says every command asks.
+// where this host gives chat's shell no Linux mount namespace, /permissions says every command asks.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,7 +29,7 @@ async function shellGate(mode: ChatPermissionMode): Promise<string> {
   return (JSON.parse(formatPermissionsStatus(await input(mode, true))) as { permissions: { approval: { shell: string } } }).permissions.approval.shell;
 }
 
-describe("OME-1579 /permissions on a host without chat's mount namespace", () => {
+describe("/permissions on a host without chat's mount namespace", () => {
   it("default and auto-edit say every command asks; plan and full-access keep their line", async () => {
     host.unconfined = true;
     expect(await shellGate("default")).toBe(UNCONFINED_SHELL_GATE);

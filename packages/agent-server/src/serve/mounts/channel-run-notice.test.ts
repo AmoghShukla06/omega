@@ -80,7 +80,7 @@ describe("channelRunNotice", () => {
   });
 });
 
-describe("withheld file names (owner ruling: names only, in the reply to the run's own conversation)", () => {
+describe("withheld file names (names only, in the reply to the run's own conversation)", () => {
   it("names are the file name only, on one line, plain text: no path, markup, link, mention, control or bidi characters", () => {
     const output = [fileOut("../../etc/<b>*bold*</b>.png"), fileOut("[x](https://evil.example/a)@here #general.png"), fileOut("line\nbreak‮exe.png"), fileOut("a\u0000b⁦c.png")];
     const names = withheldSummary(output).names;
@@ -728,7 +728,7 @@ describe("lens fix: the refusal reason is given only when a refusal core records
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const FAILED = "I could not finish this request because something failed partway through. Send your message again the same way to retry.";
   const CANCELLED = "This request was stopped before it finished. Send your message again the same way to run it.";
   const named = (...names: string[]) => names.map(name => fileOut(name));
@@ -1096,10 +1096,10 @@ describe("core's refusal field chooses the refusal reason; error text does not",
 });
 
 // Blind grade t13: s12 and every failure with no file parts drop the clause about files; a nameless held-back file is "a file".
-describe("OME-74 t13-fix", () => {
+describe("t13-fix", () => {
   const FILE_CLAUSE = /, so nothing was attached|nothing was attached|no files? (was|were) (attached|sent)/i;
   const native = { error: "Model fixture-model from provider fixture refused the response (fixture)" };
-  it("OME-74 t13-fix B: a failed run with no file parts gives the reason and the retry advice, with no clause about files (s12)", () => {
+  it("t13-fix B: a failed run with no file parts gives the reason and the retry advice, with no clause about files (s12)", () => {
     const cases: Array<[Parameters<typeof channelRunNotice>[1], string]> = [
       [{ failure: { kind: "step", opaque: true }, output: native }, "I could not finish this request because something failed partway through. Send your message again to retry."],
       [{ failure: { kind: "tool" }, output: "private Studio error" }, "I could not finish this request because one of my tools failed. Send your message again to retry."],
@@ -1113,7 +1113,7 @@ describe("OME-74 t13-fix", () => {
       expect(text).not.toMatch(FILE_CLAUSE);
     }
   });
-  it("OME-74 t13-fix B: a refusal, a setup stop and a step limit with no file parts keep their reason and next step; a refusal or setup stop says No files were sent. (s11b)", () => {
+  it("t13-fix B: a refusal, a setup stop and a step limit with no file parts keep their reason and next step; a refusal or setup stop says No files were sent. (s11b)", () => {
     expect(channelRunNotice("failed", { failure: { kind: "step", refused: true, stoppedBy: "policy" }, output: native }))
       .toBe(`${CHANNEL_REFUSED_REASON} No files were sent.\n\n${CHANNEL_REFUSED_NEXT}`);
     expect(channelRunNotice("failed", { failure: { kind: "step", refused: true, stoppedBy: "setup" }, output: native }))
@@ -1121,20 +1121,20 @@ describe("OME-74 t13-fix", () => {
     expect(channelRunNotice("failed", { failure: { kind: "step_limit", stepLimit: 8 }, output: native }))
       .toBe("I could not finish this request: the task needed more than the 8 steps I can take for one request. Ask for a smaller part of the task, or send your message again to retry.");
   });
-  it("OME-74 t13-fix B: a cancelled run with no file parts says it was stopped and how to run it again, with no clause about files", () => {
+  it("t13-fix B: a cancelled run with no file parts says it was stopped and how to run it again, with no clause about files", () => {
     for (const output of [undefined, null, "partial private text", { error: "cancelled" }]) {
       const text = channelRunNotice("cancelled", { output })!;
       expect(text).toBe("This request was stopped before it finished. Send your message again to run it.");
       expect(text).not.toMatch(FILE_CLAUSE);
     }
   });
-  it("OME-74 t13-fix B: a run that held files back keeps its held-back clause (guard)", () => {
+  it("t13-fix B: a run that held files back keeps its held-back clause (guard)", () => {
     expect(channelRunNotice("failed", { failure: { kind: "tool" }, output: [fileOut("chart.png")] }))
       .toBe("I could not finish this request because one of my tools failed, so chart\u200b.png was not sent. Send your message again to retry.");
     expect(channelRunNotice("failed", { failure: { kind: "step", refused: true, stoppedBy: "policy" }, output: [fileOut("a.png"), fileOut("b.png"), fileOut("c.png")] }))
       .toBe(`None of the 3 files were sent. ${CHANNEL_REFUSED_REASON}\n\n${CHANNEL_REFUSED_NEXT}`);
   });
-  it("OME-74 t13-fix D-d: a held-back file with no name reads as a file, not as its part type", () => {
+  it("t13-fix D-d: a held-back file with no name reads as a file, not as its part type", () => {
     const nameless = (type: string) => ({ type, data: b64("data"), mimeType: "image/png" });
     for (const type of ["image", "file", "audio", "video"]) {
       for (const status of ["failed", "cancelled"] as const) {
@@ -1149,7 +1149,7 @@ describe("OME-74 t13-fix", () => {
   });
 });
 
-describe("OME-74 round 4 RED", () => {
+describe("round 4 RED", () => {
   const three = ["a1.png", "a2.png", "a3.png"].map(name => fileOut(name));
 
   it("uses the neutral reply for a legacy model kind from an untyped upstream", () => {

@@ -21,8 +21,22 @@ export async function localListCommand(parsed: DeployArgs, io: DeployCommandIo, 
     return 0;
   }
   if (rows.length === 0) { io.print("No local Docker deployments."); return 0; }
-  const width = Math.max(...rows.map((row) => row.name.length));
-  io.print(`${rows.length} deployment${rows.length === 1 ? "" : "s"}:`);
-  for (const row of rows) io.print(clean(`  ${row.name.padEnd(width)}  revision ${row.revision ?? "none"} ${row.status}, live revision ${row.liveRevision ?? "none"}  ${row.url ?? "no port"}  environment ${row.environment ?? "-"}`, output));
+  for (const line of formatLocalDockerListLines(rows)) {
+    io.print(clean(line, output));
+  }
   return 0;
+}
+
+export function formatLocalDockerListLines(rows: Awaited<ReturnType<typeof localDockerList>>): string[] {
+  if (rows.length === 0) return ["No local Docker deployments."];
+  const width = Math.max(...rows.map((row) => row.name.length));
+  const lines: string[] = [`${rows.length} deployment${rows.length === 1 ? "" : "s"}:`];
+  for (const row of rows) {
+    const liveLabel = row.liveRevision ?? (row.pendingCutover !== undefined ? "unknown (pending cutover)" : "none");
+    lines.push(`  ${row.name.padEnd(width)}  revision ${row.revision ?? "none"} ${row.status}, live revision ${liveLabel}  ${row.url ?? "no port"}  environment ${row.environment ?? "-"}`);
+    if (row.pendingCutover !== undefined) {
+      lines.push(`    pending cutover: r${row.pendingCutover.fromRevision} -> r${row.pendingCutover.toRevision} (candidate ${row.pendingCutover.candidateHealth}); reconcile via: ${row.pendingCutover.recoveryCommand}`);
+    }
+  }
+  return lines;
 }

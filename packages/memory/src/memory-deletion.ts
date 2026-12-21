@@ -187,7 +187,7 @@ export interface MemoryDeletionReceipt {
   /** HMAC-SHA256 of the deleted content under a subkey of the store's data key: it proves WHAT was removed, to the key holder, without retaining it. Absent when the store has no data key. */
   readonly contentSha256?: string;
   readonly scope?: MemoryScope;
-  // The receipt holds no tag information: no tag text and no tag count (OME-69 P1-8).
+  // The receipt holds no tag information: no tag text and no tag count (P1-8).
   /** Provenance of the erased record, when it carried a stamp: the protocol, a write source from the enum, an ISO-8601 `writtenAt` in the canonical `toISOString` form, an admitted or ungated `gateStatus`, and, on a store with a data key only, a keyed pseudonym (HMAC-SHA256 under an erasure subkey, 64 hex) of each of `writerAgentId`, `sessionId` and `reviewId`; a store with no data key drops the three; no free string of the record and no `note`. */
   readonly provenance?: MemoryDeletionReceiptProvenance;
   /** Link ids removed because they referenced the record. */
@@ -245,7 +245,7 @@ export async function verifiablyDeleteMemory(
   const redactAuditContent = options.redactAuditContent ?? true;
   const connector = isMemoryConnector(store) ? store : undefined;
   const checkHiddenLinks = await prepareTenantErasureCheck(store, recordId);
-  const target = (await store.list()).find((record) => record.id === recordId); const tombstoned = canListTombstones(store) ? (await store.listTombstones({ allTenants: true })).some((t) => t.id === recordId) : undefined; const singleOrg = target !== undefined && await erasureStoreSingleOrg(store); /* OME-69 v3.1: the one single-organization gate, over the live and parked records and the log (a tenant view is not single-org) */ const copy = connector !== undefined ? await captureErasureCopyScope(store, recordId) : undefined; /* the erased record's tenant and scope, before the erase */ const parkedTarget = target === undefined && tombstoned === true ? await verifyParkedRecords(store, new Set([recordId])) : undefined; /* OME-69 v3.4 bar2-C2: the parked target's own copy, read in-store before the erase for the tag-text check */ // a parked (evicted) copy is erased with the live one
+  const target = (await store.list()).find((record) => record.id === recordId); const tombstoned = canListTombstones(store) ? (await store.listTombstones({ allTenants: true })).some((t) => t.id === recordId) : undefined; const singleOrg = target !== undefined && await erasureStoreSingleOrg(store); /* v3.1: the one single-organization gate, over the live and parked records and the log (a tenant view is not single-org) */ const copy = connector !== undefined ? await captureErasureCopyScope(store, recordId) : undefined; /* the erased record's tenant and scope, before the erase */ const parkedTarget = target === undefined && tombstoned === true ? await verifyParkedRecords(store, new Set([recordId])) : undefined; /* v3.4 bar2-C2: the parked target's own copy, read in-store before the erase for the tag-text check */ // a parked (evicted) copy is erased with the live one
 
   // Identify links referencing the record (connector only).
   const referencingLinkIds: string[] = [];
@@ -272,8 +272,8 @@ export async function verifiablyDeleteMemory(
   }
 
   // Delete the record, redacting the delete-op audit content unless told otherwise.
-  const viewMark = tenantViewDeleteMark(); const deleted = await store.delete(recordId, { redactContent: redactAuditContent }); erasureViewRefusal(store, tenantViewDeletedSince(recordId, viewMark)); await eraseOwnScopeDerivedFacts(store, target, redactAuditContent, connector !== undefined, singleOrg); // OME-69 P1-10: facts derived from the erased record, its own tenant and scope only
-  // OME-1372: prune persisted session-digest records referencing the erased turn so quoted text is gone on disk/store.
+  const viewMark = tenantViewDeleteMark(); const deleted = await store.delete(recordId, { redactContent: redactAuditContent }); erasureViewRefusal(store, tenantViewDeletedSince(recordId, viewMark)); await eraseOwnScopeDerivedFacts(store, target, redactAuditContent, connector !== undefined, singleOrg); // P1-10: facts derived from the erased record, its own tenant and scope only
+  // prune persisted session-digest records referencing the erased turn so quoted text is gone on disk/store.
   const digestPrune = deleted || target !== undefined
     ? await pruneSessionDigestsForErasedRecord(store, recordId, {
         redactContent: redactAuditContent,
@@ -302,7 +302,7 @@ export async function verifiablyDeleteMemory(
   // A dangling link prevents verification even when cascade is disabled or the view hides its graph.
   const attempts = Math.max(1, options.verifyAttempts ?? 5);
   const retryDelayMs = options.verifyRetryDelayMs ?? 1500;
-  let recordGone = false; let opLogResidual = false; let heldTextResidual = false; let keyedCopy: string | undefined; let listed: readonly MemoryRecord[] = []; // the last re-read, also walked for tag copies (OME-69 P1-8)
+  let recordGone = false; let opLogResidual = false; let heldTextResidual = false; let keyedCopy: string | undefined; let listed: readonly MemoryRecord[] = []; // the last re-read, also walked for tag copies (P1-8)
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     listed = await store.list(); recordGone = listed.every((record) => record.id !== recordId);
     if (recordGone || attempt === attempts) {
@@ -313,11 +313,11 @@ export async function verifiablyDeleteMemory(
   let referencesGone = hidden?.referencesGone ?? true;
   if (connector !== undefined) {
     referencesGone = referencesGone && (await connector.listLinks()).every((link) => link.sourceId !== recordId && link.targetId !== recordId);
-    const exempt = await memoryTombstoneAuditEntryIds(connector); const logged = await connector.listOperations(); opLogResidual = logged.some((operation) => memoryOperationHasErasureResidual(operation, recordId, exempt, copy)); const opLogText = logged.some((operation) => memoryOperationHoldsErasedText(operation, recordId, target?.content ?? parkedTarget?.[0]?.content, copy)); keyedCopy = opLogResidual ? undefined : erasureKeyedCopyHeld(copy, recordId, await store.list()); /* a live copy names the cause before its own write's entry does */ heldTextResidual = !opLogResidual && (opLogText || keyedCopy !== undefined); /* OME-69 v3.8 fold (f3235d83 ruling 4): another record's entry in the erased place that the erase left holding the erased text counts; OME-1254: a keyed copy counts only in a record the erasure could own or one derived from the subject, and gives its own reason */ auditContentResidual ||= opLogResidual || heldTextResidual; // the store's own tombstone entries keep their audit fields
+    const exempt = await memoryTombstoneAuditEntryIds(connector); const logged = await connector.listOperations(); opLogResidual = logged.some((operation) => memoryOperationHasErasureResidual(operation, recordId, exempt, copy)); const opLogText = logged.some((operation) => memoryOperationHoldsErasedText(operation, recordId, target?.content ?? parkedTarget?.[0]?.content, copy)); keyedCopy = opLogResidual ? undefined : erasureKeyedCopyHeld(copy, recordId, await store.list()); /* a live copy names the cause before its own write's entry does */ heldTextResidual = !opLogResidual && (opLogText || keyedCopy !== undefined); /* v3.8 fold (f3235d83 ruling 4): another record's entry in the erased place that the erase left holding the erased text counts; a keyed copy counts only in a record the erasure could own or one derived from the subject, and gives its own reason */ auditContentResidual ||= opLogResidual || heldTextResidual; // the store's own tombstone entries keep their audit fields
   }
   const damaged = hidden?.damaged ?? await damagedSidecarResidual(store, recordId); // a file moved aside that is not provably free of the erased id and text keeps the erase unverified (a tenant view asks its own store about its own id)
   const physicalResidual = (reportsPhysicalErasureResidual(store) && store.physicalErasureResidual()) || damaged.count > 0;
-  const tombstoneGone = tombstoned !== true || !canListTombstones(store) || (await store.listTombstones({ allTenants: true })).every((t) => t.id !== recordId); const parked = await verifyParkedCopiesHeld(store, recordId, target, copy, listed, parkedTarget?.[0], (hidden !== undefined && Object.hasOwn(hidden, "notOwned")) || (checkHiddenLinks !== undefined && !deleted && tombstoned !== true)); /* OME-69 v3.7 (C1, review #18081): the view's backing store is read only after the view owned and deleted the id */ /* OME-69 v3.4: parked records too, and a parked target's text */ const tagCopy = verifyTagCopyHeld(recordId, target, copy, listed) || parked.tag || (target === undefined && tombstoned === true && parkedTarget === undefined); /* OME-69 P1-8: own scope by ids; v3.2: also from the erased place when the record is not live; v3.6 item6-F1: a parked target whose text cannot be read in-store (a proxy of a tenant view) fails closed */ const factHeld = verifyDerivedFactHeld(recordId, target, copy, listed) || parked.fact; /* OME-69 P1-10 */
+  const tombstoneGone = tombstoned !== true || !canListTombstones(store) || (await store.listTombstones({ allTenants: true })).every((t) => t.id !== recordId); const parked = await verifyParkedCopiesHeld(store, recordId, target, copy, listed, parkedTarget?.[0], (hidden !== undefined && Object.hasOwn(hidden, "notOwned")) || (checkHiddenLinks !== undefined && !deleted && tombstoned !== true)); /* v3.7 (C1, review #18081): the view's backing store is read only after the view owned and deleted the id */ /* v3.4: parked records too, and a parked target's text */ const tagCopy = verifyTagCopyHeld(recordId, target, copy, listed) || parked.tag || (target === undefined && tombstoned === true && parkedTarget === undefined); /* P1-8: own scope by ids; v3.2: also from the erased place when the record is not live; v3.6 item6-F1: a parked target whose text cannot be read in-store (a proxy of a tenant view) fails closed */ const factHeld = verifyDerivedFactHeld(recordId, target, copy, listed) || parked.fact; /* P1-10 */
 
   // Propagate GDPR Art. 17 erasure to any bound remote mirrors (e.g. remote Rust TrajectDB).
   // Fail closed: never claim verified: true if a configured mirror fails or retains residual hits!
@@ -389,7 +389,7 @@ export function memoryDeletionReceiptToJson(receipt: MemoryDeletionReceipt): Jso
     deleted: receipt.deleted,
     ...(receipt.contentSha256 !== undefined ? { contentSha256: receipt.contentSha256 } : {}),
     ...(ownField(receipt, "scope") !== undefined ? { scope: ownField(receipt, "scope")! } : {}),
-    // the receipt holds no tag information (OME-69 P1-8)
+    // the receipt holds no tag information (P1-8)
     ...(ownField(receipt, "provenance") !== undefined ? { provenance: ownField(receipt, "provenance") as unknown as JsonObject } : {}),
     cascadedLinkIds: [...receipt.cascadedLinkIds],
     danglingLinkIds: [...receipt.danglingLinkIds],
@@ -402,7 +402,7 @@ export function memoryDeletionReceiptToJson(receipt: MemoryDeletionReceipt): Jso
     ...(receipt.remoteResidualDetail !== undefined ? { remoteResidualDetail: receipt.remoteResidualDetail } : {}),
     verified: receipt.verified,
     ...(receipt.reason !== undefined ? { reason: receipt.reason } : {}),
-    ...(receipt.requestedBy !== undefined ? { requestedBy: receipt.requestedBy } : {}), ...(ownField(receipt, "setErase") === true ? { setErase: true } : {}) // OME-1134: a set erase receipt verified again after the whole set was erased
+    ...(receipt.requestedBy !== undefined ? { requestedBy: receipt.requestedBy } : {}), ...(ownField(receipt, "setErase") === true ? { setErase: true } : {}) // a set erase receipt verified again after the whole set was erased
   };
 }
 
@@ -474,7 +474,7 @@ async function receiptOverHardlinkedRead(recordId: string, options: VerifiableDe
   }
 }
 
-// ---- OME-69 v3.3: concurrent erases of one id on one store run one after another ----
+// ---- v3.3: concurrent erases of one id on one store run one after another ----
 
 /** The erase in progress per store object (the one the caller passed: a tenant view is its own key) and record id. */
 const memoryErasesInProgress = new WeakMap<object, Map<string, Promise<unknown>>>();
@@ -554,16 +554,16 @@ export async function verifiablyEraseMemoryBlock(store: MemoryStore, blockId: st
   };
 }
 
-/** The receipt's copy of the erased record's provenance: content-free, with a keyed pseudonym in place of each id on a keyed store, no id on an unkeyed store, and no free-form `note` (OME-69 P1-8, v3 F3, v3.2 RCPT-1). */
+/** The receipt's copy of the erased record's provenance: content-free, with a keyed pseudonym in place of each id on a keyed store, no id on an unkeyed store, and no free-form `note` (P1-8, v3 F3, v3.2 RCPT-1). */
 function receiptProvenance(provenance: MemoryWriteProvenance | undefined, pseudonym?: ProvenanceIdPseudonym): MemoryDeletionReceiptProvenance | undefined {
   if (provenance === undefined) return undefined;
   const kept = contentFreeProvenance(provenance, pseudonym); // defined at the end of the file so that no line above moves
   return kept;
 }
 
-// ---- OME-69 P1-10 (release hotfix): conversation facts derived from an erased record ----
+// ---- P1-10 (release hotfix): conversation facts derived from an erased record ----
 
-/** The value-free reason a receipt gives when a conversation fact derived from the erased record is still held in its tenant and scope (OME-69 P1-10). */
+/** The value-free reason a receipt gives when a conversation fact derived from the erased record is still held in its tenant and scope (P1-10). */
 const MEMORY_ERASED_DERIVED_FACT_REASON = "Erasure is incomplete: a conversation fact derived from the erased record is still held in its tenant and scope.";
 
 /** The own data value at `key` of `container`: an accessor is not called and an inherited value is not read; undefined for anything else. */
@@ -589,25 +589,25 @@ function factSourceNamesId(metadata: unknown, id: string): boolean {
 /**
  * The records of `records`, other than `erased`, whose conversation fact names `erased.id` as a source and whose tenant and scope (scope and
  * organization, the one id the scope binds, held on both sides, the owner, and every other id both sides hold) equal the erased record's, a known organization on both sides ({@link erasurePositivelyPlaced}). A fact of another tenant, scope or of an
- * unknown organization is not selected and not erased; one in the caller's scope by ids that is not selected is counted by the verify (OME-69 v3.4). A multi-source fact is selected when any of its sources is the erased record.
+ * unknown organization is not selected and not erased; one in the caller's scope by ids that is not selected is counted by the verify (v3.4). A multi-source fact is selected when any of its sources is the erased record.
  */
-function ownScopeDerivedFacts(erased: MemoryRecord, records: readonly MemoryRecord[], liveSingleOrg = false): MemoryRecord[] { // `liveSingleOrg`: the erase proved the single-organization rule (OME-69 v3.1); `erased` and `records` are live records
+function ownScopeDerivedFacts(erased: MemoryRecord, records: readonly MemoryRecord[], liveSingleOrg = false): MemoryRecord[] { // `liveSingleOrg`: the erase proved the single-organization rule (v3.1); `erased` and `records` are live records
   const identity = erasureIdentityOf(erased);
   if (identity === undefined) return [];
   return records.filter((record) => record.id !== erased.id && factSourceNamesId(ownField(record, "metadata"), erased.id) &&
-    erasurePositivelyPlaced(identity, erasureIdentityOf(record), true, liveSingleOrg) && erasurePositivelyPlaced(identity, erasureIdentityOf(record), false, liveSingleOrg) && erasureIdentityOf(record)![2] === identity[2]); // OME-69 v3.4 (W1): the full V31 compare: a known organization on both sides, the scope, the id the scope binds held and equal, every id both sides hold equal, and the same owner; a fact that differs in any of them is not erased (the verify counts it)
+    erasurePositivelyPlaced(identity, erasureIdentityOf(record), true, liveSingleOrg) && erasurePositivelyPlaced(identity, erasureIdentityOf(record), false, liveSingleOrg) && erasureIdentityOf(record)![2] === identity[2]); // v3.4 (W1): the full V31 compare: a known organization on both sides, the scope, the id the scope binds held and equal, every id both sides hold equal, and the same owner; a fact that differs in any of them is not erased (the verify counts it)
 }
 
 /** Erase, with the same audit redaction as the erased record, every conversation fact {@link ownScopeDerivedFacts} selects. */
 async function eraseOwnScopeDerivedFacts(store: MemoryStore, target: MemoryRecord | undefined, redactContent: boolean, includeLinks: boolean, liveSingleOrg = false): Promise<void> {
-  if (target === undefined) return; const listed = await store.list(); // OME-69 v3.1: a record that carries an organization makes the rule stricter
+  if (target === undefined) return; const listed = await store.list(); // v3.1: a record that carries an organization makes the rule stricter
   for (const fact of ownScopeDerivedFacts(target, listed, liveSingleOrg && !erasureDataCarriesOrg(listed))) {
     await store.delete(fact.id, { redactContent });
     if (redactContent && supportsMemoryOperationRedaction(store)) await store.redactMemoryOperations(fact.id, { includeLinks });
   }
 }
 
-// ---- OME-69 v3 F3: the receipt carries no free string of the erased record's provenance ----
+// ---- v3 F3: the receipt carries no free string of the erased record's provenance ----
 
 const RECEIPT_PROVENANCE_SOURCES: ReadonlySet<string> = new Set(["runtime", "learning", "tool", "conversation", "user", "unified-mind", "import", "society", "unknown"]);
 const RECEIPT_CANONICAL_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/; // a year outside 0000 to 9999 has no four-digit form: it is dropped
@@ -661,7 +661,7 @@ function contentFreeProvenance(provenance: MemoryWriteProvenance, pseudonym?: Pr
   return kept;
 }
 
-// ---- OME-69 v3.2: the verify of a tag copy and of a derived fact (fi-security ruling A) ----
+// ---- v3.2: the verify of a tag copy and of a derived fact (fi-security ruling A) ----
 
 /** The place a verify judges against: the live target's, else the captured place of an id that is not live (ids and scope, no content); `undefined` when the id cannot be placed. */
 function verifyErasedPlace(target: MemoryRecord | undefined, copy: ErasureCopyScope | undefined): ErasureIdentity | undefined {
@@ -680,10 +680,10 @@ function verifyTagCopyHeld(recordId: string, target: MemoryRecord | undefined, c
 /** Whether a record of `listed` other than `recordId` holds a conversation fact that names `recordId` as a source and is counted ({@link verifyTagCopyHeld}: the same place rule). The facts an erase writes are the narrower {@link ownScopeDerivedFacts}. */
 function verifyDerivedFactHeld(recordId: string, target: MemoryRecord | undefined, copy: ErasureCopyScope | undefined, listed: readonly MemoryRecord[]): boolean {
   const place = verifyErasedPlace(target, copy);
-  return listed.some((record) => record.id !== recordId && factSourceNamesId(ownField(record, "metadata"), recordId) && (place === undefined || erasureIdentityOf(record) === undefined || erasureFactCounts(place, erasureIdentityOf(record)!))); // OME-69 v3.7 (item 4): a same-organization other owner's user-scope fact counts too
+  return listed.some((record) => record.id !== recordId && factSourceNamesId(ownField(record, "metadata"), recordId) && (place === undefined || erasureIdentityOf(record) === undefined || erasureFactCounts(place, erasureIdentityOf(record)!))); // v3.7 (item 4): a same-organization other owner's user-scope fact counts too
 }
 
-// ---- OME-69 v3.4: the tag check and the fact check read parked records too (STEER 2/3 preferred route, bar2-C2) ----
+// ---- v3.4: the tag check and the fact check read parked records too (STEER 2/3 preferred route, bar2-C2) ----
 
 /** The method, on the stores this package makes, that answers the records parked in the store's tombstone layer, with their content. The symbol is not registered and not exported, but the method is defined on the exported prototypes, so code that holds a store can find it (Object.getOwnPropertySymbols) and call it: it answers only what that store holds. */
 const VERIFY_PARKED_RECORDS: unique symbol = Symbol("omega.memory.erase-verify-parked-records");
@@ -714,23 +714,23 @@ async function verifyParkedRecords(store: MemoryStore, ids: ReadonlySet<string>)
  * record was parked, read in-store before the erase), whether a live or parked record in its own place holds its text in a tag (bar2-C2). A parked entry in
  * the place whose content cannot be read counts for both checks (fail closed). It reads only and writes nothing; the answer is two booleans.
  */
-async function verifyParkedCopiesHeld(store: MemoryStore, recordId: string, target: MemoryRecord | undefined, copy: ErasureCopyScope | undefined, listed: readonly MemoryRecord[], parkedTarget: MemoryRecord | undefined, refused = false): Promise<{ readonly tag: boolean; readonly fact: boolean }> { // `refused`: the tenant view may not delete the id (OME-69 v3.7 C1): its backing store is not read
+async function verifyParkedCopiesHeld(store: MemoryStore, recordId: string, target: MemoryRecord | undefined, copy: ErasureCopyScope | undefined, listed: readonly MemoryRecord[], parkedTarget: MemoryRecord | undefined, refused = false): Promise<{ readonly tag: boolean; readonly fact: boolean }> { // `refused`: the tenant view may not delete the id (v3.7 C1): its backing store is not read
   const ownPlace = parkedTarget === undefined ? undefined : erasureIdentityOf(parkedTarget), ownText = typeof parkedTarget?.content === "string" ? parkedTarget.content : "";
   const textHeld = (records: readonly MemoryRecord[]): boolean => ownPlace !== undefined && ownText !== "" && erasureTagCopyHeldBy(recordId, ownText, ownPlace, records); // the parked target's text in its own place only: no clear compare outside it
   const ownFact = (records: readonly MemoryRecord[]): boolean => ownPlace !== undefined && verifyDerivedFactHeld(recordId, parkedTarget, undefined, records); // a parked target's facts, placed by its own parked copy
   let tag = textHeld(listed), fact = ownFact(listed);
-  if (!canListTombstones(store)) return verifyViewBackingHeld(store, recordId, target, copy, parkedTarget, tag, fact, refused, new Set(listed.map((record) => ownField(record, "id")))); // OME-69 v3.6 (b1w-V1, L3-1): through a tenant view, also what its backing store holds in the erased place
+  if (!canListTombstones(store)) return verifyViewBackingHeld(store, recordId, target, copy, parkedTarget, tag, fact, refused, new Set(listed.map((record) => ownField(record, "id")))); // v3.6 (b1w-V1, L3-1): through a tenant view, also what its backing store holds in the erased place
   const entries = (await store.listTombstones({ allTenants: true })).filter((entry) => ownField(entry, "id") !== recordId);
   if (entries.length === 0) return verifyViewBackingHeld(store, recordId, target, copy, parkedTarget, tag, fact, refused, new Set(listed.map((record) => ownField(record, "id"))));
-  const records = await verifyParkedRecords(store, new Set(entries.map((entry) => ownField(entry, "id") as string))); if (records === undefined) return { tag: true, fact: true }; // OME-69 v3.8b (V6): a parked read that fails (a throw, a layer that cannot be read) counts both checks as held
-  const placed: ErasureCopyScope | undefined = copy ?? (ownPlace !== undefined ? { identity: ownPlace } : undefined), place = verifyErasedPlace(target, placed), read = new Set(records.map((record) => ownField(record, "id"))); // OME-69 v3.6 (L3-3): a parked target with no captured place is placed by its own parked copy
-  const unread = entries.some((entry) => { const at = erasureIdentityOf(entry); return !read.has(ownField(entry, "id")) && (place === undefined || at === undefined || erasureCounts(place, at) || (ownPlace !== undefined && erasureCounts(ownPlace, at))); }), unreadFact = unread || entries.some((entry) => { const at = erasureIdentityOf(entry); return !read.has(ownField(entry, "id")) && (place === undefined || at === undefined || erasureFactCounts(place, at) || (ownPlace !== undefined && erasureFactCounts(ownPlace, at))); }); // OME-69 v3.8b (V6): an unread parked entry counts for the fact check by the Q3 fact rule
+  const records = await verifyParkedRecords(store, new Set(entries.map((entry) => ownField(entry, "id") as string))); if (records === undefined) return { tag: true, fact: true }; // v3.8b (V6): a parked read that fails (a throw, a layer that cannot be read) counts both checks as held
+  const placed: ErasureCopyScope | undefined = copy ?? (ownPlace !== undefined ? { identity: ownPlace } : undefined), place = verifyErasedPlace(target, placed), read = new Set(records.map((record) => ownField(record, "id"))); // v3.6 (L3-3): a parked target with no captured place is placed by its own parked copy
+  const unread = entries.some((entry) => { const at = erasureIdentityOf(entry); return !read.has(ownField(entry, "id")) && (place === undefined || at === undefined || erasureCounts(place, at) || (ownPlace !== undefined && erasureCounts(ownPlace, at))); }), unreadFact = unread || entries.some((entry) => { const at = erasureIdentityOf(entry); return !read.has(ownField(entry, "id")) && (place === undefined || at === undefined || erasureFactCounts(place, at) || (ownPlace !== undefined && erasureFactCounts(ownPlace, at))); }); // v3.8b (V6): an unread parked entry counts for the fact check by the Q3 fact rule
   tag ||= unread || verifyTagCopyHeld(recordId, target, placed, records) || textHeld(records);
   fact ||= unreadFact || verifyDerivedFactHeld(recordId, target, placed, records) || ownFact(records);
   return verifyViewBackingHeld(store, recordId, target, copy, parkedTarget, tag, fact, refused, new Set([...listed, ...entries].map((record) => ownField(record, "id"))));
 }
 
-// ---- OME-69 v3.6 (b1w-V1, L3-1): through a tenant view, the verify also counts what the backing store holds in the erased place ----
+// ---- v3.6 (b1w-V1, L3-1): through a tenant view, the verify also counts what the backing store holds in the erased place ----
 
 /** The method, on the stores this package makes, that answers every live record of the store, read in-store with no read log. The symbol is not registered and not exported, but the method is defined on the exported prototypes, so code that holds a store can find it (Object.getOwnPropertySymbols) and call it: it answers only what that store holds (a tenant view does not carry it). */
 const VERIFY_LIVE_RECORDS: unique symbol = Symbol("omega.memory.erase-verify-live-records");
@@ -746,28 +746,28 @@ for (const made of [InMemoryMemoryStore, FileMemoryStore]) {
  * counts, a known different one does not. It reads only and writes nothing; the answer is two booleans, and nothing new is readable through the view.
  */
 async function verifyViewBackingHeld(store: MemoryStore, recordId: string, target: MemoryRecord | undefined, copy: ErasureCopyScope | undefined, parkedTarget: MemoryRecord | undefined, tag: boolean, fact: boolean, refused = false, visible: ReadonlySet<unknown> = new Set()): Promise<{ readonly tag: boolean; readonly fact: boolean }> { // `visible`: the ids the caller's own reads listed (their tags were checked there)
-  if ((tag && fact) || refused) return { tag, fact }; if (erasureViewUnresolved(store)) return { tag: true, fact: true }; // OME-69 v3.7 (C1): a refused id reads nothing past the view, so its receipt does not depend on what another tenant holds; OME-69 v3.8b (F3): a wrapper of a tenant view that is not the branded view (or a proxy of it) is refused: both checks count as held
+  if ((tag && fact) || refused) return { tag, fact }; if (erasureViewUnresolved(store)) return { tag: true, fact: true }; // v3.7 (C1): a refused id reads nothing past the view, so its receipt does not depend on what another tenant holds; v3.8b (F3): a wrapper of a tenant view that is not the branded view (or a proxy of it) is refused: both checks count as held
   try {
-    let backing: object = store; const viewOrg = erasureViewOrg(store)?.org; for (let depth = 0, next: object = memoryErasedDigestBacking(backing); depth <= 16 && next !== undefined; depth += 1) { if (next === backing) { const inner = erasureViewOrg(backing)?.inner; if (inner === undefined) break; next = inner; } backing = next; next = memoryErasedDigestBacking(backing); } // OME-69 v3.7 (C1, C3): the caller's view, or a forwarding proxy of it, by its token
-    if (backing === store || erasureIsTenantView(backing)) return erasureIsTenantView(store) || erasureIsTenantView(backing) ? { tag: true, fact: true } : { tag, fact }; // OME-69 v3.7 (C3): a view whose backing store cannot be followed fails closed
+    let backing: object = store; const viewOrg = erasureViewOrg(store)?.org; for (let depth = 0, next: object = memoryErasedDigestBacking(backing); depth <= 16 && next !== undefined; depth += 1) { if (next === backing) { const inner = erasureViewOrg(backing)?.inner; if (inner === undefined) break; next = inner; } backing = next; next = memoryErasedDigestBacking(backing); } // v3.7 (C1, C3): the caller's view, or a forwarding proxy of it, by its token
+    if (backing === store || erasureIsTenantView(backing)) return erasureIsTenantView(store) || erasureIsTenantView(backing) ? { tag: true, fact: true } : { tag, fact }; // v3.7 (C3): a view whose backing store cannot be followed fails closed
     const placed = verifyErasedPlace(target, copy) ?? (parkedTarget === undefined ? undefined : erasureIdentityOf(parkedTarget)); if (placed === undefined) return { tag, fact };
-    const place: ErasureIdentity = placed[1] === "" && viewOrg !== undefined && viewOrg !== "" ? [placed[0], viewOrg, placed[2], placed[3], placed[4], placed[5]] : placed; // OME-69 v3.7 (C1): an org-less erased place is placed by the view's own organization, so a known other organization is not counted
+    const place: ErasureIdentity = placed[1] === "" && viewOrg !== undefined && viewOrg !== "" ? [placed[0], viewOrg, placed[2], placed[3], placed[4], placed[5]] : placed; // v3.7 (C1): an org-less erased place is placed by the view's own organization, so a known other organization is not counted
     const readLive: unknown = (backing as { readonly [VERIFY_LIVE_RECORDS]?: unknown })[VERIFY_LIVE_RECORDS], readParked: unknown = (backing as { readonly [VERIFY_PARKED_RECORDS]?: unknown })[VERIFY_PARKED_RECORDS];
     const list: unknown = (backing as { readonly list?: unknown }).list, live: unknown = typeof readLive === "function" ? await (readLive as (this: object) => Promise<unknown>).call(backing) : typeof list === "function" ? await (list as (this: object, scope: undefined, options: { allTenants: true }) => Promise<unknown>).call(backing, undefined, { allTenants: true }) : undefined; // another store (a SQLite store): its list across tenants, as the copy capture reads it
-    const parked: unknown = typeof readParked === "function" ? (readParked as (this: object) => unknown).call(backing) : undefined; if (!Array.isArray(live)) return { tag: true, fact: true }; // OME-69 v3.7 (C3): live records that cannot be read fail closed
+    const parked: unknown = typeof readParked === "function" ? (readParked as (this: object) => unknown).call(backing) : undefined; if (!Array.isArray(live)) return { tag: true, fact: true }; // v3.7 (C3): live records that cannot be read fail closed
     const placedHere = (record: unknown): boolean => { const at = erasureIdentityOf(record); return ownField(record as object, "id") !== recordId && (at === undefined || erasureCounts(place, at)); };
-    const facts = (records: unknown): boolean => Array.isArray(records) && records.some((record) => { if (record === null || typeof record !== "object" || ownField(record, "id") === recordId || !factSourceNamesId(ownField(record, "metadata"), recordId)) return false; const at = erasureIdentityOf(record); return at === undefined || erasureFactCounts(place, at); }); // OME-69 v3.7 (item 4): the fact count rule
+    const facts = (records: unknown): boolean => Array.isArray(records) && records.some((record) => { if (record === null || typeof record !== "object" || ownField(record, "id") === recordId || !factSourceNamesId(ownField(record, "metadata"), recordId)) return false; const at = erasureIdentityOf(record); return at === undefined || erasureFactCounts(place, at); }); // v3.7 (item 4): the fact count rule
     const text = typeof target?.content === "string" ? target.content : typeof parkedTarget?.content === "string" ? parkedTarget.content : "";
     return {
       tag: tag || [live, parked].some((records) => Array.isArray(records) && erasureViewTagCopyHeld(recordId, text, place, (records as unknown[]).filter((record) => record !== null && typeof record === "object" && !visible.has(ownField(record, "id"))))), // v3.6 item5-F1: a live record's tag copy the view's list() hides counts too; v3.7 (C2, ruling A.2): text in clear only against a known equal organization
       fact: fact || facts(live) || facts(parked)
     };
   } catch {
-    return { tag: true, fact: true }; // OME-69 v3.7 (C3): a backing read that throws fails closed
+    return { tag: true, fact: true }; // v3.7 (C3): a backing read that throws fails closed
   }
 }
 
-// ---- OME-69 v3.8b (F3; fi-security ca4024d9, P2 EXISTING): a wrapper of a tenant view that is not the branded view is refused ----
+// ---- v3.8b (F3; fi-security ca4024d9, P2 EXISTING): a wrapper of a tenant view that is not the branded view is refused ----
 
 /** The stores whose current erase a tenant view deleted for while the store is none of those views nor a proxy of one (a forwarding object), noted by that erase. */
 const erasureViewForwarders = new WeakSet<object>();
@@ -794,23 +794,23 @@ function erasureViewUnresolved(store: object): boolean {
   }
 }
 
-// ---- OME-69 v3.8 H2 (LEAD STEER (2)(ii), fi-security ruling sealed 2026-11-27T21:25:17Z): a keyed store detects a copy of the erased text under another record ----
+// ---- v3.8 H2 (LEAD STEER (2)(ii), fi-security ruling sealed 2026-11-27T21:25:17Z): a keyed store detects a copy of the erased text under another record ----
 
 /**
- * OME-1254 (fi-security ruling 2026-11-30): the reason of a keyed copy (keyed stores only, no text read in clear) held by a live record of `records` other than `recordId` that the erasure could own or that derives from
+ * (fi-security ruling 2026-11-30): the reason of a keyed copy (keyed stores only, no text read in clear) held by a live record of `records` other than `recordId` that the erasure could own or that derives from
  * the subject ({@link erasureKeyedCopyReason}); `undefined` when none holds one. A MAC that cannot be computed counts. A record of another owner with no provenance link to the subject is not read.
  */
 function erasureKeyedCopyHeld(copy: ErasureCopyScope | undefined, recordId: string, records: readonly MemoryRecord[]): string | undefined {
   return erasureKeyedCopyReason(copy, recordId, records);
 }
 
-// ---- OME-1134: a set erase verifies copies inside one erase request ----
+// ---- a set erase verifies copies inside one erase request ----
 
 /** A receipt of {@link verifiablyDeleteMemories}: the receipt of {@link verifiablyDeleteMemory}, marked when the set erase verified it again. */
 export interface MemorySetDeletionReceipt extends MemoryDeletionReceipt {
   /**
    * True when this record's own erase read `verified: false` while another record of the same request, still live then, held
-   * byte-identical content (OME-69's keyed copy rule), and the verify run once more after the whole set was erased passed.
+   * byte-identical content ('s keyed copy rule), and the verify run once more after the whole set was erased passed.
    * Absent on every other receipt.
    */
   readonly setErase?: true;
@@ -859,27 +859,27 @@ export async function verifiablyDeleteMemories(
   return recordIds.map((recordId) => receipts.get(recordId)!);
 }
 
-/** Whether `receipt` failed with the signature OME-69's keyed copy rule gives a record that was found and deleted: the audit-residual reason and nothing else. */
+/** Whether `receipt` failed with the signature's keyed copy rule gives a record that was found and deleted: the audit-residual reason and nothing else. */
 function setEraseCopySignature(receipt: MemoryDeletionReceipt, options: VerifiableDeleteOptions): boolean {
   return !receipt.verified && receipt.found && receipt.deleted && options.redactAuditContent !== false && receipt.contentSha256 !== undefined
     && receipt.danglingLinkIds.length === 0 && !receipt.physicalResidual && receipt.physicalResidualReason === undefined
-    && receipt.auditContentResidual && MEMORY_ERASED_HELD_TEXT_REASONS.includes(receipt.auditVerificationReason ?? "") && !isTenantRefusal(receipt); // OME-1254: the op-log reason, or a keyed copy's own reason
+    && receipt.auditContentResidual && MEMORY_ERASED_HELD_TEXT_REASONS.includes(receipt.auditVerificationReason ?? "") && !isTenantRefusal(receipt); // the op-log reason, or a keyed copy's own reason
 }
 
-// ---- OME-1254 (fi-security ruling 2026-11-30): the keyed-copy check counts only records the erasure could own, or records derived from the subject ----
+// ---- (fi-security ruling 2026-11-30): the keyed-copy check counts only records the erasure could own, or records derived from the subject ----
 
 import { erasureCouldOwn, erasureDerivedFromIds, erasureSubjectRecord } from "./stores/memory-audit-erasure-copy.js"; // at the end so that no line above moves
 
-/** The value-free reason a receipt gives when another live record of the erased record's owner, workspace or session holds the erased text (OME-1254). */
+/** The value-free reason a receipt gives when another live record of the erased record's owner, workspace or session holds the erased text. */
 export const MEMORY_ERASED_KEYED_COPY_REASON = "Erasure is incomplete: another record of the erased record's owner, workspace or session still holds the erased text.";
-/** The value-free reason a receipt gives when a live record whose provenance links to the erased record (or to another record of its owner) holds the erased text (OME-1254). */
+/** The value-free reason a receipt gives when a live record whose provenance links to the erased record (or to another record of its owner) holds the erased text. */
 export const MEMORY_ERASED_DERIVED_COPY_REASON = "Erasure is incomplete: a record derived from the erased record still holds the erased text.";
-/** The reasons of a receipt that failed on held text alone: the op-log reason, and the two keyed-copy reasons (OME-1254). */
+/** The reasons of a receipt that failed on held text alone: the op-log reason, and the two keyed-copy reasons. */
 const MEMORY_ERASED_HELD_TEXT_REASONS: readonly string[] = [MEMORY_ERASED_AUDIT_RESIDUAL_REASON, MEMORY_ERASED_KEYED_COPY_REASON, MEMORY_ERASED_DERIVED_COPY_REASON];
 
 /**
  * The reason of the first keyed copy of the erased content (`copy.mac`) held by a live record of `records` other than `recordId` that counts
- * under the ruling (OME-1254): {@link MEMORY_ERASED_DERIVED_COPY_REASON} for a record, whatever its owner, whose provenance names the erased id
+ * under the ruling: {@link MEMORY_ERASED_DERIVED_COPY_REASON} for a record, whatever its owner, whose provenance names the erased id
  * or another record of the erased record's owner; else {@link MEMORY_ERASED_KEYED_COPY_REASON} for a record the erasure could own
  * ({@link erasureCouldOwn}); a record whose place cannot be told counts there too. A record of another owner with no such link is not compared,
  * so the receipt holds nothing about it. `undefined` on a store without key material or when no record counts.
@@ -903,7 +903,7 @@ function erasureKeyedCopyReason(copy: ErasureCopyScope | undefined, recordId: st
   return reason;
 }
 
-// ---- OME-1160 S8: a receipt re-checked against the store as it reads at the call (after a restart) ----
+// ---- S8: a receipt re-checked against the store as it reads at the call (after a restart) ----
 
 /** The fields of a written receipt that {@link recheckMemoryDeletionReceipt} reads: a record receipt's id and keyed digest, or a block receipt's id. */
 export interface MemoryDeletionReceiptRecheckInput {

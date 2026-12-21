@@ -53,7 +53,7 @@ async function setup(prefix: string, answer: (r: ScriptedRequest) => ScriptedRep
   return { root, model, omegaHome };
 }
 
-/** The operator trusted this folder: OME-1015 runs a folder with no decision reduced, and that withholds its project skill folders. */
+/** The operator trusted this folder: runs a folder with no decision reduced, and that withholds its project skill folders. */
 function trusted(root: ChatForgeSandboxRoot): void {
   recordDirectoryTrustDecision({ workspaceRoot: root.project, decision: "trusted", sessionId: "test", env: root.env });
 }
@@ -139,7 +139,7 @@ describe("SKILL.md skill folders: the new-user walk", () => {
     const { root, model } = await setup("dx1-reduced-", walkingAgent);
     const session = await runChatSession({ root, model, args: ["--trust-directory", "reduced"], input: ["/skills", "Write the release notes with the release-notes skill."], confirm: () => false });
     transcript("session-3-reduced", session.text);
-    expect(session.text).toContain(`📘 Stored skills: none loaded; ${PROJECT_WITHHELD}.`);
+    expect(session.text).toContain(`◇ Stored skills: none loaded; ${PROJECT_WITHHELD}.`);
     expect(session.text).toContain("  • commit-style — Write commit messages in the house style.");
     expect(session.text).not.toContain("  • release-notes");
     const first = requests(model)[0]!;

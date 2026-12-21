@@ -294,7 +294,8 @@ describe("T1 — every path that writes the draft is authoritative, not render-l
         }
         const landed = selectedRow(lastFrame() ?? "");
         expect(landed).toBe(rows[3]);
-        await act(async () => { stdin.write("\r"); });
+        // ⇥ completes the row the highlight landed on (⏎ would run it), so the draft shows which row it was.
+        await act(async () => { stdin.write("\t"); });
         expect(drafts.at(-1)).toBe(`${rows[3]} `);
         return { first, landed, applied: drafts.at(-1) };
       } finally {

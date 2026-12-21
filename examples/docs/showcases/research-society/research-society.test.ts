@@ -76,7 +76,8 @@ test("the claim check reads the page, not the researcher's words", async (t: Tes
   const harness = await defineHarness({
     name: "claims",
     rootDir: join(dir, "harness"),
-    sandboxOptions: { baseDir: join(dir, "sandboxes") }
+    sandboxOptions: { baseDir: join(dir, "sandboxes") },
+    sandbox: "local"
   }).start();
   const desk = createClaimDesk(harness, pages);
   const note = desk.noteClaim("cost") as ToolDefinition;

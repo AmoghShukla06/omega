@@ -133,7 +133,7 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2561-2563`, `packages/core/src/runtime.ts:2598-2600`, `packages/core/src/runtime.ts:5050-5054`, `packages/core/src/runtime.ts:9823-9833`, `packages/core/src/runtime.ts:8462-8475`, `packages/core/src/runtime.ts:8483-8511`.
+`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2562-2564`, `packages/core/src/runtime.ts:2599-2601`, `packages/core/src/runtime.ts:5080-5084`, `packages/core/src/runtime.ts:10156-10166`, `packages/core/src/runtime.ts:8862-8876`, `packages/core/src/runtime.ts:8885-8922`.
 
 </details>
 
@@ -253,7 +253,7 @@ Quoted phrases and a single opaque identifier still use exact ranking; the agent
 
 Set **`agent.memory.retrieval.answerTimeSelection: false`** to restore the original agent recall queries and results without selector calls. This one setting covers automatic context, upstream handoff recall and the ready-made `memory_search` tool. Standalone context assembly has no run-bound selector, but with `retrieval` omitted it still uses hybrid ranking with gist rescue and a default limit of 10. Store-level `selector: null` still vetoes selection.
 
-The selector uses the run's already routed, budget-bound provider, applies model policy and masking, and requests the route's supported minimum reasoning without increasing its **2048-token** output cap. Unknown/unsupported reasoning routes receive no new setting; other model calls are not modified. Unresolved composites such as `modelRouter` are skipped with a fixed route-unresolved code and zero physical selector calls; the adapter does not unwrap a host layer or fall back to another provider, key or model. Its one shared deadline is **8000 ms**, including the single invalid/output-limited-reply retry. On slower models, memory selection may add up to 8 seconds before falling back to the default order. Retrieval, file locks and final live checks are additional, not a recall SLA. A selector timeout/error returns default live results, with the value-free `memory.selection.fallback` event containing only reason and attempts.
+The selector uses the run's already routed, budget-bound provider, applies model policy and masking, and requests the route's supported minimum reasoning without increasing its **4096-token** output cap. Unknown/unsupported reasoning routes receive no new setting; other model calls are not modified. Unresolved composites such as `modelRouter` are skipped with a fixed route-unresolved code and zero physical selector calls; the adapter does not unwrap a host layer or fall back to another provider, key or model. Its one shared deadline is **20000 ms**, including the single invalid/output-limited-reply retry. On slower models, memory selection may add up to 20 seconds before falling back to the default order. Retrieval, file locks and final live checks are additional, not a recall SLA. A selector timeout/error returns default live results, with the value-free `memory.selection.fallback` event containing only reason and attempts.
 
 An eligible recall normally adds **one billed model call**, charged in user tokens/credits, in addition to the answer call; invalid replies can add one retry, and short/ineligible pools call no selector. Handoffs can recall more than once. Only selector responses observed before the deadline or terminal cancellation contribute provider-reported usage once to `RunOutput.usage` and `metadata.usageItems.selector` and replace their advisory estimates; absent fields remain unknown. A late dispatched reply still settles the authoritative hard spend ledger once, but does not revise the run's reported usage, itemization or traces, even if the answer is still pending; its advisory hold stays conservative. Before every selector attempt, block and warn caps are checked; uncheckable/exceeded caps skip selection. An inner shared-ledger preflight refusal releases the outer selector reservation instead of consuming the answer's run budget. Ordinary answer warn behavior stays the same. Provider, policy and budget failures cross the selector seam only as fixed codes, not native error text.
 
@@ -434,7 +434,7 @@ The identity of a run decides which tenant-bound records it may recall and whose
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/types.ts:1429-1435`; the runtime chooses the trace id at `packages/core/src/runtime.ts:2565-2566` and records the parent at `packages/core/src/runtime.ts:2855-2860`. Export parenting is `packages/core/src/otel-genai-spans.ts:92-108`, and outgoing tool headers use the caller's flag and state at `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The declaration is `packages/core/src/types.ts:1439-1445`; the runtime chooses the trace id at `packages/core/src/runtime.ts:2566-2567` and records the parent at `packages/core/src/runtime.ts:2856-2861`. Export parenting is `packages/core/src/otel-genai-spans.ts:92-108`, and outgoing tool headers use the caller's flag and state at `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 
@@ -561,7 +561,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:179-341`. The system prompt: `packages/core/src/runtime.ts:9468-9474`. The `memory.recalled` event: `packages/core/src/runtime.ts:9418-9457`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5870-5924`, `packages/memory/src/stores/memory.ts:6139-6197`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8569-8572`.
+The recall search and the pack: `packages/core/src/contexts.ts:181-353`. The system prompt: `packages/core/src/runtime.ts:9894-9900`. The `memory.recalled` event: `packages/core/src/runtime.ts:9844-9883`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:6012-6066`, `packages/memory/src/stores/memory.ts:6281-6339`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8979-8982`.
 
 </details>
 
@@ -602,7 +602,7 @@ The test saves on Monday, and a Friday run in a new session recalls `Ada prefers
 
 <details><summary>Source</summary>
 
-`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7135-7159`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:11528-11535`.
+`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7240-7264`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:11670-11677`.
 
 </details>
 
@@ -651,7 +651,7 @@ The test checks that the tool result holds `Ada prefers aisle seats.` and nothin
 
 <details><summary>Source</summary>
 
-The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId`, and `remember`, but no store: `packages/core/src/types.ts:1623-1731`.
+The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId`, and `remember`, but no store: `packages/core/src/types.ts:1633-1741`.
 
 </details>
 
@@ -789,7 +789,7 @@ Every store, and the database-backed backends, is covered on [Stores](stores.md)
 
 <details><summary>Source</summary>
 
-The runtime's default store: `packages/core/src/runtime.ts:2240`. `runAgent` builds a new app for each call: `packages/core/src/framework.ts:2913-2938`.
+The runtime's default store: `packages/core/src/runtime.ts:2241`. `runAgent` builds a new app for each call: `packages/core/src/framework.ts:2949-2974`.
 
 </details>
 
@@ -810,7 +810,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:239-259`. The automatic writes await `put`: `packages/core/src/runtime.ts:8434-8456`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10317-10327`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10466-10476`, from `packages/core/src/runtime.ts:3639` and `packages/core/src/runtime.ts:7160`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:241-271`. The automatic writes await `put`: `packages/core/src/runtime.ts:8801-8855`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10658-10668`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10808-10818`, from `packages/core/src/runtime.ts:3641` and `packages/core/src/runtime.ts:7268`.
 
 </details>
 

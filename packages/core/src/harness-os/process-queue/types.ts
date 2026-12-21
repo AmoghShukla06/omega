@@ -280,9 +280,22 @@ export interface WorkQueueEventStore {
   append(event: WorkQueueEvent): void;
   /** Events with a sequence number above `seq`, in append order. Optional: the queue filters `load()` without it. */
   loadAfter?(seq: number): readonly WorkQueueEvent[];
+  /**
+   * Persist `event` only when the newest stored event is `expectedLastSeq`; otherwise store nothing and
+   * return the newer events, in append order. Optional: with it, a queue on a shared log needs one round
+   * trip per operation (it reads the log only when it is behind) instead of a read before every write.
+   * Another writer storing the same sequence number at the same instant must still make it throw
+   * `append_conflict`.
+   */
+  appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
   /** Release the backend's resources. */
   close?(): void;
 }
+
+/** What {@link WorkQueueEventStore.appendIfCurrent} did: stored the event, or stored nothing because newer events exist. */
+export type WorkQueueAppendIfCurrentResult =
+  | { readonly appended: true }
+  | { readonly appended: false; readonly newer: readonly WorkQueueEvent[] };
 
 /** The durable work queue: at most one live (queued/leased/done) item per (tenantId ?? null, `idempotencyKey`) over at-least-once submission; external effects may repeat, so handlers must be idempotent. */
 export interface WorkQueue {

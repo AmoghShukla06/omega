@@ -128,6 +128,8 @@ export interface FrontServerOptions extends RuntimeMetricsOptions {
   readonly a2aTasks?: Pick<ServeMountContext, "a2aTaskQuery" | "a2aTaskCursorKey" | "a2aTaskInScope">;
   /** With revision overlap on and a managed runtime: the pre-body admission handshake; the Core strip list applies to every request. */
   readonly admission?: ServeAdmission;
+  /** Called as soon as admission ticket issuance observes ownership loss so draining begins immediately without waiting for lease renewal. */
+  readonly onAdmissionLost?: (() => void) | undefined;
   /**
    * A managed revision only: true once this server began stopping. `draining` turns true earlier, when a successor takes
    * admission, while the deployment's port may still lead here until the front is retargeted; the old revision is stopped only
@@ -330,7 +332,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   // reverse proxy the Host is the public name, so the card stays relative and the client resolves it against the card URL it fetched.
   options = { ...options, publicOriginHostGated: advertised !== undefined && (source === "loopback-bound" || (source === "deploy" && advertised.startsWith("http:"))) };
   const metricsExport = startRuntimeMetricsExport(runtimeMetrics, options.env);
-  server.once("close", () => metricsExport?.stop());
+  server.once("close", () => metricsExport?.stop()); restoreA2aPushWatchers(server, options, env);
   return {
     server, host: options.host, port: address.port, publicOrigin: advertised, publicOriginSource: source,
     overloadSnapshot: () => overloadGate.snapshot(),
@@ -966,7 +968,14 @@ async function handle(
     // only then is this revision stopped. So a managed revision that knows when it is stopping holds the start (body unread)
     // until it is, and the immediate retry its refusal asks for reaches the successor. Held past the stop window, the refusal
     // asks for the plain longer wait instead. A caller that leaves while held gets nothing.
+    const releaseOverloadSlot = (): void => {
+      const release = releaseOverload;
+      releaseOverload = undefined;
+      release?.();
+    };
     const refuseClosing = async (): Promise<void> => {
+      // A request parked while draining/closing has not started a run and must not occupy an overload concurrency slot.
+      releaseOverloadSlot();
       if (managedRevision && stopping !== undefined) {
         const started = Date.now();
         while (!stopping()) {
@@ -1026,14 +1035,49 @@ async function handle(
     let ticket: string | undefined;
     if (admission !== undefined && (mount.name === "studio" || langgraph) && !inbox && (dispatch !== undefined || startsRun(method, pathname) || seedingCreate)) {
       // No body is forwarded before a ticket: while a switch holds its barrier the request waits here, its body unread.
+      const notifyAdmissionLost = (): void => {
+        if (Object.hasOwn(options, "onAdmissionLost")) {
+          try { options.onAdmissionLost?.(); } catch { /* loss hooks never fail request handling */ }
+        }
+      };
+      let releasedForSwitch = false;
       for (let waited = 0; ticket === undefined; waited += 100) {
         if ((req.destroyed && !req.complete) || res.destroyed) return; // the caller left while held (a fully read body, e.g. a dispatch body hash, also reads as destroyed): no ticket, nothing forwarded
         if (options.draining()) { await refuseClosing(); return; }
         let issued: string;
-        try { issued = await admission.issue(); } catch { await refuseClosing(); return; } // this runtime lost admission
+        try { issued = await admission.issue(); } catch (error) {
+          if (error instanceof Error && error.message === "Revision ownership lost") notifyAdmissionLost();
+          await refuseClosing();
+          return;
+        } // only confirmed ownership loss triggers draining; transient store errors keep per-request 503
         if (issued !== "switching") ticket = issued;
-        else if (waited >= 30_000) { req.resume(); fail(503, "revision_switching", "A new revision is being admitted; retry this request.", { ...cors, "retry-after": "1" }); return; }
-        else await new Promise((resolve) => setTimeout(resolve, 100));
+        else if (waited >= 30_000) { releaseOverloadSlot(); req.resume(); fail(503, "revision_switching", "A new revision is being admitted; retry this request.", { ...cors, "retry-after": "1" }); return; }
+        else {
+          // Do not hold a concurrency slot while paused on a revision-switch barrier; otherwise steady traffic trips 429 during cutover.
+          if (releaseOverload !== undefined) {
+            releaseOverloadSlot();
+            releasedForSwitch = true;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      }
+      if (releasedForSwitch && releaseOverload === undefined && (runStartingRequest || seedingCreate)) {
+        releaseOverload = overloadGate.tryAcquire();
+        if (releaseOverload === undefined) {
+          try { void Promise.resolve(admission.settle(ticket, false)).catch(() => undefined); } catch { /* best-effort settle */ }
+          req.resume();
+          fail(
+            429,
+            "server_overloaded",
+            "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
+            {
+              ...cors,
+              "retry-after": String(overloadGate.retryAfterSeconds),
+              ...(req.complete ? {} : { connection: "close" })
+            }
+          );
+          return;
+        }
       }
       req.headers[REVISION_TICKET_HEADER] = ticket;
     }
@@ -1534,7 +1578,7 @@ function authEntry(options: FrontServerOptions): { readonly base: ServeAuthHandl
   return entry;
 }
 
-// --- The v3 thread stream's WebSocket transport (OME-1063) ---
+// --- The v3 thread stream's WebSocket transport ---
 // Kept at the end of the file: the import is hoisted like the ones at the top.
 import { asksForWebSocket, createThreadStreamSockets, SERVES_THREAD_STREAM_SOCKETS, threadStreamSocketSegment, type ThreadStreamOrigins, type ThreadStreamSockets } from "./mounts/langgraph/thread-stream-ws.js";
 
@@ -1576,4 +1620,52 @@ function serveThreadStreamSockets(server: Server, origins: ThreadStreamOrigins, 
   // An upgrade that is not the thread stream's reached here only because the embedder listens too: it is the embedder's.
   if (SERVES_THREAD_STREAM_SOCKETS) server.on("upgrade", (req: IncomingMessage, socket, head: Buffer) => { if (takesThreadStreamUpgrade(req, current())) sockets.upgrade(req, socket, head); });
   return sockets;
+}
+
+// Kept at the end of the file: the import is hoisted like the ones at the top.
+import { restorePersistedA2aPushScopes } from "./mounts/a2a.js";
+
+/**
+ * Restores persisted A2A push watchers at startup with fail-closed per-principal authorization.
+ * Uses the front's configured auth handlers (never allow-all) and refuses token-mode scopes
+ * when project authentication (`options.authenticate`) is enabled.
+ */
+function restoreA2aPushWatchers(server: Server, options: FrontServerOptions, env: Readonly<NodeJS.ProcessEnv>): void {
+  const storeDir = Object.hasOwn(env, "OMEGA_A2A_PUSH_STORE_DIR") ? env.OMEGA_A2A_PUSH_STORE_DIR : undefined;
+  if (typeof storeDir !== "string" || storeDir.trim() === "") return;
+  const { base: authHandlers, configured: authHasHandlers } = authEntry(options);
+  restorePersistedA2aPushScopes({
+    lifetime: server,
+    upstream: options.upstream,
+    server,
+    storeDir,
+    authorizeFor: (principal) => {
+      if (options.authenticate !== undefined && principal.kind === "token") return undefined;
+      return {
+        authorizeScoped: async (verb, path) => {
+          if (findOperation(verb.toLowerCase(), path) === undefined) return { refused: 403 };
+          let scope: Readonly<Record<string, string>> | undefined;
+          const refused = await authRefusal(authHandlers, authHasHandlers, verb, path, principal, undefined, (value) => { scope = value; });
+          return refused === undefined ? { scope } : { refused: refused.status ?? 403, ...(refused.filtered ? { scope: null } : {}) };
+        },
+        authorize: async (verb, path) => {
+          if (findOperation(verb.toLowerCase(), path) === undefined) return 403;
+          const refused = await authRefusal(authHandlers, authHasHandlers, verb, path, principal);
+          return refused === undefined ? undefined : refused.status ?? 403;
+        },
+        decisionFilter: async ({ operationId, resource, action, method, pathname }) => {
+          try {
+            const decision = await decideServeRequest(options.auth ?? SERVE_ALLOW_ALL, { operationId, resource, action, method, pathname, principal });
+            if (!decision.allow) {
+              if (decision.reason !== SERVE_ENTRY_FILTER_REASON) return { refused: decision.status === 404 ? 404 : 403, filtered: false };
+              return { filtered: true };
+            }
+            return { filtered: Object.hasOwn(decision, "filter") && decision.filter !== undefined };
+          } catch {
+            return { refused: 403, filtered: false };
+          }
+        }
+      };
+    }
+  });
 }

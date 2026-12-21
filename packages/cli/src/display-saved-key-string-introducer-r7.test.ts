@@ -1,4 +1,4 @@
-// OME-50 r7 item 1 (A1, the read scope): a saved connect-store key split by a string-to-end introducer (C1 U+0090,
+// r7 item 1 (A1, the read scope): a saved connect-store key split by a string-to-end introducer (C1 U+0090,
 // U+0098, U+009D, U+009E, U+009F; ESC P, ESC X, ESC ], ESC ^, ESC _) at any offset 0-31 shows no key character at any
 // display site. environment-variable-name.ts normaliseMaskCut decided the saved-key read scope on the sequence-stripped
 // text, where the introducer deletes the rest of the text: the head piece alone then held no candidate run (shorter
@@ -44,7 +44,7 @@ const DIGITS = "0123456789";
 const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const LOWER = "abcdefghijklmnopqrstuvwxyz";
 const BASE62 = `${DIGITS}${UPPER}${LOWER}`;
-/** The fixture tokens' letters (OME-50 r8 P2-6): the key alphabet may hold a lower-case letter outside them that no static output holds. */
+/** The fixture tokens' letters (r8 P2-6): the key alphabet may hold a lower-case letter outside them that no static output holds. */
 const FIXTURE_LOWER = "abcdefghijklm";
 const KEY_LOWER = [...LOWER].filter((c) => !FIXTURE_LOWER.includes(c) && !"tok".includes(c)).join("");
 /** Printable bytes the inputs add besides the key (the introducers' second bytes, the SGR control, the fixture words). */
@@ -276,11 +276,11 @@ async function shownOffsets(site: Site, intro: string): Promise<string[]> {
   return shown;
 }
 
-describe("OME-50 r7 A1: a saved key split by a string-to-end introducer shows no key character", () => {
+describe("r7 A1: a saved key split by a string-to-end introducer shows no key character", () => {
   it("the per-site plans: a fallback site is listed by id", () => {
     expect(plans.size, "every site has a plan").toBe(SITES.length);
     expect(FALLBACK_SITES.every((id) => SITES.some((site) => site.id === id)), `fallback sites: ${FALLBACK_SITES.join(",") || "none"}`).toBe(true);
-    expect(FALLBACK_SITES, "every site uses the primary assertion (OME-50 r8 P2-6)").toEqual([]);
+    expect(FALLBACK_SITES, "every site uses the primary assertion (r8 P2-6)").toEqual([]);
   });
   for (const site of SITES) {
     describe(site.id, () => {

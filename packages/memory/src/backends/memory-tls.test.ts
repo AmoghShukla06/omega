@@ -106,7 +106,7 @@ function encodeMongoReply(responseTo: number, doc: Record<string, unknown>): Buf
   return out;
 }
 
-describe("Built-in memory client TLS support (OME-1574)", () => {
+describe("Built-in memory client TLS support", () => {
   it("Redis client supports rediss:// URL + CA verification and rejects untrusted certificates by default", async () => {
     const received: string[][] = [];
     const port = await startTlsStandIn((socket) => {
@@ -229,7 +229,7 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
     }
   });
 
-  it("OME-1574: mongodb+srv:// discovers the writable primary across secondary SRV targets and recovers after NotWritablePrimary", async () => {
+  it("mongodb+srv:// discovers the writable primary across secondary SRV targets and recovers after NotWritablePrimary", async () => {
     let secondaryHits = 0;
     let primaryHelloHits = 0;
     let primaryWriteHits = 0;

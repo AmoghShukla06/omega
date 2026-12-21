@@ -46,7 +46,7 @@ async function runSingleShot(agentTurns: readonly ModelResponse[], goal: string)
   };
   const base = fullProfile({ webSearch: false, maxTurns: 20 });
   const profile: HarnessProfile = { ...base, organs: { ...base.organs, foraging: false, toolForgeEngine: false } };
-  const agent = createHarnessAgent({ profile, provider, instructions: "Support agent.", extraTools: [lookupBooking] });
+  const agent = createHarnessAgent({ profile, provider, instructions: "Support agent.", extraTools: [lookupBooking], sandboxKind: "local" });
   const result = await agent.runTask({
     taskId: "language",
     goal,

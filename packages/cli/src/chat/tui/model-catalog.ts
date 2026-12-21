@@ -12,8 +12,15 @@
 import { VENDOR_PROFILES, isCodexBackend } from "../../connect/backend.js";
 import { codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
-import { catalogModelIdsForVendor, catalogRatesForVendor } from "../../connect/models-dev.js";
+import { catalogModelIdsForVendor, catalogRatesForVendor, isNewCatalogModel } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
+import { checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
+import {
+  isModelHidden,
+  loadModelRegistry,
+  overlayModelsForVendor,
+  overlayRatesForVendor,
+} from "../../connect/model-registry-overlay.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import {
   cliModelRatesForVendor,
@@ -21,7 +28,7 @@ import {
   type ModelRate,
   type ModelRateTable,
   type ModelCostEstimate,
-  type UsageVolume
+  type UsageVolume,
 } from "../model-cost.js";
 
 /** Sentinel row: lets the operator type an arbitrary model id the catalog doesn't list. */
@@ -36,23 +43,38 @@ function isConnectVendor(vendor: string): vendor is ConnectVendor {
  * `claude-opus-4-8`), then the live models.dev catalog ids (a dated real snapshot, refreshed at
  * runtime). Deduped, deterministic order. Vendors with neither (e.g. local Ollama) yield `[]`.
  */
-export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "apiKey"): readonly string[] {
+export function catalogModelsForVendor(
+  vendor: string,
+  authMode?: "oauth" | "apiKey",
+): readonly string[] {
+  const registry = loadModelRegistry();
   if (vendor === "claude-code") {
-    const aliasIds = modelAliasNames("anthropic").map((name) => canonicalizeModelAlias("anthropic", name));
-    return [...new Set([...aliasIds, ...catalogModelIdsForVendor("anthropic")])];
+    const aliasIds = modelAliasNames("anthropic").map((name) =>
+      canonicalizeModelAlias("anthropic", name),
+    );
+    const ids = [...new Set([...aliasIds, ...catalogModelIdsForVendor("anthropic")])];
+    return registry.hide.length === 0 && !registry.models.some((model) => model.hidden === true)
+      ? ids
+      : ids.filter((id) => !isModelHidden(vendor, id, registry));
   }
   if (!isConnectVendor(vendor)) {
-    return [];
+    // A provider from the model registry overlay (~/.omega/models.json) lists the models filed under it there.
+    return overlayModelsForVendor(vendor, registry).map((model) => model.id);
   }
   // On the ChatGPT-account Codex backend (openai + oauth) the full OpenAI catalog does NOT apply — the
   // backend rejects everything except the Codex-supported ids. Listing gpt-5.5-pro/gpt-4o/etc. there
   // only offers picks that 400. Restrict the list so the picker shows only what actually works; the
   // api-key path keeps the full catalog (those -pro models DO work with an OpenAI API key).
   if (isCodexBackend(vendor, authMode)) {
-    return [...codexSupportedModels()];
+    return [...codexSupportedModels()].filter((id) => !isModelHidden(vendor, id, registry));
   }
   const aliasIds = modelAliasNames(vendor).map((name) => canonicalizeModelAlias(vendor, name));
-  return [...new Set([...aliasIds, ...catalogModelIdsForVendor(vendor)])];
+  // The overlay layers over the catalog at read time: its models join the list, its `hide` entries leave it.
+  const overlayIds = overlayModelsForVendor(vendor, registry).map((model) => model.id);
+  const ids = [...new Set([...aliasIds, ...overlayIds, ...catalogModelIdsForVendor(vendor)])];
+  return registry.hide.length === 0 && !registry.models.some((model) => model.hidden === true)
+    ? ids
+    : ids.filter((id) => !isModelHidden(vendor, id, registry));
 }
 
 /**
@@ -61,7 +83,11 @@ export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "api
  * sentinel. Pure + testable (reads the SYNC catalog accessor, which serves the bundled snapshot merged
  * with any live refresh).
  */
-export function modelsForVendor(vendor: string, defaultModel: string, authMode?: "oauth" | "apiKey"): readonly string[] {
+export function modelsForVendor(
+  vendor: string,
+  defaultModel: string,
+  authMode?: "oauth" | "apiKey",
+): readonly string[] {
   // A local server (Ollama, LM Studio) that a probe found lists the models it really has installed
   // (connect/local-server-probe.ts), not a profile default it may not have.
   const installed = rememberedLocalServerModels(vendor, defaultModel);
@@ -70,8 +96,15 @@ export function modelsForVendor(vendor: string, defaultModel: string, authMode?:
   }
   // On the Codex backend the vendor's api-key profile default (gpt-4o) is NOT usable, so don't seed it
   // — the caller's (auth-aware) defaultModel + the Codex-supported list are the only valid rows.
-  const profileDefault = isConnectVendor(vendor) && !isCodexBackend(vendor, authMode) ? VENDOR_PROFILES[vendor].defaultModel : "";
-  const ordered = [defaultModel, profileDefault, ...catalogModelsForVendor(vendor, authMode)].filter((m) => m.length > 0);
+  const profileDefault =
+    isConnectVendor(vendor) && !isCodexBackend(vendor, authMode)
+      ? VENDOR_PROFILES[vendor].defaultModel
+      : "";
+  const ordered = [
+    defaultModel,
+    profileDefault,
+    ...catalogModelsForVendor(vendor, authMode),
+  ].filter((m) => m.length > 0);
   return [...new Set(ordered), CUSTOM_MODEL_ENTRY];
 }
 
@@ -91,8 +124,13 @@ export function ratesForVendor(vendor: string): ModelRateTable {
       rows[id] = { inputPer1MUsd, outputPer1MUsd, provisional: true };
     }
   }
-  // The vendor's own list price wins over the models.dev catalog for the ids it covers.
-  return { ...rows, ...cliModelRatesForVendor(vendor) };
+  // The vendor's own list price wins over the models.dev catalog for the ids it covers, and a price the person wrote
+  // in the model registry overlay wins over both (it is what they pay; it is not provisional).
+  const overlay: Record<string, ModelRate> = {};
+  for (const [id, [inputPer1MUsd, outputPer1MUsd]] of overlayRatesForVendor(vendor)) {
+    overlay[id] = { inputPer1MUsd, outputPer1MUsd, provisional: false };
+  }
+  return { ...rows, ...cliModelRatesForVendor(vendor), ...overlay };
 }
 
 /** Whether a picked row is the custom-id sentinel (vs a real model id). */
@@ -110,6 +148,15 @@ export interface ModelCatalogRow {
   readonly id: string;
   readonly custom: boolean;
   readonly cost?: ModelCostEstimate;
+  /** A model refresh added this id recently (connect/model-list-refresh.ts); the picker marks it "new". */
+  readonly isNew?: true;
+  /**
+   * No rate is known for this id, so the picker says "price unknown" wherever it would show a price (a
+   * new row, or any row when costs are shown) instead of a figure. Never set for a priced model.
+   */
+  readonly priceUnknown?: true;
+  /** Present when managed settings make this row unavailable; the row stays visible so the reason is clear. */
+  readonly managedPolicyReason?: string;
 }
 
 /**
@@ -122,17 +169,35 @@ export function modelRowsForVendor(
   defaultModel: string,
   usageVolume?: UsageVolume,
   rates?: ModelRateTable,
-  authMode?: "oauth" | "apiKey"
+  authMode?: "oauth" | "apiKey",
+  env?: NodeJS.ProcessEnv,
 ): readonly ModelCatalogRow[] {
   // Default the rate table to the vendor's models.dev-backed rates so a cost estimate can appear for
   // any priced model, not only the two hand-priced house entries. An explicit `rates` (e.g. the
   // ratified billing table) still wins.
   const rateTable = rates ?? ratesForVendor(vendor);
+  const now = Date.now();
+  const managed = loadManagedSettings(env ?? process.env);
+  const managedPolicyReason = (id: string): string | undefined => {
+    if (managed.failClosed === true) return "Model switching is blocked because managed settings failed closed.";
+    const check = checkManagedModelPolicy(managed.settings, id, vendor);
+    return check.allowed ? undefined : check.reason;
+  };
   return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
+    const policyReason = isCustomModelEntry(id) ? undefined : managedPolicyReason(id);
     if (isCustomModelEntry(id)) {
       return { id, custom: true };
     }
     const cost = estimateModelDailyCost(id, usageVolume, rateTable);
-    return cost !== undefined ? { id, custom: false, cost } : { id, custom: false };
+    // A rate is known only when the table carries this exact id; there is no family or prefix guess.
+    const priced = Object.hasOwn(rateTable, id);
+    return {
+      id,
+      custom: false,
+      ...(cost !== undefined ? { cost } : {}),
+      ...(isNewCatalogModel(vendor, id, now) ? { isNew: true as const } : {}),
+      ...(priced ? {} : { priceUnknown: true as const }),
+      ...(policyReason !== undefined ? { managedPolicyReason: policyReason } : {})
+    };
   });
 }

@@ -147,7 +147,7 @@ test("a skill is not granted before admit(); admit() fails without the key and p
 test("a held-out eval needs heldOutProbeEnv", async () => {
   const { defineHarness } = await import("@omega/sdk");
   const dir = await mkdtemp(join(tmpdir(), "omega-harness-skill-"));
-  const harness = await defineHarness({ name: "support", rootDir: dir }).start();
+  const harness = await defineHarness({ name: "support", rootDir: dir, sandbox: "local" }).start();
   try {
     assert.throws(
       () => harness.defineSkill({ manifest: { name: "x", version: "1", description: "x" }, heldOutEval: [{ id: "p", script: "" }] as never }),

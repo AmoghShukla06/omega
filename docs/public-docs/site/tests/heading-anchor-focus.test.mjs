@@ -1,5 +1,5 @@
 /**
- * The "#" self-link on a heading, for a keyboard reader (OME-994 r5, spec row 1).
+ * The "#" self-link on a heading, for a keyboard reader (r5, spec row 1).
  *
  *   - On :focus-visible the anchor shows at full opacity with the site focus ring, in light
  *     and dark (the ring is var(--accent), which both themes set), with no fade to wait for.

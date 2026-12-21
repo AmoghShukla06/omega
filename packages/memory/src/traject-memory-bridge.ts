@@ -315,7 +315,7 @@ function deriveHexTraceId(raw: string): string {
 
 /**
  * Zero-dependency HTTP backend connecting `@omega/memory` directly to a live
- * `future-agi/trajectdb` v1.6.0 Rust server (`/api/v1/memories`, `/api/v1/memories/recall`,
+ * `future-agi/trajectdb` v1.12.0 Rust server (`/api/v1/memories`, `/api/v1/memories/recall`,
  * `/api/v1/search/hybrid`, `/api/v1/scores`).
  */
 export class TrajectDbMemoryBackend {
@@ -498,7 +498,7 @@ export interface TrajectMemoryBridgeOptions {
   readonly memoryStore?: MemoryStore;
   readonly creditEngine?: CausalMemoryCreditEngine;
   readonly creditOptions?: CausalCreditOptions;
-  /** Optional live `future-agi/trajectdb` v1.6.0 Rust cognitive memory backend. */
+  /** Optional live `future-agi/trajectdb` v1.12.0 Rust cognitive memory backend. */
   readonly remoteBackend?: TrajectDbMemoryBackend;
   /** Optional URL to auto-construct a `TrajectDbMemoryBackend` (`OMEGA_TRAJECTDB_URL`). */
   readonly remoteUrl?: string;

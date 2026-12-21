@@ -28,9 +28,19 @@ When automatic folds are off, line mode prints no forecast, 90% prompt or `autoC
 
 Under `--no-auto-compact`, the `/compact --auto` text or JSON receipt reports the saved setting, not the launch override. With no preferences file or with an empty JSON object, that receipt reports off even though chat without the launch override defaults to automatic folds. If saving fails, the receipt reports failure. Manual `/compact` stays available.
 
+### Set the thresholds
+
+<!-- verified-by: packages/cli/src/models-registry-command.test.ts -->
+```bash
+# Overall: fold at 85%, forecast at 60%, keep the last 6 turns as written (/config shows what is in effect)
+omega models compaction --auto-compact 85 --forecast 60 --strategy keep-recent --keep-recent 6
+# One model: fold at 80%, and keep a one-line gist of each tool result in the summary
+omega models edit claude-sonnet-4-6 --provider anthropic --compact-at 80 --compact-strategy tool-gist
+```
+
 ### Give the summary a focus
 
-Add a heading named `Compact instructions` to a project instruction file listed by `/instructions`. Under it, write what to keep, for example: “Keep the schema decision, its rationale, and the next migration step.” Chat uses that section for manual and automatic folds. An explicit focus such as `/compact preserve the failing test and reproduction steps` takes priority for that fold.
+Add a heading named `Compact instructions` to a project instruction file listed by `/instructions`. Under it, write what to keep, for example: “Keep the schema decision, its rationale, and the next migration step.” Chat uses that section for manual and automatic folds. An explicit focus such as `/compact keep the API design` takes priority for that fold.
 
 ## Check that it works
 
@@ -46,9 +56,9 @@ Text output names the turns folded and kept, the size before and after, and `/hi
 
 <details><summary>Source</summary>
 
-Pressure, framing and re-arming: `packages/cli/src/chat/auto-compaction.ts:8-16`, `packages/cli/src/chat/auto-compaction.ts:39-65`. Reading and saving the preference: `packages/cli/src/chat/auto-compaction.ts:76-128`; wording of the notices: `packages/cli/src/chat/auto-compaction.ts:139-170`. The receipt reads the saved preference under the launch override: `packages/cli/src/chat/slash-command-composition.ts:1506-1516`. Line-mode dispatch: `packages/cli/src/chat-command.ts:2540-2566`; full-screen policy and notices: `packages/cli/src/chat/tui/live-controller.ts:3847-3874`.
+Pressure, framing and re-arming: `packages/cli/src/chat/auto-compaction.ts:8-16`, `packages/cli/src/chat/auto-compaction.ts:39-65`. Reading and saving the preference: `packages/cli/src/chat/auto-compaction.ts:104-156`; wording of the notices: `packages/cli/src/chat/auto-compaction.ts:167-199`. The receipt reads the saved preference under the launch override: `packages/cli/src/chat/slash-command-composition.ts:1651-1661`. Line-mode dispatch: `packages/cli/src/chat-command.ts:2841-2879`; full-screen policy and notices: `packages/cli/src/chat/tui/live-controller.ts:3979-4006`.
 
-Summary requests, refusal paths, usage and adoption: `packages/cli/src/chat/slash-command-composition.ts:1499-1649`. Summary focus and receipts: `packages/cli/src/chat/compact-surface.ts:659-736`. Credential masking: `packages/core/src/summarizer-transcript-mask.ts:21-49`.
+Summary requests, refusal paths, usage and adoption: `packages/cli/src/chat/slash-command-composition.ts:1653-1806`. Summary focus and receipts: `packages/cli/src/chat/compact-surface.ts:678-758`. Credential masking: `packages/core/src/summarizer-transcript-mask.ts:21-49`.
 
 
 </details>

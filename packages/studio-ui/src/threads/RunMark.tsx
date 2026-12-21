@@ -1,5 +1,5 @@
 // A run's status mark in the conversations list. The list's rows carry the server's status only, and a run an approval's
-// rejection ended is "failed" there, or "refused" under OME-1182; its own record says why, so such a run's mark reads
+// rejection ended is "failed" there, or "refused" under its own record says why, so such a run's mark reads
 // Rejected when it was a rejection (the story and the map say the same), read once for each such run the list shows.
 // Without a connection the mark is the status's own word.
 
@@ -10,7 +10,7 @@ import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { isRejectedRun, REJECTED_LOOK, runStatusLook, type RunPhase, type StatusLook } from "../run/status.js";
 import { StatusMark } from "../run/StatusMark.js";
 
-/** The status's look, except a run an approval's rejection ended (failed, or refused under OME-1182): Rejected. */
+/** The status's look, except a run an approval's rejection ended (failed, or refused under): Rejected. */
 export function listLook(status: RunPhase, view: Pick<StudioRunView, "steps"> | undefined): StatusLook {
   return isRejectedRun(status, view) ? REJECTED_LOOK : runStatusLook(status);
 }

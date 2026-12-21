@@ -96,7 +96,7 @@ test("fix-stale: a long stale window leaves a live claim alone; a zero window re
 
 test("fix-budget: a budget above the run's spend lets it finish; a breach is read from the error code", async (t) => {
   const root = dir(t);
-  const harness = await defineHarness({ name: "desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: root } }).start();
+  const harness = await defineHarness({ name: "desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: root }, sandbox: "local" }).start();
   t.after(() => harness.stop());
   assert.equal(await budget(harness), "stopped: done");
   const breached = await budget(harness, 0.05);

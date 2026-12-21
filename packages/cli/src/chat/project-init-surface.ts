@@ -37,6 +37,14 @@ const PROJECT_INIT_NEXT = [
 export interface ProjectInitSandbox {
   listFiles(path: string): Promise<string[]>;
   readFile(path: string): Promise<string>;
+  writeFile?(path: string, content: string): Promise<void>;
+}
+
+export interface ProjectInitAgentsConfirmRequest {
+  readonly path: "AGENTS.md";
+  readonly overwrite: boolean;
+  readonly proposedContent: string;
+  readonly existingContent?: string;
 }
 
 export interface ProjectInitSlashCommandInput {
@@ -46,9 +54,24 @@ export interface ProjectInitSlashCommandInput {
   readonly projectId: string;
   readonly io: ChatCommandIo;
   readonly json: boolean;
+  /** Optional flags supplied via slash line; populated by createProjectInitSlashCommand. */
+  readonly writeAgents?: boolean;
+  readonly yes?: boolean;
+  readonly overwrite?: boolean;
+  /** Optional explicit review/confirm callback before writing or overwriting AGENTS.md. */
+  readonly confirmWriteAgentsMd?: (request: ProjectInitAgentsConfirmRequest) => Promise<boolean>;
   /** The session's live directory-trust gate; absent means instruction excerpts are withheld. */
   readonly getTrustAllowsFileInstructions?: () => boolean;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+}
+
+export interface ChatProjectInitAgentsOutcome {
+  readonly path: "AGENTS.md";
+  readonly existedBefore: boolean;
+  readonly status: "created" | "overwritten" | "offered" | "skipped-existing" | "declined" | "failed" | "withheld";
+  readonly written: boolean;
+  readonly preview?: string;
+  readonly reason?: string;
 }
 
 export interface ChatProjectInitReceipt {
@@ -83,6 +106,7 @@ export interface ChatProjectInitReceipt {
       readonly recordId?: string;
       readonly reason?: string;
     };
+    readonly agentsMd?: ChatProjectInitAgentsOutcome;
   };
   readonly instructions: {
     readonly status: "detected" | "missing" | "withheld";
@@ -101,7 +125,7 @@ export interface ChatProjectInitReceipt {
   };
   readonly safety: {
     readonly writes: true;
-    readonly writeTargets: readonly ["workspace-memory"];
+    readonly writeTargets: readonly ("workspace-memory" | "AGENTS.md")[];
     readonly startsServer: false;
     readonly readsSecrets: false;
     readonly liveNetwork: false;
@@ -127,21 +151,67 @@ export function createProjectInitSlashCommand<Ctx>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/init",
-    summary: "scan the project + seed project memory of its structure",
+    summary: "scan the project, seed project memory, and offer a reviewed AGENTS.md",
+    acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/init",
     run: async (line) => {
-      const parsed = parseJsonOnlyProjectInitArgs(line, input.json);
+      const parsed = parseProjectInitArgs(line, input.json);
       if (!parsed.ok) {
         writeOut(input.io, formatProjectInitArgumentError(line, parsed.args, parsed.json, projectInitWorkflowCockpit(input)));
         return;
       }
       await handleProjectInitCommand({
         ...input,
-        json: parsed.json
+        json: parsed.json,
+        ...(parsed.writeAgents ? { writeAgents: true } : {}),
+        ...(parsed.yes ? { yes: true } : {}),
+        ...(parsed.overwrite ? { overwrite: true } : {}),
       });
     }
   };
+}
+
+export function generateAgentsMdFromScan(input: {
+  readonly projectId: string;
+  readonly dirs: readonly string[];
+  readonly files: readonly string[];
+  readonly packageName?: string;
+  readonly scripts?: Readonly<Record<string, string>>;
+}): string {
+  const title = input.packageName ?? input.projectId;
+  const dirList = input.dirs.slice(0, 12).join(", ") || "(root files only)";
+  const fileList = input.files.slice(0, 12).join(", ") || "(none)";
+  const lines = [
+    `# AGENTS.md — ${title}`,
+    "",
+    "Repository instructions generated from `/init` project scan. Review and customize as needed.",
+    "",
+    "## Layout",
+    `- Top-level directories: ${dirList}`,
+    `- Top-level files: ${fileList}`,
+  ];
+  const scriptKeys = input.scripts !== undefined ? Object.keys(input.scripts) : [];
+  if (scriptKeys.length > 0) {
+    lines.push("", "## Scripts & Verification");
+    for (const key of ["build", "typecheck", "lint", "test", "dev"]) {
+      const cmd = input.scripts !== undefined && Object.hasOwn(input.scripts, key) ? input.scripts[key] : undefined;
+      if (typeof cmd === "string" && cmd.trim().length > 0) {
+        lines.push(`- \`${key}\`: \`${cmd.trim()}\``);
+      }
+    }
+    const extra = scriptKeys.filter((k) => !["build", "typecheck", "lint", "test", "dev"].includes(k)).slice(0, 4);
+    for (const key of extra) {
+      const cmd = input.scripts !== undefined && Object.hasOwn(input.scripts, key) ? input.scripts[key] : undefined;
+      if (typeof cmd === "string" && cmd.trim().length > 0) {
+        lines.push(`- \`${key}\`: \`${cmd.trim()}\``);
+      }
+    }
+  } else {
+    lines.push("", "## Working Conventions", "- Run project build and tests before finishing changes.");
+  }
+  lines.push("");
+  return lines.join("\n");
 }
 
 export async function handleProjectInitCommand(input: ProjectInitSlashCommandInput): Promise<void> {
@@ -173,9 +243,28 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
 
   const signals: string[] = [];
   const instructionFiles: Array<ChatProjectInitReceipt["instructions"]["files"][number]> = [];
+  let packageName: string | undefined;
+  let packageScripts: Record<string, string> | undefined;
   const readManifest = async (name: string, take: number): Promise<void> => {
     try {
       const raw = await input.sandbox.readFile(name);
+      if (name === "package.json") {
+        try {
+          const parsedPkg = JSON.parse(raw) as { name?: unknown; scripts?: unknown };
+          if (typeof parsedPkg.name === "string" && parsedPkg.name.trim().length > 0) {
+            packageName = parsedPkg.name.trim();
+          }
+          if (parsedPkg.scripts !== null && typeof parsedPkg.scripts === "object" && !Array.isArray(parsedPkg.scripts)) {
+            const cleanScripts: Record<string, string> = {};
+            for (const [k, v] of Object.entries(parsedPkg.scripts as Record<string, unknown>)) {
+              if (typeof v === "string") cleanScripts[k] = v;
+            }
+            packageScripts = cleanScripts;
+          }
+        } catch {
+          // Malformed JSON still yields raw header lines below.
+        }
+      }
       const head = raw.split("\n").slice(0, take).join(" ").replace(/\s+/g, " ").trim();
       if (head.length > 0) {
         signals.push(`${name}: ${head.slice(0, 300)}`);
@@ -184,9 +273,11 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
       // Absent or unreadable; skip.
     }
   };
+  let cachedAgentsContent: string | undefined;
   const readInstructionSignal = async (name: string): Promise<void> => {
     try {
       const raw = await input.sandbox.readFile(name);
+      if (name === "AGENTS.md") cachedAgentsContent = raw;
       const normalized = raw.replace(/\s+/g, " ").trim();
       if (normalized.length === 0) {
         return;
@@ -226,6 +317,34 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
     (signals.length > 0 ? ` Signals \u2014 ${signals.join(" | ")}` : "");
 
   const memoryWrite = await writeProjectInitMemory(input, summary);
+  const agentsExistedBefore = entries.includes("AGENTS.md");
+  const proposedAgentsMd = generateAgentsMdFromScan({
+    projectId: input.projectId,
+    dirs,
+    files,
+    ...(packageName !== undefined ? { packageName } : {}),
+    ...(packageScripts !== undefined ? { scripts: packageScripts } : {}),
+  });
+  const agentsOutcome = await maybeOfferOrWriteAgentsMd(input, {
+    proposedContent: proposedAgentsMd,
+    existedBefore: agentsExistedBefore,
+    existingContent: trustAllowsFileInstructions ? cachedAgentsContent : undefined,
+  });
+
+  if ((agentsOutcome.status === "created" || agentsOutcome.status === "overwritten") && trustAllowsFileInstructions) {
+    const existingIndex = instructionFiles.findIndex((f) => f.path === "AGENTS.md");
+    const entry = {
+      path: "AGENTS.md",
+      chars: proposedAgentsMd.length,
+      preview: proposedAgentsMd.replace(/\s+/g, " ").trim().slice(0, 180),
+    };
+    if (existingIndex >= 0) {
+      instructionFiles[existingIndex] = entry;
+    } else {
+      instructionFiles.unshift(entry);
+    }
+  }
+
   const receipt = buildProjectInitReceipt({
     input,
     entries,
@@ -234,7 +353,8 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
     signals: signals.length,
     instructionFiles,
     trustAllowsFileInstructions,
-    memoryWrite
+    memoryWrite,
+    agentsOutcome
   });
 
   if (input.json) {
@@ -245,7 +365,7 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
         directories: dirs.length,
         files: files.length,
         signals: signals.length,
-      projectInit: receipt
+        projectInit: receipt
       })}\n`
     );
     return;
@@ -260,16 +380,236 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
     ? "not read because directory trust withholds instruction files"
     : instructionFiles.length > 0
       ? `${instructionFiles.map((file) => file.path).join(", ")} detected`
-      : "no AGENTS.md or CLAUDE.md detected; create AGENTS.md when needed";
+      : "no AGENTS.md or CLAUDE.md detected";
+  const agentsLines = formatAgentsMdOutcomeLines(agentsOutcome, proposedAgentsMd);
   writeOut(
     input.io,
     `\n  \u270e ${memoryOutcome} \u00b7 ${dirs.length} dirs, ${files.length} files` +
       `${signals.length > 0 ? `, ${signals.length} signal(s)` : ""} scanned.\n` +
       "  Project scan complete; inspect stored records with /memory.\n" +
       `  Instructions: ${instructionOutcome}.\n` +
+      agentsLines +
       `${receipt.workflow !== undefined ? `  Workflow: ${formatWorkflowCockpitSummary(receipt.workflow)}\n` : ""}` +
       "  Next: /instructions --json -> /onboarding --json -> /setup next --json\n"
   );
+}
+
+async function askAgentsConfirm(
+  input: ProjectInitSlashCommandInput,
+  request: ProjectInitAgentsConfirmRequest
+): Promise<boolean | undefined> {
+  if (input.confirmWriteAgentsMd !== undefined) {
+    return await input.confirmWriteAgentsMd(request);
+  }
+  if (input.io.confirm !== undefined) {
+    return await input.io.confirm({
+      command: request.overwrite
+        ? "Overwrite existing AGENTS.md with scanned project draft?"
+        : "Write AGENTS.md from scanned project draft?",
+      risk: "moderate",
+      kind: "file_edit",
+      tool: "init_agents_md",
+      grants: [],
+      workspaceContained: true,
+      detail: request.proposedContent,
+    });
+  }
+  return undefined;
+}
+
+async function maybeOfferOrWriteAgentsMd(
+  input: ProjectInitSlashCommandInput,
+  params: {
+    readonly proposedContent: string;
+    readonly existedBefore: boolean;
+    readonly existingContent: string | undefined;
+  }
+): Promise<ChatProjectInitAgentsOutcome> {
+  const { existedBefore } = params;
+  if (input.sandbox.writeFile === undefined) {
+    return {
+      path: "AGENTS.md",
+      existedBefore,
+      status: existedBefore ? "skipped-existing" : "offered",
+      written: false,
+      preview: params.proposedContent,
+      reason: existedBefore
+        ? "existing AGENTS.md preserved (no write capability attached)"
+        : "draft generated; no file-write sandbox attached",
+    };
+  }
+
+  // Never overwrite an existing AGENTS.md without asking or receiving explicit --overwrite approval.
+  if (existedBefore) {
+    const wantsInteractive =
+      !input.json &&
+      (input.confirmWriteAgentsMd !== undefined || input.io.confirm !== undefined) &&
+      (input.writeAgents === true || input.overwrite === true);
+    const wantsExplicitNonInteractiveOverwrite = input.overwrite === true && input.yes === true;
+    if (wantsInteractive) {
+      const approved = await askAgentsConfirm(input, {
+        path: "AGENTS.md",
+        overwrite: true,
+        proposedContent: params.proposedContent,
+        ...(params.existingContent !== undefined ? { existingContent: params.existingContent } : {}),
+      });
+      if (approved !== true) {
+        return {
+          path: "AGENTS.md",
+          existedBefore: true,
+          status: "declined",
+          written: false,
+          preview: params.proposedContent,
+          reason: "kept existing AGENTS.md after review",
+        };
+      }
+      try {
+        await input.sandbox.writeFile("AGENTS.md", params.proposedContent);
+        return {
+          path: "AGENTS.md",
+          existedBefore: true,
+          status: "overwritten",
+          written: true,
+          preview: params.proposedContent,
+        };
+      } catch (error) {
+        return {
+          path: "AGENTS.md",
+          existedBefore: true,
+          status: "failed",
+          written: false,
+          preview: params.proposedContent,
+          reason: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }
+    if (wantsExplicitNonInteractiveOverwrite) {
+      try {
+        await input.sandbox.writeFile("AGENTS.md", params.proposedContent);
+        return {
+          path: "AGENTS.md",
+          existedBefore: true,
+          status: "overwritten",
+          written: true,
+          preview: params.proposedContent,
+        };
+      } catch (error) {
+        return {
+          path: "AGENTS.md",
+          existedBefore: true,
+          status: "failed",
+          written: false,
+          preview: params.proposedContent,
+          reason: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }
+    return {
+      path: "AGENTS.md",
+      existedBefore: true,
+      status: "skipped-existing",
+      written: false,
+      preview: params.proposedContent,
+      reason: "AGENTS.md already exists and is never overwritten without asking (/init --agents --overwrite to replace after review)",
+    };
+  }
+
+  // New AGENTS.md (does not exist yet)
+  const canConfirm = !input.json && (input.confirmWriteAgentsMd !== undefined || input.io.confirm !== undefined);
+  if (canConfirm) {
+    const approved = await askAgentsConfirm(input, {
+      path: "AGENTS.md",
+      overwrite: false,
+      proposedContent: params.proposedContent,
+    });
+    if (approved !== true) {
+      return {
+        path: "AGENTS.md",
+        existedBefore: false,
+        status: "declined",
+        written: false,
+        preview: params.proposedContent,
+        reason: "user declined writing AGENTS.md after review",
+      };
+    }
+    try {
+      await input.sandbox.writeFile("AGENTS.md", params.proposedContent);
+      return {
+        path: "AGENTS.md",
+        existedBefore: false,
+        status: "created",
+        written: true,
+        preview: params.proposedContent,
+      };
+    } catch (error) {
+      return {
+        path: "AGENTS.md",
+        existedBefore: false,
+        status: "failed",
+        written: false,
+        preview: params.proposedContent,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  if (input.writeAgents === true && input.yes === true) {
+    try {
+      await input.sandbox.writeFile("AGENTS.md", params.proposedContent);
+      return {
+        path: "AGENTS.md",
+        existedBefore: false,
+        status: "created",
+        written: true,
+        preview: params.proposedContent,
+      };
+    } catch (error) {
+      return {
+        path: "AGENTS.md",
+        existedBefore: false,
+        status: "failed",
+        written: false,
+        preview: params.proposedContent,
+        reason: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  return {
+    path: "AGENTS.md",
+    existedBefore: false,
+    status: "offered",
+    written: false,
+    preview: params.proposedContent,
+    reason: "draft AGENTS.md shown; approve interactively or pass /init --agents --yes to write",
+  };
+}
+
+function formatAgentsMdOutcomeLines(
+  outcome: ChatProjectInitAgentsOutcome,
+  proposedContent: string
+): string {
+  const indentedPreview = proposedContent
+    .trimEnd()
+    .split("\n")
+    .map((line) => `    ${line}`)
+    .join("\n");
+  if (outcome.status === "created") {
+    return `  AGENTS.md: created after review.\n${indentedPreview}\n`;
+  }
+  if (outcome.status === "overwritten") {
+    return `  AGENTS.md: overwritten after explicit confirmation.\n${indentedPreview}\n`;
+  }
+  if (outcome.status === "declined") {
+    return `  AGENTS.md: ${outcome.existedBefore ? "kept existing file untouched (overwrite declined)" : "not written (declined after review)"}.\n`;
+  }
+  if (outcome.status === "skipped-existing") {
+    return `  AGENTS.md: existing file kept untouched (${outcome.reason ?? "already exists"}).\n`;
+  }
+  if (outcome.status === "failed") {
+    return `  AGENTS.md: write failed (${outcome.reason ?? "unknown error"}).\n`;
+  }
+  return `  AGENTS.md (proposed draft — review before writing with /init --agents --yes):\n${indentedPreview}\n`;
 }
 
 async function writeProjectInitMemory(
@@ -334,7 +674,7 @@ async function findExistingProjectInitMemory(
   projectId: string
 ): Promise<MemoryRecord | undefined> {
   try {
-    const records = await memory.list("workspace", { identity: { workspaceId: projectId } }); // as this project, not every tenant
+    const records = await memory.list("workspace", { identity: { workspaceId: projectId } });
     return records.find((record) =>
       record.workspaceId === projectId &&
       record.metadata?.projectId === projectId &&
@@ -355,13 +695,18 @@ function buildProjectInitReceipt(input: {
   readonly instructionFiles: ChatProjectInitReceipt["instructions"]["files"];
   readonly trustAllowsFileInstructions: boolean;
   readonly memoryWrite: ChatProjectInitReceipt["writes"]["memory"];
+  readonly agentsOutcome: ChatProjectInitAgentsOutcome;
 }): ChatProjectInitReceipt {
   const workflow = projectInitWorkflowCockpit(input.input);
+  const agentsWritten = input.agentsOutcome.written;
+  const writeTargets: readonly ("workspace-memory" | "AGENTS.md")[] = agentsWritten
+    ? ["workspace-memory", "AGENTS.md"]
+    : ["workspace-memory"];
   return {
     protocol: PROJECT_INIT_PROTOCOL,
     ok: true,
     command: PROJECT_INIT_COMMAND,
-    status: input.memoryWrite.status === "skipped-existing" ? "already-exists" : "initialized",
+    status: input.memoryWrite.status === "skipped-existing" && !agentsWritten ? "already-exists" : "initialized",
     project: input.input.projectId,
     target: {
       path: ".",
@@ -377,7 +722,8 @@ function buildProjectInitReceipt(input: {
       signals: input.signals
     },
     writes: {
-      memory: input.memoryWrite
+      memory: input.memoryWrite,
+      agentsMd: input.agentsOutcome
     },
     instructions: {
       status: !input.trustAllowsFileInstructions ? "withheld" : input.instructionFiles.length > 0 ? "detected" : "missing",
@@ -385,16 +731,16 @@ function buildProjectInitReceipt(input: {
       appliedBy: "/instructions --json",
       next: !input.trustAllowsFileInstructions || input.instructionFiles.length > 0
         ? ["/instructions --json", "/onboarding --json", "/setup next --json"]
-        : ["/instructions --json", "create AGENTS.md", "/onboarding --json", "/setup next --json"]
+        : ["/instructions --json", "/init --agents", "/onboarding --json", "/setup next --json"]
     },
     counts: {
-      created: input.memoryWrite.created,
-      skipped: input.memoryWrite.skipped,
-      failed: input.memoryWrite.failed
+      created: input.memoryWrite.created + (input.agentsOutcome.status === "created" ? 1 : 0),
+      skipped: input.memoryWrite.skipped + (input.agentsOutcome.status === "skipped-existing" || input.agentsOutcome.status === "declined" ? 1 : 0),
+      failed: input.memoryWrite.failed + (input.agentsOutcome.status === "failed" ? 1 : 0)
     },
     safety: {
       writes: true,
-      writeTargets: ["workspace-memory"],
+      writeTargets,
       startsServer: false,
       readsSecrets: false,
       liveNetwork: false,
@@ -416,15 +762,21 @@ function buildProjectInitReceipt(input: {
   };
 }
 
-function parseJsonOnlyProjectInitArgs(
+function parseProjectInitArgs(
   line: string,
   globalJson: boolean
-): { readonly ok: true; readonly json: boolean } | { readonly ok: false; readonly json: boolean; readonly args: string } {
-  const args = line.trim().split(/\s+/).slice(1);
+):
+  | { readonly ok: true; readonly json: boolean; readonly writeAgents: boolean; readonly yes: boolean; readonly overwrite: boolean }
+  | { readonly ok: false; readonly json: boolean; readonly args: string } {
+  const args = line.trim().split(/\s+/).slice(1).filter((arg) => arg.length > 0);
   const json = globalJson || args.includes("--json");
-  const extras = args.filter((arg) => arg !== "--json");
+  const writeAgents = args.includes("--agents") || args.includes("--write-agents");
+  const yes = args.includes("--yes");
+  const overwrite = args.includes("--overwrite");
+  const validFlags = new Set(["--json", "--agents", "--write-agents", "--yes", "--overwrite"]);
+  const extras = args.filter((arg) => !validFlags.has(arg));
   if (extras.length === 0) {
-    return { ok: true, json };
+    return { ok: true, json, writeAgents, yes, overwrite };
   }
   return {
     ok: false,
@@ -445,8 +797,8 @@ function formatProjectInitArgumentError(
     token: "/init",
     reason: "unexpected-arguments",
     args,
-    valid: ["--json"],
-    examples: ["/init --json"],
+    valid: ["--json", "--agents", "--write-agents", "--yes", "--overwrite"],
+    examples: ["/init --json", "/init --agents --yes"],
     ...(workflow !== undefined ? { workflow } : {})
   };
   if (json) {
@@ -454,18 +806,15 @@ function formatProjectInitArgumentError(
   }
   return [
     "",
-    "  Command not run: /init only accepts --json.",
+    "  Command not run: /init accepts only --json, --agents, --yes, or --overwrite.",
     `  Extra arguments: ${args}`,
     ...(workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(workflow)}`] : []),
     "  Try: /init --json",
-    "  Search: /help init",
     ""
   ].join("\n");
 }
 
-function projectInitWorkflowCockpit(
-  input: Pick<ProjectInitSlashCommandInput, "getLastWorkflowReceipt">
-): ChatWorkflowCockpitSummary | undefined {
+function projectInitWorkflowCockpit(input: ProjectInitSlashCommandInput): ChatWorkflowCockpitSummary | undefined {
   const receipt = input.getLastWorkflowReceipt?.();
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }

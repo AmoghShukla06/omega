@@ -53,7 +53,7 @@ function expectFinalResponseRequired(outcome: unknown, turn: number) {
 
 function expectAnswered(f: Fixture, outcome: unknown, requests: number) {
   expect(f.counts()).toEqual({ requests, notes: 1, writes: 1 });
-  expect(f.requests.at(-1)?.messages.at(-1)).toMatchObject({ role: "tool", name: toolName, toolCallId: "write" });
+  expect(f.requests.at(-1)?.messages.findLast((message) => message.role !== "system")).toMatchObject({ role: "tool", name: toolName, toolCallId: "write" });
   expect(outcome).toMatchObject({ content: answer });
 }
 

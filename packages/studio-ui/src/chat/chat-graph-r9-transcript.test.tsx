@@ -6,7 +6,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioChatMessage } from "@omega/studio-protocol/client";
+import { ConnectionProvider } from "../connection/ConnectionProvider.js";
+import { StudioConnection } from "../connection/connection.js";
 import { Transcript } from "./Transcript.js";
+
+const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
 
 const user = (turn: string, text: string) => ({ role: "user", turn, text }) as unknown as StudioChatMessage;
 const agent = (turn: string, runId: string, status: string) =>
@@ -30,8 +34,10 @@ async function show(messages: readonly StudioChatMessage[]): Promise<HTMLElement
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   await act(async () => {
-    root!.render(<Transcript messages={messages} navigation={messages.map(() => ({ choices: [], index: 0 }))} title="Support" loading={false}
-      showTools={false} actions={false} onChoose={() => undefined} onEdit={() => undefined} onRetry={() => undefined} />);
+    root!.render(<ConnectionProvider connection={connection}>
+      <Transcript messages={messages} navigation={messages.map(() => ({ choices: [], index: 0 }))} title="Support" loading={false}
+        showTools={false} actions={false} onChoose={() => undefined} onEdit={() => undefined} onRetry={() => undefined} />
+    </ConnectionProvider>);
   });
   return host;
 }

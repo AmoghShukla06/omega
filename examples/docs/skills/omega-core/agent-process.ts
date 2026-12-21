@@ -3,7 +3,7 @@
 import { defineHarness, runAgent } from "@future-agi/omega-sdk";
 
 export async function main() {
-  const harness = await defineHarness({ name: "report-desk" }).start();
+  const harness = await defineHarness({ name: "report-desk", sandbox: "local" }).start();
   try {
     const writer = harness.defineAgentProcess({
       name: "report-writer",

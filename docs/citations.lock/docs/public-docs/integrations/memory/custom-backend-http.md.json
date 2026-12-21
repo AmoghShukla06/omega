@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/custom-backend-http.md": {
-      "packages/memory/src/backends/memory-cassandra-client.ts:1": [{ "text": "import { type Socket } from \"node:net\";", "sha": "e6132c37cb57" }],
-      "packages/memory/src/backends/memory-falkordb.ts:20": [{ "text": "import { createRedisRespClient, type RedisClientOptions, type RedisCommandClient, type RedisReply } from \"./memory-redis-client.js\";", "sha": "ef0d66154586" }],
+      "packages/memory/src/backends/memory-cassandra-client.ts:3": [{ "text": "import { type Socket } from \"node:net\";", "sha": "e6132c37cb57" }],
+      "packages/memory/src/backends/memory-falkordb.ts:21": [{ "text": "import { createRedisRespClient, type RedisClientOptions, type RedisCommandClient, type RedisReply } from \"./memory-redis-client.js\";", "sha": "ef0d66154586" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:1-2": [{ "text": "import { createHash, createHmac, pbkdf2Sync, randomBytes } from \"node:crypto\";", "sha": "b22988c9e910" }],
       "packages/memory/src/backends/memory-mysql-client.ts:1-2": [{ "text": "import { createConnection, type Socket } from \"node:net\";", "sha": "61d1697e2a11" }],
       "packages/memory/src/backends/memory-pgvector-client.ts:1": [{ "text": "import { spawn } from \"node:child_process\";", "sha": "ad7364b69ca8" }],

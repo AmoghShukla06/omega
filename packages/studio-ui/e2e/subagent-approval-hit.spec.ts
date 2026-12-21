@@ -155,7 +155,7 @@ describe.each(e2eEngines())("a spawn approval's buttons are hit-testable in %s",
       await page.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 30_000 });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.waitForTimeout(500);
-      // The Arguments box opens on Edit arguments (OME-842).
+      // The Arguments box opens on Edit arguments.
       await page.locator("[data-testid='tool-edit']").last().click();
       await page.locator("[data-testid='tool-raw']").focus();
       await page.waitForTimeout(500);

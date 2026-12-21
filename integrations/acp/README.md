@@ -47,6 +47,15 @@ Point your ACP agent plugin at `integrations/acp/jetbrains-acp.json` (stdio comm
 
 Load `integrations/acp/emacs-acp.el` and register `omega-acp-command` with your ACP client package.
 
+## Model Configuration
+
+The ACP launcher (`integrations/acp/omega-acp.mjs`) resolves its model provider in this order:
+
+1. **Custom OpenAI-compatible gateway/proxy:** `OMEGA_MODEL_BASE_URL` + `OMEGA_MODEL_API_KEY` (optional `OMEGA_MODEL` / `OMEGA_ACP_MODEL`).
+2. **OpenAI custom base URL:** `OPENAI_BASE_URL` + `OPENAI_API_KEY` (when `OMEGA_BACKEND` is unset or `openai`).
+3. **Explicit backend and/or model:** `OMEGA_BACKEND` (or `OMEGA_ACP_BACKEND`, e.g. `openrouter`, `anthropic`, `openai`, `gemini`, `groq`) combined with `OMEGA_MODEL` (or `OMEGA_ACP_MODEL`, either `<model>` or `<vendor>:<model>`), using the matching provider API key env var (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`) or saved `omega login` credentials.
+4. **Offline stub mode:** pass `--echo-test` for deterministic local testing without network credentials.
+
 ## Verification
 
 ```bash

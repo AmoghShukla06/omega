@@ -1,4 +1,4 @@
-// OME-50 r6, found while writing the item 2 REDs (beyond items 1 and 2): a value of 8+ characters split by a
+// r6, found while writing the item 2 REDs (beyond items 1 and 2): a value of 8+ characters split by a
 // two-character sequence introducer ("ESC [", "ESC ]", "ESC P") is not masked whole. The second character of the
 // introducer is not an ignorable character, so environment-variable-name.ts maskedAcrossIgnorable does not see the
 // value across it; the whole-sequence deletion then eats the value's next character (a CSI final byte) or the rest of

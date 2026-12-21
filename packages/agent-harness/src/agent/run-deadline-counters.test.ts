@@ -35,7 +35,8 @@ async function scripted(fractions: readonly number[], extra: Partial<AgentTaskIn
     }
   };
   const handle = createHarnessAgent({
-    profile: leanProfile({ webSearch: false, toolConcurrency: 1 }), provider, instructions: "Work.", extraTools: [work], workdirRoot: root
+    profile: leanProfile({ webSearch: false, toolConcurrency: 1 }), provider, instructions: "Work.", extraTools: [work], workdirRoot: root,
+    sandboxKind: "local"
   });
   const deadline = extra.deadline === undefined ? undefined : { ...extra.deadline, now: () => clock };
   const result = await handle.runTask({ taskId: "dc", goal: "Do the work.", workdir: root, allowedTools: ["work_step"], ...extra, ...(deadline ? { deadline } : {}) });

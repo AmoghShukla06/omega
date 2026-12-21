@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-57: serve's Deploy dialog list (ServeDeployments) re-reads GET /studio/v1/deployments every DEPLOYMENTS_REREAD_MS
+// serve's Deploy dialog list (ServeDeployments) re-reads GET /studio/v1/deployments every DEPLOYMENTS_REREAD_MS
 // while the page is visible, so a CLI deploy, stop or resume shows with no click and no loading flash. A failed re-read
 // keeps the last rows on screen; a hidden page pauses re-reads and reads once on becoming visible again. Deterministic
 // component interactions in jsdom with a stand-in client and fake timers.
@@ -96,7 +96,7 @@ async function mountDeploy(): Promise<HTMLElement> {
 const sheetText = () => document.querySelector<HTMLElement>('[aria-labelledby="deploy-title"]')?.textContent ?? "";
 const walkState = () => document.querySelector<HTMLElement>('[data-testid="deploy-local-deployment-row"][data-name="walk"] [data-testid="deployment-state"]')?.textContent;
 
-describe("OME-57 ServeDeployments periodic re-read", () => {
+describe("ServeDeployments periodic re-read", () => {
   it("re-reads after DEPLOYMENTS_REREAD_MS and shows a stopped row with no click and no loading line", async () => {
     const second = deferred<readonly StudioLocalDeployment[]>();
     let reads = 0;

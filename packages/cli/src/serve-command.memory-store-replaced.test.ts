@@ -1,4 +1,4 @@
-// OME-1160 (Console memory step 10): a fact omega chat corrected is marked on GET /studio/v1/memory/records of
+// (Console memory step 10): a fact omega chat corrected is marked on GET /studio/v1/memory/records of
 // `omega serve --memory-store <path>`. The chat's remember tool writes Lisbon, recall answers its id, and remember with
 // `replaces` writes Porto; the records answer keeps both, the older with `supersededBy` and the newer with `supersedes`.
 // Deterministic fixture: the real chat tools on a sealed FileMemoryStore, real HTTP. Synthetic data only.
@@ -52,7 +52,7 @@ async function serve(name: string, extra: (project: string) => readonly string[]
 
 interface WireRecord { readonly id: string; readonly content: string; readonly supersededBy?: string; readonly supersedes?: string }
 
-describe("omega serve --memory-store marks a fact omega chat corrected (OME-1160)", () => {
+describe("omega serve --memory-store marks a fact omega chat corrected", () => {
   let served: Served;
   let ids: { lisbon: string; porto: string; tea: string };
   beforeAll(async () => {

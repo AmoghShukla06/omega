@@ -620,5 +620,5 @@ async function openChildSession(
   };
 }
 
-/** OME-74 — the per-call receipt tap the tool uses to put where a run ran on its result. */
+/** the per-call receipt tap the tool uses to put where a run ran on its result. */
 export { tapOrchestrationSandboxReceipt, withOrchestrationSandboxReceipt } from "./orchestration-script-sandbox-receipt.js";

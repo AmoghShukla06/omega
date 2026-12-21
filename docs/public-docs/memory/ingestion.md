@@ -180,9 +180,9 @@ Position also lets `turnNeighbours` serve nearby turns and `replyPromotion` pair
 
 <details><summary>Source</summary>
 
-Stored positions: `packages/memory/src/ingest/pipeline.ts:413-421`, `packages/memory/src/internal/source-position.ts:4-31`, `packages/memory/src/internal/session-summary.ts:34-54`, `packages/memory/src/stores/memory.ts:11957-11962`.
+Stored positions: `packages/memory/src/ingest/pipeline.ts:413-421`, `packages/memory/src/internal/source-position.ts:4-31`, `packages/memory/src/internal/session-summary.ts:34-54`, `packages/memory/src/stores/memory.ts:12099-12104`.
 
-Session recap: `packages/core/src/contexts.ts:161-171`, `packages/core/src/contexts.ts:202-212`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11820-11822`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:12350-12358`.
+Session recap: `packages/core/src/contexts.ts:163-173`, `packages/core/src/contexts.ts:204-214`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11962-11964`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:12492-12500`.
 
 Other position readers: `packages/memory/src/types.ts:623-644`, `packages/memory/src/types.ts:589-608`, `packages/memory/src/memory-session-groups.ts:46-65`, `packages/memory/src/memory-session-groups.ts:136-150`, `packages/memory/src/memory-rerank-learned-v1.ts:187-206`, `packages/memory/src/memory-rerank-learned-v1.ts:283-305`.
 
@@ -849,7 +849,7 @@ The exception to "writes nothing": re-ingest removes the old records only after 
 
 <details><summary>Source</summary>
 
-The codes are `MemoryIngestErrorCode` (`packages/memory/src/ingest/types.ts:33-40`). The feed catches per document at `packages/memory/src/ingest/source-pull.ts:261-271`, and an error of the pull loop itself at `packages/memory/src/ingest/source-pull.ts:273-279`; the receipt is `ok` only with no failure (`packages/memory/src/ingest/source-pull.ts:291`). Re-ingest extracts every chunk first (`packages/memory/src/ingest/pipeline.ts:933-945`), finds the previous generation (`packages/memory/src/ingest/pipeline.ts:962-969`), writes chunk by chunk with a rollback on a failed `put` (`packages/memory/src/ingest/pipeline.ts:1247-1259`), and erases the old chunks last (`packages/memory/src/ingest/pipeline.ts:1040`). The store's persistability check is `assertPersistableMemoryRecord` (`packages/memory/src/stores/memory.ts:11020-11037`).
+The codes are `MemoryIngestErrorCode` (`packages/memory/src/ingest/types.ts:33-40`). The feed catches per document at `packages/memory/src/ingest/source-pull.ts:261-271`, and an error of the pull loop itself at `packages/memory/src/ingest/source-pull.ts:273-279`; the receipt is `ok` only with no failure (`packages/memory/src/ingest/source-pull.ts:291`). Re-ingest extracts every chunk first (`packages/memory/src/ingest/pipeline.ts:933-945`), finds the previous generation (`packages/memory/src/ingest/pipeline.ts:962-969`), writes chunk by chunk with a rollback on a failed `put` (`packages/memory/src/ingest/pipeline.ts:1247-1259`), and erases the old chunks last (`packages/memory/src/ingest/pipeline.ts:1040`). The store's persistability check is `assertPersistableMemoryRecord` (`packages/memory/src/stores/memory.ts:11162-11179`).
 
 </details>
 

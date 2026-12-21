@@ -8,7 +8,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "contracts-desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const scanner = harness.defineAgentProcess({
     name: "page-scanner",

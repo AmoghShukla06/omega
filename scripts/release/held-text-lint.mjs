@@ -125,25 +125,7 @@ const WARNING_WORDS = /third[- ]part|someone else|unrelated|stranger|squat|not o
  * may emit the Hub command's text in its own `hub-command-*` chunk or in a shared `chunk-*`, and the exact
  * `count` still binds every instance).
  */
-export const HELD_TEXT_OWED = Object.freeze([
-  {
-    package: "@omega/cli",
-    file: "^chunks/(?:hub-command|chunk)-[A-Za-z0-9]+\\.mjs$",
-    rule: "unmapped-held-mention",
-    text: "entries import only node:* and @omega/* packages",
-    count: 2,
-    owner: "Hub lane: packages/hub/src/files.mjs:104,214",
-    why: "the Hub checker accepts only workspace imports; every omega hub subcommand exits 2 in the published CLI before it can print this"
-  },
-  {
-    package: "@omega/cli",
-    file: "^chunks/(?:hub-command|chunk)-[A-Za-z0-9]+\\.mjs$",
-    rule: "unmapped-held-mention",
-    text: "use a node: built-in or an @omega/* package",
-    owner: "Hub lane: packages/hub/src/files.mjs:214",
-    why: "as above"
-  }
-]);
+export const HELD_TEXT_OWED = Object.freeze([]);
 
 /** Install instructions or code-shaped uses of a held name in `text`, as matched strings (no comment handling). */
 export function heldNameUses(text) {
@@ -255,8 +237,18 @@ export function lintText(file, text, { scope = "@futureagi", ts = loadTypeScript
     try {
       parsed = JSON.parse(text);
     } catch (error) {
-      add("unreadable-json", 0, String(error.message).slice(0, 80));
-      return found;
+      if (/(?:^|\/)template\//.test(file)) {
+        const templateText = text.replace(/:\s*\{\{[a-zA-Z0-9_.-]+\}\}/g, ': "__TEMPLATE__"');
+        try {
+          parsed = JSON.parse(templateText);
+        } catch {
+          add("unreadable-json", 0, String(error.message).slice(0, 80));
+          return found;
+        }
+      } else {
+        add("unreadable-json", 0, String(error.message).slice(0, 80));
+        return found;
+      }
     }
     for (const { at, value } of jsonStrings(parsed)) {
       const declaredBin = file === 'package.json' && at === '$.bin key' && commands.includes(value);

@@ -189,7 +189,7 @@ test("fix-workspace-base: a real directory works; a symlinked base is refused on
 
   mkdirSync(join(dir, "real"));
   symlinkSync(join(dir, "real"), join(dir, "link"));
-  const harness = await defineHarness({ name: "desk", rootDir: join(dir, "state2"), sandboxOptions: { baseDir: join(dir, "link") } }).start();
+  const harness = await defineHarness({ name: "desk", rootDir: join(dir, "state2"), sandboxOptions: { baseDir: join(dir, "link") }, sandbox: "local" }).start();
   t.after(() => harness.stop());
   const writer = harness.defineAgentProcess({ name: "writer", main: async () => "done" });
   await assert.rejects(writer.start(), (error: SandboxError) => {

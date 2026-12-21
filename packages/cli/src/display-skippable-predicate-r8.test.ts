@@ -1,4 +1,4 @@
-// OME-50 r8 item 5 (fi-security): the ONE predicate of the matching views and the read scope, isDisplaySkippable, is
+// r8 item 5 (fi-security): the ONE predicate of the matching views and the read scope, isDisplaySkippable, is
 // built from Unicode properties (Default_Ignorable_Code_Point, Cf, Cc, Zl, Zp) plus the tag (U+E0000-U+E007F) and
 // variation-selector supplement (U+E0100-U+E01EF) blocks, and is a superset of DISPLAY_INVISIBLE_CHARACTERS (what the
 // display normalisation deletes) and of the earlier Cc/Cf/Default_Ignorable set. The test enumerates every code point
@@ -11,7 +11,7 @@ const EARLIER = /^[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]$/u;
 const INVISIBLE = new RegExp(`^${DISPLAY_INVISIBLE_SOURCE}$`, "u");
 const inBlocks = (point: number): boolean => (point >= 0xe0000 && point <= 0xe007f) || (point >= 0xe0100 && point <= 0xe01ef);
 
-describe("OME-50 r8 P2-5: isDisplaySkippable", () => {
+describe("r8 P2-5: isDisplaySkippable", () => {
   it("equals the property query plus the tag and variation-selector blocks at every code point", () => {
     const differ: string[] = [];
     let count = 0, invisible = 0, earlier = 0;

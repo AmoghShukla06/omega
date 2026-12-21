@@ -1,6 +1,6 @@
 // ARCHITECTURE.md's repository map must name every workspace package and every
 // tracked top-level folder, and its relative links must resolve, so a new
-// contributor can go from CONTRIBUTING.md to the right package (OME-2617).
+// contributor can go from CONTRIBUTING.md to the right package.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";

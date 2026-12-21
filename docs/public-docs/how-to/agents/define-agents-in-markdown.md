@@ -152,7 +152,7 @@ The frontmatter fields, and what each compiles to on the managed spec:
 | `tools` | list of tool names | none | `allowedTools` |
 | `skills` | list of skill names | none | `allowedSkills` |
 | `memory` | a scope, or `{ scope, id }` | scope `agent`, id `<name>-scope` | `memoryScope` |
-| `sandbox` | `{ kind, envPassthrough, browserAllowedOrigins }` | `kind: local` | `sandboxPolicy` |
+| `sandbox` | `{ kind, envPassthrough, browserAllowedOrigins }` | required for `compileAgentDefinition`: `kind: container` or `kind: local` | `sandboxPolicy` |
 | `approvals` | `{ riskyActions, approvers, unattended }` | `riskyActions: require_approval` | `approvalPolicy` |
 | `budgets` | `maxCostUsd`, `maxTokens`, `maxSandboxCpuMs`, `maxSandboxStorageBytes`, `perTask`, `monthly` | none | `budget` |
 | `schedule` | a cron expression | none | `schedule` |
@@ -168,7 +168,7 @@ The frontmatter fields, and what each compiles to on the managed spec:
 <!-- include: examples/docs/gaps/gap-work/definitions/floor.ts#L10-L29 -->
 ```ts
 const file = (approvals: string) =>
-  `---\nname: ops-bot\ndescription: Restarts services.\napprovals:\n${approvals}\n---\nRestart.`;
+  `---\nname: ops-bot\ndescription: Restarts services.\nsandbox:\n  kind: container\napprovals:\n${approvals}\n---\nRestart.`;
 
 export async function main() {
   for (const approvals of [
@@ -200,7 +200,7 @@ refused: approvals_floor_violation
 
 <details><summary>Source</summary>
 
-The fields and their checks (`packages/core/src/harness-os/agent-definition/parse.ts:30-115`, `:157-408`); the YAML subset (`packages/core/src/harness-os/agent-definition/frontmatter.ts:1-14`); the mapping to the spec (`packages/core/src/harness-os/agent-definition/compile.ts:43-107`); the loader (`packages/core/src/harness-os/agent-definition/loader.ts:40-96`); the error codes (`packages/core/src/harness-os/agent-definition/errors.ts:15-33`).
+The fields and their checks (`packages/core/src/harness-os/agent-definition/parse.ts:30-115`, `:157-408`); the YAML subset (`packages/core/src/harness-os/agent-definition/frontmatter.ts:1-14`); the mapping to the spec (`packages/core/src/harness-os/agent-definition/compile.ts:44-117`); the loader (`packages/core/src/harness-os/agent-definition/loader.ts:40-96`); the error codes (`packages/core/src/harness-os/agent-definition/errors.ts:15-33`).
 
 </details>
 

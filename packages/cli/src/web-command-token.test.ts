@@ -1,9 +1,9 @@
-// `omega web` authenticates its callers with a per-start token (known issue: it relied on loopback plus Origin and Host
-// checks, so any local process, or another user on the host, could drive it). The address printed at start carries a
-// one-time launch token; the page exchanges it for an HttpOnly, SameSite=Strict session cookie and drops it from the URL.
-// Every /api/ request needs that session; the Origin and Host checks still apply on top.
+// `omega web` authenticates browser sessions with a one-time launch token exchanged for a URL-fragment
+// session token sent via `x-omega-web-session` (never via `Set-Cookie` and never accepted as `Authorization: Bearer`).
+// Every /api/ request needs that session; the Origin, Host, and Sec-Fetch-Site checks still apply on top.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { request as httpRequest } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createWebChatServer, webCommand, type WebChatServerHandle } from "./web-command.js";
 
 interface Answer { readonly status: number; readonly body: string; readonly headers: Record<string, string | string[] | undefined> }
@@ -32,14 +32,23 @@ function launchToken(handle: WebChatServerHandle): string {
   return token!;
 }
 
-/** Exchanges the launch token as a browser would: the session cookie it sets. */
+/** Exchanges the launch token as a browser would. */
 async function exchange(handle: WebChatServerHandle, token = launchToken(handle)): Promise<Answer> {
   return raw(handle.port, { method: "GET", path: `/?token=${encodeURIComponent(token)}`, headers: LOCAL });
+}
+
+/** Extracts the session token from the 303 `Location: /#s=<token>` fragment. */
+function fragmentSessionOf(answer: Answer): string {
+  const loc = typeof answer.headers.location === "string" ? answer.headers.location : "";
+  const match = /^\/#s=([A-Za-z0-9_-]{32,})$/.exec(loc);
+  expect(match, `expected /#s=<token> redirect, got ${JSON.stringify(loc)}`).not.toBeNull();
+  return match![1]!;
 }
 
 describe("omega web — per-start token", () => {
   let handle: WebChatServerHandle | undefined;
   afterEach(async () => {
+    vi.useRealTimers();
     await handle?.close();
     handle = undefined;
   });
@@ -51,39 +60,117 @@ describe("omega web — per-start token", () => {
       expect(answer.status, `${method} ${path}`).toBe(401);
       expect(JSON.parse(answer.body)).toMatchObject({ error: "unauthorized" });
     }
-    // A session cookie that is not this server's, and a bearer header that is not, are refused too.
+    expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, "x-omega-web-session": "forged" } })).status).toBe(401);
     expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, cookie: `omega_web_session_${String(handle.port)}=forged` } })).status).toBe(401);
     expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, authorization: "Bearer forged" } })).status).toBe(401);
   });
 
-  it("the browser URL printed at start carries a one-time token that is exchanged for an HttpOnly, SameSite=Strict cookie and removed from the URL", async () => {
+  it("exchanges the one-time launch token for a URL-fragment session with zero Set-Cookie, refuses Cookie/Bearer replays, and hides all session material from unauthenticated GET /", async () => {
     handle = await createWebChatServer({ backend: "echo" });
     expect(handle.launchUrl.startsWith(`${handle.url}/?token=`)).toBe(true);
+
+    // Unauthenticated GET / leaks no session secret, no path scope, and sets no cookie.
+    const unauthPage = await raw(handle.port, { method: "GET", path: "/", headers: LOCAL });
+    expect(unauthPage.status).toBe(200);
+    expect(unauthPage.headers["set-cookie"]).toBeUndefined();
+    expect(unauthPage.headers["cache-control"]).toBe("no-store");
+    expect(unauthPage.headers["referrer-policy"]).toBe("no-referrer");
+    expect(unauthPage.body).not.toContain("API_PREFIX");
+    expect(unauthPage.body).not.toContain("/api/s/");
+    expect(unauthPage.body).not.toContain(launchToken(handle));
+    expect(unauthPage.body).toContain("x-omega-web-session");
+    expect(unauthPage.body).toContain('credentials = "omit"');
+
+    // Launch exchange delivers session via URL fragment and NEVER sets a browser cookie.
     const exchanged = await exchange(handle);
     expect(exchanged.status).toBe(303);
-    expect(exchanged.headers.location).toBe("/"); // The token leaves the address bar and the history.
-    const cookie = [exchanged.headers["set-cookie"] ?? []].flat().find((value) => value.startsWith(`omega_web_session_${String(handle!.port)}=`));
-    expect(cookie).toBeDefined();
-    expect(cookie).toMatch(/;\s*HttpOnly/i);
-    expect(cookie).toMatch(/;\s*SameSite=Strict/i);
-    const pathMatch = /;\s*Path=(\/api\/s\/[A-Za-z0-9_-]+\/)/i.exec(cookie!);
-    expect(pathMatch).not.toBeNull();
-    expect(cookie).toMatch(/;\s*Max-Age=\d+/i);
-    const cookiePath = pathMatch![1]!;
-    const session = cookie!.split(";")[0]!;
-    const sessionValue = session.split("=")[1]!;
-    expect(session).not.toContain(launchToken(handle)); // The session is not the printed token.
-    // OME-1960: the browser session cookie works ONLY on its per-start unguessable path, never on plain `/api/*` and never as Authorization: Bearer.
-    expect((await raw(handle.port, { method: "POST", path: "/api/chat", headers: { ...LOCAL, cookie: session, "content-type": "application/json" }, body: chat("hello") })).status).toBe(401);
+    expect(exchanged.headers["set-cookie"]).toBeUndefined();
+    expect(exchanged.headers["cache-control"]).toBe("no-store");
+    expect(exchanged.headers["referrer-policy"]).toBe("no-referrer");
+    const sessionValue = fragmentSessionOf(exchanged);
+    expect(sessionValue).not.toContain(launchToken(handle));
+
+    // Re-fetching GET / still leaks neither the launch token nor the minted session token.
+    const pageAfter = await raw(handle.port, { method: "GET", path: "/", headers: LOCAL });
+    expect(pageAfter.status).toBe(200);
+    expect(pageAfter.headers["set-cookie"]).toBeUndefined();
+    expect(pageAfter.body).not.toContain(sessionValue);
+
+    // Browser session token is refused as Cookie and as Authorization: Bearer.
+    expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, cookie: `omega_web_session_${String(handle.port)}=${sessionValue}` } })).status).toBe(401);
     expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, authorization: `Bearer ${sessionValue}` } })).status).toBe(401);
-    expect((await raw(handle.port, { method: "GET", path: `${cookiePath}traces`, headers: { ...LOCAL, authorization: `Bearer ${sessionValue}` } })).status).toBe(401);
-    const answer = await raw(handle.port, { method: "POST", path: `${cookiePath}chat`, headers: { ...LOCAL, cookie: session, "content-type": "application/json" }, body: chat("hello") });
+    // Programmatic handle cookie value replayed as Authorization: Bearer is also refused.
+    const handleCookieValue = handle.cookie.split("=")[1]!;
+    expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, authorization: `Bearer ${handleCookieValue}` } })).status).toBe(401);
+    expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, "x-omega-web-session": handleCookieValue } })).status).toBe(401);
+
+    // Browser session token works in `x-omega-web-session`.
+    const answer = await raw(handle.port, {
+      method: "POST",
+      path: "/api/chat",
+      headers: { ...LOCAL, "x-omega-web-session": sessionValue, "content-type": "application/json" },
+      body: chat("hello")
+    });
     expect(answer.status).toBe(200);
     expect((JSON.parse(answer.body) as { reply: string }).reply).toContain("Echo: hello");
-    // Cross-port / cross-site Sec-Fetch-Site is refused on API calls (OME-1960).
-    expect((await raw(handle.port, { method: "GET", path: `${cookiePath}traces`, headers: { ...LOCAL, cookie: session, "sec-fetch-site": "same-site" } })).status).toBe(403);
-    // The handle's own session works the same way (what the CLI's own callers and these tests use).
+
+    // Cross-port / cross-site Sec-Fetch-Site is refused on API calls.
+    expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, "x-omega-web-session": sessionValue, "sec-fetch-site": "same-site" } })).status).toBe(403);
+    // The programmatic handle cookie works on /api/* (never set in browser responses).
     expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, cookie: handle.cookie } })).status).toBe(200);
+  });
+
+  it("a sibling 127.0.0.1 server on another port cannot harvest a session cookie or learn any API prefix from GET /", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    const siblingCookies: Array<string | undefined> = [];
+    const sibling = createServer((req, res) => {
+      siblingCookies.push(req.headers.cookie);
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end("sibling");
+    });
+    await new Promise<void>((resolve) => sibling.listen(0, "127.0.0.1", () => resolve()));
+    const siblingPort = (sibling.address() as AddressInfo).port;
+    try {
+      // Simulate a browser cookie jar for host 127.0.0.1 across all ports.
+      const hostCookieJar: string[] = [];
+      const recordSetCookies = (answer: Answer) => {
+        for (const sc of [answer.headers["set-cookie"] ?? []].flat()) {
+          hostCookieJar.push(sc.split(";")[0]!);
+        }
+      };
+
+      // Browser exchanges launch URL and loads `/`.
+      const exchanged = await exchange(handle);
+      recordSetCookies(exchanged);
+      const loaded = await raw(handle.port, { method: "GET", path: "/", headers: LOCAL });
+      recordSetCookies(loaded);
+
+      // Browser visits a sibling server on 127.0.0.1:<other>; host cookie jar has zero cookies to send.
+      expect(hostCookieJar).toEqual([]);
+      const siblingResp = await raw(siblingPort, {
+        method: "GET",
+        path: "/api/traces",
+        headers: { host: `127.0.0.1:${String(siblingPort)}`, ...(hostCookieJar.length > 0 ? { cookie: hostCookieJar.join("; ") } : {}) }
+      });
+      expect(siblingResp.status).toBe(200);
+      expect(siblingCookies).toEqual([undefined]);
+
+      // Sibling scraping unauthenticated GET / on omega web learns no scope or session secret.
+      const scraped = await raw(handle.port, { method: "GET", path: "/", headers: LOCAL });
+      expect(scraped.body).not.toMatch(/\/api\/s\/[A-Za-z0-9_-]+/);
+      expect(scraped.body).not.toContain(fragmentSessionOf(exchanged));
+    } finally {
+      await new Promise<void>((resolve) => sibling.close(() => resolve()));
+    }
+  });
+
+  it("browser fragment session expires after 8 hours", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    handle = await createWebChatServer({ backend: "echo" });
+    const sessionValue = fragmentSessionOf(await exchange(handle));
+    expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, "x-omega-web-session": sessionValue } })).status).toBe(200);
+    vi.setSystemTime(Date.now() + 8 * 60 * 60_000 + 1_000);
+    expect((await raw(handle.port, { method: "GET", path: "/api/traces", headers: { ...LOCAL, "x-omega-web-session": sessionValue } })).status).toBe(401);
   });
 
   it("a wrong or reused one-time token is refused", async () => {
@@ -140,9 +227,9 @@ describe("omega web — per-start token", () => {
         await raw(port, { method: "GET", path: `/api/traces?token=${token}`, headers: LOCAL })
       ];
       const exchanged = await raw(port, { method: "GET", path: `/?token=${token}`, headers: LOCAL });
-      const session = [exchanged.headers["set-cookie"] ?? []].flat()[0]!.split(";")[0]!.split("=")[1]!;
+      const session = fragmentSessionOf(exchanged);
       bodies.push(await raw(port, { method: "GET", path: `/?token=${token}`, headers: LOCAL }));
-      bodies.push(await raw(port, { method: "POST", path: "/api/chat", headers: { ...LOCAL, cookie: `omega_web_session_${String(port)}=${session}`, origin: "https://evil.example" }, body: chat("x") }));
+      bodies.push(await raw(port, { method: "POST", path: "/api/chat", headers: { ...LOCAL, "x-omega-web-session": session, origin: "https://evil.example" }, body: chat("x") }));
       for (const answer of bodies) {
         expect(answer.status).toBeGreaterThanOrEqual(400);
         expect(answer.body).not.toContain(token);
@@ -156,33 +243,31 @@ describe("omega web — per-start token", () => {
     }
   });
 });
-describe("omega web --allow-remote: cookie flags, one-time address, boot warning (KI-101 ruling)", () => {
+
+describe("omega web --allow-remote: cookie-free fragment session, one-time address, boot warning", () => {
   let handle: WebChatServerHandle | undefined;
   afterEach(async () => {
     vi.useRealTimers();
     await handle?.close();
     handle = undefined;
   });
-  const cookieOf = (answer: Answer): string => [answer.headers["set-cookie"] ?? []].flat()[0] ?? "";
 
-  it("the session cookie is always HttpOnly, SameSite=Strict and Path=/, and is Secure only for https or X-Forwarded-Proto https", async () => {
+  it("never sets Set-Cookie over plain HTTP or proxied HTTPS, and always delivers the session in the no-store URL fragment", async () => {
     handle = await createWebChatServer({ backend: "echo" });
-    const plain = cookieOf(await exchange(handle));
-    expect(plain).toMatch(/;\s*HttpOnly/);
-    expect(plain).toMatch(/;\s*SameSite=Strict/);
-    expect(plain).toMatch(/;\s*Path=\//);
-    expect(plain).not.toMatch(/;\s*Secure/i);
+    const plain = await exchange(handle);
+    expect(plain.status).toBe(303);
+    expect(plain.headers["set-cookie"]).toBeUndefined();
+    expect(plain.headers["cache-control"]).toBe("no-store");
+    expect(plain.headers["referrer-policy"]).toBe("no-referrer");
+    expect(fragmentSessionOf(plain)).toMatch(/^[A-Za-z0-9_-]{32,}$/);
     await handle.close();
+
     handle = await createWebChatServer({ backend: "echo" });
-    const proxied = cookieOf(await raw(handle.port, { method: "GET", path: `/?token=${launchToken(handle)}`, headers: { ...LOCAL, "x-forwarded-proto": "https" } }));
-    expect(proxied).toMatch(/;\s*HttpOnly/);
-    expect(proxied).toMatch(/;\s*SameSite=Strict/);
-    expect(proxied).toMatch(/;\s*Path=\//);
-    expect(proxied).toMatch(/;\s*Secure/);
-    await handle.close();
-    handle = await createWebChatServer({ backend: "echo" });
-    const http = cookieOf(await raw(handle.port, { method: "GET", path: `/?token=${launchToken(handle)}`, headers: { ...LOCAL, "x-forwarded-proto": "http" } }));
-    expect(http).not.toMatch(/;\s*Secure/i);
+    const proxied = await raw(handle.port, { method: "GET", path: `/?token=${launchToken(handle)}`, headers: { ...LOCAL, "x-forwarded-proto": "https" } });
+    expect(proxied.status).toBe(303);
+    expect(proxied.headers["set-cookie"]).toBeUndefined();
+    expect(proxied.headers["cache-control"]).toBe("no-store");
+    expect(fragmentSessionOf(proxied)).toMatch(/^[A-Za-z0-9_-]{32,}$/);
   });
 
   it("the one-time address expires after 10 minutes: a fixed 403, no cookie, and the token is not spent by a wrong one", async () => {
@@ -268,7 +353,10 @@ describe("omega web --allow-remote: cookie flags, one-time address, boot warning
       const printed = /running at (http:\/\/\S+)/.exec(stdout)?.[1];
       expect(printed).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
       const port = Number(new URL(printed!).port);
-      expect((await raw(port, { method: "GET", path: `/?token=${token}`, headers: LOCAL })).status).toBe(303);
+      const exchanged = await raw(port, { method: "GET", path: `/?token=${token}`, headers: LOCAL });
+      expect(exchanged.status).toBe(303);
+      expect(exchanged.headers["set-cookie"]).toBeUndefined();
+      expect(fragmentSessionOf(exchanged)).toMatch(/^[A-Za-z0-9_-]{32,}$/);
     } finally {
       for (const listener of process.listeners("SIGINT").filter((one) => !before.includes(one))) (listener as (signal: string) => void)("SIGINT");
       await done;

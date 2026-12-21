@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { scriptedModel } from "@omega/core/testing";
+import { scriptedModel } from "@future-agi/omega-core/testing";
 import { createGateway, createModel, createSupportBrain, createWebhookServer, listen, post, runWebhookDemo } from "./index.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.

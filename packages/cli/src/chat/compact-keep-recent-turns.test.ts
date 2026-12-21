@@ -1,5 +1,5 @@
 /**
- * OME-1281 (OME-1135 keep-recent): `/compact --keep-recent <n>` keeps the last n TURNS as written, as its plain receipt
+ * (keep-recent): `/compact --keep-recent <n>` keeps the last n TURNS as written, as its plain receipt
  * and the docs say ("the last 2 turns stay as written"). The memory demo ran `/compact --keep-recent 2` on five turns and
  * got "3/3 message(s) in 1 turn(s)": the flag reached core's planner as a message count.
  *
@@ -77,11 +77,11 @@ const splitOf = (receipt: CompactJson) => ({
   folded: receipt.folded
 });
 
-describe("/compact --keep-recent <n> keeps the last n turns (OME-1281)", () => {
+describe("/compact --keep-recent <n> keeps the last n turns", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1281-turns-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1281-turns-"));
     workspace = path.join(parent, "garnet-ws");
     mkdirSync(workspace);
   });

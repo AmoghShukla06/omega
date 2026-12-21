@@ -321,12 +321,18 @@ export function formatFailoverReceipt(input: {
   return `⇄ failover — ${input.from} was ${input.reason}; switched to ${input.to}, re-running this turn`;
 }
 
-/** A failed alternate never becomes the session's new default route. */
+/**
+ * A failed alternate never becomes the session's new default route. `reason` is one label from
+ * {@link describeFailoverFailure} (never the provider's own text, which can carry a key); without one the
+ * receipt reads as it always has.
+ */
 export function formatFailoverRollbackReceipt(input: {
   readonly target: string;
   readonly restored: string;
+  readonly reason?: string;
 }): string {
-  return `⇄ automatic failover to ${input.target} did not complete; restored ${input.restored}`;
+  const why = input.reason !== undefined && input.reason.length > 0 ? ` (${input.reason})` : "";
+  return `⇄ automatic failover to ${input.target} did not complete${why}; restored ${input.restored}`;
 }
 
 /** Resume receipt — emitted only when a real checkpoint (≥1 succeeded tool step) exists. */
@@ -334,3 +340,108 @@ export function formatResumeReceipt(keptResults: number): string {
   const n = Math.max(1, Math.floor(keptResults));
   return `↺ resumed from checkpoint — kept ${n} tool result${n === 1 ? "" : "s"}; continuing this turn`;
 }
+
+/**
+ * Why an automatic failover target failed, as ONE label from a closed set — never the provider's own text,
+ * which can echo a key, an account id or a request body. The rollback receipt names it:
+ * "⇄ automatic failover to OpenRouter did not complete (key rejected); restored gpt-5.6-sol".
+ */
+export const FAILOVER_FAILURE_REASONS = Object.freeze({
+  revoked: "sign-in revoked",
+  keyRejected: "key rejected",
+  accessDenied: "access denied",
+  usageLimit: "usage limit reached",
+  outOfCredit: "out of credit",
+  noRoute: "no route to that model",
+  timedOut: "timed out",
+  overloaded: "overloaded",
+  rateLimited: "rate limited",
+  unavailable: "unavailable",
+  serverError: "server error",
+  unreachable: "provider unreachable",
+  streamStalled: "stream stalled",
+  safety: "blocked by the provider's safety policy",
+  interrupted: "interrupted",
+  superseded: "a newer turn took over",
+  routeChanged: "the model was changed",
+  noCredential: "no credential for it",
+  unknown: "unrecognized error",
+} as const);
+
+export type FailoverFailureReason = (typeof FAILOVER_FAILURE_REASONS)[keyof typeof FAILOVER_FAILURE_REASONS];
+
+const NO_ROUTE_PATTERNS: readonly RegExp[] = [
+  /\b404\b/,
+  /\bnot[ _-]?found\b/i,
+  /\bno endpoints?\b/i,
+  /\bno (?:allowed )?providers?\b/i,
+  /\bno route\b/i,
+  /\bdoes not exist\b/i,
+  /\bunknown model\b/i,
+  /\bmodel_not_found\b/i,
+  /\bunsupported model\b/i,
+];
+
+const TIMEOUT_PATTERNS: readonly RegExp[] = [
+  /\btimed?[ _-]?out\b/i,
+  /\btimeout\b/i,
+  /\betimedout\b/i,
+  /\b408\b/,
+  /\b504\b/,
+  /\bdeadline exceeded\b/i,
+];
+
+/** Classify the alternate's failure into one {@link FAILOVER_FAILURE_REASONS} label. Reads the error; prints none of it. */
+export function describeFailoverFailure(error: unknown): FailoverFailureReason {
+  if (error instanceof Error && error.name === "AbortError") return FAILOVER_FAILURE_REASONS.interrupted;
+  const text = errorText(error);
+  if (isRevokedOAuthError(text)) return FAILOVER_FAILURE_REASONS.revoked;
+  if (isAuthError(text)) return FAILOVER_FAILURE_REASONS.keyRejected;
+  if (/\b403\b|\bforbidden\b|\bpermission denied\b/i.test(text)) return FAILOVER_FAILURE_REASONS.accessDenied;
+  if (isUsageLimitError(text)) return FAILOVER_FAILURE_REASONS.usageLimit;
+  if (isQuotaError(text)) return FAILOVER_FAILURE_REASONS.outOfCredit;
+  if (NO_ROUTE_PATTERNS.some((re) => re.test(text))) return FAILOVER_FAILURE_REASONS.noRoute;
+  if (TIMEOUT_PATTERNS.some((re) => re.test(text))) return FAILOVER_FAILURE_REASONS.timedOut;
+  if (/\boverloaded\b|\b529\b/i.test(text)) return FAILOVER_FAILURE_REASONS.overloaded;
+  if (/\b429\b|rate.?limit|too many requests/i.test(text)) return FAILOVER_FAILURE_REASONS.rateLimited;
+  if (/\b503\b|\b(?:temporarily|service) unavailable\b/i.test(text)) return FAILOVER_FAILURE_REASONS.unavailable;
+  if (isStreamStallError(text)) return FAILOVER_FAILURE_REASONS.streamStalled;
+  if (isNetworkError(text)) return FAILOVER_FAILURE_REASONS.unreachable;
+  if (isSafetyRefusalError(text)) return FAILOVER_FAILURE_REASONS.safety;
+  if (/\b5\d\d\b|web server is returning|\bbad gateway\b/i.test(text)) return FAILOVER_FAILURE_REASONS.serverError;
+  return FAILOVER_FAILURE_REASONS.unknown;
+}
+
+/**
+ * Why the live switch to a failover target was refused before any request was sent, as one label, or
+ * undefined when nothing should be said (a newer turn or a manual switch superseded it and says its own).
+ */
+export function describeFailoverSwitchFailure(reason: string | undefined): FailoverFailureReason | undefined {
+  const text = reason ?? "";
+  if (/\bsuperseded\b/i.test(text)) return undefined;
+  if (/\bnot configured\b|\blog in\b|\bno (?:api )?key\b|\bmissing (?:api )?key\b/i.test(text)) {
+    return FAILOVER_FAILURE_REASONS.noCredential;
+  }
+  if (/\bunknown model provider\b/i.test(text)) return FAILOVER_FAILURE_REASONS.noRoute;
+  return describeFailoverFailure(new Error(text));
+}
+
+/** The failover never bound its target (see {@link describeFailoverSwitchFailure}); the turn stays where it was. */
+export function formatFailoverSkippedReceipt(input: {
+  readonly target: string;
+  readonly kept: string;
+  readonly reason: string;
+}): string {
+  return `⇄ automatic failover to ${input.target} did not start (${input.reason}); staying on ${input.kept}`;
+}
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import {
+  isAuthError,
+  isNetworkError,
+  isQuotaError,
+  isRevokedOAuthError,
+  isSafetyRefusalError,
+  isStreamStallError,
+  isUsageLimitError,
+} from "./auth-error-hint.js";

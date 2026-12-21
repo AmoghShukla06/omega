@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (grade r3): the run record's capture sentence says what --content-lane=off changes and what it does
+// round 7 (grade r3): the run record's capture sentence says what --content-lane=off changes and what it does
 // not, and the chain line, its disclosure and the entries come first in the drawer, before the evaluations, the
 // feedback and the run's notifications. Deterministic fixtures only.
 import { act } from "react";
@@ -53,7 +53,7 @@ async function render(shown: readonly StudioListedReceipt[]) {
 const order = () => [...host.querySelectorAll<HTMLElement>("[data-testid]")].map((node) => node.dataset.testid!)
   .filter((id) => ["chain-status", "chain-content", "receipts", "panel-gateway", "panel-evaluations", "panel-score", "panel-feedback", "panel-notifications"].includes(id));
 
-describe("OME-842 r7: the run record", () => {
+describe("r7: the run record", () => {
   it("R7-CAPTURE-SENTENCE says what --content-lane=off keeps out of new receipts, that omega serve has no capture-off option, and what changing modes leaves", async () => {
     expect(LIMIT_CAPTURE).toBe("To keep instruction text and edited values out of new receipts, restart omega dev with --content-lane=off. " +
       "omega serve has no capture-off option. Changing modes does not erase existing receipts, and run outputs can still contain those values.");

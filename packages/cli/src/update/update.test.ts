@@ -216,9 +216,10 @@ describe("detectInstallMethod (probed)", () => {
       rmSync(path.dirname(path.dirname(installDir)), { recursive: true, force: true });
     }
   });
-  it("the staged release package installed from a registry is npm's, under the name its manifest records", () => {
+  it("the staged release package installed from a registry is npm's, under the name its manifest records, with its global prefix", () => {
     const entry = registryLayout();
-    expect(detectInstallMethod(entry)).toEqual({ kind: "npm-registry", packageName: "@futureagi/omega", version: "0.1.0" });
+    const prefix = realpathSync(path.resolve(path.dirname(entry), "..", "..", "..", ".."));
+    expect(detectInstallMethod(entry)).toEqual({ kind: "npm-registry", packageName: "@futureagi/omega", version: "0.1.0", prefix });
   });
   it("a release identity that names a third-party-held package, or disagrees with the manifest, is no identity", () => {
     const held = registryLayout({ ...STAGED_MANIFEST, omegaRelease: { schemaVersion: 1, published: { cli: "@futureagi/omega", core: "@omega/core" } } });
@@ -241,10 +242,14 @@ describe("updateInstructionFor — install-aware copy", () => {
     expect(copy).not.toContain("@omega/");
     expect(copy).not.toContain("reinstall");
   });
-  it("a registry install names npm and the package it was installed as", () => {
-    const copy = updateInstructionFor({ kind: "npm-registry", packageName: "@futureagi/omega", version: "0.1.0" });
+  it("a global registry install names npm, the package it was installed as and its prefix; a project's copy, the project command", () => {
+    const copy = updateInstructionFor({ kind: "npm-registry", packageName: "@futureagi/omega", version: "0.1.0", prefix: "/usr/local" });
     expect(copy).toContain("npm install -g @futureagi/omega@latest");
+    expect(copy).toContain("/usr/local");
     expect(copy).not.toContain("@omega/");
+    const local = updateInstructionFor({ kind: "npm-registry", packageName: "@futureagi/omega", version: "0.1.0" });
+    expect(local).toContain("`npm install @futureagi/omega@latest` in that project");
+    expect(local).not.toContain("-g");
   });
   it("git checkout names the checkout and both update routes", () => {
     const copy = updateInstructionFor({ kind: "git-checkout", root: "/repo" });
@@ -528,22 +533,24 @@ describe("F-123 — no default release server: a bundle install makes no network
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("a registry install is updated by npm: the npm command, no request, and --yes never swaps files npm manages", async () => {
+  it("a project's registry copy gets the npm command only: no request, and --yes changes nothing", async () => {
     const fetchSpy = manifestFetchSpy();
     vi.stubGlobal("fetch", fetchSpy);
     const REGISTRY = { kind: "npm-registry", packageName: "@futureagi/omega", version: "0.1.0" } as const;
     const env = { ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "https://r.example" };
     const plain = captureOut(env);
     expect(await runUpdateCommand([], plain.io, REGISTRY)).toBe(0);
-    expect(plain.text()).toContain("npm install -g @futureagi/omega@latest");
     expect(plain.text()).toContain("npm install @futureagi/omega@latest");
+    expect(plain.text()).toContain("that project owns it, so omega changes nothing");
     const yes = captureOut(env);
     expect(await runUpdateCommand(["--yes"], yes.io, REGISTRY)).toBe(1);
-    expect(yes.text()).toContain("not replacing files npm manages");
+    expect(yes.text()).toContain("that project owns it, so omega changes nothing");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    // The launch refresh reads the registry (never the release server) and prints nothing; a project's copy is never updated by it.
     const background = captureOut(env);
     expect(await runUpdateCommand(["--check", "--background"], background.io, REGISTRY)).toBe(0);
     expect(background.text()).toBe("");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy.mock.calls.map((call) => String(call[0]))).toEqual(["https://registry.npmjs.org/%40futureagi%2Fomega/latest"]);
     expect(formatRollbackInstruction(decideRollback(REGISTRY, { version: "0.1.0", priorVersion: "0.0.9" }))).toContain("npm i -g @futureagi/omega@0.0.9");
   });
 

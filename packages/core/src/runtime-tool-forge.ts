@@ -246,7 +246,7 @@ export interface ToolForgeResult {
   /** Present iff `adopted` is false: why, in one sentence built only from what ran (`forgeNotAdoptedReason`). */
   readonly reason?: string;
   /** The forge failed: `ForgeCodegenUnparseableError` or `ForgeNoTestsError` (nothing to test), or a step's thrown error. */
-  readonly error?: Error; /** OME-1236: when `adopted`, the final name the tool is registered and persisted under (the one to call); on a name refusal, the name refused (absent for `empty-name`). */ readonly toolName?: string; /** Present when the forge refused the call for its name, before the writer was asked: why, typed. */ readonly refused?: ForgeToolNameRefusalKind;
+  readonly error?: Error; /** when `adopted`, the final name the tool is registered and persisted under (the one to call); on a name refusal, the name refused (absent for `empty-name`). */ readonly toolName?: string; /** Present when the forge refused the call for its name, before the writer was asked: why, typed. */ readonly refused?: ForgeToolNameRefusalKind;
 }
 
 // ---------------------------------------------------------------------------
@@ -772,7 +772,7 @@ function readSchemaProperties(proposal: { proposedInputSchema?: unknown }): Json
 // ---------------------------------------------------------------------------
 
 /**
- * The name the forge gives a tool it forges for `capability`: `normaliseForgedToolName` (forge-tool-name.ts, the ONE rule the loop, the forge and `forge_tool`'s name guard share; a clean identifier is unchanged, OME-1236), `forged_tool` when nothing usable is left (the forge refuses that capability: `empty-name`).
+ * The name the forge gives a tool it forges for `capability`: `normaliseForgedToolName` (forge-tool-name.ts, the ONE rule the loop, the forge and `forge_tool`'s name guard share; a clean identifier is unchanged), `forged_tool` when nothing usable is left (the forge refuses that capability: `empty-name`).
  * CAPPED to 64 chars with a collision-safe suffix: provider tool-name limits (Anthropic rejects names > 128 with a 400 that fails
  * the WHOLE request) mean an unbounded forged name from a long capability string crashes the turn.
  */
@@ -1128,7 +1128,7 @@ export class RuntimeToolForge {
       return noop({ abandonedReason: "forge-budget-exhausted", budget: this.maxForgesPerRun });
     }
 
-    const capability = input.capability.trim(), named = normaliseForgedToolName(capability), reserved = named === undefined ? undefined : reservedBuiltInToolNameReason(named); // OME-1236: the ONE final name
+    const capability = input.capability.trim(), named = normaliseForgedToolName(capability), reserved = named === undefined ? undefined : reservedBuiltInToolNameReason(named); // the ONE final name
     if (capability.length === 0 || named === undefined || reserved !== undefined) { // no usable name, or a built-in's name: refused before the code writer is asked
       return capability.length === 0 ? noop({ abandonedReason: "empty-capability" }) : named === undefined ? { ...noop({ abandonedReason: "empty-name" }), refused: "empty-name" } : { ...noop({ abandonedReason: "reserved-name", detail: reserved }), refused: "reserved-name", toolName: named };
     }
@@ -1206,7 +1206,7 @@ export class RuntimeToolForge {
         return noop(loopResult, loopResult.error); // nothing to test (codegen-unparseable, no-tests) carries its named error
       }
 
-      const registeredName = loopResult.registeredName ?? toolName; if (this.registry.get(registeredName) === undefined) return noop({ ...loopResult, applied: false, abandonedReason: "not-registered" }); // adoption IS registration (OME-1236)
+      const registeredName = loopResult.registeredName ?? toolName; if (this.registry.get(registeredName) === undefined) return noop({ ...loopResult, applied: false, abandonedReason: "not-registered" }); // adoption IS registration
 
       // GOVERNED ADMISSION (Phase 9A): when a seam is wired, the ADOPTION decision is the promotion
       // kernel's, not the loop's inline gate. The tool is already live in the internal registry (the
@@ -1236,7 +1236,7 @@ export class RuntimeToolForge {
         adopted: true,
         result: loopResult,
         hint,
-        forgesUsed: this._forgesUsed, toolName: registeredName // the one final name (OME-1236)
+        forgesUsed: this._forgesUsed, toolName: registeredName // the one final name
       };
     } catch (err) {
       // Fail-soft: forging is a best-effort organ. A loop/codegen error must never break the turn.
@@ -1520,5 +1520,5 @@ export namespace RuntimeToolForge {
     return tool !== undefined && (isForgedToolHandleOf(forge, tool) || forge.getRegisteredTool(tool.name) === tool);
   }
 }
-// OME-1236: the one tool-name rule. At the end so that no line above it moves (the docs cite this file by line number).
+// the one tool-name rule. At the end so that no line above it moves (the docs cite this file by line number).
 import { normaliseForgedToolName, type ForgeToolNameRefusalKind } from "./forge-tool-name.js";

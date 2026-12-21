@@ -22,7 +22,7 @@ const codesOf = (decision: { metadata?: Record<string, unknown> }) =>
   (decision.metadata?.promotionPolicy as { reasonCodes: string[] }).reasonCodes;
 
 async function governed(policy: HarnessPromotionPolicy, evidenceHygiene?: { benchmarkGoldUsed?: boolean; privateDataUsed?: boolean }) {
-  const harness = await defineHarness({ name: "hygiene", rootDir: scratchDir(), promotionPolicy: policy }).start();
+  const harness = await defineHarness({ name: "hygiene", rootDir: scratchDir(), promotionPolicy: policy, sandbox: "local" }).start();
   try {
     return (await harness.runGovernedCommand({ ...PASS, ...(evidenceHygiene !== undefined ? { evidenceHygiene } : {}) })).decision;
   } finally {
@@ -46,7 +46,7 @@ describe("evidence hygiene through the harness", () => {
   });
 
   it("ctx.verify forwards a declaration to the decision", async () => {
-    const harness = await defineHarness({ name: "hygiene-agent", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "hygiene-agent", rootDir: scratchDir(), sandbox: "local" }).start();
     try {
       const run = await harness
         .defineAgentProcess({

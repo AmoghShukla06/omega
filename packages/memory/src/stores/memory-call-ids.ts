@@ -166,7 +166,7 @@ export function memoryRecordInput<R>(record: R, call = "createMemoryRecord"): R 
   }
   const metadata: unknown = memoryMetadataIds(copy["metadata"], call);
   if (metadata !== copy["metadata"]) copy["metadata"] = metadata;
-  const tags = memoryRecordTagStrings(copy["tags"], (field, given) => `${call} keeps a record's ${field} only as a string, so it wrote nothing: this record's ${field} is not one; it was given ${given}.`); // OME-69 P1-8
+  const tags = memoryRecordTagStrings(copy["tags"], (field, given) => `${call} keeps a record's ${field} only as a string, so it wrote nothing: this record's ${field} is not one; it was given ${given}.`); // P1-8
   if ("refused" in tags) throw tags.refused.error;
   if (tags.kept !== undefined) copy["tags"] = tags.kept;
   return copy as R;

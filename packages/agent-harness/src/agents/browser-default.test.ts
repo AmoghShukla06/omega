@@ -111,7 +111,8 @@ describe("Omega Agents browser (on by default)", () => {
     const handle = await createOmegaAgent({ provider, workspaceRoot: root, approval: (request) => { asked.push(request.toolName); return false; } });
     const result = await handle.run("Open the page.");
     expect(result.output).toMatch(/Chromium/);
-    expect(result.output).toContain("npx playwright install chromium");
+    expect(result.output).toContain("npx -y playwright@1.65.1 install chromium");
+    expect(result.output).toContain("omega doctor");
     expect(state.created).toHaveLength(0);
     expect(asked).toEqual([]);
     await handle.close();

@@ -75,7 +75,7 @@ describe("createHarnessAgent trace sinks", () => {
   });
 
   function run(options: Pick<CreateHarnessAgentOptions, "traceSinks"> = {}, withTraceFile = false) {
-    return createHarnessAgent({ profile: leanProfile(), provider: scriptedProvider(), ...options }).runTask({
+    return createHarnessAgent({ profile: leanProfile(), provider: scriptedProvider(), ...options, sandboxKind: "local" }).runTask({
       taskId: "trace-sinks",
       goal: "List the directory, then report that it is empty.",
       workdir,

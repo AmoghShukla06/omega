@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/sqlite-vector.md": {
-      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10313-10314": [{ "text": "scope: record.scope,", "sha": "c6efeaa131b1" }],
-      "packages/core/src/runtime.ts:9255-9283": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "e877aef0a867" }],
+      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:10628-10629": [{ "text": "/**", "sha": "e1e42afb4411" }],
+      "packages/core/src/runtime.ts:9681-9709": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:117-124": [{ "text": "/** Validate a table prefix as the SQL IDENTIFIER it is. Nothing here is ever interpolated into SQL", "sha": "0f7538ffa63f" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:129-148": [{ "text": "export async function openSqliteVectorDatabase(databasePath: string, options: { readonly timeoutMs?: number } = {}): Promise<SqliteVectorDatabase> {", "sha": "42125857d3aa" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:174-198": [{ "text": "private constructor(db: SqliteVectorDatabase, private readonly options: SqliteVectorStoreOptions, ownsDatabase: boolean, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "309e549dd8eb" }],
@@ -23,10 +23,10 @@
       "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
       "packages/memory/src/memory-lexical-default.ts:149-157": [{ "text": "export function resolveStoreLexicalRecall(requested: MemoryLexicalRequest): MemoryLexicalRecall | undefined {", "sha": "0eb9b910d909" }],
-      "packages/memory/src/stores/memory.ts:10354-10362": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:10504-10512": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
       "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
       "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:5649-5675": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/stores/memory.ts:5799-5825": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

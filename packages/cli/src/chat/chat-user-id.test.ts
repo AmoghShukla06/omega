@@ -32,7 +32,7 @@ import { createToolCapableElasticMemberRunner, createToolCapableSocietyMemberRun
 import type { TuiEventHandlers, TuiStatus } from "./tui/types.js";
 import { buildChatWorkflowRunInput } from "./workflow-run-input.js";
 
-// OME-1160 `omega chat --user <id>`: one user's memory and saved sessions inside one project. Evidence class:
+// `omega chat --user <id>`: one user's memory and saved sessions inside one project. Evidence class:
 // deterministic fixtures. A scripted model drives the real line-mode chatCommand and the real TUI live controller with
 // injected in-memory or sealed file stores. No network, no live provider. Synthetic data only.
 // The BASE literals in (vi) were captured from 8c31dd53 (the chat with no --user) and are compared byte for byte.
@@ -94,7 +94,7 @@ const rememberPlan = (fact: string): ToolPlan => (text) => (text.includes("remem
 const recallPlan: ToolPlan = (text) => (text.includes("recall") ? { name: "recall", arguments: { query: "dog" } } : undefined);
 const sessionSearchPlan: ToolPlan = (text) => (text.includes("search my sessions") ? { name: "session_search", arguments: { query: "Biscuit" } } : undefined);
 
-const scratch = mkdtempSync(path.join(tmpdir(), "omega-ome1160-chat-user-"));
+const scratch = mkdtempSync(path.join(tmpdir(), "omega-ref1160-chat-user-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 interface Place {
@@ -253,7 +253,7 @@ const USER_ARGS = (user: string | undefined, session: string): string[] => [
   "--json", "--project", PROJECT, "--session", session, ...(user === undefined ? [] : ["--user", user])
 ];
 
-describe("OME-1160 chat --user: dana and lee in one project (line mode)", () => {
+describe("chat --user: dana and lee in one project (line mode)", () => {
   const place = chatPlace("shared");
   const stores: Stores = { memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore() };
   let dana: LineRun;
@@ -397,7 +397,7 @@ describe("OME-1160 chat --user: dana and lee in one project (line mode)", () => 
   }, 60_000);
 });
 
-describe("OME-1160 (iv) dedupe and erase-user on a sealed FileMemoryStore", () => {
+describe("(iv) dedupe and erase-user on a sealed FileMemoryStore", () => {
   it("(iv) a dana turn \"My dog is Biscuit.\" whose model remembers the same sentence leaves ONE record; erasing ownerId dana verifies on the first pass", async () => {
     const place = chatPlace("erase");
     const file = path.join(place.workspace, ".omega", "chat-memory.json");
@@ -419,7 +419,7 @@ describe("OME-1160 (iv) dedupe and erase-user on a sealed FileMemoryStore", () =
   }, 60_000);
 });
 
-describe("OME-1160 (v) an invalid --user is refused at launch", () => {
+describe("(v) an invalid --user is refused at launch", () => {
   async function launch(args: readonly string[]): Promise<{ code: number; stdout: string; stderr: string; modelCalls: number }> {
     const place = chatPlace("refusal");
     stubPlaceEnv(place);
@@ -512,7 +512,7 @@ const BASE = {
   tuiSessionKeys: "backgroundArtifacts,backgroundTasks,chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,projectId,transcript,workflowReceipt"
 } as const;
 
-describe("OME-1160 (vi) without --user the chat builds what BASE built (byte-compare)", () => {
+describe("(vi) without --user the chat builds what BASE built (byte-compare)", () => {
   it("(vi) policy scopes: chatMemoryPolicy with no user equals BASE for every profile", () => {
     expect(JSON.stringify(chatMemoryPolicy())).toBe(BASE.policyOff);
     expect(JSON.stringify(chatMemoryPolicy("off", undefined, undefined))).toBe(BASE.policyOff);
@@ -574,7 +574,7 @@ describe("OME-1160 (vi) without --user the chat builds what BASE built (byte-com
   }, 60_000);
 });
 
-describe("OME-1160 (vii) with --user dana every RunInput the chat builds carries userId dana", () => {
+describe("(vii) with --user dana every RunInput the chat builds carries userId dana", () => {
   it("(vii) line mode: buildChatWorkflowRunInput carries userId dana", () => {
     const built = buildChatWorkflowRunInput({ input: "hello there", routeText: "hello there", history: [], sessionId: "s-base", workspaceId: PROJECT, userId: "dana" });
     expect(built.runInput).toEqual({ input: "hello there", sessionId: "s-base", workspaceId: PROJECT, userId: "dana" });
@@ -623,7 +623,7 @@ describe("OME-1160 (vii) with --user dana every RunInput the chat builds carries
   });
 });
 
-describe("OME-1160 (vii) optional builders: society member runs carry userId dana", () => {
+describe("(vii) optional builders: society member runs carry userId dana", () => {
   const baseAgent: AgentSpec = { id: CHAT_AGENT_ID, name: "Omega Chat", instructions: "base", model: "fixture", tools: [] };
   function capturingRuntime(seen: RunInput[]): ToolCapableMemberRuntime {
     return {

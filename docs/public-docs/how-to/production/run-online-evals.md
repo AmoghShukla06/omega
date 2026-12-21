@@ -376,7 +376,7 @@ id and metadata
 
 <details><summary>Source</summary>
 
-`AgentOnlineEvalPolicy` and its defaults: `packages/core/src/online-evals.ts:83-133`. Which observations match a release and its tags, and which are fresh: `packages/core/src/online-evals.ts:471-506`. The findings, with `minObservations` raised to at least 1: `packages/core/src/online-evals.ts:508-588`, and the rates clamped to 0–1: `packages/core/src/online-evals.ts:648-653`. The empty-window summary: `packages/core/src/online-evals.ts:611-627`. A case's score is the weighted mean of its judges: `packages/core/src/evals.ts:451-453`. The flags that build the policy: `packages/cli/src/release-command.ts:4347-4364`, and `--tag` on every run: `packages/cli/src/release-command.ts:1206-1218`. The gate blocks only a failed window: `packages/core/src/online-eval-worker.ts:568-577`.
+`AgentOnlineEvalPolicy` and its defaults: `packages/core/src/online-evals.ts:83-133`. Which observations match a release and its tags, and which are fresh: `packages/core/src/online-evals.ts:471-506`. The findings, with `minObservations` raised to at least 1: `packages/core/src/online-evals.ts:508-588`, and the rates clamped to 0–1: `packages/core/src/online-evals.ts:648-653`. The empty-window summary: `packages/core/src/online-evals.ts:611-627`. A case's score is the weighted mean of its judges: `packages/core/src/evals.ts:452-454`. The flags that build the policy: `packages/cli/src/release-command.ts:4347-4364`, and `--tag` on every run: `packages/cli/src/release-command.ts:1206-1218`. The gate blocks only a failed window: `packages/core/src/online-eval-worker.ts:568-577`.
 
 </details>
 

@@ -1,4 +1,4 @@
-/** The usage line of `omega memory erase` (OME-1123), in its own import-free module so the help and the inventory read it without loading the command. */
+/** The usage line of `omega memory erase`, in its own import-free module so the help and the inventory read it without loading the command. */
 export const MEMORY_ERASE_USAGE = `omega memory erase [--user <id>] [--workspace-id <id>] [--sessions a,b] [--org-id <org>] [--store .omega/memory.json] [--receipt-dir .omega/erase-receipts] [--reason "..."] [--requested-by who] [--blocks] [--transcripts] [--session-store .omega/chat-sessions.json] [--dry-run] [--verbose] [--verify-receipts] [--json]`;
 /** The help note under the usage line: what each selector matches. */
 export const MEMORY_ERASE_HELP_NOTE = `      Erases every matching record as one request, one receipt per record; exit 3 when a receipt reads verified=false.

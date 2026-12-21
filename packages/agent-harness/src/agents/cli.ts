@@ -48,7 +48,7 @@ Usage: omega-agents run "<task>" --model <vendor:model|echo> --workspace <direct
 --no-memory             Disable automatic cross-session notes (default scope: default).
 --no-browser            Turn off the browser_* tools (on by default; each call
                         needs approval; without Chromium each call says to run
-                        npx playwright install chromium)
+                        npx -y playwright@1.65.1 install chromium)
 --memory <scope>        Opt in to long-term memory scope <scope> of this
                         workspace and grant --session read/write on it (requires
                         --session; memory writes still need --approval prompt)

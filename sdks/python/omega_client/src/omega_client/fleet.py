@@ -31,6 +31,7 @@ _DEFAULT_POLL_INTERVAL = 0.15
 
 _RETRYABLE_STATUSES = frozenset({429, 502, 503, 504})
 _FALLBACK_STATUSES = frozenset({404, 405, 501})
+_ROUTE_NOT_IN_MANIFEST_CODE = "route_not_in_manifest"
 _SETTLED_STATUSES = frozenset({
     "succeeded",
     "completed",
@@ -120,6 +121,12 @@ class FleetRateLimitError(FleetError):
 
 class FleetServerError(FleetError):
     """Raised on HTTP 5xx server failures after retries are exhausted."""
+
+
+def _is_fallback_error(err: FleetError) -> bool:
+    if err.status in _FALLBACK_STATUSES:
+        return True
+    return err.status == 403 and err.code == _ROUTE_NOT_IN_MANIFEST_CODE
 
 
 def _error_class_for_status(status: Optional[int]) -> type[FleetError]:
@@ -1348,7 +1355,7 @@ class FleetEventStream:
                     if ev.terminal:
                         ended = True
             except FleetError as err:
-                if attempt == 0 and (self._surface is None or self._surface == "auto") and self._client.mode == "auto" and err.status in _FALLBACK_STATUSES:
+                if attempt == 0 and (self._surface is None or self._surface == "auto") and self._client.mode == "auto" and _is_fallback_error(err):
                     nxt = "workspace" if surface == "os" else "studio" if surface == "workspace" else None
                     if nxt is not None:
                         surface = nxt
@@ -1769,7 +1776,7 @@ class FleetClient:
                 try:
                     res = self._request_json("GET", "/workspace/workforce", query=query or None)
                 except FleetError as err:
-                    if err.status in _FALLBACK_STATUSES:
+                    if _is_fallback_error(err):
                         res = self._request_json("GET", "/workspace/workforce/agents", query=query or None)
                     else:
                         raise
@@ -1777,7 +1784,7 @@ class FleetClient:
             try:
                 res = self._request_json("GET", "/studio/v1/assistants", query=query or None)
             except FleetError as err:
-                if err.status in _FALLBACK_STATUSES:
+                if _is_fallback_error(err):
                     res = self._request_json("GET", "/studio/v1/entries")
                 else:
                     raise
@@ -1874,7 +1881,7 @@ class FleetClient:
             res = self._request_json("POST", "/workspace/workforce/agents", body=wf_body, idempotency_key=idempotency_key)
             return FleetAgent.from_dict(_unwrap_dict(res, ("agent", "data")), surface="workspace", fallback_name=agent_name)
         except FleetError as err:
-            if self.mode == "auto" and err.status in _FALLBACK_STATUSES:
+            if self.mode == "auto" and _is_fallback_error(err):
                 md = _synthesize_markdown(agent_name, role, purpose, resp_list, model_id)
                 res = self._request_json("POST", "/os/agents", body={"name": agent_name, "markdown": md}, idempotency_key=idempotency_key)
                 return FleetAgent.from_dict(_unwrap_dict(res, ("agent", "data")), surface="os", fallback_name=agent_name)
@@ -2003,7 +2010,7 @@ class FleetClient:
                         res = self._request_json("GET", f"/workspace/workforce/agents/{quote(agent, safe='')}/runs", query=q or None)
                         return [FleetRun.from_dict(r, surface="workspace", fallback_agent=agent) for r in _extract_list(res, ("runs", "conversations", "items"))]
                     except FleetError as err:
-                        if err.status not in _FALLBACK_STATUSES:
+                        if not _is_fallback_error(err):
                             raise
                 ws_q = {**q, "agentId": agent} if agent is not None else q
                 res = self._request_json("GET", "/workspace/conversations", query=ws_q or None)
@@ -2365,7 +2372,7 @@ class FleetClient:
             res = self._request_json("GET", f"/studio/v1/runs/{quote(run_id, safe='')}/checkpoints")
             items = _extract_list(res, ("checkpoints", "items"))
         except FleetError as err:
-            if err.status not in _FALLBACK_STATUSES:
+            if not _is_fallback_error(err):
                 raise
             run_res = self._request_json("GET", f"/studio/v1/runs/{quote(run_id, safe='')}")
             items = _extract_list(run_res, ("checkpoints", "steps"))
@@ -2418,7 +2425,7 @@ class FleetClient:
                 return fn(surf)
             except FleetError as err:
                 last_err = err
-                if idx < len(surfaces) - 1 and err.status in _FALLBACK_STATUSES:
+                if idx < len(surfaces) - 1 and _is_fallback_error(err):
                     continue
                 raise
         assert last_err is not None
@@ -2565,7 +2572,11 @@ class FleetClient:
                 parsed = None
         obj = parsed if isinstance(parsed, Mapping) else {}
         nested = obj.get("error") if isinstance(obj.get("error"), Mapping) else {}
-        server_code = _first_str(nested, ("code",)) or _first_str(obj, ("code",))
+        server_code = (
+            _first_str(nested, ("code", "reason"))
+            or _first_str(obj, ("code", "reason"))
+            or (_ROUTE_NOT_IN_MANIFEST_CODE if obj.get("error") == _ROUTE_NOT_IN_MANIFEST_CODE else None)
+        )
         server_msg = (
             _first_str(nested, ("message", "detail"))
             or _first_str(obj, ("message", "detail"))

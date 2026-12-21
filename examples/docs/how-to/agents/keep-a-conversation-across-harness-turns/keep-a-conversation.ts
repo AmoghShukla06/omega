@@ -4,7 +4,7 @@ import { createHarnessAgent, leanProfile, type AgentTaskResult, type HarnessAgen
 import { createProviderFromModel, type Message, type ModelProvider } from "@omega/core";
 
 export function createChatAgent(model: ModelProvider): HarnessAgentHandle {
-  return createHarnessAgent({ provider: model, profile: leanProfile({ webSearch: false }) });
+  return createHarnessAgent({ provider: model, profile: leanProfile({ webSearch: false }), sandboxKind: "local" });
 }
 
 export async function takeTurn(agent: HarnessAgentHandle, transcript: Message[], taskId: string, goal: string): Promise<AgentTaskResult> {

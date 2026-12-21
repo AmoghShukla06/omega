@@ -1,4 +1,4 @@
-// POST /studio/v1/runs/{runId}/steer on a served Planner/Reviewer ask (OME-74 step 4): an asked Reviewer run, its tool held open, takes
+// POST /studio/v1/runs/{runId}/steer on a served Planner/Reviewer ask (step 4): an asked Reviewer run, its tool held open, takes
 // a steer at its next tool boundary and the answer names the step; once the run settles the same steer is not delivered and the
 // answer carries the command that sends it again. Deterministic: scripted functionModel, in-process Studio serve.
 import { afterEach, expect, it } from "vitest";

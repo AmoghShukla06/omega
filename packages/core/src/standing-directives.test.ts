@@ -1,4 +1,4 @@
-// OME-1349: the pure helpers behind the standing-directive options. Synthetic data only.
+// the pure helpers behind the standing-directive options. Synthetic data only.
 import { describe, expect, it } from "vitest";
 import { classifyStandingDirective, liveStandingDirectives, renderStandingDirectivesSection, standingDirectiveRecordsFor, standingDirectiveSupersedes, STANDING_DIRECTIVES_HEADER } from "./standing-directives.js";
 import type { MemoryRecord } from "./types.js";

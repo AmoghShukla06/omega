@@ -30,7 +30,7 @@ describe("long-run idle limit on every built-in profile", () => {
 
   it.each(["lean", "society", "alpha-parity-v1"])("createHarnessAgent on %s resolves an openai: spec with timeoutMs 900,000", (id) => {
     resolved.mockClear();
-    createHarnessAgent({ profile: resolveProfile(id), model: "openai:gpt-4o-mini", apiKey: "unit-fixture", env: {} });
+    createHarnessAgent({ profile: resolveProfile(id), model: "openai:gpt-4o-mini", apiKey: "unit-fixture", env: {}, sandboxKind: "local" });
     expect(resolved).toHaveBeenCalledTimes(1);
     expect(resolved.mock.calls[0]![1]).toMatchObject({ timeoutMs: 900_000 });
   });
@@ -38,7 +38,7 @@ describe("long-run idle limit on every built-in profile", () => {
   it("an injected provider is used as given, with its own idle limit (control)", () => {
     resolved.mockClear();
     const provider = new EchoModelProvider();
-    const handle = createHarnessAgent({ profile: leanProfile(), provider });
+    const handle = createHarnessAgent({ profile: leanProfile(), provider, sandboxKind: "local" });
     expect(resolved).not.toHaveBeenCalled();
     expect(handle).toBeDefined();
   });

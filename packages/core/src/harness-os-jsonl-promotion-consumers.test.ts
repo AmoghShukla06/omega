@@ -52,7 +52,7 @@ for (const tail of ["clean", "torn", "complete-without-newline"] as const) {
           executeWith: async () => { measurements += 1; return { exitCode: withCode, stdout: "", stderr: "", timedOut: false }; }
         }
       };
-      const start = () => defineHarness({ name: "jsonl-tool-history", rootDir: root, now }).start();
+      const start = () => defineHarness({ name: "jsonl-tool-history", rootDir: root, now, sandbox: "local" }).start();
       try {
         const first = await start();
         let promotedId = "";

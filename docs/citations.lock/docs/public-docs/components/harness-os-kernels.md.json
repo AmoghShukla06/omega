@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/harness-os-kernels.md": {
-      "packages/core/src/harness-os-runtime.test.ts:1280-1314": [{ "text": "it(\"can use a Postgres promotion ledger instead of promotion/decisions.jsonl\", () => {", "sha": "7ac1a5468b1a" }],
-      "packages/core/src/harness-os-runtime.test.ts:294-317": [{ "text": "class MemoryRuntimeProcessPostgresClient implements AgentProcessKernelPostgresQueryClient {", "sha": "348b15ffd26f" }],
-      "packages/core/src/harness-os-runtime.test.ts:989-1055": [{ "text": "it(\"can use a Postgres process-kernel store instead of the JSON snapshot file\", () => {", "sha": "5ffc635d4fd0" }],
+      "packages/core/src/harness-os-runtime.test.ts:1016-1082": [{ "text": "it(\"can use a Postgres process-kernel store instead of the JSON snapshot file\", () => {", "sha": "5ffc635d4fd0" }],
+      "packages/core/src/harness-os-runtime.test.ts:1307-1341": [{ "text": "it(\"can use a Postgres promotion ledger instead of promotion/decisions.jsonl\", () => {", "sha": "7ac1a5468b1a" }],
+      "packages/core/src/harness-os-runtime.test.ts:306-344": [{ "text": "class MemoryRuntimeProcessPostgresClient implements AgentProcessKernelPostgresQueryClient {", "sha": "092ff3ceb331" }],
       "packages/core/src/harness-os/device/failover.ts:127-137": [{ "text": "/** Map a breaker state to the device-health value the registry should show. */", "sha": "96fa21562984" }],
       "packages/core/src/harness-os/device/failover.ts:15-26": [{ "text": "* ## Circuit breaker (per provider, three states)", "sha": "29f25b120f22" }],
       "packages/core/src/harness-os/device/failover.ts:154-256": [{ "text": "export function createProviderFailover(options: ProviderFailoverOptions): ProviderFailover {", "sha": "e9b8f2db6bd3" }],
@@ -33,10 +33,10 @@
       "packages/core/src/harness-os/process/budget.ts:43-68": [{ "text": "/** The first crossed budget dimension, or `undefined` when spend is within every set limit. */", "sha": "063f739e3386" }],
       "packages/core/src/harness-os/process/budget.ts:70-78": [{ "text": "/** True when a `running` process's last heartbeat is older than `thresholdMs` at time `at`. */", "sha": "4d8faf6661f2" }],
       "packages/core/src/harness-os/process/errors.ts:10-22": [{ "text": "export type AgentProcessErrorCode =", "sha": "2685ae1e7253" }],
-      "packages/core/src/harness-os/process/kernel.ts:305-336": [{ "text": "recordSpend(id: string, delta: RecordSpendInput): AgentProcessRecord {", "sha": "a0d1389dcf9d" }],
-      "packages/core/src/harness-os/process/kernel.ts:305-386": [{ "text": "recordSpend(id: string, delta: RecordSpendInput): AgentProcessRecord {", "sha": "7ca75a00b932" }],
-      "packages/core/src/harness-os/process/kernel.ts:367-383": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "51b61145f44f" }],
-      "packages/core/src/harness-os/process/kernel.ts:394-462": [{ "text": "markStale(thresholdMs?: number, options?: MarkStaleOptions): readonly AgentProcessRecord[] {", "sha": "0fee2b3ada1c" }],
+      "packages/core/src/harness-os/process/kernel.ts:312-343": [{ "text": "recordSpend(id: string, delta: RecordSpendInput): AgentProcessRecord {", "sha": "a0d1389dcf9d" }],
+      "packages/core/src/harness-os/process/kernel.ts:312-393": [{ "text": "recordSpend(id: string, delta: RecordSpendInput): AgentProcessRecord {", "sha": "7ca75a00b932" }],
+      "packages/core/src/harness-os/process/kernel.ts:374-390": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "51b61145f44f" }],
+      "packages/core/src/harness-os/process/kernel.ts:401-469": [{ "text": "markStale(thresholdMs?: number, options?: MarkStaleOptions): readonly AgentProcessRecord[] {", "sha": "0fee2b3ada1c" }],
       "packages/core/src/harness-os/process/kernel.ts:85-111": [{ "text": "export function restoreAgentProcessKernel(", "sha": "33cf38e1b2a5" }],
       "packages/core/src/harness-os/process/lifecycle.ts:11": [{ "text": "export const TERMINAL_STATUSES: readonly AgentProcessStatus[] = [\"stopped\", \"failed\", \"killed\"];", "sha": "c43251eb6e59" }],
       "packages/core/src/harness-os/process/lifecycle.ts:26-36": [{ "text": "export const AGENT_PROCESS_LIFECYCLE = {", "sha": "d59a1f7b2c4a" }],
@@ -49,9 +49,9 @@
       "packages/core/src/harness-os/reality/quorum.ts:10-15": [{ "text": "* Two invariants, both fail-closed:", "sha": "88912e4c4c5a" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:374": [{ "text": "const planes = options.planes ?? {};", "sha": "1103ae90a573" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:485": [{ "text": "if (durable && planes.artifacts !== false) {", "sha": "5e5018facbff" }],
-      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-173": [{ "text": "export function createDurableProcessKernel(", "sha": "40472770eba9" }],
-      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:215-220": [{ "text": "/** Open a synchronous SQLite-backed process-kernel snapshot store. */", "sha": "8634aef08df2" }],
-      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:244-273": [{ "text": "class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapshotStore {", "sha": "b5f0f9b648bc" }],
+      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175": [{ "text": "export function createDurableProcessKernel(", "sha": "2e5d5599fd73" }],
+      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:217-222": [{ "text": "/** Open a synchronous SQLite-backed process-kernel snapshot store. */", "sha": "8634aef08df2" }],
+      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-275": [{ "text": "class AgentProcessKernelSqliteSnapshotStore implements AgentProcessKernelSnapshotStore {", "sha": "b5f0f9b648bc" }],
       "packages/core/src/harness-os/runtime/durable-process-kernel.ts:27-43": [{ "text": "/** Kernel methods that change state; each is followed by a snapshot write-through. */", "sha": "89616d3748a7" }],
       "packages/core/src/harness-os/runtime/promotion-ledger-postgres-store.ts:50": [{ "text": "export function createPromotionLedgerPostgresStore(options: PromotionLedgerPostgresStoreOptions): PromotionLedgerStore {", "sha": "9752dfcc3305" }],
       "packages/core/src/harness-os/runtime/promotion-ledger-sqlite-store.ts:40": [{ "text": "export function createPromotionLedgerSqliteStore(options: PromotionLedgerSqliteStoreOptions): PromotionLedgerStore {", "sha": "aed104bf47b9" }],
@@ -69,12 +69,12 @@
       "packages/core/src/harness-os/sandbox-secrets/types.ts:73-79": [{ "text": "/** Why a requested key was NOT injected. Every path is default-deny with one of these codes. */", "sha": "69fc7a6caeb5" }],
       "packages/core/src/harness-os/society/assignments.ts:42-49": [{ "text": "export const ASSIGNMENT_TRANSITIONS: Readonly<Record<AssignmentStatus, readonly AssignmentStatus[]>> = {", "sha": "60d53680a125" }],
       "packages/core/src/harness-os/society/scheduler.ts:1-13": [{ "text": "/**", "sha": "0102abf3b8e8" }],
-      "packages/core/src/harness-os/society/scheduler.ts:406-433": [{ "text": "workItem: assignment.workItem,", "sha": "bbbdf0b57717" }],
-      "packages/core/src/harness-os/society/scheduler.ts:425-435": [{ "text": "snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1) + 1;", "sha": "b49a6c7b50f6" }],
-      "packages/core/src/harness-os/society/scheduler.ts:683-710": [{ "text": "events.push(", "sha": "7c26eee8dc27" }],
+      "packages/core/src/harness-os/society/scheduler.ts:407-434": [{ "text": "workItem: assignment.workItem,", "sha": "bbbdf0b57717" }],
+      "packages/core/src/harness-os/society/scheduler.ts:426-436": [{ "text": "snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1) + 1;", "sha": "b49a6c7b50f6" }],
+      "packages/core/src/harness-os/society/scheduler.ts:684-711": [{ "text": "events.push(", "sha": "7c26eee8dc27" }],
       "packages/core/src/harness-os/society/types.ts:150-230": [{ "text": "/**", "sha": "338b481bf884" }],
-      "packages/core/src/model-retry.ts:310-328": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }],
-      "packages/core/src/model-retry.ts:633-635": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }]
+      "packages/core/src/model-retry.ts:334-356": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "9f26668138fc" }],
+      "packages/core/src/model-retry.ts:707-709": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }]
     }
   }
 }

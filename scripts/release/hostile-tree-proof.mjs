@@ -133,7 +133,7 @@ export async function hostileTreeProof({ releaseDir, work, sourceRoot = REPO_ROO
     await mkdir(initParent, { recursive: true });
     await check("omega init greeter, then omega validate and omega run in the generated project", async () => {
       // The release's own core pin for this call only: an installed CLI's init refuses registry pins until the
-      // @future-agi packages are published (RL ruling b).
+      // @future-agi packages are published.
       expect(await run(globalBin, ["init", "greeter"], { cwd: initParent, env: { ...env, OMEGA_INIT_CORE_DEPENDENCY: manifest.version } }), "omega init greeter");
       const greeter = path.join(initParent, "greeter");
       const generated = JSON.parse(await readFile(path.join(greeter, "package.json"), "utf8"));

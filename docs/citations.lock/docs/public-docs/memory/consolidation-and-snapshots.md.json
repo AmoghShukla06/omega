@@ -15,17 +15,17 @@
       "packages/memory/src/mgmt/types.ts:112-129": [{ "text": "export function memoryScopeAuthorityKey(scope: OmegaMemoryScopeRef): string {", "sha": "3e4b335005dd" }],
       "packages/memory/src/mgmt/types.ts:325-337": [{ "text": "export interface MemoryExportBundle {", "sha": "addab6e2230c" }],
       "packages/memory/src/mgmt/types.ts:49-56": [{ "text": "export type MemoryMgmtErrorCode =", "sha": "08da0ea5261a" }],
-      "packages/memory/src/stores/memory.ts:10485-10491": [{ "text": "", "sha": "1e615292d1b6" }],
-      "packages/memory/src/stores/memory.ts:15501-15503": [{ "text": "}", "sha": "71eafc671d7d" }],
-      "packages/memory/src/stores/memory.ts:15636-15706": [{ "text": "}", "sha": "b5940d1fb70e" }],
-      "packages/memory/src/stores/memory.ts:16281-16299": [{ "text": "\"applyFileMemoryConsolidationBatch\", \"recordId\");", "sha": "44f6e6290cca" }],
-      "packages/memory/src/stores/memory.ts:3771-3821": [{ "text": "...(options.label !== undefined ? { label: options.label } : {}),", "sha": "084f9c286578" }],
-      "packages/memory/src/stores/memory.ts:3796-3819": [{ "text": "}", "sha": "332878cd5bdb" }],
-      "packages/memory/src/stores/memory.ts:5046-5469": [{ "text": "readonly memoryId?: string;", "sha": "fc5ff658adb3" }],
-      "packages/memory/src/stores/memory.ts:6386-6427": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],
-      "packages/memory/src/stores/memory.ts:6457-6582": [{ "text": "", "sha": "06b9beb6bbe1" }],
-      "packages/memory/src/stores/memory.ts:6660-8004": [{ "text": "}", "sha": "e2951849ac65" }],
-      "packages/memory/src/stores/memory.ts:8219-8339": [{ "text": "pressure,", "sha": "09f9da4ae898" }]
+      "packages/memory/src/stores/memory.ts:10635-10641": [{ "text": "", "sha": "1e615292d1b6" }],
+      "packages/memory/src/stores/memory.ts:15651-15653": [{ "text": "}", "sha": "71eafc671d7d" }],
+      "packages/memory/src/stores/memory.ts:15786-15856": [{ "text": "}", "sha": "b5940d1fb70e" }],
+      "packages/memory/src/stores/memory.ts:16431-16449": [{ "text": "\"applyFileMemoryConsolidationBatch\", \"recordId\");", "sha": "44f6e6290cca" }],
+      "packages/memory/src/stores/memory.ts:3885-3935": [{ "text": "...(options.label !== undefined ? { label: options.label } : {}),", "sha": "78e17f0dca1f" }],
+      "packages/memory/src/stores/memory.ts:3910-3933": [{ "text": "}", "sha": "5ac0ebedb445" }],
+      "packages/memory/src/stores/memory.ts:5196-5619": [{ "text": "readonly memoryId?: string;", "sha": "fd805e341fcb" }],
+      "packages/memory/src/stores/memory.ts:6536-6577": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],
+      "packages/memory/src/stores/memory.ts:6607-6732": [{ "text": "", "sha": "06b9beb6bbe1" }],
+      "packages/memory/src/stores/memory.ts:6846-8190": [{ "text": "export function createMemoryConsolidationPlanFromBundle(", "sha": "70f74b3a8cdc" }],
+      "packages/memory/src/stores/memory.ts:8369-8489": [{ "text": "pressure,", "sha": "09f9da4ae898" }]
     }
   }
 }

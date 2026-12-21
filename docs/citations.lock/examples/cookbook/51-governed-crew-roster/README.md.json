@@ -12,17 +12,17 @@
       "packages/core/src/harness-os/society/helpers.ts:32-42": [{ "text": "export function normalizeCapacity(value: number | undefined): number {", "sha": "a40e7ba82577" }],
       "packages/core/src/harness-os/society/member-selection.ts:1-35": [{ "text": "// Which society member gets work, and which one a scale-down removes.", "sha": "14149497bd29" }],
       "packages/core/src/harness-os/society/member-selection.ts:50-94": [{ "text": "/** The member `scaleDown` removes next: the first paused member, else the least-loaded active one. */", "sha": "0b97926a0c11" }],
-      "packages/core/src/harness-os/society/scheduler.ts:231-240": [{ "text": "const overB = loadOf(b.process.id) - b.capacity;", "sha": "e1013e65f5a3" }],
-      "packages/core/src/harness-os/society/scheduler.ts:347-403": [{ "text": "const assignmentSnapshot = (a: MutableAssignment): Assignment =>", "sha": "491eb70b84a0" }],
-      "packages/core/src/harness-os/society/scheduler.ts:367-373": [{ "text": "releasedAt: c.releasedAt,", "sha": "61f37762c0fc" }],
-      "packages/core/src/harness-os/society/scheduler.ts:425-434": [{ "text": "snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1) + 1;", "sha": "e0b03ce9c2ed" }],
-      "packages/core/src/harness-os/society/scheduler.ts:464-493": [{ "text": "}", "sha": "9345e9122437" }],
-      "packages/core/src/harness-os/society/scheduler.ts:548-614": [{ "text": "});", "sha": "f6b6871484b1" }],
-      "packages/core/src/harness-os/society/scheduler.ts:624-649": [{ "text": "summary: `Handoff of ${assignment.workItem.id} from ${fromMember.process.id} to ${target.process.id} (${origin}).`,", "sha": "29fe44eea2bd" }],
-      "packages/core/src/harness-os/society/scheduler.ts:683-713": [{ "text": "events.push(", "sha": "b245030280c5" }],
-      "packages/core/src/harness-os/society/scheduler.ts:693-696": [{ "text": "}", "sha": "d4f2b4d66ec2" }],
-      "packages/core/src/harness-os/society/scheduler.ts:715-742": [{ "text": "deleteMemberFromIndexes(member);", "sha": "e14313569b79" }],
-      "packages/core/src/harness-os/society/scheduler.ts:792-822": [{ "text": "let member: MutableMember | undefined;", "sha": "1b5eb707dd7f" }]
+      "packages/core/src/harness-os/society/scheduler.ts:232-241": [{ "text": "const overB = loadOf(b.process.id) - b.capacity;", "sha": "e1013e65f5a3" }],
+      "packages/core/src/harness-os/society/scheduler.ts:348-404": [{ "text": "const assignmentSnapshot = (a: MutableAssignment): Assignment =>", "sha": "491eb70b84a0" }],
+      "packages/core/src/harness-os/society/scheduler.ts:368-374": [{ "text": "releasedAt: c.releasedAt,", "sha": "61f37762c0fc" }],
+      "packages/core/src/harness-os/society/scheduler.ts:426-435": [{ "text": "snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1) + 1;", "sha": "e0b03ce9c2ed" }],
+      "packages/core/src/harness-os/society/scheduler.ts:465-494": [{ "text": "}", "sha": "9345e9122437" }],
+      "packages/core/src/harness-os/society/scheduler.ts:549-615": [{ "text": "});", "sha": "f6b6871484b1" }],
+      "packages/core/src/harness-os/society/scheduler.ts:625-650": [{ "text": "summary: `Handoff of ${assignment.workItem.id} from ${fromMember.process.id} to ${target.process.id} (${origin}).`,", "sha": "bd861cd51cf7" }],
+      "packages/core/src/harness-os/society/scheduler.ts:684-714": [{ "text": "events.push(", "sha": "b245030280c5" }],
+      "packages/core/src/harness-os/society/scheduler.ts:694-697": [{ "text": "}", "sha": "d4f2b4d66ec2" }],
+      "packages/core/src/harness-os/society/scheduler.ts:716-743": [{ "text": "deleteMemberFromIndexes(member);", "sha": "e14313569b79" }],
+      "packages/core/src/harness-os/society/scheduler.ts:793-823": [{ "text": "let member: MutableMember | undefined;", "sha": "1b5eb707dd7f" }]
     }
   }
 }

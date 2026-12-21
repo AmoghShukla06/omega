@@ -450,7 +450,7 @@ Without the key, the kit exits 1, the release is `blocked`, and `release promote
 
 <details><summary>Source</summary>
 
-The kit is `packages/realtime-adapter/src/index.ts:879-965` and the gates `packages/realtime-adapter/src/index.ts:648-817`; a skipped gate is a warning and a declared item with no probe is `unverified` at `packages/realtime-adapter/src/index.ts:1853-1866`, and the probe gates are `packages/realtime-adapter/src/capability-evidence.ts:90-108`. The CLI's exit code is `packages/realtime-adapter/src/cli.ts:80`, and its binary name is `packages/realtime-adapter/package.json:9-11`.
+The kit is `packages/realtime-adapter/src/index.ts:879-965` and the gates `packages/realtime-adapter/src/index.ts:648-817`; a skipped gate is a warning and a declared item with no probe is `unverified` at `packages/realtime-adapter/src/index.ts:1853-1866`, and the probe gates are `packages/realtime-adapter/src/capability-evidence.ts:90-108`. The CLI's exit code is `packages/realtime-adapter/src/cli.ts:80`, and its binary name is `packages/realtime-adapter/package.json:12-14`.
 
 </details>
 

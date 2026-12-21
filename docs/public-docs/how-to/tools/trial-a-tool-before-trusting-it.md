@@ -133,7 +133,7 @@ export function asAgentTool(handle: ToolHandle<Slug, string>) {
 }
 
 export async function main(rootDir: string) {
-  const harness = await defineHarness({ name: "slug-tools", rootDir }).start(); // (2)
+  const harness = await defineHarness({ name: "slug-tools", rootDir, sandbox: "local" }).start(); // (2)
   try {
     const { slugify, admitted, refused } = await trial(harness);
     const result = await runAgent(

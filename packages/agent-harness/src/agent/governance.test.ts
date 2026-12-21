@@ -105,7 +105,8 @@ describe("syscall audit ledger placement", () => {
     const profile = leanProfile();
     const agent = createHarnessAgent({
       provider,
-      profile: { ...profile, governance: { ...profile.governance, approval: "auto-approve", syscallAudit: true } }
+      profile: { ...profile, governance: { ...profile.governance, approval: "auto-approve", syscallAudit: true } },
+      sandboxKind: "local"
     });
 
     const result = await agent.runTask({ taskId: "audit-tamper", goal: "write a file", workdir, maxTurns: 4 });
@@ -134,7 +135,8 @@ describe("spend budget pricing", () => {
     const profile = leanProfile();
     return createHarnessAgent({
       provider,
-      profile: { ...profile, governance: { ...profile.governance, spendBudget: { maxRunTokens: 1_000_000 } } }
+      profile: { ...profile, governance: { ...profile.governance, spendBudget: { maxRunTokens: 1_000_000 } } },
+      sandboxKind: "local"
     }).runTask({ taskId: "token-budget", goal: "say done", maxTurns: 2 });
   };
 
@@ -156,7 +158,8 @@ describe("spend budget pricing", () => {
     const usdProfile = leanProfile();
     const usdCapped = await createHarnessAgent({
       provider: hardBudgetReady(),
-      profile: { ...usdProfile, governance: { ...usdProfile.governance, spendBudget: { maxRunUsd: 1 } } }
+      profile: { ...usdProfile, governance: { ...usdProfile.governance, spendBudget: { maxRunUsd: 1 } } },
+      sandboxKind: "local"
     }).runTask({ taskId: "usd-budget", goal: "say done", maxTurns: 2 });
     expect(usdCapped.status).toBe("budget_exhausted");
     expect(usdCapped.turns).toBe(0);

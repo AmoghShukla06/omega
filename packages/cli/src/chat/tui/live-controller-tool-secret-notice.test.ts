@@ -12,7 +12,7 @@ import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus, TuiTool } from "./types.js";
 
 /**
- * OME-1160: `omega chat` masks a secret in a tool result before the model reads it (`redactToolResultSecrets`), and the
+ * `omega chat` masks a secret in a tool result before the model reads it (`redactToolResultSecrets`), and the
  * TUI says so. At 8c31dd53 the screen recorded `tool.result.redacted` and nothing in the CLI read it, so the demo's
  * secret step read as the model's own choice. One system line under the tool's card names how many secrets were
  * masked, where, and the detector, and no value.
@@ -49,7 +49,7 @@ function scripted(call: { readonly id: string; readonly name: string; readonly a
   return { provider, requests };
 }
 
-describe("the TUI line under a tool card when the secret screen masked its result (OME-1160)", () => {
+describe("the TUI line under a tool card when the secret screen masked its result", () => {
   let workspace: string;
   let controller: ChatTuiController | undefined;
   let traced: TraceEvent[];

@@ -17,7 +17,7 @@ export interface StepMenuItem {
 
 export function StepMenu({ items, children, onOpenChange }: {
   readonly items: readonly StepMenuItem[]; readonly children?: ReactNode;
-  /** Told each time the menu opens or closes (the step view's panel hides its Replay from here while the menu holds it, OME-40). */
+  /** Told each time the menu opens or closes (the step view's panel hides its Replay from here while the menu holds it). */
   readonly onOpenChange?: (open: boolean) => void;
 }): ReactElement | null {
   const [open, setOpenState] = useState(false);

@@ -1,7 +1,7 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, type Key } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
-import { sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 import { reusableLoginLabel } from "../../reusable-login.js";
 import {
   AUTH_MENU_REUSABLE_LOGINS,
@@ -16,6 +16,8 @@ import {
 } from "../auth-menu-offers.js";
 import { CONNECT_OAUTH_PROVIDERS } from "../../../connect/providers.js";
 import type { ConnectVendor } from "../../../connect/store.js";
+import { truncateText } from "../../utils.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 // The menu and import guidance share a non-UI rule; retain the existing public import path.
 export {
@@ -57,8 +59,8 @@ export type AuthOverlayAction =
 
 /**
  * The order: API key first and highlighted (works for every supported provider, no browser or
- * terms prompt), then Subscription / OAuth sign-in (ChatGPT, GitHub Copilot, xAI,
- * Google Gemini AI Ultra pilot, OpenRouter PKCE), Anthropic Console, and Future AGI AI Gateway.
+ * terms prompt), then Subscription / OAuth sign-in (Anthropic Claude Pro/Max, Claude Code import, ChatGPT, GitHub
+ * Copilot, xAI, Google Gemini / AI Ultra, Qwen Code, OpenRouter PKCE, Snowflake Cortex, DigitalOcean GenAI), Anthropic Console, and Future AGI AI Gateway.
  */
 export interface AuthMethodEntry {
   readonly method: AuthMethod;
@@ -75,7 +77,7 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
   {
     method: "oauth",
     label: "Sign in with a subscription / OAuth",
-    hint: "Claude Code (Pro/Max), ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google"
+    hint: "Claude Pro/Max, ChatGPT, Google, Vertex AI, GitHub Copilot, Azure CLI and more providers"
   },
   {
     method: "browser-anthropic",
@@ -85,7 +87,7 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
   {
     method: "gateway",
     label: "Future AGI AI Gateway",
-    hint: "one gateway key for 39 frontier models (`omega login --api-key <key> --gateway-url <url>`)"
+    hint: "one Future AGI Gateway login for 39 frontier models (`omega login --device` or `--api-key <key> --gateway-url <url>`)"
   },
   {
     method: "reuse",
@@ -167,6 +169,8 @@ export interface AuthOverlayProps extends WithTheme {
   readonly onStrayInput?: (text: string) => void;
   /** Optional initial step (`"main"` default, or `"oauth-providers"` for tests / direct entry). */
   readonly initialStep?: "main" | "oauth-providers";
+  /** Terminal width used to keep the bordered menu readable in narrow windows. */
+  readonly columns?: number;
 }
 
 /** A bordered "Log in / add a provider" menu — pick a method or choose an OAuth provider. */
@@ -176,20 +180,39 @@ export function AuthOverlay({
   onCancel,
   reusableOffer,
   onStrayInput,
-  initialStep = "main"
+  initialStep = "main",
+  columns
 }: AuthOverlayProps) {
   const [step, setStep] = useState<"main" | "oauth-providers">(initialStep);
   const [sel, setSel] = useState(0);
   const [typed, setTypedState] = useState(false);
   const [refused, setRefused] = useState(false);
-  // Read through a ref: the stray letters and the Enter behind them can land inside one commit.
+  // Read through refs: burst input can arrive before Ink commits the menu state change.
+  const stepRef = useRef<"main" | "oauth-providers">(initialStep);
+  const selRef = useRef(0);
   const typedRef = useRef(false);
+  const pastingRef = useRef(false);
+  const handleKey = useRef<(ch: string, key: Key) => void>(() => undefined);
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
   const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
-  useInput((ch, key) => {
-    const action = authOverlayAction(ch, key, sel, methods.length, methods, typedRef.current);
+  useInput((ch, key) => { handleKey.current(ch, key); });
+  handleKey.current = (ch, key) => {
+    const marker = carriesPasteMarker(ch);
+    const pastePayload = pastingRef.current || marker;
+    if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
+    if (marker && /\[201~/.test(ch)) { pastingRef.current = false; }
+    const activeStep = stepRef.current;
+    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+    const pastedText = sanitizeStrayPromptText(ch);
+    const action = pastePayload
+      ? pastedText !== undefined
+        ? { kind: "stray" as const, text: pastedText }
+        : { kind: "noop" as const }
+      : authOverlayAction(ch, key, selRef.current, activeMethods.length, activeMethods, typedRef.current);
     if (action.kind === "choose") {
       if (action.method === "oauth") {
+        stepRef.current = "oauth-providers";
+        selRef.current = 0;
         setStep("oauth-providers");
         setSel(0);
         setTyped(false);
@@ -201,9 +224,13 @@ export function AuthOverlay({
       // Navigating is an unambiguous act of choosing, so it re-arms the digit and Enter keys.
       setTyped(false);
       setRefused(false);
-      setSel((s) => Math.min(Math.max(0, s + action.delta), methods.length - 1));
+      const next = Math.min(Math.max(0, selRef.current + action.delta), activeMethods.length - 1);
+      selRef.current = next;
+      setSel(next);
     } else if (action.kind === "cancel") {
-      if (step === "oauth-providers") {
+      if (activeStep === "oauth-providers") {
+        stepRef.current = "main";
+        selRef.current = 0;
         setStep("main");
         setSel(0);
         setTyped(false);
@@ -217,7 +244,7 @@ export function AuthOverlay({
     } else if (action.kind === "refuse") {
       setRefused(true);
     }
-  });
+  };
   const selected = methods[sel] ?? methods[0]!;
   const selectedVendor = step === "oauth-providers" ? oauthMethodToVendor(selected.method) : undefined;
   const availableMethodsLine =
@@ -226,11 +253,19 @@ export function AuthOverlay({
       : selectedVendor !== undefined
         ? `available for ${selectedVendor}: ${providerSignInMethods(selectedVendor).map((m) => m.label).join(" · ")}`
         : undefined;
+  const width = boundedOverlayWidth(columns, 114);
+  const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
+  const clip = (text: string, reserve = 0): string => contentWidth === undefined
+    ? text
+    : truncateText(text, Math.max(1, contentWidth - reserve));
+  const footer = typed
+    ? `↑/↓ select · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`
+    : `↑/↓ select · 1-${methods.length} quick-pick · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`;
 
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>
-        {step === "oauth-providers" ? "sign in with a subscription / OAuth" : "log in / add a provider"}
+    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1} {...(width !== undefined ? { width } : {})}>
+      <Text bold color={theme.accent} wrap="truncate-end">
+        {clip(step === "oauth-providers" ? "sign in with a subscription / OAuth" : "log in / add a provider")}
       </Text>
       <Box flexDirection="column" marginTop={1}>
         {methods.map((m, i) => {
@@ -238,35 +273,33 @@ export function AuthOverlay({
           return (
             <Text key={m.method}>
               <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
-              <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>{` ${i + 1}. ${m.label} `}</Text>
+              <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active} wrap="truncate-end">{` ${i + 1}. ${clip(m.label, 6)} `}</Text>
             </Text>
           );
         })}
       </Box>
       {/* One contextual line for the highlighted method — keeps rows short (no per-row wrapping). */}
       <Box marginTop={1} flexDirection="column">
-        <Text color={theme.muted}>{selected.hint}</Text>
+        <Text color={theme.muted} wrap="truncate-end">{clip(selected.hint)}</Text>
         {availableMethodsLine !== undefined ? (
-          <Text color={theme.dim}>{availableMethodsLine}</Text>
+          <Text color={theme.dim} wrap="truncate-end">{clip(availableMethodsLine)}</Text>
         ) : null}
       </Box>
       {/* Where it lands + the OTHER login. This overlay authenticates a MODEL VENDOR. Org/account
           sign-in (email one-time code or --password) is `omega account login` and writes account.json. */}
       <Box marginTop={1} flexDirection="column">
-        <Text color={theme.dim}>{"stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it"}</Text>
-        <Text color={theme.dim}>{"org/account is separate: omega account login (email code or --password)"}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip("stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it")}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip("org/account is separate: omega account login (email code or --password)")}</Text>
       </Box>
       {typed ? (
         <Box marginTop={1}>
-          <Text color={refused ? theme.warn : theme.muted}>{refused
+          <Text color={refused ? theme.warn : theme.muted} wrap="truncate-end">{clip(refused
             ? "you were typing, so Enter did not choose — press ↑/↓ to pick a way to log in"
-            : "your typing is kept for your message · press ↑/↓ to pick a way to log in"}</Text>
+            : "your typing is kept for your message · press ↑/↓ to pick a way to log in")}</Text>
         </Box>
       ) : null}
       <Box marginTop={1}>
-        <Text color={theme.dim}>{typed
-          ? `↑/↓ select · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`
-          : `↑/↓ select · 1-${methods.length} quick-pick · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip(footer)}</Text>
       </Box>
     </Box>
   );

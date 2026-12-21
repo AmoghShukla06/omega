@@ -154,7 +154,7 @@ The model asked for both searches in one turn. They are read-only, so with `tool
 
 <details><summary>Source</summary>
 
-`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:983-994`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1395-1411`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:472-477`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8341-8358`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2410`).
+`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:983-994`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1395-1411`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:472-477`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8684-8705`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2411`).
 
 </details>
 
@@ -260,7 +260,7 @@ Each researcher is its own agent run, with its part in its instructions and the 
 
 <details><summary>Source</summary>
 
-`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2387-2389`, `packages/core/src/framework.ts:2075-2090`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3609-3640`).
+`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2423-2425`, `packages/core/src/framework.ts:2094-2109`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3619-3650`).
 
 </details>
 
@@ -413,7 +413,7 @@ The tier is worked out from the log's events each time you ask for it, so nothin
 
 <details><summary>Source</summary>
 
-The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1681-1682`).
+The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1691-1692`).
 
 </details>
 
@@ -548,7 +548,7 @@ The example bounds the run at 300,000 ms with `maxWallClockMs`; unset, a society
 
 <details><summary>Source</summary>
 
-With no `emergenceProvider`, a candidate's bid for a role comes from your `workerProvider` (one call per role), or without one from the content words its name and capabilities share with the role (`packages/core/src/society-runtime.ts:2922`, `packages/core/src/society-default-bidder.ts:64-77`). A member's system prompt names its subtask, and its input is the objective, the subtask contract and the artifacts of the subtasks it depends on (`packages/core/src/society-runtime.ts:4096-4176`). Role names map to subtask roles through aliases, such as `reviewer` to `review` and `writer` to `implement` (`packages/core/src/tb-task-decomposition.ts:69-92`). `maxPeerRounds` defaults to 0 (`packages/core/src/society-runtime.ts:2933`); a peer review round is two more `runAgent` calls, the peer's reply (`packages/core/src/society-runtime.ts:4029-4061`) and the owner's revision (`packages/core/src/society-runtime.ts:4388-4393`). `maxWallClockMs` defaults to 60,000 (`packages/core/src/society-runtime.ts:528-535`). Results are joined with `---`, highest confidence first (`packages/core/src/society-runtime.ts:473-479`), and a subtask's confidence is 1 divided by its attempts, or a tenth of that when it is degraded (`packages/core/src/society-runtime.ts:6637-6652`). Each member's reply goes into the trace as an `agent.message.sent` event with intent `response`, the reply as its content and the subtask id in its metadata (`packages/core/src/society-runtime.ts:4615-4637`); the result carries that trace (`packages/core/src/society-runtime.ts:2432-2433`). A model call that throws gives a `worker-error:` artifact (`packages/core/src/society-runtime.ts:4426-4434`), which fails the subtask (`packages/core/src/society-runtime.ts:1013-1023`), and a subtask whose dependency did not finish fails without running (`packages/core/src/society-runtime.ts:6220-6229`).
+With no `emergenceProvider`, a candidate's bid for a role comes from your `workerProvider` (one call per role), or without one from the content words its name and capabilities share with the role (`packages/core/src/society-runtime.ts:2931`, `packages/core/src/society-default-bidder.ts:68-81`). A member's system prompt names its subtask, and its input is the objective, the subtask contract and the artifacts of the subtasks it depends on (`packages/core/src/society-runtime.ts:4109-4189`). Role names map to subtask roles through aliases, such as `reviewer` to `review` and `writer` to `implement` (`packages/core/src/tb-task-decomposition.ts:69-92`). `maxPeerRounds` defaults to 0 (`packages/core/src/society-runtime.ts:2942`); a peer review round is two more `runAgent` calls, the peer's reply (`packages/core/src/society-runtime.ts:4042-4074`) and the owner's revision (`packages/core/src/society-runtime.ts:4403-4408`). `maxWallClockMs` defaults to 60,000 (`packages/core/src/society-runtime.ts:529-536`). Results are joined with `---`, highest confidence first (`packages/core/src/society-runtime.ts:474-480`), and a subtask's confidence is 1 divided by its attempts, or a tenth of that when it is degraded (`packages/core/src/society-runtime.ts:6658-6673`). Each member's reply goes into the trace as an `agent.message.sent` event with intent `response`, the reply as its content and the subtask id in its metadata (`packages/core/src/society-runtime.ts:4630-4652`); the result carries that trace (`packages/core/src/society-runtime.ts:2440-2441`). A model call that throws gives a `worker-error:` artifact (`packages/core/src/society-runtime.ts:4441-4449`), which fails the subtask (`packages/core/src/society-runtime.ts:1014-1024`), and a subtask whose dependency did not finish fails without running (`packages/core/src/society-runtime.ts:6241-6250`).
 
 </details>
 
@@ -604,7 +604,7 @@ The run also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re
 
 <details><summary>Source</summary>
 
-The search provider is chosen in `packages/core/src/web-search-providers.ts:728-742`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:769-779`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:60-65`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:585-589`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:2990-2994`).
+The search provider is chosen in `packages/core/src/web-search-providers.ts:728-742`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:769-779`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:60-65`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:585-589`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:3002-3006`).
 
 </details>
 
@@ -794,7 +794,7 @@ The test answers once with an approval and once with a decline. Approved, both r
 
 <details><summary>Source</summary>
 
-An approval step waits while its decision is missing; a decision, approved or declined, becomes the step's output with its reason, and a declined required one stops the run unless the workflow branches on the decision (`packages/core/src/workflow.ts:3977-4040`). An edge with a condition is taken only when its condition holds on the step's output (`packages/core/src/workflow-scheduling.ts:90-111`). A runner knows the agents passed to it, and an agent node whose agent it does not know throws (`packages/core/src/workflow.ts:901-903`, `packages/core/src/workflow.ts:3165-3172`).
+An approval step waits while its decision is missing; a decision, approved or declined, becomes the step's output with its reason, and a declined required one stops the run unless the workflow branches on the decision (`packages/core/src/workflow.ts:3987-4050`). An edge with a condition is taken only when its condition holds on the step's output (`packages/core/src/workflow-scheduling.ts:90-111`). A runner knows the agents passed to it, and an agent node whose agent it does not know throws (`packages/core/src/workflow.ts:901-903`, `packages/core/src/workflow.ts:3175-3182`).
 
 </details>
 

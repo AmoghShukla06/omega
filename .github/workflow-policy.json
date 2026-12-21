@@ -29,7 +29,7 @@
   "forbiddenTriggers": ["pull_request_target", "workflow_run"],
   "requiredChecks": {
     "$comment": "The jobs the owner marks as required status checks in the default branch's ruleset (source: GitHub Actions), so that a red gate blocks the merge (READINESS L26; owner step 6 in docs/maintainers/CI-SECURITY.md). Keyed by workflow file, as job ids; GitHub names each check by the job's name: (its id when it has none). policy.test.mjs fails when a job that every pull request runs is missing here (a job with continue-on-error: true reports without gating, so it need not be listed), when a job here can be skipped or does not run on pull_request and merge_group, or when CI-SECURITY.md does not name a check.",
-    "ci.yml": ["verify", "lint", "docs-examples", "docs-outputs", "subagents-windows", "postgres", "live-containers", "memory-postgres", "docker-image", "hub", "browser-engines", "cli-bundle-update"],
+    "ci.yml": ["verify", "lint", "docs-examples", "docs-outputs", "workspace-tests", "subagents-windows", "postgres", "live-containers", "memory-postgres", "docker-image", "hub", "browser-engines", "cli-bundle-update"],
     "repository-hygiene.yml": ["repository-hygiene"],
     "docker-publish.yml": ["docker-smoke"],
     "security-gitleaks.yml": ["gitleaks"],
@@ -49,6 +49,7 @@
       "pypiClient": { "name": "pypi-publish", "job": "publish-pypi-client" },
       "ghcr": { "name": "ghcr-publish", "job": "publish-ghcr" },
       "githubRelease": { "name": "github-release", "job": "publish-github-release" },
+      "homebrewTap": { "name": "homebrew-tap", "job": "publish-homebrew-tap" },
       "vscode": { "name": "vscode-publish", "job": "publish-vscode" },
       "privateStaging": { "name": "private-staging", "job": "publish-private-staging" }
     },

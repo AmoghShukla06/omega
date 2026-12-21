@@ -5,7 +5,7 @@ import { FileMemoryStore } from "@omega/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
-// OME-1160 (Console memory step 10): `omega memory list` marks a corrected fact "(replaced by <id>)" in human output, the
+// (Console memory step 10): `omega memory list` marks a corrected fact "(replaced by <id>)" in human output, the
 // id of the newer record of the same tenant whose `metadata.supersedes` names it; the newer record and a list without
 // corrections print with no mark, and a link from another tenant marks nothing. Evidence class: deterministic fixtures
 // through the public CLI entry (memoryCommand) on a FileMemoryStore. Synthetic data only.
@@ -22,9 +22,9 @@ async function list(args: readonly string[]): Promise<string> {
 
 const dana = { scope: "user" as const, ownerId: "dana", workspaceId: "ws-demo", tags: ["user-fact"], importance: 0.9 };
 
-describe("OME-1160 omega memory list marks a corrected fact", () => {
+describe("omega memory list marks a corrected fact", () => {
   it("prints `(replaced by <id>)` after the older record; --json keeps the records as stored", { timeout: 60_000 }, async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-replaced-")); dirs.push(dir);
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-replaced-")); dirs.push(dir);
     const file = path.join(dir, "chat-memory.json");
     const store = new FileMemoryStore(file);
     const lisbon = await store.put({ ...dana, content: "Dana lives in Lisbon." });
@@ -40,7 +40,7 @@ describe("OME-1160 omega memory list marks a corrected fact", () => {
   });
 
   it("marks nothing for a link from another owner, and nothing in a list without corrections", { timeout: 60_000 }, async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-replaced-")); dirs.push(dir);
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-replaced-")); dirs.push(dir);
     const file = path.join(dir, "chat-memory.json");
     const store = new FileMemoryStore(file);
     const lisbon = await store.put({ ...dana, content: "Dana lives in Lisbon." });

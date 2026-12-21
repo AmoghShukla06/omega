@@ -71,11 +71,11 @@ describe("profile completion instructions", () => {
     };
     const profile = leanProfile({ completionInstructions: ALPHA_PARITY_COMPLETION_INSTRUCTIONS });
 
-    const first = await createHarnessAgent({ profile, provider, instructions: baseInstructions }).runTask({
+    const first = await createHarnessAgent({ profile, provider, instructions: baseInstructions, sandboxKind: "local" }).runTask({
       taskId: "completion-contract-added",
       goal: "Complete the task."
     });
-    const second = await createHarnessAgent({ profile, provider, instructions: precomposedInstructions }).runTask({
+    const second = await createHarnessAgent({ profile, provider, instructions: precomposedInstructions, sandboxKind: "local" }).runTask({
       taskId: "completion-contract-present",
       goal: "Complete the task."
     });
@@ -148,7 +148,7 @@ describe("provider resolution", () => {
 
 describe("createHarnessAgent (echo, lean)", () => {
   it("runs a task end-to-end and reports a completed terminal answer", async () => {
-    const handle = createHarnessAgent({ profile: leanProfile(), model: "echo" });
+    const handle = createHarnessAgent({ profile: leanProfile(), model: "echo", sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "smoke-echo", goal: "Say hello." });
     expect(result.status).toBe("completed");
     expect(result.output).toContain("Echo:");
@@ -163,7 +163,8 @@ describe("createHarnessAgent (echo, lean)", () => {
     // completed — so a failed status here proves the mode routing reached the verified engine.
     const handle = createHarnessAgent({
       profile: { ...leanProfile(), society: { mode: "verified", verifiedMaxDepth: 1 } },
-      model: "echo"
+      model: "echo",
+      sandboxKind: "local"
     });
     const result = await handle.runTask({ taskId: "verified-routing", goal: "An open-ended goal." });
     expect(result.status).toBe("failed");
@@ -191,7 +192,8 @@ describe("createHarnessAgent (scripted, full loop with a real tool)", () => {
     const result = await createHarnessAgent({
       profile: leanProfile(),
       provider: { ...scripted, generate(request) { requests.push(request); return scripted.generate(request); } },
-      extraTools: [createRemoteA2aTool({ name: "remote_researcher", origin: "https://remote.example" }, { fetch: fetchImpl })]
+      extraTools: [createRemoteA2aTool({ name: "remote_researcher", origin: "https://remote.example" }, { fetch: fetchImpl })],
+      sandboxKind: "local"
     }).runTask({ taskId: "remote-tool-injection", goal: "Use the remote researcher." });
     expect(result.status).toBe("completed");
     expect(result.toolCalls).toBe(1);
@@ -214,7 +216,7 @@ describe("createHarnessAgent (scripted, full loop with a real tool)", () => {
     // lean profile isolates the loop; file_write is risk-gated, so this ALSO proves the
     // auto-approve governance posture (without it the write would be denied silently).
     // The verify gate is on by default and would send this write back once; this test is about the write, so it is off.
-    const handle = createHarnessAgent({ profile: { ...leanProfile(), verifyGate: "off" }, provider });
+    const handle = createHarnessAgent({ profile: { ...leanProfile(), verifyGate: "off" }, provider, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "write-file", goal: "Write 42 to answer.txt", workdir });
     expect(result.status).toBe("completed");
     expect(result.toolCalls).toBe(1);
@@ -237,7 +239,7 @@ describe("createHarnessAgent (scripted, full loop with a real tool)", () => {
       id: "lean-deny",
       governance: { approval: "deny-high", preActionDeny: false, syscallAudit: false }
     });
-    const handle = createHarnessAgent({ profile, provider });
+    const handle = createHarnessAgent({ profile, provider, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "write-denied", goal: "Write 42 to answer.txt", workdir });
     // The loop completes (the model answered), but the write never happened.
     expect(result.status).toBe("completed");
@@ -252,7 +254,7 @@ describe("createHarnessAgent (scripted, full loop with a real tool)", () => {
       }
     ]);
     const profile = leanProfile({ id: "lean-tiny", maxTurns: 2 });
-    const handle = createHarnessAgent({ profile, provider });
+    const handle = createHarnessAgent({ profile, provider, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "spin", goal: "Loop forever." });
     expect(result.status).toBe("budget_exhausted");
   });
@@ -267,14 +269,14 @@ describe("createHarnessAgent (scripted, full loop with a real tool)", () => {
         return { content: "", toolCalls: [{ id: "c1", name: "file_list", arguments: { dir: "." } }] };
       }
     };
-    const handle = createHarnessAgent({ profile: leanProfile(), provider });
+    const handle = createHarnessAgent({ profile: leanProfile(), provider, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "abort", goal: "Run.", signal: controller.signal });
     expect(result.status).toBe("canceled");
   });
 
   it("narrows the toolkit via allowedTools and rejects unknown names", async () => {
     const provider = scriptedProvider([{ content: "done" }]);
-    const handle = createHarnessAgent({ profile: leanProfile(), provider });
+    const handle = createHarnessAgent({ profile: leanProfile(), provider, sandboxKind: "local" });
     const ok = await handle.runTask({ taskId: "narrow", goal: "x", allowedTools: ["file_read", "file_list"] });
     expect(ok.status).toBe("completed");
     await expect(
@@ -294,7 +296,7 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
           : { content: "All organs composed; answer: ok." };
       }
     };
-    const handle = createHarnessAgent({ profile: fullProfile(), provider });
+    const handle = createHarnessAgent({ profile: fullProfile(), provider, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "full-compose", goal: "Answer ok." });
     expect(result.status).toBe("completed");
     expect(result.output).toContain("ok");
@@ -312,7 +314,7 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
           : { content: "Answer: 42" };
       }
     };
-    const handle = createHarnessAgent({ profile: fullProfile({ webSearch: false }), provider });
+    const handle = createHarnessAgent({ profile: fullProfile({ webSearch: false }), provider, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "refuted-delivered", goal: "What is 6 * 7?" });
     expect(result.status).toBe("completed");
     expect(result.output).toContain("42");
@@ -329,7 +331,7 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
         return { content: reply };
       }
     });
-    const run = (reply: string | Error) => createHarnessAgent({ profile: fullProfile({ webSearch: false }), provider: skeptic(reply) })
+    const run = (reply: string | Error) => createHarnessAgent({ profile: fullProfile({ webSearch: false }), provider: skeptic(reply), sandboxKind: "local" })
       .runTask({ taskId: "verdict", goal: "What is 6 * 7?" });
     const refuted = await run("VERDICT: WRONG\nFLAW: the total should be 52, not 42.");
     expect(refuted.status).toBe("completed");
@@ -357,7 +359,7 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
       webSearch: false,
       organs: { ...base.organs, adversarialVerify: { maxRetries: 1, exhaustion: "fail_closed" } }
     });
-    const result = await createHarnessAgent({ profile, provider }).runTask({ taskId: "refuted-closed", goal: "What is 6 * 7?" });
+    const result = await createHarnessAgent({ profile, provider, sandboxKind: "local" }).runTask({ taskId: "refuted-closed", goal: "What is 6 * 7?" });
     expect(result.status).toBe("failed");
     expect(result.output).toBe("");
     expect(result.error).toMatch(/Adversarial verification rejected/);
@@ -376,7 +378,7 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
         throw new Error("429 Too Many Requests");
       }
     };
-    const handle = createHarnessAgent({ profile: fullProfile({ webSearch: false }), provider });
+    const handle = createHarnessAgent({ profile: fullProfile({ webSearch: false }), provider, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "skeptic-unavailable", goal: "What is 6 * 7?" });
     expect(result.status).toBe("completed");
     expect(result.output).toContain("42");
@@ -400,7 +402,7 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
           return { content: content as never };
         }
       };
-      const handle = createHarnessAgent({ profile: fullProfile({ webSearch: false }), provider });
+      const handle = createHarnessAgent({ profile: fullProfile({ webSearch: false }), provider, sandboxKind: "local" });
       const result = await handle.runTask({ taskId: "skeptic-silent", goal: "What is 6 * 7?" });
       const label = JSON.stringify(content);
       expect(result.status, label).toBe("completed");
@@ -436,7 +438,7 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
         spendBudget: { maxRunTokens: 11 }
       }
     });
-    const handle = createHarnessAgent({ profile, provider });
+    const handle = createHarnessAgent({ profile, provider, sandboxKind: "local" });
     const result = await handle.runTask({
       taskId: "hard-organ",
       goal: "answer once",
@@ -480,7 +482,7 @@ describe("createHarnessAgent (full profile organs constructible)", () => {
         webSearch: false,
         governance: { ...base.governance, spendBudget: { maxRunTokens: 23 } }
       });
-      const result = await createHarnessAgent({ profile, provider }).runTask({
+      const result = await createHarnessAgent({ profile, provider, sandboxKind: "local" }).runTask({
         taskId: "hard-skeptic",
         goal: "answer once",
         workdir,
@@ -519,7 +521,7 @@ describe("createHarnessAgent (managed alpha executed verifier)", () => {
         return { content: "must not run" };
       }
     };
-    const result = await createHarnessAgent({ profile: alphaParityProfile(), provider }).runTask({
+    const result = await createHarnessAgent({ profile: alphaParityProfile(), provider, sandboxKind: "local" }).runTask({
       taskId: "alpha-standalone-blocks",
       goal: "Complete the task.",
       workdir
@@ -550,7 +552,8 @@ describe("createHarnessAgent (managed alpha executed verifier)", () => {
           providerCalls += 1;
           return { content: "must not run" };
         }
-      }
+      },
+      sandboxKind: "local"
     })).toThrow('is declared "block"; refusing a contradicting "abstain"');
     expect(providerCalls).toBe(0);
   });
@@ -576,7 +579,8 @@ describe("createHarnessAgent (managed alpha executed verifier)", () => {
     } as const;
     const result = await createHarnessAgent({
       profile,
-      provider: scriptedProvider([{ content: "Research result." }])
+      provider: scriptedProvider([{ content: "Research result." }]),
+      sandboxKind: "local"
     }).runTask({
       taskId: "research-abstains",
       goal: "Complete the task.",
@@ -599,7 +603,8 @@ describe("createHarnessAgent (managed alpha executed verifier)", () => {
     const renamed = { ...alphaParityProfile(), id: "managed-v1" };
     const handle = createHarnessAgent({
       profile: renamed,
-      provider: scriptedProvider([{ content: "must not be accepted unverified." }])
+      provider: scriptedProvider([{ content: "must not be accepted unverified." }]),
+      sandboxKind: "local"
     });
     expect(handle.composition.executedVerification.isolationUnavailable).toBe("block");
   });
@@ -702,7 +707,8 @@ describe("createHarnessAgent (managed alpha executed verifier)", () => {
         expect(task.taskId).toBe("managed-profile-config");
         expect(verifierWorkdir).toBe(workdir);
         return verifierSandbox;
-      }
+      },
+      sandboxKind: "local"
     });
 
     const result = await handle.runTask({
@@ -787,7 +793,8 @@ describe("createHarnessAgent (managed alpha executed verifier)", () => {
     const result = await createHarnessAgent({
       profile: alphaParityProfile(),
       provider,
-      executedVerifierSandboxFor: () => verifierSandbox
+      executedVerifierSandboxFor: () => verifierSandbox,
+      sandboxKind: "local"
     }).runTask({
       taskId: "harness-host-cleanup",
       goal: "Complete the task.",
@@ -805,7 +812,7 @@ describe("createHarnessAgent (managed alpha executed verifier)", () => {
 // HLB S0: every failed, canceled or budget-stopped result carries a stable, value-free failureCode.
 describe("createHarnessAgent failureCode", () => {
   it("is absent on a completed run", async () => {
-    const handle = createHarnessAgent({ profile: leanProfile(), provider: scriptedProvider([{ content: "done" }]) });
+    const handle = createHarnessAgent({ profile: leanProfile(), provider: scriptedProvider([{ content: "done" }]), sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "fc-ok", goal: "x" });
     expect(result.status).toBe("completed");
     expect(result.failureCode).toBeUndefined();
@@ -813,7 +820,7 @@ describe("createHarnessAgent failureCode", () => {
 
   it("codes turn-budget exhaustion as turn_budget", async () => {
     const provider = scriptedProvider([{ content: "", toolCalls: [{ id: "c1", name: "file_list", arguments: { dir: "." } }] }]);
-    const handle = createHarnessAgent({ profile: leanProfile({ id: "lean-fc", maxTurns: 2 }), provider });
+    const handle = createHarnessAgent({ profile: leanProfile({ id: "lean-fc", maxTurns: 2 }), provider, sandboxKind: "local" });
     expect((await handle.runTask({ taskId: "fc-turn", goal: "Loop." })).failureCode).toBe("turn_budget");
   });
 
@@ -823,7 +830,7 @@ describe("createHarnessAgent failureCode", () => {
       controller.abort(new Error("bench timeout"));
       return { content: "", toolCalls: [{ id: "c1", name: "file_list", arguments: { dir: "." } }] };
     } };
-    const handle = createHarnessAgent({ profile: leanProfile(), provider });
+    const handle = createHarnessAgent({ profile: leanProfile(), provider, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "fc-abort", goal: "Run.", signal: controller.signal });
     expect(result.failureCode).toBe("aborted");
   });
@@ -834,7 +841,7 @@ describe("createHarnessAgent failureCode", () => {
       generate: async () => ({ content: "terminal answer", usage: { inputTokens: 5, outputTokens: 1, totalTokens: 6 } }) };
     const base = fullProfile();
     const profile = fullProfile({ id: "full-fc", webSearch: false, governance: { ...base.governance, spendBudget: { maxRunTokens: 11 } } });
-    const result = await createHarnessAgent({ profile, provider }).runTask({ taskId: "fc-spend", goal: "answer once" });
+    const result = await createHarnessAgent({ profile, provider, sandboxKind: "local" }).runTask({ taskId: "fc-spend", goal: "answer once" });
     expect(result.status).toBe("budget_exhausted");
     expect(result.failureCode).toBe("spend_budget");
   });
@@ -844,13 +851,13 @@ describe("createHarnessAgent failureCode", () => {
     const provider: ModelProvider = { id: "boom", supports: ["text"], async generate(): Promise<ModelResponse> {
       throw new FixtureBoom("secret-looking message sk-test-not-real-0000");
     } };
-    const result = await createHarnessAgent({ profile: leanProfile(), provider }).runTask({ taskId: "fc-throw", goal: "x" });
+    const result = await createHarnessAgent({ profile: leanProfile(), provider, sandboxKind: "local" }).runTask({ taskId: "fc-throw", goal: "x" });
     expect(result.status).toBe("failed");
     expect(result.failureCode).toBe("runtime_error:FixtureBoom");
   });
 
   it("codes a loop that ends without an answer as no_terminal_answer", async () => {
-    const handle = createHarnessAgent({ profile: leanProfile(), provider: scriptedProvider([{ content: "" }]) });
+    const handle = createHarnessAgent({ profile: leanProfile(), provider: scriptedProvider([{ content: "" }]), sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "fc-empty", goal: "x" });
     expect(result.status).toBe("failed");
     expect(result.failureCode).toBe("no_terminal_answer");

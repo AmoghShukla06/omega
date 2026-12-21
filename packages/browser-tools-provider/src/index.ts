@@ -60,7 +60,7 @@ async function loadPlaywright(): Promise<PlaywrightModule> {
     if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") {
       throw new Error(
         "Playwright is required for browser tools, but the optional 'playwright' package is not installed. " +
-          "Install it with `npm install playwright` (and `npx playwright install chromium`) to enable browser automation.",
+          "Reinstall the CLI with its optional dependencies, or install it with `npm i -g playwright@1.65.1`, then run `npx -y playwright@1.65.1 install chromium`. `omega doctor` shows what is missing.",
         { cause: error }
       );
     }
@@ -10734,4 +10734,53 @@ async function requirePageContentApproval(provider: OmegaPlaywrightBrowserToolsP
   const asked = held.map((entry) => ({ entry, ids: [...entry.pending.keys()] }));
   await askConsequential(provider, page, tool, { reason: `page text flagged as instructions to the agent (${classes.join(", ")})`, kinds: ["page-content"] }, state.confirm);
   for (const { entry, ids } of asked) for (const id of ids) { entry.approved.add(id); entry.pending.delete(id); }
+}
+
+// ── readiness for `omega doctor`; last in the file so the line numbers the docs cite above stay put ─────
+
+/** What the browser tools would use on this machine; a field is absent when it was not found. */
+export interface BrowserToolsReadiness {
+  /** The version of the `playwright` package these tools load. */
+  readonly playwrightVersion?: string;
+  /** The Chromium build that package launches, when it is on disk. */
+  readonly chromiumExecutable?: string;
+  /** A supported system Chrome, Chromium or Edge, which the tools launch when Playwright's Chromium is missing. */
+  readonly systemBrowser?: string;
+}
+
+/** Test seams for {@link browserToolsReadiness}; each defaults to what the browser tools themselves use. */
+export interface BrowserToolsReadinessOptions {
+  readonly resolve?: (id: string) => unknown;
+  readonly exists?: (path: string) => boolean;
+  readonly platform?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+
+/**
+ * The browser tools' readiness, found the way they find it: the `playwright` package resolved from this module, the
+ * Chromium build it launches, and the system browsers {@link resolveChromiumExecutablePath} accepts. Never throws.
+ */
+export function browserToolsReadiness(options: BrowserToolsReadinessOptions = {}): BrowserToolsReadiness {
+  const exists = options.exists ?? fsExistsSync;
+  const systemBrowser = systemChromiumExecutableCandidates(options.platform ?? process.platform, options.env ?? process.env)
+    .find((candidate) => exists(candidate));
+  const system = systemBrowser !== undefined ? { systemBrowser } : {};
+  let playwrightVersion: string;
+  let playwright: { readonly chromium?: { executablePath?: () => string } };
+  try {
+    const resolve = options.resolve ?? createRequire(import.meta.url);
+    playwright = resolve("playwright") as typeof playwright;
+    const pkg = resolve("playwright/package.json") as { readonly version?: unknown };
+    playwrightVersion = typeof pkg.version === "string" ? pkg.version : "unknown version";
+  } catch {
+    return system;
+  }
+  let chromiumExecutable: string | undefined;
+  try {
+    const file = playwright.chromium?.executablePath?.();
+    if (typeof file === "string" && file.length > 0 && exists(file)) chromiumExecutable = file;
+  } catch {
+    chromiumExecutable = undefined;
+  }
+  return { playwrightVersion, ...(chromiumExecutable !== undefined ? { chromiumExecutable } : {}), ...system };
 }

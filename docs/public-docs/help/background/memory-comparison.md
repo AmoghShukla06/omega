@@ -211,7 +211,7 @@ Mem0 2.0.15's open-source SDK was installed, read and run on the full LoCoMo set
 
 <details><summary>Source</summary>
 
-The crowding penalty taken from Mem0: `packages/memory/src/temporal/usage-decay.ts:29`, `packages/memory/src/temporal/usage-decay.ts:75`. The shared ranking function: `packages/memory/src/stores/memory.ts:11655-11699`.
+The crowding penalty taken from Mem0: `packages/memory/src/temporal/usage-decay.ts:29`, `packages/memory/src/temporal/usage-decay.ts:75`. The shared ranking function: `packages/memory/src/stores/memory.ts:11797-11841`.
 
 </details>
 

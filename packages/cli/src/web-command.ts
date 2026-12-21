@@ -257,9 +257,9 @@ export interface WebChatServerHandle {
    * record holds for every turn; it is served live at `GET /api/surface-parity`.
    */
   readonly surfaceParity: SurfaceParityAttestation;
-  /** The address to open: `url` with this start's one-time launch token, exchanged for the session cookie once. */
+  /** The address to open: `url` with this start's one-time launch token, exchanged once for a URL-fragment session token. */
   readonly launchUrl: string;
-  /** This start's session as a Cookie header value: every /api/ request needs it (or it as a Bearer token). */
+  /** Programmatic in-process Cookie header value (never set on browser responses and never accepted as Bearer). */
   readonly cookie: string;
   close(): Promise<void>;
 }
@@ -482,8 +482,8 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     }
     if (gate.answer(req, url, res)) return;
     if (req.method === "GET" && url.pathname === "/") {
-      const nonce = randomBytes(18).toString("base64"); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
-      res.end(renderWebChatPage(model, nonce, gate.apiPrefix));
+      const nonce = randomBytes(18).toString("base64"); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
+      res.end(renderWebChatPage(model, nonce));
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/chat") {
@@ -1041,7 +1041,7 @@ function handleShip(agent: OmegaAgent, model: string, res: import("node:http").S
 }
 
 /** The self-contained web page (inline CSS + vanilla JS — no build step, no dependencies). */
-function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string {
+function renderWebChatPage(model: string, nonce: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1143,8 +1143,25 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
     </div>
   </form>
 <script nonce="${escapeHtml(nonce)}">
-  const API_PREFIX = ${JSON.stringify(apiPrefix)};
-  function apiUrl(p) { return API_PREFIX ? API_PREFIX + p.slice(4) : p; }
+  const SESSION_HEADER = "x-omega-web-session";
+  let sessionToken = "";
+  (function captureSessionFromFragment() {
+    if (typeof window === "undefined" || !window.location) return;
+    const hash = window.location.hash || "";
+    const match = /(?:^#|&)s=([^&]+)/.exec(hash);
+    if (match && match[1]) {
+      try { sessionToken = decodeURIComponent(match[1]); } catch (e) { sessionToken = match[1]; }
+      try { if (window.history && window.history.replaceState) window.history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
+    }
+  })();
+  function apiFetch(path, init) {
+    const opts = Object.assign({}, init || {});
+    const hdrs = Object.assign({}, opts.headers || {});
+    if (sessionToken) hdrs[SESSION_HEADER] = sessionToken;
+    opts.headers = hdrs;
+    opts.credentials = "omit";
+    return fetch(path, opts);
+  }
   const log = document.getElementById("log");
   const form = document.getElementById("f");
   const input = document.getElementById("m");
@@ -1185,7 +1202,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
     const bubble = add("omega", "");
     try {
       // Stream tokens live via SSE (data: {delta} … data: {done,reply,usage}).
-      const resp = await fetch(apiUrl("/api/chat/stream"), { method: "POST", headers: { "content-type": "application/json" },
+      const resp = await apiFetch("/api/chat/stream", { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ message, sessionId, image }) });
       if (!resp.ok || !resp.body) {
         const data = await resp.json().catch(() => ({}));
@@ -1268,7 +1285,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
   async function renderLearning() {
     learning.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const data = await (await fetch(apiUrl("/api/learning"))).json();
+      const data = await (await apiFetch("/api/learning")).json();
       const rows = data.learning || [];
       if (!rows.length) { learning.replaceChildren(textElement("div", "meta", "No convention records listed. This view lists stored convention-tagged or procedural records; it does not report later use.")); return; }
       learning.replaceChildren();
@@ -1286,7 +1303,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
   async function renderShip() {
     ship.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const s = (await (await fetch(apiUrl("/api/ship"))).json()).ship;
+      const s = (await (await apiFetch("/api/ship")).json()).ship;
       ship.replaceChildren();
       const head = document.createElement("div"); head.className = "meta";
       head.append(document.createTextNode("Release readiness: "), textElement("span", s.ready ? "pass" : "fail", s.decision), document.createTextNode(" — promotion is fail-closed."));
@@ -1315,7 +1332,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
       if (!cases.length) return;
       go.disabled = true; out.replaceChildren(textElement("div", "meta", "running…"));
       try {
-        const data = (await (await fetch(apiUrl("/api/eval"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cases }) })).json()).eval;
+        const data = (await (await apiFetch("/api/eval", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cases }) })).json()).eval;
         out.replaceChildren();
         const head = document.createElement("div"); head.className = "meta"; head.textContent = webDisplayText("Scorecard: " + data.passed + "/" + data.total + " passed.");
         out.appendChild(head);
@@ -1335,7 +1352,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
   async function renderHome() {
     home.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const o = (await (await fetch(apiUrl("/api/overview"))).json()).overview;
+      const o = (await (await apiFetch("/api/overview")).json()).overview;
       home.replaceChildren();
       const head = document.createElement("div"); head.className = "meta"; head.textContent = webDisplayText(o.agent + " · model " + o.model + " · sandbox " + o.safety.sandbox + " · approval " + o.safety.approval);
       home.appendChild(head);
@@ -1357,7 +1374,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
   async function renderSafety() {
     safety.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const p = (await (await fetch(apiUrl("/api/posture"))).json()).posture;
+      const p = (await (await apiFetch("/api/posture")).json()).posture;
       safety.replaceChildren();
       const head = document.createElement("div"); head.className = "meta"; head.textContent = "Protection posture — visible by default. How much this agent can do, and where it is stopped.";
       safety.appendChild(head);
@@ -1376,7 +1393,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
   async function renderTools() {
     tools.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const data = await (await fetch(apiUrl("/api/tools"))).json();
+      const data = await (await apiFetch("/api/tools")).json();
       const rows = data.tools || [];
       if (!rows.length) { tools.replaceChildren(textElement("div", "meta", "No tools available.")); return; }
       tools.replaceChildren();
@@ -1395,7 +1412,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
   async function renderMemory() {
     memory.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const data = await (await fetch(apiUrl("/api/memory"))).json();
+      const data = await (await apiFetch("/api/memory")).json();
       const rows = data.memory || [];
       if (!rows.length) { memory.replaceChildren(textElement("div", "meta", "Nothing remembered yet. Chat a little, then come back — Omega remembers within a session (governed, fail-closed).")); return; }
       memory.replaceChildren();
@@ -1420,12 +1437,12 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
   async function renderTraces() {
     trace.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const data = await (await fetch(apiUrl("/api/traces"))).json();
+      const data = await (await apiFetch("/api/traces")).json();
       const rows = data.traces || [];
       // Organ activity (read-only): context-rot self-correction observed across the run log.
       let organHead = "";
       try {
-        const organs = (await (await fetch(apiUrl("/api/organs"))).json()).organs;
+        const organs = (await (await apiFetch("/api/organs")).json()).organs;
         const cr = organs && organs.contextRot;
         if (cr && cr.total) organHead = "Organs: context-rot caught " + cr.total + " rotten tool-result(s) across " + cr.runsAffected + " run(s) — the agent's self-correction, observed live.";
       } catch (e) { /* organs view is best-effort; never blocks the trace list */ }
@@ -1608,7 +1625,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   }
   if (host !== undefined && !isLoopbackBindHost(host)) {
     process.stderr.write(
-      "warning: --allow-remote serves the web GUI over plain HTTP, with no TLS here: put a TLS-terminating proxy in front of it on any network you do not fully control.\n"
+      "warning: --allow-remote exposes the unauthenticated web GUI (authenticates no one) over plain HTTP, with no TLS here: put an authenticating, TLS-terminating proxy in front of it on any network you do not fully control.\n"
     );
   }
   const wsIndex = args.indexOf("--workspace");
@@ -1724,27 +1741,25 @@ function webDisplayText(value: unknown, replace: (text: string, pattern: RegExp,
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 // Imported last (imports are hoisted).
-import { regExpReplace } from "./own-fields.js";
+import { ownField, regExpReplace } from "./own-fields.js";
 
 /**
- * The per-start token gate (known issue: loopback plus the Origin and Host checks let any local process, or another
- * user on the host, drive the GUI). The printed address carries a one-time launch token; `GET /?token=` exchanges it
- * once for an HttpOnly, SameSite=Strict session cookie and redirects to `/`, so the token leaves the address bar. Every
- * /api/ request needs that session, as the cookie or a Bearer token; neither token is ever echoed. Runs after the Origin
- * and Host checks, which still apply.
+ * Per-start session gate: the printed launch URL carries a single-use launch token valid for 10 minutes.
+ * `GET /?token=<launch>` exchanges it once for a time-bounded session token delivered in the URL fragment
+ * (`Location: /#s=<token>`) with zero `Set-Cookie` headers, so sibling `127.0.0.1:<port>` servers never
+ * receive a browser session cookie. The page script captures the fragment token into page memory, clears
+ * the address bar fragment, and sends it in `x-omega-web-session`. Cookie values and browser tokens are
+ * never accepted as `Authorization: Bearer`. Runs after the Origin, Host, and Sec-Fetch-Site checks.
  */
-/** The one-time address works once, and only for 10 minutes after the server starts. */
+/** The one-time launch address works once, and only for 10 minutes after the server starts. */
 const LAUNCH_ADDRESS_TTL_MS = 10 * 60_000;
-/** Browser session cookies expire after 8 hours instead of remaining valid for the process lifetime (OME-1960). */
+/** Browser sessions expire after 8 hours instead of remaining valid for the process lifetime. */
 const BROWSER_SESSION_TTL_MS = 8 * 60 * 60_000;
+/** Custom header the web chat page sets from its in-memory fragment session token. */
+const WEB_SESSION_HEADER = "x-omega-web-session";
+
 function webSessionGate(portOf: () => number) {
-  // Browsers share cookies across the ports of one host: scope the browser cookie to a per-start
-  // unguessable path (`/api/s/<scope>/`) so sibling `127.0.0.1:<port>` servers never receive it,
-  // mint a fresh time-bounded session on launch exchange, and never accept the cookie as Bearer (OME-1960).
   const name = () => `omega_web_session_${String(portOf())}`;
-  const pathScope = randomBytes(16).toString("base64url");
-  const apiPrefix = `/api/s/${pathScope}`;
-  const cookiePath = `${apiPrefix}/`;
   const handleSession = randomBytes(32).toString("base64url");
   let browserSession: { readonly value: string; readonly expiresAt: number } | undefined;
   const launchToken = randomBytes(32).toString("base64url");
@@ -1765,7 +1780,6 @@ function webSessionGate(portOf: () => number) {
   };
   return {
     launchToken,
-    apiPrefix,
     cookie: () => `${name()}=${handleSession}`,
     /** True when the request was answered here: a launch exchange, or a refused /api/ request. */
     answer(req: import("node:http").IncomingMessage, url: URL, res: import("node:http").ServerResponse): boolean {
@@ -1775,28 +1789,30 @@ function webSessionGate(portOf: () => number) {
         launch = undefined;
         const minted = randomBytes(32).toString("base64url");
         browserSession = { value: minted, expiresAt: Date.now() + BROWSER_SESSION_TTL_MS };
-        // Secure only tightens: set it when the request came over https, or a proxy in front says it did.
-        const https = (req.socket as { encrypted?: boolean }).encrypted === true ||
-          String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase() === "https";
-        const maxAge = Math.floor(BROWSER_SESSION_TTL_MS / 1000);
-        res.writeHead(303, { location: "/", "cache-control": "no-store", "referrer-policy": "no-referrer",
-          "set-cookie": `${name()}=${minted}; HttpOnly; SameSite=Strict; Path=${cookiePath}; Max-Age=${String(maxAge)}${https ? "; Secure" : ""}` });
+        // Deliver the minted session only via URL fragment (never Set-Cookie): fragments are origin/page-scoped
+        // and never transmitted to sibling 127.0.0.1 ports or over HTTP requests.
+        res.writeHead(303, {
+          location: `/#s=${minted}`,
+          "cache-control": "no-store",
+          "referrer-policy": "no-referrer"
+        });
         res.end();
         return true;
       }
       if (!url.pathname.startsWith("/api/")) return false;
-      // Never accept cookie values via Authorization: Bearer (OME-1960).
-      const offered = webSessionCookieOf(req, name());
-      if (offered === undefined) return refuse(req, res);
-      if (url.pathname.startsWith(cookiePath)) {
-        const activeBrowser = browserSession !== undefined && Date.now() <= browserSession.expiresAt && sameSecret(offered, browserSession.value);
-        const activeHandle = sameSecret(offered, handleSession);
-        if (!activeBrowser && !activeHandle) return refuse(req, res);
-        url.pathname = `/api/${url.pathname.slice(cookiePath.length)}`;
-        return false;
+      // Never accept session cookies or browser tokens via Authorization: Bearer.
+      const offeredHeader = webSessionHeaderOf(req);
+      if (offeredHeader !== undefined) {
+        const activeBrowser =
+          browserSession !== undefined &&
+          Date.now() <= browserSession.expiresAt &&
+          sameSecret(offeredHeader, browserSession.value);
+        return activeBrowser ? false : refuse(req, res);
       }
-      // Unscoped `/api/*` accepts only the in-process handle cookie, never a browser cookie minted for `cookiePath`.
-      return sameSecret(offered, handleSession) ? false : refuse(req, res);
+      const offeredCookie = webSessionCookieOf(req, name());
+      if (offeredCookie === undefined) return refuse(req, res);
+      // Cookie auth accepts only the programmatic in-process handle session (never emitted via Set-Cookie).
+      return sameSecret(offeredCookie, handleSession) ? false : refuse(req, res);
     }
   };
 }
@@ -1806,9 +1822,19 @@ function sameSecret(offered: string, expected: string): boolean {
   return timingSafeEqual(createHash("sha256").update(offered).digest(), createHash("sha256").update(expected).digest());
 }
 
-/** The session cookie a request offers (never reads Authorization: Bearer). */
+/** The browser session token offered in `x-omega-web-session` (never reads Authorization: Bearer). */
+function webSessionHeaderOf(req: import("node:http").IncomingMessage): string | undefined {
+  const raw = ownField(req.headers, WEB_SESSION_HEADER);
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** The programmatic handle session cookie (never reads Authorization: Bearer). */
 function webSessionCookieOf(req: import("node:http").IncomingMessage, cookieName: string): string | undefined {
-  for (const part of (req.headers.cookie ?? "").split(";")) {
+  const raw = ownField(req.headers, "cookie");
+  if (typeof raw !== "string") return undefined;
+  for (const part of raw.split(";")) {
     const at = part.indexOf("=");
     if (at > 0 && part.slice(0, at).trim() === cookieName) return part.slice(at + 1).trim();
   }

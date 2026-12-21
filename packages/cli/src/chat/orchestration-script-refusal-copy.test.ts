@@ -1,5 +1,5 @@
 /**
- * OME-74 round 5: what the full-screen and line-mode tool cards say when `run_orchestration_script` is refused.
+ * round 5: what the full-screen and line-mode tool cards say when `run_orchestration_script` is refused.
  * A refusal the approval gate gives before (or instead of) the card reaches the operator as its own code and the
  * gate's next step, not as the generic tool failure with the connection hint. A sandbox refusal in line mode keeps
  * the whole repair text. Every run here uses a scripted model and a fake lane launcher; no provider is called.
@@ -150,7 +150,7 @@ describe("G1: line mode shows the whole sandbox_unavailable repair text", () => 
     for (const line of card.split("\n")) expect(line.length).toBeLessThanOrEqual(100);
   });
 
-  it("OME-1100: Studio run-record recorder classifies sandbox_unavailable as refused (not generic failed)", async () => {
+  it("Studio run-record recorder classifies sandbox_unavailable as refused (not generic failed)", async () => {
     const { beginOrchestrationScriptRecordingCall } = await import("./orchestration-script-studio-recorder.js");
     const refusals: Array<{ script: string; reason: string }> = [];
     const settled: Array<{ status: string; reason?: string }> = [];

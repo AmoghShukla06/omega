@@ -303,7 +303,8 @@ function receiptFixture(options: ReceiptFixtureOptions = {}): ReceiptFixture {
   const handle = createHarnessAgent({
     profile: alphaParityProfile(),
     provider,
-    executedVerifierSandboxFor: () => host
+    executedVerifierSandboxFor: () => host,
+    sandboxKind: "local"
   });
 
   return {
@@ -751,7 +752,8 @@ describe("alpha parity runtime receipt", () => {
           return { content: "must not run" };
         }
       },
-      executedVerifierSandboxFor: () => ({} as ExecutedVerifierSandbox)
+      executedVerifierSandboxFor: () => ({} as ExecutedVerifierSandbox),
+      sandboxKind: "local"
     }).runTask({ taskId: "missing-capability", goal: MECHANISM });
 
     expect(result.preflight?.reason).toBe("isolated-verifier-capability-missing");

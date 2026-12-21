@@ -1,4 +1,4 @@
-// OME-1160 (S8): `omega memory erase --blocks` also erases the selected workspace's or user's memory blocks, one
+// (S8): `omega memory erase --blocks` also erases the selected workspace's or user's memory blocks, one
 // verifiablyEraseMemoryBlock receipt per block in the receipt folder, and the trailing line names only what it leaves
 // ("not erased here: chat transcripts"). Without --blocks the command prints the BASE lines. Evidence class: deterministic
 // fixtures through memoryCommand on a FileMemoryStore in a temp folder. Synthetic data only.
@@ -9,12 +9,12 @@ import { FileMemoryStore } from "@omega/memory";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
-const GOAL = "SYNTH-dana-goal-ome1160-blocks";
+const GOAL = "SYNTH-dana-goal-ref1160-blocks";
 const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 
 async function seed(): Promise<{ dir: string; file: string; receipts: string; dana: string; ravi: string; owned: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-erase-blocks-")); dirs.push(dir);
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-erase-blocks-")); dirs.push(dir);
   const file = path.join(dir, "memory.json");
   const store = new FileMemoryStore(file);
   await store.put({ scope: "workspace", workspaceId: "dana", content: "Dana note SYNTH-record", tags: [], importance: 0.5, metadata: {} } as Parameters<FileMemoryStore["put"]>[0]);
@@ -36,7 +36,7 @@ async function run(args: readonly string[]): Promise<{ code: number; stdout: str
   }
 }
 
-describe("omega memory erase --blocks (OME-1160)", () => {
+describe("omega memory erase --blocks", () => {
   it("erases the workspace's records and its blocks, one receipt per block, and leaves another workspace's block", async () => {
     const { file, receipts, dana, ravi, owned } = await seed();
     const result = await run(["erase", "--workspace-id", "dana", "--blocks", "--store", file, "--receipt-dir", receipts]);

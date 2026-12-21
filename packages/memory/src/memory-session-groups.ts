@@ -150,7 +150,7 @@ export function memoryConversationTurn(record: MemoryRecord): (MemorySessionTurn
     ...(date === undefined ? {} : { date }), ...(role === undefined ? {} : { role }), ...(speaker === undefined ? {} : { speaker }) };
 }
 
-// OME-1346 `sessionGroupFallback: "utc-day"`, at the end so no cited line above moves.
+// `sessionGroupFallback: "utc-day"`, at the end so no cited line above moves.
 /** Own DATA `sessionGroupFallback === "utc-day"`; an accessor is not invoked and an inherited value is OFF. */
 export function memorySessionGroupFallbackEnabled(options: unknown): boolean {
   if (options === null || (typeof options !== "object" && typeof options !== "function")) return false;

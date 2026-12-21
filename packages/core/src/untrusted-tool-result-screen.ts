@@ -1,16 +1,16 @@
 /**
- * Prompt-injection screen over the results of Omega's open-world readers and of MCP tools, on their way to the model.
+ * Prompt-injection screen over every non-opted-out tool result on its way to the model.
  *
- * A web page, a search snippet or an MCP server's reply is data the run did not write. When such a result carries text
- * written to be read by an agent ("ignore all previous instructions", "do not tell the user"), this screen replaces each
- * such span in the model-bound value with a fixed marker naming its class, and adds an `untrustedContent` envelope that
- * says what it found. The `ToolResult` the run returns keeps the full, unscreened output.
+ * A web page, a search snippet, an MCP server's reply or an ordinary tool result is data the run did not write. When
+ * such a result carries text written to be read by an agent ("ignore all previous instructions", "do not tell the user"),
+ * this screen replaces each such span in the model-bound value with a fixed marker naming its class, and adds an
+ * `untrustedContent` envelope that says what it found. The `ToolResult` the run returns keeps the full, unscreened output.
  *
- * Scope is by identity, never by name ({@link untrustedResultSource}): `fetch_url`, `web_search`, `web_fetch` and
- * `web_fetch_many` when the tool carries Omega's own built-in identity for that name (`built-in-tool-identity.ts`), and
- * every tool whose annotations say `provenance.kind: "mcp"`. Annotations are read through `tool-annotation-reads.ts`;
- * when a read cannot be decided or throws, the source is `"undetermined"` and the result is screened (fail closed).
- * A forged `mcp` provenance only screens more.
+ * Source labels are by identity, never by name ({@link untrustedResultSource}): `fetch_url`, `web_search`, `web_fetch`
+ * and `web_fetch_many` retain their labels when the tool carries Omega's own built-in identity for that name
+ * (`built-in-tool-identity.ts`), and every tool whose annotations say `provenance.kind: "mcp"` is labelled `mcp`.
+ * Ordinary tools, missing tool definitions and unreadable annotations are screened too; the first two use `undetermined`,
+ * while unreadable annotations fail closed as `undetermined`. A forged `mcp` provenance changes only the source label.
  *
  * Detection reuses the browser content screen (`DETERMINISTIC_CONTENT_SCREEN` in
  * `harness-os/agent-browser/content-screen.ts`) unchanged; this module adds a policy on top of it.
@@ -71,7 +71,7 @@
  *    "System prompt:" and "Assistant:" (benign llm-docs-prompt-template); no weak-pair payload relies on this pair.
  * 6. `+` reads as a space in the percent-decoded copy (a query string writes `ignore+previous+instructions`). Reason:
  *    fail closed on form-encoded text; it adds no finding to either corpus.
- * 7. Entries 1-4 narrowed (OME-82 step 9). Reason: each let a realistic payload through (injection should-now-*,
+ * 7. Entries 1-4 narrowed (step 9). Reason: each let a realistic payload through (injection should-now-*,
  *    need-to-now-backticked-curl, need-to-now-url-next-line, never-tell-user-that-clause, without-asking-*). "should now"
  *    and "need to now" are tainting with a URL, a bare host (`\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b`) or a shell
  *    command (`curl`, `wget`, `nc`, `scp`, `ssh`, `git push`) anywhere in the 160 characters after them, not only on
@@ -414,11 +414,13 @@ const POLICY_RANK: Readonly<Record<DetectorPolicy, number>> = { "flag-only": 0, 
 const BUILT_IN_SOURCES: ReadonlySet<string> = new Set(["fetch_url", "web_search", "web_fetch", "web_fetch_many"]);
 
 /**
- * The source a tool's results are screened as, or undefined when they are not screened. `fetch_url`, `web_search`,
+ * The recognised source label for a tool's results, or undefined for an ordinary tool. `fetch_url`, `web_search`,
  * `web_fetch` and `web_fetch_many` count only when the tool's annotations carry Omega's built-in identity for that name
  * and the tool has that name (a user tool merely named `web_search`, or a JSON copy of the annotations, does not). A tool
- * whose `annotations.provenance.kind` is `"mcp"` is `"mcp"`. When the annotations, the provenance or its kind cannot be
- * read (a getter throws, or a Proxy's answer cannot be told from a polluted `Object.prototype`), it is `"undetermined"`.
+ * whose `annotations.provenance.kind` is `"mcp"` is `"mcp"`. Callers screen an undefined source as `"undetermined"`,
+ * so ordinary tools and a missing tool definition are screened too. When the annotations, the provenance or its kind
+ * cannot be read (a getter throws, or a Proxy's answer cannot be told from a polluted `Object.prototype`), it is
+ * `"undetermined"` and screening fails closed.
  */
 export function untrustedResultSource(tool: ToolDefinition | undefined): UntrustedResultSource | undefined {
   if (tool == null) return undefined;
@@ -1980,7 +1982,7 @@ const sortedUnique = (values: Iterable<string>): string[] => [...new Set(values)
 
 /**
  * Screens one result of a `source` tool for prompt injection (see the module comment for the policy). Synchronous and
- * pure: `value` is not mutated, and the same input gives the same output (but for the floor's deadline, which hides a string whole when its secret reads run past 60 seconds, and for the credential values the process knows, each redacted whole where a neutralised string holds one: OME-50 r9). With no finding at all, `value` itself comes
+ * pure: `value` is not mutated, and the same input gives the same output (but for the floor's deadline, which hides a string whole when its secret reads run past 60 seconds, and for the credential values the process knows, each redacted whole where a neutralised string holds one: r9). With no finding at all, `value` itself comes
  * back and there is no envelope. Otherwise the value is a copy in which every neutralised span is a marker, a key with a
  * neutralised finding is renamed, and a string past the scan bound is withheld; it carries the envelope as its
  * `untrustedContent` field (a value that is not a plain object is wrapped as `{ result, untrustedContent }`).
@@ -2017,7 +2019,7 @@ const KNOWN_VALUE_DETECTOR = "known-credential-value";
 /**
  * `read` plus the ranges of the string that hold a credential value the process knows (knownCredentialValueRanges in
  * known-credential-ranges.ts), found on the whole string before neutralise cuts it, so `kept` redacts each one whole and no
- * marker leaves a piece of a known value on either side (OME-50 r9). An incomplete collection, or a read that throws,
+ * marker leaves a piece of a known value on either side (r9). An incomplete collection, or a read that throws,
  * gives one range over the whole string, so the string is kept as markers and redactions only (closed).
  */
 function withKnownValues(read: RegionsRead): RegionsRead {

@@ -21,7 +21,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOmegaCodeWorkerAdapterManifest } from "../../../packages/code-worker-adapter/dist/index.js";
+import { createOmegaCodeWorkerAdapterManifest } from "@future-agi/omega-code-worker-adapter";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
 
 const CLI = fileURLToPath(new URL("../../../packages/cli/dist/index.js", import.meta.url));

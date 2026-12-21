@@ -1,5 +1,5 @@
 /**
- * OME-74 — where a `run_orchestration_script` call ran, carried on the tool result the model reads.
+ * where a `run_orchestration_script` call ran, carried on the tool result the model reads.
  *
  * The host reports a sandbox receipt when it opens a run (backend, image, network, probe outcome; no paths, output
  * or environment). The run journal records it for `/scripts`, and this module puts the same receipt on the tool

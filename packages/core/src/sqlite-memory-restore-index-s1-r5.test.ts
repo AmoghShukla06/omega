@@ -35,14 +35,14 @@ describe("an erase of an id a restore removed rewrites the page-boundary keys of
         expect((await store.list()).map((record) => record.id)).not.toContain(ana.id);
 
         const receipt = await verifiablyDeleteMemory(store, ana.id); // no live record: the erase lists the id
-        expect(receipt.verified).toBe(false); // OME-69 v3.8b (V5, under the V3 rule): the restore dropped Ana and her id has no place, so the snapshot row that held her (and, with the log kept, her rows logged before it) is not written and is counted; at REL replaceOperations true read verified:true
+        expect(receipt.verified).toBe(false); // v3.8b (V5, under the V3 rule): the restore dropped Ana and her id has no place, so the snapshot row that held her (and, with the log kept, her rows logged before it) is not written and is counted; at REL replaceOperations true read verified:true
         expect(receipt.physicalResidual).toBe(false);
         expect(anaOnlyKeys(file)).toEqual([]); // through a separate handle, while the store is open
-        for (const token of ["secretx", "erasure_canary_s1", ...keys]) if ((await filesContaining(dir, token)).length > 0) expect(receipt.verified, `${token} is left in the files while the receipt reads verified`).toBe(false); // OME-69 v3.8b (S-1): the byte scan runs in both modes; a token left on disk is only where the receipt counts a held copy
+        for (const token of ["secretx", "erasure_canary_s1", ...keys]) if ((await filesContaining(dir, token)).length > 0) expect(receipt.verified, `${token} is left in the files while the receipt reads verified`).toBe(false); // v3.8b (S-1): the byte scan runs in both modes; a token left on disk is only where the receipt counts a held copy
         store.close();
         expect(anaOnlyKeys(file)).toEqual([]);
         expect(boundaryKeys(file)).toEqual(await keysAfterRebuild(dir, file)); // the keys a full rebuild from the live rows leaves
-        for (const token of ["secretx", "erasure_canary_s1", ...keys]) if ((await filesContaining(dir, token)).length > 0) expect(receipt.verified, `${token} is left in the files while the receipt reads verified`).toBe(false); // OME-69 v3.8b (S-1): the byte scan runs in both modes; a token left on disk is only where the receipt counts a held copy
+        for (const token of ["secretx", "erasure_canary_s1", ...keys]) if ((await filesContaining(dir, token)).length > 0) expect(receipt.verified, `${token} is left in the files while the receipt reads verified`).toBe(false); // v3.8b (S-1): the byte scan runs in both modes; a token left on disk is only where the receipt counts a held copy
         expect(await filesContaining(dir, "canary00")).not.toEqual([]); // Bo's live tokens stay: the scan is not blind
       } finally {
         await rm(dir, { recursive: true, force: true });

@@ -281,12 +281,12 @@ const SLASH_MENU_GROUP_BY_TOKEN: Readonly<Record<string, SlashMenuGroupId>> = {
   "/capabilities": "apps", "/resources": "apps", "/prompts": "apps", "/apps": "apps", "/plugins": "apps",
   "/plugin": "apps", "/skills": "apps", "/browser": "apps", "/chrome": "apps", "/import": "apps",
   "/platforms": "apps", "/realtime": "apps",
-  "/sessions": "session", "/history": "session", "/compact": "session", "/export": "session",
+  "/sessions": "session", "/share": "session", "/history": "session", "/compact": "session", "/export": "session",
   "/fork": "session", "/archive": "session", "/title": "session", "/rewind": "session", "/retry": "session",
   "/usage": "session", "/tokens": "session", "/cost": "session", "/memory": "session", "/learned": "session",
   "/correct": "session", "/learn": "session", "/forget": "session", "/audit": "session",
   "/rollback": "session", "/why": "session", "/handoff": "session", "/recap": "session", "/goal": "session",
-  "/side": "session", "/last": "session", "/copy": "session", "/paste": "session", "/delete": "session",
+  "/side": "session", "/btw": "session", "/last": "session", "/copy": "session", "/paste": "session", "/delete": "session",
   "/settings": "settings", "/config": "settings", "/theme": "settings", "/skin": "settings",
   "/indicator": "settings", "/keys": "settings", "/keybindings": "settings", "/keymap": "settings",
   "/vim": "settings", "/mode": "basics", "/permissions": "settings", "/sandbox": "settings",
@@ -628,7 +628,23 @@ export function slashDiscoveryRank(entry: SlashDiscoveryEntry): number {
   return SLASH_DISCOVERY_CATEGORY_PRIORITY[entry.category ?? ""] ?? 250;
 }
 
+/**
+ * Search text per entry object. The slash menu filters on every keystroke and builds this string for every
+ * command in the catalog; entries are immutable records, so the text is built once per entry and reused.
+ */
+const SEARCH_TEXT_CACHE = new WeakMap<SlashDiscoveryEntry, string>();
+
 export function slashDiscoverySearchText(entry: SlashDiscoveryEntry): string {
+  const cached = SEARCH_TEXT_CACHE.get(entry);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const text = buildSlashDiscoverySearchText(entry);
+  SEARCH_TEXT_CACHE.set(entry, text);
+  return text;
+}
+
+function buildSlashDiscoverySearchText(entry: SlashDiscoveryEntry): string {
   const flow = slashDiscoveryFlow(entry);
   const guidance = slashDiscoveryGuidance(entry);
   const keywords = slashDiscoveryKeywords(entry);

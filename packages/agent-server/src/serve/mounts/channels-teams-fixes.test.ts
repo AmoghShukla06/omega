@@ -555,7 +555,7 @@ describe("Teams reply streaming: the stream is unavailable", () => {
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const FAILED = "I could not finish this request because something failed partway through. Send your message again the same way to retry.";
   const CANCELLED = "This request was stopped before it finished. Send your message again the same way to run it.";
   const S9_SHOWN = "Building the weekly ops report and the queue chart now.";

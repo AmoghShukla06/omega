@@ -98,7 +98,7 @@ describe.each([
 ] as const)("task history under the %s profile", (_name, profile) => {
   async function run(goal: string, history: readonly Message[] | undefined) {
     const { provider, requests } = recordingTeamModel();
-    const agent = createHarnessAgent({ profile: profile(), provider, workdirRoot: scratch() });
+    const agent = createHarnessAgent({ profile: profile(), provider, workdirRoot: scratch(), sandboxKind: "local" });
     await agent.runTask({ taskId: "turn", sessionId: "conversation-1", goal, ...(history !== undefined ? { history } : {}) });
     return { planner: requests.filter(isPlanner), members: requests.filter(isMember) };
   }

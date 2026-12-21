@@ -1,6 +1,6 @@
 {
   "name": "@omega/sandbox-hosted-provider",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "type": "module",
   "description": "Hosted sandbox providers (Daytona, E2B) that implement Omega's SandboxProvider and Sandbox contracts over each service's REST API.",
@@ -23,5 +23,16 @@
     "@omega/core": "workspace:*"
   },
   "devDependencies": {},
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "sandbox",
+    "e2b",
+    "daytona",
+    "code-execution",
+    "typescript"
+  ]
 }

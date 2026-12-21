@@ -10,7 +10,7 @@
  *    reuses what it shows completed.
  *  - A `societyId` that is not a file name stays one directory under `.omega/societies`.
  *  - A `.omega` that cannot be written leaves the queue in memory, says why, and the run still completes.
- *  - The bound: a run first removes run files under `.omega/societies` not written for seven days.
+ *  - The bound: after a run starts, run files under `.omega/societies` not written for seven days are removed in the background.
  *  - A completion check that names a failing part still gets its one fix round with durable dispatch on, by
  *    default and when enabled explicitly.
  *
@@ -29,6 +29,7 @@ import {
   type SocietyCandidate,
   type SocietyRuntimeOptions,
 } from "./index.js";
+import { waitForSocietyDurableQueuePruneForTests } from "./society-durable-queue-file.js";
 
 const CANDIDATES: readonly SocietyCandidate[] = [
   { id: "ana", name: "Ana", capabilities: "gathers facts from primary sources" },
@@ -227,7 +228,7 @@ describe("durable dispatch is on by default", () => {
     expect(result.durableDispatch?.errors[0]).toMatch(/^queue-file: .*this run's queue is in memory$/);
   });
 
-  it("is bounded: a run first removes run files under .omega/societies not written for seven days, and keeps recent ones", async () => {
+  it("is bounded: after a run starts, run files under .omega/societies not written for seven days are removed, recent ones kept", async () => {
     const old = join(societiesDir(), "old-desk");
     const recent = join(societiesDir(), "recent-desk");
     mkdirSync(old, { recursive: true });
@@ -243,6 +244,8 @@ describe("durable dispatch is on by default", () => {
     await runSociety("two step goal", CANDIDATES, { societyId: "bound-desk" }, options({
       workerExecutor: async ({ subtaskId }) => `artifact for ${subtaskId}`,
     }));
+    // The removal runs in the background, off the run's start.
+    await waitForSocietyDurableQueuePruneForTests(cwd);
 
     expect(existsSync(oldFile)).toBe(false);
     expect(existsSync(notOurs)).toBe(true);

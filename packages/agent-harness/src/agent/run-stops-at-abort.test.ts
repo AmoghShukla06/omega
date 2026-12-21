@@ -122,7 +122,7 @@ describe("a run stops at its abort, through createHarnessAgent's composed runner
         return slowAgentTurn(request);
       }
     };
-    const handle = createHarnessAgent({ profile: leanProfile({ id: "lean-stop", maxTurns: MAX_TURNS }), provider });
+    const handle = createHarnessAgent({ profile: leanProfile({ id: "lean-stop", maxTurns: MAX_TURNS }), provider, sandboxKind: "local" });
     const result = await handle.runTask({
       taskId: "single-abort",
       goal: "Write the step files.",
@@ -155,7 +155,7 @@ describe("a run stops at its abort, through createHarnessAgent's composed runner
         return slowAgentTurn(request);
       }
     };
-    const handle = createHarnessAgent({ profile, provider });
+    const handle = createHarnessAgent({ profile, provider, sandboxKind: "local" });
     const result = await handle.runTask({
       taskId: "society-member-deadline",
       goal: "Build a parser and review it",
@@ -200,7 +200,7 @@ describe("a run stops at its abort, through createHarnessAgent's composed runner
         return slowAgentTurn(request);
       }
     };
-    const handle = createHarnessAgent({ profile: leanProfile({ id: "lean-no-abort", maxTurns: MAX_TURNS, verifyGate: "off" }), provider }); // the verify gate would add one call after the writes; this test counts calls
+    const handle = createHarnessAgent({ profile: leanProfile({ id: "lean-no-abort", maxTurns: MAX_TURNS, verifyGate: "off" }), provider, sandboxKind: "local" }); // the verify gate would add one call after the writes; this test counts calls
     const result = await handle.runTask({
       taskId: "never-aborted",
       goal: "Write the step files.",

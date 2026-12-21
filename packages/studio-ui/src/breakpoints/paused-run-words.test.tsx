@@ -1,4 +1,4 @@
-// OME-40, Studio step 4 (walk-lead gdstl4hr GRADE.md line 29): the paused run reads as the lenses ask. A paused run whose own
+// Studio step 4 (walk-lead gdstl4hr GRADE.md line 29): the paused run reads as the lenses ask. A paused run whose own
 // pause points match the saved ones says they are set on this run (not only "Saved for next run"); the map's pause line and
 // "Stop at a step" sit in one padded bar above the map, clear of its first card; with no pause point set, the map says where
 // the ring is; the ring and its words are drawn large enough to find.
@@ -59,7 +59,7 @@ const scope = (set: BreakpointSet) => renderToStaticMarkup(
     <BreakpointDots nodeId="final" name="Output" />
   </BreakpointsScope>);
 
-describe("OME-40 step 4: the paused run's pause line", () => {
+describe("step 4: the paused run's pause line", () => {
   it("a paused run whose own pause points match the saved ones says they are set on this run, not only saved for the next run", async () => {
     read = () => Promise.resolve(json({ runId: "one", breakpoints: { before: ["final"], after: [] }, live: false }));
     const view = mount("one"); await view.host.settle();
@@ -73,7 +73,7 @@ describe("OME-40 step 4: the paused run's pause line", () => {
   });
 });
 
-describe("OME-40 step 4: the map's pause bar", () => {
+describe("step 4: the map's pause bar", () => {
   it("puts Stop at a step and the pause line in one bar above the map", () => {
     const html = scope({ before: ["final"], after: [] });
     expect(html).toMatch(/^<div class="bp-bar"><details data-testid="pause-points">.*?<\/details><div role="status"[^>]*>Saved for next run<\/div><\/div>/);
@@ -102,7 +102,7 @@ describe("OME-40 step 4: the map's pause bar", () => {
   });
 });
 
-describe("OME-40 step 4: the ring and its words are large enough to find", () => {
+describe("step 4: the ring and its words are large enough to find", () => {
   it("draws the ring at rest at 12 px or more and the set ring at 16 px or more", () => {
     expect(px(rule(".bp-dot::before"), "width")).toBeGreaterThanOrEqual(12);
     expect(px(rule('.bp-dot[data-on="true"]::before'), "width")).toBeGreaterThanOrEqual(16);

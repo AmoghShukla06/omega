@@ -20,7 +20,7 @@ export const FAMILY_HELP_ALIASES: Readonly<Record<string, string>> = {
   prototypes: "prototype", firstrun: "first-run", "speech-providers": "speech-provider", speech: "speech-provider", pcl: "portable",
   "runtime-sessions": "runtime-session", "worker-runtimes": "worker-runtime", "worker-engine": "worker-runtime", codeworker: "code-worker",
   coder: "code-worker", orchestration: "orchestrate", mailbox: "agent-mailbox", mailboxes: "agent-mailbox", "agent-bus": "agent-mailbox",
-  delegated: "delegated-work", experiments: "experiment", studio: "dev"
+  delegated: "delegated-work", experiments: "experiment", feature: "features", studio: "dev"
 };
 
 /**

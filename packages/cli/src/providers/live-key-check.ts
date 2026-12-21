@@ -7,7 +7,8 @@
  * (key shapes taken out, the key it sent taken out by value); the caller masks them again before printing.
  */
 import { ANTHROPIC_MESSAGES_VERSION, globalModelFetch, normalizeOpenAIBaseUrl } from "@omega/core";
-import { normalizeAnthropicBaseUrl } from "../connect/vendor-metadata.js";
+import { VENDOR_PROFILES, normalizeAnthropicBaseUrl } from "../connect/vendor-metadata.js";
+import type { ConnectVendor } from "../connect/store.js";
 import { keyRefusedSentence, MODEL_NETWORK_ERROR_DOCS, modelNetworkErrorSentence, vendorLabel, vendorReplyReason } from "../model-network-error.js";
 
 /** The vendors `--live` checks, each with its own endpoint: the only URL its key is sent to. */
@@ -146,4 +147,109 @@ async function replyText(response: Response): Promise<string> {
 /** `text` with every copy of the key that was sent replaced by `[redacted]`. */
 function withoutKey(text: string, key: string): string {
   return key.length >= 4 ? text.split(key).join("[redacted]") : text;
+}
+
+export type VendorApiKeyVerification =
+  | { readonly status: "verified"; readonly httpStatus: number; readonly url: string }
+  | { readonly status: "rejected"; readonly httpStatus: number; readonly reason?: string; readonly url: string }
+  | { readonly status: "offline"; readonly reason: string; readonly url?: string }
+  | { readonly status: "unsupported"; readonly reason: string };
+
+/** Verification endpoint for a vendor's API key (OpenRouter uses /api/v1/key; others use their models endpoint). */
+export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url: string; readonly authHeader: "anthropic" | "bearer" } | undefined {
+  if (vendor === "openrouter") {
+    return { url: "https://openrouter.ai/api/v1/key", authHeader: "bearer" };
+  }
+  if (vendor === "anthropic") {
+    return { url: LIVE_CHECK_MODELS_URLS.anthropic, authHeader: "anthropic" };
+  }
+  if (vendor === "openai") {
+    return { url: LIVE_CHECK_MODELS_URLS.openai, authHeader: "bearer" };
+  }
+  const profile = VENDOR_PROFILES[vendor];
+  if (profile === undefined || profile.keyless === true || profile.baseUrl === undefined) {
+    return undefined;
+  }
+  return { url: `${normalizeOpenAIBaseUrl(profile.baseUrl)}/models`, authHeader: "bearer" };
+}
+
+/** The base URL variable the backend honors for `vendor`'s API key (see connect/backend.ts). */
+const VENDOR_BASE_URL_ENV: Partial<Record<ConnectVendor, { readonly name: string; readonly vendor: LiveCheckVendor }>> = {
+  anthropic: { name: "ANTHROPIC_BASE_URL", vendor: "anthropic" },
+  openai: { name: "OPENAI_BASE_URL", vendor: "openai" }
+};
+
+/**
+ * Why the check is skipped when `env` points `vendor` at another host with `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL`
+ * (a proxy, a gateway, a local relay), or `undefined` when no override is set. The key is meant for that host and
+ * is never sent to the vendor's own host ({@link liveCheckHostMismatch}).
+ */
+function vendorBaseUrlOverride(vendor: ConnectVendor, env: NodeJS.ProcessEnv | undefined): string | undefined {
+  const entry = VENDOR_BASE_URL_ENV[vendor];
+  if (entry === undefined) return undefined;
+  const value = env?.[entry.name]?.trim();
+  if (value === undefined || value.length === 0) return undefined;
+  return liveCheckHostMismatch(entry.vendor, entry.name, value);
+}
+
+/**
+ * Validate a vendor API key with one lightweight authenticated GET request. Never logs or echoes the key.
+ * Honors `OMEGA_OFFLINE=1` by returning `{ status: "offline" }` without making a network request, and skips the
+ * request (`{ status: "unsupported" }`) when `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` points the vendor at another
+ * host. A 401 is a rejected key; a 403 is not verified (`offline`), since a valid restricted key can get one.
+ */
+export async function verifyVendorApiKey(
+  vendor: ConnectVendor,
+  rawKey: string,
+  options: { readonly env?: NodeJS.ProcessEnv; readonly fetch?: typeof fetch } = {}
+): Promise<VendorApiKeyVerification> {
+  const endpoint = vendorApiKeyCheckEndpoint(vendor);
+  if (endpoint === undefined) {
+    return { status: "unsupported", reason: `${vendor} does not use a hosted API-key verification endpoint` };
+  }
+  const override = vendorBaseUrlOverride(vendor, options.env);
+  if (override !== undefined) {
+    return { status: "unsupported", reason: override };
+  }
+  if (options.env?.OMEGA_OFFLINE === "1") {
+    return { status: "offline", reason: "OMEGA_OFFLINE=1", url: endpoint.url };
+  }
+  const key = rawKey.trim();
+  const headers: Record<string, string> = endpoint.authHeader === "anthropic"
+    ? { "x-api-key": key, "anthropic-version": ANTHROPIC_MESSAGES_VERSION }
+    : { authorization: `Bearer ${key}` };
+  const doFetch = options.fetch ?? globalModelFetch();
+  let response: Response;
+  try {
+    response = await doFetch(endpoint.url, {
+      method: "GET",
+      headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(LIVE_CHECK_TIMEOUT_MS)
+    });
+  } catch (error) {
+    const why = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+      ? `timed out after ${LIVE_CHECK_TIMEOUT_MS / 1000} s`
+      : "network unreachable";
+    return { status: "offline", reason: why, url: endpoint.url };
+  }
+  if (response.status >= 200 && response.status < 300) {
+    await response.body?.cancel().catch(() => undefined);
+    return { status: "verified", httpStatus: response.status, url: endpoint.url };
+  }
+  const reason = vendorReplyReason(withoutKey(await replyText(response), key));
+  if (response.status === 401) {
+    return { status: "rejected", httpStatus: response.status, ...(reason !== undefined ? { reason } : {}), url: endpoint.url };
+  }
+  if (response.status === 403) {
+    // A 403 can be a valid key without permission for this endpoint (an OpenAI restricted key that may not list
+    // models), so it is not proof the key is bad: the key is kept, unverified.
+    const why = reason === undefined ? "HTTP 403" : `HTTP 403: ${reason}`;
+    return { status: "offline", reason: `${why}; the key may lack permission for this check`, url: endpoint.url };
+  }
+  return {
+    status: "offline",
+    reason: reason === undefined ? `HTTP ${response.status}` : `HTTP ${response.status}: ${reason}`,
+    url: endpoint.url
+  };
 }

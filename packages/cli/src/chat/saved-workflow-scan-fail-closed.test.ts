@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseAgentWorkflow, validateAgentWorkflow } from "@omega/core";
 
-// OME-74 fi-sec P1 and F2: the saved-workflow start check walks every node the runner could execute and
+// fi-sec P1 and F2: the saved-workflow start check walks every node the runner could execute and
 // fails closed. A tool node at any nesting level the validator accepts (and beyond it) is refused, an
 // inline `config.agent` and an agent node inside a child workflow count as foreign agents, and a walk
 // that hits its depth or node budget refuses the workflow (`workflow_scan_limit:depth|nodes`) instead

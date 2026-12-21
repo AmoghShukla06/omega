@@ -28,7 +28,7 @@ import { liveOrScripted } from "@omega/core/testing";
 export async function bootHarness(root) {
   const sandboxes = join(root, "sandboxes");
   mkdirSync(sandboxes, { recursive: true });
-  return defineHarness({ name: "report-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: sandboxes } }).start();
+  return defineHarness({ name: "report-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: sandboxes }, sandbox: "local" }).start();
 }
 
 // 2. The report writer: a governed process around one model call. The model turns tonight's numbers

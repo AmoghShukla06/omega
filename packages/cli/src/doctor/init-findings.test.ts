@@ -68,7 +68,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "", ...extra } as NodeJS.ProcessEnv);
+  const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "", OMEGA_DOCTOR_BROWSER_PROBE: "off", ...extra } as NodeJS.ProcessEnv);
   const run = async (args: string[], extra: Record<string, string> = {}, cwd: string = workspace): Promise<{ code: number; out: string }> => {
     let out = "";
     const code = await runDoctorCommand(args, {
@@ -106,6 +106,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
         "  core",
         `    ✓ Node.js · Node ${process.version}`,
         "    ✓ update cache · none yet",
+        "    ✓ browser tools · not checked",
         "  model",
         ECHO_CONNECTION_ROW,
         "    ✓ chat default model · no user or project chat config — connect defaults apply",
@@ -183,7 +184,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       const report = JSON.parse(out) as { protocol: string; ok: boolean; summary: Record<string, number>; checks: Array<Record<string, unknown>> };
       expect(report.protocol).toBe("omega-doctor-report/v1");
       expect(report.ok).toBe(true);
-      expect(report.summary).toEqual({ ok: 9, warn: 2, fail: 0 });
+      expect(report.summary).toEqual({ ok: 10, warn: 2, fail: 0 });
       expect(report.checks.map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS, "init-sandbox"]);
       const row = report.checks[report.checks.length - 1]!;
       expect(row).toMatchObject({
@@ -280,7 +281,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     it("--json carries the same measured text, and the summary counts are unchanged", async () => {
       writeSpec("echo");
       const report = JSON.parse((await run(["--json"])).out) as { summary: Record<string, number>; checks: Array<Record<string, unknown>> };
-      expect(report.summary).toEqual({ ok: 9, warn: 1, fail: 0 });
+      expect(report.summary).toEqual({ ok: 10, warn: 1, fail: 0 });
       expect(report.checks.map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
       expect(report.checks.find((r) => r.id === "credentials")).toMatchObject({
         status: "warn",

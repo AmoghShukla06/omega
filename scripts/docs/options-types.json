@@ -175,6 +175,11 @@
         "module": "@omega/model-provider-adapter/cli",
         "name": "runModelProviderKitExport",
         "why": "Runs a provider kit module's default export with its OmegaModelProviderKitCliContext (integrations/models/bring-your-own-provider-options). The kit example imports the context type only, which a pageScan does not see."
+      },
+      {
+        "module": "@omega/core",
+        "name": "defineCrew",
+        "why": "Builds a crew (orchestration/crew.md documents CrewDefinition, CrewTask, CrewRunOptions, CrewResult and CrewTaskResult). The crew examples import it by its published name, @future-agi/omega-core, which the @omega/core pageScan does not match."
       }
     ],
     "types": [
@@ -495,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1716,
-    "fields": 13746
+    "types": 1724,
+    "fields": 13832
   },
   "types": [
     {
@@ -1301,7 +1306,10 @@
       "declaredIn": "packages/core/src/agent-mailbox-guards.ts",
       "reachedFrom": "new FileAgentMailboxStore().acknowledgeDelivery(options) (@omega/core API imported by a docs example)",
       "fields": [
-        "takeover"
+        "takeover",
+        "caller",
+        "requireCaller",
+        "requireRecipientMatch"
       ]
     },
     {
@@ -1313,7 +1321,8 @@
       "fields": [
         "leaseMs",
         "now",
-        "metadata"
+        "metadata",
+        "caller"
       ]
     },
     {
@@ -1354,6 +1363,16 @@
       ]
     },
     {
+      "id": "AgentMailboxDeliveryOptions",
+      "name": "AgentMailboxDeliveryOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/agent-mailbox.ts",
+      "reachedFrom": "new FileAgentMailboxStore().appendDelivery(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "caller"
+      ]
+    },
+    {
       "id": "AgentMailboxSessionFilter",
       "name": "AgentMailboxSessionFilter",
       "module": "@omega/core",
@@ -1381,6 +1400,7 @@
         "defaultClaimLeaseMs",
         "maxDeliveryAttempts",
         "allowedIntentKinds",
+        "allowedPeerEdges",
         "metadata"
       ]
     },
@@ -2352,6 +2372,8 @@
         "strictTools",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "model",
         "baseUrl",
         "authMode",
@@ -3241,7 +3263,6 @@
         "loginShell",
         "shellApproval",
         "editApproval",
-        "fileMutationGuard",
         "multiFilePatch",
         "networkApproval",
         "allowNetwork",
@@ -4072,7 +4093,8 @@
         "port",
         "username",
         "password",
-        "tls"
+        "tls",
+        "secureConnectBundle"
       ]
     },
     {
@@ -5856,8 +5878,7 @@
         "permissionEnforcement",
         "enableViewImage",
         "terminalExecShellLines",
-        "maxBinaryWriteBytes",
-        "fileMutationGuard"
+        "maxBinaryWriteBytes"
       ]
     },
     {
@@ -6736,6 +6757,8 @@
         "extraTools",
         "traceSinks",
         "sandboxFor",
+        "sandboxKind",
+        "sandboxContainerImage",
         "dedicatedTaskContainer",
         "executedVerifierSandboxFor",
         "executedVerificationIsolationPolicy",
@@ -8002,6 +8025,8 @@
         "fetch",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "nativeStructuredOutput",
         "retry",
         "mcpServers",
@@ -8028,6 +8053,105 @@
         "grantsFor",
         "nowIso",
         "recordUnprivileged"
+      ]
+    },
+    {
+      "id": "CrewDefinition",
+      "name": "CrewDefinition",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "defineCrew(definition)",
+      "fields": [
+        "app",
+        "tasks"
+      ]
+    },
+    {
+      "id": "CrewResult",
+      "name": "CrewResult",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "defineCrew().kickoff() (@omega/core API imported by a docs example) result (documented by a fields region)",
+      "fields": [
+        "output",
+        "tasks"
+      ]
+    },
+    {
+      "id": "CrewRunOptions",
+      "name": "CrewRunOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "defineCrew().kickoff(runOptions)",
+      "fields": [
+        {
+          "name": "orgId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "workspaceId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "sessionId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "metadata",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "userId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "signal",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "traceParent",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        "executionId"
+      ]
+    },
+    {
+      "id": "CrewTask",
+      "name": "CrewTask",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "CrewDefinition.tasks (documented by a fields region)",
+      "fields": [
+        "id",
+        "agent",
+        "description",
+        "expectedOutput",
+        "context",
+        "outputSchema",
+        "maxRetries",
+        "guardrail",
+        "guardrailMaxRetries",
+        "asyncExecution"
+      ]
+    },
+    {
+      "id": "CrewTaskResult",
+      "name": "CrewTaskResult",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "CrewResult.tasks (documented by a fields region)",
+      "fields": [
+        "id",
+        "agentId",
+        "output",
+        "attempts"
       ]
     },
     {
@@ -9180,6 +9304,11 @@
           "in": "packages/agent-server/src/deploy/control-plane.ts"
         },
         {
+          "name": "size",
+          "from": "ControlPlaneDeployOptions",
+          "in": "packages/agent-server/src/deploy/control-plane.ts"
+        },
+        {
           "name": "refusalMessage",
           "from": "ControlPlaneDeployOptions",
           "in": "packages/agent-server/src/deploy/control-plane.ts"
@@ -9382,6 +9511,16 @@
           "from": "DeploymentChangeOptions",
           "in": "packages/agent-server/src/deploy/client.ts"
         }
+      ]
+    },
+    {
+      "id": "DeploymentSizesOptions",
+      "name": "DeploymentSizesOptions",
+      "module": "@omega/agent-server",
+      "declaredIn": "packages/agent-server/src/deploy/client.ts",
+      "reachedFrom": "new DeploymentClient().sizes(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "includeGpu"
       ]
     },
     {
@@ -9657,6 +9796,11 @@
         },
         {
           "name": "extraWritablePaths",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
+          "name": "extraReadOnlyPaths",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
         },
@@ -11472,6 +11616,18 @@
       ]
     },
     {
+      "id": "FileOmegaDurableTaskJournalStoreOptions",
+      "name": "FileOmegaDurableTaskJournalStoreOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/durable-task-journal-store.ts",
+      "reachedFrom": "FileOmegaDurableTaskJournalStore(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "maxTerminalRecords",
+        "minTerminalRecordAgeMs",
+        "autoCompactDeadLines"
+      ]
+    },
+    {
       "id": "FileVerifiedTreeMemoryOptions",
       "name": "FileVerifiedTreeMemoryOptions",
       "module": "@omega/core",
@@ -12194,11 +12350,6 @@
         },
         {
           "name": "maxBinaryWriteBytes",
-          "from": "CorePersonalToolOptions",
-          "in": "packages/core/src/personal-tools.ts"
-        },
-        {
-          "name": "fileMutationGuard",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
         },
@@ -13508,6 +13659,11 @@
         },
         {
           "name": "threadStore",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "threadHistoryMode",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
         },
@@ -15861,6 +16017,7 @@
         "commandApprover",
         "confineShell",
         "extraWritablePaths",
+        "extraReadOnlyPaths",
         "kernelReadableProtectedPaths",
         "confinedDeletePrograms",
         "tempDirectory"
@@ -20085,6 +20242,7 @@
         "outputByteLimit",
         "reasoningEffort",
         "thinkingBudget",
+        "speed",
         "metadata",
         "signal",
         {
@@ -20163,6 +20321,7 @@
         "isTransient",
         "isAdditionalReplaySafe",
         "resendStreamCutBeforeOutput",
+        "resendStreamCutAfterOutput",
         "resendStreamCutRunBudget",
         "sleep",
         "onRetry",
@@ -20174,6 +20333,11 @@
         },
         {
           "name": "resendGatewayErrorRunBudget",
+          "from": "ModelRetryOptions",
+          "in": "packages/core/src/model-retry.ts"
+        },
+        {
+          "name": "resendInternalServerErrorStatus",
           "from": "ModelRetryOptions",
           "in": "packages/core/src/model-retry.ts"
         },
@@ -21288,6 +21452,8 @@
         "defaultHeaders",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "fetch",
         "toolResultImages"
       ]
@@ -22150,6 +22316,11 @@
           "in": "packages/core/src/framework.ts"
         },
         {
+          "name": "threadHistoryMode",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
           "name": "threadMutations",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
@@ -22179,6 +22350,7 @@
         "agents",
         "defaultAgent",
         "threadStore",
+        "threadHistoryMode",
         "threadMutations",
         "controller",
         "askAgents",
@@ -22673,11 +22845,6 @@
           "in": "packages/core/src/types.ts"
         },
         {
-          "name": "memoryText",
-          "from": "RunInput",
-          "in": "packages/core/src/types.ts"
-        },
-        {
           "name": "parallelToolCalls",
           "from": "OmegaRuntimeRunOptions",
           "in": "packages/core/src/runtime.ts"
@@ -22946,11 +23113,6 @@
         },
         {
           "name": "recallText",
-          "from": "RunInput",
-          "in": "packages/core/src/types.ts"
-        },
-        {
-          "name": "memoryText",
           "from": "RunInput",
           "in": "packages/core/src/types.ts"
         },
@@ -23750,6 +23912,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "openRouter",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -23766,6 +23933,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -23906,6 +24083,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "openRouter",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -23922,6 +24104,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24152,6 +24344,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "openRouter",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24168,6 +24365,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24311,6 +24518,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "openRouter",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24342,6 +24554,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24868,6 +25090,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "openRouter",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24879,6 +25106,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -26978,6 +27215,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "limits",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "keepsTurnHints",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27029,6 +27271,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -27269,6 +27521,11 @@
           "in": "packages/model-response-provider/src/index.ts"
         },
         {
+          "name": "limits",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "keepsTurnHints",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27335,6 +27592,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -27508,6 +27775,11 @@
           "in": "packages/model-response-provider/src/index.ts"
         },
         {
+          "name": "limits",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "keepsTurnHints",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27574,6 +27846,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -28943,11 +29225,6 @@
           "in": "packages/core/src/types.ts"
         },
         {
-          "name": "model",
-          "from": "OmegaRuntimeRunOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
           "name": "userId",
           "from": "RunInput",
           "in": "packages/core/src/types.ts"
@@ -28958,6 +29235,16 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "traceParent",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "model",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "subagentModelId",
           "from": "OmegaRuntimeRunOptions",
           "in": "packages/core/src/runtime.ts"
@@ -28966,11 +29253,6 @@
           "name": "subagentModelPolicy",
           "from": "OmegaRuntimeRunOptions",
           "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "traceParent",
-          "from": "RunInput",
-          "in": "packages/core/src/types.ts"
         },
         {
           "name": "history",
@@ -28984,11 +29266,6 @@
         },
         {
           "name": "recallText",
-          "from": "RunInput",
-          "in": "packages/core/src/types.ts"
-        },
-        {
-          "name": "memoryText",
           "from": "RunInput",
           "in": "packages/core/src/types.ts"
         },
@@ -29295,12 +29572,12 @@
         "audio",
         "audioStream",
         {
-          "name": "model",
+          "name": "signal",
           "from": "OmegaSpeechTranscribeInput",
           "in": "packages/core/src/speech.ts"
         },
         {
-          "name": "signal",
+          "name": "model",
           "from": "OmegaSpeechTranscribeInput",
           "in": "packages/core/src/speech.ts"
         },
@@ -29481,6 +29758,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "limits",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "keepsTurnHints",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -29532,6 +29814,16 @@
         },
         {
           "name": "totalTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "firstByteTimeoutMs",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "streamIdleTimeoutMs",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -30504,19 +30796,9 @@
           "in": "packages/core/src/workflow.ts"
         },
         {
-          "name": "breakpoints",
-          "from": "OmegaWorkflowRunOptions",
-          "in": "packages/core/src/framework.ts"
-        },
-        {
           "name": "userId",
           "from": "AgentWorkflowRunInput",
           "in": "packages/core/src/workflow.ts"
-        },
-        {
-          "name": "now",
-          "from": "OmegaWorkflowRunOptions",
-          "in": "packages/core/src/framework.ts"
         },
         {
           "name": "signal",
@@ -30524,14 +30806,24 @@
           "in": "packages/core/src/workflow.ts"
         },
         {
-          "name": "agents",
+          "name": "traceParent",
+          "from": "AgentWorkflowRunInput",
+          "in": "packages/core/src/workflow.ts"
+        },
+        {
+          "name": "breakpoints",
           "from": "OmegaWorkflowRunOptions",
           "in": "packages/core/src/framework.ts"
         },
         {
-          "name": "traceParent",
-          "from": "AgentWorkflowRunInput",
-          "in": "packages/core/src/workflow.ts"
+          "name": "now",
+          "from": "OmegaWorkflowRunOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
+          "name": "agents",
+          "from": "OmegaWorkflowRunOptions",
+          "in": "packages/core/src/framework.ts"
         },
         {
           "name": "drain",
@@ -35105,6 +35397,11 @@
           "in": "packages/core/src/framework.ts"
         },
         {
+          "name": "threadHistoryMode",
+          "from": "OmegaAppOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
           "name": "threadMutations",
           "from": "OmegaAppOptions",
           "in": "packages/core/src/framework.ts"
@@ -35274,11 +35571,6 @@
         "currentDate",
         {
           "name": "recallText",
-          "from": "RunInput",
-          "in": "packages/core/src/types.ts"
-        },
-        {
-          "name": "memoryText",
           "from": "RunInput",
           "in": "packages/core/src/types.ts"
         }
@@ -35569,6 +35861,11 @@
           "in": "packages/sdk/src/remote/types.ts"
         },
         {
+          "name": "userId",
+          "from": "RemoteRunRequest",
+          "in": "packages/sdk/src/remote/types.ts"
+        },
+        {
           "name": "entry",
           "from": "RemoteRunRequest",
           "in": "packages/sdk/src/remote/types.ts"
@@ -35595,11 +35892,6 @@
         },
         {
           "name": "interruptAfter",
-          "from": "RemoteRunRequest",
-          "in": "packages/sdk/src/remote/types.ts"
-        },
-        {
-          "name": "userId",
           "from": "RemoteRunRequest",
           "in": "packages/sdk/src/remote/types.ts"
         },
@@ -35805,6 +36097,7 @@
         "beforeModel",
         "afterModel",
         "wrapModelCall",
+        "externalToolExecution",
         "wrapToolCall",
         "wrapToolExecution",
         "beforeTool",
@@ -35824,7 +36117,8 @@
         "maxDelayMs",
         "jitter",
         "random",
-        "sleep"
+        "sleep",
+        "resendStreamCutAfterOutput"
       ]
     },
     {
@@ -36291,6 +36585,11 @@
         },
         {
           "name": "probeNamespace",
+          "from": "SandboxNetworkConfinementInput",
+          "in": "packages/core/src/sandbox-network-confinement.ts"
+        },
+        {
+          "name": "probeEgressNamespace",
           "from": "SandboxNetworkConfinementInput",
           "in": "packages/core/src/sandbox-network-confinement.ts"
         }
@@ -37449,6 +37748,7 @@
       "fields": [
         "enabled",
         "queueFilePath",
+        "inMemory",
         "resume",
         "workerId",
         "recordMessages",
@@ -38146,6 +38446,8 @@
         "id",
         "timeoutMs",
         "totalTimeoutMs",
+        "firstByteTimeoutMs",
+        "streamIdleTimeoutMs",
         "model",
         "baseUrl",
         "apiKey",
@@ -38166,6 +38468,7 @@
         "reasoningSummary",
         "verbosity",
         "maxOutputTokens",
+        "limits",
         "requireStream",
         "toolSearch",
         "serviceTier",
@@ -39129,6 +39432,7 @@
       "reachedFrom": "TenantLeasePostgresStoreOptions.client (documented by a fields region)",
       "fields": [
         "query",
+        "queryAsync",
         "close"
       ]
     },
@@ -39143,7 +39447,8 @@
         "client",
         "schema",
         "tablePrefix",
-        "psqlCommand"
+        "psqlCommand",
+        "queryTimeoutMs"
       ]
     },
     {
@@ -41136,6 +41441,7 @@
       "fields": [
         "name",
         "rootDir",
+        "sandbox",
         "autonomy",
         "budgetDefaults",
         "now",
@@ -41192,7 +41498,8 @@
         "client",
         "schema",
         "table",
-        "psqlCommand"
+        "psqlCommand",
+        "queryTimeoutMs"
       ]
     },
     {

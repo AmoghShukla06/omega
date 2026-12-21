@@ -18,7 +18,7 @@ import {
 } from "./status-formatters.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter, writeOut } from "./utils.js";
-import { buildDoctorReport, collectDoctorChecks, formatDoctorCheckRows } from "../doctor/doctor-command.js";
+import { buildDoctorReport, collectDoctorChecks, doctorBrowserProbe, formatDoctorCheckRows } from "../doctor/doctor-command.js";
 
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 
@@ -49,6 +49,7 @@ export interface ChatHealthSlashCommandInput {
   readonly getProviderId: () => string;
   /** the backend serving the next turn NOW (after a live `/model` switch); absent ⇒ the startup `--backend`. */
   readonly getBackend?: () => string | undefined;
+  readonly getShellReadinessFailure?: () => import("./status-formatters.js").ChatShellReadinessFailure | undefined;
   readonly getTurn: () => number;
   readonly getHistoryMessages: () => number;
   readonly getCost: () => ChatUsageStatusInput["cost"];
@@ -184,11 +185,13 @@ export function createHealthSlashCommands<Ctx>(
           writeOut(input.io, formatJsonOnlyStatusArgumentError(line, parsed.token, parsed.args, parsed.json));
           return;
         }
+        const shellReadinessFailure = input.getShellReadinessFailure?.();
         const receipt = formatDoctorStatus({
           json: parsed.json,
           backend: input.getBackend?.() ?? valueAfter(input.cfgArgs, "--backend") ?? "echo",
           model: input.getModel(),
           providerId: input.getProviderId(),
+          ...(shellReadinessFailure !== undefined ? { shellReadinessFailure } : {}),
           workspaceRoot: input.workspaceRoot,
           projectId: input.projectId,
           config: input.config,
@@ -202,7 +205,7 @@ export function createHealthSlashCommands<Ctx>(
         });
         // W1-15: the SAME check registry `omega doctor` runs (collectDoctorChecks reads the same
         // files, runDoctorChecks emits the same ids) — the two doctors agree by construction.
-        const { results } = collectDoctorChecks(input.io.env ?? process.env, input.workspaceRoot);
+        const { results } = collectDoctorChecks(input.io.env ?? process.env, input.workspaceRoot, await doctorBrowserProbe(input.io.env ?? process.env));
         if (parsed.json) {
           writeOut(input.io, mergeDoctorReportIntoReceipt(receipt, results));
           return;

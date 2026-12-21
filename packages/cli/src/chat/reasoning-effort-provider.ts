@@ -11,13 +11,32 @@ import {
   canonicalChatEffortMode,
   type ChatNativeReasoningEffort
 } from "./operator-effort.js";
+import { chatModelEffortProfile, fitEffortToProfile, openAiAuthModeFromProvider, type ChatEffortRoute } from "./model-effort-profile.js";
 
 export interface ChatReasoningEffortProviderOptions {
   readonly getEffort: () => string;
   readonly getModel: () => string;
   readonly getProviderId?: () => string;
+  /**
+   * The route the model is served on (vendor, auth, base URL), so the effort and speed tier fit what the vendor
+   * takes there. Absent: the model and provider id alone decide, and no route-only level (Anthropic `max` on its
+   * own API) is held back.
+   */
+  readonly getRoute?: () => Omit<ChatEffortRoute, "model" | "providerId">;
+  /**
+   * True once the operator has picked a level. A model that has always run on its own default (the gpt-6
+   * family) is sent a level only then. Absent: never picked.
+   */
+  readonly getEffortChosen?: () => boolean;
+  /**
+   * The speed tier to ask for (`ModelRequest.speed`): `"fast"`, `"standard"`, or undefined for the provider's own
+   * default. Sent only when the route offers a fast tier, and never on a strict release route.
+   */
+  readonly getSpeed?: () => "fast" | "standard" | undefined;
   /** Strict release routes own the effective effort and may not honor a caller-provided override. */
   readonly overrideExplicitRequestEffort?: boolean;
+  /** Explicit launch-time effort (--effort / OMEGA_REASONING_EFFORT) forwarded on generic gateway routes. */
+  readonly getExplicitWireEffort?: () => ChatNativeReasoningEffort | undefined;
   /**
    * Declare the inner route's limits on the wrapper, so the runtime sizes each turn against the
    * route window. Chat sets it only while automatic folds are on; omitted, the wrapper declares no
@@ -30,16 +49,36 @@ export function createChatReasoningEffortProvider(
   inner: ModelProvider,
   options: ChatReasoningEffortProviderOptions
 ): ModelProvider {
-  const withEffort = (request: ModelRequest): ModelRequest => {
-    if (request.reasoningEffort !== undefined && options.overrideExplicitRequestEffort !== true) {
+  // The provider's own route identity is the route this wrapper's requests take, so it says how OpenAI is reached
+  // (subscription backend or API) ahead of what the caller passes.
+  const providerAuthMode = openAiAuthModeFromProvider(inner);
+  const route = (): ChatEffortRoute => {
+    const given = options.getRoute?.() ?? {};
+    const authMode = providerAuthMode ?? given.authMode;
+    return {
+      model: options.getModel(),
+      providerId: options.getProviderId?.() ?? inner.id,
+      ...given,
+      ...(authMode !== undefined ? { authMode } : {})
+    };
+  };
+  const withSpeed = (request: ModelRequest, current: ChatEffortRoute): ModelRequest => {
+    if (options.getSpeed === undefined || options.overrideExplicitRequestEffort === true || request.speed !== undefined) {
       return request;
     }
-    const effort = resolveChatNativeReasoningEffort({
-      effort: options.getEffort(),
-      model: options.getModel(),
-      providerId: options.getProviderId?.() ?? inner.id
-    });
-    return effort === undefined ? request : { ...request, reasoningEffort: effort };
+    const speed = options.getSpeed();
+    if (speed === undefined || chatModelEffortProfile(current).fast === undefined) return request;
+    return { ...request, speed };
+  };
+  const withEffort = (request: ModelRequest): ModelRequest => {
+    const current = route();
+    const sped = withSpeed(request, current);
+    if (sped.reasoningEffort !== undefined && options.overrideExplicitRequestEffort !== true) {
+      return sped;
+    }
+    const effort = resolveRouteReasoningEffort(options.getEffort(), current, options.getEffortChosen?.() === true)
+      ?? options.getExplicitWireEffort?.();
+    return effort === undefined ? sped : { ...sped, reasoningEffort: effort };
   };
   const spendBinding = inner[OMEGA_MODEL_PROVIDER_SPEND_BINDING];
   const wrapped: ModelProvider = {
@@ -72,79 +111,41 @@ export function createChatReasoningEffortProvider(
   return keepInternalCallsOnGenerate(inner, wrapped);
 }
 
+/**
+ * The effort the wrapper sends on a route: the requested level fitted to the levels the model takes there (its
+ * closest lower level when it lacks the one asked for), or undefined when it takes none — or, for a model that
+ * has always run on its own default, when no level has been picked yet.
+ */
+function resolveRouteReasoningEffort(effort: string, route: ChatEffortRoute, chosen: boolean): ChatNativeReasoningEffort | undefined {
+  const profile = chatModelEffortProfile(route);
+  if (!profile.sendsWhenUnset && !chosen) return undefined;
+  return fitEffortToProfile(canonicalChatEffortMode(effort), profile)?.level;
+}
+
+/**
+ * The native effort the operator-effort wrapper sends for `effort` on `model`: the level fitted to the model's
+ * effort profile (`model-effort-profile.ts`), or undefined when the model takes none or runs on its own default
+ * until a level is picked.
+ */
 export function resolveChatNativeReasoningEffort(input: {
   readonly effort: string;
   readonly model: string;
   readonly providerId?: string;
 }): ChatNativeReasoningEffort | undefined {
-  const family = classifyReasoningEffortFamily(input.model, input.providerId);
-  if (family === "unsupported") {
-    return undefined;
-  }
-  const effort = canonicalChatEffortMode(input.effort);
-  return family === "standard" && effort === "xhigh" ? "high" : effort;
+  return resolveRouteReasoningEffort(input.effort, { model: input.model, ...(input.providerId !== undefined ? { providerId: input.providerId } : {}) }, false);
 }
-
-/**
- * The gpt-6 family takes a native `reasoning.effort` (the Codex catalog lists low…max for every gpt-6
- * row; live gpt-6 requests with `effort: "low"` returned 200 on 2026-09-24), but the
- * operator-effort wrapper above does not fill one for it yet: adding the family there would change the
- * body of every main-model call and every strict release route on gpt-6, which is a separate decision.
- */
-const EXPLICIT_EFFORT_ONLY_FAMILY = /\bgpt-6(?:[.-][a-z0-9]+)*\b/;
 
 /**
  * The native effort an internal caller may request EXPLICITLY for its own call (the chat skeptic),
  * or `undefined` when the route takes none — in which case the request must carry no effort at all,
  * because the wrapper passes an explicit effort through untouched and a route without one rejects it.
- * Everything the operator-effort wrapper serves, plus {@link EXPLICIT_EFFORT_ONLY_FAMILY}.
+ * Unlike the wrapper's own default, this covers models that otherwise run on their own default (the
+ * gpt-6 family: the Codex catalog lists low…max for every gpt-6 row).
  */
 export function resolveChatRequestedReasoningEffort(input: {
   readonly effort: string;
   readonly model: string;
   readonly providerId?: string;
 }): ChatNativeReasoningEffort | undefined {
-  const served = resolveChatNativeReasoningEffort(input);
-  if (served !== undefined) return served;
-  const label = `${input.providerId ?? ""} ${input.model}`.toLowerCase();
-  return EXPLICIT_EFFORT_ONLY_FAMILY.test(label) && !/\becho\b/.test(label)
-    ? canonicalChatEffortMode(input.effort)
-    : undefined;
-}
-
-type ReasoningEffortFamily = "full" | "standard" | "unsupported";
-
-function classifyReasoningEffortFamily(model: string, providerId: string | undefined): ReasoningEffortFamily {
-  const label = `${providerId ?? ""} ${model}`.toLowerCase();
-  if (/\becho\b|\bomega-default\b/.test(label)) {
-    return "unsupported";
-  }
-  if (/\bclaude\b/.test(label)) {
-    return claudeSupportsAdaptiveThinking(label) ? "full" : "unsupported";
-  }
-  if (/\bgpt-5(?:[.\-]\d+)?\b|\bgpt-oss\b/.test(label)) {
-    return "full";
-  }
-  if (/(^|[\s/:_-])o[134](?:[\s/:_-]|$)|(^|[\s/:_-])o\d+(?:[\s/:_-]|$)/.test(label)) {
-    return "standard";
-  }
-  if (/\bgemini-(?:2\.5|3(?:\.\d+)?)(?:[\s/:_-]|$)/.test(label)) {
-    return "standard";
-  }
-  return "unsupported";
-}
-
-/**
- * Adaptive thinking (`thinking: {type: "adaptive"}` plus an effort) is accepted from Claude 4.6 on.
- * Older families (3.x, 4, 4.1, 4.5) answer 400 "adaptive thinking is not supported", so no effort is
- * sent to them. A name with no version in it (a test double, a gateway alias) keeps the old behaviour.
- */
-function claudeSupportsAdaptiveThinking(label: string): boolean {
-  const named = /claude-(?:opus|sonnet|haiku)-(\d{1,2})(?:[-.](\d{1,2})(?!\d))?/.exec(label);
-  const legacy = /claude-(\d{1,2})(?:[-.](\d{1,2})(?!\d))?-(?:opus|sonnet|haiku)/.exec(label);
-  const match = named ?? legacy;
-  if (match === null) return true;
-  const major = Number(match[1]);
-  const minor = match[2] === undefined ? 0 : Number(match[2]);
-  return major > 4 || (major === 4 && minor >= 6);
+  return resolveRouteReasoningEffort(input.effort, { model: input.model, ...(input.providerId !== undefined ? { providerId: input.providerId } : {}) }, true);
 }

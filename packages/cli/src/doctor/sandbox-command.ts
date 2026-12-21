@@ -6,7 +6,13 @@
  * Linux mount namespace, each fix with what it gives up, and the line a chat launch here prints. It changes nothing:
  * no sysctl, no Docker setting, no file. Exit 0, or 2 for a bad argument.
  */
-import { SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING, type SandboxMountNamespaceReport, type SandboxNetworkNoneHostReport } from "@omega/core";
+import { lstatSync, readdirSync } from "node:fs";
+import path from "node:path";
+import {
+  SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING,
+  type SandboxMountNamespaceReport,
+  type SandboxNetworkNoneHostReport
+} from "@omega/core";
 import { chatSandboxReceipt } from "../chat/sandbox-policy.js";
 import {
   chatBenchmarkHardIsolationRequested,
@@ -32,8 +38,14 @@ export interface DoctorSandboxReport {
   readonly networkNone: SandboxNetworkNoneHostReport;
   /** The workspace project's sandbox with network "none" (or a local one with "egress"), or null where `omega.agent.json` sets none. */
   readonly project: ChatProjectNetworkSandbox | null;
-  /** Chat's own shell on Linux: its mount namespace report (`/sandbox --json`'s `enforcement.shell.mountNamespace`), or null elsewhere. */
+  /** Chat's own shell on Linux: its host mount-namespace support report (`/sandbox --json`'s `enforcement.shell.mountNamespace`), or null elsewhere. */
   readonly chatShellMountNamespace: SandboxMountNamespaceReport | null;
+  /** Current runtime availability of chat's confined shell (distinct from static host support); null when not probed off Linux. */
+  readonly chatShellAvailability?: {
+    readonly available: boolean;
+    readonly reason?: string;
+    readonly hint?: string;
+  } | null;
   /** The line a chat launch in this workspace prints, or null where it prints none. */
   readonly line: string | null;
 }
@@ -53,11 +65,34 @@ export function buildDoctorSandboxReport(
   const project = chatProjectNetworkSandbox(workspaceRoot);
   const mountNamespace = io.sandboxShellMountNamespace !== undefined ? io.sandboxShellMountNamespace() : receipt.enforcement.shell.mountNamespace;
   const shellOnHost = !chatBenchmarkHardIsolationRequested(io.env ?? process.env);
+  let chatShellAvailability: DoctorSandboxReport["chatShellAvailability"] = null;
+  if (mountNamespace !== undefined) {
+    if (!mountNamespace.enforced) {
+      chatShellAvailability = {
+        available: false,
+        ...(mountNamespace.reason !== undefined ? { reason: mountNamespace.reason } : {})
+      };
+    } else if (process.platform === "linux" && io.sandboxShellMountNamespace === undefined) {
+      const censusRefusal = probeLinuxSocketCensusReadiness(workspaceRoot);
+      if (censusRefusal !== undefined) {
+        chatShellAvailability = {
+          available: false,
+          reason: censusRefusal,
+          hint: "Clean stale files under /tmp, /run, or /var/run so the Linux mount namespace socket census finishes under its 100,000-entry limit."
+        };
+      } else {
+        chatShellAvailability = { available: true };
+      }
+    } else {
+      chatShellAvailability = { available: true };
+    }
+  }
   return {
     protocol: DOCTOR_SANDBOX_PROTOCOL,
     networkNone,
     project: project ?? null,
     chatShellMountNamespace: mountNamespace ?? null,
+    chatShellAvailability,
     line: chatSandboxLineFor(project, networkNone, shellOnHost ? mountNamespace : undefined) ?? null
   };
 }
@@ -77,10 +112,68 @@ function projectRow(workspaceRoot: string, project: ChatProjectNetworkSandbox | 
 }
 
 /** Chat's own shell and its Linux mount namespace; undefined off Linux. */
-function chatShellRow(mountNamespace: SandboxMountNamespaceReport | null): string | undefined {
+function chatShellRow(
+  mountNamespace: SandboxMountNamespaceReport | null,
+  availability?: DoctorSandboxReport["chatShellAvailability"]
+): string | undefined {
   if (mountNamespace === null) return undefined;
-  if (mountNamespace.enforced) return "chat's shell: runs in its Linux mount namespace (protected paths read-only, home credential stores hidden)";
-  return `chat's shell: ${SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING}${mountNamespace.reason === undefined ? "" : ` (${mountNamespace.reason})`}`;
+  if (!mountNamespace.enforced) {
+    return `chat's shell: ${SANDBOX_MOUNT_NAMESPACE_UNAVAILABLE_WARNING}${mountNamespace.reason === undefined ? "" : ` (${mountNamespace.reason})`}`;
+  }
+  if (availability !== undefined && availability !== null && !availability.available) {
+    const reason = availability.reason ?? "confinement refused at runtime";
+    const hint = availability.hint !== undefined ? ` — ${availability.hint}` : "";
+    return `chat's shell: host supports Linux mount namespace, but runtime availability is degraded (${reason})${hint}`;
+  }
+  return "chat's shell: runs in its Linux mount namespace (protected paths read-only, home credential stores hidden)";
+}
+
+const LINUX_SOCKET_CENSUS_ROOTS = ["/run", "/var/run", "/tmp"] as const;
+const LINUX_SOCKET_CENSUS_ENTRY_LIMIT = 100_000;
+
+/**
+ * Lightweight readiness check mirroring the Linux mount namespace socket census entry limit
+ * so `omega doctor sandbox` separates static host support from live runtime availability.
+ */
+function probeLinuxSocketCensusReadiness(workspaceRoot: string): string | undefined {
+  const skipRoot = path.resolve(workspaceRoot);
+  let entries = 0;
+  const visitedDirs = new Set<string>();
+  const stack: string[] = [...LINUX_SOCKET_CENSUS_ROOTS];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    let stat;
+    try {
+      stat = lstatSync(dir);
+    } catch {
+      continue;
+    }
+    if (!stat.isDirectory()) continue;
+    const key = `${stat.dev}:${stat.ino}`;
+    if (visitedDirs.has(key)) continue;
+    visitedDirs.add(key);
+    let children: string[];
+    try {
+      children = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const child of children) {
+      entries += 1;
+      if (entries > LINUX_SOCKET_CENSUS_ENTRY_LIMIT) {
+        return `the Linux mount namespace socket census of ${LINUX_SOCKET_CENSUS_ROOTS.join(", ")} reached its ${LINUX_SOCKET_CENSUS_ENTRY_LIMIT.toLocaleString("en-US")}-entry limit (${dir})`;
+      }
+      const full = path.join(dir, child);
+      if (full === skipRoot) continue;
+      try {
+        const childStat = lstatSync(full);
+        if (childStat.isDirectory()) stack.push(full);
+      } catch {
+        // Ignore transient entries during census probe.
+      }
+    }
+  }
+  return undefined;
 }
 
 /** The human report, one fact per row. */
@@ -91,7 +184,7 @@ export function formatDoctorSandboxReport(workspaceRoot: string, report: DoctorS
   if (host.enforceable) {
     rows.push(`  ✓ Local sandbox, network "none": enforced on this host (${host.mechanism})`);
     rows.push(`    ${projectRow(workspaceRoot, project, host)}`);
-    const shell = chatShellRow(report.chatShellMountNamespace);
+    const shell = chatShellRow(report.chatShellMountNamespace, report.chatShellAvailability);
     if (shell !== undefined) rows.push(`    ${shell}`);
     rows.push(`    chat notice: ${report.line ?? "no sandbox line (this host confines the local sandbox)"}`);
     return `${rows.join("\n")}\n`;
@@ -108,7 +201,7 @@ export function formatDoctorSandboxReport(workspaceRoot: string, report: DoctorS
     `    affected: shell commands of a local sandbox that sets network "none" or "egress", such as the omega init project's, are refused; chat's own commands run with full network`
   );
   rows.push(`    ${projectRow(workspaceRoot, project, host)}`);
-  const shell = chatShellRow(report.chatShellMountNamespace);
+  const shell = chatShellRow(report.chatShellMountNamespace, report.chatShellAvailability);
   if (shell !== undefined) rows.push(`    ${shell}`);
   const options = host.fixParts?.options ?? [];
   if (options.length > 0) {

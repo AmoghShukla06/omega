@@ -108,14 +108,14 @@ export function createWebApprovalHandler(
       if (notOmegas) {
         return webToolNotOmegasDecision(request);
       }
-      // OME-1950: file_delete is irreversible and fails closed in non-interactive web.
+      // file_delete is irreversible and fails closed in non-interactive web.
       if (builtIn === "file_delete") {
         return {
           approved: false,
           reason: `Denied: file_delete requires interactive confirmation (web is non-interactive).`
         };
       }
-      // OME-1950: unrestricted web_fetch / web_fetch_many requires host allowlist (OMEGA_WEB_FETCH_ALLOWED_DOMAINS) or interactive approval.
+      // unrestricted web_fetch / web_fetch_many requires host allowlist (OMEGA_WEB_FETCH_ALLOWED_DOMAINS) or interactive approval.
       if (builtIn === "web_fetch" || builtIn === "web_fetch_many") {
         const egress = assessWebFetchEgress(builtIn, request.arguments, {
           ...(options.env !== undefined ? { env: options.env } : {})
@@ -144,7 +144,7 @@ export function createWebApprovalHandler(
         reason: `Denied: part of this command line can only be checked when the shell runs it (${unresolved.factor}); web is non-interactive, so it cannot ask.`
       };
     }
-    // OME-1950 + OME-1957: match chat's round-1 hardening — combine core + hardened classifiers,
+    // match chat's round-1 hardening — combine core + hardened classifiers,
     // run terminalCommandEscalation (inline interpreters, remote packages, opaque/egress, shell writes,
     // untrusted artifact execution), and auto-run ONLY clean low-risk commands.
     const rawArgs = request.arguments as Record<string, unknown> | undefined;

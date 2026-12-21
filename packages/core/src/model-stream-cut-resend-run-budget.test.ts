@@ -1,4 +1,4 @@
-// OME-1303: the stream-cut resend run budget (`ModelRetryOptions.resendStreamCutRunBudget`) belongs to one run invocation.
+// the stream-cut resend run budget (`ModelRetryOptions.resendStreamCutRunBudget`) belongs to one run invocation.
 // - Every model call of the run shares it, whatever async context schedules the call: a `wrapModelCall` middleware that
 //   sends `next()` from a timer, or from a queue drained outside the run, counts against the same budget (guards).
 // - It is shared across the turns and tool rounds of a run, and a child run (an agent tool) has its own (guards).

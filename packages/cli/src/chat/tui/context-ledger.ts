@@ -15,6 +15,7 @@
  */
 
 import { modelContextWindow, type ModelProvider } from "@omega/core";
+import { overlaySessionContextWindow } from "../../connect/model-registry-overlay.js";
 
 /** The classic ~4-chars-per-token estimation fallback. */
 const CHARS_PER_TOKEN = 4;
@@ -36,8 +37,14 @@ const CONTEXT_WINDOWS: ReadonlyArray<{ readonly match: RegExp; readonly tokens: 
   { match: /deepseek/i, tokens: 65_536 }, // vendor-documented 64k
 ];
 
-/** Prefer the bound deployment's window. Without a known route, retain the chat display-model fallback. */
-export function contextWindowForModel(model: string, provider?: ModelProvider): number {
+/**
+ * A window set in the model registry overlay (`omega models edit <id> --context <tokens>`) for this model under the
+ * session's `vendor` wins: it is the person's statement about the deployment they use. Otherwise prefer the bound
+ * deployment's window, and without a known route, retain the chat display-model fallback.
+ */
+export function contextWindowForModel(model: string, provider?: ModelProvider, vendor?: string): number {
+  const overlay = overlaySessionContextWindow(model, provider, vendor); // read each call, so an edit applies at once
+  if (overlay !== undefined) return overlay;
   if (provider !== undefined) {
     const route = modelContextWindow(provider);
     if (route.source !== "default") return route.tokens;
@@ -88,12 +95,14 @@ export interface ContextLedgerSnapshot {
 }
 
 export interface ContextLedger {
-  /** Bind the context window to the active model (call whenever the model may have changed). */
-  setModel(model: string, provider?: ModelProvider): void;
+  /** Bind the context window to the active model under the session's vendor (call whenever either may have changed). */
+  setModel(model: string, provider?: ModelProvider, vendor?: string): void;
   /** Replace the per-segment raw character counts (call whenever prompt inputs changed). */
   setCharCounts(counts: ContextLedgerCharCounts): void;
   /** Replace the authoritative prompt-token floor reported by the latest model call. */
   reportTurnPromptTokens(tokens: number): void;
+  /** Forget provider usage from the previous context boundary (compaction/session replacement). */
+  invalidateReportedPromptTokens(): void;
   /**
    * Anchor the estimate to provider-reported usage. `reportedContextTokens` should be the turn's
    * prompt+completion total (the completion joins history, so both fill the next call's context).
@@ -123,6 +132,7 @@ export function createContextLedger(): ContextLedger {
   let warned80 = false;
   let warned95 = false;
   let turnPromptTokensFloor = 0;
+  let modelIdentity: string | undefined;
 
   const rawEstimate = (): number =>
     estimateTokensFromChars(counts.system) +
@@ -152,8 +162,14 @@ export function createContextLedger(): ContextLedger {
   };
 
   return {
-    setModel(model: string, provider?: ModelProvider): void {
-      max = contextWindowForModel(model, provider);
+    setModel(model: string, provider?: ModelProvider, vendor?: string): void {
+      const nextMax = contextWindowForModel(model, provider, vendor);
+      const nextIdentity = `${model}\u0000${provider?.id ?? ""}\u0000${vendor ?? ""}\u0000${nextMax}`;
+      if (modelIdentity !== undefined && modelIdentity !== nextIdentity) {
+        turnPromptTokensFloor = 0;
+      }
+      modelIdentity = nextIdentity;
+      max = nextMax;
     },
     setCharCounts(next: ContextLedgerCharCounts): void {
       counts = next;
@@ -161,6 +177,9 @@ export function createContextLedger(): ContextLedger {
     reportTurnPromptTokens(tokens: number): void {
       if (!Number.isFinite(tokens) || tokens <= 0) return;
       turnPromptTokensFloor = Math.round(tokens);
+    },
+    invalidateReportedPromptTokens(): void {
+      turnPromptTokensFloor = 0;
     },
     reconcile(reportedContextTokens: number, modelCalls: number): void {
       if (modelCalls !== 1 || reportedContextTokens <= 0) { return; }

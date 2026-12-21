@@ -30,6 +30,7 @@ import {
   type PlatformAgentTools
 } from "../agent-platform-tools.js";
 import { chatTools } from "./agent-runtime.js"; import { chatBenchmarkHardIsolationRequested } from "./sandbox-start-line.js";
+import { flushWorkspaceInventories } from "./context-files.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
@@ -1417,7 +1418,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     const webFetchPort = createHttpWebFetchPort(
       options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }
     );
-    // OME-1957: gate web_fetch workspace artifact writes through chat's write-approval policy so
+    // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
       const confirmFn = options.browserConfirm?.() ?? options.io.confirm;
@@ -1512,8 +1513,36 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   // verifier use it, so its private temp directory is made by the session's first command, shared by its turns,
   // and deleted by `dispose()` when the session ends. A benchmark sandbox runs its commands in Docker and makes
   // no host temp directory, so it stays one per run.
-  const mentionSandbox = createSandbox();
-  const sandboxFactory: SandboxFactory = () => benchmarkIsolation === undefined ? mentionSandbox : createSandbox();
+  let lastShellReadinessFailure: ChatShellReadinessFailure | undefined;
+  const classifyShellRefusal = (error: unknown): ChatShellReadinessFailure | undefined => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/sandbox command is refused|socket census|mount namespace.*refused|sandbox confinement/iu.test(message)) {
+      return undefined;
+    }
+    const hint = /socket census/iu.test(message)
+      ? "Clean stale files under /tmp, /run, or /var/run (inspect with `omega doctor sandbox`), then retry a shell command."
+      : "Inspect host sandbox posture with `omega doctor sandbox` and retry once confinement is available.";
+    return { reason: message, recordedAt: new Date().toISOString(), hint };
+  };
+  const instrumentSandbox = <T extends LocalSandbox>(sandbox: T): T => {
+    const baseRun = sandbox.run.bind(sandbox);
+    sandbox.run = (async (commandInput) => {
+      try {
+        const result = await baseRun(commandInput);
+        lastShellReadinessFailure = undefined;
+        return result;
+      } catch (error) {
+        const refusal = classifyShellRefusal(error);
+        if (refusal !== undefined) {
+          lastShellReadinessFailure = refusal;
+        }
+        throw error;
+      }
+    }) as T["run"];
+    return sandbox;
+  };
+  const mentionSandbox = instrumentSandbox(createSandbox());
+  const sandboxFactory: SandboxFactory = () => benchmarkIsolation === undefined ? mentionSandbox : instrumentSandbox(createSandbox());
   const executedVerifierSandboxFactory: ChatExecutedVerifierSandboxFactory | undefined = benchmarkIsolation === undefined
     ? undefined
     : () => new BenchmarkIsolationSandbox(
@@ -1535,6 +1564,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     mcpToolNames,
     mcpNotes: mcp.notes,
     mcpDiagnostics: mcp.diagnostics,
+    pluginMcpServers: pluginServers?.plugins.servers ?? [],
+    getShellReadinessFailure: () => lastShellReadinessFailure,
     mcpSmartRouting: mcp.smartRouting ?? computeMcpSmartRoutingPlan({
       mcpTools: mcp.tools,
       servers: pluginServers?.servers ?? [],
@@ -1559,6 +1590,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       platform.uploadAttachments?.clear();
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
+      // Give the background inventory a short chance to persist, but never let a large workspace
+      // scan hold up teardown. The scan is cancelled on timeout and will be retried next session.
+      await flushWorkspaceInventories(mentionSandbox, { timeoutMs: 2_000 });
       // The session's temp directory goes with the session. The sandbox stays usable: a later command gets a new one.
       if (benchmarkIsolation === undefined && disposeOptions?.keepSessionSandbox !== true) await mentionSandbox.dispose();
     }
@@ -1568,6 +1602,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
 // Declared last (interfaces merge, imports are hoisted) so the line numbers the docs cite above are unchanged.
 import type { ChatUploadAttachmentStore } from "./browser-upload-attachments.js";
 import { computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "./mcp-tool-selection.js";
+import type { ChatShellReadinessFailure } from "./status-formatters.js";
+import type { ChatMcpServerConfig } from "./config.js";
 
 export interface ChatToolRuntime {
   /**
@@ -1577,6 +1613,10 @@ export interface ChatToolRuntime {
   readonly uploadAttachments?: ChatUploadAttachmentStore;
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan for bridged MCP tools. */
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
+  /** MCP servers contributed by installed `omega plugins` packages (each tagged with `pluginId`). */
+  readonly pluginMcpServers?: readonly ChatMcpServerConfig[];
+  /** Most recent fail-closed sandbox shell readiness refusal in this session; cleared after a successful shell command. */
+  readonly getShellReadinessFailure?: () => ChatShellReadinessFailure | undefined;
 }
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.

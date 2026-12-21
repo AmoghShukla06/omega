@@ -177,7 +177,7 @@ describe("P2-3: a step whose tool is outside the guard's tool list is checked by
     const workdir = mkdtempSync(join(tmpdir(), "write-guard-scope-"));
     const provider = scripted(responses);
     try {
-      const result = await createHarnessAgent({ profile, provider, env: {}, extraTools: [composite] })
+      const result = await createHarnessAgent({ profile, provider, env: {}, extraTools: [composite], sandboxKind: "local" })
         .runTask({ taskId: "wg-scope", goal: "Cancel my order X-9.", workdir, allowedTools: [composite.name] });
       return { result, cancelled };
     } finally { rmSync(workdir, { recursive: true, force: true }); }

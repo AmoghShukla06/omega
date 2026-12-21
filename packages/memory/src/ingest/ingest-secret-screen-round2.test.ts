@@ -8,7 +8,7 @@ import * as writeScreen from "./write-screen.js";
 import type { MemoryChunk, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 round 2 (fi-security 0ad20f60): the forms round 1 still stored (metadata `name: value` pairs, a real-size JWT
+ * round 2 (fi-security 0ad20f60): the forms round 1 still stored (metadata `name: value` pairs, a real-size JWT
  * split at its dots or wrapped, a value after `NAME=` in groups, curly quotes) and the new-screen gaps (detector errors,
  * column cost, percent-decoding, non-plain objects, the name anchor, fullwidth and ideographic stops, list markers,
  * controls and variation selectors, the chunker's hard cut). Each RED refuses the whole call with nothing stored; the

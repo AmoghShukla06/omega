@@ -9,7 +9,7 @@ import { functionModel } from "./testing/scripted-model.js";
 import type { AgentSpec, MemoryRecord, ModelRequest } from "./types.js";
 
 /**
- * OME-143 lv7 r2, item 1 (echo de-crowding). The cookbook-23 shape: one session, the user states facts over turns
+ * lv7 r2, item 1 (echo de-crowding). The cookbook-23 shape: one session, the user states facts over turns
  * (one of them changes later), the assistant confirms each turn, then the user asks about the changed fact with
  * topK 5. The assistant's confirmations restate the user's facts; they must not push the user's own record, and
  * notably the NEWER value of the changed fact, out of the five recalled records. Synthetic data only.

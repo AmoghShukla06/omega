@@ -1,5 +1,5 @@
 /**
- * OME-74 slice 1: the approval card of `run_orchestration_script`. The card shows every byte of the script, each
+ * slice 1: the approval card of `run_orchestration_script`. The card shows every byte of the script, each
  * line numbered, with every character a terminal could hide or reorder written as a visible `‹U+XXXX›` marker; it
  * pins the sha256 of exactly those bytes, and it refuses (without a card) a script it cannot show whole. No model or
  * provider is called: runs use the inline host and a fake lane launcher.

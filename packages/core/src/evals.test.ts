@@ -511,7 +511,7 @@ describe("EvalRunner when a case's run throws", () => {
   });
 });
 
-describe("output.contains judge feedback includes expected text (OME-2004)", () => {
+describe("output.contains judge feedback includes expected text", () => {
   const sampleOutput: RunOutput = {
     id: "run_contains",
     agentId: "agent_contains",

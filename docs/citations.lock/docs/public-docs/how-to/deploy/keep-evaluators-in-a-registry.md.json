@@ -30,8 +30,8 @@
       "packages/studio/src/evaluators/store.ts:45-51": [{ "text": "sqliteTransaction(db, () => {", "sha": "4e6ead2dd341" }],
       "packages/studio/src/evaluators/store.ts:52-56": [{ "text": "judge_key TEXT NOT NULL,", "sha": "23c9df2d1148" }],
       "packages/studio/src/evaluators/store.ts:7-7": [{ "text": "type Row = Record<string, unknown>;", "sha": "228cd751420a" }],
-      "packages/studio/src/http/body.ts:43-48": [{ "text": "export async function readBody(req: IncomingMessage, maxBytes: number): Promise<string> {", "sha": "466352b4e3b1" }],
-      "packages/studio/src/http/body.ts:62-66": [{ "text": "if (bytes > maxBytes) {", "sha": "5e08ce81ff1d" }],
+      "packages/studio/src/http/body.ts:43-48": [{ "text": "/** Default deadline for reading a complete HTTP request body (prevents slow-body / Slowloris hangs). */", "sha": "ea8e520ebfe1" }],
+      "packages/studio/src/http/body.ts:78-82": [{ "text": "if (bytes > maxBytes) {", "sha": "5e08ce81ff1d" }],
       "sdks/python/omega_client/src/omega_client/__init__.py:458-492": [{ "text": "if response is not None:", "sha": "b3df577b36d8" }]
     }
   }

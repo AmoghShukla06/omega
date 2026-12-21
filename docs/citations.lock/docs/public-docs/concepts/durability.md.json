@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/concepts/durability.md": {
-      "packages/core/src/durable-task.ts:2108-2115": [{ "text": "/**", "sha": "a42126d04b9f" }],
-      "packages/core/src/durable-task.ts:848-857": [{ "text": "* Run an epoch's steps in order, journaling each by idempotency key; stops at the first failed step.", "sha": "f03be6ddf559" }],
+      "packages/core/src/durable-task.ts:2208-2215": [{ "text": "/**", "sha": "a42126d04b9f" }],
+      "packages/core/src/durable-task.ts:853-862": [{ "text": "* Run an epoch's steps in order, journaling each by idempotency key; stops at the first failed step.", "sha": "f03be6ddf559" }],
       "packages/core/src/harness-os/process-queue/queue.ts:1-26": [{ "text": "/**", "sha": "ca1e55103cce" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:268-285": [{ "text": "}", "sha": "dcc0068e0921" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:395-410": [{ "text": "if (items.has(id)) {", "sha": "c25c625e7766" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:279-296": [{ "text": "}", "sha": "dcc0068e0921" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:450-465": [{ "text": "if (items.has(id)) {", "sha": "c25c625e7766" }],
       "packages/core/src/harness-os/process-queue/queue.ts:55-57": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "f7439d520497" }],
       "packages/core/src/runs.ts:1323-1377": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "a5c8d9a3bf12" }],
-      "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "e474b7ed4f75" }],
+      "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
       "packages/core/src/workflow.ts:456-458": [{ "text": "export interface AgentWorkflowCheckpoint {", "sha": "104c23e72e13" }],
       "packages/core/src/workflow.ts:593-598": [{ "text": "/**", "sha": "5b2260e9732e" }]
     }

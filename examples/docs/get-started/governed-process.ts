@@ -10,7 +10,7 @@ const CHECK = "process.exit(require('fs').readFileSync('report.txt', 'utf8').len
 
 export async function main() {
   const rootDir = await mkdtemp(join(tmpdir(), "omega-governed-"));
-  const harness = await defineHarness({ name: "report-desk", rootDir }).start(); // (1)
+  const harness = await defineHarness({ name: "report-desk", rootDir, sandbox: "local" }).start(); // (1)
   try {
     const writer = harness.defineAgentProcess({
       name: "report-writer",

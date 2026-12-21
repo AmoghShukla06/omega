@@ -28,6 +28,7 @@ import {
   type ResolveVertexChatBackendOptions,
   type VertexChatBackendResolution,
 } from "../vertex-backend.js";
+import { loadChatConfig } from "../config.js";
 import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 
@@ -46,6 +47,7 @@ export type TuiProviderRebindResolution =
 export interface ResolveTuiConnectProviderRebindOptions {
   readonly vendor: string;
   readonly model: string;
+  readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
   readonly readCustomProviders?: (path: string) => string;
@@ -200,8 +202,13 @@ export async function resolveTuiProviderRebind(
         }
       : gatewayEnv;
     const resolvedModel = resolveGatewayModelId(effectiveEnv, options.model.trim().replace(/^gateway[/:]/iu, ""));
+    const gatewayContextWindow =
+      options.workspaceRoot !== undefined || gatewayEnv.OMEGA_HOME !== undefined || gatewayEnv.HOME !== undefined
+        ? loadChatConfig(options.workspaceRoot ?? process.cwd(), gatewayEnv).gateway?.contextWindow
+        : undefined;
     const provider = createGatewayChatProvider(effectiveEnv, resolvedModel, {
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+      ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
     });
     return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin" } };
   }

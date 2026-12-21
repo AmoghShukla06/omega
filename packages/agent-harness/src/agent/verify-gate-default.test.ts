@@ -68,7 +68,7 @@ async function runSingle(profileOverrides: Partial<HarnessProfile> = {}, task: P
   const provider = new ScriptedProvider(SCRIPT);
   const trace = new InMemoryTraceSink();
   const workdir = workspace();
-  const result = await createHarnessAgent({ profile: { ...leanProfile(), webSearch: false, toolConcurrency: 1, ...profileOverrides }, provider, traceSinks: [trace] })
+  const result = await createHarnessAgent({ profile: { ...leanProfile(), webSearch: false, toolConcurrency: 1, ...profileOverrides }, provider, traceSinks: [trace], sandboxKind: "local" })
     .runTask({ taskId: "default", goal: "Write answer.txt.", workdir, maxTurns: 12, allowedTools: ["file_write", "shell"], ...task });
   return { result, provider, trace, workdir };
 }
@@ -164,7 +164,7 @@ describe("a completion check's repair run uses the same gate", () => {
 describe("known interactions", () => {
   it("the long-horizon-v2 profile's bounded reminder is replaced by the gate for the run: one nudge, then the finish is allowed", async () => {
     const provider = new ScriptedProvider([call("file_write", { path: "answer.txt", content: "42\n" }, "write-1"), done]);
-    const result = await createHarnessAgent({ profile: { ...longHorizonV2Profile(), organs: leanProfile().organs, webSearch: false }, provider })
+    const result = await createHarnessAgent({ profile: { ...longHorizonV2Profile(), organs: leanProfile().organs, webSearch: false }, provider, sandboxKind: "local" })
       .runTask({ taskId: "v2", goal: "Write answer.txt.", workdir: workspace(), maxTurns: 12, allowedTools: ["file_write", "shell"] });
     expect(result.verifyGate).toMatchObject({ nudges: 1, overridden: 1 });
     // Three model calls, not the policy's two bounces plus the finish: the gate's one nudge, then the second finish is allowed.
@@ -199,7 +199,7 @@ describe("a society run keeps the gate off unless a task or profile sets it", ()
   async function team(profile: HarnessProfile) {
     const requests: ModelRequest[] = [];
     const root = workspace({});
-    const result = await createHarnessAgent({ profile, provider: teamProvider(requests), workdirRoot: root })
+    const result = await createHarnessAgent({ profile, provider: teamProvider(requests), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "team", goal: "Write the notes in parts", workdir: root });
     return { result, requests };
   }
@@ -224,7 +224,8 @@ describe("a society run keeps the gate off unless a task or profile sets it", ()
   it("a verified society's nodes build no gate with no setting", async () => {
     const result = await createHarnessAgent({
       profile: { ...leanProfile(), society: { mode: "verified", verifiedMaxDepth: 1 } },
-      provider: new ScriptedProvider([done]), workdirRoot: workspace({})
+      provider: new ScriptedProvider([done]), workdirRoot: workspace({}),
+      sandboxKind: "local"
     }).runTask({ taskId: "verified", goal: "An open-ended goal." });
     expect(result.status).toBe("failed");
     expect(discovery.built).toBe(0);

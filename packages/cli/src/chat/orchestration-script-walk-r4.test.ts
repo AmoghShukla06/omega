@@ -1,5 +1,5 @@
 /**
- * OME-74 SUB-5 round 4: walk-lead blind grade r1 of the orchestration-script surface reachable without a sandbox host.
+ * SUB-5 round 4: walk-lead blind grade r1 of the orchestration-script surface reachable without a sandbox host.
  * Each test pins one graded item (G1-G5, H1, H5, H7, H8). Every run here uses the inline host or a fake host that
  * fails to open, and a fake lane launcher; no model or provider is called.
  */

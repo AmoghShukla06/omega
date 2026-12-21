@@ -1,4 +1,4 @@
-// OME-128: both sides of the line. A request whose socket closed or reset before any response arrived is sent
+// both sides of the line. A request whose socket closed or reset before any response arrived is sent
 // again by the retry wrapper (bounded by its budget); once a response began, or for any later request of the same
 // attempt, it is not.
 import { describe, expect, it } from "vitest";
@@ -43,15 +43,21 @@ function scripted(...steps: Step[]): { fetch: typeof fetch; sent: () => number }
 const ok: Step = async () => new Response(answer, { status: 200, headers: { "content-type": "application/json" } });
 const closes = (code: string | undefined, message?: string): Step => async () => { throw fetchFailed(code, message); };
 
-function chat(fetchImpl: typeof fetch): ModelProvider {
-  return gatewayModel({ id: "gateway", model: "m", env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL_API_KEY: "k" }, fetch: fetchImpl });
+function chat(fetchImpl: typeof fetch, retry?: boolean): ModelProvider {
+  return gatewayModel({
+    id: "gateway",
+    model: "m",
+    env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL_API_KEY: "k" },
+    fetch: fetchImpl,
+    ...(retry === undefined ? {} : { retry })
+  });
 }
 
 function retrying(provider: ModelProvider, retries: number[], maxRetries = 3): ModelProvider {
   return createRetryingModelProvider(provider, { maxRetries, sleep: async () => {}, onRetry: ({ attempt }) => retries.push(attempt) });
 }
 
-describe("a socket closed before any response byte is sent again (OME-128)", () => {
+describe("a socket closed before any response byte is sent again", () => {
   for (const [label, code, message] of [
     ["UND_ERR_SOCKET \"other side closed\"", "UND_ERR_SOCKET", "other side closed"],
     ["ECONNRESET", "ECONNRESET", "read ECONNRESET"],
@@ -114,7 +120,7 @@ function cutBody(first: string, contentType: string): Step {
   };
 }
 
-describe("a socket closed after a response began, or not before the only request, stays final (OME-128)", () => {
+describe("a socket closed after a response began, or not before the only request, stays final", () => {
   it("generate: a body cut after the headers is not sent again", async () => {
     const transport = scripted(cutBody(answer.slice(0, 30), "application/json"), ok);
     const retries: number[] = [];
@@ -221,7 +227,7 @@ describe("a socket closed after a response began, or not before the only request
     const a = scripted(closes("UND_ERR_SOCKET"));
     const b = scripted(cutBody(answer.slice(0, 30), "application/json"));
     const retries: number[] = [];
-    const error = await retrying(withModelFallbacks(chat(a.fetch), [chat(b.fetch)]), retries).generate(request).catch((caught: unknown) => caught);
+    const error = await retrying(withModelFallbacks(chat(a.fetch, false), [chat(b.fetch, false)]), retries).generate(request).catch((caught: unknown) => caught);
     expect(error).toBeDefined();
     expect(a.sent()).toBe(1);
     expect(b.sent()).toBe(1);
@@ -291,7 +297,7 @@ describe("a socket closed after a response began, or not before the only request
 
   it("outside a retry attempt nothing is recorded", async () => {
     const transport = scripted(closes("UND_ERR_SOCKET"));
-    const error = await chat(transport.fetch).generate(request).catch((caught: unknown) => caught);
+    const error = await chat(transport.fetch, false).generate(request).catch((caught: unknown) => caught);
     expect(((error as Error).cause as { code?: string }).code).toBe("UND_ERR_SOCKET");
     expect(isModelRequestClosedBeforeResponse(error)).toBe(false);
   });

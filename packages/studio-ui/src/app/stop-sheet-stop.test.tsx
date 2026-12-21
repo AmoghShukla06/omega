@@ -1,6 +1,6 @@
 // Stop or resume a deployment from the Stop sheet the workspace header's Stop opens (app/StopAction.tsx, app/StopSheet.tsx,
 // over app/StopControls.tsx), through the existing App entry point and hook lifecycle harness. These cases came from
-// deploy-stop.test.tsx, where they opened OME-845's served Deploy dialog; the Studio owner's ruling for next-core-10 keeps
+// deploy-stop.test.tsx, where they opened's served Deploy dialog; the Studio owner's ruling for next-core-10 keeps
 // Studio's Deploy dialog (deploy-stop.test.tsx tests it), so the same assertions read the Stop sheet's controls here.
 // These are unit interaction assertions against a mocked client, not browser or live-server evidence.
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";

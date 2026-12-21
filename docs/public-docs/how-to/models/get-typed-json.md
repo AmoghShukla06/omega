@@ -122,7 +122,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`jsonObjectOutput` requires every property and sets `additionalProperties: false` unless told otherwise (`packages/core/src/framework.ts:3422-3449`, `packages/core/src/framework.ts:3478-3491`). `agent({ output })` appends the contract to the instructions (`packages/core/src/framework.ts:5334-5371`). `runJson` uses the call's `output`, else the agent's, then parses, validates, runs `parse` and makes the repair turns (`packages/core/src/framework.ts:2180-2246`, `packages/core/src/framework.ts:2275-2304`, `packages/core/src/framework.ts:7732-7763`, `packages/core/src/framework.ts:5168-5202`).
+`jsonObjectOutput` requires every property and sets `additionalProperties: false` unless told otherwise (`packages/core/src/framework.ts:3480-3507`, `packages/core/src/framework.ts:3536-3549`). `agent({ output })` appends the contract to the instructions (`packages/core/src/framework.ts:5438-5475`). `runJson` uses the call's `output`, else the agent's, then parses, validates, runs `parse` and makes the repair turns (`packages/core/src/framework.ts:2216-2282`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:7836-7867`, `packages/core/src/framework.ts:5272-5306`).
 
 </details>
 
@@ -216,7 +216,7 @@ export const refundOutput = jsonObjectOutput<Refund>(
 
 <details><summary>Source</summary>
 
-The keywords the check enforces are listed on the option's TSDoc (`OmegaAppStructuredRunOptions.output`) and implemented in `validateJsonSchema` (`packages/core/src/framework.ts`). How JSON is pulled out of a reply: `extractJsonFromReply` (`packages/core/src/json-reply.ts`). How a map of properties is read, and which keys make it a schema: `packages/core/src/framework.ts:5204-5254`.
+The keywords the check enforces are listed on the option's TSDoc (`OmegaAppStructuredRunOptions.output`) and implemented in `validateJsonSchema` (`packages/core/src/framework.ts`). How JSON is pulled out of a reply: `extractJsonFromReply` (`packages/core/src/json-reply.ts`). How a map of properties is read, and which keys make it a schema: `packages/core/src/framework.ts:5308-5358`.
 
 </details>
 
@@ -228,7 +228,7 @@ The keywords the check enforces are listed on the option's TSDoc (`OmegaAppStruc
 
 <details><summary>Source</summary>
 
-The two structured-output errors: `packages/core/src/framework.ts:7821-7834`. The empty-reply error: `packages/core/src/runtime.ts:906-941`.
+The two structured-output errors: `packages/core/src/framework.ts:7925-7938`. The empty-reply error: `packages/core/src/runtime.ts:907-942`.
 
 </details>
 

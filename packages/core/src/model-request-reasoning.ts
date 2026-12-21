@@ -15,6 +15,19 @@ export function maskRequestWithReasoning(request: ModelRequest, minimumBudget = 
   });
 }
 
+/**
+ * The request's speed tier ({@link ModelRequest.speed}), read as an own data field and checked: `"fast"`,
+ * `"standard"`, or `undefined` when unset. Any other value is a TypeError, raised before dispatch.
+ */
+export function readRequestSpeed(request: ModelRequest): "fast" | "standard" | undefined {
+  const descriptor = Object.getOwnPropertyDescriptor(request, "speed");
+  if (descriptor === undefined) return undefined;
+  if (!("value" in descriptor)) throw new TypeError("ModelRequest.speed must be a data property.");
+  const value: unknown = descriptor.value;
+  if (value === undefined || value === "fast" || value === "standard") return value;
+  throw new TypeError('ModelRequest.speed must be "fast" or "standard" when set.');
+}
+
 /** Read only own data fields; validate before authentication or provider dispatch. */
 export function readRequestReasoning(request: ModelRequest, minimumBudget = 0) {
   const own = (name: "reasoningEffort" | "thinkingBudget"): unknown => {

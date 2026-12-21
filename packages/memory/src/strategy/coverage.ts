@@ -182,7 +182,7 @@ export function coverageRerank<T extends CoverageCandidate>(
   return [...chosen, ...tail];
 }
 
-// OME-1348: the opt-in session-diversity term (MemoryRetrievalPolicy.sessionDiversity), after every cited line.
+// the opt-in session-diversity term (MemoryRetrievalPolicy.sessionDiversity), after every cited line.
 export interface CoverageCandidate {
   /**
    * The candidate's conversation session, already bound to its tenancy, when the plan asks for session diversity.

@@ -209,12 +209,19 @@ def execute_selection(result, args, directory):
         return
     workspace_dir.mkdir(mode=0o700)
     output_dir.mkdir(mode=0o700)
+    preflight_runs_dir = (
+        os.environ.get('TUI_SIM_PREFLIGHT_RUNS_DIR')
+        or os.environ.get('TUI_SIM_RUNS_DIR')
+        or (str(Path(os.environ['TUI_SIM_OUTPUT_ROOT']) / 'runs') if os.environ.get('TUI_SIM_OUTPUT_ROOT') else str(ROOT / '.omega/experiments/tui-real-simulation/runs'))
+    )
     env = {**{key: value for key, value in os.environ.items() if key not in dropped_controls},
            'TUI_SIM_RUN_DIR': str(cycle_dir),
            'TUI_SIM_WORKSPACE_DIR': str(workspace_dir), 'TUI_SIM_OUTPUT_ROOT': str(output_dir),
            'OMEGA_BIN': str(OMEGA_CLI),
-           'TUI_SIM_RUNS_DIR': str(cycle_dir.parent), 'TUI_SIM_CORPUS': str(corpus),
-           'TUI_SIM_BACKEND': args.backend, 'TUI_SIM_REQUIRED_MODEL': args.model,
+           'TUI_SIM_RUNS_DIR': str(cycle_dir.parent), 'TUI_SIM_PREFLIGHT_RUNS_DIR': preflight_runs_dir,
+           'TUI_SIM_CORPUS': str(corpus),
+           'TUI_SIM_BACKEND': args.backend, 'TUI_SIM_MODEL': args.model,
+           'TUI_SIM_REQUIRED_MODEL': args.model, 'TUI_SIM_ORDINARY_BENCH': '1',
            'TUI_SIM_REQUIRE_RUNNABLE_BATCH': '1', 'TUI_SIM_ALLOW_CONCURRENT': '0'}
     result['executionAttempted'] = True
     result['status'] = 'running'

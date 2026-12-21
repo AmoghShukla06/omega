@@ -65,7 +65,8 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/activity", "show loading states, active-turn queue behavior, and interrupt commands"],
   ["/queue", "show active-turn queued commands and next-turn input (/stop or Esc returns queued items to the composer draft)"],
   ["/actions", "show after-turn copy, review, verify, and handoff shortcuts"],
-  ["/sessions", "list this project's resumable sessions (newest first)"],
+  ["/sessions", "list this project's resumable sessions (newest first) — /sessions live lists the chats running on this machine"],
+  ["/cd", "move this chat to another folder — /cd <dir>; asks for trust there and keeps the history"],
   ["/history", "search or inspect the current transcript — /history [query] · --all <query> searches every saved session"],
   ["/usage", "token, cost, turn, context, and background-task usage"],
   ["/tokens", "token/cost usage alias with context and task counts"],
@@ -107,12 +108,12 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/git", "run a governed git command — /git <args>"],
   ["/commit", "ask agent to prepare a governed git commit — /commit [message]"],
   ["/diff", "show recent agent edits from this session"],
-  ["/branch", "ask the agent to create/switch a governed git branch — /branch <name>"],
+  ["/branch", "ask the agent to create/switch a governed git branch — /branch <name> (to branch this conversation, use /fork)"],
   ["/workflows", "list saved workflows and their last runs; /workflows help to save or fix one"],
   ["/simplify", "simplify code with a governed cleanup workflow — /simplify [target]"],
   ["/verify", "build a command-only verification plan - /verify [target]"],
   ["/todos", "to-do list built from this session's checks and tasks (maintainers)"],
-  ["/copy", "copy the latest assistant reply — /copy <n> picks an earlier one (TUI: pager entry n)"],
+  ["/copy", "copy the latest assistant reply — /copy <n> picks an earlier one (TUI: pager entry n); /copy code [n] copies one code block"],
   ["/paste", "paste clipboard contents into the next prompt"],
   ["/last", "show the latest assistant response"],
   ["/review", "code-review a diff — /review [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]"],
@@ -138,7 +139,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   // local scheduler), but it was absent from this palette and listed as discovery-hidden, so
   // `/help schedule` and `/help remind` found nothing. Keywords: schedule, remind, later, repeat.
   ["/schedule", "run a prompt later, on a repeat, or as a reminder — /schedule in 5m <prompt> · every 1h <prompt> · at <iso> <prompt> · list · cancel <id>"],
-  ["/clear", "clear the view; the conversation continues — /clear context starts a fresh one"],
+  ["/clear", "clear chat context; use /cls or /clear screen for screen-only clearing"],
   ["/undo", "revert the agent's most recent file edit this session"],
   ["/redo", "re-apply the most recently undone edit"],
   ["/tools", "what I can do — governed tools + risk (built-in + MCP)"],
@@ -162,15 +163,17 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/ps", "process view of active chat/background work"],
   ["/background", "start an agent working in the background — /background [researcher|coder] <task>"],
   ["/feedback", "record operator feedback for this session — /feedback <note>"],
+  ["/share", "share this chat as a read-only, redacted local page and link — /share · /share list · /share revoke <id>"],
   ["/bug", "record a local bug report — /bug <summary>"],
   ["/raw", "toggle raw text formatting (not answer-check timing) — /raw [on|off]"],
   ["/verbose", "toggle expanded tool/detail rendering - /verbose [on|off]"],
-  ["/fast", "toggle or show fast-response steering - /fast [on|off|status]"],
-  ["/effort", "set native reasoning effort - /effort low|medium|high|xhigh"],
+  ["/fast", "toggle the model's fast tier where it has one (else low-effort steering) - /fast [on|off|status]"],
+  ["/effort", "show or set reasoning effort for this model - /effort [low|medium|high|xhigh|max]"],
   ["/personality", "set response personality — /personality <style|default>"],
   ["/output-style", "set response output style — /output-style <style|default>"],
   ["/goal", "set or show active session goal — /goal <goal|clear>"],
   ["/side", "add side-channel instruction carried into future turns — /side <note>"],
+  ["/btw", "ask a quick side question; the answer is not added to the conversation — /btw <question>"],
   ["/handoff", "package this session for another person or later pickup"],
   ["/recap", "recap what happened this session"],
   ["/export", "export the current transcript as markdown — /export [workspace-relative-file]"],
@@ -192,6 +195,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/title", "set or show the session title — /title <title|clear>"],
   ["/mode", "what Omega can do without asking — /mode [default|auto-edit|plan|full-access]"],
   ["/theme", "set terminal theme mode — /theme auto|plain|color"],
+  ["/features", "list or toggle Omega features — /features [list|show|set|reset]"],
   ["/sandbox", "active workspace sandbox status — /sandbox [status|on|off]"],
   ["/statusline", "toggle compact statusline metadata — /statusline [on|off]"],
   ["/agent", "choose which agent handles your prompts — /agent [main|researcher|coder]"],
@@ -213,7 +217,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/models", "show model/provider and how to switch"],
   ["/compact", "fold older turns into a summary — /compact [instructions]"],
   ["/delegate", "hand a task to a focused sub-agent — /delegate <researcher|coder> <task>"],
-  ["/plan", "typed, reviewable plan — /plan <goal>; executes step-by-step with gates; marks unverified steps"],
+  ["/plan", "typed, reviewable plan — /plan <goal> [--draft]; executes step-by-step with gates; marks unverified steps; saved as a file: /plan edit · /plan run · /plan show"],
   ["/memory", "what Omega remembers in this project — search and audit (scoped, fail-closed)"],
   ["/learned", "saved project conventions, with provenance"],
   ["/correct", "submit a convention to the model"],
@@ -350,7 +354,7 @@ export interface ChatCommandPaletteRenderOptions {
   /**
    * Commands the calling surface runs itself (the full-screen TUI's own commands). They are listed and
    * looked up like the built-ins, and a surface command replaces a built-in of the same name, because on
-   * that surface the typed name runs the surface's handler, not the line-mode one (OME-2202).
+   * that surface the typed name runs the surface's handler, not the line-mode one.
    */
   readonly surfaceCommands?: readonly ChatSurfaceCommand[];
 }
@@ -624,6 +628,8 @@ export interface ChatCommandHomeEffectLabel {
 
 export interface ChatUnknownSlashCommandRenderOptions {
   readonly json?: boolean;
+  /** When true, suggest only commands present in the caller's active `palette` instead of the full global palette. */
+  readonly activePaletteOnly?: boolean;
 }
 
 interface ChatCommandPaletteRecordBuildOptions {
@@ -1624,7 +1630,35 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
       "Leading @ is normalized away for /mention arguments."
     ],
     notes: [
-      "Multiple paths are accepted."
+      "Multiple paths are accepted.",
+      "Inline @<path> (for example @screenshot.png) also attaches local image files for vision-capable models; press Ctrl+V in TUI to paste clipboard images."
+    ]
+  },
+  "/paste": {
+    examples: [
+      "/paste",
+      "/paste --json"
+    ],
+    safeNext: [
+      "/context --json",
+      "/model"
+    ],
+    notes: [
+      "In interactive TUI chat, Ctrl+V pastes clipboard text or images directly into the composer."
+    ]
+  },
+  "/model": {
+    examples: [
+      "/model",
+      "/model gpt-5.4",
+      "/models --json"
+    ],
+    safeNext: [
+      "/status --json",
+      "/permissions"
+    ],
+    notes: [
+      "Select a vision-capable model before sending @<path> or Ctrl+V image attachments."
     ]
   },
   "/read-only": {
@@ -2059,6 +2093,7 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
       ],
       nextSteps: [
         "Use /import status --json to inspect Claude/Codex/AGENTS import setup without reading file contents.",
+        "Their chat history comes in from the shell: omega sessions import --from claude-code|codex (then /sessions and /resume <n>).",
         "Use JSON mode to preview the file-to-prompt handoff without starting the imported prompt.",
         "Use /mention when the file should be read-only context instead of the next prompt."
       ],
@@ -2238,8 +2273,7 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
     "/feedback": {
       examples: [
         "/feedback useful shortcut",
-        "/feedback --json missing keybinding",
-        "/share looks good --json"
+        "/feedback --json missing keybinding"
       ],
       safeNext: [
         "/feedback <note>",
@@ -2505,6 +2539,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/title": "session",
 
   "/feedback": "operator",
+  "/share": "session",
   "/bug": "operator",
   "/raw": "operator",
   "/verbose": "operator",
@@ -2523,6 +2558,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/handoff": "session",
   "/mode": "operator",
   "/theme": "operator",
+  "/features": "operator",
   "/tui": "operator",
   "/sandbox": "operator",
   "/color": "operator",
@@ -2588,6 +2624,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
     "/mode": "/mode [default|auto-edit|plan|full-access] [--json]",
     "/title": "/title [title|clear] [--json] | /rename [title|clear] [--json]",
     "/theme": "/theme [auto|plain|color] [--json]",
+    "/features": "/features [list|show <key>|set <key> <value>|reset <key>] [--json]",
     "/statusline": "/statusline [on|off] [--json]",
     "/keymap": "/keymap [--json]",
     "/vim": "/vim [--json]",
@@ -2622,8 +2659,9 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/map": "/map [query] [--json]",
   "/map-refresh": "/map-refresh [query] [--json]",
   "/new": "/new [--json] | /reset [--json]",
+  "/rewind": "/rewind [turns] [--conversation|--files|--both] [--dry-run] [--json]",
   "/last": "/last [--json] | /last-reply [--json] | /response [--json] | /answer [--json]",
-  "/copy": "/copy [N] [--json]",
+  "/copy": "/copy [N] [--json] | /copy code [N] [--json]",
   "/retry": "/retry [--json] | /again [--json] | /rerun [--json] | /regenerate [--json]",
   "/clear": "/clear [chat|context|screen] [--json] | /cls [--json]",
   "/compact": "/compact [--dry-run] [--keep-recent <turns>] [instructions] [--json]",
@@ -2671,15 +2709,18 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/team-onboarding": "/team-onboarding [--json]",
   "/society": "/society [form --goal <text> [--roster <path> [--roles <path>]]|optimize [--fitness <path> [--current <path>]]|schedule-plan] [--json]",
   "/memory": "/memory [search <query>|ops <id>|conflicts|conflict policy] [--json] | /memories [search <query>|ops <id>|conflicts|conflict policy] [--json]",
+  "/forget": "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo [--json]",
   "/learned": "/learned [--json]",
   "/audit": "/audit <id> [--json]",
   "/rollback": "/rollback <id> --dry-run [--json] | /rollback <id> [--json]",
   "/correct": "/correct <convention> | /learn <convention>",
   "/why": "/why [--json] | /blame [--json]",
-  "/feedback": "/feedback <note> [--json] | /share <note> [--json]",
+  "/feedback": "/feedback <note> [--json]",
+  "/share": "/share [list | revoke <id>] [--json]",
   "/bug": "/bug <summary> [--json] | /report-bug <summary> [--json]",
   "/output-style": "/output-style <style|default> [--json] | /style <style|default> [--json]",
-  "/side": "/side <note> [--json] | /btw <note> [--json]"
+  "/side": "/side <note> [--json]",
+  "/btw": "/btw <question> [--json]"
 };
 
 const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly string[]>> = {
@@ -2711,9 +2752,7 @@ const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly strin
   "/workflow": ["/recipe", "/first-task", "/acceptance"],
   "/correct": ["/learn"],
   "/memory": ["/memories"],
-  "/side": ["/btw"],
   "/bug": ["/report-bug"],
-  "/feedback": ["/share"],
   "/output-style": ["/style"],
   "/verbose": ["/details"],
   "/handoff": ["/handover"],
@@ -2821,6 +2860,7 @@ const CHAT_COMMAND_STATIC_ACCEPTS_ARGS_BY_NAME: Partial<Record<string, boolean>>
   "/profile": true,
     "/voice": true,
     "/theme": true,
+    "/features": true,
     "/statusline": true,
     "/keymap": true,
     "/vim": true,
@@ -2847,6 +2887,7 @@ const CHAT_COMMAND_STATIC_ACCEPTS_ARGS_BY_NAME: Partial<Record<string, boolean>>
   "/recap": true,
   "/handoff": true,
   "/feedback": true,
+  "/share": true,
   "/bug": true,
   "/output-style": true,
   "/logout": true,
@@ -3010,6 +3051,7 @@ const CHAT_COMMAND_TURN_EFFECT_BY_NAME: Partial<Record<string, ChatCommandTurnEf
   "/architect": "model-turn",
   "/commit": "model-turn",
   "/branch": "model-turn",
+  "/btw": "model-turn",
   "/review": "model-turn",
   "/code-review": "model-turn",
   "/security-review": "model-turn",
@@ -3134,7 +3176,7 @@ function surfaceCommandRecord(command: ChatSurfaceCommand): ChatCommandPaletteRe
 
 /**
  * The surface's own commands first (so an exact lookup of a name or alias the surface owns finds the
- * surface's entry), then every built-in the surface does not replace (OME-2202).
+ * surface's entry), then every built-in the surface does not replace.
  */
 function withSurfaceCommandRecords(
   records: readonly ChatCommandPaletteRecord[],
@@ -3279,7 +3321,12 @@ export function renderUnknownSlashCommand(
   if (unavailableHosted !== undefined) {
     return renderHostedBackendUnavailableCommand(trimmed, args, unavailableHosted, options);
   }
-  const rows = commandPaletteRecords(palette);
+  const rows =
+    options.activePaletteOnly === true
+      ? palette.map((entry) =>
+          commandRecord(entry.name, entry.summary, entry.source, entry.aliases, entry.acceptsArgs)
+        )
+      : commandPaletteRecords(palette);
   const exact = rows.find((entry) => commandTokens(entry).some((candidate) => candidate.toLowerCase() === token));
   const reason = exact !== undefined && !exact.acceptsArgs && args.length > 0
     ? "unexpected-arguments"
@@ -3501,7 +3548,7 @@ export function renderCommandPalette(
   // An outcome keyword (e.g. "route") deliberately outranks the same-named command so the query
   // groups related commands; a query that is ONLY a command name still resolves exactly below.
   // A surface command replaces the built-in of the same name, but the built-in's other aliases still run
-  // (`/reset`, `/backend`, `/recipe`), so a token no listed command owns falls back to that built-in (OME-2202).
+  // (`/reset`, `/backend`, `/recipe`), so a token no listed command owns falls back to that built-in.
   const exact = outcome === undefined && options.category === undefined && options.turnEffect === undefined && query !== undefined && query.length > 0
     ? findCommandRecordByToken(all, query) ?? findCommandRecordByToken(builtins, query)
     : undefined;
@@ -3614,8 +3661,8 @@ export function renderCommandPalette(
     `${rows}\n` +
     categoryHint +
     effectHint +
-    `\n  ${s.muted("In-session: `@path` includes a workspace file as context · `!command` runs one shell")}\n` +
-    `  ${s.muted("command in the sandbox (governed, not a model turn). On a terminal: ↑/↓ recall history, Tab completes.")}\n`
+    `\n  ${s.muted("In-session: `@path` attaches a workspace file or image (or paste images with `Ctrl+V`) · `!command` runs")}\n` +
+    `  ${s.muted("one shell command in the sandbox (governed, not a model turn). On a terminal: ↑/↓ recall history, Tab completes.")}\n`
   );
 }
 
@@ -4260,6 +4307,7 @@ function renderCommandDetail(entry: ChatCommandPaletteRecord, color = false): st
     ...(coach.example !== undefined ? [`  try    ${coach.example}`] : []),
     ...(coach.next !== undefined ? [`  next   ${coach.next}`] : []),
     ...(entry.aliases.length > 0 ? [`  also   ${entry.aliases.join(", ")}`] : []),
+    ...(entry.notes?.map((note) => `  note   ${note}`) ?? []),
     `  ${s.muted(effectLine)}`,
     ""
   ].join("\n");

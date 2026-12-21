@@ -8,7 +8,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const converter = harness.defineTool({ // (1) a draft: no probes, so never admitted
     name: "converter",

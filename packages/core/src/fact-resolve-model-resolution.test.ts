@@ -1,4 +1,4 @@
-// OME-1341: where the fact-resolve extractor model comes from when `factResolve` is on. The explicit
+// where the fact-resolve extractor model comes from when `factResolve` is on. The explicit
 // `factResolveExtractor` override wins; without it the host's configured memory model is used, then
 // the agent's own model; with neither, fact resolution is skipped and the pack says so with a
 // value-free marker. No vendor model is named anywhere on this path.

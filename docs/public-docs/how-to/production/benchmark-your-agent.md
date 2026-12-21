@@ -259,7 +259,7 @@ For another vendor, change the `model` string in step 1 and set its key.
 
 <details><summary>Source</summary>
 
-`bench run` exits 0, or 1 under `--min-pass`: `packages/agent-harness/src/cli.ts:285-303`, `packages/agent-harness/src/bench/gate.ts:7-17`. The default model: `packages/agent-harness/src/agent/provider.ts:37`.
+`bench run` exits 0, or 1 under `--min-pass`: `packages/agent-harness/src/cli.ts:286-304`, `packages/agent-harness/src/bench/gate.ts:7-17`. The default model: `packages/agent-harness/src/agent/provider.ts:37`.
 
 </details>
 

@@ -1,4 +1,5 @@
 import { blockOrganization } from "./memory-block-tenancy.js";
+import { listLearnedStandingRules, maybeRunMemoryConsolidation, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
 import { effectiveWorkingMemory, isManagedWorkingBlock, resolveWorkingMemory } from "./memory-block-tools.js";
 import { createHash } from "node:crypto"; import { contextRepairPolicyScope } from "./context-repair-policy-scope.js";
 import { readFileSync, statSync } from "node:fs";
@@ -160,7 +161,7 @@ export interface ContextAssemblyRequest {
  * The assembly-only keys are consumed by context assembly and never copied into a store query.
  */
 export const RUNTIME_DEFAULT_RECALL = Object.freeze({
-  mode: "hybrid", gistRescue: true, limit: 10,
+  mode: "hybrid", gistRescue: true, limit: 12,
   answerFromRecalledEvidence: true, derivedNotes: true, preferenceProfile: true, jointAnswerSupport: true, sessionGroupedContext: true,
   preferenceAnswerContract: true, budgetFirstRecall: true, preferenceIntent: true, predicatePairRecall: true,
   eventRangeExecute: true, termSpecificity: true, rankResolution: true, joinCompletion: false, replyPromotion: true,
@@ -210,7 +211,7 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
     ? ownDataBoolean(ownRetrieval, "sessionSummaries") === true : undefined;
   const baseRetrieval = policyRetrieval ?? { ...rtl2Retrieval,
     ...(ownAnswer === undefined ? {} : { answerFromRecalledEvidence: ownAnswer }),
-    ...(ownSummary === undefined ? {} : { sessionSummaries: ownSummary }), ...profileLayerRetrieval(ownRetrieval) }; const resolveExtractor = factResolveExtractorFor(request), resolveMaxHops = resolveExtractor === undefined ? 1 : factResolveMaxHopsFor(request), resolveCandidateLimit = resolveExtractor === undefined ? undefined : factResolveCandidateLimitFor(request) ?? (resolveMaxHops >= 2 ? DEFAULT_MULTIHOP_CANDIDATE_LIMIT : undefined), packEntryLimit = (): number | undefined => budgetFirst ? explicitMax : request.options?.maxEntries ?? memoryPolicy.topK ?? (resolveCandidateLimit === undefined ? undefined : defaultLimit); // OME-1341, OME-1340
+    ...(ownSummary === undefined ? {} : { sessionSummaries: ownSummary }), ...profileLayerRetrieval(ownRetrieval) }; const resolveExtractor = factResolveExtractorFor(request), resolveMaxHops = resolveExtractor === undefined ? 1 : factResolveMaxHopsFor(request), resolveCandidateLimit = resolveExtractor === undefined ? undefined : factResolveCandidateLimitFor(request) ?? (resolveMaxHops >= 2 ? DEFAULT_MULTIHOP_CANDIDATE_LIMIT : undefined), packEntryLimit = (): number | undefined => budgetFirst ? explicitMax : request.options?.maxEntries ?? memoryPolicy.topK ?? (resolveCandidateLimit === undefined ? undefined : defaultLimit);
   const searchLimit = () => {
     if (!budgetFirst) return factResolveSearchLimit(memoryPolicy.topK ?? request.options?.maxEntries ?? defaultLimit, resolveCandidateLimit);
     return factResolveSearchLimit(Math.max(memoryPolicy.topK ?? explicitMax ?? defaultLimit, Math.min(200, Math.floor(requestedBudget / 60))), resolveCandidateLimit);
@@ -253,10 +254,10 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       sessionId: request.context.sessionId,
       ...(request.options?.tags !== undefined ? { tags: [...request.options.tags] } : {}),
       ...(plannedRetrieval === undefined && retrieval !== undefined ? { retrieval: (budgetFirst && ownDataBoolean(request.options, "wideAnswerBudget") === true) || factResolveVerifyBridgeFor(request) ? withVariantPoolFollowsLimit(retrieval) : retrieval } : {}),
-      ...(resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}),
+      ...((() => { const d = canonicalContextDay(ownDataValue(request.options, "currentDate")); return d !== undefined ? { now: d } : resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}; })()),
       limit: searchLimit()
     }; results = await search(primaryQuery);
-    // OME-2453: derived episodes and playbooks never take the slots of the facts that answer the query. Skipped when
+    // derived episodes and playbooks never take the slots of the facts that answer the query. Skipped when
     // the caller asked for specific kinds or tags: then it chose what to recall.
     if (primaryQuery.kinds === undefined && primaryQuery.tags === undefined) {
       // The extra searches are best effort: if one fails, the primary rows stand and recall is not reported as failed.
@@ -317,7 +318,7 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
     }
   }
   // Recaps fill spare slots after ranked evidence, including evidence merged from upstream sessions.
-  if (recapSwitchOn(plannedRetrieval ?? retrieval) && results.some(isRecapRow)) { // OME-989 F1: only with the switch on; off, a port's rows keep their order and count
+  if (recapSwitchOn(plannedRetrieval ?? retrieval) && results.some(isRecapRow)) { // F1: only with the switch on; off, a port's rows keep their order and count
     const pool = boundSelectionPool(plannedRetrieval ?? retrieval);
     // Ranked rows (main, then upstream) first, so no recap takes a ranked row's entry or token room at the pack's cut;
     // on the budget-first path the recaps are also held to the room the pick leaves (budgetFirstPickLimit).
@@ -325,9 +326,9 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
     const room = budgetFirst ? budgetFirstPickLimit(pool) - ranked.length : Number.POSITIVE_INFINITY;
     results = [...ranked, ...results.filter(isRecapRow).slice(0, Math.max(0, room))];
   }
-  const recallLatencyMs = Math.max(0, Date.now() - recallStartedAt); const standing = await standingDirectivesForRequest(request, memoryPolicy.scopes, query); const factResolvePool = resolveExtractor !== undefined && results.length > 0 ? await prepareFactResolveSection(request, results, query, resolveExtractor, resolveCandidateLimit, packEntryLimit(), requestedBudget ?? request.options?.tokenBudget ?? memoryPolicy.contextBudget ?? Number.POSITIVE_INFINITY, signal, primaryQuery, retrieval?.mode ?? "hybrid") : undefined, preResolved = factResolvePool?.preResolved, sectionPlan = factResolvePool?.plan; if (factResolvePool !== undefined) results = factResolvePool.results; // OME-1341, OME-1339, OME-1340: with factResolve on, resolve before the pack is budgeted (multi-hop when factResolveMaxHops >= 2) and plan the resolved-facts section's share of the budget
+  const recallLatencyMs = Math.max(0, Date.now() - recallStartedAt); const standing = await standingDirectivesForRequest(request, memoryPolicy.scopes, query); const factResolvePool = resolveExtractor !== undefined && results.length > 0 ? await prepareFactResolveSection(request, results, query, resolveExtractor, resolveCandidateLimit, packEntryLimit(), requestedBudget ?? request.options?.tokenBudget ?? memoryPolicy.contextBudget ?? Number.POSITIVE_INFINITY, signal, primaryQuery, retrieval?.mode ?? "hybrid") : undefined, preResolved = factResolvePool?.preResolved, sectionPlan = factResolvePool?.plan; if (factResolvePool !== undefined) results = factResolvePool.results; // with factResolve on, resolve before the pack is budgeted (multi-hop when factResolveMaxHops >= 2) and plan the resolved-facts section's share of the budget
 
-  let confirmedEmpty = false; const buildRows = (blocks: ContextPackBlockEntry[], rows: typeof results, rowBudget: number): ContextPack => { const built = buildContextPack(rows, { query, blocks, maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? explicitMax ?? rows.length : request.options?.maxEntries ?? memoryPolicy.topK ?? rows.length) : packEntryLimit() ?? rows.length, tokenBudget: rowBudget, ...(budgetFirst ? { budgetFirstRecall: true } : {}), ...(request.options?.strictBudget === undefined ? {} : { strictBudget: request.options.strictBudget }), ...(memoryAnswerArmOn(request) ? { answerFromRecalledEvidence: true } : {}), ...(sessionGroupedContextOn(request) ? { sessionGroupedContext: true } : {}), ...assemblyPackForms(request) }); confirmedEmpty = onlyZeroHitSearches && recallError === undefined && blocks.length === 0; return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built; }; // OME-1339: build() below over the given rows and row budget; only a planned resolved-facts section uses it
+  let confirmedEmpty = false; const buildRows = (blocks: ContextPackBlockEntry[], rows: typeof results, rowBudget: number): ContextPack => { const built = buildContextPack(rows, { query, blocks, maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? explicitMax ?? rows.length : request.options?.maxEntries ?? memoryPolicy.topK ?? rows.length) : packEntryLimit() ?? rows.length, tokenBudget: rowBudget, ...(budgetFirst ? { budgetFirstRecall: true } : {}), ...(request.options?.strictBudget === undefined ? {} : { strictBudget: request.options.strictBudget }), ...(memoryAnswerArmOn(request) ? { answerFromRecalledEvidence: true } : {}), ...(sessionGroupedContextOn(request) ? { sessionGroupedContext: true } : {}), ...assemblyPackForms(request) }); confirmedEmpty = onlyZeroHitSearches && recallError === undefined && blocks.length === 0; return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built; }; // build() below over the given rows and row budget; only a planned resolved-facts section uses it
   const build = (blocks: ContextPackBlockEntry[]) => {
     const built = buildContextPack(results, {
       query,
@@ -4117,21 +4118,41 @@ export async function assembleRepairedContextPack(
     // A failed scope must not let a sibling recall outlive the run. An async callback also
     // captures synchronous adapter failures without losing the already-started operations.
     const signal = ownField(request.input, "signal");
-    const settled = await Promise.allSettled(memoryPolicy.scopes.map(async (scope) => {
+    const repairIdentity = {
+      ...(ownField(request.input, "userId") !== undefined ? { ownerId: ownField(request.input, "userId")! } : {}),
+      ...(ownField(request.input, "orgId") !== undefined ? { orgId: ownField(request.input, "orgId")! } : {}),
+      ...(ownField(request.input, "workspaceId") !== undefined ? { workspaceId: ownField(request.input, "workspaceId")! } : {}),
+      agentId: request.agent.id,
+      sessionId: request.context.sessionId
+    };
+    const findLiveRepair = (request.memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
+    let listed: MemoryRecord[];
+    if (typeof findLiveRepair === "function") {
       signal?.throwIfAborted();
-      // As the run: the store applies the run's tenant rule, and the admission below stays the second check.
-      return request.memory.list(scope, { identity: {
-        ...(ownField(request.input, "userId") !== undefined ? { ownerId: ownField(request.input, "userId")! } : {}),
-        ...(ownField(request.input, "orgId") !== undefined ? { orgId: ownField(request.input, "orgId")! } : {}),
-        ...(ownField(request.input, "workspaceId") !== undefined ? { workspaceId: ownField(request.input, "workspaceId")! } : {}),
-        agentId: request.agent.id,
-        sessionId: request.context.sessionId
-      } });
-    }));
-    const listed = settled.flatMap((result) => {
-      if (result.status === "rejected") throw result.reason;
-      return result.value;
-    });
+      listed = await (findLiveRepair as (q: { readonly ids: readonly string[]; readonly identity: typeof repairIdentity }) => Promise<MemoryRecord[]>).call(
+        request.memory,
+        { ids: [...wanted], identity: repairIdentity }
+      );
+    } else if (typeof (request.memory as { readonly get?: unknown }).get === "function") {
+      const getter = (request.memory as unknown as { get(id: string, opts?: { readonly identity?: typeof repairIdentity }): Promise<MemoryRecord | undefined> }).get;
+      const fetched: MemoryRecord[] = [];
+      for (const id of wanted) {
+        signal?.throwIfAborted();
+        const found = await getter.call(request.memory, id, { identity: repairIdentity });
+        if (found !== undefined) fetched.push(found);
+      }
+      listed = fetched;
+    } else {
+      const settled = await Promise.allSettled(memoryPolicy.scopes.map(async (scope) => {
+        signal?.throwIfAborted();
+        // As the run: the store applies the run's tenant rule, and the admission below stays the second check.
+        return request.memory.list(scope, { identity: repairIdentity });
+      }));
+      listed = settled.flatMap((result) => {
+        if (result.status === "rejected") throw result.reason;
+        return result.value;
+      });
+    }
     const kinds = request.options?.kinds !== undefined ? [...request.options.kinds] : memoryPolicy.kinds;
     admitted = admittedMemoryRecords(listed.filter((record) => wanted.has(record.id)), {
       text: query,
@@ -4969,7 +4990,7 @@ export function runCurrentDay(value: unknown): string | undefined {
 }
 
 /**
- * OME-1211 / OME-991 `recordTimes` (default off for agent recall; an own data `true` turns it on). The per-record dates are the pack's lowest
+ * `recordTimes` (default off for agent recall; an own data `true` turns it on). The per-record dates are the pack's lowest
  * priority part: the records, the answer contract, the current date line, the basis rows and the derived notes are built as without
  * them, and the dates are added last, only to a source-evidence pack that holds a record and only when the whole pack with them fits
  * the token budget. Else the pack is returned as built, marked `recordTimesOmitted: "budget"` when it holds a record.
@@ -5013,7 +5034,7 @@ function boundSelectionPool(policy: unknown): number | undefined {
 }
 
 /**
- * OME-989 (fi-security F1): whether the main search asked for session-summary rows, read as the store reads it (an own
+ * (fi-security F1): whether the main search asked for session-summary rows, read as the store reads it (an own
  * data `sessionSummaries` of `true` on the retrieval policy the search carries; an accessor is not called). Only then
  * does assembly move recap rows behind ranked rows, cut them, or let a ranked upstream copy replace one. With it off, a
  * custom port's rows with that reason keep their order and count.
@@ -5043,7 +5064,7 @@ export interface MemoryRecallDetail {
 const RECALL_TEXT_MAX_CHARACTERS = 12_000;
 
 /**
- * OME-1336: ranking keys that add to the runtime default recall profile instead of replacing it. A plain policy whose own keys
+ * ranking keys that add to the runtime default recall profile instead of replacing it. A plain policy whose own keys
  * are these, assembly-only keys and `sessionSummaries` keeps `RUNTIME_DEFAULT_RECALL` (its limit and mode included), and the
  * own data values of these keys reach the store query on top of the profile. An accessor is not invoked and does not reach it.
  */
@@ -5064,7 +5085,7 @@ function profileLayerRetrieval(policy: AgentRetrievalPolicy | undefined): Partia
   return layered as Partial<AgentRetrievalPolicy>;
 }
 
-/** OME-1345 answer subject support gate options, read on the assembly options only (not on the agent's retrieval policy or a store query). */
+/** answer subject support gate options, read on the assembly options only (not on the agent's retrieval policy or a store query). */
 export interface ContextAssemblyOptions {
   /** Within the answer arm and with strictAnswerSupport off, a month or weekday name (January..December, Jan..Dec, Monday..Sunday,
    * Mon..Sun, with or without a dot) is a weak content cue, not a required subject anchor; a calendar word that opens a longer
@@ -5107,7 +5128,7 @@ function answerPolicyFor(request: ContextAssemblyRequest, subject: string, gate:
 }
 
 /**
- * OME-1351: the bare question a caller passes as `ContextAssemblyOptions.recallText`, read as an own data property (an
+ * the bare question a caller passes as `ContextAssemblyOptions.recallText`, read as an own data property (an
  * accessor is not invoked, an inherited value is unset). A non-blank string of at most RECALL_TEXT_MAX_CHARACTERS is used
  * as is; any other own value, or no options, gives undefined and the run input applies.
  */
@@ -5130,7 +5151,7 @@ function recallTextDiagnostic(options: ContextAssemblyOptions | undefined): { re
   return assemblyRecallText(options) === undefined ? { recallTextIgnored: true } : {};
 }
 
-/** OME-1347: the assembly option that lets budget-first recall widen the store's bounded variant pool. */
+/** the assembly option that lets budget-first recall widen the store's bounded variant pool. */
 export interface ContextAssemblyOptions {
   /**
    * With budget-first recall active, set `retrieval.variantPoolFollowsLimit: true` on the recall query, so
@@ -5162,7 +5183,7 @@ function withVariantPoolFollowsLimit(policy: AgentRetrievalPolicy): AgentRetriev
 }
 
 /**
- * OME-1346: the assembly's opt-in pack forms, passed through to the pack builder as own DATA values only (an accessor is not
+ * the assembly's opt-in pack forms, passed through to the pack builder as own DATA values only (an accessor is not
  * invoked, an inherited value is unset): `sessionGroupFallback: "utc-day"` and `relativeTimeForms: "extended"`. Absent, the
  * builder options are as without them. At the end so no cited line moves.
  */
@@ -5175,11 +5196,11 @@ function assemblyPackForms(request: ContextAssemblyRequest): Pick<ContextPackOpt
 }
 
 // ---------------------------------------------------------------------------
-// OME-1349: the opt-in standing-directives section (`standingDirectivesSection`)
+// the opt-in standing-directives section (`standingDirectivesSection`)
 // ---------------------------------------------------------------------------
 import { listStandingDirectiveRecords, liveStandingDirectives, renderStandingDirectivesSection, STANDING_DIRECTIVES_MAX_ENTRIES, STANDING_DIRECTIVES_MAX_TOKENS } from "./standing-directives.js";
 
-/** The assembly option of the standing-directives section (OME-1349). Default off. */
+/** The assembly option of the standing-directives section. Default off. */
 export interface StandingDirectivesAssemblyOptions {
   /**
    * Show the run owner's own live standing directives in a section before the memory section.
@@ -5193,6 +5214,10 @@ export interface StandingDirectivesAssemblyOptions {
    * @default false
    */
   readonly standingDirectivesSection?: boolean;
+  /** Surface admitted learned/standing rules even when the turn text has zero keyword overlap. @default false */
+  readonly includeLearnedRules?: boolean;
+  /** Opt-in bounded consolidation trigger when the store meets the threshold and cooldown. */
+  readonly autoConsolidate?: AutoConsolidateOptions;
 }
 
 /**
@@ -5202,13 +5227,51 @@ export interface StandingDirectivesAssemblyOptions {
  * cannot list them gives no section, as a failed recall gives no evidence.
  */
 async function standingDirectivesForRequest(request: ContextAssemblyRequest, scopes: readonly MemoryRecord["scope"][], query: string): Promise<readonly MemoryRecord[] | undefined> {
-  if (request.options === undefined || ownDataValue(request.options, "standingDirectivesSection") !== true) return undefined;
+  const autoConsolidate = request.options === undefined ? undefined : ownDataValue(request.options, "autoConsolidate") as AutoConsolidateOptions | undefined;
+  if (autoConsolidate !== undefined && autoConsolidate !== null && typeof autoConsolidate === "object") {
+    try {
+      await maybeRunMemoryConsolidation(request.memory, autoConsolidate);
+    } catch {
+      /* fail soft so consolidation never blocks recall */
+    } finally {
+      ownField(request.input, "signal")?.throwIfAborted();
+    }
+  }
+  const wantDirectives = request.options !== undefined && ownDataValue(request.options, "standingDirectivesSection") === true;
+  const wantLearnedRules = request.options !== undefined && ownDataValue(request.options, "includeLearnedRules") === true;
+  if (!wantDirectives && !wantLearnedRules) return undefined;
   const ownerId = ownField(request.input, "userId"), orgId = ownField(request.input, "orgId"), workspaceId = ownField(request.input, "workspaceId");
-  if (typeof ownerId !== "string" || ownerId.length === 0) return undefined;
-  const owner = { ownerId, ...(orgId !== undefined ? { orgId } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}) };
+  const hasOwner = typeof ownerId === "string" && ownerId.length > 0;
+  const baseIdentity = {
+    ...(hasOwner ? { ownerId } : {}),
+    ...(orgId !== undefined ? { orgId } : {}),
+    ...(workspaceId !== undefined ? { workspaceId } : {}),
+    agentId: request.agent.id,
+    ...(request.context.sessionId !== undefined ? { sessionId: request.context.sessionId } : {})
+  };
   try {
-    const listed = await listStandingDirectiveRecords(request.memory, scopes, { ...owner, agentId: request.agent.id, sessionId: request.context.sessionId });
-    return liveStandingDirectives(admittedMemoryRecords(listed, { text: query, scopes: [...scopes], ...owner, agentId: request.agent.id, sessionId: request.context.sessionId }));
+    const combined: MemoryRecord[] = [];
+    const seen = new Set<string>();
+    if (wantDirectives && hasOwner) {
+      const owner = { ownerId, ...(orgId !== undefined ? { orgId } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}) };
+      const listed = await listStandingDirectiveRecords(request.memory, scopes, { ...owner, agentId: request.agent.id, sessionId: request.context.sessionId });
+      for (const rec of liveStandingDirectives(admittedMemoryRecords(listed, { text: query, scopes: [...scopes], ...owner, agentId: request.agent.id, sessionId: request.context.sessionId }))) {
+        if (!seen.has(rec.id)) {
+          seen.add(rec.id);
+          combined.push(rec);
+        }
+      }
+    }
+    if (wantLearnedRules) {
+      const learned = await listLearnedStandingRules(request.memory, scopes, baseIdentity, query);
+      for (const rec of learned) {
+        if (!seen.has(rec.id)) {
+          seen.add(rec.id);
+          combined.push(rec);
+        }
+      }
+    }
+    return combined.length > 0 ? combined : undefined;
   } catch {
     return undefined;
   } finally {
@@ -5239,7 +5302,7 @@ function withStandingDirectivesSection(live: readonly MemoryRecord[] | undefined
   return { ...reported, version: createContextPackVersion(reported) };
 }
 
-// OME-1348: the opt-in session-digest share of the pack budget, after every line the docs cite.
+// the opt-in session-digest share of the pack budget, after every line the docs cite.
 import { isSessionDigestQuestion, renderSessionDigestSection, runBarMemReconstructiveRetrieval, sessionDigestOf, type BarMemAssemblyOptions } from "@omega/memory";
 
 export interface ContextAssemblyOptions {
@@ -5420,11 +5483,28 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
     agentId: request.agent.id,
     sessionId: request.context.sessionId
   };
+  const barMemOpts = alwaysAttach ? resolveBarMemAssemblyOptions(request) : undefined;
+  const needsAllVisibleRecords = barMemOpts !== undefined || (alwaysAttach && ownDataValue(request.options, "factResolveAuto") === true);
+  const findLive = (request.memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
+  const hasFindLive = typeof findLive === "function";
+  const useBoundedDigestLookup = !needsAllVisibleRecords && hasFindLive;
   let listed: MemoryRecord[];
   let digests: MemoryRecord[];
   try {
     // The store's own tenant rule first, then the caller's own scopes and exactly the caller's owner (or none).
-    listed = await request.memory.list(undefined, { identity });
+    if (useBoundedDigestLookup) {
+      listed = await (findLive as (q: { readonly hasSessionDigest: true; readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+        request.memory,
+        { hasSessionDigest: true, identity }
+      );
+    } else if (hasFindLive) {
+      listed = await (findLive as (q: { readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+        request.memory,
+        { identity }
+      );
+    } else {
+      listed = await request.memory.list(undefined, { identity });
+    }
     digests = listed.filter((record) => sessionDigestOf(record) !== undefined
       && memoryPolicy.scopes.includes(record.scope) && (ownField(record, "ownerId") ?? null) === (ownerId ?? null));
   } catch {
@@ -5449,7 +5529,26 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
     : boostedReserve;
   let erasedIds: ReadonlySet<string> | undefined;
   if (reflectorOn) {
-    const liveIds = new Set(listed.map((record) => record.id));
+    let liveIds: Set<string>;
+    if (useBoundedDigestLookup) {
+      const referencedIds = new Set<string>();
+      for (const digest of digests) {
+        const parsed = sessionDigestOf(digest);
+        if (parsed === undefined) continue;
+        for (const sentence of parsed.sentences) {
+          referencedIds.add(sentence.sourceId);
+        }
+      }
+      const liveSources = referencedIds.size > 0
+        ? await (findLive as (q: { readonly ids: readonly string[]; readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+            request.memory,
+            { ids: [...referencedIds], identity }
+          )
+        : [];
+      liveIds = new Set(liveSources.map((record) => record.id));
+    } else {
+      liveIds = new Set(listed.map((record) => record.id));
+    }
     const missing = new Set(storeErasedIdsFor(request.memory) ?? []);
     for (const digest of digests) {
       const parsed = sessionDigestOf(digest);
@@ -5460,7 +5559,6 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
     }
     if (missing.size > 0) erasedIds = missing;
   }
-  const barMemOpts = alwaysAttach ? resolveBarMemAssemblyOptions(request) : undefined;
   let barMemBuffer: Awaited<ReturnType<typeof runBarMemReconstructiveRetrieval>> | undefined;
   if (barMemOpts !== undefined) {
     const visibleForBarMem = listed.filter(
@@ -5589,10 +5687,10 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
 }
 
 // ---------------------------------------------------------------------------
-// OME-1350: the opt-in update wording of the memory answer contract (`updateWording`)
+// the opt-in update wording of the memory answer contract (`updateWording`)
 // ---------------------------------------------------------------------------
 
-/** The assembly option of the update wording (OME-1350). Default off. */
+/** The assembly option of the update wording. Default off. */
 export interface UpdateWordingAssemblyOptions {
   /**
    * Add a contract sentence that the later said-at statement of the user is the current one.
@@ -5630,7 +5728,7 @@ function withUpdateWording(request: ContextAssemblyRequest, pack: ContextPack): 
   return { ...augmented, version: createContextPackVersion(augmented) };
 }
 
-// ---- OME-1341: assembly-time fact resolution, opt-in and off by default ----
+// ---- assembly-time fact resolution, opt-in and off by default ----
 // Declared at the end so that no line above moves (the docs cite this file by line number).
 
 import { factResolveExtractorFromProvider } from "./memory-extraction-provider.js";
@@ -5887,7 +5985,7 @@ async function withFactResolution(
   return { ...augmented, version: createContextPackVersion(augmented) };
 }
 
-// ---- OME-1339: resolved facts kept under a token budget (factResolve on only) ----
+// ---- resolved facts kept under a token budget (factResolve on only) ----
 // Declared at the end so that no line above moves (the docs cite this file by line number).
 
 import { trimResolvedFacts } from "@omega/memory/machinery";
@@ -6059,7 +6157,7 @@ function fitMultiHopResolvedFacts(
 }
 
 /**
- * OME-1340 F4: append optional per-entry JSON `memoryAnswerBasis` rows after `withFactResolution`
+ * F4: append optional per-entry JSON `memoryAnswerBasis` rows after `withFactResolution`
  * using only leftover `pack.tokenBudget`, so greedy basis rows never evict `resolvedFacts`.
  */
 function appendDeferredMemoryAnswerBasis(pack: ContextPack, request: ContextAssemblyRequest): ContextPack {
@@ -6753,7 +6851,7 @@ function expandObservationalMemoryRequest(request: ContextAssemblyRequest): Cont
   return expanded;
 }
 
-// ---- OME-1067: prompt-injection fencing for untrusted memory sections in contexts.ts ----
+// ---- prompt-injection fencing for untrusted memory sections in contexts.ts ----
 // Declared at the end so that no line above moves (the docs cite this file by line number).
 import { fenceUntrustedMemoryData, renderFencedContextPack } from "@omega/memory/stores";
 export { fenceUntrustedMemoryData, renderFencedContextPack };
@@ -6794,3 +6892,5 @@ function shouldSkipOpenBookNoSupportContract(
   if (explicitAnswerArm) return false;
   return gateFor(pack.entries) === "grounded-no-support" && !isExplicitMemoryRecallQuestion(subject);
 }
+
+export { listLearnedStandingRules, maybeRunMemoryConsolidation, STANDING_RULE_TAGS, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";

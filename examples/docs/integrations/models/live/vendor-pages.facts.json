@@ -95,6 +95,14 @@
       ],
       "urlEnv": [],
       "standIn": {},
+      "textOnly": true,
+      "textOnlyExample": {
+        "note": "Sonar models specialize in web-grounded answers with citations and do not guarantee function-calling support. Omit `tools` on live Sonar calls as shown below.",
+        "lead": "A minimal grounded-answer agent using `perplexity:sonar`:",
+        "agentName": "Researcher",
+        "instructions": "Answer concisely with citations.",
+        "prompt": "Summarize recent WebAssembly WASI milestones."
+      },
       "needs": [
         "PERPLEXITY_API_KEY or PPLX_API_KEY"
       ]
@@ -359,6 +367,14 @@
       ],
       "urlEnv": [],
       "standIn": {},
+      "textOnly": true,
+      "textOnlyExample": {
+        "note": "AI21's Jamba API rejects streaming requests that include `tools`. Start with the text-only streaming example below. When you need live tool calls against AI21, build a non-streaming route with `chatCompletionsModel` instead of passing `tools` to the default streaming `ai21:` route.",
+        "lead": "A minimal text-only agent on the default streaming `ai21:` route:",
+        "agentName": "Assistant",
+        "instructions": "Answer in one concise sentence.",
+        "prompt": "Summarize why streaming matters for interactive chat agents."
+      },
       "needs": [
         "AI21_API_KEY"
       ]

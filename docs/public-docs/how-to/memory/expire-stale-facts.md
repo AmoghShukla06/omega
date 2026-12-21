@@ -55,7 +55,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The `expired` gate is the second check of the admission law (`packages/memory/src/stores/memory.ts:12759-12765`). It compares `metadata.expiresAt` with the query time, falling back to the run clock or the wall clock (`packages/memory/src/stores/memory.ts:13095-13099`, `packages/memory/src/stores/memory-store-guards.ts:87-95`).
+The `expired` gate is the second check of the admission law (`packages/memory/src/stores/memory.ts:12901-12907`). It compares `metadata.expiresAt` with the query time, falling back to the run clock or the wall clock (`packages/memory/src/stores/memory.ts:13237-13241`, `packages/memory/src/stores/memory-store-guards.ts:87-95`).
 
 </details>
 
@@ -82,7 +82,7 @@ Keep the old record and close it with a bi-temporal envelope. Its `validFrom` an
 
 <details><summary>Source</summary>
 
-`createBitemporalEnvelope` validates both intervals and refuses `supersededBy` without `invalidatedAt` (`packages/memory/src/temporal/envelope.ts:86-126`). The store writes the envelope into metadata only (`packages/memory/src/stores/memory.ts:12101-12124`, `packages/memory/src/stores/memory.ts:3255-3278`).
+`createBitemporalEnvelope` validates both intervals and refuses `supersededBy` without `invalidatedAt` (`packages/memory/src/temporal/envelope.ts:86-126`). The store writes the envelope into metadata only (`packages/memory/src/stores/memory.ts:4315-4355`, `packages/memory/src/stores/memory.ts:3471-3503`).
 
 </details>
 
@@ -108,7 +108,7 @@ A search whose `MemoryQuery` has no `asOf` asks about the present moment. `asOf:
 
 <details><summary>Source</summary>
 
-`MemoryAsOf` and its default (`packages/memory/src/types.ts:1077-1082`); a query without `asOf` is evaluated at the current instant on both axes (`packages/memory/src/stores/memory.ts:12188-12197`, `packages/memory/src/temporal/visibility.ts:81-83`).
+`MemoryAsOf` and its default (`packages/memory/src/types.ts:1077-1082`); a query without `asOf` is evaluated at the current instant on both axes (`packages/memory/src/stores/memory.ts:12330-12339`, `packages/memory/src/temporal/visibility.ts:81-83`).
 
 </details>
 
@@ -195,7 +195,7 @@ Today's search returns the 14-day rule, and the search for 2026-01-15 returns th
 
 <details><summary>Source</summary>
 
-`planSupersession` refuses with `MTEMP_NOT_SUCCESSION` (`packages/memory/src/temporal/supersede.ts:153-161`). The CLI command is a dry run unless it gets `--apply` (`packages/cli/src/memory-command.ts:1180-1189`).
+`planSupersession` refuses with `MTEMP_NOT_SUCCESSION` (`packages/memory/src/temporal/supersede.ts:153-161`). The CLI command is a dry run unless it gets `--apply` (`packages/cli/src/memory-command.ts:1201-1210`).
 
 </details>
 
@@ -210,7 +210,7 @@ Today's search returns the 14-day rule, and the search for 2026-01-15 returns th
 
 <details><summary>Source</summary>
 
-Expiry is checked against the query time, with a clock fallback (`packages/memory/src/stores/memory.ts:12759-12765`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). The purge filter and its redacting `store.delete` (`packages/memory/src/memory-expired-purge.ts:132-136`, `packages/memory/src/memory-expired-purge.ts:183-198`). The two stores with `applyTemporalEnvelope` (`packages/memory/src/stores/memory.ts:3417-3438`, `packages/memory/src/stores/memory.ts:4156-4177`).
+Expiry is checked against the query time, with a clock fallback (`packages/memory/src/stores/memory.ts:12901-12907`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). The purge filter and its redacting `store.delete` (`packages/memory/src/memory-expired-purge.ts:132-136`, `packages/memory/src/memory-expired-purge.ts:183-198`). The two stores with `applyTemporalEnvelope` (`packages/memory/src/stores/memory.ts:3483-3504`, `packages/memory/src/stores/memory.ts:4298-4319`).
 
 </details>
 

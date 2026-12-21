@@ -84,7 +84,7 @@ async function run(shape: Shape, repeated = false, fixedSequence = false) {
   };
   const direct = new AnthropicMessagesProvider({ id: `anthropic:${model}`, model, authMode: "apiKey", token: () => "fixture", thinkingEffort: "high", fetch: fetchImpl });
   const provider = createRetryingModelProvider(withVendorToolChoiceNoneRecovery("anthropic", direct), withRefusedRetry({ totalRetryBudgetMs: 600_000, jitter: "full" }));
-  const agent = createHarnessAgent({ profile: { ...fullProfile(), verifyGate: "off" }, provider }); // the verify gate is on by default; these cases are about output-cap recovery
+  const agent = createHarnessAgent({ profile: { ...fullProfile(), verifyGate: "off" }, provider, sandboxKind: "local" }); // the verify gate is on by default; these cases are about output-cap recovery
   const result = await agent.runTask({ taskId: "output-cap", workdir, goal: "Write first.txt and next.txt.", ...(repeated ? { maxTurns: 4 } : {}) });
   const outcome = { status: result.status, errorMessage: result.error ?? null, turns: result.turns, main };
   return { result, outcome, workdir };

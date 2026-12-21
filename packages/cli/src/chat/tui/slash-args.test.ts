@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeSlashArg, filterSlashArgChoices, slashArgChoices, SLASH_ARG_COMMANDS } from "./slash-args.js";
+import { activeSlashArg, filterSlashArgChoices, slashArgChoices, slashArgDigitsPick, SLASH_ARG_COMMANDS } from "./slash-args.js";
 
 describe("slash-args (S3 — pure)", () => {
   describe("activeSlashArg", () => {
@@ -36,7 +36,7 @@ describe("slash-args (S3 — pure)", () => {
   describe("filterSlashArgChoices", () => {
     it("returns all choices when nothing is typed", () => {
       const all = filterSlashArgChoices({ command: "/effort", partial: "" });
-      expect(all.map((c) => c.value)).toEqual(["low", "medium", "high", "xhigh"]);
+      expect(all.map((c) => c.value)).toEqual(["low", "medium", "high", "xhigh", "max"]);
     });
 
     it("prefix-filters by the partial", () => {
@@ -51,11 +51,47 @@ describe("slash-args (S3 — pure)", () => {
     it("returns nothing for a non-matching partial (menu then closes)", () => {
       expect(filterSlashArgChoices({ command: "/effort", partial: "zzz" })).toEqual([]);
     });
+
+    it("after the prefix matches, finds values by their letters from a word start, with the matched positions", () => {
+      const access = filterSlashArgChoices({ command: "/mode", partial: "acc" });
+      expect(access.map((c) => c.value)).toEqual(["full-access"]);
+      expect(access[0]?.matchPositions).toEqual([5, 6, 7]);
+      expect(filterSlashArgChoices({ command: "/effort", partial: "hi" })[0]?.matchPositions).toEqual([0, 1]);
+    });
+
+    it("puts a value typed in full first, so Enter on it runs exactly that value", () => {
+      const ids = [{ value: "gpt-5-mini", summary: "" }, { value: "gpt-5", summary: "" }];
+      const sources = (command: string) => (command === "/model" ? ids : undefined);
+      expect(filterSlashArgChoices({ command: "/model", partial: "gpt-5" }, sources).map((c) => c.value)).toEqual(["gpt-5", "gpt-5-mini"]);
+    });
+  });
+
+  describe("run-time value lists (`/model` ids)", () => {
+    const ids = [{ value: "claude-opus-5", summary: "Anthropic" }, { value: "gpt-5", summary: "OpenAI" }];
+    const asked: string[] = [];
+    const sources = (command: string) => {
+      asked.push(command);
+      return command === "/model" ? ids : undefined;
+    };
+    it("opens the picker for a command only a run-time list knows", () => {
+      expect(activeSlashArg("/model op")).toBeUndefined();
+      expect(activeSlashArg("/model op", sources)).toEqual({ command: "/model", partial: "op" });
+      expect(filterSlashArgChoices({ command: "/model", partial: "op" }, sources).map((c) => c.value)).toEqual(["claude-opus-5"]);
+      // Asked only for the command on the line, never for a draft without a `/command ` head.
+      asked.length = 0;
+      expect(activeSlashArg("/model", sources)).toBeUndefined();
+      expect(activeSlashArg("hello there", sources)).toBeUndefined();
+      expect(asked).toEqual([]);
+    });
+    it("turns the 1-9 quick-pick off when values contain digits", () => {
+      expect(slashArgDigitsPick(ids)).toBe(false);
+      expect(slashArgDigitsPick(slashArgChoices("/effort"))).toBe(true);
+    });
   });
 
   describe("registry values are the REAL ones each command accepts (no theater)", () => {
-    it("/effort -> low·medium·high·xhigh (operator-controls-surface)", () => {
-      expect(slashArgChoices("/effort").map((c) => c.value)).toEqual(["low", "medium", "high", "xhigh"]);
+    it("/effort -> low·medium·high·xhigh·max (operator-controls-surface; the TUI narrows it to the model's own levels)", () => {
+      expect(slashArgChoices("/effort").map((c) => c.value)).toEqual(["low", "medium", "high", "xhigh", "max"]);
     });
     it("/theme → ALL live themes incl. the 7 designer themes and legacy palettes (TUI_THEME_NAMES)", () => {
       expect(slashArgChoices("/theme").map((c) => c.value)).toEqual([
@@ -111,6 +147,17 @@ describe("slash-args (S3 — pure)", () => {
     it("/mode → default·auto-edit·plan·full-access (slash.ts mode)", () => {
       expect(slashArgChoices("/mode").map((c) => c.value)).toEqual(["default", "auto-edit", "plan", "full-access"]);
     });
+    it("/permissions → status·queue·grants·rules·revoke (config-surface + safety-controls-surface), revoke needs an id", () => {
+      expect(slashArgChoices("/permissions").map((c) => c.value)).toEqual(["status", "queue", "grants", "rules", "revoke"]);
+      expect(slashArgChoices("/permissions").find((c) => c.value === "revoke")?.takesMore).toBe(true);
+    });
+    it("/motion → full·reduced·off, /vim and /access → on·off·status, /clear → screen·context, /trust → reset", () => {
+      expect(slashArgChoices("/motion").map((c) => c.value)).toEqual(["full", "reduced", "off"]);
+      expect(slashArgChoices("/vim").map((c) => c.value)).toEqual(["on", "off", "status"]);
+      expect(slashArgChoices("/access").map((c) => c.value)).toEqual(["on", "off", "status"]);
+      expect(slashArgChoices("/clear").map((c) => c.value)).toEqual(["screen", "context"]);
+      expect(slashArgChoices("/trust").map((c) => c.value)).toEqual(["reset"]);
+    });
     it("/import → hermes·openclaw — exactly what import-config detectImportSources reads", () => {
       expect(slashArgChoices("/import").map((c) => c.value)).toEqual(["hermes", "openclaw"]);
     });
@@ -133,7 +180,15 @@ describe("slash-args (S3 — pure)", () => {
         "/indicator",
         "/spinner",
         "/mode",
-        "/import"
+        "/import",
+        "/permissions",
+        "/motion",
+        "/animation",
+        "/vim",
+        "/access",
+        "/accessibility",
+        "/clear",
+        "/trust"
       ]);
     });
   });

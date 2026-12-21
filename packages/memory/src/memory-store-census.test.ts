@@ -197,7 +197,8 @@ const METADATA_ID_POSITIONS: ReadonlyArray<{ readonly path: readonly string[]; r
   { path: ["fact", "sourceRecordIds"], list: true },
   { path: ["fact", "sourceSpans", "[]", "recordId"] },
   { path: ["fact", "eventTime", "sourceRecordId"] },
-  { path: ["fact", "validity", "supersededBy"] }
+  { path: ["fact", "validity", "supersededBy"] },
+  { path: ["sessionId"] }
 ];
 /** `metadata` holding `value` at `path` (nested objects on the way), and a list entry for a list position. */
 function metadataAt(path: readonly string[], value: unknown): Record<string, unknown> {
@@ -217,6 +218,21 @@ function metadataProbes(take: (s: AnyStore, metadata: Record<string, unknown>, s
 const BAD_AGENT = (bad: (s: string) => unknown) => ({ agentId: bad("a1") });
 const BAD_USER = (bad: (s: string) => unknown) => ({ userId: bad("platform-admin") });
 
+/** The bounded read (`Symbol.for("omega.memory.findLive")`): its scope, identity, session id and record ids. */
+const findLiveOf = (s: AnyStore) => (s as unknown as Record<symbol, (query: unknown) => Promise<unknown>>)[Symbol.for("omega.memory.findLive")]!;
+const FIND_LIVE_PROBES: readonly Probe[] = [
+  ["query.scope", (s, bad) => findLiveOf(s).call(s, { scope: bad("user"), identity: ADA })],
+  ["query.identity.ownerId", (s, bad) => findLiveOf(s).call(s, { identity: { ...ADA, ownerId: bad("ada") } })],
+  ["query.sessionId", (s, bad) => findLiveOf(s).call(s, { sessionId: bad("s1"), identity: ADA })],
+  ["query.ids[0]", (s, bad, seeded) => findLiveOf(s).call(s, { ids: [bad(seeded.recordId)], identity: ADA })]
+];
+/** The dreaming engine's selective rollback (`Symbol.for("omega.memory.applyDreamRollback")`): each record id it deletes or restores. */
+const dreamRollbackOf = (s: AnyStore) => (s as unknown as Record<symbol, (patch: unknown) => Promise<unknown>>)[Symbol.for("omega.memory.applyDreamRollback")]!;
+const DREAM_ROLLBACK_PROBES: readonly Probe[] = [
+  ["patch.deleteIds[0]", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [bad(seeded.recordId)], restoreUpdated: [], restorePurged: [] })],
+  ["patch.restoreUpdated[0].id", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [], restoreUpdated: [{ id: bad(seeded.recordId), before: {} }], restorePurged: [] })],
+  ["patch.restorePurged[0].id", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [], restoreUpdated: [], restorePurged: [{ id: bad(seeded.recordId) }] })]
+];
 const PROBES: Readonly<Record<string, readonly Probe[]>> = {
   put: [
     ["record.orgId", (s, bad) => s["put"]!(note({ orgId: bad("acme") }))],
@@ -238,6 +254,9 @@ const PROBES: Readonly<Record<string, readonly Probe[]>> = {
     ["scope", (s, bad) => s["list"]!(bad("user"), { identity: ADA })],
     ["identity.ownerId", (s, bad) => s["list"]!(undefined, { identity: { ...ADA, ownerId: bad("ada") } })]
   ],
+  "[MEMORY_FIND_LIVE_SYMBOL]": FIND_LIVE_PROBES,
+  '[Symbol.for("omega.memory.findLive")]': FIND_LIVE_PROBES,
+  "[MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL]": DREAM_ROLLBACK_PROBES,
   get: [
     ["id", (s, bad, seeded) => s["get"]!(bad(seeded.recordId), { identity: ADA })],
     ["identity.ownerId", (s, bad, seeded) => s["get"]!(seeded.recordId, { identity: { ...ADA, ownerId: bad("ada") } })],
@@ -527,7 +546,8 @@ describe("the actor census (round 3): every method that takes an operation actor
 const METADATA_ID_KEYS: ReadonlySet<string> = new Set(["supersedes", "supersededBy", "omegaTemporal", "provenance", "contradicts_peer_id", "migratedRecordId", "migratedFromScope", "evalItemId", "toolCallId", "institutional", "alsoRejectedRecordId",
   "source", "fact", // Provenance containers, including session/participant and record-reference positions above.
   "sourceRecordIds", "sourceSpans", // Primitive record list versus span objects containing recordId.
-  "validity" // Source-reported state container: fact.validity.supersededBy is a record id, not a timestamp/comparison key.
+  "validity", // Source-reported state container: fact.validity.supersededBy is a record id, not a timestamp/comparison key.
+  "sessionId" // An owner-bound automatic write's session id, keyed by the bounded session index.
 ]);
 /** Every other key memory code reads off a `metadata` object, with what it holds: no record, block, link, agent, session or scope id. */
 const METADATA_NOT_ID: Readonly<Record<string, string>> = {
@@ -599,7 +619,7 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   resolution: "a contradiction link's resolution word (escalate and the like)",
   category: "an eval dataset item's category (eval/dataset-locomo.ts), not memory metadata",
   url: "import.meta.url, not memory metadata",
-  omegaAutomaticWrite: "the automatic-write mark (OME-987): `true` on the automatic conversation records Core writes for a named owner; compared with `true` only, it holds no identity",
+  omegaAutomaticWrite: "the automatic-write mark: `true` on the automatic conversation records Core writes for a named owner; compared with `true` only, it holds no identity",
   turnRole: "the conversational turn role string ('user' | 'assistant' | 'system') on conversation records; holds no tenant or record identity",
   _reconciliation: "a dreaming reconciliation summary envelope; sourceIds is checked only against already-listed in-scope record ids to keep cited records from pruning, never passed to an unchecked store lookup or mutation",
   subjectKey: "a topic/subject grouping label used by dreaming fact-contradiction detection; holds no tenant or record identity",
@@ -609,7 +629,9 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   explicitSupersession: "a local detectedPairMeta map's boolean in dreaming/engine.ts: the newer record explicitly supersedes the older one; not memory record metadata",
   format: "an artifact vault read result's image format name (readRes.meta.format in multimodal visual reranker/supersession), not memory record metadata",
   mediaType: "an artifact vault read result's MIME type (readRes.meta.mediaType in multimodal visual reranker/supersession), not memory record metadata",
-  trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity"
+  trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity",
+  sessionDigest: "a session digest container; memory code only tests that it is present (the bounded digest index). Core reads its sentences' source record ids and looks them up through findLive's ids, which take each id through the one boundary",
+  contact_info: "Astra DB /metadata HTTPS response field in memory-cassandra-client.ts (SNI proxy address and contact points); not memory record metadata"
 };
 
 /** Every key memory code (non-test sources of this package) reads off something named `metadata` or `meta`, by key. */
@@ -1052,11 +1074,11 @@ type OnlyHideProbe = (bad: (s: string) => unknown) => boolean | Promise<boolean>
  * reaches no store; a function that takes a gate-read call refuses a hand-made one).
  */
 const ONLY_HIDE: Readonly<Record<string, readonly [reason: string, probe: OnlyHideProbe]>> = {
-  memoryCallerQueryTenancy: ["OME-989: looks up the tenancy a store's search recorded for the very query object its memoryCallerQuery returned; it reads no field of the query, compares no id and keeps nothing, so a value that is not a primitive is not read", (bad) => memoryCallerQueryTenancy({ text: "x", scopes: ["user"], ownerId: bad("ada") } as unknown as Parameters<typeof memoryCallerQueryTenancy>[0]) === undefined
+  memoryCallerQueryTenancy: ["looks up the tenancy a store's search recorded for the very query object its memoryCallerQuery returned; it reads no field of the query, compares no id and keeps nothing, so a value that is not a primitive is not read", (bad) => memoryCallerQueryTenancy({ text: "x", scopes: ["user"], ownerId: bad("ada") } as unknown as Parameters<typeof memoryCallerQueryTenancy>[0]) === undefined
     && memoryCallerQueryTenancy(memory.memoryCallerQuery({ text: "x", scopes: ["user"], ownerId: "ada" }, "single-org")) === "single-org"],
-  memoryRecapTenancyOf: ["OME-989 round 2: the stricter of a tenancy it is given and the one a search recorded for that very query object; it reads no field of the query, compares no id and keeps nothing, so a value that is not a primitive is not read", (bad) => memoryRecapTenancyOf({ text: "x", scopes: ["user"], ownerId: bad("ada") }, "single-org") === "single-org"
+  memoryRecapTenancyOf: ["round 2: the stricter of a tenancy it is given and the one a search recorded for that very query object; it reads no field of the query, compares no id and keeps nothing, so a value that is not a primitive is not read", (bad) => memoryRecapTenancyOf({ text: "x", scopes: ["user"], ownerId: bad("ada") }, "single-org") === "single-org"
     && memoryRecapTenancyOf(memory.memoryCallerQuery({ text: "x", scopes: ["user"], orgId: "acme", ownerId: "ada" }, "multi-tenant"), "single-org") === "multi-tenant"],
-  memoryCallerQueryCopy: ["OME-989 round 2: gives a copy of a checked query the tenancy a search recorded for that query; it reads no field of either object, compares no id and returns the copy it is given", (bad) => { const to = { text: "x", scopes: ["user"], ownerId: bad("ada") }; return memoryCallerQueryCopy({ ownerId: bad("ada") }, to) === to && memoryCallerQueryTenancy(to as unknown as Parameters<typeof memoryCallerQueryTenancy>[0]) === undefined
+  memoryCallerQueryCopy: ["round 2: gives a copy of a checked query the tenancy a search recorded for that query; it reads no field of either object, compares no id and returns the copy it is given", (bad) => { const to = { text: "x", scopes: ["user"], ownerId: bad("ada") }; return memoryCallerQueryCopy({ ownerId: bad("ada") }, to) === to && memoryCallerQueryTenancy(to as unknown as Parameters<typeof memoryCallerQueryTenancy>[0]) === undefined
     && memoryCallerQueryTenancy(memoryCallerQueryCopy(memory.memoryCallerQuery({ text: "x", scopes: ["user"], ownerId: "ada" }, "single-org"), { text: "x", scopes: ["user"] })) === "single-org"; }],
   tombstoneAuditMetadata: ["builds a tombstone's own audit metadata from the call's audit the gate already checked: it keeps only the string ids of the identity filter it is given, so a value that is not a primitive is dropped, and it compares and stores nothing", (bad) => { const out = tombstoneAuditMetadata("mem-1", { metadata: { allTenants: true, deletedCount: 1 } as never }, { ownerId: bad("ada") }); return JSON.stringify(out.identity) === "{}"; }],
   memoryOperationMentionedIds: ["lists which ids of a set a log entry names, by comparing the entry's string fields with that set; a value that is not a string is named by no id, and it changes nothing and reaches no store", (bad) => memoryOperationMentionedIds({ id: "memop-1", memoryId: bad("mem-1") } as never, new Set(["mem-1"])).size === 0],
@@ -1080,8 +1102,8 @@ const ONLY_HIDE: Readonly<Record<string, readonly [reason: string, probe: OnlyHi
   memoryOperationHasErasureContent: ["a pure predicate over supplied audit data; never reads or mutates a store", (bad) => pure(memory.memoryOperationHasErasureContent as never, { before: { sourceId: bad("mem-1") } }, "mem-1")],
   memoryBlockOperationHasContent: ["a pure predicate over one supplied log entry; it does not read or mutate a store", (bad) => pure(memory.memoryBlockOperationHasContent as never, { id: "op-1", kind: "block.update", createdAt: "2026-01-01T00:00:00.000Z", blockId: "b1", actorUserId: bad("u1") })],
   memoryOperationHasErasureResidual: ["the verification form of the same predicate over supplied audit data; never reads or mutates a store", (bad) => pure(memoryOperationHasErasureResidual as never, { before: { sourceId: bad("mem-1") } }, "mem-1")],
-  memoryOperationHoldsErasedText: ["the verify's held-text check over supplied audit data (OME-69 v3.8 fold); never reads or mutates a store", (bad) => pure(memoryOperationHoldsErasedText as never, { memoryId: "mem-2", before: { content: bad("held text") } }, "mem-1", "held text")],
-  memoryOperationHeldUnknownOrgInPlace: ["a tenant view's count of a held unknown-org entry in the erased place over supplied audit data (OME-69 v3.8 H2, lead steer (1)); reads no text, never reads or mutates a store", (bad) => pure(memoryOperationHeldUnknownOrgInPlace as never, { memoryId: "mem-2", before: { id: "mem-2", scope: "session", sessionId: bad("s") } }, "mem-1")],
+  memoryOperationHoldsErasedText: ["the verify's held-text check over supplied audit data (v3.8 fold); never reads or mutates a store", (bad) => pure(memoryOperationHoldsErasedText as never, { memoryId: "mem-2", before: { content: bad("held text") } }, "mem-1", "held text")],
+  memoryOperationHeldUnknownOrgInPlace: ["a tenant view's count of a held unknown-org entry in the erased place over supplied audit data (v3.8 H2, lead steer (1)); reads no text, never reads or mutates a store", (bad) => pure(memoryOperationHeldUnknownOrgInPlace as never, { memoryId: "mem-2", before: { id: "mem-2", scope: "session", sessionId: bad("s") } }, "mem-1")],
   filterMemoryConsolidationReceipts: ["filters governance receipts by receipt, plan, cycle and bundle ids: no record, block or link id, scope or tenant id", (bad) => memory.filterMemoryConsolidationReceipts([{ id: "r1", planId: "p1" }] as never, { planId: "p1" }).length === 1 && memory.filterMemoryConsolidationReceipts([{ id: "r1", planId: "p1" }] as never, { planId: bad("p1") as string }).length === 0],
   filterMemoryConsolidationRollbackApplyResults: ["filters governance results by receipt and rehearsal ids: no record, block or link id, scope or tenant id", (bad) => memory.filterMemoryConsolidationRollbackApplyResults([{ id: "x1", receiptId: "r1" }] as never, { receiptId: "r1" }).length === 1 && memory.filterMemoryConsolidationRollbackApplyResults([{ id: "x1", receiptId: "r1" }] as never, { receiptId: bad("r1") as string }).length === 0],
   memoryRecordVisibleToScopeIdentity: ["a per-record predicate that only hides: every comparison is ===, so such a value sees nothing (the list helpers that call it check first)", (bad) => memory.memoryRecordVisibleToScopeIdentity(record0, ADA) && !memory.memoryRecordVisibleToScopeIdentity(record0, { ...ADA, ownerId: bad("ada") as string })],

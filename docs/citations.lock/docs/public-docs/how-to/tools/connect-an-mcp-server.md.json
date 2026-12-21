@@ -10,8 +10,8 @@
       "packages/core/src/mcp-registry.ts:298-321": [{ "text": "function createClientForServer(server: McpCatalogServer, options: ConnectAndRegisterOptions): McpClient {", "sha": "c2e5ac325121" }],
       "packages/core/src/mcp.ts:1031-1056": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "83371fed1d66" }],
       "packages/core/src/mcp.ts:1587-1595": [{ "text": "async close(): Promise<void> {", "sha": "bd4e23b45f0f" }],
-      "packages/core/src/mcp.ts:4071-4079": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "f76b7ed8c292" }],
-      "packages/core/src/runtime.ts:10123-10139": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }]
+      "packages/core/src/mcp.ts:4417-4425": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "f76b7ed8c292" }],
+      "packages/core/src/runtime.ts:10461-10477": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }]
     }
   }
 }

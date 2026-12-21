@@ -176,6 +176,7 @@ describe("the two readers of the list", () => {
     expect(knownModelPrice("anthropic:claude-opus-4-6")?.outputPerMillionUsd).toBe(25);
     expect(knownModelPrice("google:gemini-2.5-flash")?.inputPerMillionUsd).toBe(0.3);
     expect(knownModelPrice("google:gemini-3-flash")?.inputPerMillionUsd).toBe(0.5);
+    expect(knownModelPrice("google:gemini-3.5-flash-lite")).toEqual({ inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.03 });
     expect(knownModelPrice("anthropic:claude-opus-5-5")).toEqual({ inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheWritePerMillionUsd: 5, cacheReadPerMillionUsd: 0.2 });
     expect(knownModelPrice("anthropic:claude-sonnet-5-5")).toEqual({ inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheWritePerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.1 });
     expect(knownModelPrice("openai:gpt-6.2")).toEqual({ inputPerMillionUsd: 3, outputPerMillionUsd: 18, cacheReadPerMillionUsd: 0.3 });

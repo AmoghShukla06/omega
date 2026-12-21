@@ -496,7 +496,7 @@ function canonicalVerifierModulePath(requested: string | undefined): string {
     : path.resolve(requested);
   if (candidate === undefined) {
     throw new Error(
-      `Omega Harbor verifier module not found: ${OMEGA_HARBOR_VERIFIER_MODULE_FILE_NAME}`
+      `Omega Harbor verifier module not found: ${OMEGA_HARBOR_VERIFIER_MODULE_FILE_NAME}. Running Omega's Harbor adapter (--omega-agent) requires a source checkout build: clone the Omega repository and run \`pnpm install --frozen-lockfile && pnpm build\` (or pass --omega-harbor-verifier-module <path> and --omega-agent-dir <dir>). For the standalone Harbor adapter (omega_agent:OmegaAgent), see integrations/harbor/README.md.`
     );
   }
   try {
@@ -520,18 +520,18 @@ function findOmegaHarborVerifierModulePath(): string | undefined {
   for (const start of starts) {
     let cursor = path.resolve(start);
     for (;;) {
-      const candidate = path.join(
-        cursor,
-        "examples",
-        "terminal-bench",
-        OMEGA_HARBOR_VERIFIER_MODULE_FILE_NAME
-      );
-      try {
-        if (statSync(candidate).isFile()) {
-          return candidate;
+      for (const rel of [
+        ["harbor-verifier", OMEGA_HARBOR_VERIFIER_MODULE_FILE_NAME],
+        ["examples", "terminal-bench", OMEGA_HARBOR_VERIFIER_MODULE_FILE_NAME]
+      ]) {
+        const candidate = path.join(cursor, ...rel);
+        try {
+          if (statSync(candidate).isFile()) {
+            return candidate;
+          }
+        } catch {
+          // Continue walking toward the repository root.
         }
-      } catch {
-        // Continue walking toward the repository root.
       }
       const parent = path.dirname(cursor);
       if (parent === cursor) {

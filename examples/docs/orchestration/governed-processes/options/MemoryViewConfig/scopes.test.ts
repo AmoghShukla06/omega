@@ -17,7 +17,7 @@ test("scope resolution per scopeInheritance and parentScopes", async () => {
 });
 
 test("a view with an empty id or a scope without an id is refused", async () => {
-  const harness = await defineHarness({ name: "desk" }).start();
+  const harness = await defineHarness({ name: "desk", sandbox: "local" }).start();
   const scope = createMemoryScopeRef({ id: "user:ana", scope: "user", userId: "ana" });
   assert.throws(() => harness.defineMemoryView({ id: "", scope }), { code: "invalid_config" });
   assert.throws(() => harness.defineMemoryView({ id: "v", scope: { ...scope, id: "" } }), { code: "invalid_config" });

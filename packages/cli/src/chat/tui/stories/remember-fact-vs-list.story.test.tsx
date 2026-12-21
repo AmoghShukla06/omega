@@ -126,12 +126,12 @@ describe("story: /remember fact vs bare list (ChatApp)", () => {
     const controller = {
       ...base,
       async inspectProjectMemory() {
-        return "💭 project memory (2)\nsaved facts (1):\n  • I prefer ISO dates\nalso in this project (1):\n  • convention — always use pnpm\n/memory search <q>";
+        return "◇ project memory (2)\nsaved facts (1):\n  • I prefer ISO dates\nalso in this project (1):\n  • convention — always use pnpm\n/memory search <q>";
       },
       async searchProjectMemory(query: string) {
         return query.includes("pnpm")
-          ? "💭 1 match for \"pnpm\":\n  • convention — always use pnpm"
-          : `💭 no memory matched "${query}". /memory lists everything in this project.`;
+          ? "◇ 1 match for \"pnpm\":\n  • convention — always use pnpm"
+          : `◇ no memory matched "${query}". /memory lists everything in this project.`;
       }
     };
     const { lastFrame, stdin } = render(

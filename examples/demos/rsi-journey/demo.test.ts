@@ -89,7 +89,7 @@ function assertJourney(run: DemoResult): void {
   assert.ok(run.said.some((line) => /^ {2}aside: omega learning also turned the failure into \d+ learning artifacts? \(/.test(line)), "step 2 aside names learning artifacts");
   assert.ok(run.said.some((line) => /comes from the spec change, the added search_faq_cache, not from the learning artifacts$/.test(line)));
   assert.ok(!run.lines.some((line) => /records? of the failure/.test(line)), "no 'records' for the learning artifacts");
-  // P2: live fallback selection (OME-1164): the proposer chose the tool among the registered tools; its chosen tool
+  // P2: live fallback selection: the proposer chose the tool among the registered tools; its chosen tool
   // and its own reason, verbatim from the proposal; no "configured in settings" caption.
   const s2 = run.reports[1]!.data as { fallbackSelection: string; fallback: { tool: string; reason: string; score?: number; candidates?: number } };
   assert.equal(s2.fallbackSelection, "live");
@@ -138,7 +138,7 @@ function assertJourney(run: DemoResult): void {
   // Step 3 says how the fit set differs from the held-out set; step 4 counts lines and tests with the right plural.
   assert.ok(run.said.includes("  the fit set has 2 more policy cases than the held-out set (4, not 2): one fit case per fact of the 2 policy " +
     "rules the held-out cases do not ask about"));
-  // Step 3 uses generate mode (OME-1163): it writes new versions; no "pre-written versions" caption.
+  // Step 3 uses generate mode: it writes new versions; no "pre-written versions" caption.
   assert.ok(run.said.includes(`  ${OPTIMIZE_CAPTION}`));
   assert.ok(!run.lines.some((line) => /written for this demo|does not write new ones/.test(line)), "no pre-written versions caption");
   // Per round: the candidates' fit scores and the best so far; each kept candidate's diff; held-out apart; the gate's decision.
@@ -630,7 +630,7 @@ test("the recording holds each RESULT and next: line 8 s and names a long wait i
   assert.notEqual(progressKey(9, optimize), progressKey(9, optimize, { reason: "502", attempt: 2, of: 4 }));
 });
 
-test("step 2's live fallback (OME-1164) on the journey's registered tools picks search_faq_cache, and refuses without them", () => {
+test("step 2's live fallback on the journey's registered tools picks search_faq_cache, and refuses without them", () => {
   const spec = baselineSpec("stub-model");
   const signals = {
     toolFailures: { search_kb: 2 },

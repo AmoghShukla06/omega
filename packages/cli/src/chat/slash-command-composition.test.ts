@@ -69,7 +69,7 @@ describe("/browser shows the policy the tool runtime resolved", () => {
   });
 });
 
-describe("fullscreen /help and the command registry agree (OME-2202)", () => {
+describe("fullscreen /help and the command registry agree", () => {
   // Fullscreen `/help all` and `/help <name>` run in this registry, which only knew the line-mode catalog:
   // `/help /skin` (and 14 more commands the TUI runs) said "no commands matched", and `/help /stop` gave the
   // line-mode usage. The TUI now passes its own commands in; this guard runs in both directions.
@@ -228,7 +228,7 @@ describe("catalog and registry agree (GATE-TUI-001..004)", () => {
     const runtime = createChatSlashComposition(fixtureInput({ out }));
     const paletteNames = new Set(runtime.registry.palette().map((entry) => entry.name));
     const completion = new Set(runtime.registry.completionNames());
-    for (const command of ["/yolo", "/stickers", "/tui", "/experimental", "/claude-api", "/setup-bedrock", "/upgrade", "/heapdump", "/cd", "/voice"]) {
+    for (const command of ["/yolo", "/stickers", "/tui", "/experimental", "/claude-api", "/setup-bedrock", "/upgrade", "/heapdump", "/voice"]) {
       expect(paletteNames.has(command), `${command} in the registry palette`).toBe(false);
       expect(completion.has(command), `${command} completes`).toBe(false);
       const before = out.text().length;
@@ -332,7 +332,7 @@ describe("true status: chat surfaces state their true status", () => {
     expect(dispatchBehaviour(runtime, "/background")).toBe("runs");
     expect(receipt.workflowEquivalent).toBe(1);
     expect(receipt.equivalents).toEqual([{ externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" }]);
-    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([66, 108, 41]);
+    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 40]); // /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
@@ -340,10 +340,10 @@ describe("true status: chat surfaces state their true status", () => {
     await runtime.registry.dispatch("/platforms --parity", runtime.context);
     await runtime.registry.dispatch("/platforms", runtime.context);
     const text = out.text();
-    expect(text).toContain(`    coverage    : 66/108 covered · ${equivalent} · missing=41 (27 guidance-only, 14 not available in this release) · visible=`);
-    expect(text).toContain(`    parity      : Claude Code Commands 66/108 covered · ${equivalent} · missing=41 (27 guidance-only, 14 not available in this release)\n`);
+    expect(text).toContain(`    coverage    : 67/108 covered · ${equivalent} · missing=40 (26 guidance-only, 14 not available in this release) · visible=`);
+    expect(text).toContain(`    parity      : Claude Code Commands 67/108 covered · ${equivalent} · missing=40 (26 guidance-only, 14 not available in this release)\n`);
     expect(text).not.toContain("workflow-equivalent=");
-    expect(text).not.toContain("67/108 covered");
+    expect(text).not.toContain("68/108 covered"); // the workflow-equivalent row is never counted as covered
   });
 
   it("a token nothing registers says it is not available in this release, never coming soon, and does not run", () => {
@@ -946,7 +946,7 @@ describe("chat slash-command composition", () => {
     expect(palette.find((entry) => entry.name === "/cancel-task")?.aliases).toEqual(["/stop-task"]);
     expect(palette.find((entry) => entry.name === "/model")?.aliases).toEqual(["/backend"]);
     expect(palette.find((entry) => entry.name === "/memory")?.aliases).toEqual(["/memories", "/learned", "/audit", "/rollback", "/remember", "/recall", "/forget"]);
-	    expect(palette.find((entry) => entry.name === "/feedback")?.aliases).toEqual(["/share"]);
+	    expect(palette.find((entry) => entry.name === "/feedback")?.aliases).toEqual([]); // /share is its own command
 	    expect(palette.find((entry) => entry.name === "/rewind")?.aliases).toEqual(["/checkpoint"]);
 		    expect(palette.find((entry) => entry.name === "/retry")?.aliases).toEqual(["/again", "/rerun", "/regenerate"]);
 	    expect(palette.find((entry) => entry.name === "/last")?.aliases).toEqual(["/last-reply", "/response", "/answer"]);
@@ -956,7 +956,8 @@ describe("chat slash-command composition", () => {
 	    expect(palette.find((entry) => entry.name === "/recap")?.aliases).toEqual(["/summary"]);
 	    expect(palette.find((entry) => entry.name === "/history")?.aliases).toEqual(["/transcript", "/search", "/find"]);
 	    expect(palette.find((entry) => entry.name === "/title")?.aliases).toEqual(["/rename"]);
-	    expect(palette.find((entry) => entry.name === "/side")?.aliases).toEqual(["/btw"]);
+	    expect(palette.find((entry) => entry.name === "/side")?.aliases ?? []).not.toContain("/btw");
+	    expect(palette.find((entry) => entry.name === "/btw")).toMatchObject({ name: "/btw", acceptsArgs: true });
 	    expect(palette.find((entry) => entry.name === "/new")?.aliases).toEqual(["/reset"]);
 	    expect(palette.find((entry) => entry.name === "/bug")?.aliases).toEqual(["/report-bug"]);
 	    expect(palette.find((entry) => entry.name === "/export")?.acceptsArgs).toBe(true);
@@ -975,7 +976,7 @@ describe("chat slash-command composition", () => {
     expect(palette.find((entry) => entry.name === "/usage-credits")).toBeUndefined();
     expect(palette.find((entry) => entry.name === "/sandbox-add-read-dir")?.aliases).toEqual(["/add-dir"]);
     expect(palette.find((entry) => entry.name === "/sandbox-add-read-dir")?.acceptsArgs).toBe(true);
-    expect(palette.find((entry) => entry.name === "/cd")).toBeUndefined();
+    expect(palette.find((entry) => entry.name === "/cd")).toBeDefined(); // /cd moves the chat (cd-surface.ts)
     expect(palette.find((entry) => entry.name === "/plugin")).toBeUndefined();
     expect(runtime.registry.resolve("/cd ..")?.command.name).toBe("/cd");
     // OMEGA-QA-012 — `/schedule` used to sit here with the hosted-posture names because line mode
@@ -1057,7 +1058,7 @@ describe("chat slash-command composition", () => {
       "/bug",
 	      "/report-bug"
 	    ]));
-    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/cd", "/chrome", "/plugin", "/tui", "/color", "/focus", "/scroll-speed"]) {
+    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/plugin", "/tui", "/color", "/focus", "/scroll-speed"]) {
       expect(runtime.completionNames, `${retired} completes`).not.toContain(retired);
     }
     // TUI-B09 (X19): a maintainer command, and each alias of one, completes only for OMEGA_MAINTAINER=1; typed, it runs.
@@ -1093,7 +1094,8 @@ describe("chat slash-command composition", () => {
     expect(runtime.registry.resolve("/bg researcher inspect docs")?.command.name).toBe("/background");
     expect(runtime.registry.resolve("/bashes --json")?.command.name).toBe("/tasks");
     expect(runtime.registry.resolve("/memories --json")?.command.name).toBe("/memory");
-    expect(runtime.registry.resolve("/share looks useful --json")?.command.name).toBe("/feedback");
+    expect(runtime.registry.resolve("/feedback looks useful --json")?.command.name).toBe("/feedback");
+    expect(runtime.registry.resolve("/share list --json")?.command.name).toBe("/share");
 	    expect(runtime.registry.resolve("/checkpoint 1 --json")?.command.name).toBe("/rewind");
 	    expect(runtime.registry.resolve("/again --json")?.command.name).toBe("/retry");
 	    expect(runtime.registry.resolve("/regenerate --json")?.command.name).toBe("/retry");
@@ -1104,7 +1106,8 @@ describe("chat slash-command composition", () => {
 	    expect(runtime.registry.resolve("/handover --json")?.command.name).toBe("/handoff");
 	    expect(runtime.registry.resolve("/search hello --json")?.command.name).toBe("/history");
 	    expect(runtime.registry.resolve("/rename Roadmap --json")?.command.name).toBe("/title");
-	    expect(runtime.registry.resolve("/btw preserve safety context --json")?.command.name).toBe("/side");
+	    expect(runtime.registry.resolve("/btw what changed --json")?.command.name).toBe("/btw");
+	    expect(runtime.registry.resolve("/side preserve safety context --json")?.command.name).toBe("/side");
 	    expect(runtime.registry.resolve("/reset --json")?.command.name).toBe("/new");
 	    expect(runtime.registry.resolve("/cost --json")?.command.name).toBe("/cost");
 	    expect(runtime.registry.resolve("/bug external alias drift --json")?.command.name).toBe("/bug");
@@ -1186,7 +1189,7 @@ describe("chat slash-command composition", () => {
 		    await expect(runtime.registry.dispatch("/again --json", runtime.context)).resolves.toBe(true);
 	    await expect(runtime.registry.dispatch("/response --json", runtime.context)).resolves.toBe(true);
 	    await expect(runtime.registry.dispatch("/details on --json", runtime.context)).resolves.toBe(true);
-	    await expect(runtime.registry.dispatch("/btw preserve safety context --json", runtime.context)).resolves.toBe(true);
+	    await expect(runtime.registry.dispatch("/side preserve safety context --json", runtime.context)).resolves.toBe(true);
 	    await expect(runtime.registry.dispatch("/cost --json", runtime.context)).resolves.toBe(true);
 	    await expect(runtime.registry.dispatch("/bug external alias drift --json", runtime.context)).resolves.toBe(true);
 	    expect(runtime.registry.resolve("/proactive 5m inspect CI --json")).toBeUndefined();
@@ -6752,6 +6755,16 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
     expect(input.history).toEqual(before);
   });
 
+  it("invalidates provider context usage only after /compact adopts the rewritten history", async () => {
+    const out = capture();
+    let invalidations = 0;
+    const base = foldable(fixtureInput({ out }));
+    const input = withRuntime({ ...base, invalidateContextLedger: () => { invalidations += 1; } }, async () => ({ id: "run-summary", content: "SUMMARY-TEXT" }));
+    const runtime = createChatSlashComposition(input);
+    await expect(runtime.registry.dispatch("/compact --keep 0", runtime.context)).resolves.toBe(true);
+    expect(invalidations).toBe(1);
+  });
+
   it("/compact --json reports a refusal as a structured receipt, not a generic error", async () => {
     const out = capture();
     const input = withRuntime(foldable(fixtureInput({ out })), async () => ({ id: "run-empty", content: "" }));
@@ -7173,5 +7186,46 @@ describe("/compact --keep-recent <n> keeps whole turns, tool rows included", () 
     await expect(runtime.registry.dispatch("/compact --dry-run --keep 1 --json", runtime.context)).resolves.toBe(true);
     const receipt = (jsonLine(out.text(), "compact") as PlanReceipt).compact;
     expect(receipt.plan).toEqual(expect.objectContaining({ summarizeMessages: 10, keepMessages: 4, summarizeTurns: 4, keepTurns: 1 }));
+  });
+});
+
+describe("/btw in the chat composition", () => {
+  it("runs one side turn on a copy of the history, counts its spend, and saves nothing to the session", async () => {
+    const out = capture();
+    const base = fixtureInput({ out });
+    const spend = createChatSessionSpend({ cost: base.sessionCost, getModel: () => "fixture-provider" });
+    const calls: Array<{ spec: AgentSpec; input: string; history: unknown; options: unknown }> = [];
+    const saves: unknown[] = [];
+    const run = async (spec: AgentSpec, runInput: { input: string; history?: unknown }, options: unknown) => {
+      calls.push({ spec, input: runInput.input, history: runInput.history, options });
+      return { id: "run-side", content: "A side answer.", usage: { inputTokens: 40, outputTokens: 10 } };
+    };
+    const input = {
+      ...base,
+      tools: [
+        { name: "read_file", description: "read", inputSchema: {}, annotations: { readOnly: true }, execute: async () => ({ content: "" }) },
+        { name: "write_file", description: "write", inputSchema: {}, annotations: { readOnly: false }, execute: async () => ({ content: "" }) }
+      ],
+      getSessionSpend: () => spend,
+      sessionStore: { ...base.sessionStore, save: async (record: unknown) => { saves.push(record); } },
+      app: { runtime: { providers: { register: () => undefined }, run } }
+    } as unknown as ChatSlashCompositionInput;
+    const historyBefore = structuredClone(input.history);
+    const runtime = createChatSlashComposition(input);
+
+    await expect(runtime.registry.dispatch("/btw what did you just change? --json", runtime.context)).resolves.toBe(true);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      input: "what did you just change?",
+      history: historyBefore,
+      spec: { tools: ["read_file"], handoffs: [] },
+      options: { strictToolAllowlist: true, suppressEmbodimentEpisodeWrites: true, suppressAdaptiveToolObservations: true }
+    });
+    expect(runtime.context.pendingTurnInput).toBeUndefined();
+    expect(input.history).toEqual(historyBefore);
+    expect(saves).toEqual([]);
+    expect({ inputTokens: base.sessionCost.inputTokens, outputTokens: base.sessionCost.outputTokens }).toEqual({ inputTokens: 52, outputTokens: 18 });
+    expect(jsonLine(out.text(), "sideAnswer")).toMatchObject({ sideAnswer: { answer: "A side answer.", addedToHistory: false, readOnlyTools: ["read_file"] } });
   });
 });

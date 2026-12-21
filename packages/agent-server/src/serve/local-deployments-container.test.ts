@@ -1,4 +1,4 @@
-// OME-57, walk depui3 step 8: omega serve asks Docker whether a live local deployment's recorded container runs, with one
+// walk depui3 step 8: omega serve asks Docker whether a live local deployment's recorded container runs, with one
 // `docker container inspect --format {{.State.Status}} <container>` call bounded by LIVE_CONTAINER_READ_TIMEOUT_MS. Docker's
 // answer reads running, gone (no such container, or one that exited, was created and not started, or is dead) or unreadable
 // (any other answer, exit or failure). Gone comes only from an answer Docker gave, not from a timeout or a spawn failure. A

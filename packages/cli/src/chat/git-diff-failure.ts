@@ -55,12 +55,12 @@ export function formatReviewDiffFailure(result: ReviewDiffResult, workspaceRoot:
         "/diff needs a git repository — this folder is not one.",
         `  Checked: ${workspaceRoot}`,
         "  Start one here with `git init`, or run chat inside a repo (`omega chat --workspace <path>`).",
-        "  Edits Omega made this session are still revertable with /undo."
+        "  /undo reverts edits Omega made with its file tools this session; files written by shell commands need /rewind --files."
       ].join("\n");
     case "git-unavailable":
       return [
         "/diff needs git, which is not available on this machine.",
-        "  Install git, or use /undo to revert edits Omega made this session."
+        "  Install git. /undo reverts edits Omega made with its file tools this session; files written by shell commands need /rewind --files."
       ].join("\n");
     case "unresolved-base":
       return [

@@ -24,7 +24,8 @@ export async function main(provider: ModelProvider) {
     instructions: "You resolve order tickets. Answer in one sentence.", // (2)
     extraTools: [lookupOrder], // (3)
     extraToolsFor: (task: AgentTaskInput) =>
-      task.taskId.startsWith("refund-") ? [issueRefund] : [] // (4)
+      task.taskId.startsWith("refund-") ? [issueRefund] : [],
+    sandboxKind: "local" // (4)
   });
   const status = await agent.runTask({ taskId: "status-1", goal: "Where is order A-100?" });
   const refund = await agent.runTask({ taskId: "refund-1", goal: "Refund order A-100." });

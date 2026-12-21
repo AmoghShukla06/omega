@@ -1,3 +1,4 @@
+import type { JsonObject } from "@omega/core";
 // The protected worker's private project loader (caller-guard B2 writer LOADER; D2 B2-B; ledger L01). It mirrors the
 // public entry-loader.ts (env before any import, declarations, the omega init companion, kinds, typed per-entry
 // results) on the worker's real authority only: the lifecycle and the protected imports come from the bootstrap
@@ -415,10 +416,13 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const id: string = source.source === "workflow" ? checked((): string => workflowEntryId(loadedBody)) : declaration.id;
       modules.set(id, entryModule);
       const label: string = declaration.type === "module" && declaration.label !== undefined ? declaration.label : checked((): string => defaultLabel(loadedBody, id));
+      const inputSchema: JsonObject | undefined = declaration.type === "module" && declaration.inputSchema !== undefined
+        ? declaration.inputSchema
+        : workflowDeclaredInputSchema(loadedBody);
       return {
         id, kind: kind.kind, label,
         source: { module: declaration.module, export: declaration.type === "json" ? null : exportName },
-        ...(declaration.type === "module" && declaration.inputSchema !== undefined ? { inputSchema: declaration.inputSchema } : {}),
+        ...(inputSchema !== undefined ? { inputSchema } : {}),
         ...(declaration.type === "module" && declaration.presetDeclarations !== undefined ? { presetDeclarations: declaration.presetDeclarations } : {}),
         body: loadedBody
       };
@@ -518,9 +522,9 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       if (automatic) {
         const declared = (result: Extract<BridgeStart, { readonly ok: true }>, field: "requiredEnv" | "optionalEnv"): string[] =>
           [...new Set(result.values.flatMap((value) => value.entry[field] ?? []))].sort();
-        const refuse = (message: string): readonly StudioProjectEntry[] => {
+        const refuse = (message: string, hint: string | null = null): readonly StudioProjectEntry[] => {
           if (started.ok) started.process.stop();
-          return [failedBridge({ code: "env_unreadable", message, hint: null })];
+          return [failedBridge({ code: "env_unreadable", message, hint })];
         };
         const problem = (names: readonly string[]): string | undefined => {
           if (names.length > BRIDGE_MAX_VARIABLES) return "requiredEnv/optionalEnv list too many variable names";
@@ -563,7 +567,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           if (typeof value === "string" && (value !== "" || !needed)) selected[name] = value;
           else if (needed) missing.push(name);
         }
-        if (missing.length > 0) return refuse(`Missing required variables: ${missing.join(", ")}`);
+        if (missing.length > 0) return refuse(`Missing required variables: ${missing.join(", ")}`, `Pass ${missing.map((n) => `--secret ${n}`).join(" ")} or set ${missing.join(", ")} in --env-file.`);
         const forwarded = Object.keys(selected);
         const forwardedNames = [...new Set([...bridge.env, ...forwarded])].sort();
         const forwardingProblem = problem(forwardedNames);
@@ -719,3 +723,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Hoisted: a JSON entry's parse error is reported by the parser's kind of error and position only, never the file's text.
 import { jsonParseReason } from "../project/parse-error.js";
+
+function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefined {
+  const workflow = body.workflow;
+  if (workflow === undefined) return undefined;
+  const fromMeta = workflow.metadata !== undefined && Object.hasOwn(workflow.metadata, "inputSchema")
+    ? workflow.metadata.inputSchema
+    : undefined;
+  if (fromMeta !== null && typeof fromMeta === "object" && !Array.isArray(fromMeta)) {
+    return fromMeta as JsonObject;
+  }
+  const inputNode = workflow.nodes.find((node) => node.kind === "input");
+  const fromNode = inputNode?.config !== undefined && Object.hasOwn(inputNode.config, "inputSchema")
+    ? inputNode.config.inputSchema
+    : undefined;
+  if (fromNode !== null && typeof fromNode === "object" && !Array.isArray(fromNode)) {
+    return fromNode as JsonObject;
+  }
+  return undefined;
+}

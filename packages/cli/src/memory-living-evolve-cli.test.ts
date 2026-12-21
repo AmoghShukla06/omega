@@ -474,7 +474,7 @@ describe("living-memory-hook unit controls", () => {
     expect(disabledRec.recorded).toBe(false);
   });
 
-  it("captures failed runtime tool.finished trace events and toolResults honestly (OME-2006)", async () => {
+  it("captures failed runtime tool.finished trace events and toolResults honestly", async () => {
     const store = new InMemoryMemoryStore();
     const tenant = { scope: "workspace" as const, workspaceId: "ws-fail", agentId: "ag-fail", strict: false };
     const traceEvents = [

@@ -58,6 +58,7 @@ import {
   type TrajectDB,
   type TrajectSurface
 } from "@omega/core";
+import { HarnessSdkError } from "@omega/core/harness-os-sdk";
 import type { AgentRunner, AgentTaskCheckReceipt, AgentTaskCompletionCheck, AgentTaskCompletionVerdict, AgentTaskInput, AgentTaskResult, AgentTaskStatus, AgentUsage } from "./contract.js";
 import { fullProfile, harnessSocietyDeclaration, resolveCostOptions, type HarnessProfile } from "./profiles.js";
 import { DEFAULT_MODEL_SPEC, resolveModelProvider } from "./provider.js";
@@ -131,6 +132,15 @@ export interface CreateHarnessAgentOptions {
    * Absent: a local sandbox rooted at the task workdir.
    */
   readonly sandboxFor?: (task: AgentTaskInput, workdir: string) => Sandbox;
+  /**
+   * Explicit sandbox choice for task execution (required unless `sandboxFor` or
+   * `dedicatedTaskContainer: true` is provided, so commands never run on the host silently).
+   * - `"container"`: runs task commands inside a Docker container sandbox (default image `alpine:3.19`, overridable via `sandboxContainerImage`).
+   * - `"local"`: explicitly authorizes running task commands directly on the local host.
+   */
+  readonly sandboxKind?: "local" | "container";
+  /** Container image used when `sandboxKind: "container"` is selected without `sandboxFor`. Default: `"alpine:3.19"`. */
+  readonly sandboxContainerImage?: string;
   /**
    * Set only when this process runs inside a container created for one task and destroyed after it
    * (installed-agent harnesses). Allows python_session to use the default or injected local sandbox.
@@ -206,6 +216,24 @@ export interface HarnessAgentHandle {
 
 export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): HarnessAgentHandle {
   const actionFollowThrough = readActionFollowThrough(options);
+  const hasOwnSandboxKind = Object.hasOwn(options, "sandboxKind");
+  const sandboxKind = hasOwnSandboxKind ? options.sandboxKind : undefined;
+  if (sandboxKind !== undefined && sandboxKind !== "local" && sandboxKind !== "container") {
+    throw new HarnessSdkError(
+      "invalid_config",
+      'createHarnessAgent option sandboxKind must be "local" or "container".'
+    );
+  }
+  const hasExplicitSandbox =
+    sandboxKind !== undefined ||
+    options.sandboxFor !== undefined ||
+    options.dedicatedTaskContainer === true;
+  if (!hasExplicitSandbox) {
+    throw new HarnessSdkError(
+      "invalid_config",
+      'createHarnessAgent requires an explicit sandbox choice (no silent local host execution). Add `sandboxKind: "container"` for isolated Docker execution, `sandboxKind: "local"` to explicitly allow running commands on this host, or provide `sandboxFor`.'
+    );
+  }
   const requestedProfile = options.profile ?? fullProfile();
   const executedVerificationIdentity = resolveExecutedVerificationIdentity(requestedProfile, options);
   const composition = createHarnessRuntimeComposition({
@@ -274,9 +302,11 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
     }
     const workdir = task.workdir ?? mkdtempSync(join(options.workdirRoot ?? tmpdir(), "omega-harness-"));
     mkdirSync(workdir, { recursive: true });
-    const sandbox = options.sandboxFor?.(task, workdir) ?? (tempDirectory !== undefined
-      ? new LocalSandbox({ mode: "local", root: workdir, inheritEnv: true, tempDirectory })
-      : createSandbox({ mode: "local", root: workdir, inheritEnv: true }));
+    const sandbox = options.sandboxFor?.(task, workdir) ?? (sandboxKind === "container" && options.dedicatedTaskContainer !== true
+      ? createSandbox({ mode: "docker", image: options.sandboxContainerImage ?? "alpine:3.19", root: workdir })
+      : tempDirectory !== undefined
+        ? new LocalSandbox({ mode: "local", root: workdir, inheritEnv: true, tempDirectory })
+        : createSandbox({ mode: "local", root: workdir, inheritEnv: true }));
     let pythonSession: ReturnType<typeof createPythonSessionController> | undefined;
     let executedVerifierSandbox: ExecutedVerifierSandbox | undefined;
     // The task, not either internal run, owns session cleanup (including setup failures).

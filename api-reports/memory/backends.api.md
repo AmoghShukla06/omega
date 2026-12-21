@@ -362,6 +362,7 @@ export interface CassandraClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly secureConnectBundle?: string;
     readonly tls?: boolean | MemoryTlsOptions;
     readonly url?: string;
     readonly username?: string;
@@ -1121,6 +1122,9 @@ export function hexLiteral(value: string): string;
 
 // @public
 export function isBoltStructure(value: unknown): value is BoltStructure;
+
+// @internal
+export function isSessionPerQueryClient(client: PgVectorQueryClient): boolean;
 
 // @public
 type JsonObject = {

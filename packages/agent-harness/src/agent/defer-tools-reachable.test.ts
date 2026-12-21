@@ -173,7 +173,7 @@ describe("cost defaults keep every deferred built-in reachable", () => {
           for (const name of DEFERRED) {
             const dir = fixtureDir();
             const scripted = chat ? chatRoute(script(name, true)) : anthropicRoute(script(name, true), "https://relay.example.test/slot-1");
-            const result = await createHarnessAgent({ profile: makeProfile(), provider: scripted.provider, env: {} }).runTask({ taskId: `reach-${route}-${name}`, goal: `Use ${name}.`, workdir: dir });
+            const result = await createHarnessAgent({ profile: makeProfile(), provider: scripted.provider, env: {}, sandboxKind: "local" }).runTask({ taskId: `reach-${route}-${name}`, goal: `Use ${name}.`, workdir: dir });
             const first = names(scripted.main[0]!, chat);
             expect(first.filter((tool) => tool === "tool_search"), `${name}: tool_search offered once`).toHaveLength(1);
             for (const hidden of DEFERRED) expect(first, `${name}: ${hidden} is left out of request 1`).not.toContain(hidden);
@@ -192,7 +192,7 @@ describe("cost defaults keep every deferred built-in reachable", () => {
         for (const name of DEFERRED) {
           const dir = fixtureDir();
           const scripted = anthropicRoute(script(name, false));
-          const result = await createHarnessAgent({ profile: makeProfile(), provider: scripted.provider, env: {} }).runTask({ taskId: `reach-direct-${name}`, goal: `Use ${name}.`, workdir: dir });
+          const result = await createHarnessAgent({ profile: makeProfile(), provider: scripted.provider, env: {}, sandboxKind: "local" }).runTask({ taskId: `reach-direct-${name}`, goal: `Use ${name}.`, workdir: dir });
           const tools = (scripted.main[0]!["tools"] ?? []) as Tool[];
           expect(tools.filter((tool) => String(tool.type ?? "").startsWith("tool_search_tool_")), `${name}: server tool search offered once`).toHaveLength(1);
           const deferred = tools.filter((tool) => tool.defer_loading === true).map((tool) => tool.name).sort();

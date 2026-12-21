@@ -1,4 +1,4 @@
-// JOURNEY-STUDIO step 7 (OME-40): try to fork where a finished run ended and get the refusal, end to end in Chromium
+// JOURNEY-STUDIO step 7: try to fork where a finished run ended and get the refusal, end to end in Chromium
 // against the BUILT omega dev (the `omega init --model echo` agent, keyless and loopback only), at 1440 and at 390.
 // A chat turn runs Input, the agent and Output; Graph, the map's Output card, Edit output and fork:
 // the page refuses on open (Can't fork here, why, and links Edit <agent> at step 2, with no editor or Fork button); the

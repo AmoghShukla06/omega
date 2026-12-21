@@ -27,5 +27,5 @@ test("the custom oracle is registered and decides static-analysis contracts", as
 
 test("an oracle with no run function fails defineHarness with invalid_config", () => {
   const broken = { id: "broken", kind: "custom", trustTier: "weak" } as unknown as RealityOracleInput;
-  assert.throws(() => defineHarness({ name: "desk", oracles: [broken] }), { code: "invalid_config" });
+  assert.throws(() => defineHarness({ name: "desk", oracles: [broken], sandbox: "local" }), { code: "invalid_config" });
 });

@@ -1,5 +1,5 @@
 /**
- * OME-531 (fi-security's missing tests): the isError path of an MCP BRIDGE tool (createMcpToolBridgeRuntimeTools) is
+ * (fi-security's missing tests): the isError path of an MCP BRIDGE tool (createMcpToolBridgeRuntimeTools) is
  * screened like the import path (importMcpTools). A scripted in-process McpClient answers every call with an isError
  * result whose text holds two tainting phrases and a secret-shaped span; a scripted two-turn provider reads the
  * model-bound error from its SECOND request. The bridge tool's error equals the imported tool's for the same text, and
@@ -143,7 +143,7 @@ async function bridgeTool(client: McpClient): Promise<ToolDefinition> {
   return tool!;
 }
 
-describe("OME-531: MCP bridge tool failure screening", () => {
+describe("MCP bridge tool failure screening", () => {
   it("screens an isError result like the import path and attaches the untrusted content envelope", async () => {
     const client = scriptedMcpClient(isErrorResult);
     const { provider, output } = await runWith(await bridgeTool(client), { query: "x" });

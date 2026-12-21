@@ -17,7 +17,7 @@ function statusPath(run: AgentProcessResult): string {
 
 export async function main() {
   const rootDir = await mkdtemp(join(tmpdir(), "omega-harness-"));
-  const harness = await defineHarness({ name: "ops-desk", rootDir }).start(); // (1)
+  const harness = await defineHarness({ name: "ops-desk", rootDir, sandbox: "local" }).start(); // (1)
   try {
     const writer = harness.defineAgentProcess({
       name: "note-writer",

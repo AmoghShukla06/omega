@@ -49,6 +49,7 @@ import { OmegaConnectStore } from "./connect/store.js";
 import { requestsHelp } from "./cli-command-help.js";
 
 export async function benchOfficialPlanCommand(args: string[]): Promise<number> {
+  assertHarborPlanPrerequisites(args);
   const manifest = await officialManifestFromArgs(args);
   const out = valueAfter(args, "--out");
   if (out !== undefined) {
@@ -1182,6 +1183,36 @@ export function terminalBenchOfficialRunOptionsFromArgs(args: string[]): Termina
 
 const omegaTerminalBenchAgentRelativeDir = path.join("examples", "terminal-bench");
 const omegaTerminalBenchAgentFileName = "omega_tb_agent.py";
+
+const HARBOR_CHECKOUT_STEPS =
+  "clone the Omega repository and run `pnpm install --frozen-lockfile && pnpm build`";
+
+function assertHarborPlanPrerequisites(args: readonly string[]): void {
+  const runner = (valueAfter(args, "--runner") ?? "harbor").trim().toLowerCase();
+  if (runner !== "harbor") return;
+  const agent = valueAfter(args, "--agent")?.trim();
+  const agentImportPath = valueAfter(args, "--agent-import-path")?.trim();
+  if (agent === "omega-terminal-agent" && agentImportPath === undefined) {
+    throw new Error(
+      'Harbor does not ship a built-in agent named "omega-terminal-agent". ' +
+        "Use --agent-import-path omega_agent:OmegaAgent (from a source checkout; see integrations/harbor/README.md), " +
+        "--omega-agent (from a source checkout), or a built-in Harbor agent such as --agent terminus-2 or --agent oracle."
+    );
+  }
+  const omegaAgent = hasFlag(args, "--omega-agent") || hasFlag(args, "--omega-tb-agent");
+  if (omegaAgent) {
+    const explicitDir = valueAfter(args, "--omega-agent-dir") ?? valueAfter(args, "--omega-agent-pythonpath");
+    const resolvedDir = explicitDir !== undefined ? path.resolve(explicitDir) : findOmegaAgentPythonPath();
+    if (resolvedDir === undefined || !existsSync(path.join(resolvedDir, omegaTerminalBenchAgentFileName))) {
+      throw new Error(
+        `Omega Harbor adapter module not found (${omegaTerminalBenchAgentFileName}). ` +
+          `Running --omega-agent requires a source checkout build: ${HARBOR_CHECKOUT_STEPS} ` +
+          "(or pass --omega-agent-dir <dir> and --omega-harbor-verifier-module <path>). " +
+          "See integrations/harbor/README.md for the standalone omega_agent:OmegaAgent Harbor adapter."
+      );
+    }
+  }
+}
 
 function resolveOmegaAgentPythonPath(explicitDir: string | undefined): string {
   if (explicitDir !== undefined) {

@@ -6,7 +6,7 @@ The measurements Omega's memory layer has recorded on public benchmarks and on i
 > [!IMPORTANT]
 > **No published score.** Omega publishes no memory benchmark score. The tables below are measurements recorded in this repository, most on 2026-07-28, while the memory layer was being built. They describe the commits named beside them, not necessarily the code you run. None was produced by a run with a committed report artefact and a recorded cost, and none compares Omega with another system on equal terms. Quote a number only with its benchmark, `k`, denominator, grader and commit.
 >
-> Tables in [Measurement history](#measurement-history) measure Omega's default memory store mode (`reconstructive: false` in `packages/core/src/contexts.ts:5280-5285`, `packages/core/src/contexts.ts:6504-6509`). Opt-in reconstructive **Omega Memory** (`reconstructive: true`) is covered in [Opt-in reconstructive mode](#opt-in-reconstructive-mode).
+> Tables in [Measurement history](#measurement-history) measure Omega's default memory store mode (`reconstructive: false` in `packages/core/src/contexts.ts:5344-5350`, `packages/core/src/contexts.ts:6595-6600`). Opt-in reconstructive **Omega Memory** (`reconstructive: true`) is covered in [Opt-in reconstructive mode](#opt-in-reconstructive-mode).
 
 The harness, its graders and its runner are described on [Memory evaluation](evaluation.md).
 
@@ -103,7 +103,7 @@ The baseline listed five things to fix. Two are done: the graph's default was se
 
 <details><summary>Source</summary>
 
-The baseline, its corrections and its recipe are in BASELINE-2026-07-28.md. The LongMemEval retrieval grader's label is set in `packages/bench/src/memory-eval-run.ts:670-692`.
+The baseline, its corrections and its recipe are in BASELINE-2026-07-28.md. The LongMemEval retrieval grader's label is set in `packages/bench/src/memory-eval-run.ts:714-736`.
 
 </details>
 
@@ -353,11 +353,11 @@ Selection beat both earlier arms on LongMemEval, took graph-join from 0/2 to 2/2
 
 ## Opt-in reconstructive mode
 
-Default memory mode leaves `reconstructive: false` (`packages/core/src/contexts.ts:5280-5285`, `packages/core/src/contexts.ts:6504-6509`) and `BarMemAssemblyOptions.enabled` defaults to `false` (`packages/memory/src/barmem/types.ts:251-253`) so default store runs remain byte-identical. Opting into `reconstructive: true` enables active reconstructive **Omega Memory**, whose posting index is built in process over records already admitted, without an external vector database (`packages/memory/src/barmem/posting-index.ts:1-7`).
+Default memory mode leaves `reconstructive: false` (`packages/core/src/contexts.ts:5344-5350`, `packages/core/src/contexts.ts:6595-6600`) and `BarMemAssemblyOptions.enabled` defaults to `false` (`packages/memory/src/barmem/types.ts:251-253`) so default store runs remain byte-identical. Opting into `reconstructive: true` enables active reconstructive **Omega Memory**, whose posting index is built in process over records already admitted, without an external vector database (`packages/memory/src/barmem/posting-index.ts:1-7`).
 
 Reconstructive retrieval keeps lossless L0 append-only dialogue turns alongside compact session digests with immutable backpointers, deterministic bitemporal chronology (`valid_time` vs `transaction_time`), compiled entity hubs, and two-stage backpointer zoom-in over raw-turn posting scans (`packages/memory/src/barmem/reconstructive-loop.ts:1-27`).
 
-The repository README quotes separate December 2026 runs of this opt-in mode on LongMemEval-S, MAB @262K, LoCoMo10 and BEAM 10M; its `10M+`-token horizon refers to those BEAM 10M runs. They are **internal evaluations, not independently verified**. Their task lists, per-task results and costs are not committed to this repository, so this page does not reproduce their figures and they cannot be re-run from a checkout; raw artifacts are available on request.
+The repository README quotes separate December 2026 runs of this opt-in mode on LongMemEval-S, MAB @262K, LoCoMo10 and BEAM 10M; its `10M+`-token horizon refers to those BEAM 10M runs (task set: `200` questions across `115.68M` tokens, GPT-5.6 Luna judge; baseline: published Mastra OM `66.4%`, while Omega's default `reconstructive: false` store mode has not been run on BEAM; run date: December 2026). They are **internal evaluations, not independently verified**. Their task lists, per-task results and costs are not committed to this repository, so this page does not reproduce their figures and they cannot be re-run from a checkout; raw artifacts are available on request.
 
 Those runs are not third-party leaderboard entries, do not run in `node packages/bench/dist/memory-eval-cli.js`, and do not supersede the July–August 2026 default-store measurements above.
 

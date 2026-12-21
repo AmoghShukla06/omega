@@ -23,7 +23,8 @@ RUN pnpm install --frozen-lockfile \
 ARG OMEGA_POSTHOG_KEY=""
 ARG OMEGA_POSTHOG_HOST=""
 RUN node scripts/release/stamp-telemetry-key.mjs
-RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
+RUN rm -rf node_modules packages/*/node_modules \
+ && pnpm install --frozen-lockfile --offline --prod \
  && mkdir -p /runtime/packages \
  && cp -a package.json pnpm-workspace.yaml node_modules /runtime/ \
  && for dir in packages/*; do \
@@ -39,6 +40,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
         done; \
       fi; \
     done \
+ && find /runtime/packages -path "*/dist/*" -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" \) -delete \
  && test -f /runtime/packages/cli/dist/index.js \
  && test -d /runtime/packages/studio/dist \
  && test -d /runtime/packages/studio-ui/dist \
@@ -47,7 +49,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
  && chmod -R a+rX,go-w /runtime
 
 FROM node:22-bookworm-slim AS runtime
-ARG OMEGA_VERSION=1.0.1
+ARG OMEGA_VERSION=1.8.2
 LABEL org.opencontainers.image.title="omega-studio" \
       org.opencontainers.image.description="Omega Studio: the web app and API for building, running and inspecting agents, run as the unprivileged node user" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \

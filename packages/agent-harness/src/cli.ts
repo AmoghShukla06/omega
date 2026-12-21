@@ -106,8 +106,9 @@ async function cmdRun(flags: Flags): Promise<number> {
   // The plain run (no attempts option, or one attempt with no budget): with a seed it takes the seed in its provider and its organs.
   const spec = flags.values.get("model") ?? DEFAULT_MODEL_SPEC;
   const handle = attempts.seed === undefined
-    ? createHarnessAgent({ profile, model: spec, ...(apiKey !== undefined ? { apiKey } : {}) })
+    ? createHarnessAgent({ profile, model: spec, sandboxKind: "local", ...(apiKey !== undefined ? { apiKey } : {}) })
     : createHarnessAgent({
+      sandboxKind: "local",
       profile: profileWithSeed(profile, attempts.seed),
       provider: seedModelProvider(resolveModelProvider(spec, { ...(apiKey !== undefined ? { apiKey } : {}), ...longHorizonModelIdleOptions(spec, profile.id) }), attempts.seed)
     });
@@ -197,7 +198,7 @@ async function cmdRunAttempts(flags: Flags, goal: string, profile: HarnessProfil
   const price = review ? modelListPrice(provider.id) : undefined;
   const { result, attempts: block } = await runAttempts(
     (context) => {
-      const worker = createHarnessAgent({ profile: context.seed === undefined ? profile : profileWithSeed(profile, context.seed), provider: context.wrapProvider(provider),
+      const worker = createHarnessAgent({ sandboxKind: "local", profile: context.seed === undefined ? profile : profileWithSeed(profile, context.seed), provider: context.wrapProvider(provider),
         traceSinks: context.traceSinks, ...(context.swarm ? { extraTools: context.swarm.tools } : {}) });
       if (!review) return worker;
       return { ...worker, createCriticAgent: (caps: CriticAgentOptions) => createHarnessAgent({
@@ -258,7 +259,7 @@ async function cmdBenchRun(flags: Flags): Promise<number> {
   const profile = profileFlag(flags); if (profile === null) return 2;
   const model = flags.values.get("model") ?? DEFAULT_MODEL_SPEC;
   const apiKey = flags.values.get("api-key");
-  const handle = createHarnessAgent({ profile, model, ...(apiKey !== undefined ? { apiKey } : {}), ...(wired.harness ?? {}) });
+  const handle = createHarnessAgent({ sandboxKind: "local", profile, model, ...(apiKey !== undefined ? { apiKey } : {}), ...(wired.harness ?? {}) });
   const outDir = resolve(flags.values.get("out") ?? join("bench-out", `${benchId}-${profile.id}-${Date.now()}-${randomBytes(4).toString("hex")}`));
   mkdirSync(outDir, { recursive: true });
 

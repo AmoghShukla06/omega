@@ -1,4 +1,4 @@
-// OME-2282: install.sh must say when an earlier PATH entry (usually the npm
+// install.sh must say when an earlier PATH entry (usually the npm
 // package) still runs instead of the source install, and how to switch.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

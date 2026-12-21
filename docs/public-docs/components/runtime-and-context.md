@@ -94,7 +94,7 @@ A run is shaped by options at two levels: the runtime's, set once when you build
 
 <details><summary>Source</summary>
 
-`createOmega` splits its options and builds the runtime (`packages/core/src/framework.ts:1717-1764`); what `app.run` passes to `runtime.run` (`packages/core/src/framework.ts:4584-4614`).
+`createOmega` splits its options and builds the runtime (`packages/core/src/framework.ts:1734-1783`); what `app.run` passes to `runtime.run` (`packages/core/src/framework.ts:4688-4718`).
 
 </details>
 
@@ -179,7 +179,7 @@ written      window seats
 
 <details><summary>Source</summary>
 
-The two context types (`packages/core/src/types.ts:1441-1526`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9290-9303`, `packages/core/src/runtime.ts:9324-9339`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:7878-7917`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1376-1391`).
+The two context types (`packages/core/src/types.ts:1451-1536`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9719-9732`, `packages/core/src/runtime.ts:9753-9768`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:8146-8217`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1561-1576`).
 
 </details>
 
@@ -218,7 +218,7 @@ A session keeps identity, not the conversation. To continue one, pass the earlie
 
 <details><summary>Source</summary>
 
-`OmegaSession` (`packages/core/src/framework.ts:2689-2725`) and how it merges a call's options over its own (`packages/core/src/framework.ts:2798-2816`).
+`OmegaSession` (`packages/core/src/framework.ts:2725-2761`) and how it merges a call's options over its own (`packages/core/src/framework.ts:2834-2852`).
 
 </details>
 
@@ -284,7 +284,7 @@ The runtime cannot stop a tool body it does not own. A tool that ignores `contex
 
 <details><summary>Source</summary>
 
-The signal on the run input and on the tool context (`packages/core/src/types.ts:1508-1512`, `packages/core/src/types.ts:1769-1777`). A turn's tool calls are awaited before the run checks the signal again (`packages/core/src/runtime.ts:8370-8407`). The run rejects with the signal's reason when it is an `Error`, and otherwise with a plain `Error`: `Runtime run aborted.`, or a message naming the model request or stream in flight (`packages/core/src/runtime.ts:10716-10724`, `packages/core/src/runtime.ts:10793-10824`, `packages/core/src/runtime.ts:9892`, `packages/core/src/streaming.ts:380-388`).
+The signal on the run input and on the tool context (`packages/core/src/types.ts:1518-1522`, `packages/core/src/types.ts:1779-1787`). A turn's tool calls are awaited before the run checks the signal again (`packages/core/src/runtime.ts:8717-8754`). The run rejects with the signal's reason when it is an `Error`, and otherwise with a plain `Error`: `Runtime run aborted.`, or a message naming the model request or stream in flight (`packages/core/src/runtime.ts:11060-11068`, `packages/core/src/runtime.ts:11137-11168`, `packages/core/src/runtime.ts:10230`, `packages/core/src/streaming.ts:380-388`).
 
 </details>
 
@@ -338,7 +338,7 @@ The other limits:
 
 <details><summary>Source</summary>
 
-The default and the final-response turn (`packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4515-4524`); the error and its message (`packages/core/src/runtime.ts:906-941`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2763-2766`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6670-6716`, `packages/core/src/runtime.ts:6782-6830`).
+The default and the final-response turn (`packages/core/src/runtime.ts:2381`, `packages/core/src/runtime.ts:4519-4528`); the error and its message (`packages/core/src/runtime.ts:907-942`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2764-2767`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6745-6822`, `packages/core/src/runtime.ts:6890-6938`).
 
 </details>
 
@@ -357,7 +357,7 @@ The unit of `start` and `end` depends on `type`: character offsets for `url_cita
 
 <details><summary>Source</summary>
 
-The `ModelReasoningBlock` and `ModelCitation` types, and the fields on `ModelResponse` and `RunOutput` (`packages/core/src/types.ts:571-607`, `packages/core/src/types.ts:1570-1580`); the tests for each provider, the final turn and the guardrail cases (`packages/core/src/final-message-content-blocks.test.ts:87-321`).
+The `ModelReasoningBlock` and `ModelCitation` types, and the fields on `ModelResponse` and `RunOutput` (`packages/core/src/types.ts:579-615`, `packages/core/src/types.ts:1580-1590`); the tests for each provider, the final turn and the guardrail cases (`packages/core/src/final-message-content-blocks.test.ts:87-321`).
 
 </details>
 
@@ -473,7 +473,7 @@ The test uses an in-memory client, and checks that it was asked about `user-7` a
 
 <details><summary>Source</summary>
 
-The context types, and every field a tool receives (`packages/core/src/types.ts:1674-1787`).
+The context types, and every field a tool receives (`packages/core/src/types.ts:1684-1797`).
 
 </details>
 
@@ -495,7 +495,7 @@ The context types, and every field a tool receives (`packages/core/src/types.ts:
 
 <details><summary>Source</summary>
 
-The contract check and the failed-result rule (`packages/core/src/runtime.ts:2510-2519`); the tool result for a thrown error (`packages/core/src/types.ts:2114-2118`); the final-response error (`packages/core/src/runtime.ts:906-941`); the abort messages (`packages/core/src/runtime.ts:10716-10724`, `packages/core/src/runtime.ts:10793-10824`, `packages/core/src/streaming.ts:380-388`); the vendor error (`packages/core/src/models.ts:1223-1225`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5397-5409`).
+The contract check and the failed-result rule (`packages/core/src/runtime.ts:2511-2520`); the tool result for a thrown error (`packages/core/src/types.ts:2124-2128`); the final-response error (`packages/core/src/runtime.ts:907-942`); the abort messages (`packages/core/src/runtime.ts:11060-11068`, `packages/core/src/runtime.ts:11137-11168`, `packages/core/src/streaming.ts:380-388`); the vendor error (`packages/core/src/models.ts:1286-1288`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5501-5513`).
 
 </details>
 

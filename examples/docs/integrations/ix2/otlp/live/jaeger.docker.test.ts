@@ -100,5 +100,5 @@ test("with no backend listening, the run still answers and the exporter counts t
   const { result: { result, stats } } = await withReplay({ exchanges: RECORDED }, () => main(env));
   assert.equal(result.content, "Order A-1042 has shipped.");
   assert.equal(stats.exported, 0);
-  assert.equal(stats.failedPosts, 2, "one attempt and one retry");
+  assert.equal(stats.failedPosts, 5, "five attempts with backoff under env defaults");
 });

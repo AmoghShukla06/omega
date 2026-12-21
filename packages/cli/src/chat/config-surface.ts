@@ -33,7 +33,9 @@ import {
 } from "./operator-state.js";
 import { CHAT_CONFINED_DELETE_PROGRAMS, CHAT_HOME_SECRET_DIRS, CHAT_SHELL_KERNEL_READABLE_ENV_VAR, chatConfinedDeletePosture, chatSandboxReceipt, homeRelativeDisplayPath, ignoredChatKernelReadablePaths } from "./sandbox-policy.js";
 import { normalizeChatEffortMode } from "./operator-effort.js";
-import { applyExplicitEffortPosture, applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
+import { applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
+import { applyChatEffortSelection, applyChatFastSelection } from "./operator-effort-selection.js";
+import type { ChatEffortRoute } from "./model-effort-profile.js";
 import {
   mergeChatConfigs,
   pickChatConfig,
@@ -63,6 +65,8 @@ export interface ConfigSafetySlashCommandInput {
   readonly operatorState?: ChatOperatorState;
   readonly rich?: boolean;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** The model the session is on, so `effort=` and `fast=` land exactly what `/effort` and `/fast` would. */
+  readonly getEffortRoute?: () => ChatEffortRoute | undefined;
 }
 
 export function createConfigSafetySlashCommands<Ctx>(
@@ -89,7 +93,7 @@ export function createConfigSafetySlashCommands<Ctx>(
           writeOut(input.io, formatConfigSetError(line, name, parsed.assignments.map((assignment) => assignment.raw).join(" "), parsed.json, "setting-unavailable"));
           return;
         }
-        const applied = applyConfigAssignments(input.operatorState, parsed.assignments);
+        const applied = applyConfigAssignments(input.operatorState, parsed.assignments, input.getEffortRoute?.());
         if (!applied.ok) {
           writeOut(input.io, formatConfigSetError(line, name, applied.assignment.raw, parsed.json, applied.reason));
           return;
@@ -362,14 +366,15 @@ type ConfigSetReason =
 
 function applyConfigAssignments(
   state: ChatOperatorState,
-  assignments: readonly ConfigAssignment[]
+  assignments: readonly ConfigAssignment[],
+  route?: ChatEffortRoute
 ): { readonly ok: true; readonly applied: Record<string, unknown> } | { readonly ok: false; readonly assignment: ConfigAssignment; readonly reason: ConfigSetReason } {
   const applied: Record<string, unknown> = {};
   // OT-FIX-TUI-2 — refused before any key of the line is applied, so a refused line changes nothing.
   const refused = assignments.find((assignment) => assignment.key === "vim" || assignment.key === "keymap");
   if (refused !== undefined) return { ok: false, assignment: refused, reason: "full-screen-terminal-only" };
   for (const assignment of assignments) {
-    const result = applyConfigAssignment(state, assignment);
+    const result = applyConfigAssignment(state, assignment, route);
     if (!result.ok) {
       return result;
     }
@@ -380,7 +385,8 @@ function applyConfigAssignments(
 
 function applyConfigAssignment(
   state: ChatOperatorState,
-  assignment: ConfigAssignment
+  assignment: ConfigAssignment,
+  route?: ChatEffortRoute
 ): { readonly ok: true; readonly applied: Record<string, unknown> } | { readonly ok: false; readonly assignment: ConfigAssignment; readonly reason: ConfigSetReason } {
   const value = assignment.value.trim();
   const lower = value.toLowerCase();
@@ -415,22 +421,36 @@ function applyConfigAssignment(
     case "fast": {
       const parsed = parseBooleanToggle(lower, state.fastMode);
       if (parsed === undefined) return { ok: false, assignment, reason: "invalid-value" };
-      // GATE-RW-204: same posture transitions as the `/fast` slash command, so the two surfaces
-      // cannot drift — fast mode holds the effort it displaced and hands it back on the way out.
-      writeEffortPosture(state, applyFastModePosture(readEffortPosture(state), parsed));
-      return { ok: true, applied: { fastMode: state.fastMode, effort: state.effort } };
+      // GATE-RW-204: the same selection the `/fast` slash command makes, so the two surfaces cannot drift —
+      // the route's fast tier where it has one, else steering that hands the displaced effort back.
+      const selection = applyChatFastSelection(state, parsed, route);
+      return {
+        ok: true,
+        applied: selection.kind === "tier"
+          ? { fastTier: selection.on, effort: state.effort }
+          : { fastMode: state.fastMode, effort: state.effort }
+      };
     }
     case "effort": {
       const effort = normalizeConfigEffort(lower);
       if (effort === undefined) return { ok: false, assignment, reason: "invalid-value" };
-      writeEffortPosture(state, applyExplicitEffortPosture(effort));
-      return { ok: true, applied: { effort: state.effort, fastMode: state.fastMode } };
+      const selection = applyChatEffortSelection(state, effort, route);
+      return {
+        ok: true,
+        applied: {
+          effort: state.effort,
+          fastMode: state.fastMode,
+          ...(selection.model !== undefined ? { model: selection.model, effectiveEffort: selection.applied ?? "none" } : {})
+        }
+      };
     }
     case "thinking": {
       const parsed = parseBooleanToggle(lower, state.effort !== "fast");
       if (parsed === undefined) return { ok: false, assignment, reason: "invalid-value" };
       // `thinking=off` IS fast mode by another name, so it goes through the same hold/restore.
       writeEffortPosture(state, applyFastModePosture(readEffortPosture(state), !parsed));
+      if (parsed) delete state.fastSteering;
+      else state.fastSteering = true;
       return { ok: true, applied: { thinking: parsed, fastMode: state.fastMode, effort: state.effort } };
     }
     case "personality":

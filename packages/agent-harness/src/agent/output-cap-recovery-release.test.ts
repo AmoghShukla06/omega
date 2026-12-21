@@ -54,7 +54,7 @@ async function releaseRun(keepCapping: boolean) {
   try {
     const profile = fullProfile();
     expect(profile.maxTurns).toBe(10_000);
-    const agent = createHarnessAgent({ profile, provider, extraTools: [verify] });
+    const agent = createHarnessAgent({ profile, provider, extraTools: [verify], sandboxKind: "local" });
     const result = await agent.runTask({ taskId: "release", workdir, goal: "Write 42 to result.txt, verify it, then report the result.",
       ...(keepCapping ? { maxTurns: 6 } : {}) });
     expect(readFileSync(path, "utf8")).toBe(artifact);

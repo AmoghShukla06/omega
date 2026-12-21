@@ -59,7 +59,7 @@ function model(log: Log) {
 describe("harness society members ask each other (society.askMember)", () => {
   it("the composed runner offers ask_member in the member's toolkit, and the member uses the reply", async () => {
     const log: Log = { notes: [], addressee: [] };
-    const handle = createHarnessAgent({ profile: { ...leanProfile(), id: "society-ask", society: { askMember: true } }, provider: model(log) });
+    const handle = createHarnessAgent({ profile: { ...leanProfile(), id: "society-ask", society: { askMember: true } }, provider: model(log), sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "society-ask", goal: "Ship the release note and the bug list" });
     expect(log.notes[0]!.tools.map((tool) => tool.name)).toContain("ask_member");
     expect(textOf(log.notes[0]!.messages.filter((m) => m.role === "user").at(-1)!.content)).toMatch(/call ask_member; their answer comes back as the tool result\.$/u);

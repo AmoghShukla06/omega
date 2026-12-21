@@ -526,6 +526,13 @@ export function collectKnownSecretValues(env: Readonly<Record<string, string | u
       }
     }
   } catch { complete = false; }
+  if (!collectSourceSecretValues(values, admitted)) complete = false;
+  return { values: [...values], complete };
+}
+
+/** Adds every registered source's values to `values`; false when a source throws or reports an incomplete read. */
+function collectSourceSecretValues(values: Set<string>, admitted?: KnownSecretValueAdmission[]): boolean {
+  let complete = true;
   for (const source of sources) {
     try {
       const result = source();
@@ -543,7 +550,7 @@ export function collectKnownSecretValues(env: Readonly<Record<string, string | u
       }
     } catch { complete = false; } // Do not inspect, attach or echo the source's exception.
   }
-  return { values: [...values], complete };
+  return complete;
 }
 
 /** Like the CLI unreadable-store fallback, withhold rather than let unknown material pass; here take the whole content. */
@@ -668,24 +675,56 @@ function isSensitiveEnvNameCached(name: string): boolean {
   return result;
 }
 
-let cachedEnvSnapshot: { readonly fingerprint: string; readonly collection: { readonly values: readonly string[]; readonly complete: boolean }; readonly spellings: readonly string[] } | undefined;
+/** The environment's variable names at the last provider collection, and the credential-named ones among them, in order. */
+let providerEnvNames: { readonly names: readonly string[]; readonly sensitive: readonly string[] } | undefined;
 
-function computeEnvSecretFingerprint(): string | undefined {
-  if (sources.size > 0) return undefined;
+/** The credential-named environment variables: their names are classified again only when the set of names changed. */
+function sensitiveProviderEnvNames(): readonly string[] {
+  const names = Object.keys(process.env);
+  const previous = providerEnvNames;
+  if (previous !== undefined && sameStringList(previous.names, names)) return previous.sensitive;
+  const sensitive = names.filter((name) => isSensitiveEnvNameCached(name));
+  providerEnvNames = { names, sensitive };
+  return sensitive;
+}
+
+/**
+ * The values and completeness `collectKnownSecretValues()` returns, for one provider dispatch, without walking every
+ * environment variable through the credential-name check on each model call. Every call still reads the current value
+ * of each credential-named variable and calls every registered source, so a changed or added value, a new
+ * credential-named variable and a source that changed or stopped answering all count on the very next call.
+ */
+function collectProviderSecretValues(): { values: string[]; complete: boolean } {
+  const values = new Set<string>();
+  let complete = true;
   try {
-    const parts: string[] = [];
-    for (const key in process.env) {
-      if (!Object.hasOwn(process.env, key)) continue;
-      if (!isSensitiveEnvNameCached(key)) continue;
-      const val = process.env[key];
-      if (typeof val === "string" && val.length >= KNOWN_SECRET_ENV_MIN_LENGTH) {
-        parts.push(`${key}=${val}`);
-      }
+    for (const name of sensitiveProviderEnvNames()) {
+      const value = process.env[name];
+      if (typeof value === "string" && value.length >= KNOWN_SECRET_ENV_MIN_LENGTH) values.add(value);
     }
-    return parts.join("\0");
-  } catch {
-    return undefined;
-  }
+  } catch { complete = false; }
+  if (!collectSourceSecretValues(values)) complete = false;
+  return { values: [...values], complete };
+}
+
+/**
+ * The last provider collection's values and their spellings, reused (the same array) while the values are unchanged
+ * and no source is registered, as before. With a registered source each collection spells its values again.
+ */
+let providerSpellings: { readonly values: readonly string[]; readonly spellings: readonly string[] } | undefined;
+
+function providerSpellingsFor(values: readonly string[]): readonly string[] {
+  const previous = providerSpellings;
+  if (sources.size === 0 && previous !== undefined && sameStringList(previous.values, values)) return previous.spellings;
+  const spellings = cachedSpellingsForValues(values).spellings;
+  providerSpellings = { values: [...values], spellings };
+  return spellings;
+}
+
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) if (a[index] !== b[index]) return false;
+  return true;
 }
 
 /**
@@ -699,25 +738,10 @@ function computeEnvSecretFingerprint(): string | undefined {
 export function maskModelRequestForProvider(request: ModelRequest): ModelRequest {
   // Delegating providers retain the outer dispatch's snapshot rather than recollecting between stages.
   const existing = providerMaskSnapshots.get(request); if (existing !== undefined) return remaskProviderRequest(request, existing);
-  const fingerprint = computeEnvSecretFingerprint();
-  if (fingerprint !== undefined && cachedEnvSnapshot !== undefined && cachedEnvSnapshot.fingerprint === fingerprint) {
-    // The spellings array is shared, never copied: its identity carries which spellings are URI-encoded forms
-    // (percentSpellings), so a copy would stop masking percent-encoded variants. Snapshots replace it, never mutate it.
-    const freshSnapshot: ProviderMaskSnapshot = {
-      spellings: cachedEnvSnapshot.spellings,
-      complete: cachedEnvSnapshot.collection.complete,
-      values: new Set(cachedEnvSnapshot.collection.values)
-    };
-    return bindProviderRequest(
-      maskRequestFromCollection(request, { values: [...cachedEnvSnapshot.collection.values], complete: cachedEnvSnapshot.collection.complete }, cachedEnvSnapshot.spellings),
-      freshSnapshot
-    );
-  }
-  const collection = collectKnownSecretValues();
-  const spellings = cachedSpellingsForValues(collection.values).spellings;
-  if (fingerprint !== undefined && collection.complete) {
-    cachedEnvSnapshot = { fingerprint, collection: { values: [...collection.values], complete: collection.complete }, spellings };
-  }
+  const collection = collectProviderSecretValues();
+  // The spellings array is shared, never copied: its identity carries which spellings are URI-encoded forms
+  // (percentSpellings), so a copy would stop masking percent-encoded variants. Snapshots replace it, never mutate it.
+  const spellings = providerSpellingsFor(collection.values);
   const snapshot: ProviderMaskSnapshot = { spellings, complete: collection.complete, values: new Set(collection.values) };
   return bindProviderRequest(maskRequestFromCollection(request, collection, spellings), snapshot);
 }

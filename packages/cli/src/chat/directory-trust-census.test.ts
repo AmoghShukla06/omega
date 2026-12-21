@@ -54,7 +54,7 @@ export const GATED_SITES: readonly GatedSite[] = [
   { file: "code-worker-chat-runtime.ts", baseLine: 1732, call: "const trust = directoryTrustAutoApprovalGate({ workspaceRoot: input.sandboxRoot, env: input.env ?? process.env });", gates: "code-worker approvalRequired: terminal.exec, network and forge tools stop the run" },
   { file: "code-worker-chat-runtime.ts", baseLine: 1747, call: "const trust = directoryTrustAutoApprovalGate({ workspaceRoot: input.sandboxRoot, env: input.env ?? process.env });", gates: "code-worker approveTool: the unattended refusal" },
   { file: "web-command.ts", baseLine: 374, call: "webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)", gates: "omega web reduced-trust notice" },
-  { file: "web-command.ts", baseLine: 413, call: "approvalRequired: webReducedTrustApprovalRequirement(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }))", gates: "omega web: network tools go to the gate" },
+  { file: "web-command.ts", baseLine: 413, call: "approvalRequired: webReducedTrustApprovalRequirement(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), options.env ?? process.env)", gates: "omega web: network tools go to the gate" },
   { file: "web-command.ts", baseLine: 415, call: "trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({", gates: "omega web approval handler: unattended refusal of commands" },
   { file: "chat/chat-forge-wiring.ts", baseLine: 78, call: "const trust = resolveDirectoryTrust(input);", gates: "chat forge posture: forge_tool / improve_tool approval reason and forged-tool status (read trust its own way)" },
   { file: "chat/directory-trust-argv.ts", baseLine: 155, call: "resolveDirectoryTrust({ workspaceRoot: input.workspaceRoot, env }).decision", gates: "--trust-directory: the decision being changed (not a relaxation)" },
@@ -87,7 +87,9 @@ export const ADDED_GATED_SITES: readonly { readonly file: string; readonly gates
   { file: "chat/saved-workflow-lane.ts", gates: "a workspace-scoped saved workflow run as a lane" },
   { file: "chat/scheduler-store.ts", gates: "workspaceOmegaStoresTrusted: the workspace's .omega scheduled tasks and forged tools loaded, run and drained by the schedule daemon" },
   { file: "chat/tui/live-controller.ts", gates: "liveInstructionTrustChanged: the layered instruction files and setup note rebuilt when the trust answer changed" },
-  { file: "chat-command.ts", gates: "instructionTrustChanged: the layered instruction files and setup note read again when the trust answer changed" }
+  { file: "chat-command.ts", gates: "instructionTrustChanged: the layered instruction files and setup note read again when the trust answer changed" },
+  { file: "connect/model-registry-providers.ts", gates: "a project .omega/models.json's providers (base URL, key reference, headers) offered to the picker and backend resolution" },
+  { file: "connect/model-registry-overlay.ts", gates: "loadModelRegistry: a project .omega/models.json's models, hidden models and compaction applied to sessions, the picker and the catalog" }
 ];
 
 /**

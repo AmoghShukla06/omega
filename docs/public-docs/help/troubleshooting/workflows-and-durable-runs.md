@@ -27,7 +27,7 @@ Issues: 2 error(s), 0 warning(s), 0 info
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1974-1988` and the runner's check (`packages/core/src/workflow.ts:967-971`).
+`packages/cli/src/cli-main.ts:2043-2057` and the runner's check (`packages/core/src/workflow.ts:967-971`).
 
 </details>
 
@@ -80,7 +80,7 @@ Output: {"waiting":{"kind":"approval","nodeId":"sign-off","reason":"A release ma
 
 <details><summary>Source</summary>
 
-`resolveAgent` (`packages/core/src/workflow.ts:3155-3177`).
+`resolveAgent` (`packages/core/src/workflow.ts:3165-3187`).
 
 </details>
 
@@ -113,7 +113,7 @@ Runs: 1
 
 <details><summary>Source</summary>
 
-`workflowResume` (`packages/cli/src/cli-main.ts:5173-5182`).
+`workflowResume` (`packages/cli/src/cli-main.ts:5242-5251`).
 
 </details>
 
@@ -168,7 +168,7 @@ Output: {"notes":"Echo: Faster cold start","approved":true}
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5010-5035`.
+`packages/cli/src/cli-main.ts:5079-5104`.
 
 </details>
 
@@ -218,7 +218,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-`executeWaitNode` (`packages/core/src/workflow.ts:3926-3975`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4157-4166`).
+`executeWaitNode` (`packages/core/src/workflow.ts:3936-3985`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4167-4176`).
 
 </details>
 
@@ -239,7 +239,7 @@ Error: Checkpoint workflow_checkpoint_<id> references unknown workflow node: rep
 
 <details><summary>Source</summary>
 
-`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4452-4465`).
+`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4462-4475`).
 
 </details>
 
@@ -427,7 +427,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task-journal-store.ts:606-632`.
+`packages/core/src/durable-task-journal-store.ts:685-724`.
 
 </details>
 
@@ -477,7 +477,7 @@ export async function main(bankUp: () => boolean) {
 
 <details><summary>Source</summary>
 
-The key covers the epoch (`packages/core/src/durable-task.ts:2293-2304`), and the refusal (`packages/core/src/durable-task-journal-store.ts:342-368`).
+The key covers the epoch (`packages/core/src/durable-task.ts:2293-2304`), and the refusal (`packages/core/src/durable-task-journal-store.ts:685-724`).
 
 </details>
 

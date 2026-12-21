@@ -29,7 +29,7 @@ const MEMBER_REPLIES = [
 
 test("fix-roster: starting the assignment first lets complete() record it", async (t) => {
   const root = dir(t);
-  const harness = await defineHarness({ name: "release-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: root } }).start();
+  const harness = await defineHarness({ name: "release-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: root }, sandbox: "local" }).start();
   t.after(() => harness.stop());
   const ledger = roster(harness);
   assert.ok(ledger.includes("complete"), ledger.join(", "));

@@ -73,8 +73,8 @@ export class McpOAuthError extends Error {
 /**
  * Resolve a login-ready provider from a server entry. v1 reads an explicit `oauth` block on the entry
  * (configured via `omega mcp add --oauth-*`); the four core fields must be present. Returns a reason
- * string when it cannot, so the CLI prints the exact fix. (Discovery via the server's
- * `.well-known/oauth-authorization-server` is a documented follow-up.)
+ * string when it cannot, so the CLI prints the exact fix. For a URL-only server, `omega mcp login` first runs
+ * discovery + dynamic client registration (`mcp-oauth-discovery.ts`) and persists the resulting block.
  */
 export function resolveMcpOAuthProvider(
   entry: McpOAuthServerEntry

@@ -10,7 +10,7 @@ import { ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider } from "./types.js";
 
-// OME-51: run-level retry is default-deny. Only a positive retryable class re-queues a failed attempt.
+// run-level retry is default-deny. Only a positive retryable class re-queues a failed attempt.
 const agent: AgentSpec = { id: "deny", name: "Deny", instructions: "Answer.", model: "script", sandbox: { mode: "none" } };
 const epoch = Date.parse("2026-06-01T00:00:00Z");
 const retry = { maxAttempts: 3, backoffMs: 100, backoffFactor: 2, maxBackoffMs: 250 };
@@ -28,7 +28,8 @@ function fixture(store: runs.DurableRunStore, generate: ModelProvider["generate"
   const runtime = new OmegaRuntime({
     trace,
     providers: new ProviderRegistry().register({ id: "script", supports: ["text"], generate }),
-    tools: new ToolRegistry()
+    tools: new ToolRegistry(),
+    modelRetry: false
   });
   return new runs.DurableRunController({ store, runtime, trace });
 }

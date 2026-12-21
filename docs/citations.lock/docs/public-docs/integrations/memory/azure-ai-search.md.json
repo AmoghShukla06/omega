@@ -22,7 +22,7 @@
       "packages/memory/src/backends/memory-azure-ai-search.ts:495-500": [{ "text": "const record = missing[i];", "sha": "fb6cda37aeba" }],
       "packages/memory/src/backends/memory-azure-ai-search.ts:67-78": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "20d956f4381f" }],
       "packages/memory/src/backends/memory-azure-ai-search.ts:98-115": [{ "text": "export interface AzureSearchFetchClientOptions {", "sha": "b2c0e7336a2e" }],
-      "packages/memory/src/stores/memory.ts:10354-10362": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:10504-10512": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
       "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
       "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],

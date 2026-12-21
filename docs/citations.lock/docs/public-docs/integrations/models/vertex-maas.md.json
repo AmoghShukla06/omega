@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/models/vertex-maas.md": {
-      "packages/agent-harness/src/agent/create-harness-agent.ts:205-208": [{ "text": "}", "sha": "d3f8f1a9faef" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:215-218": [{ "text": "}", "sha": "d3f8f1a9faef" }],
       "packages/agent-harness/src/agent/provider.ts:138-160": [{ "text": "function resolveVertexCredsPath(env: NodeJS.ProcessEnv): string {", "sha": "2bb3bcca6382" }, { "text": "function resolveVertexCredsPath(env: NodeJS.ProcessEnv): string {", "sha": "2bb3bcca6382" }],
       "packages/agent-harness/src/agent/provider.ts:212-257": [{ "text": "function createVertexMaasProvider(spec: string, rawModel: string, options: ResolveProviderOptions): ModelProvider {", "sha": "b1f51834ba22" }],
       "packages/agent-harness/src/agent/provider.ts:214-226": [{ "text": "const at = rawModel.lastIndexOf(\"@\");", "sha": "bb495a51e429" }],

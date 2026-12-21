@@ -34,7 +34,7 @@ import { createHarnessAgent, leanProfile, type AgentTaskResult, type HarnessAgen
 import { createProviderFromModel, type Message, type ModelProvider } from "@omega/core";
 
 export function createChatAgent(model: ModelProvider): HarnessAgentHandle {
-  return createHarnessAgent({ provider: model, profile: leanProfile({ webSearch: false }) });
+  return createHarnessAgent({ provider: model, profile: leanProfile({ webSearch: false }), sandboxKind: "local" });
 }
 ```
 
@@ -80,7 +80,7 @@ export async function main(model: ModelProvider = createProviderFromModel("opena
 
 <details><summary>Source</summary>
 
-`AgentTaskInput.history` is `readonly Message[]`, the conversation so far, oldest first, passed to the run as core's `RunInput.history` between the system message and `goal` (`packages/agent-harness/src/agent/contract.ts:91-101`). The run input takes a copy of it when the task has one (`packages/agent-harness/src/agent/create-harness-agent.ts:601-604`).
+`AgentTaskInput.history` is `readonly Message[]`, the conversation so far, oldest first, passed to the run as core's `RunInput.history` between the system message and `goal` (`packages/agent-harness/src/agent/contract.ts:91-101`). The run input takes a copy of it when the task has one (`packages/agent-harness/src/agent/create-harness-agent.ts:631-634`).
 
 </details>
 
@@ -112,7 +112,7 @@ The packages must be built first, because the example type-checks and resolves a
 
 <details><summary>Source</summary>
 
-Which runs get `history` under a society or verified-society profile, and what the planner reads of it, is in the doc comment of the field (`packages/agent-harness/src/agent/contract.ts:96-99`). The repair run starts from the first run's transcript instead of the task's history (`packages/agent-harness/src/agent/create-harness-agent.ts:1326-1337`). The `sessionId` doc comment says it groups multi-turn interaction and memory scope (`packages/agent-harness/src/agent/contract.ts:89-90`).
+Which runs get `history` under a society or verified-society profile, and what the planner reads of it, is in the doc comment of the field (`packages/agent-harness/src/agent/contract.ts:96-99`). The repair run starts from the first run's transcript instead of the task's history (`packages/agent-harness/src/agent/create-harness-agent.ts:1356-1367`). The `sessionId` doc comment says it groups multi-turn interaction and memory scope (`packages/agent-harness/src/agent/contract.ts:89-90`).
 
 </details>
 

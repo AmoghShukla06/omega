@@ -150,7 +150,7 @@ function partsCheck(workdir: string) {
 }
 
 async function run(profile: HarnessProfile, provider: ModelProvider, task: AgentTaskInput): Promise<AgentTaskResult> {
-  return createHarnessAgent({ profile, provider, workdirRoot: scratch() }).runTask(task);
+  return createHarnessAgent({ profile, provider, workdirRoot: scratch(), sandboxKind: "local" }).runTask(task);
 }
 
 for (const [label, profileOf] of PROFILES) {
@@ -346,7 +346,7 @@ describe("createHarnessAgent with an executed-spec profile that abstains when no
       return input.answer.includes("Done.") ? { passed: true } : { passed: false, reason: `${NOT_SOLVED} the task is not done.` };
     };
     const provider = scriptedModel(VERIFIED, (request) => ({ content: sentBack(request) ? "Done." : "Draft." }));
-    const result = await createHarnessAgent({ profile, provider, workdirRoot: scratch() })
+    const result = await createHarnessAgent({ profile, provider, workdirRoot: scratch(), sandboxKind: "local" })
       .runTask({ taskId: "executed-spec-abstain", goal: GOAL, completionCheck: check });
     expect(inputs.map((input) => input.answer)).toStrictEqual(["Draft.", "Done."]);
     expect(result.status, result.error).toBe("completed");

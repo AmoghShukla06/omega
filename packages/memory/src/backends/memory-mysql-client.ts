@@ -426,7 +426,7 @@ export function createMySqlClient(options: MySqlClientOptions = {}): MySqlQueryC
 }
 import { ownField } from "../internal/own-fields.js";
 
-// OME-378: remote-host TLS default, loopback/socket detection, and plain-remote warning. Appended at the end so cited
+// remote-host TLS default, loopback/socket detection, and plain-remote warning. Appended at the end so cited
 // lines above keep their exact line numbers.
 //
 // fi-security RULING (12-01): "TLS ON (required, with the server certificate verified) by default when the host is not

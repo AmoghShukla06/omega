@@ -105,7 +105,8 @@ describe("Omega Agents Phase 3 skills", () => {
     const result = await createHarnessAgent({
       profile: leanProfile({ webSearch: false }),
       provider,
-      skills: { directories: [skills] }
+      skills: { directories: [skills] },
+      sandboxKind: "local"
     }).runTask({ taskId: "skills-harness", goal: "Check layout shift.", workdir: root, verifyGate: "off" });
     expect(result.status).toBe("completed");
     expect(systemText(provider.requests[0]!)).toContain("[Skill: cls-fix] Prevent cumulative layout shift");
@@ -117,7 +118,8 @@ describe("Omega Agents Phase 3 skills", () => {
     const emptyResult = await createHarnessAgent({
       profile: leanProfile({ webSearch: false }),
       provider: emptyProvider,
-      skills: { directories: [empty] }
+      skills: { directories: [empty] },
+      sandboxKind: "local"
     }).runTask({ taskId: "skills-empty", goal: "Proceed.", workdir: root, verifyGate: "off" });
     expect(emptyResult.status).toBe("completed");
     expect(emptyResult.output).toBe("Empty OK.");

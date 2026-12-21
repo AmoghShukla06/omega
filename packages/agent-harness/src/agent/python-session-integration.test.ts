@@ -216,7 +216,7 @@ describe("task-owned Python session wiring", { timeout: 30_000 }, () => {
 
   it("refuses a missing injected sandbox instead of falling back to local", async () => {
     const f = await prepare();
-    const result = await f.createHarnessAgent({ profile: f.configured, provider: f.provider }).runTask(f.task);
+    const result = await f.createHarnessAgent({ profile: f.configured, provider: f.provider, sandboxKind: "local" }).runTask(f.task);
     expect(result.status).toBe("failed");
     expect(result.error).toMatch(/python_session needs a persistent task sandbox/i);
     expect(f.create).not.toHaveBeenCalled();

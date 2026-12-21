@@ -837,7 +837,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
 
   let lastPreRestoreSnapshot: InternalSnapshot | undefined;
   // The workspace right after the restore. /redo refuses when the workspace drifted from it, so
-  // re-applying the backup never overwrites or deletes work done after the rewind (OME-2316).
+  // re-applying the backup never overwrites or deletes work done after the rewind.
   let lastPostRestoreSnapshot: InternalSnapshot | undefined;
 
   const captureSnapshotInternal = async (

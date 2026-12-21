@@ -2,7 +2,7 @@ import { ownField } from "./own-fields.js";
 import { erasureRestoreCarriedEntry } from "./erasure-restored-entries.js";
 
 /**
- * OME-69 v3.8 H10 (fi-security H9 ruling 3): the organization a store stamps, store-side, on each `record.*` log entry it writes for a record that
+ * v3.8 H10 (fi-security H9 ruling 3): the organization a store stamps, store-side, on each `record.*` log entry it writes for a record that
  * has one. The stamp is the `orgId` of the record the store holds as it logs the entry (not a caller field), and it is held beside the entry, not
  * in its bytes: the entry's `before` and `after` snapshots stay as the store wrote them before (the operation-chain verify, the digests and an
  * export are untouched). The set is held on the entry objects the store keeps (a module-private `WeakMap`); a file store writes it under

@@ -199,7 +199,7 @@ down a 500-task run.
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/cli.ts:285`.
+`packages/agent-harness/src/cli.ts:286`.
 
 </details>
 

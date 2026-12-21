@@ -3,19 +3,19 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/approval-workflow.md": {
-      "packages/core/src/durable-task.ts:1136-1140": [{ "text": "export function planOmegaDurableTaskSchedule(input: PlanOmegaDurableTaskScheduleInput): OmegaDurableTaskSchedulePlan {", "sha": "bc1de1d03b31" }],
-      "packages/core/src/durable-task.ts:1179-1243": [{ "text": "export function omegaDurableTaskScheduleDueState(", "sha": "63200f873a78" }],
-      "packages/core/src/durable-task.ts:1293-1305": [{ "text": "const applied = await input.queue.queueDueTask(plan, { scheduleRunKey });", "sha": "55b25c66d36c" }],
-      "packages/core/src/durable-task.ts:1341-1347": [{ "text": "export function omegaDurableTaskScheduleRunKey(plan: OmegaDurableTaskSchedulePlan): string {", "sha": "a8dfc25550e9" }],
-      "packages/core/src/durable-task.ts:2508-2516": [{ "text": "function omegaDurableTaskScheduleEpochTimestamp(", "sha": "fff49fd497af" }],
+      "packages/core/src/durable-task.ts:1141-1145": [{ "text": "export function planOmegaDurableTaskSchedule(input: PlanOmegaDurableTaskScheduleInput): OmegaDurableTaskSchedulePlan {", "sha": "bc1de1d03b31" }],
+      "packages/core/src/durable-task.ts:1184-1248": [{ "text": "export function omegaDurableTaskScheduleDueState(", "sha": "63200f873a78" }],
+      "packages/core/src/durable-task.ts:1298-1310": [{ "text": "const applied = await input.queue.queueDueTask(plan, { scheduleRunKey });", "sha": "55b25c66d36c" }],
+      "packages/core/src/durable-task.ts:1346-1352": [{ "text": "export function omegaDurableTaskScheduleRunKey(plan: OmegaDurableTaskSchedulePlan): string {", "sha": "a8dfc25550e9" }],
+      "packages/core/src/durable-task.ts:2608-2616": [{ "text": "function omegaDurableTaskScheduleEpochTimestamp(", "sha": "fff49fd497af" }],
       "packages/core/src/workflow-run-lineage.ts:130-177": [{ "text": "export function continueWorkflowRunRecord(input: WorkflowRunContinuationInput): WorkflowRunCreate {", "sha": "467802946d0c" }],
-      "packages/core/src/workflow-runs.ts:408-431": [{ "text": "/**", "sha": "b2fa96887c4f" }],
-      "packages/core/src/workflow-runs.ts:539-569": [{ "text": "/**", "sha": "5445b86df917" }],
-      "packages/core/src/workflow-runs.ts:625-644": [{ "text": "/**", "sha": "0ca91124dc82" }],
+      "packages/core/src/workflow-runs.ts:608-631": [{ "text": "/**", "sha": "b2fa96887c4f" }],
+      "packages/core/src/workflow-runs.ts:882-912": [{ "text": "/**", "sha": "5445b86df917" }],
+      "packages/core/src/workflow-runs.ts:968-987": [{ "text": "/**", "sha": "0ca91124dc82" }],
       "packages/core/src/workflow.ts:1938-1951": [{ "text": "const checkpoint = createWorkflowCheckpoint(\"after_superstep\", superstep, state, completed, scheduled, matchedEdges, next);", "sha": "cc782ff50bcf" }],
-      "packages/core/src/workflow.ts:2648-2656": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
-      "packages/core/src/workflow.ts:3319-3328": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
-      "packages/core/src/workflow.ts:3977-4040": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
+      "packages/core/src/workflow.ts:2650-2658": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
+      "packages/core/src/workflow.ts:3329-3338": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
+      "packages/core/src/workflow.ts:3987-4050": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
       "packages/core/src/workflow.ts:997-1013": [{ "text": "/**", "sha": "3156edc39a9b" }]
     }
   }

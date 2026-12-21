@@ -78,7 +78,7 @@ describe("assembleContextPack opt-in factResolve", () => {
 
     const renderedCurrent = renderContextPack(currentPack);
     expect(renderedCurrent).toContain("For same-key, same-source updates, the newest record is current unless the question asks for history or past values");
-    expect(renderedCurrent).toContain("same-source updates: newest is current; across sources a conflict is flagged; a multi-valued fact keeps every listed value"); // Research ruling (OME-1338): on the C+ path the header reads "same-source updates: newest is current; across sources a conflict is flagged"; ruling (OME-1337): "a multi-valued fact keeps every listed value".
+    expect(renderedCurrent).toContain("same-source updates: newest is current; across sources a conflict is flagged; a multi-valued fact keeps every listed value"); // Research ruling: on the C+ path the header reads "same-source updates: newest is current; across sources a conflict is flagged"; ruling: "a multi-valued fact keeps every listed value".
     expect(renderedCurrent.indexOf("Resolved facts")).toBeLessThan(renderedCurrent.indexOf("Relevant memory"));
 
     // Historical query -> retains all older values oldest-to-newest.
@@ -196,7 +196,7 @@ describe("assembleContextPack opt-in factResolve", () => {
     expect(renderContextPack(inhPack)).toBe(renderContextPack(off));
 
     // A tokenBudget too tight for even one resolved group in its share omits resolvedFacts and reports resolvedFactsOmitted: "budget".
-    // (OME-1339: at the off pack's size the section's reserved share holds it; see fact-resolve-assembly-budget.test.ts.)
+    // (at the off pack's size the section's reserved share holds it; see fact-resolve-assembly-budget.test.ts.)
     const tightPack = await assembleContextPack({
       memory,
       agent,

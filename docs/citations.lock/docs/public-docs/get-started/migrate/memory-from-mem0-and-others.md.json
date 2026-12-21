@@ -4,16 +4,16 @@
   "docs": {
     "docs/public-docs/get-started/migrate/memory-from-mem0-and-others.md": {
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
+      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:333": [{ "text": "payload: { id: record.id, scope: record.scope, seq, record: JSON.stringify(record) }", "sha": "fc2408244e76" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/memory-deletion.ts:184-193": [{ "text": "readonly found: boolean;", "sha": "aeebf7f6e80f" }],
+      "packages/memory/src/memory-deletion.ts:184-193": [{ "text": "readonly found: boolean;", "sha": "f2c5ac445ecc" }],
       "packages/memory/src/memory-portability-transfer.ts:118-135": [{ "text": "/**", "sha": "a72a6b0456a9" }],
       "packages/memory/src/memory-portability-transfer.ts:272-292": [{ "text": "export async function verifyPortableMemoryRecall(", "sha": "bbf6c359dbf6" }],
-      "packages/memory/src/stores/memory.ts:11647-11670": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "3d2b474fcaaa" }],
-      "packages/memory/src/stores/memory.ts:12753-12801": [{ "text": "*/", "sha": "155c6625648d" }],
-      "packages/memory/src/stores/memory.ts:12804-12806": [{ "text": "const temporal = recordTemporalVisibility(record, query);", "sha": "f2dec9b3937a" }],
-      "packages/memory/src/stores/memory.ts:13019-13066": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "63fe2254091b" }, { "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "63fe2254091b" }],
+      "packages/memory/src/stores/memory.ts:11797-11820": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "3d2b474fcaaa" }],
+      "packages/memory/src/stores/memory.ts:12903-12951": [{ "text": "*/", "sha": "155c6625648d" }],
+      "packages/memory/src/stores/memory.ts:12954-12956": [{ "text": "const temporal = recordTemporalVisibility(record, query);", "sha": "f2dec9b3937a" }],
+      "packages/memory/src/stores/memory.ts:13169-13216": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "ba76073927aa" }, { "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "ba76073927aa" }],
       "packages/memory/src/stores/memory.ts:252-265": [{ "text": "*/", "sha": "f552eefe3d8d" }],
       "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
       "packages/memory/src/types.ts:262-263": [{ "text": "*/", "sha": "06db46a21f0e" }]

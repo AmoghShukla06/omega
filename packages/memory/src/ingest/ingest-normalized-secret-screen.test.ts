@@ -8,7 +8,7 @@ import type { MemorySourceConnector } from "./connector-types.js";
 import type { MemoryChunk, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 (b): a credential split by formatting (whitespace and line-break runs, JWT dots, Unicode hyphenation,
+ * (b): a credential split by formatting (whitespace and line-break runs, JWT dots, Unicode hyphenation,
  * bidi and invisible characters, fullwidth punctuation, quoted, listed and CSV forms, column-wise cells) is refused
  * on every ingest path, whole call, with nothing stored, and ordinary prose, code and tables are not refused.
  * Synthetic test keys only, built by concatenation.
@@ -109,7 +109,7 @@ function pdfOf(pages: readonly string[]): Uint8Array {
   return enc(["%PDF-1.4", ...objects.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj`), "trailer<</Root 1 0 R>>", "%%EOF"].join("\n"));
 }
 
-describe("OME-963 (b): split forms on the document path", () => {
+describe("(b): split forms on the document path", () => {
   it.each(FORMS)("%s", async (_name, form) => {
     const { store, put } = newStore();
     await expectRefused(() => ingestMemoryDocument(doc(prose(form)), { store }), store, put);
@@ -162,7 +162,7 @@ const PATHS: readonly (readonly [string, (text: string, store: InMemoryMemorySto
 const PATH_FORMS = FORMS.filter(([name]) => ["4-char groups split by spaces", "JWT split after each dot across lines", "hyphenation U+2010 + LF",
   "LRM U+200E", "fullwidth comma U+FF0C", "single-quoted list", "3-way space + LF"].includes(name));
 
-describe("OME-963 (b): split forms on every ingest path", () => {
+describe("(b): split forms on every ingest path", () => {
   for (const [path, run] of PATHS) {
     // A Type1-font PDF literal string carries Latin-1 only, so the PDF path runs the ASCII forms.
     it.each(path.startsWith("pdf") ? PATH_FORMS.filter(([, form]) => /^[\x00-\x7f]*$/.test(form)) : PATH_FORMS)(`${path}: %s`, async (_name, form) => {
@@ -225,7 +225,7 @@ const BENIGN: string[] = (() => {
   return out;
 })();
 
-describe("OME-963 (b): benign prose, code and tables are not refused", () => {
+describe("(b): benign prose, code and tables are not refused", () => {
   it(`stores every one of ${BENIGN.length} benign snippets (0 false refusals)`, async () => {
     expect(BENIGN.length).toBeGreaterThanOrEqual(200);
     const refused: number[] = [];
@@ -244,7 +244,7 @@ describe("OME-963 (b): benign prose, code and tables are not refused", () => {
   });
 });
 
-describe("OME-963 (b): the view bound", () => {
+describe("(b): the view bound", () => {
   it("text whose views pass the bound is refused, not sampled", async () => {
     const { store, put } = newStore();
     const dense = Array.from({ length: 4000 }, (_, i) => `sk- ${"A1b2".repeat(1)} ${i % 10}x9 Q7r8 Z${i % 7}k3 W4v5 M6n7 P8q9 R1s2 T3u4 V5w6 X7y8`).join("\n");

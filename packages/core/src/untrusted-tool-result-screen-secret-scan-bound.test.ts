@@ -1,5 +1,5 @@
 /**
- * OME-82 repair, adversarial finding (RED): the secret pass the injection screen runs around neutralised spans reads
+ * repair, adversarial finding (RED): the secret pass the injection screen runs around neutralised spans reads
  * bounded windows, never a whole long string.
  *
  * `scanSecretsAndPii` has detectors that take time quadratic in the text they read (`basic-auth-url` over
@@ -8,10 +8,14 @@
  * 4,224 characters (4,096 and a 64-character margin on each side), starting 2,112 apart, and only the windows that hold a
  * position where a secret overlapping a neutralised span could start (4,096 characters before the span to 512 after it).
  *
- * The seam is a spy over `scanSecretsAndPii` (the real function runs): the test counts the characters it is handed.
+ * The seams are two spies, one on each scan the screen's secret reads run (the real function runs under each), and the
+ * test counts the characters both are handed: `scanSecretsAndPii` of `@omega/memory/guards`, which HEAD's read scans
+ * through, and `scanBaseFloorDetectors` of untrusted-tool-result-screen-base-floor-detectors.ts (c24b2111's detectors,
+ * frozen), which the frozen c24b2111 read scans through. Each is called from its metered entry in
+ * untrusted-tool-result-screen-scan-meter.ts, after the meter has charged the call.
  *
  * With the c24b2111 floor (r7), `neutralise` runs two reads of each string: HEAD's and the frozen c24b2111 read
- * (untrusted-tool-result-screen-base-floor.ts), both through the spy. The bound is their sum: c24b2111's bound
+ * (untrusted-tool-result-screen-base-floor.ts), each through its spy. The bound is their sum: c24b2111's bound
  * (`ceil(n / 2112)` reads and one re-read per read, `2 * ceil(n / 2112) * 4224` characters) plus HEAD's (`ceil(n / 2112)`
  * reads, one re-read and one end-check read per read, `3 * ceil(n / 2112) * 4224`), each call at most 4,224. Tests (3),
  * (5), (6) and (7) pin the sum: (3) one window per read, (5) one call per read, (6) one window and one re-read per read,
@@ -28,6 +32,17 @@ vi.mock("@omega/memory/guards", async (importOriginal) => {
     scanSecretsAndPii: (...args: Parameters<typeof original.scanSecretsAndPii>) => {
       calls.push(typeof args[0] === "string" ? args[0].length : 0);
       return original.scanSecretsAndPii(...args);
+    }
+  };
+});
+
+vi.mock("./untrusted-tool-result-screen-base-floor-detectors.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./untrusted-tool-result-screen-base-floor-detectors.js")>();
+  return {
+    ...original,
+    scanBaseFloorDetectors: (...args: Parameters<typeof original.scanBaseFloorDetectors>) => {
+      calls.push(typeof args[0] === "string" ? args[0].length : 0);
+      return original.scanBaseFloorDetectors(...args);
     }
   };
 });

@@ -5,7 +5,7 @@
 // the rehydrated roster (no duplicate members, processes, or admit events) and that generated work
 // ids continue past the ones already on the ledger instead of restarting at `-work-1`.
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ const CREW: SocietyDefinition = {
 
 /** Boot 1: define the crew, complete `crew-work-1`, leave `crew-work-2` open, stop. */
 async function bootOnce(rootDir: string): Promise<{ readonly memberIds: readonly string[] }> {
-  const boot1 = await defineHarness({ name: "define-society", rootDir }).start();
+  const boot1 = await defineHarness({ name: "define-society", rootDir, sandbox: "local" }).start();
   const society = boot1.defineSociety(CREW);
   const done = society.assign({ description: "boot-1 task" });
   boot1.os.society("crew").startAssignment(done.workItemId);
@@ -48,7 +48,7 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
     const rootDir = scratchDir();
     const { memberIds } = await bootOnce(rootDir);
 
-    const boot2 = await defineHarness({ name: "define-society", rootDir }).start();
+    const boot2 = await defineHarness({ name: "define-society", rootDir, sandbox: "local" }).start();
     const society = boot2.defineSociety(CREW);
 
     const roster = society.roster();
@@ -65,7 +65,7 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
     const rootDir = scratchDir();
     await bootOnce(rootDir);
 
-    const boot2 = await defineHarness({ name: "define-society", rootDir }).start();
+    const boot2 = await defineHarness({ name: "define-society", rootDir, sandbox: "local" }).start();
     const society = boot2.defineSociety(CREW);
 
     const next = society.assign({ description: "boot-2 task" });
@@ -78,7 +78,7 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
     const rootDir = scratchDir();
     await bootOnce(rootDir);
 
-    const boot2 = await defineHarness({ name: "define-society", rootDir }).start();
+    const boot2 = await defineHarness({ name: "define-society", rootDir, sandbox: "local" }).start();
     const society = boot2.defineSociety({
       name: "crew",
       members: [{ name: "researcher", capacity: 3 }, { name: "implementer" }, { name: "critic", capacity: 2 }]
@@ -86,7 +86,7 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
     expect(society.roster().map((member) => member.capacity)).toEqual([3, 1, 2]);
     await boot2.stop();
 
-    const boot3 = await defineHarness({ name: "define-society", rootDir }).start();
+    const boot3 = await defineHarness({ name: "define-society", rootDir, sandbox: "local" }).start();
     expect(boot3.defineSociety(CREW).roster().map((member) => member.capacity)).toEqual([1, 1, 1]);
     await boot3.stop();
   });
@@ -95,7 +95,7 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
     const rootDir = scratchDir();
     const { memberIds } = await bootOnce(rootDir);
 
-    const boot2 = await defineHarness({ name: "define-society", rootDir }).start();
+    const boot2 = await defineHarness({ name: "define-society", rootDir, sandbox: "local" }).start();
     const society = boot2.defineSociety({ name: "crew", members: [...CREW.members, { name: "packager" }] });
 
     const roster = society.roster();
@@ -106,7 +106,7 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
   });
 
   it("in one session, a second defineSociety reuses the roster and admits a member left in 'starting'", async () => {
-    const harness = await defineHarness({ name: "define-society-memory" }).start();
+    const harness = await defineHarness({ name: "define-society-memory", sandbox: "local" }).start();
     harness.os.society("crew").spawn({ process: { id: "half-admitted", societyId: "crew" }, role: "researcher" });
 
     const first = harness.defineSociety(CREW);
@@ -120,5 +120,35 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
     expect(first.assign({ description: "a" }).workItemId).toBe("crew-work-1");
     expect(second.assign({ description: "b" }).workItemId).toBe("crew-work-2");
     await harness.stop();
+  });
+
+  it("prunes completed work from the durable snapshot on disk while preserving work-id continuity across reboots", async () => {
+    const rootDir = scratchDir();
+    const { societyFiles } = await import("./harness-os/runtime/society-file-paths.js");
+    const boot1 = await defineHarness({ name: "define-society-compact", rootDir }).start();
+    const crew1 = boot1.defineSociety(CREW);
+    const first = crew1.assign({ description: "task-1" });
+    const second = crew1.assign({ description: "task-2" });
+    boot1.os.society("crew").startAssignment(first.workItemId);
+    boot1.os.society("crew").startAssignment(second.workItemId);
+    crew1.complete(first.workItemId);
+    crew1.complete(second.workItemId);
+    await boot1.stop();
+
+    const { snapshotPath } = societyFiles(rootDir, "crew");
+    const parsed = JSON.parse(readFileSync(snapshotPath, "utf8")) as {
+      assignments?: unknown[];
+      commitments?: unknown[];
+    };
+    expect(parsed.assignments).toEqual([]);
+    expect(parsed.commitments).toEqual([]);
+
+    const boot2 = await defineHarness({ name: "define-society-compact", rootDir }).start();
+    const crew2 = boot2.defineSociety(CREW);
+    expect(crew2.assign({ description: "task-3" }).workItemId).toBe("crew-work-3");
+    const scheduler = boot2.os.society("crew");
+    expect(scheduler.listAssignments({ status: "completed" }).map((a) => a.workItem.id)).toEqual(["crew-work-1", "crew-work-2"]);
+    expect(scheduler.listCommitments().filter((c) => c.status === "fulfilled")).toHaveLength(2);
+    await boot2.stop();
   });
 });

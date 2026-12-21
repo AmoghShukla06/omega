@@ -62,7 +62,7 @@ beforeEach(async () => {
   seam.docker = fake.docker;
   seam.afterWatchDeploy = () => {};
   vi.stubGlobal("fetch", vi.fn(async (url: string) => fake.fetch(url)));
-});
+}, 30_000);
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); rmSync(base, { recursive: true, force: true }); });
 
@@ -82,7 +82,7 @@ async function firstDeploy() {
   expect(readFileSync(recordFile(), "utf8")).not.toContain(API);
 }
 
-describe("kept deployment secret values", () => {
+describe("kept deployment secret values", { timeout: 30_000 }, () => {
   it("describes kept values in local help within 100 columns", async () => {
     for (const args of [["--local-docker"], ["env"], ["env", "set"], ["env", "unset"], ["scale"], ["rollback"]]) {
       const help = await run([...args, "--help"], {}, false);

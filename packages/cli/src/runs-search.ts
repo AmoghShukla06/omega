@@ -207,7 +207,8 @@ async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) 
       import("./chat/backend-resolution.js"), import("./chat/config.js")
     ]);
     const env = process.env;
-    const backend = await resolveChatBackend({ env }, augmentArgsWithConfig([], loadChatConfig(process.cwd(), env)));
+    const config = loadChatConfig(process.cwd(), env);
+    const backend = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
     if (!backend.ok || (Object.hasOwn(backend, "keylessFallback") && ownField(backend, "keylessFallback") === true)) {
       // Standard setup lead (setup-command.ts), with a shell command rather than chat's /login instruction.
       out("No model backend is configured yet. Ways to connect:\nRun `omega setup` to configure a model.\n");

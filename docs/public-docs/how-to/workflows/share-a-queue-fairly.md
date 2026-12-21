@@ -109,7 +109,7 @@ export async function work(
 
 <details><summary>Source</summary>
 
-The log and replay: `packages/core/src/harness-os/process-queue/types.ts:219-269`, `packages/core/src/harness-os/process-queue/queue.ts:98-167`. The scheduling rule, weights and ties: `packages/core/src/harness-os/process-queue/scheduler.ts:1-23`, `packages/core/src/harness-os/process-queue/scheduler.ts:38-63`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-139`. Per-tenant dedup: `packages/core/src/harness-os/process-queue/queue.ts:289-319`. Leases, expiry and settling: `packages/core/src/harness-os/process-queue/queue.ts:267-284`, `packages/core/src/harness-os/process-queue/queue.ts:321-424`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:55-57`.
+The log and replay: `packages/core/src/harness-os/process-queue/types.ts:219-269`, `packages/core/src/harness-os/process-queue/queue.ts:100-178`. The scheduling rule, weights and ties: `packages/core/src/harness-os/process-queue/scheduler.ts:1-23`, `packages/core/src/harness-os/process-queue/scheduler.ts:38-63`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-139`. Per-tenant dedup: `packages/core/src/harness-os/process-queue/queue.ts:300-339`. Leases, expiry and settling: `packages/core/src/harness-os/process-queue/queue.ts:278-295`, `packages/core/src/harness-os/process-queue/queue.ts:341-479`. The defaults: `packages/core/src/harness-os/process-queue/queue.ts:55-57`.
 
 </details>
 
@@ -166,7 +166,7 @@ Give a job `priority: "critical"`, `"high"` or `"low"` (the default is `"normal"
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-22`, `packages/core/src/harness-os/process-queue/postgres-store.ts:16-66`, `packages/core/src/harness-os/process-queue/scheduler.ts:27-36`, `packages/core/src/harness-os/process-queue/scheduler.ts:65-73`.
+`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-22`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-98`, `packages/core/src/harness-os/process-queue/scheduler.ts:27-36`, `packages/core/src/harness-os/process-queue/scheduler.ts:65-73`.
 
 </details>
 
@@ -185,7 +185,7 @@ Give a job `priority: "critical"`, `"high"` or `"low"` (the default is `"normal"
 
 <details><summary>Source</summary>
 
-Lease errors: `packages/core/src/harness-os/process-queue/queue.ts:244-265`, `packages/core/src/harness-os/process-queue/errors.ts:40-88`. The fairness ledger counts every lease and is rebuilt by replay: `packages/core/src/harness-os/process-queue/queue.ts:129-135`. The sweep runs inside `lease` and `expireLeases`: `packages/core/src/harness-os/process-queue/queue.ts:321-330`, `packages/core/src/harness-os/process-queue/queue.ts:446-448`.
+Lease errors: `packages/core/src/harness-os/process-queue/queue.ts:255-276`, `packages/core/src/harness-os/process-queue/errors.ts:40-88`. The fairness ledger counts every lease and is rebuilt by replay: `packages/core/src/harness-os/process-queue/queue.ts:140-146`. The sweep runs inside `lease` and `expireLeases`: `packages/core/src/harness-os/process-queue/queue.ts:341-385`, `packages/core/src/harness-os/process-queue/queue.ts:501-503`.
 
 </details>
 

@@ -40,7 +40,7 @@ export interface TranscriptProps {
   readonly title: string;
   /** The agent's entry: when given, each reply says which assistant it ran with (absent for an observed run, which has none). */
   readonly entryId?: string | undefined;
-  /** The open thread id, so an echo-model notice can switch the chat onto a real model (OME-1553). */
+  /** The open thread id, so an echo-model notice can switch the chat onto a real model. */
   readonly threadId?: string | undefined;
   readonly loading: boolean;
   readonly showTools: boolean;
@@ -82,13 +82,13 @@ export interface TranscriptProps {
   readonly onCollect?: ((ask: CollectableAsk) => void) | undefined;
   /** Collect shows but is disabled: a turn is being sent or answered. */
   readonly collectDisabled?: boolean | undefined;
-  /** A tool call's decided interrupt, when this page knows it: its row shows edited arguments (OME-842). */
+  /** A tool call's decided interrupt, when this page knows it: its row shows edited arguments. */
   readonly reviewOf?: ((runId: string, callId: string) => StudioInterrupt | undefined) | undefined;
-  /** Reads a run's decided interrupts, for a tool row opened with no arguments and no decided interrupt (OME-842). */
+  /** Reads a run's decided interrupts, for a tool row opened with no arguments and no decided interrupt. */
   readonly readReviews?: ((runId: string) => void) | undefined;
   /**
    * The pending ask shown under the transcript, when there is one: its reply reads "Waiting for you", as the card does, in
-   * place of "Writing…" and "Running", and so does its tool call's row (OME-842).
+   * place of "Writing…" and "Running", and so does its tool call's row.
    */
   readonly waitingOn?: StudioInterrupt | undefined;
 }

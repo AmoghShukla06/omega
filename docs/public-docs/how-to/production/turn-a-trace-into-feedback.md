@@ -143,7 +143,7 @@ export async function replay(suite: EvalSuite, options: { down?: boolean } = {})
 
 <details><summary>Source</summary>
 
-What becomes an item: a failed `tool.finished`, a `run.failed`, a failed workflow step and a contract that is not `ready`: `packages/core/src/learning.ts:5723-5769`, `packages/core/src/learning.ts:5844-5858`. The command: `packages/cli/src/learning-command.ts:290-359`. The suite builder and its judges: `packages/core/src/regression.ts:221-348`.
+What becomes an item: a failed `tool.finished`, a `run.failed`, a failed workflow step and a contract that is not `ready`: `packages/core/src/learning.ts:6029-6075`, `packages/core/src/learning.ts:6150-6164`. The command: `packages/cli/src/learning-command.ts:290-359`. The suite builder and its judges: `packages/core/src/regression.ts:221-348`.
 
 </details>
 

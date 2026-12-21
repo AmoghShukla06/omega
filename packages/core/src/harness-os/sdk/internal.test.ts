@@ -27,10 +27,11 @@ const provider = { kind: "custom", createWorkspace: async () => ({}), exec: asyn
 
 describe("validateConfig", () => {
   it("accepts a minimal config and the documented options", () => {
-    expect(() => validateConfig({ name: "h" } as never)).not.toThrow();
+    expect(() => validateConfig({ name: "h" } as never)).toThrow(/sandbox is required/i);
+    expect(() => validateConfig({ name: "h", sandbox: "local" } as never)).not.toThrow();
     expect(() => validateConfig({ name: "h", rootDir: "/tmp/x", rootLock: false, sandbox: "local" } as never)).not.toThrow();
     expect(() => validateConfig({ name: "h", rootLock: { takeOver: true }, sandbox: provider } as never)).not.toThrow();
-    expect(() => validateConfig({ name: "h", oracles: [{ id: "o", run: () => undefined }] } as never)).not.toThrow();
+    expect(() => validateConfig({ sandbox: "local", name: "h", oracles: [{ id: "o", run: () => undefined }] } as never)).not.toThrow();
   });
 
   it.each([

@@ -31,6 +31,7 @@ import path from "node:path";
 
 import { publishStagedDist, withFilesystemRetry } from "./lib/dist-publish.mjs";
 import { preparePackageBins } from './lib/package-bins.mjs';
+import { linkPublishedWorkspaceAliases } from "./link-published-workspace-aliases.mjs";
 
 /** Staging directories are named so they are recognisable, greppable and sweepable. */
 const STAGING_PREFIX = ".dist-staging-";
@@ -148,4 +149,10 @@ try {
   const detail = error instanceof Error ? error.message : String(error);
   process.stderr.write(`${manifest.name}: could not publish the build: ${detail}\n`);
   process.exit(1);
+}
+
+try {
+  linkPublishedWorkspaceAliases(path.resolve(packageRoot, "../.."), { onlyPackageDir: packageRoot });
+} catch {
+  // Non-workspace standalone builds skip root alias linking.
 }

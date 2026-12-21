@@ -26,7 +26,7 @@ The web-UI example's tool approvals are in-process callbacks, not deployment int
 
 <details><summary>Source</summary>
 
-Python calls: `sdks/python/omega_client/src/omega_client/__init__.py:2189-2192`, `sdks/python/omega_client/src/omega_client/__init__.py:850`, `sdks/python/omega_client/src/omega_client/__init__.py:854-861`. Batch eligibility and the shared checkpoint requirement: `packages/studio/src/interrupts/decisions.ts:131-159`, `packages/studio/src/interrupts/decisions.ts:166-176`. Single-interrupt resolve in the JavaScript client: `packages/sdk/src/remote/client.ts:1490-1491`. The web-UI example's tool policy, in-process approval callback and custom HTTP server: `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:15-24`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:36-53`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:88-115`.
+Python calls: `sdks/python/omega_client/src/omega_client/__init__.py:2214-2217`, `sdks/python/omega_client/src/omega_client/__init__.py:850`, `sdks/python/omega_client/src/omega_client/__init__.py:854-861`. Batch eligibility and the shared checkpoint requirement: `packages/studio/src/interrupts/decisions.ts:131-159`, `packages/studio/src/interrupts/decisions.ts:166-176`. Single-interrupt resolve in the JavaScript client: `packages/sdk/src/remote/client.ts:1490-1491`. The web-UI example's tool policy, in-process approval callback and custom HTTP server: `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:15-24`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:36-53`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:88-115`.
 
 </details>
 
@@ -270,7 +270,7 @@ Batch validation, starting one execution, and releasing the claims if the batch 
 
 <details><summary>Source</summary>
 
-Batch refusals: `packages/studio/src/interrupts/decisions.ts:132-160`, `packages/studio/src/interrupts/decisions.ts:168-188`. Invalid decisions: `packages/studio/src/interrupts/decision.ts:41-46`. Invalid answers: `packages/studio/src/interrupts/decision.ts:74-87`, `packages/studio/src/interrupts/decision.ts:126-127`. Bearer-token refusal: `packages/agent-server/src/serve/front-server.ts:479-485`.
+Batch refusals: `packages/studio/src/interrupts/decisions.ts:132-160`, `packages/studio/src/interrupts/decisions.ts:168-188`. Invalid decisions: `packages/studio/src/interrupts/decision.ts:41-46`. Invalid answers: `packages/studio/src/interrupts/decision.ts:74-87`, `packages/studio/src/interrupts/decision.ts:126-127`. Bearer-token refusal: `packages/agent-server/src/serve/front-server.ts:510-516`.
 
 </details>
 

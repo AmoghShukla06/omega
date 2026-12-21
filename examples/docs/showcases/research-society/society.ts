@@ -42,7 +42,8 @@ export async function runResearchSociety(
   const harness = await defineHarness({
     name: "research-society",
     rootDir: join(dir, "harness"), // (1)
-    sandboxOptions: { baseDir: join(dir, "sandboxes") }
+    sandboxOptions: { baseDir: join(dir, "sandboxes") },
+    sandbox: "local"
   }).start();
   try {
     return await investigate(harness, provider, dir, question);

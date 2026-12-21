@@ -3,7 +3,7 @@ import { SEPARATORS } from "./ingest-secret-screen-round5.test-support.js";
 import { joinWindowsOf, separatorJoins, tokenRunEdge } from "./write-screen.js";
 
 /**
- * OME-963 round 5 (fi-security ca58011a, the N-1 class): the property that the join (glueWindows) and the token widening
+ * round 5 (fi-security ca58011a, the N-1 class): the property that the join (glueWindows) and the token widening
  * (tokenRunEdge) read a separator by one rule, separatorJoins: for generated separator strings, the join reads across
  * exactly when the widening does. The generator is deterministic, so the cells are the same on every run.
  */

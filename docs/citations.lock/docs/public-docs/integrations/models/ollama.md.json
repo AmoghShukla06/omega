@@ -5,19 +5,19 @@
     "docs/public-docs/integrations/models/ollama.md": {
       "packages/core/src/native-provider-support.ts:159-190": [{ "text": "/**", "sha": "4e7df65a8bf7" }],
       "packages/core/src/native-provider-support.ts:80-83": [{ "text": "/** The error a native provider throws for a non-2xx answer; `status` lets `isTransientModelError` read it. */", "sha": "2bc1beb5a0c7" }],
-      "packages/core/src/ollama-chat.ts:151-179": [{ "text": "export class OllamaChatProvider implements ModelProvider {", "sha": "d23fef655c84" }],
-      "packages/core/src/ollama-chat.ts:174": [{ "text": "this.billing = options.billing ?? (options.apiKey !== undefined || options.token !== undefined ? \"paid\" : \"free\");", "sha": "0fbed7c9a009" }],
-      "packages/core/src/ollama-chat.ts:182-184": [{ "text": "get id(): string {", "sha": "9c808671111f" }],
-      "packages/core/src/ollama-chat.ts:265-312": [{ "text": "async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskModelRequestSecrets(unmaskedRequest);", "sha": "3944e682f9f5" }],
-      "packages/core/src/ollama-chat.ts:280": [{ "text": "if (typeof chunk.error === \"string\") throw new Error(`Model provider ${this.id} failed: ${chunk.error}`);", "sha": "ddf29280a524" }],
-      "packages/core/src/ollama-chat.ts:328-335": [{ "text": "return response;", "sha": "1f913ad844e8" }],
-      "packages/core/src/ollama-chat.ts:331-365": [{ "text": "private body(request: ModelRequest, stream: boolean, names: NativeToolNames): JsonObject {", "sha": "b636ed58fc5f" }],
-      "packages/core/src/ollama-chat.ts:345-347": [{ "text": "const think = request.reasoningEffort === \"\"", "sha": "a4ae77962a6b" }],
-      "packages/core/src/ollama-chat.ts:374-395": [{ "text": "function ollamaMessages(messages: readonly Message[], names: NativeToolNames, providerId: string): JsonObject[] {", "sha": "9223a4d7ecf5" }],
-      "packages/core/src/ollama-chat.ts:374-417": [{ "text": "function ollamaMessages(messages: readonly Message[], names: NativeToolNames, providerId: string): JsonObject[] {", "sha": "9a462f3fae55" }],
-      "packages/core/src/ollama-chat.ts:412-417": [{ "text": "function imageBase64(data: string | undefined, url: string | undefined, providerId: string): string {", "sha": "54834c7b5b0f" }],
-      "packages/core/src/ollama-chat.ts:419-444": [{ "text": "function ollamaToolCalls(value: unknown, offset: number, names: NativeToolNames): ToolCall[] {", "sha": "cdba8c510631" }],
-      "packages/core/src/ollama-chat.ts:70-145": [{ "text": "export interface OllamaChatProviderOptions {", "sha": "1d05578b8e14" }]
+      "packages/core/src/ollama-chat.ts:156-184": [{ "text": "export class OllamaChatProvider implements ModelProvider {", "sha": "d23fef655c84" }],
+      "packages/core/src/ollama-chat.ts:179": [{ "text": "this.billing = options.billing ?? (options.apiKey !== undefined || options.token !== undefined ? \"paid\" : \"free\");", "sha": "0fbed7c9a009" }],
+      "packages/core/src/ollama-chat.ts:187-189": [{ "text": "get id(): string {", "sha": "9c808671111f" }],
+      "packages/core/src/ollama-chat.ts:270-320": [{ "text": "async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskModelRequestSecrets(unmaskedRequest);", "sha": "d25859ddff85" }],
+      "packages/core/src/ollama-chat.ts:288": [{ "text": "if (typeof chunk.error === \"string\") throw new Error(`Model provider ${this.id} failed: ${chunk.error}`);", "sha": "ddf29280a524" }],
+      "packages/core/src/ollama-chat.ts:336-343": [{ "text": "return response;", "sha": "1f913ad844e8" }],
+      "packages/core/src/ollama-chat.ts:339-373": [{ "text": "private body(request: ModelRequest, stream: boolean, names: NativeToolNames): JsonObject {", "sha": "b636ed58fc5f" }],
+      "packages/core/src/ollama-chat.ts:353-355": [{ "text": "const think = request.reasoningEffort === \"\"", "sha": "a4ae77962a6b" }],
+      "packages/core/src/ollama-chat.ts:382-403": [{ "text": "function ollamaMessages(messages: readonly Message[], names: NativeToolNames, providerId: string): JsonObject[] {", "sha": "9223a4d7ecf5" }],
+      "packages/core/src/ollama-chat.ts:382-425": [{ "text": "function ollamaMessages(messages: readonly Message[], names: NativeToolNames, providerId: string): JsonObject[] {", "sha": "9a462f3fae55" }],
+      "packages/core/src/ollama-chat.ts:420-425": [{ "text": "function imageBase64(data: string | undefined, url: string | undefined, providerId: string): string {", "sha": "54834c7b5b0f" }],
+      "packages/core/src/ollama-chat.ts:427-452": [{ "text": "function ollamaToolCalls(value: unknown, offset: number, names: NativeToolNames): ToolCall[] {", "sha": "cdba8c510631" }],
+      "packages/core/src/ollama-chat.ts:71-150": [{ "text": "export interface OllamaChatProviderOptions {", "sha": "da6a6e498096" }]
     }
   }
 }

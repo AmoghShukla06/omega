@@ -104,7 +104,7 @@ The first record matches the question's words. The second shares no word with th
 
 <details><summary>Source</summary>
 
-The suite, the variables it reads and its skip are `packages/memory/src/backends/memory-memgraph.docker.test.ts:23-43`. The recorded run is `docs/memory/16-backends.md:605-606`.
+The suite, the variables it reads and its skip are `packages/memory/src/backends/memory-memgraph.docker.test.ts:23-43`. The recorded run is `docs/memory/16-backends.md:619-620`.
 
 </details>
 
@@ -119,7 +119,7 @@ The store writes the same two kinds of node as the Neo4j store, both carrying a 
 
 <details><summary>Source</summary>
 
-`open` and its index statements are `packages/memory/src/backends/memory-memgraph.ts:144-153`. `putExact` is `packages/memory/src/backends/memory-memgraph.ts:198-209`, `delete` is `packages/memory/src/backends/memory-memgraph.ts:216-234`, and `search` is `packages/memory/src/backends/memory-memgraph.ts:238-256`. The vector node is written at `packages/memory/src/backends/memory-memgraph.ts:319-322` and read back by space and admitted id at `packages/memory/src/backends/memory-memgraph.ts:343-346`.
+`open` and its index statements are `packages/memory/src/backends/memory-memgraph.ts:145-156`. `putExact` is `packages/memory/src/backends/memory-memgraph.ts:221-233`, `delete` is `packages/memory/src/backends/memory-memgraph.ts:240-258`, and `search` is `packages/memory/src/backends/memory-memgraph.ts:262-280`. The vector node is written at `packages/memory/src/backends/memory-memgraph.ts:368-371` and read back by space and admitted id at `packages/memory/src/backends/memory-memgraph.ts:392-395`.
 
 </details>
 
@@ -164,7 +164,7 @@ Filters such as `tags` and `kinds` run in your process, as on every store ([How 
 
 <details><summary>Source</summary>
 
-`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-memgraph.ts:238-256`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:916-920`.
+`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-memgraph.ts:262-280`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:916-920`.
 
 </details>
 
@@ -216,7 +216,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-memgraph.ts:191-193`, and `putExact` is `packages/memory/src/backends/memory-memgraph.ts:198-209`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-memgraph.ts:214-216`, and `putExact` is `packages/memory/src/backends/memory-memgraph.ts:221-233`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
 
 </details>
 
@@ -257,7 +257,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-memgraph.ts:191-193`, `packages/memory/src/backends/memory-memgraph.ts:238-256`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-memgraph.ts:214-216`, `packages/memory/src/backends/memory-memgraph.ts:262-280`.
 
 </details>
 
@@ -443,7 +443,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The store options are `packages/memory/src/backends/memory-memgraph.ts:83-99`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:144-146`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:71-166`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:171-176`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:213-230`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:254-293`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:353-363`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:298-324`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:192`, `packages/memory/src/stores/memory.ts:10362-10370`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:315-318`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:374-378`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:380-382`.
+The store options are `packages/memory/src/backends/memory-memgraph.ts:83-99`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:144-146`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:71-166`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:171-176`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:213-230`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:254-293`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:353-363`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:298-324`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:192`, `packages/memory/src/stores/memory.ts:10504-10512`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:315-318`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:374-378`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:380-382`.
 
 </details>
 

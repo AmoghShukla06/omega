@@ -54,7 +54,8 @@ let seed = Number(process.env.TUI_SIM_NEXT_SEED ?? 4);
 let count = Number(process.env.TUI_SIM_NEXT_COUNT ?? 4);
 let backend = process.env.TUI_SIM_BACKEND ?? "";
 let label = process.env.TUI_SIM_LIVE_LABEL ?? `live-cycle-${stamp}`;
-let effort = process.env.TUI_SIM_EFFORT ?? "xhigh";
+const ordinaryBench = process.env.TUI_SIM_ORDINARY_BENCH === "1";
+let effort = process.env.TUI_SIM_EFFORT ?? (ordinaryBench ? "" : "xhigh");
 let model = process.env.TUI_SIM_MODEL ?? RELEASE_MODEL;
 let modelRetries = Number(process.env.TUI_SIM_MODEL_RETRIES ?? 6);
 let taskTimeout = 0;
@@ -62,7 +63,7 @@ let allowMock = false;
 let runCycle = false;
 let outPath;
 let jsonOnly = false;
-let extraOmegaArgs = ["--dangerously-allow-all-tools"];
+let extraOmegaArgs = ordinaryBench ? [] : ["--dangerously-allow-all-tools"];
 const excludedSites = new Set(
   String(process.env.TUI_SIM_EXCLUDE_SITES ?? "")
     .split(",")
@@ -128,11 +129,13 @@ if (!Number.isFinite(taskTimeout)) {
   process.exit(2);
 }
 
-try {
-  assertReleaseConfiguration(model, effort, extraOmegaArgs);
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(2);
+if (!ordinaryBench) {
+  try {
+    assertReleaseConfiguration(model, effort, extraOmegaArgs);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(2);
+  }
 }
 
 runsDir = resolve(runsDir);
@@ -193,7 +196,7 @@ function omegaArgsFor(targetBackend) {
   const args = [...extraOmegaArgs];
   const alreadyHasModel = args.includes("--model") || args.some((item) => String(item).startsWith("--model="));
   const alreadyHasMaxRetries = args.includes("--max-retries") || args.some((item) => item.startsWith("--max-retries="));
-  if (model && !alreadyHasModel && ["codex", "openai"].includes(String(targetBackend))) {
+  if (model && !alreadyHasModel && (ordinaryBench || ["codex", "openai"].includes(String(targetBackend)))) {
     args.unshift("--model", model);
   }
   if (Number.isFinite(modelRetries) && modelRetries >= 0 && !alreadyHasMaxRetries) {
@@ -215,14 +218,17 @@ function chooseBackend(doctor) {
 
 function commandSet(targetBackend) {
   const omegaArgs = omegaArgsFor(targetBackend);
-  const releaseEnv = {
-    [REQUIRED_MODEL_ENV]: RELEASE_MODEL,
-    [REQUIRED_EFFORT_ENV]: RELEASE_EFFORT,
-  };
+  const releaseEnv = ordinaryBench
+    ? { [REQUIRED_MODEL_ENV]: model, ...(effort ? { [REQUIRED_EFFORT_ENV]: effort } : {}) }
+    : {
+        [REQUIRED_MODEL_ENV]: RELEASE_MODEL,
+        [REQUIRED_EFFORT_ENV]: RELEASE_EFFORT,
+      };
+  const effortEnv = effort ? { TUI_SIM_EFFORT: effort } : {};
   return {
     preflight: {
       cwd: repoRoot,
-      env: { TUI_SIM_EFFORT: effort, ...releaseEnv, ...harnessProviderRetryEnv(targetBackend), ...shoppingStorefrontEnv(), ...benchmarkIsolationEnv() },
+      env: { ...effortEnv, ...releaseEnv, ...harnessProviderRetryEnv(targetBackend), ...shoppingStorefrontEnv(), ...benchmarkIsolationEnv() },
       argv: [
         "node",
         "bench/harnesses/tui-real-simulation/pty-harness/preflight-backend.mjs",
@@ -237,7 +243,7 @@ function commandSet(targetBackend) {
     cycle: {
       cwd: repoRoot,
       env: {
-        TUI_SIM_EFFORT: effort,
+        ...effortEnv,
         ...releaseEnv,
         ...harnessProviderRetryEnv(targetBackend),
         ...shoppingStorefrontEnv(),

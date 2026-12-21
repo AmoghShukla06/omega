@@ -1,8 +1,13 @@
-export type ChatNativeReasoningEffort = "low" | "medium" | "high" | "xhigh";
-export type ChatEffortAlias = "fast" | "balanced" | "deep" | "auto" | "max" | "ultracode";
+/**
+ * The native reasoning-effort ladder, lowest first. Not every model offers every rung: the levels a model
+ * takes come from its effort profile (`model-effort-profile.ts`), and a level it lacks falls back to its
+ * closest lower rung.
+ */
+export type ChatNativeReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
+export type ChatEffortAlias = "fast" | "balanced" | "deep" | "auto" | "ultracode";
 export type ChatEffortMode = ChatNativeReasoningEffort | ChatEffortAlias;
 
-export const CHAT_NATIVE_REASONING_EFFORTS: readonly ChatNativeReasoningEffort[] = ["low", "medium", "high", "xhigh"] as const;
+export const CHAT_NATIVE_REASONING_EFFORTS: readonly ChatNativeReasoningEffort[] = ["low", "medium", "high", "xhigh", "max"] as const;
 
 export function normalizeChatEffortMode(value: string): ChatNativeReasoningEffort | undefined {
   switch (value.trim().toLowerCase()) {
@@ -17,9 +22,10 @@ export function normalizeChatEffortMode(value: string): ChatNativeReasoningEffor
     case "deep":
       return "high";
     case "xhigh":
-    case "max":
     case "ultracode":
       return "xhigh";
+    case "max":
+      return "max";
     default:
       return undefined;
   }
@@ -41,9 +47,9 @@ export function effectiveChatEffort(input: {
 }
 
 export const CHAT_EFFORT_ARGUMENT_SPEC = {
-  valid: ["low", "medium", "high", "xhigh", "fast", "balanced", "deep", "--json"] as const,
-  examples: ["/effort low", "/effort medium", "/effort high", "/effort xhigh --json"] as const,
-  expected: "expected low|medium|high|xhigh|fast|balanced|deep"
+  valid: ["low", "medium", "high", "xhigh", "max", "fast", "balanced", "deep", "--json"] as const,
+  examples: ["/effort", "/effort high", "/effort max", "/effort xhigh --json"] as const,
+  expected: "expected low|medium|high|xhigh|max|fast|balanced|deep"
 };
 
 // ── W2-18: HUD effort chip · alt+, / alt+. stepping · budget amber ────────────────────────────────
@@ -64,7 +70,8 @@ export const EFFORT_COST_WEIGHT: Readonly<Record<ChatNativeReasoningEffort, numb
   low: 0.5,
   medium: 1,
   high: 2,
-  xhigh: 4
+  xhigh: 4,
+  max: 8
 };
 
 /**
@@ -94,13 +101,23 @@ export interface EffortStepOutcome {
 }
 
 /**
- * Step the native reasoning effort one rung. `up` = deeper (toward xhigh), `down` = faster (toward low).
+ * Step the native reasoning effort one rung. `up` = deeper (toward the top rung), `down` = faster (toward low).
+ * `ladder` is the rungs the current model offers (default: the whole native ladder), so stepping never lands
+ * on a level the model would not take; a current level the ladder lacks starts from its closest lower rung.
  * At the top/bottom rung it does not wrap — it returns `changed:false, atBoundary:true` with a plain
  * notice so the keypress produces honest feedback rather than a silent no-op.
  */
-export function stepChatEffort(current: string | undefined, direction: EffortStepDirection): EffortStepOutcome {
-  const from = canonicalChatEffortMode(current ?? "medium");
-  const order = CHAT_NATIVE_REASONING_EFFORTS;
+export function stepChatEffort(
+  current: string | undefined,
+  direction: EffortStepDirection,
+  ladder: readonly ChatNativeReasoningEffort[] = CHAT_NATIVE_REASONING_EFFORTS
+): EffortStepOutcome {
+  const order = ladder.length > 0 ? ladder : CHAT_NATIVE_REASONING_EFFORTS;
+  const wanted = canonicalChatEffortMode(current ?? "medium");
+  const wantedRank = CHAT_NATIVE_REASONING_EFFORTS.indexOf(wanted);
+  const from = order.includes(wanted)
+    ? wanted
+    : [...order].reverse().find((level) => CHAT_NATIVE_REASONING_EFFORTS.indexOf(level) < wantedRank) ?? order[0]!;
   const index = order.indexOf(from);
   const next = index + (direction === "up" ? 1 : -1);
   if (next < 0 || next >= order.length) {

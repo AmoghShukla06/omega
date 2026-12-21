@@ -20,6 +20,7 @@ import {
   type ChatCompletionsCompatibleOptions,
   type StructuredResponsesOptions
 } from "./models.js";
+import type { ModelLimits } from "./model-registry/capabilities.js";
 import { ownField } from "./own-fields.js";
 import type {
   JsonObject,
@@ -129,6 +130,8 @@ export interface OpenAIAdaptiveProviderOptions {
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
   readonly totalTimeoutMs?: number;
+  readonly firstByteTimeoutMs?: number;
+  readonly streamIdleTimeoutMs?: number;
   readonly apiMode?: OpenAIApiMode;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Deterministic sticky `prompt_cache_key` (e.g., `omega-sess-<sessionId>`). */
@@ -142,6 +145,12 @@ export interface OpenAIAdaptiveProviderOptions {
   readonly store?: boolean;
   /** Keep system/developer messages inside `input` for maximal `/v1/responses` KV prefix caching. Defaults to `true`. */
   readonly cacheSystemInInput?: boolean;
+  /**
+   * When `true`, declares `keepsTurnHints = true` on both `/v1/responses` and `/v1/chat/completions`
+   * so mid-trajectory turn hints stay append-only. Defaults to `true` on `/v1/responses` and `false`
+   * on `/v1/chat/completions`; set `false` to opt out on both.
+   */
+  readonly keepsTurnHints?: boolean;
   /** Chat Completions compatibility options forwarded on chat transport or `auto` fallback. */
   readonly replayReasoningRecentTurns?: number;
   readonly thoughtSignatureFallback?: boolean;
@@ -150,6 +159,8 @@ export interface OpenAIAdaptiveProviderOptions {
   readonly parallelToolCalls?: boolean;
   readonly strictTools?: boolean | null;
   readonly metadata?: JsonObject;
+  /** Optional route token limits forwarded to both Responses and Chat Completions transports. */
+  readonly limits?: ModelLimits;
 }
 
 /**
@@ -166,6 +177,8 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   readonly stickyPromptCacheKey: string;
   readonly honorsMaxOutputTokens = true;
   readonly billing = "paid" as const;
+  readonly billingSource = "caller" as const;
+  readonly limits?: ModelLimits;
 
   private readonly normalizedBaseUrl: string;
   private readonly responsesProvider: StructuredResponsesProvider;
@@ -181,6 +194,9 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     this.preferResponses =
       this.apiMode === "responses" ||
       (this.apiMode === "auto" && isResponsesPreferredModel(options.model));
+    if (options.limits !== undefined) {
+      this.limits = options.limits;
+    }
 
     const envKey = options.env?.[OPENAI_PROMPT_CACHE_KEY_ENV]?.trim();
     const explicitKey = options.promptCacheKey?.trim();
@@ -197,12 +213,15 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       id: options.id,
       model: options.model,
       baseUrl: this.normalizedBaseUrl,
+      ...(options.limits !== undefined ? { limits: options.limits } : {}),
       ...(options.apiKey !== undefined ? { apiKey: options.apiKey } : {}),
       ...(options.token !== undefined ? { token: options.token } : {}),
       ...(options.defaultHeaders !== undefined ? { defaultHeaders: options.defaultHeaders } : {}),
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       ...(outputCap !== undefined ? { maxOutputTokens: outputCap } : {}),
       ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
       ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
@@ -212,7 +231,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
       store: options.store ?? false,
       reasoningModel: isResponsesPreferredModel(options.model),
-      keepsTurnHints: true,
+      keepsTurnHints: options.keepsTurnHints !== false,
       cacheSystemInInput: options.cacheSystemInInput !== false,
       defaultPromptCacheKey: this.stickyPromptCacheKey
     };
@@ -221,25 +240,29 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       id: options.id,
       model: options.model,
       baseUrl: this.normalizedBaseUrl,
+      ...(options.limits !== undefined ? { limits: options.limits } : {}),
       ...(options.apiKey !== undefined ? { apiKey: options.apiKey } : {}),
       ...(options.token !== undefined ? { token: options.token } : {}),
       ...(options.defaultHeaders !== undefined ? { defaultHeaders: options.defaultHeaders } : {}),
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       ...(options.defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens: options.defaultMaxOutputTokens } : {}),
       ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
       ...(options.replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns: options.replayReasoningRecentTurns } : {}),
       ...(options.thoughtSignatureFallback !== undefined ? { thoughtSignatureFallback: options.thoughtSignatureFallback } : {}),
       ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
       ...(options.supportsToolChoiceNone !== undefined ? { supportsToolChoiceNone: options.supportsToolChoiceNone } : {}),
-      ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {})
+      ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),
+      ...(options.keepsTurnHints !== undefined ? { keepsTurnHints: options.keepsTurnHints } : {})
     };
 
     this.responsesProvider = new StructuredResponsesProvider(responsesOptions);
     this.chatProvider = new ChatCompletionsCompatibleProvider(chatOptions);
 
-    if (this.preferResponses) {
+    if (options.keepsTurnHints === true || (options.keepsTurnHints !== false && this.preferResponses)) {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
     }
   }

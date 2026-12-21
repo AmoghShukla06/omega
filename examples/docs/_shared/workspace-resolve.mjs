@@ -21,7 +21,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isInternalPackageDir } from "../../../scripts/lib/internal-packages.mjs";
 
@@ -125,20 +125,39 @@ function toWorkspaceSpecifier(specifier) {
   return undefined;
 }
 
+function resolveAnchors(context) {
+  const anchors = [];
+  if (typeof context?.parentURL === "string" && context.parentURL.startsWith("file:")) {
+    anchors.push(context.parentURL);
+  }
+  anchors.push(pathToFileURL(join(process.cwd(), "_omega_resolve.mjs")).href);
+  for (const dir of (process.env.NODE_PATH ?? "").split(delimiter)) {
+    if (!dir) continue;
+    anchors.push(pathToFileURL(join(dirname(dir), "_omega_resolve.mjs")).href);
+    anchors.push(pathToFileURL(join(dir, "_omega_resolve.mjs")).href);
+  }
+  return [...new Set(anchors)];
+}
+
+function unbuiltError(specifier, publicSpecifier, entry) {
+  return new Error(
+    `${specifier} resolves to ${relative(DEFAULT_REPO, entry.runtimeFile)}, which does not exist. ` +
+      `Build the checkout (pnpm build) or install ${publicSpecifier ?? specifier}.`
+  );
+}
+
 /** Where an unlinked `@omega/*` or published `@future-agi/omega*` specifier resolves after Node could not find it; rethrows `error` otherwise. */
-function fallback(specifier, error) {
+function fallbackSetup(specifier, error) {
   if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
   const workspaceSpecifier = toWorkspaceSpecifier(specifier);
   if (workspaceSpecifier === undefined) throw error;
   const entry = workspaceExports().get(workspaceSpecifier);
-  if (entry === undefined) throw error;
-  if (!existsSync(entry.runtimeFile)) {
-    throw new Error(
-      `${specifier} resolves to ${relative(DEFAULT_REPO, entry.runtimeFile)}, which does not exist. ` +
-        "Build the packages first (pnpm build)."
-    );
+  if (entry !== undefined && existsSync(entry.runtimeFile)) {
+    return { done: { url: pathToFileURL(entry.runtimeFile).href, shortCircuit: true } };
   }
-  return { url: pathToFileURL(entry.runtimeFile).href, shortCircuit: true };
+  const publicSpecifier = toPublicSpecifier(workspaceSpecifier);
+  if (publicSpecifier === undefined) throw error;
+  return { entry, publicSpecifier };
 }
 
 /** Node module hook (`module.register`, off-thread): resolve an unlinked `@omega/*` specifier through its package's exports. */
@@ -146,7 +165,17 @@ export async function resolve(specifier, context, nextResolve) {
   try {
     return await nextResolve(specifier, context);
   } catch (error) {
-    return fallback(specifier, error);
+    const step = fallbackSetup(specifier, error);
+    if (step.done) return step.done;
+    for (const parentURL of resolveAnchors(context)) {
+      try {
+        return await nextResolve(step.publicSpecifier, { ...context, parentURL });
+      } catch {
+        // try next search anchor
+      }
+    }
+    if (step.entry !== undefined) throw unbuiltError(specifier, step.publicSpecifier, step.entry);
+    throw error;
   }
 }
 
@@ -155,6 +184,16 @@ export function resolveSync(specifier, context, nextResolve) {
   try {
     return nextResolve(specifier, context);
   } catch (error) {
-    return fallback(specifier, error);
+    const step = fallbackSetup(specifier, error);
+    if (step.done) return step.done;
+    for (const parentURL of resolveAnchors(context)) {
+      try {
+        return nextResolve(step.publicSpecifier, { ...context, parentURL });
+      } catch {
+        // try next search anchor
+      }
+    }
+    if (step.entry !== undefined) throw unbuiltError(specifier, step.publicSpecifier, step.entry);
+    throw error;
   }
 }

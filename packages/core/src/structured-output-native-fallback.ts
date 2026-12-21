@@ -5,8 +5,9 @@
  * stops sending that format.
  */
 
-import { isOneKeyResendForbidden } from "./one-key-gateway-evidence.js";
+import { isOneKeyResendForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 import type { NativeStructuredOutputWithRouteDefault } from "./structured-output-native.js";
+import { ownJsonCopy, regExpTest } from "./own-fields.js";
 import type { JsonObject } from "./types.js";
 
 /**
@@ -150,4 +151,61 @@ function bodyWithoutStrict(body: string): string | undefined {
     return rest;
   });
   return found ? JSON.stringify({ ...object, tools }) : undefined;
+}
+
+/** What a vendor error says when it rejects `prompt_cache_key`. */
+const NAMES_PROMPT_CACHE_KEY = /\bprompt_cache_key\b/i;
+
+/** `body` with `prompt_cache_key` removed, or `undefined` when absent or unparseable. */
+function bodyWithoutPromptCacheKey(body: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  const object = asObject(parsed);
+  if (object === undefined || !("prompt_cache_key" in object)) return undefined;
+  const { prompt_cache_key: _removed, ...rest } = object;
+  return JSON.stringify(ownJsonCopy(rest));
+}
+
+/**
+ * Retry once without `prompt_cache_key` when a strict OpenAI-compatible endpoint refuses it with
+ * HTTP 400 or 422 naming `prompt_cache_key`, and invoke `onUnsupported` once accepted so
+ * subsequent requests omit `prompt_cache_key` up front. Never retries if one-key gateway evidence
+ * forbids a resend.
+ */
+export function promptCacheKeyFallbackFetch(
+  fetchImpl: typeof fetch,
+  onUnsupported?: () => void
+): typeof fetch {
+  let refused = false;
+  const fallback = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+    if (init === undefined || typeof init.body !== "string") return fetchImpl(input, init);
+    const body = init.body;
+    if (refused) return fetchImpl(input, { ...init, body: bodyWithoutPromptCacheKey(body) ?? body });
+    const response = await fetchImpl(input, init);
+    if (response.status !== 400 && response.status !== 422) return response;
+    const stripped = bodyWithoutPromptCacheKey(body);
+    if (stripped === undefined) return response;
+    if (isOneKeyResendForbidden(response)) return response;
+    const canClone = typeof response.clone === "function";
+    const text = canClone
+      ? await response.clone().text().catch(() => "")
+      : await response.text().catch(() => "");
+    if (!regExpTest(NAMES_PROMPT_CACHE_KEY, text)) {
+      if (canClone) return response;
+      const rebuilt = new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers });
+      const evidence = oneKeyGatewayEvidenceOf(response);
+      return evidence !== undefined ? withOneKeyGatewayEvidence(rebuilt, evidence) : rebuilt;
+    }
+    const retried = await fetchImpl(input, { ...init, body: stripped });
+    if (retried.status !== 400 && retried.status !== 422) {
+      refused = true;
+      onUnsupported?.();
+    }
+    return retried;
+  };
+  return fallback as typeof fetch;
 }

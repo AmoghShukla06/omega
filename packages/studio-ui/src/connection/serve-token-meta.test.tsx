@@ -1,4 +1,4 @@
-// OME-1047, around the card: the `studio-serve-token` meta value omega serve fills (a path relative to the project
+// around the card: the `studio-serve-token` meta value omega serve fills (a path relative to the project
 // when the file is in it, else ~/<path> under the home folder or outside:<file name>), the command that prints a file
 // whose path needs shell quoting, the card for a file outside the project, and the general words when the page names no
 // source (omega dev, or an unfilled meta).
@@ -50,7 +50,7 @@ const GENERAL_WORDS =
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe("OME-1047: the studio-serve-token meta", () => {
+describe("the studio-serve-token meta", () => {
   it("is the path relative to the project for a file in it, outside:<name> for one outside project and home, env for the variable, empty for none", () => {
     const file = (name: string) => ({ kind: "file", file: name, project: PROJECT }) as const;
     expect(studioUiServeTokenMeta(file(path.join(PROJECT, ".omega", "studio.token")))).toBe(`file:${path.join(".omega", "studio.token")}`);
@@ -72,7 +72,7 @@ describe("OME-1047: the studio-serve-token meta", () => {
   });
 });
 
-describe("OME-1047: the card for a named token file", () => {
+describe("the card for a named token file", () => {
   it("quotes a path for the shell when it needs quoting", () => {
     expect(serveTokenCommand(".omega/studio.token")).toBe("cat .omega/studio.token");
     expect(serveTokenCommand("tokens/my token")).toBe("cat 'tokens/my token'");

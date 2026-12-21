@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/worker.md": {
-      "packages/cli/src/cli-main.ts:1496-1510": [{ "text": "", "sha": "20739745493e" }],
-      "packages/cli/src/cli-main.ts:5835-5846": [{ "text": "if (activate) {", "sha": "bc4eb08b7b92" }],
-      "packages/cli/src/cli-main.ts:5863-5878": [{ "text": "function printPersonalServicePlan(", "sha": "4c8c5799eade" }],
-      "packages/cli/src/cli-main.ts:5910-5939": [{ "text": "applied.push(action.id);", "sha": "c45a23e0090e" }],
-      "packages/cli/src/cli-main.ts:5947-5955": [{ "text": "? \"Applied: nothing applied (no automatic action in this plan could run)\"", "sha": "649b08dc87d8" }],
-      "packages/cli/src/cli-main.ts:5968-5996": [{ "text": "try {", "sha": "bb8854f012ca" }],
-      "packages/cli/src/cli-main.ts:8596-8670": [{ "text": "? evalErroredResultLine(input.result)", "sha": "0691f7de273b" }],
-      "packages/cli/src/cli-main.ts:8762-8772": [{ "text": "worker: summarizeWorkerResult(input.result),", "sha": "e2ecde8e5986" }],
+      "packages/cli/src/cli-main.ts:1540-1554": [{ "text": "", "sha": "20739745493e" }],
+      "packages/cli/src/cli-main.ts:5883-5894": [{ "text": "", "sha": "6e3255a76297" }],
+      "packages/cli/src/cli-main.ts:5932-5947": [{ "text": "plan: PersonalServicePlan,", "sha": "5d1a79cb400d" }],
+      "packages/cli/src/cli-main.ts:5979-6008": [{ "text": "if (options.activateService) {", "sha": "4008cc836969" }],
+      "packages/cli/src/cli-main.ts:6016-6024": [{ "text": ": undefined", "sha": "dd2e4f764aa0" }],
+      "packages/cli/src/cli-main.ts:6037-6065": [{ "text": "const response = await fetch(new URL(\"/health\", serverUrl), { signal: controller.signal });", "sha": "b4f3e53315b6" }],
+      "packages/cli/src/cli-main.ts:8829-8903": [{ "text": ":`Result: ${verdict} (${input.result.passedCases}/${input.result.caseResults.length} cases, score ${input.result.score.toFixed(3)}${errored > 0 ? `; ${errored} errored` : \"\"})`,", "sha": "9937f48aa54c" }],
+      "packages/cli/src/cli-main.ts:8995-9005": [{ "text": "exit: {", "sha": "dfb74c610d05" }],
       "packages/cli/src/worker-exit-code.ts:13-18": [{ "text": "/** Every drained run finished; nothing failed. */", "sha": "565f50dfdc82" }],
       "packages/cli/src/worker-exit-code.ts:45-73": [{ "text": "export function workerExitVerdict(input: {", "sha": "90f4f91b3d57" }],
       "packages/core/src/runs.ts:1228-1250": [{ "text": "return claimed;", "sha": "87b644a74cf2" }]

@@ -46,7 +46,7 @@ async function readRun(writeGuard: boolean | undefined) {
   ]);
   try {
     const profile = leanProfile({ maxTurns: 4, ...(writeGuard === undefined ? {} : { writeGuard }) });
-    const result = await createHarnessAgent({ profile, provider: recording.provider, env: {} })
+    const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, sandboxKind: "local" })
       .runTask({ taskId: "wg-pollution", goal: "Read note.txt", workdir, allowedTools: ["file_read"] });
     const tools = (recording.requests.at(-1)?.messages ?? []).filter((m) => m.role === "tool").map(textOf);
     return { result, tools, requests: recording.requests.length };
@@ -77,7 +77,7 @@ describe("r7 P1-1: the write guard under a polluted Object.prototype", () => {
       const recording = scripted([{ content: "", toolCalls: [{ id: "c1", name: "counter", arguments: {} }] }, { content: "done" }]);
       try {
         const profile = leanProfile({ maxTurns: 4, ...(writeGuard === undefined ? {} : { writeGuard }) });
-        const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: [counter()] })
+        const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: [counter()], sandboxKind: "local" })
           .runTask({ taskId: "wg-pollution-field", goal: "Count", workdir, allowedTools: ["counter"] });
         return { status: result.status, toolFailures: result.toolFailures, tools: (recording.requests.at(-1)?.messages ?? []).filter((m) => m.role === "tool").map(textOf) };
       } finally { rmSync(workdir, { recursive: true, force: true }); }
@@ -99,7 +99,7 @@ describe("r7 P1-1: the write guard under a polluted Object.prototype", () => {
       const recording = scripted([{ content: "", toolCalls: [{ id: "p1", name: "pin", arguments: {} }] }, { content: "done" }]);
       try {
         const profile = leanProfile({ maxTurns: 4, ...(writeGuard === undefined ? {} : { writeGuard }) });
-        const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: [tool] })
+        const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: [tool], sandboxKind: "local" })
           .runTask({ taskId: "wg-pin", goal: "Pin", workdir, allowedTools: ["pin"] });
         return { status: result.status, toolFailures: result.toolFailures, pinned: Object.getOwnPropertyDescriptor(tool, "pinned")?.value };
       } finally { rmSync(workdir, { recursive: true, force: true }); }

@@ -54,7 +54,7 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
     rmSync(home, { recursive: true, force: true });
   });
 
-  const env = (): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "" } as NodeJS.ProcessEnv);
+  const env = (): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "", OMEGA_DOCTOR_BROWSER_PROBE: "off" } as NodeJS.ProcessEnv);
   const run = async (args: string[], host: object): Promise<{ code: number; out: string }> => {
     let out = "";
     const code = await runDoctorCommand(args, { ...host, env: env(), workspace, stdout: { write(value: string) { out += value; return true; } } });
@@ -82,7 +82,7 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
     expect(code).toBe(0);
     const report = JSON.parse(out) as { ok: boolean; summary: Record<string, number>; checks: Array<Record<string, unknown>> };
     expect(report.ok).toBe(true);
-    expect(report.summary).toEqual({ ok: 9, warn: 2, fail: 0 });
+    expect(report.summary).toEqual({ ok: 10, warn: 2, fail: 0 });
     expect(report.checks.map((check) => check.id)).toEqual([...DOCTOR_CHECK_IDS, DOCTOR_HOST_SANDBOX_ID]);
     const row = report.checks.at(-1)!;
     expect(row).toMatchObject({ id: DOCTOR_HOST_SANDBOX_ID, group: "core", label: "shell sandbox", status: "warn", fixHint: SYSCTL_FIX });

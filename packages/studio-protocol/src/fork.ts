@@ -86,7 +86,7 @@ export interface StudioForkRequest {
    * checkpoint's own native id, as read from the thread's subgraph checkpoint list. Absent: a root checkpoint.
    */
   readonly checkpointNs?: string;
-  /** Nodes of the top-level workflow to pause before or after when this fork or replay executes (OME-1561). */
+  /** Nodes of the top-level workflow to pause before or after when this fork or replay executes. */
   readonly breakpoints?: StudioBreakpoints;
 }
 
@@ -137,7 +137,7 @@ export interface StudioForkPlan {
   readonly loops?: readonly StudioForkLoopPlan[];
   /** Present when the run uses a workflow graph that changed since the checkpoint, accepted through `allowGraphChange`. */
   readonly graphChange?: { readonly warning: string };
-  /** Present when the request carried breakpoints that apply to steps this fork or replay can run (OME-1561). */
+  /** Present when the request carried breakpoints that apply to steps this fork or replay can run. */
   readonly breakpoints?: StudioBreakpoints;
 }
 

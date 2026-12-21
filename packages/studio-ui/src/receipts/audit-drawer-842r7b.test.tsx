@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7b (walk): the run record says who decided with the words chat and Timing use ("the access token", "you"),
+// round 7b (walk): the run record says who decided with the words chat and Timing use ("the access token", "you"),
 // reads capture mode from the server's content-lane-off capability (not from Try this call), and words a withheld value as
 // chat does ("(content capture off)"), with the off paragraph naming what each surface shows. Deterministic fixtures only.
 import { act } from "react";
@@ -55,7 +55,7 @@ async function render(shown: readonly StudioListedReceipt[], capabilities: reado
 const who = () => [...host.querySelectorAll(".receipt-who")].map((node) => node.textContent ?? "");
 const lines = () => [...host.querySelectorAll('[data-testid="chain-content"] p')].map((node) => node.textContent);
 
-describe("OME-842 r7b: one actor wording in the run record", () => {
+describe("r7b: one actor wording in the run record", () => {
   it("says the access token, you, a schedule and a signed-in user's id, as chat and Timing do", async () => {
     await render([receipt(1, { actor: "token" }), receipt(2, { actor: "local" }), receipt(3, { actor: "cron" }), receipt(4, { actor: "user:ada" })], ["receipts"]);
     const said = who();
@@ -67,7 +67,7 @@ describe("OME-842 r7b: one actor wording in the run record", () => {
   });
 });
 
-describe("OME-842 r7b: capture mode comes from the content-lane-off capability", () => {
+describe("r7b: capture mode comes from the content-lane-off capability", () => {
   const recorded = () => [decision(1, { decision: "respond", response: "Offer a voucher instead.", deliveredAs: "tool_result" })];
 
   it("a server with local capture and no run store (no Try this call) says capture is on", async () => {
@@ -81,7 +81,7 @@ describe("OME-842 r7b: capture mode comes from the content-lane-off capability",
   });
 });
 
-describe("OME-842 r7b: capture-off wording matches chat", () => {
+describe("r7b: capture-off wording matches chat", () => {
   it("entries say (content capture off), the chat label's phrase", async () => {
     await render([
       decision(1, { decision: "respond", response: "reviewer note withheld", responseWithheld: true, deliveredAs: "tool_result" }),

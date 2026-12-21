@@ -29,7 +29,8 @@ export async function startPlanHost(options: PlanHostOptions) {
   const harness = await defineHarness({
     name: "plan-host",
     rootDir: mkdtempSync(join(tmpdir(), "plan-host-")),
-    now: () => Date.parse("2026-09-27T00:00:00.000Z")
+    now: () => Date.parse("2026-09-27T00:00:00.000Z"),
+    sandbox: "local"
   }).start();
   const os = harness.os;
   const workspace = await os.sandbox.createWorkspace({ label: "plan" });

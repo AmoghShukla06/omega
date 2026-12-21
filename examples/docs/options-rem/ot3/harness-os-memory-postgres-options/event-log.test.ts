@@ -101,7 +101,8 @@ test("no client and no connection string, or a name that is not an identifier, f
       name: "desk",
       rootDir: join(root, "state"),
       sandboxOptions: { baseDir: join(root, "sandboxes") },
-      memory: { postgresEventLog }
+      memory: { postgresEventLog },
+      sandbox: "local"
     }).start();
   const persistence = (error: { code?: string }) => error.code === "MEV_INVALID_PERSISTENCE";
   await assert.rejects(start({}), persistence);

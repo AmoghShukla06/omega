@@ -1,4 +1,4 @@
-// OME-1160 (S4, full-screen chat): the TUI turn path sends the project's memory blocks to the model each turn, as line mode
+// (S4, full-screen chat): the TUI turn path sends the project's memory blocks to the model each turn, as line mode
 // does. The blocks are read at each turn start, so a block created after the chat started reaches the next turn; the
 // section is fenced as untrusted data (each block's text one JSON string under a header that says so); --no-memory-blocks
 // (or the chat config's "memoryBlocks": false) keeps them out; /context in the TUI says "sent to the model each turn" with
@@ -32,12 +32,12 @@ class CaptureProvider implements ModelProvider {
   }
 }
 
-// OME-1160 L4k2 brief: "normalise every machine-specific part of the request the test builds: the cwd/workspace path, the
+// L4k2 brief: "normalise every machine-specific part of the request the test builds: the cwd/workspace path, the
 // OS tmpdir, $HOME, any absolute path that comes from the test's own temp dirs ... keep everything else byte-exact".
 // The test's temp workspace, the run's cwd, the OS tmpdir and the home directory (each also as its real path, as macOS
 // resolves /var to /private/var) become <WS>, <cwd>, <tmp> and <home>, the longest path first; the value of the
 // operating environment's platform line (linux-x64, darwin-arm64) becomes <platform>.
-// OME-1160 L4k2 pins brief: "make the two no-block request pins machine-independent (rig == fleet)". The one part of
+// L4k2 pins brief: "make the two no-block request pins machine-independent (rig == fleet)". The one part of
 // these requests that differs by machine is the deferred browser family in the tools line ("browser automation
 // (`browser_open` and page actions); "): chat lists it when the machine has a Playwright Chromium or a system
 // Chrome/Chromium/Edge. The canonical form drops that clause, so the bytes hash the same with or without a browser.
@@ -57,7 +57,7 @@ function systemOf(request: ModelRequest): string {
   return String(request.messages.find((message) => message.role === "system")?.content ?? "");
 }
 
-describe("the full-screen omega chat sends the project's memory blocks each turn (OME-1160)", () => {
+describe("the full-screen omega chat sends the project's memory blocks each turn", () => {
   let controller: ChatTuiController | undefined;
   let ws: string | undefined;
   afterEach(async () => {
@@ -68,7 +68,7 @@ describe("the full-screen omega chat sends the project's memory blocks each turn
   });
 
   async function tui(memory: InMemoryMemoryStore, provider: CaptureProvider, extra: readonly string[] = []) {
-    ws = await mkdtemp(path.join(tmpdir(), "omega-ome1160-tui-blocks-"));
+    ws = await mkdtemp(path.join(tmpdir(), "omega-ref1160-tui-blocks-"));
     const workspace = ws;
     const messages: string[] = [];
     const settled: number[] = [];
@@ -167,14 +167,14 @@ describe("the full-screen omega chat sends the project's memory blocks each turn
   }, 90_000);
 });
 
-/** sha256 of the normalized TUI request bytes of a two-turn chat with no block, taken at BASE (lane/omega-memory/ome1160-block-use 59665a1a). */
-// OME-1160 rebase brief: "APPLY, in order, onto BASE" (L4i FINAL 6e6bbcd5) "... the not-in-memory section"; re-recorded on
+/** sha256 of the normalized TUI request bytes of a two-turn chat with no block, taken at BASE (lane/omega-memory/block-use 59665a1a). */
+// rebase brief: "APPLY, in order, onto BASE" (L4i FINAL 6e6bbcd5) "... the not-in-memory section"; re-recorded on
 // L4i FINAL plus the not-in-memory commits with no block feature (tree 1882627c), whose TUI requests hash the same.
-// OME-1160 r2 brief: "Shorten the chat not-in-memory instruction ... one short line"; re-recorded (was 40293583) with the
+// r2 brief: "Shorten the chat not-in-memory instruction ... one short line"; re-recorded (was 40293583) with the
 // one-line wording: these bytes with that line put back to the earlier two-line section hash to 40293583.
-// OME-1160 L4k2 brief: "Re-record both pins on the normalised bytes"; re-recorded (was 34b8993b) on machineNeutral's bytes,
+// L4k2 brief: "Re-record both pins on the normalised bytes"; re-recorded (was 34b8993b) on machineNeutral's bytes,
 // so the hash reads no temp dir, home or platform. These normalised bytes with <platform> put back to linux-x64 (the
 // workspace was <WS> in the earlier bytes too) hash to 34b8993b, the pin whose chain to 40293583 is above.
-// OME-1160 L4k2 pins brief: "Re-pin ONCE to that value"; the rig's bytes (with the browser family, 1b5c23c6) and this fleet
+// L4k2 pins brief: "Re-pin ONCE to that value"; the rig's bytes (with the browser family, 1b5c23c6) and this fleet
 // VM's bytes (without it) both reduce, in machineNeutral's canonical form, to the bytes this hash pins: one pin for every machine.
 const BASE_NO_BLOCK_TUI_REQUEST_SHA256 = "670ca65061d076920b17c04f36a0b37ab1567022e83a9b1ea28268fb7975fa33";

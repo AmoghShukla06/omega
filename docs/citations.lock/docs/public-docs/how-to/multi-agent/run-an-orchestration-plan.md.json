@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/multi-agent/run-an-orchestration-plan.md": {
-      "packages/cli/src/agent-mailbox-command.ts:404-408": [{ "text": "function agentMailboxStorePath(args: string[]): string {", "sha": "1c419ece880e" }],
+      "packages/cli/src/agent-mailbox-command.ts:407-411": [{ "text": "function agentMailboxStorePath(args: string[]): string {", "sha": "1c419ece880e" }],
       "packages/cli/src/orchestrate-command.ts:188-196": [{ "text": "function resolveExitCode(", "sha": "a1f6868adb00" }],
       "packages/cli/src/orchestrate-command.ts:256-271": [{ "text": "function validatePlanInput(raw: unknown): CreateAgentOrchestrationPlanInput {", "sha": "227489e0facd" }],
       "packages/cli/src/orchestrate-command.ts:73-134": [{ "text": "async function orchestrateRun(", "sha": "9729633e12bd" }],
@@ -11,16 +11,16 @@
       "packages/core/src/agent-orchestration-scheduler.ts:257-264": [{ "text": "// ------------------------------------------------------------------", "sha": "69408cea0f67" }],
       "packages/core/src/agent-orchestration-scheduler.ts:311-368": [{ "text": "const store = input.mailboxStore ?? new InMemoryAgentMailboxStore();", "sha": "15005e8f637d" }],
       "packages/core/src/agent-orchestration-scheduler.ts:449-459": [{ "text": "function orchestrationReceiptBlockers(receipt: AgentOrchestrationReceipt): string[] {", "sha": "f499d578f743" }],
-      "packages/core/src/agent-orchestration.ts:1054-1059": [{ "text": "if (event.kind === \"agent.task.completed\" && event.task.status === \"succeeded\") {", "sha": "5f8bae14b175" }],
-      "packages/core/src/agent-orchestration.ts:1143-1451": [{ "text": "function collectOrchestrationIssues(plan: AgentOrchestrationPlan, facts: OrchestrationFacts): AgentOrchestrationIssue[] {", "sha": "2c0f5b32b79d" }],
-      "packages/core/src/agent-orchestration.ts:1224-1239": [{ "text": "if (facts.failedWorkIds.has(workItem.id)) {", "sha": "ec9de3109c3d" }],
-      "packages/core/src/agent-orchestration.ts:1463-1465": [{ "text": "function requiresReview(plan: AgentOrchestrationPlan, workItem: AgentOrchestrationWorkItem): boolean {", "sha": "e30d728859cc" }],
+      "packages/core/src/agent-orchestration.ts:1076-1081": [{ "text": "if (event.kind === \"agent.task.completed\" && event.task.status === \"succeeded\") {", "sha": "5f8bae14b175" }],
+      "packages/core/src/agent-orchestration.ts:1183-1491": [{ "text": "function collectOrchestrationIssues(plan: AgentOrchestrationPlan, facts: OrchestrationFacts): AgentOrchestrationIssue[] {", "sha": "2c0f5b32b79d" }],
+      "packages/core/src/agent-orchestration.ts:1264-1279": [{ "text": "if (facts.failedWorkIds.has(workItem.id)) {", "sha": "ec9de3109c3d" }],
+      "packages/core/src/agent-orchestration.ts:1503-1505": [{ "text": "function requiresReview(plan: AgentOrchestrationPlan, workItem: AgentOrchestrationWorkItem): boolean {", "sha": "e30d728859cc" }],
       "packages/core/src/agent-orchestration.ts:361-367": [{ "text": "export function createAgentOrchestrationPlan(input: CreateAgentOrchestrationPlanInput): AgentOrchestrationPlan {", "sha": "4a9c28750023" }],
-      "packages/core/src/agent-orchestration.ts:361-398": [{ "text": "export function createAgentOrchestrationPlan(input: CreateAgentOrchestrationPlanInput): AgentOrchestrationPlan {", "sha": "7248db6a626c" }],
-      "packages/core/src/agent-orchestration.ts:462-467": [{ "text": "export function createAgentOrchestrationProgressEvents(input: AgentOrchestrationProgressInput): readonly AgentInteractionEvent[] {", "sha": "bd5c25e60ca9" }],
-      "packages/core/src/agent-orchestration.ts:462-691": [{ "text": "export function createAgentOrchestrationProgressEvents(input: AgentOrchestrationProgressInput): readonly AgentInteractionEvent[] {", "sha": "aa241526bedc" }],
-      "packages/core/src/agent-orchestration.ts:654-687": [{ "text": "if (input.learnedMemoryRefs !== undefined && input.learnedMemoryRefs.length > 0) {", "sha": "d66e68df5994" }],
-      "packages/core/src/agent-orchestration.ts:693-704": [{ "text": "export function createAgentOrchestrationReceipt(input: CreateAgentOrchestrationReceiptInput): AgentOrchestrationReceipt {", "sha": "c8f4a98a3da7" }]
+      "packages/core/src/agent-orchestration.ts:361-415": [{ "text": "export function createAgentOrchestrationPlan(input: CreateAgentOrchestrationPlanInput): AgentOrchestrationPlan {", "sha": "b262597754c8" }],
+      "packages/core/src/agent-orchestration.ts:479-484": [{ "text": "export function createAgentOrchestrationProgressEvents(input: AgentOrchestrationProgressInput): readonly AgentInteractionEvent[] {", "sha": "bd5c25e60ca9" }],
+      "packages/core/src/agent-orchestration.ts:479-708": [{ "text": "export function createAgentOrchestrationProgressEvents(input: AgentOrchestrationProgressInput): readonly AgentInteractionEvent[] {", "sha": "aa241526bedc" }],
+      "packages/core/src/agent-orchestration.ts:671-704": [{ "text": "if (input.learnedMemoryRefs !== undefined && input.learnedMemoryRefs.length > 0) {", "sha": "d66e68df5994" }],
+      "packages/core/src/agent-orchestration.ts:710-721": [{ "text": "export function createAgentOrchestrationReceipt(input: CreateAgentOrchestrationReceiptInput): AgentOrchestrationReceipt {", "sha": "c8f4a98a3da7" }]
     }
   }
 }

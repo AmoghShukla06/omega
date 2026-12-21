@@ -178,7 +178,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega fleet logs <runId> [--since <iso>] [--limit <n>] [--os] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
       "omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
       "omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
-      "omega fleet approvals [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
+      "omega fleet approvals list [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
       "omega fleet approve <approvalId> [--reason <text>] [--edit <json>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
       "omega fleet reject <approvalId> --reason <text> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
       "omega fleet pause <agentOrRun> [--run | --process] [--reason <text>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
@@ -252,12 +252,13 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     family: "gateway",
     lines: [
       "omega gateway --platform telegram --allow <userId> [--allow <userId>…]",
-      "omega gateway <connect|approve|status|disconnect>   owner setup and pairing management",
+      "omega gateway <connect|approve|status|disconnect|unpair>   owner setup and pairing management",
       "omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]",
       "omega gateway disconnect <platform>",
       "omega gateway approve <CODE> [--account <id>]",
       "omega gateway status",
-      "omega gateway list"
+      "omega gateway list",
+      "omega gateway unpair <platform> <user-id>"
     ]
   },
   {
@@ -266,7 +267,10 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     family: "provider",
     lines: [
       "omega provider <list|catalog|add|remove|default|capabilities|check>",
-      "omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)"
+      "omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)",
+      "omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover] [--project] [--json]   a custom endpoint in ~/.omega/models.json",
+      "omega provider discover <id> [--json]   list a custom provider's /models into ~/.omega/models.json",
+      "omega provider remove <custom id> [--project] [--json]   remove a custom provider, its models and the key --key-stdin stored"
     ]
   },
   {

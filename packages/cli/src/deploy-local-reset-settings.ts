@@ -10,7 +10,7 @@ export class ResetSettingsConfirmationRequired extends DeployConfirmationRequire
 
 /**
  * The only stored env set names whose values the preview shows: named non-secret settings. Every other stored value is
- * shown as its name and length alone, never a byte of it, whatever this invocation remembers (OME-589): a stored value
+ * shown as its name and length alone, never a byte of it, whatever this invocation remembers: a stored value
  * is not necessarily registered or remembered in this process, so no mask can be relied on to find it.
  */
 const SHOWN_SETTING_VALUES: ReadonlySet<string> = new Set(["LOG_LEVEL", "NODE_ENV", "PORT", "TZ"]);

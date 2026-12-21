@@ -8,14 +8,16 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { buildCatalog } from "@omega/hub";
 import { capabilityPacksCommand } from "../capability-packs-command.js";
+import { regExpTest } from "../own-fields.js";
 import { mcpCommand } from "../mcp-command.js";
 import { pluginCommand } from "../plugin-command.js";
 import { addCommand, type HubAddDelegates } from "./hub-add.js";
 import { checkCommand } from "./hub-check.js";
 import { listCommand, loadCatalog, searchCommand, showCommand } from "./hub-list.js";
 import { newCommand } from "./hub-new.js";
-import { runCommand } from "./hub-run.js";
-import { checkoutRequired, findCheckout, type HubCheckout } from "./hub-runner.js";
+import { runCommand, runEntry } from "./hub-run.js";
+import { readManifest } from "@omega/hub";
+import { checkoutRequired, findBundledHubResolve, findCheckout, type HubCheckout } from "./hub-runner.js";
 import { checkoutCommit, parseGithubFrom, resolveSource } from "./hub-source.js";
 import { registryCommand, usesRegistry } from "./hub-registry-command.js";
 import { checkLocalCopy } from "./registry/blocklist.js";
@@ -46,27 +48,27 @@ export function hubUsage(): string {
   return [
     "omega hub — apps, agents, teams, skills, plugins, MCP servers and workflows you can copy and run",
     "",
-    "  omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   every entry: id, kind, title, what runs with no key",
-    "  omega hub search <words> [--from src] [--json]                         match id, title, tagline, tags and author",
-    "  omega hub show <id> [--from src] [--json]                              files, packages, requirements, key names, commands",
-    "  omega hub add <id> [--dir path] [--from src] [--install] [--yes] [--force]   copy the files and record them in .omega/hub.lock.json",
-    "  omega hub run <id> [--live vendor:model] [--any-model] [--env-file path] [--yes] [-- args]   run it with no key, or with yours",
+    "Checkout and GitHub sources (work offline on a checkout or OMEGA_HUB_DIR, or with --from github:<owner>/<repo>@<ref>):",
+    "  omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--local] [--json]   list id, kind, title and keyless mode",
+    "  omega hub search <words> [--from src] [--local] [--json]               match id, title, tagline, tags and author",
+    "  omega hub show <id> [--from src] [--local] [--json]                    files, packages, requirements, key names, commands",
+    "  omega hub add <id> [--dir path] [--from src] [--install] [--yes] [--force]   copy files and record them in .omega/hub.lock.json",
+    "  omega hub run <id> [--from src] [--live vendor:model] [--any-model] [--env-file path] [--yes] [-- args]   run keyless or live",
     "  omega hub new <id> [--kind k] [--from id] [--author handle] [--dir path]   scaffold an entry, or remix one",
     "  omega hub check [ids...] [--all] [--record] [--jobs n] [--base ref --pr-author h --pr-labels a,b] [--live model --stamp] [--json]",
     "                                                                         the rules CI runs: R1-R15, and P1-P5 with --base",
     "  omega hub index --out file [--commit sha]                              write the catalog (omega-hub-catalog/v1)",
     "",
-    "The Hub registry (Future AGI): every version is checked automatically and approved by a maintainer before",
-    "anyone can list, show, add or run it. Name a registry entry as hub:<publisher>/<name>[@<version>].",
-    "  omega hub login [--registry url] [--token-stdin | --token-file f]     store a Hub token (mode 0600); never printed",
-    "  omega hub logout                                                       forget the stored token",
-    "  omega hub publish [folder] [--notes text] [--wait] [--token-file f]    local checks, pack, upload for review; prints the status page",
-    "  omega hub status [submission-id] [--json]                              your submissions, findings, reviewer notes, decision",
-    "  omega hub list|search ... [--registry url]                             registry by default; --local reads the checkout",
+    "Hosted Hub registry (optional; name an approved entry as hub:<publisher>/<name>[@<version>], or use --local / --from src):",
+    "  omega hub list|search ... [--registry url] [--local]                   query a Hub registry; --local or --from stays offline",
     "  show and add also accept <publisher>/<name>[@<version>]; a local id still reads the checkout.",
     "  omega hub show|add|run hub:<publisher>/<name>[@<version>]              add and run verify the bundle's SHA-256 and digest first",
     "  omega hub outdated [--fix]                                             newer, yanked, removed and moved entries in your lock; --fix rewrites moved references",
     "  omega hub new <id> --from hub:<publisher>/<name>[@<version>] [--dir path]   remix an approved version; then omega hub publish <id>",
+    "  omega hub login [--registry url] [--token-stdin | --token-file f]     store a Hub token (mode 0600); never printed",
+    "  omega hub logout                                                       forget the stored token",
+    "  omega hub publish [folder] [--notes text] [--wait] [--token-file f]    local checks, pack, upload for review; prints the status page",
+    "  omega hub status [submission-id] [--json]                              your submissions, findings, reviewer notes, decision",
     "  Versions are plain MAJOR.MINOR.PATCH with no leading zeros. add and run refuse anything on the Hub blocklist,",
     "  including copies already on disk (run checks the cached list and makes no request); --allow-removed runs a",
     "  removed entry anyway, except one removed for a security issue.",
@@ -175,7 +177,7 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
   const own = rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest;
   const fromAt = own.findIndex((arg) => arg === "--from" || arg.startsWith("--from="));
   const fromArg = fromAt < 0 ? undefined : own[fromAt] === "--from" ? own[fromAt + 1] : own[fromAt]?.slice("--from=".length);
-  const fromValue = ["list", "search", "show", "add"].includes(sub) ? fromArg : undefined;
+  const fromValue = ["list", "search", "show", "add", "run"].includes(sub) ? fromArg : undefined;
   const readsGithub = fromValue !== undefined && parseGithubFrom(fromValue) !== null;
   if ("error" in found && !readsGithub) {
     out(checkoutRequired(sub, found.error));
@@ -249,18 +251,69 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
       return await addCommand(entry, from, checkout, { ...(dir !== undefined ? { dir } : {}), ...(checkout === null ? { runHint: noCheckoutRun(entry.id) } : {}), install: parsed.flags.has("--install"), yes: parsed.flags.has("--yes"), force: parsed.flags.has("--force") }, { cwd, out, now: io.now ?? (() => new Date().toISOString()), delegates });
     }
     if (sub === "run") {
-      const parsed = parse(["--live", "--any-model", "--env-file", "--yes", "--local", "--allow-removed"]);
+      const parsed = parse(["--from", "--live", "--any-model", "--env-file", "--yes", "--local", "--allow-removed"]);
       if (parsed.error) return 2;
       const id = parsed.positional[0];
       if (id === undefined) {
-        out("Usage: omega hub run <id> [--live vendor:model]\n");
+        out("Usage: omega hub run <id> [--from src] [--live vendor:model]\n");
         return 2;
       }
       const live = parsed.values.get("--live");
       const envFile = parsed.values.get("--env-file");
-      return await runCommand(id, runner(), { ...(live !== undefined ? { live } : {}), ...(envFile !== undefined ? { envFile } : {}), anyModel: parsed.flags.has("--any-model"), yes: parsed.flags.has("--yes"), allowRemoved: parsed.flags.has("--allow-removed"), args: parsed.passthrough }, {
+      const runOpts = {
+        ...(live !== undefined ? { live } : {}),
+        ...(envFile !== undefined ? { envFile } : {}),
+        anyModel: parsed.flags.has("--any-model"),
+        yes: parsed.flags.has("--yes"),
+        allowRemoved: parsed.flags.has("--allow-removed"),
+        args: parsed.passthrough
+      };
+      const runIo = {
         cwd, env, out, isTty: io.isTty ?? Boolean(process.stdin.isTTY), confirm: io.confirm ?? promptYesNo, ...(io.spawn ? { spawn: io.spawn } : {})
-      });
+      };
+      const fromOpt = parsed.values.get("--from");
+      if (fromOpt === undefined || fromOpt === "checkout" || parsed.flags.has("--local")) {
+        return await runCommand(id, runner(), runOpts, runIo);
+      }
+      const from = await source(parsed);
+      const entry = loadCatalog(from).entries.find((item) => item.id === id);
+      if (!entry) {
+        out(`No hub entry "${maskEchoedSpan(id)}" in ${maskEchoedSpan(from.label)}. See omega hub list.\n`);
+        return 3;
+      }
+      const entryDir = path.join(from.root, entry.path);
+      const { manifest } = readManifest(entryDir);
+      const blocked = checkLocalCopy({ dir: entryDir, label: `${entry.id} from ${from.label}`, manifest, repoRoot: from.root, digest: entry.digest }, env, { allowRemoved: parsed.flags.has("--allow-removed") });
+      if (blocked.text) out(blocked.text);
+      if (!blocked.proceed) return 1;
+      const sourcePreload = path.join(from.root, "scripts", "hub", "preload.mjs");
+      const sourceLivePreload = path.join(from.root, "scripts", "hub", "live-preload.mjs");
+      const preload = checkout?.preload ?? (existsSync(sourcePreload) ? sourcePreload : undefined);
+      const livePreload = checkout?.livePreload ?? (existsSync(sourceLivePreload) ? sourceLivePreload : undefined);
+      if (preload === undefined || livePreload === undefined) {
+        out(`omega hub run: the runner preloads scripts/hub/preload.mjs and scripts/hub/live-preload.mjs were not found in ${maskEchoedSpan(from.label)}.\n`);
+        return 2;
+      }
+      const runtimeResolve = checkout?.runtimeResolve ?? findBundledHubResolve();
+      const effectiveCheckout: HubCheckout = {
+        repoRoot: from.root,
+        hubDir: path.join(from.root, from.hubDir),
+        preload,
+        livePreload,
+        ...(checkout?.tsx !== undefined ? { tsx: checkout.tsx } : {}),
+        ...(runtimeResolve !== undefined ? { runtimeResolve } : {})
+      };
+      const githubSource = parseGithubFrom(fromOpt);
+      const isTrustedOfficialRef =
+        githubSource !== null &&
+        githubSource.owner.toLowerCase() === "future-agi" &&
+        githubSource.repo.toLowerCase() === "omega" &&
+        (githubSource.ref === "main" || regExpTest(/^v\d+\.\d+\.\d+$/, githubSource.ref));
+      const question =
+        isTrustedOfficialRef && manifest?.author?.kind === "maintainer"
+          ? undefined
+          : `This runs code from ${entry.id} (${from.label}, by @${manifest?.author?.github}) on your machine. Continue?`;
+      return await runEntry({ dir: entryDir, label: `${entry.id} (${from.label})` }, effectiveCheckout, runOpts, runIo, question);
     }
     if (sub === "new") {
       const parsed = parse(["--kind", "--from", "--author", "--dir"]);

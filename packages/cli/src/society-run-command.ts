@@ -37,7 +37,8 @@ import {
   societyRunBudgetStopText,
   societyRunModelReportsNoUsage,
   societyRunModelUnpricedReason,
-  type SocietyRunBudget
+  type SocietyRunBudget,
+  type SocietyRunBudgetInFlight
 } from "./society/run-budget.js";
 
 /** The flags `omega society run` reads; any other `--flag` is refused (society-command.ts). */
@@ -116,10 +117,12 @@ export async function resolveSocietyModel(
     ]);
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model. Read
     // only: unlike the chat's startup load, this never migrates the project config file.
-    const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], loadChatConfig(workspace, env)));
+    const config = loadChatConfig(workspace, env);
+    const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
     if (!chat.ok) return { ok: false, message: chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
-    return { ok: true, provider: chat.provider, ...(chat.model !== undefined ? { model: chat.model } : {}) };
+    const { wrapCliModelRetry } = await import("./backend-provider.js");
+    return { ok: true, provider: wrapCliModelRetry(chat.provider, env), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
   const colon = spec.indexOf(":");
   const vendor = (colon < 0 ? spec : spec.slice(0, colon)).trim();
@@ -181,6 +184,8 @@ export interface SocietyRunReport {
   readonly verification?: SocietyRunVerificationReport;
   readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
   readonly terminatedBy: string | null;
+  /** At a spent budget: the calls already sent and still running, stopped uncounted (run-budget.ts inFlightAtStop). */
+  readonly inFlightAtStop?: SocietyRunBudgetInFlight;
 }
 
 interface RouteOutcome {
@@ -353,7 +358,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
       }
       : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
-    terminatedBy: stoppedBy ?? null, ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
+    terminatedBy: stoppedBy ?? null, ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
   return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
@@ -374,16 +379,26 @@ interface RouteLimits {
 }
 
 function isDockerDaemonReachable(): boolean {
+  // One synchronous `docker info` (about 50 ms, up to 1.5 s) answers every run that starts within
+  // DOCKER_PROBE_REUSE_MS of it: a burst of 1,000 tree runs in one process blocked the event loop for 50 s otherwise.
+  const now = Date.now();
+  if (dockerProbe !== undefined && now - dockerProbe.at < DOCKER_PROBE_REUSE_MS) return dockerProbe.reachable;
+  let reachable = false;
   try {
     const probe = spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], {
       stdio: "ignore",
       timeout: 1500
     });
-    return probe.status === 0;
+    reachable = probe.status === 0;
   } catch {
-    return false;
+    reachable = false;
   }
+  dockerProbe = { at: now, reachable };
+  return reachable;
 }
+
+const DOCKER_PROBE_REUSE_MS = 10_000;
+let dockerProbe: { readonly at: number; readonly reachable: boolean } | undefined;
 
 export function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
   const pythonSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: explicitImage ?? defaultImage, network: "none", timeoutMs: 30_000 });
@@ -588,6 +603,7 @@ export function formatSocietyRun(report: SocietyRunReport): string {
   lines.push(
     `  Roles       : ${report.roles.length > 0 ? report.roles.join(", ") : report.route === "elastic" ? "none (elastic members are lanes of the goal)" : "none"}`,
     `  Usage       : ${report.usage.inputTokens} input tokens, ${report.usage.outputTokens} output tokens`,
+    ...(report.inFlightAtStop !== undefined && report.inFlightAtStop.calls > 0 ? [inFlightLine(report.inFlightAtStop)] : []),
     ...verificationLines,
     `  Terminated  : ${terminatedText}`,
     "",
@@ -596,6 +612,12 @@ export function formatSocietyRun(report: SocietyRunReport): string {
     ""
   );
   return lines.join("\n");
+}
+
+/** The Terminated line's companion at a spent budget: the calls already sent, which the stop and Usage do not count. */
+function inFlightLine(inFlight: SocietyRunBudgetInFlight): string {
+  const calls = inFlight.calls === 1 ? "1 model call was" : `${inFlight.calls} model calls were`;
+  return `  In flight   : ${calls} already sent when the budget was spent; stopped and not in Usage, but a provider may still bill them (prompts about ${inFlight.estimatedInputTokens} input tokens)`;
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

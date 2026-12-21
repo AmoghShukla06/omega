@@ -1,4 +1,4 @@
-// A step panel and the composer on a phone (OME-40, JOURNEY-STUDIO step 4): while a step panel is open in the story's
+// A step panel and the composer on a phone (JOURNEY-STUDIO step 4): while a step panel is open in the story's
 // place, the composer folds to its one line (the box and Send), as it does while the story is read scrolled up, so the
 // panel's Why is not left under it. A tap on the box opens it whole and a problem keeps it open (the same rule). A wide
 // window keeps the composer as it is: only the phone block names the step panel. The browser check is

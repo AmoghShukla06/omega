@@ -1,0 +1,7 @@
+{
+  "id": "resolver",
+  "name": "Resolver",
+  "instructions": "You are a support agent. Using the ticket, your question and the customer's reply, tell the customer what happens next. Two sentences.",
+  "model": "echo",
+  "tools": []
+}

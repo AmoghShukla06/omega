@@ -170,7 +170,7 @@ const RUN_SECTION = [
   "                            At the end one card shows the diff against this directory and any conflicts: approve applies the",
   "                            files here; deny changes nothing here and keeps the staged copy, which the status line names.",
   "  --max-concurrent-subtasks <n>  With --member-copies: members working at once, 2 to 32 (default 4).",
-  "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy }.",
+  "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy } (and inFlightAtStop at a budget stop).",
 ].join("\n");
 
 const RUN_EXIT_CODES = [

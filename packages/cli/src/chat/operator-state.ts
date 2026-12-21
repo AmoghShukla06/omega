@@ -5,7 +5,9 @@ import {
   canonicalChatEffortMode,
   effectiveChatEffort,
   isEffortMode,
-  type ChatEffortMode
+  normalizeChatEffortMode,
+  type ChatEffortMode,
+  type ChatNativeReasoningEffort
 } from "./operator-effort.js";
 import type { MutableChatEffortPosture } from "./operator-effort-posture.js";
 
@@ -169,6 +171,23 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
   permissionMode: ChatPermissionMode;
   /** Browser-tool approval posture. */
   browserAutonomy: ChatBrowserAutonomy;
+  /**
+   * The effort level last set per model (`/effort` on that model), keyed by `effortMemoryKey`. A model with no
+   * entry takes the session's `effort`, fitted to the levels it offers (`model-effort-profile.ts`).
+   */
+  effortByModel?: Record<string, ChatNativeReasoningEffort>;
+  /** True once `/effort` (or a launch flag) has chosen an effort this session. */
+  effortChosen?: boolean;
+  /**
+   * The operator's fast-tier choice on routes that offer one (`/fast` there). Absent keeps each route's own
+   * default; it never changes the effort level.
+   */
+  fastTier?: boolean;
+  /**
+   * True while `/fast` (or `/config thinking=off`) holds every model at low effort on a route with no fast tier;
+   * an explicit `/effort` ends it.
+   */
+  fastSteering?: boolean;
   /** Active reusable named permission profile, if any. */
   permissionProfile: string | undefined;
 }
@@ -199,6 +218,7 @@ export interface ChatOperatorSnapshot {
 }
 
 export interface ChatOperatorDefaults {
+  readonly effort?: string;
   readonly title?: string;
   readonly theme?: ChatThemeMode;
   readonly statusline?: boolean;
@@ -238,6 +258,12 @@ export function createChatOperatorState(defaults: ChatOperatorDefaults | undefin
   const state = createDefaultChatOperatorState();
   if (defaults === undefined) {
     return state;
+  }
+  if (defaults.effort !== undefined) {
+    const normalizedEffort = normalizeChatEffortMode(defaults.effort);
+    if (normalizedEffort !== undefined) {
+      state.effort = normalizedEffort;
+    }
   }
   if (defaults.title !== undefined && defaults.title.trim().length > 0) {
     state.title = truncateText(defaults.title.trim(), 120);

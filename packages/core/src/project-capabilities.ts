@@ -204,5 +204,5 @@ function shownProtocol(protocol: string): string {
   return /^[a-z][a-z0-9-]{0,62}\/v[0-9]{1,3}$/.test(protocol) && !looksLikeCredential(protocol) ? `protocol '${protocol}'` : "a protocol that is not a protocol id (name/vN)";
 }
 
-// OME-1286: a protocol in the id shape that looks like a credential is not named (shown-name.ts, a copy of @omega/studio's).
+// a protocol in the id shape that looks like a credential is not named (shown-name.ts, a copy of @omega/studio's).
 import { looksLikeCredential } from "./shown-name.js";

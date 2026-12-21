@@ -1,4 +1,4 @@
-// OME-842: why Approve is blocked, in words, pure. While the editor shows a problem with the edited value, Approve is
+// why Approve is blocked, in words, pure. While the editor shows a problem with the edited value, Approve is
 // disabled and one line under the editor says what to enter, from the schema of the field the problem names: an amount
 // over its maximum reads "Approval is blocked. Enter an amount of EUR 100 or less, then approve the edit." It names no edit
 // label: once the value checks, "Approve with edits" can read "Approve EUR 25 (was EUR 80)".
@@ -37,7 +37,7 @@ export function fieldAtPath(field: FormField | undefined, path: string): FormFie
 export const APPROVE_WITH_EDITS = "Approve with edits";
 
 /**
- * Approve's words for an edit (OME-842): "Approve EUR 25 (was EUR 80)" when the one top-level field changed holds a number
+ * Approve's words for an edit: "Approve EUR 25 (was EUR 80)" when the one top-level field changed holds a number
  * in both values and its schema title gives a unit ("Amount (EUR)"; "Weight (kg)" reads "Approve 2.5 kg (was 1 kg)"),
  * else "Approve with edits". `edited` is undefined while the value does not check; `changed` names the fields it changed.
  */

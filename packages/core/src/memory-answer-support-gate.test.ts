@@ -249,7 +249,7 @@ describe("product answer subject support gate", () => {
   it.each([true, false])("ON_CONTRACT_KEEPS_EXACT_REFUSAL_SENTENCE (supported=%s)", async (supported) => {
     const { request } = await fixture();
     const pack = await assembleContextPack({ ...request, options: { ...on, maxEntries: supported ? 2 : 1 } });
-    // With evidence, the automatic mode asks for the supported part and keeps the exact reply for none of it (OME-143 lv7 r2).
+    // With evidence, the automatic mode asks for the supported part and keeps the exact reply for none of it (lv7 r2).
     expect(pack.answerPolicy).toContain(supported ? "Answer the part the memories support and name the part they lack (\"I have X; your Y is not in memory.\"). If they support none of it, say exactly: not in memory." : refusal);
   });
 
@@ -300,8 +300,8 @@ describe("product answer subject support gate", () => {
   });
 });
 
-// OME-1335: the runtime gate reads the run input; its opening word is not a required subject.
-describe("lead words in the run input (OME-1335)", () => {
+// the runtime gate reads the run input; its opening word is not a required subject.
+describe("lead words in the run input", () => {
   it.each(["Hey, where did Morgan study?", "Currently, where did Morgan study?", "Remind me where Morgan studied"])(
     "LEAD_WORD_KEEPS_EVIDENCE_CONTRACT: %s", async (input) => {
       const { request } = await fixture();

@@ -14,11 +14,11 @@
       "packages/core/src/harness-os/model-planner/risk.ts:67-117": [{ "text": "export function classifyStepRisk(step: CommandPlanStep): RiskFinding {", "sha": "2a1260ffe98c" }],
       "packages/core/src/harness-os/work-agent/categories.ts:34-187": [{ "text": "export const WORK_CATEGORIES: readonly WorkCategoryConfig[] = ([", "sha": "ddd618a6fc34" }],
       "packages/core/src/harness-os/work-agent/citation-binding.ts:142-245": [{ "text": "export async function bindCitations(", "sha": "28fe399a0157" }],
-      "packages/core/src/harness-os/work-agent/harness.ts:53-104": [{ "text": "export function defineWorkAgent(config: WorkAgentConfig): WorkAgentDefinition {", "sha": "e4c8b9b3fff5" }],
+      "packages/core/src/harness-os/work-agent/harness.ts:54-113": [{ "text": "export function defineWorkAgent(config: WorkAgentConfig): WorkAgentDefinition {", "sha": "55ca8f3792ba" }],
       "packages/core/src/harness-os/work-agent/proof-pack.ts:142-202": [{ "text": "/** Inputs to {@link buildProofPack}. The caller (e.g. the export route) assembles these from real records. */", "sha": "1c3aa61b53e2" }],
       "packages/core/src/harness-os/work-agent/proof-pack.ts:184-201": [{ "text": "", "sha": "d2b6f46e6b75" }],
       "packages/core/src/harness-os/work-agent/safety-floor.ts:28-35": [{ "text": "export const ALWAYS_ASK_ACTION_CLASSES: ReadonlySet<string> = new Set([", "sha": "d0a94fbcf9b8" }],
-      "packages/core/src/harness-os/work-agent/types.ts:105-161": [{ "text": "/** Declarative work-agent composition. Only `name` is required; every default is fail-closed. */", "sha": "01e093bf3fc8" }],
+      "packages/core/src/harness-os/work-agent/types.ts:106-164": [{ "text": "/** Declarative work-agent composition. Only `name` is required; every default is fail-closed. */", "sha": "d05b65484844" }],
       "packages/memory/src/event-log/hash-chain.ts:73-75": [{ "text": "export function hashCanonical(value: unknown): string {", "sha": "f7ee9ddf128f" }]
     }
   }

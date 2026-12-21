@@ -72,7 +72,7 @@ test("the buggy counter is refused for no gain, and only the promote is persiste
 });
 
 test("admission promotes on any regression-free gain: passing one of two probes is enough", async () => {
-  const harness = await defineHarness({ name: "partial", rootDir: tempDir("omega-cookbook-20-partial-") }).start();
+  const harness = await defineHarness({ name: "partial", rootDir: tempDir("omega-cookbook-20-partial-"), sandbox: "local" }).start();
   try {
     // Splits on single spaces, so "  two   words " counts 4: it passes counts-five-words only.
     const partial = harness.defineTool({
@@ -118,7 +118,7 @@ test("the agent calls the admitted tool and answers from its result", () => {
 });
 
 test("a skill with no signing key is refused, and graduation refuses it as a grant", async () => {
-  const harness = await defineHarness({ name: "no-key", rootDir: tempDir("omega-cookbook-20-nokey-") }).start();
+  const harness = await defineHarness({ name: "no-key", rootDir: tempDir("omega-cookbook-20-nokey-"), sandbox: "local" }).start();
   const saved = process.env[SKILL_KEY_ENV];
   delete process.env[SKILL_KEY_ENV];
   try {
@@ -136,7 +136,7 @@ test("a skill with no signing key is refused, and graduation refuses it as a gra
 test("a skill with no signature configured is admitted, and its reason says no signature was required", async () => {
   // The reason names the gate that ran: nothing was signed or checked on the unsigned path, so it does not
   // claim a verification. The signed skill in the recipe reads "admitted: signature verified".
-  const harness = await defineHarness({ name: "unsigned", rootDir: tempDir("omega-cookbook-20-unsigned-") }).start();
+  const harness = await defineHarness({ name: "unsigned", rootDir: tempDir("omega-cookbook-20-unsigned-"), sandbox: "local" }).start();
   try {
     const skill = harness.defineSkill({ manifest: { name: "unsigned-skill", version: "1.0.0", description: "no signature" } });
     const admission = await skill.admit();
@@ -149,7 +149,7 @@ test("a skill with no signature configured is admitted, and its reason says no s
 });
 
 test("an unadmitted tool handed to an agent still refuses inside the run", async () => {
-  const harness = await defineHarness({ name: "unadmitted", rootDir: tempDir("omega-cookbook-20-unadmitted-") }).start();
+  const harness = await defineHarness({ name: "unadmitted", rootDir: tempDir("omega-cookbook-20-unadmitted-"), sandbox: "local" }).start();
   try {
     const { buggy } = defineWordCounters(harness, tempDir("omega-cookbook-20-tools-"));
     const model = scriptedModel({
@@ -171,12 +171,12 @@ test("an unadmitted tool handed to an agent still refuses inside the run", async
 
 test("a restarted harness keeps the ledger and the admission of an unchanged tool", async () => {
   const rootDir = tempDir("omega-cookbook-20-restart-");
-  const first = await defineHarness({ name: "restart", rootDir }).start();
+  const first = await defineHarness({ name: "restart", rootDir, sandbox: "local" }).start();
   const firstTools = defineWordCounters(first, tempDir("omega-cookbook-20-tools-"));
   assert.equal((await firstTools.wordCount.admit()).admitted, true);
   await first.stop();
 
-  const second = await defineHarness({ name: "restart", rootDir }).start();
+  const second = await defineHarness({ name: "restart", rootDir, sandbox: "local" }).start();
   try {
     assert.equal(second.os.promotion.ledger.size(), 1);
     const { wordCount } = defineWordCounters(second, tempDir("omega-cookbook-20-tools-"));

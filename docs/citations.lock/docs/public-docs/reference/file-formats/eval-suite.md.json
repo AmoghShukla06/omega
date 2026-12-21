@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/file-formats/eval-suite.md": {
-      "packages/core/src/evals.ts:1041-1153": [{ "text": "traceId: caseResult.traceId,", "sha": "82af3f1650a2" }],
-      "packages/core/src/framework.ts:3501-3547": [{ "text": "}", "sha": "44c33f2fbdf4" }],
-      "packages/core/src/framework.ts:3506-3543": [{ "text": "options: OmegaJsonArrayOutputOptions<TOutput> = {}", "sha": "d44823d7a41c" }]
+      "packages/core/src/evals.ts:1044-1156": [{ "text": "traceId: caseResult.traceId,", "sha": "82af3f1650a2" }],
+      "packages/core/src/framework.ts:3559-3605": [{ "text": "}", "sha": "44c33f2fbdf4" }],
+      "packages/core/src/framework.ts:3564-3601": [{ "text": "options: OmegaJsonArrayOutputOptions<TOutput> = {}", "sha": "d44823d7a41c" }]
     }
   }
 }

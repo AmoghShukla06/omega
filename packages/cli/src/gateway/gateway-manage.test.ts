@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { createFsPairingStore, loadGatewayConfig } from "@omega/gateway";
+import { createFsIdentityStore, createFsPairingStore, loadGatewayConfig } from "@omega/gateway";
 import { isGatewaySubcommand, runGatewayManage } from "./gateway-manage.js";
 import type { ChatCommandIo } from "../chat/types.js";
 
@@ -17,6 +17,7 @@ describe("isGatewaySubcommand", () => {
   it("recognizes the management verbs and rejects the local-run flags", () => {
     expect(isGatewaySubcommand("connect")).toBe(true);
     expect(isGatewaySubcommand("approve")).toBe(true);
+    expect(isGatewaySubcommand("unpair")).toBe(true);
     expect(isGatewaySubcommand("--platform")).toBe(false);
     expect(isGatewaySubcommand(undefined)).toBe(false);
   });
@@ -71,7 +72,7 @@ describe("omega gateway approve", () => {
     const s = harness(h.env);
     await runGatewayManage("status", ["status"], s.io);
     expect(s.text()).toMatch(/linked users: 1/);
-    expect(s.text()).toMatch(/telegram ada → acct-9/);
+    expect(s.text()).toMatch(/telegram ada \(9\) → acct-9/);
     expect(s.text()).toMatch(/pending pairings: 0/);
   });
 
@@ -79,6 +80,28 @@ describe("omega gateway approve", () => {
     const h = harness();
     expect(await runGatewayManage("approve", ["approve", "NOPE"], h.io)).toBe(1);
     expect(h.text()).toMatch(/unknown code/);
+  });
+});
+
+describe("omega gateway unpair", () => {
+  it("revokes a linked user and reports the explicit outcome", async () => {
+    const h = harness();
+    const identity = createFsIdentityStore(h.env);
+    identity.link({ platform: "telegram", platformUserId: "777", accountId: "acct-ana", userName: "ana" });
+
+    expect(await runGatewayManage("unpair", ["unpair", "telegram", "777"], h.io)).toBe(0);
+    expect(h.text()).toMatch(/revoked telegram user 777/);
+    expect(identity.resolve("telegram", "777")).toBeUndefined();
+  });
+
+  it("reports not-found and validates both user identifiers", async () => {
+    const h = harness();
+    expect(await runGatewayManage("unpair", ["unpair", "telegram"], h.io)).toBe(1);
+    expect(h.text()).toMatch(/usage: omega gateway unpair <platform> <platform-user-id>/);
+
+    const missing = harness();
+    expect(await runGatewayManage("unpair", ["unpair", "telegram", "missing"], missing.io)).toBe(1);
+    expect(missing.text()).toMatch(/telegram user missing not found/);
   });
 });
 

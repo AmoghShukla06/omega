@@ -81,6 +81,27 @@ describe("project capability manifest (OMEGA-QA-006)", () => {
     expect(registration.tools.get("search_docs")?.description).toBe("the real one");
   });
 
+  it("reads a manifest saved with a UTF-8 byte order mark and CRLF line ends (Windows Notepad, PowerShell)", async () => {
+    // Prod crash 5430f6eeec9042f2 (win32): JSON.parse threw `Unexpected token '\uFEFF'` from loadProjectCapabilities.
+    const file = path.join(dir, PROJECT_CAPABILITIES_FILENAME);
+    writeFileSync(file, `\uFEFF${JSON.stringify(MANIFEST, null, 4).replace(/\n/g, "\r\n")}\r\n`);
+    const source = await loadProjectCapabilities({ cwd: dir });
+    expect(source?.file).toBe(file);
+    expect(source?.capabilities.tools.map((tool) => tool.name)).toEqual(["search_docs"]);
+  });
+
+  it("names a manifest that is not JSON without echoing its content", async () => {
+    const file = path.join(dir, PROJECT_CAPABILITIES_FILENAME);
+    writeFileSync(file, "\uFEFF{ private-note: do not echo me");
+    const failure = await loadProjectCapabilities({ cwd: dir }).then(
+      () => undefined,
+      (error: unknown) => (error instanceof Error ? error.message : String(error))
+    );
+    expect(failure).toMatch(/^the project capability manifest .+omega\.capabilities\.json is not valid JSON: invalid JSON syntax/);
+    expect(failure).toContain(file);
+    expect(failure).not.toContain("private-note");
+  });
+
   it("a capability the manifest does NOT declare stays unresolved — this cannot fake a runnable spec", async () => {
     writeManifest(MANIFEST);
     const source = await loadProjectCapabilities({ cwd: dir });

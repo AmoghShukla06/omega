@@ -76,7 +76,7 @@ From the command line:
 
 <details><summary>Source</summary>
 
-The gates and verdict: `packages/core/src/models.ts:7253-7356`, `packages/core/src/models.ts:7402-7412`. The package command's exit code: `packages/model-provider-adapter/src/cli.ts:78`. The CLI's exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`.
+The gates and verdict: `packages/core/src/models.ts:7397-7500`, `packages/core/src/models.ts:7546-7556`. The package command's exit code: `packages/model-provider-adapter/src/cli.ts:78`. The CLI's exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`.
 
 </details>
 
@@ -208,7 +208,7 @@ Tools have no kit either, because a tool is checked where it runs: the runtime v
 
 ## Test it in CI
 
-CI runs `pnpm verify`, which runs every package's Vitest suite, with no key and no network. Name each test file for what it needs, so CI runs what it can and skips the rest by name:
+CI runs every package's Vitest suite, the `pnpm test` that `pnpm verify` ends with, split by package, with no key and no network. Name each test file for what it needs, so CI runs what it can and skips the rest by name:
 
 | Test file | What it runs | In CI |
 | --- | --- | --- |
@@ -222,7 +222,7 @@ A skipped suite says why in its test name, so a green run does not hide what did
 
 <details><summary>Source</summary>
 
-`pnpm verify` in CI's `verify` job: `.github/workflows/ci.yml:82-88`. Suites that skip by name: `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`, `packages/memory/src/backends/memory-pinecone.live.test.ts:115-120`, `packages/memory/src/backends/memory-faiss.optdep.test.ts:62`. The memory package runs every `*.test.ts`: `packages/memory/vitest.config.ts:5`.
+`pnpm verify` in CI's `verify` job, which skips its `pnpm test`: `.github/workflows/ci.yml:86-92`. That `pnpm test`, split by package in the `workspace-tests` job: `.github/workflows/ci.yml:963-971`. Suites that skip by name: `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`, `packages/memory/src/backends/memory-pinecone.live.test.ts:115-120`, `packages/memory/src/backends/memory-faiss.optdep.test.ts:62`. The memory package runs every `*.test.ts`: `packages/memory/vitest.config.ts:5`.
 
 </details>
 

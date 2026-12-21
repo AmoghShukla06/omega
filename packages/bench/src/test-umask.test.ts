@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// OME-2621: under Ubuntu's default umask 0002 the bench fixtures were group-writable and the official-results
+// under Ubuntu's default umask 0002 the bench fixtures were group-writable and the official-results
 // readers refused them. vitest.umask.setup.ts masks the group and other write bits for every bench test file.
 describe.skipIf(process.platform === "win32")("bench test umask", () => {
   it("writes fixture files and directories without group or other write bits", async () => {

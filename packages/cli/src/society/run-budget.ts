@@ -23,9 +23,17 @@
  * - every later call is refused with that error before it reaches the model;
  * - {@link SocietyRunBudget.blockReason} returns the stop, so the society tree dispatches no further work.
  *
- * The call that spends the budget finishes and is counted, so a run can go past its budget by that one call. A call
- * is counted when it settles, on `generate` and on `stream` alike, so a call that settles in the same macrotask as the
- * one that spends the budget is counted before the stop or refused: the route's usage counts the same calls as the stop.
+ * The call that spends the budget finishes and is counted, so the counted calls go past the budget by that one call. A
+ * call is counted when it settles, on `generate` and on `stream` alike, so a call that settles in the same macrotask as
+ * the one that spends the budget is counted before the stop or refused: the route's usage counts the same calls as the
+ * stop.
+ *
+ * The stop does not bound what a provider bills. The calls still running at the stop were already sent: aborting them
+ * stops the run from waiting for them, not the provider from serving them, and providers bill an aborted request's
+ * prompt (and often what they generated). On a route that runs its members at once, a run can therefore be billed for
+ * up to one call per call in flight past its budget, not one call in all. Those calls are not counted in the stop or in
+ * the route's usage (ruling 524, SAME-CALLS); {@link SocietyRunBudget.inFlightAtStop} reports them apart, with their
+ * prompts' estimated input tokens, so the report can say how far the bill may go past the budget.
  */
 import {
   EchoModelProvider,
@@ -105,6 +113,21 @@ export function societyRunModelReportsNoUsage(provider: ModelProvider): boolean 
   return provider.billing === "free" && (provider instanceof EchoModelProvider || provider.id === "echo");
 }
 
+/**
+ * The calls still running when the budget was spent: stopped, and in neither the stop nor the route's usage, but already
+ * sent, so a provider may bill them.
+ */
+export interface SocietyRunBudgetInFlight {
+  /** How many calls were running (sent, not yet settled) at the stop. */
+  readonly calls: number;
+  /**
+   * Their prompts' estimated input tokens (core's `estimateRequestTokens`, the estimate a call that reports no usage
+   * is counted by): a rough size of the prompts a provider that bills an aborted request's prompt charges for, not a
+   * bound on it; a free model's calls count 0. What the provider generated for them before it saw the abort is not known.
+   */
+  readonly estimatedInputTokens: number;
+}
+
 export interface SocietyRunBudget {
   readonly limits: SocietyRunBudgetLimits;
   /** `provider`, with every call counted against the budget and stopped by it. */
@@ -113,6 +136,8 @@ export interface SocietyRunBudget {
   stopped(): SocietyRunBudgetStop | undefined;
   /** The stop's text once the budget is spent, else undefined: the society tree's work-block reason. */
   blockReason(): string | undefined;
+  /** Once the budget is spent, the calls that were still running at the stop ({@link SocietyRunBudgetInFlight}). */
+  inFlightAtStop(): SocietyRunBudgetInFlight | undefined;
 }
 
 function textOf(content: string | ContentPart[] | undefined): string {
@@ -146,8 +171,20 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
   let tokens = 0;
   let costUsd = 0;
   let stop: SocietyRunBudgetStop | undefined;
+  let inFlight: SocietyRunBudgetInFlight | undefined;
+  /** Every call sent and not yet settled, by its physical request, with the provider it was sent to. */
+  const running = new Map<ModelRequest, ModelProvider>();
+
+  const snapshotInFlight = (): SocietyRunBudgetInFlight => {
+    let estimatedInputTokens = 0;
+    for (const [request, provider] of running) {
+      if (provider.billing !== "free") estimatedInputTokens += estimateRequestTokens(request.messages ?? [], 0, request.tools ?? []).inputTokens;
+    }
+    return { calls: running.size, estimatedInputTokens };
+  };
 
   const count = (provider: ModelProvider, request: ModelRequest, response: ModelResponse): void => {
+    running.delete(request);
     const call = callTokens(provider, request, response);
     tokens += call.total;
     costUsd += response.usage?.costUsd
@@ -156,7 +193,10 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
     if (stop !== undefined) return;
     if (limits.tokens !== undefined && tokens >= limits.tokens) stop = { flag: "--token-budget", used: tokens, limit: limits.tokens };
     else if (limits.costUsd !== undefined && costUsd >= limits.costUsd) stop = { flag: "--cost-budget-usd", used: costUsd, limit: limits.costUsd };
-    if (stop !== undefined) controller.abort(new SocietyRunBudgetSpentError(stop));
+    if (stop === undefined) return;
+    // Taken before the abort settles anything: every call still in `running` was sent and is now stopped uncounted.
+    inFlight = snapshotInFlight();
+    controller.abort(new SocietyRunBudgetSpentError(stop));
   };
 
   const refuseIfStopped = (): void => {
@@ -189,13 +229,15 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
   async function* budgetedStream(inner: ModelProvider, request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     refuseIfStopped();
     const physical: ModelRequest = { ...request, signal: callSignal(request) };
-    const iterator = inner.stream!(physical)[Symbol.asyncIterator]();
+    running.set(physical, inner);
     let streamed = "";
+    let iterator: AsyncIterator<ModelStreamEvent> | undefined;
     try {
+      iterator = inner.stream!(physical)[Symbol.asyncIterator]();
       for (;;) {
         // Counted as the step settles, as generate counts its answer: a stop another call makes before this generator
         // resumes cannot leave a finished call uncounted while its answer is still passed on.
-        const next = await beforeStop(iterator.next(), (step) => {
+        const next = await beforeStop(iterator!.next(), (step) => {
           if (step.done === true) count(inner, physical, { content: streamed });
           else if (step.value.kind === "model.stream.completed") count(inner, physical, step.value.response ?? { content: streamed });
         });
@@ -209,7 +251,8 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
         yield event;
       }
     } finally {
-      void Promise.resolve(iterator.return?.()).catch(() => undefined);
+      running.delete(physical);
+      void Promise.resolve(iterator?.return?.()).catch(() => undefined);
     }
   }
 
@@ -231,12 +274,18 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
         async generate(request: ModelRequest): Promise<ModelResponse> {
           refuseIfStopped();
           const physical: ModelRequest = { ...request, signal: callSignal(request) };
-          return await beforeStop(inner.generate(physical), (response) => count(inner, physical, response));
+          running.set(physical, inner);
+          try {
+            return await beforeStop(inner.generate(physical), (response) => count(inner, physical, response));
+          } finally {
+            running.delete(physical);
+          }
         },
         ...(inner.stream !== undefined ? { stream: (request: ModelRequest) => budgetedStream(inner, request) } : {})
       });
     },
     stopped: () => stop,
-    blockReason: () => (stop !== undefined ? societyRunBudgetStopText(stop) : undefined)
+    blockReason: () => (stop !== undefined ? societyRunBudgetStopText(stop) : undefined),
+    inFlightAtStop: () => inFlight
   };
 }

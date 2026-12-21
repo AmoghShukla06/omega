@@ -1,7 +1,7 @@
 // Combined integration tests for next-core-11 beamgap4 + standing-directives series on next-core-10:
-// verifies recallText (OME-1351) + standingDirectivesSection (OME-1349/OME-1368) via shared runAssemblyOptions,
-// and OME-1348 (sessionDigests, sessionDigestShare, sessionDiversity) + OME-1350 (updateWording, recencyAnchor)
-// + OME-1346 (conversationProvenance, sessionGroupFallback, relativeTimeForms) + OME-1347 (pool options) together.
+// verifies recallText + standingDirectivesSection via shared runAssemblyOptions,
+// and (sessionDigests, sessionDigestShare, sessionDiversity) + (updateWording, recencyAnchor)
+// + (conversationProvenance, sessionGroupFallback, relativeTimeForms) + (pool options) together.
 // Synthetic data only.
 import { describe, expect, it } from "vitest";
 import { InMemoryMemoryStore, renderContextPack } from "@omega/memory/stores";
@@ -49,7 +49,7 @@ function makeAgent(memory: Partial<MemoryPolicy> = {}): AgentSpec {
   };
 }
 
-describe("OME-1351 + OME-1349/OME-1368: recallText with standingDirectivesSection on OmegaRuntime", () => {
+describe("recallText with standingDirectivesSection on OmegaRuntime", () => {
   it("passes both recallText and standingDirectivesSection through runAssemblyOptions", async () => {
     const store = new InMemoryMemoryStore({ embedder: null });
     const seen: string[][] = [];
@@ -133,7 +133,7 @@ describe("OME-1351 + OME-1349/OME-1368: recallText with standingDirectivesSectio
   });
 });
 
-describe("OME-1348 + OME-1350 + OME-1346 + OME-1349 combined on next-core-10", () => {
+describe("combined on next-core-10", () => {
   it("composes conversationProvenance, sessionDigests, standingDirectives, updateWording, recencyAnchor, sessionDigestShare and extended pack forms", async () => {
     const store = new InMemoryMemoryStore({ embedder: null });
     const seen: string[][] = [];
@@ -172,8 +172,8 @@ describe("OME-1348 + OME-1350 + OME-1346 + OME-1349 combined on next-core-10", (
     expect(digests.length).toBe(2);
     expect(directives.length).toBe(1);
 
-    // Seed two dated raw turns (including one without source session for OME-1346 utc-day fallback and extended relative dates)
-    // to exercise OME-1350 recencyAnchor + updateWording alongside OME-1346 forms and OME-1348 digests.
+    // Seed two dated raw turns (including one without source session for utc-day fallback and extended relative dates)
+    // to exercise recencyAnchor + updateWording alongside forms and digests.
     await store.put({
       scope: "user",
       ownerId: "u1",
@@ -237,12 +237,12 @@ describe("OME-1348 + OME-1350 + OME-1346 + OME-1349 combined on next-core-10", (
     expect(rendered.indexOf(STANDING_HEADER)).toBeLessThan(rendered.indexOf(MEMORY_HEADER));
     expect(rendered.indexOf(MEMORY_HEADER)).toBeLessThan(rendered.indexOf(DIGEST_HEADER));
 
-    // OME-1346 extended relative date ("yesterday evening" on 2026-01-12 -> 11 January 2026) resolves when present.
+    // extended relative date ("yesterday evening" on 2026-01-12 -> 11 January 2026) resolves when present.
     if (pack.entries.some((entry: { record: MemoryRecord }) => entry.record.content.includes("yesterday evening"))) {
       expect(rendered).toContain(`[dates: "yesterday evening" = 11 January 2026]`);
     }
 
-    // OME-1350 recencyAnchor ranks the newer said-at kiln record ahead of the older one in direct search.
+    // recencyAnchor ranks the newer said-at kiln record ahead of the older one in direct search.
     const ranked = await store.search({
       text: "pottery kiln inspection",
       scopes: ["user"],

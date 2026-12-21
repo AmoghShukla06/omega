@@ -1,5 +1,5 @@
 /**
- * OME-1065: a snapshot export filtered to one workspace, owner, agent or scope carries only that scope's operation
+ * a snapshot export filtered to one workspace, owner, agent or scope carries only that scope's operation
  * history.
  *
  * At 31df9088 `exportSnapshot` filtered `records` (and `blocks`, `links`) by the export's scope and tenant options,
@@ -30,9 +30,9 @@ const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const step of cleanup.splice(0).reverse()) await step(); });
 
 const CANARY = {
-  liveContent: "canary-ome1065-live-foreign-content",
-  deletedContent: "canary-ome1065-deleted-foreign-content",
-  blockContent: "canary-ome1065-foreign-block-content"
+  liveContent: "canary-ref1065-live-foreign-content",
+  deletedContent: "canary-ref1065-deleted-foreign-content",
+  blockContent: "canary-ref1065-foreign-block-content"
 } as const;
 
 const MINE = { workspaceId: "ws-mine", ownerId: "owner-mine", agentId: "agent-mine" } as const;
@@ -41,7 +41,7 @@ const FOREIGN = { workspaceId: "ws-foreign", ownerId: "owner-foreign", agentId: 
 type Kind = "memory" | "file" | "sqlite";
 
 async function open(kind: Kind, tenancy: MemoryTenancy = "single-org"): Promise<MemoryStore> {
-  const dir = await mkdtemp(path.join(tmpdir(), "ome1065-export-ops-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "ref1065-export-ops-"));
   const file = path.join(dir, kind === "sqlite" ? "memory.db" : "memory.json");
   const store = kind === "memory" ? new InMemoryMemoryStore({ tenancy }) : kind === "file" ? new FileMemoryStore(file, { tenancy }) : await SqliteMemoryStore.open(file, { tenancy });
   cleanup.push(async () => { if (store instanceof SqliteMemoryStore) store.close(); await rm(dir, { recursive: true, force: true }); });
@@ -86,7 +86,7 @@ const FILTERS: ReadonlyArray<readonly [string, MemorySnapshotExportOptions]> = [
 ];
 
 for (const kind of ["memory", "file", "sqlite"] as const) {
-  describe(`${kind} store: a filtered snapshot export carries only its scope's operations (OME-1065)`, () => {
+  describe(`${kind} store: a filtered snapshot export carries only its scope's operations`, () => {
     for (const [name, filter] of FILTERS) {
       it(`a ${name}-filtered export holds no foreign record id, block id or content, and keeps this scope's history`, async () => {
         const store = await open(kind);
@@ -156,7 +156,7 @@ for (const kind of ["memory", "file", "sqlite"] as const) {
   });
 }
 
-describe("MemorySnapshotBundleStore: a filtered export of a loaded bundle carries only its scope's operations (OME-1065)", () => {
+describe("MemorySnapshotBundleStore: a filtered export of a loaded bundle carries only its scope's operations", () => {
   it("a workspace-filtered export of a bundle store holds no foreign canary", async () => {
     const source = new InMemoryMemoryStore();
     const seeded = await seed(source);

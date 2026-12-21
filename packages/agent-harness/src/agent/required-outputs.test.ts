@@ -57,7 +57,7 @@ describe("AgentTaskInput.requiredOutputs", () => {
       },
       { content: "Coverage review written." }
     ]);
-    const agent = createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }) });
+    const agent = createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }), sandboxKind: "local" });
     const result = await agent.runTask(auditTask("audit", { requiredOutputs: ["coverage-review.md"] }));
 
     expect(result.status).toBe("completed");
@@ -71,7 +71,8 @@ describe("AgentTaskInput.requiredOutputs", () => {
     // The same script without `requiredOutputs` still ends on the leaked turn, as before.
     const unchanged = await createHarnessAgent({
       provider: scriptedProvider([{ content: LEAKED_THOUGHT }]),
-      profile: leanProfile({ webSearch: false })
+      profile: leanProfile({ webSearch: false }),
+      sandboxKind: "local"
     }).runTask(auditTask("audit-unchanged"));
     expect(unchanged.status).toBe("completed");
     expect(unchanged.output).toBe(LEAKED_THOUGHT);
@@ -83,7 +84,8 @@ describe("AgentTaskInput.requiredOutputs", () => {
   it("reports an unmet contract on a completed run when the model never writes the file", async () => {
     const result = await createHarnessAgent({
       provider: scriptedProvider([{ content: LEAKED_THOUGHT }]),
-      profile: leanProfile({ webSearch: false })
+      profile: leanProfile({ webSearch: false }),
+      sandboxKind: "local"
     }).runTask(auditTask("audit-unmet", { requiredOutputs: ["coverage-review.md"] }));
 
     expect(result.status).toBe("completed");
@@ -97,7 +99,7 @@ describe("AgentTaskInput.requiredOutputs", () => {
 
   it("fails the task, without a model call, when a declared output is outside the workspace", async () => {
     const provider = scriptedProvider([{ content: "Done." }]);
-    const result = await createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }) })
+    const result = await createHarnessAgent({ provider, profile: leanProfile({ webSearch: false }), sandboxKind: "local" })
       .runTask(auditTask("audit-outside", { requiredOutputs: ["../escape.md"] }));
 
     expect(result.status).toBe("failed");

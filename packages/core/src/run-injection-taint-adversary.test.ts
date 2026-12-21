@@ -1,4 +1,4 @@
-// OME-151 adversarial probes: attempts to run a risky call unasked after a flagged result. The GPT verifier lane died on
+// adversarial probes: attempts to run a risky call unasked after a flagged result. The GPT verifier lane died on
 // a 400 content flag, so the lead ran this lane inline. A13 (contextMode last/none) was a bypass before the handoff fix.
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryTraceSink, OmegaRuntime, ProviderRegistry, ToolRegistry, createAgentTool, defineTool, streamRun } from "./index.js";
@@ -27,7 +27,7 @@ async function run(t: ScriptedTurn[], tools: ToolDefinition[], opts: Record<stri
 }
 const escalated = (a: ReturnType<typeof approver>, id: string) => a.mock.calls.some(([r]) => r.callId === id && /injection-content:/.test(r.reason));
 
-describe("OME-151 adversary probes", () => {
+describe("adversary probes", () => {
   it("A01 streamRun entry point: escalated", async () => {
     const a = approver(); const r = riskyTool();
     const model = scriptedModel({ id: "m", turns: turns([searchCall], [call("w", "write_fixture")], "done") });

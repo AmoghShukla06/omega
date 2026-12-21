@@ -1,4 +1,4 @@
-// JOURNEY-STUDIO step 4 (OME-40; walk-lead gdstl4hr GRADE.md line 29): the paused run reads as the lenses ask, end to end
+// JOURNEY-STUDIO step 4 (walk-lead gdstl4hr GRADE.md line 29): the paused run reads as the lenses ask, end to end
 // in Chromium against the BUILT omega dev on a copy of the Studio fixture (scripted, keyless function models), at 1440 and
 // at 390 (touch). On the router's map, before any pause point is set, the map's bar says where the ring is; a click on the
 // Output (final) card's top ring sets it and the bar says "Saved for next run"; a run that pauses before final, opened

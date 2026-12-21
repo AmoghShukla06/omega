@@ -88,7 +88,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:361-417` (the plan, its defaults and its id), `packages/core/src/agent-orchestration.ts:806-815` (the default initiator), `packages/cli/src/orchestrate-command.ts:92-109` and `packages/cli/src/orchestrate-command.ts:256-271` (the CLI's `createdAt`, `metadata` and plan checks).
+`packages/core/src/agent-orchestration.ts:361-434` (the plan, its defaults and its id), `packages/core/src/agent-orchestration.ts:823-832` (the default initiator), `packages/cli/src/orchestrate-command.ts:92-109` and `packages/cli/src/orchestrate-command.ts:256-271` (the CLI's `createdAt`, `metadata` and plan checks).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:844-855` (phases), `packages/core/src/agent-orchestration.ts:1274-1281` (only `merge_missing` depends on `phases`), `packages/core/src/agent-orchestration.ts:693-704` (any blocker blocks), `packages/core/src/agent-orchestration.ts:1463-1465` (which items need review), `packages/core/src/agent-orchestration.ts:1290-1300` (only a work item's refs are checked).
+`packages/core/src/agent-orchestration.ts:861-872` (phases), `packages/core/src/agent-orchestration.ts:1314-1321` (only `merge_missing` depends on `phases`), `packages/core/src/agent-orchestration.ts:710-721` (any blocker blocks), `packages/core/src/agent-orchestration.ts:1503-1505` (which items need review), `packages/core/src/agent-orchestration.ts:1330-1340` (only a work item's refs are checked).
 
 </details>
 
@@ -236,7 +236,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:775-815` (the two participant forms and the initiator), `packages/core/src/agent-orchestration.ts:654-655` (the steward), `packages/core/src/agent-orchestration.ts:1148-1156` (required participants).
+`packages/core/src/agent-orchestration.ts:792-832` (the two participant forms and the initiator), `packages/core/src/agent-orchestration.ts:671-672` (the steward), `packages/core/src/agent-orchestration.ts:1188-1196` (required participants).
 
 </details>
 
@@ -314,7 +314,7 @@ In the example, `typos` blocks the divide gate with `unknown_owner` (`agent:writ
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:817-842` (the item), `packages/core/src/agent-orchestration.ts:899-996` (its task, message and commitment), `packages/core/src/agent-orchestration.ts:1158-1191` (owner, reviewer and dependency checks).
+`packages/core/src/agent-orchestration.ts:834-859` (the item), `packages/core/src/agent-orchestration.ts:916-1013` (its task, message and commitment), `packages/core/src/agent-orchestration.ts:1198-1231` (owner, reviewer and dependency checks).
 
 </details>
 
@@ -355,7 +355,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:868-897` (the lease), `packages/core/src/agent-orchestration.ts:1062-1070` (message refs count as evidence), `packages/core/src/agent-orchestration.ts:1134-1138` (the plan's leases count), `packages/core/src/agent-orchestration.ts:1290-1300` (expected evidence).
+`packages/core/src/agent-orchestration.ts:885-914` (the lease), `packages/core/src/agent-orchestration.ts:1084-1092` (message refs count as evidence), `packages/core/src/agent-orchestration.ts:1164-1168` (the plan's leases count), `packages/core/src/agent-orchestration.ts:1330-1340` (expected evidence).
 
 </details>
 
@@ -417,7 +417,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:899-932` (the task), `packages/core/src/agent-orchestration.ts:934-969` (the message and its priority), `packages/core/src/agent-communication.ts:71-84` (the budget's fields).
+`packages/core/src/agent-orchestration.ts:916-949` (the task), `packages/core/src/agent-orchestration.ts:951-986` (the message and its priority), `packages/core/src/agent-communication.ts:71-84` (the budget's fields).
 
 </details>
 
@@ -499,7 +499,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:857-866` (the defaults), `packages/core/src/agent-orchestration.ts:1282-1289` and `packages/core/src/agent-orchestration.ts:1398-1409` (the check and the gate), `packages/core/src/agent-orchestration-scheduler.ts:258-264` (only `ready` dispatches).
+`packages/core/src/agent-orchestration.ts:874-883` (the defaults), `packages/core/src/agent-orchestration.ts:1322-1329` and `packages/core/src/agent-orchestration.ts:1438-1449` (the check and the gate), `packages/core/src/agent-orchestration-scheduler.ts:258-264` (only `ready` dispatches).
 
 </details>
 
@@ -604,7 +604,7 @@ After both records, the receipt has no issues.
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:462-690` (the events per field), `packages/core/src/agent-orchestration.ts:1054-1059` (a failed task is recorded for good), `packages/core/src/agent-orchestration.ts:1224-1239` (failed and unfinished work), `packages/core/src/agent-orchestration.ts:1510-1516` (which item an event counts for).
+`packages/core/src/agent-orchestration.ts:479-707` (the events per field), `packages/core/src/agent-orchestration.ts:1076-1081` (a failed task is recorded for good), `packages/core/src/agent-orchestration.ts:1264-1279` (failed and unfinished work), `packages/core/src/agent-orchestration.ts:1550-1556` (which item an event counts for).
 
 </details>
 
@@ -664,7 +664,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration.ts:245-258` (the input), `packages/core/src/agent-orchestration.ts:693-729` (the receipt, its status and its id), `packages/core/src/agent-orchestration.ts:998-1020` (`evidenceRefs` seeds the observed refs), `packages/core/src/agent-orchestration.ts:1290-1300` (expected evidence), `packages/core/src/agent-orchestration-scheduler.ts:247-253` (what a cycle passes).
+`packages/core/src/agent-orchestration.ts:245-258` (the input), `packages/core/src/agent-orchestration.ts:710-746` (the receipt, its status and its id), `packages/core/src/agent-orchestration.ts:1015-1037` (`evidenceRefs` seeds the observed refs), `packages/core/src/agent-orchestration.ts:1330-1340` (expected evidence), `packages/core/src/agent-orchestration-scheduler.ts:247-253` (what a cycle passes).
 
 </details>
 
@@ -738,7 +738,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration-scheduler.ts:241-264` (the receipt and the gate), `packages/core/src/agent-orchestration-scheduler.ts:311-368` (dispatch), `packages/core/src/agent-orchestration-scheduler.ts:380-412` (collection), `packages/core/src/agent-orchestration-scheduler.ts:417-434` (the decision), `packages/core/src/agent-mailbox.ts:298-300` and `packages/core/src/agent-mailbox.ts:355-361` (a session the store does not hold).
+`packages/core/src/agent-orchestration-scheduler.ts:241-264` (the receipt and the gate), `packages/core/src/agent-orchestration-scheduler.ts:311-368` (dispatch), `packages/core/src/agent-orchestration-scheduler.ts:380-412` (collection), `packages/core/src/agent-orchestration-scheduler.ts:417-434` (the decision), `packages/core/src/agent-mailbox.ts:327-329` and `packages/core/src/agent-mailbox.ts:384-390` (a session the store does not hold).
 
 </details>
 

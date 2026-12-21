@@ -47,7 +47,7 @@ import { createManagedAgentSpec, defineWorkAgent } from "@omega/core";
 
 export async function main() {
   const definition = defineWorkAgent({
-    name: "office",
+    name: "office", sandbox: "local",
     rootDir: mkdtempSync(join(tmpdir(), "work-agent-")), // (1)
     autonomy: { research: "ask_first" } // (2)
   });
@@ -124,7 +124,7 @@ The handle returned by `start()` also has `category(id)`, `defineCategoryAgent`,
 
 <details><summary>Source</summary>
 
-The config and the graduation options (`packages/core/src/harness-os/work-agent/types.ts:105-161`); `defineWorkAgent` and the override check (`packages/core/src/harness-os/work-agent/harness.ts:53-104`); the handle (`:107-151`); graduation (`:161-216`); the allowlist check (`:219-235`).
+The config and the graduation options (`packages/core/src/harness-os/work-agent/types.ts:106-164`); `defineWorkAgent` and the override check (`packages/core/src/harness-os/work-agent/harness.ts:54-113`); the handle (`:107-151`); graduation (`:161-216`); the allowlist check (`:219-235`).
 
 </details>
 
@@ -169,7 +169,7 @@ export async function main() {
   const tightened = tightenApprovalPolicy(autonomyToApprovalPolicy("free"), "deny");
   console.log(`org tightens to: ${tightened.riskyActions}`);
 
-  const work = await defineWorkAgent({ name: "w", rootDir: mkdtempSync(join(tmpdir(), "floor-")) })
+  const work = await defineWorkAgent({ name: "w", sandbox: "local", rootDir: mkdtempSync(join(tmpdir(), "floor-")) })
     .start();
   const offList = refusal(() => work.defineCategoryTool("research", {
     name: "send_email",

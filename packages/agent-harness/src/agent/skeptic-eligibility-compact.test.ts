@@ -118,7 +118,8 @@ function makeScenario(opts: {
     profile: profileWith(opts.advOverride),
     provider: p.provider,
     instructions: "Support agent.",
-    extraTools: tools
+    extraTools: tools,
+    sandboxKind: "local"
   });
   return { ...p, agent, tools };
 }

@@ -318,7 +318,7 @@ describe.runIf(LINUX)("P3: the wrapper starts with a fixed minimal environment (
     expect(parseEnvDump(String(result.stdout))).toEqual(HOSTILE_ENV);
     // What the capability-holding steps started with: only the fixed names (and the shell's own PWD).
     const names = (await readFile(setprivLog, "utf8")).split("\n").join(" ").split(/\s+/u).filter(Boolean);
-    for (const name of names) expect(["PATH", "LANG", "PWD", COMMAND_ENV_NAME, "STUB_BOUNDING", "_", "SHLVL"], name).toContain(name);
+    for (const name of names) expect(["PATH", "LANG", "PWD", "_OMEGA_SBX_REAP_ID", COMMAND_ENV_NAME, "STUB_BOUNDING", "_", "SHLVL"], name).toContain(name);
     expect(names).not.toContain("LD_PRELOAD");
     expect(names).not.toContain("NODE_OPTIONS");
     expect(names).not.toContain("FIXTURE_SECRET");
@@ -367,7 +367,7 @@ describe.runIf(LINUX)("P3: the wrapper starts with a fixed minimal environment (
     expect(result.stdout).toBe("a 'b' \"c\" $d|/nonexistent-preload.so");
     const names = (await readFile(log, "utf8")).split("\n").join(" ").split(/\s+/u).filter(Boolean);
     expect(names.length).toBeGreaterThan(0);
-    for (const name of names) expect(["PATH", "LANG", "PWD", COMMAND_ENV_NAME, "STUB_BOUNDING", "_", "SHLVL"], name).toContain(name);
+    for (const name of names) expect(["PATH", "LANG", "PWD", "_OMEGA_SBX_REAP_ID", COMMAND_ENV_NAME, "STUB_BOUNDING", "_", "SHLVL"], name).toContain(name);
   });
 });
 

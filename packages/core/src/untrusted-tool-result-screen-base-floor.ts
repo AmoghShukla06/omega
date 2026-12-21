@@ -3,8 +3,8 @@
  * packages/core/src/untrusted-tool-result-screen.ts at commit c24b2111, tree 7f94538c), copied byte-for-byte below this
  * header, except three doc-comment phrasings (lines 74, 94 and 100 of this file) reworded to keep the repository word
  * list; the code is byte-for-byte. Do not edit the code below: a change to it is a change to the floor of the screen.
- * The header's import of `scanSecretsAndPii` comes through untrusted-tool-result-screen-scan-meter.ts, the same function
- * metered for the floor's work bound (c24b2111 imported it from `@omega/memory/guards` directly).
+ * Its imports bind the names c24b2111 imported from `@omega/memory/guards` to c24b2111's own detectors (see below), the
+ * scan of them coming through untrusted-tool-result-screen-scan-meter.ts, metered for the floor's work bound.
  *
  * Why it is frozen. `neutralise` in untrusted-tool-result-screen.ts redacts the secret spans a neutralised span puts at
  * risk. Its own read (HEAD's `secretRegions`) differs from c24b2111's read by design, and each difference has risked a
@@ -16,12 +16,12 @@
  * spans that c24b2111's built dist returned on every case of the r6 adversary families (a)-(e), (x), F1, T1 and T2
  * (seeds 82, 7 and 1234) and on a seeded fuzz set; the expected spans are committed as digests in
  * untrusted-tool-result-screen-base-floor.fixture.json. Internal to `@omega/core`: not exported from the package index.
- * The frozen read binds the live `@omega/memory` detectors (`SECRET_AND_PII_DETECTORS`) and the AWS detector among them,
- * not copies of c24b2111's, so a later change to those detectors moves the floor; the differential test catches such a
- * change on its corpus only.
+ * The frozen read runs c24b2111's detectors (the AWS detector among them), copied into
+ * untrusted-tool-result-screen-base-floor-detectors.ts, not the live `@omega/memory` ones: a later change to the live
+ * detectors leaves the floor where it is. The differential test holds both modules to c24b2111 on its corpus.
  */
-import { SECRET_AND_PII_DETECTORS } from "@omega/memory/guards";
-import { scanSecretsAndPii } from "./untrusted-tool-result-screen-scan-meter.js";
+import { BASE_FLOOR_DETECTORS as SECRET_AND_PII_DETECTORS } from "./untrusted-tool-result-screen-base-floor-detectors.js";
+import { meteredBaseFloorScan as scanSecretsAndPii } from "./untrusted-tool-result-screen-scan-meter.js";
 
 /** c24b2111: how far a screen window overlaps the one before it (`SCREEN_OVERLAP` in untrusted-tool-result-screen.ts). */
 const SCREEN_OVERLAP = 512;

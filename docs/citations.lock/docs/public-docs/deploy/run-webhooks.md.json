@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/run-webhooks.md": {
-      "packages/agent-server/src/serve/agent-server.ts:286-294": [{ "text": "// Read once, before anything starts: the secret file is removed and every channel's credentials are held/registered.", "sha": "01f591a0dd17" }],
-      "packages/agent-server/src/serve/agent-server.ts:287": [{ "text": "const runEvents = readServeRunEvents(options.env ?? process.env, { warn: (line) => { process.stderr.write(`${line}\\n`); } });", "sha": "4fdb2c1d9ca8" }],
-      "packages/agent-server/src/serve/agent-server.ts:352-355": [{ "text": "const worker = await StudioWorkerHost.start({", "sha": "d9efc8fbfd5d" }],
-      "packages/agent-server/src/serve/agent-server.ts:396-402": [{ "text": "devStore = await StudioDevStore.open({", "sha": "ae7b65d84cbb" }],
-      "packages/agent-server/src/serve/agent-server.ts:556-557": [{ "text": "const sender = runEvents.credential === undefined ? undefined : new ServeRunEventsSender({ notices: serveRunEventsNotices(store), credential: runEvents.credential });", "sha": "4c32ae74ee7f" }],
-      "packages/agent-server/src/serve/agent-server.ts:610-624": [{ "text": "pendingNotices = await sender?.flush(options.runEventsFlushMs ?? DEFAULT_RUN_EVENTS_FLUSH_MS);", "sha": "00c7b7b6729d" }],
+      "packages/agent-server/src/serve/agent-server.ts:288-296": [{ "text": "// Read once, before anything starts: the secret file is removed and every channel's credentials are held/registered.", "sha": "01f591a0dd17" }],
+      "packages/agent-server/src/serve/agent-server.ts:289": [{ "text": "const runEvents = readServeRunEvents(options.env ?? process.env, { warn: (line) => { process.stderr.write(`${line}\\n`); } });", "sha": "4fdb2c1d9ca8" }],
+      "packages/agent-server/src/serve/agent-server.ts:354-357": [{ "text": "const worker = await StudioWorkerHost.start({", "sha": "d9efc8fbfd5d" }],
+      "packages/agent-server/src/serve/agent-server.ts:398-404": [{ "text": "devStore = await StudioDevStore.open({", "sha": "ae7b65d84cbb" }],
+      "packages/agent-server/src/serve/agent-server.ts:558-559": [{ "text": "const sender = runEvents.credential === undefined ? undefined : new ServeRunEventsSender({ notices: serveRunEventsNotices(store), credential: runEvents.credential });", "sha": "4c32ae74ee7f" }],
+      "packages/agent-server/src/serve/agent-server.ts:612-626": [{ "text": "pendingNotices = await sender?.flush(options.runEventsFlushMs ?? DEFAULT_RUN_EVENTS_FLUSH_MS);", "sha": "00c7b7b6729d" }],
       "packages/agent-server/src/serve/run-events/config.ts:105-118": [{ "text": "const notices: StudioRunEventsOptions = { environment, revision, ...(directOrigins === undefined ? {} : { directOrigins }) };", "sha": "901a8b7711cd" }],
       "packages/agent-server/src/serve/run-events/config.ts:131-144": [{ "text": "function consumeSecretFile(file: string, unlink: (file: string) => void): SecretRead {", "sha": "ea173003565a" }],
       "packages/agent-server/src/serve/run-events/config.ts:146-195": [{ "text": "/** Validate only after consumption and environment stripping; never expose parse errors or header values. */", "sha": "7e025c8342d8" }],
@@ -32,10 +32,10 @@
       "packages/studio-protocol/src/webhook.ts:11-88": [{ "text": "/** The longest `webhook` address, in characters. */", "sha": "7eab6578a991" }],
       "packages/studio-protocol/src/webhook.ts:36-88": [{ "text": "const WEBHOOK_SENTENCE = \"webhook must be an https URL of at most 2048 characters, without credentials, spaces or a fragment, or a webhook endpoint id (whep_...).\";", "sha": "1fadc68beff7" }],
       "packages/studio/src/threads/idempotency.ts:89-125": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "5d7c416ab256" }],
-      "packages/studio/src/threads/run-start.ts:231-247": [{ "text": "const {", "sha": "da2db657d65f" }],
-      "packages/studio/src/threads/run-start.ts:512-536": [{ "text": "", "sha": "f60e235a7563" }],
-      "packages/studio/src/threads/run-start.ts:519-536": [{ "text": "*/", "sha": "f97136b42442" }],
-      "packages/studio/src/threads/run-start.ts:548-559": [{ "text": "", "sha": "c0746f4c9255" }]
+      "packages/studio/src/threads/run-start.ts:232-250": [{ "text": "const {", "sha": "96fe5ab42b62" }],
+      "packages/studio/src/threads/run-start.ts:515-539": [{ "text": "", "sha": "f60e235a7563" }],
+      "packages/studio/src/threads/run-start.ts:522-539": [{ "text": "*/", "sha": "f97136b42442" }],
+      "packages/studio/src/threads/run-start.ts:551-562": [{ "text": "", "sha": "c0746f4c9255" }]
     }
   }
 }

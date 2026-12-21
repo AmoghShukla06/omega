@@ -379,6 +379,9 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
     termination: { perSubtaskMs: 60_000 },
+    // Nothing in the CLI resumes a society run, so each node keeps its work queue in memory: no file under
+    // .omega/societies to write, lock or prune per subtask, and none left behind when a run fails.
+    durableDispatch: { inMemory: true },
     // Members ask each other (ask_member) by default in chat; no peer review rounds run (core's maxPeerRounds 0).
     askMember: opts.askMember ?? true,
     // Bounded parallel waves — the shared core fan-out contract (same source as the direct delegate

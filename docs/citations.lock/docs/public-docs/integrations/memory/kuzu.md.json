@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/kuzu.md": {
-      "docs/memory/16-backends.md:620-622": [{ "text": "**Caveat:** Kuzu upstream was archived 2025-10-10 (acquired by Apple). The", "sha": "8417a9c9bd4c" }],
+      "docs/memory/16-backends.md:634-636": [{ "text": "**Caveat:** Kuzu upstream was archived 2025-10-10 (acquired by Apple). The", "sha": "8417a9c9bd4c" }],
       "docs/memory/16-backends.md:64": [{ "text": "| 19 | **Kuzu** | `kuzu` | Graph (remote) | DAEMON-PROVEN | `kuzudb/api-server:0.11.2` in Docker, 2026-10-13 | `packages/memory/src/backends/memory-kuzu.ts` | Yes: per-search selector, live re-read |", "sha": "fcd5406bab3d" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:167": [{ "text": "it.skip(`skipped honestly: nothing kuzu-shaped answered ${KUZU_URL} — start one with: docker run -d -p 58100:8000 kuzudb/api-server:0.11.2`, () => {", "sha": "c03cb441e3a8" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:21": [{ "text": "*   docker run -d --name omega-mk-kuzu -p 58100:8000 -e KUZU_DIR=/database kuzudb/api-server:0.11.2", "sha": "da8ad90b89c4" }],

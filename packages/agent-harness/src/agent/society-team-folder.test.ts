@@ -143,7 +143,7 @@ describe("createHarnessAgent: a team task with no workdir gets one task folder, 
   it("at a width of 1, the part that depends on another reads the file that part wrote, in the one task folder, kept after the run", async () => {
     const root = scratch();
     const model = teamModel([DRAFT, REVIEW]);
-    const result = await createHarnessAgent({ profile: teamProfile(), provider: model.provider, workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(), provider: model.provider, workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "team-folder-width-1", goal: NOTES_GOAL });
     // What the reviewing member's file_read returned: the notes the drafting member wrote.
     expect(model.seen["review"]).toEqual([expect.stringContaining(NOTES)]);
@@ -158,7 +158,7 @@ describe("createHarnessAgent: a team task with no workdir gets one task folder, 
   it("at a width of 3, two parts work at the same time in core's copies, the copies are merged, and the part that needs both reads both files", async () => {
     const root = scratch();
     const model = teamModel([LEFT, RIGHT, JOIN]);
-    const result = await createHarnessAgent({ profile: teamProfile({ maxConcurrentSubtasks: 3 }), provider: model.provider, workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile({ maxConcurrentSubtasks: 3 }), provider: model.provider, workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "team-folder-width-3", goal: NOTES_GOAL });
     const joined = (model.seen["join"] ?? []).join("\n");
     expect(joined).toContain(LEFT_TEXT);
@@ -178,7 +178,7 @@ describe("createHarnessAgent: what a team task folder does not change", () => {
     const root = scratch();
     const given = join(root, "given");
     const model = teamModel([DRAFT, REVIEW]);
-    const result = await createHarnessAgent({ profile: teamProfile(), provider: model.provider, workdirRoot: root })
+    const result = await createHarnessAgent({ profile: teamProfile(), provider: model.provider, workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "team-given-workdir", goal: NOTES_GOAL, workdir: given });
     expect(model.seen["review"]).toEqual([expect.stringContaining(NOTES)]);
     expect(result.status).toBe("completed");
@@ -209,7 +209,7 @@ describe("createHarnessAgent: what a team task folder does not change", () => {
         ? "notes.txt written."
         : { content: "", toolCalls: [{ id: "single-write", name: "file_write", arguments: { path: "notes.txt", content: NOTES } }] }
     });
-    const result = await createHarnessAgent({ profile: leanProfile({ webSearch: false }), provider, workdirRoot: root })
+    const result = await createHarnessAgent({ profile: leanProfile({ webSearch: false }), provider, workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "single-run", goal: "Write the meeting notes to notes.txt" });
     expect(result.status).toBe("completed");
     const folders = taskFolders(root);

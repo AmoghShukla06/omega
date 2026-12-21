@@ -20,7 +20,7 @@ function scratchDir(): string {
 
 describe("wall-clock budget timer", () => {
   it("kills a main that never records spend once maxWallMs passes", async () => {
-    const harness = await defineHarness({ name: "wall", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "wall", rootDir: scratchDir(), sandbox: "local" }).start();
     let aborted = false;
     let lateCall: unknown;
     let release: () => void = () => {};
@@ -54,7 +54,7 @@ describe("wall-clock budget timer", () => {
   });
 
   it("records no promotion for a check that finishes after the deadline killed the process", async () => {
-    const harness = await defineHarness({ name: "wall-verify", rootDir: scratchDir(), sandboxOptions: { baseDir: scratchDir() } }).start();
+    const harness = await defineHarness({ name: "wall-verify", rootDir: scratchDir(), sandboxOptions: { baseDir: scratchDir() }, sandbox: "local" }).start();
     let lateVerify: unknown;
     let settled!: () => void;
     const mainDone = new Promise<void>((resolve) => (settled = resolve));
@@ -86,7 +86,7 @@ describe("wall-clock budget timer", () => {
   }, 15_000);
 
   it("does not touch a main that finishes in time", async () => {
-    const harness = await defineHarness({ name: "wall-ok", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "wall-ok", rootDir: scratchDir(), sandbox: "local" }).start();
     const run = await harness
       .defineAgentProcess({ name: "quick", budget: { maxWallMs: 5_000 }, main: async (ctx) => (ctx.signal.aborted ? "aborted" : "done") })
       .start();
@@ -96,7 +96,7 @@ describe("wall-clock budget timer", () => {
   });
 
   it("with killOnExceeded false the timer does not kill", async () => {
-    const harness = await defineHarness({ name: "wall-flag", rootDir: scratchDir() }).start();
+    const harness = await defineHarness({ name: "wall-flag", rootDir: scratchDir(), sandbox: "local" }).start();
     const run = await harness
       .defineAgentProcess({
         name: "flag-only",

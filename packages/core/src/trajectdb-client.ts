@@ -1,9 +1,9 @@
 /**
  * @module trajectdb-client
  *
- * Zero-dependency TypeScript client for the real `future-agi/trajectdb` v1.6.0 Rust database.
+ * Zero-dependency TypeScript client for the real `future-agi/trajectdb` v1.12.0 Rust database.
  *
- * Implements the full `TrajectDB v1.6.0` HTTP/JSON protocol with persistent HTTP/1.1 Keep-Alive,
+ * Implements the full `TrajectDB v1.12.0` HTTP/JSON protocol with persistent HTTP/1.1 Keep-Alive,
  * optional custom CA & mTLS certificates, `Authorization: Bearer <apiKey>`, `Idempotency-Key`,
  * and `Retry-After` exponential backoff + jitter on `429/502/503/504`:
  * - Native Spans (`POST /api/v1/spans`, `/api/v1/spans/batch`) & OTLP/JSON (`POST /v1/traces`)
@@ -373,21 +373,35 @@ export class TrajectClient {
             agent: this.url.protocol === "https:" ? this.httpsAgent : this.httpAgent
           };
           const transport = this.url.protocol === "https:" ? https : http;
+          let activeSocket: import("node:net").Socket | undefined;
           const req = transport.request(reqOpts, (resp) => {
             const chunks: Buffer[] = [];
             resp.on("data", (c: Buffer) => chunks.push(c));
-            resp.on("end", () =>
+            resp.on("end", () => {
+              // Unref only after the response completes so idle keep-alive sockets never pin process exit,
+              // while in-flight awaited requests (such as putScores in one-shot scripts) stay ref-ed.
+              activeSocket?.unref();
               resolve({
                 status: resp.statusCode ?? 500,
                 headers: resp.headers,
                 data: Buffer.concat(chunks)
-              })
-            );
+              });
+            });
+          });
+          // Only the TrajectDB background exporter's batches let the process exit under them (the
+          // beforeExit deadline flush bounds them); an awaited call keeps its socket ref-ed until it settles.
+          req.on("socket", (socket) => {
+            activeSocket = socket;
+            if (background) socket.unref();
+            else socket.ref();
           });
           // Only the TrajectDB background exporter's batches let the process exit under them; an awaited call keeps it alive.
           if (background) req.on("socket", (socket) => socket.unref());
           req.on("timeout", () => req.destroy(new Error("TrajectDB request timeout")));
-          req.on("error", reject);
+          req.on("error", (err) => {
+            activeSocket?.unref();
+            reject(err);
+          });
           if (payload !== undefined) req.write(payload);
           req.end();
         });

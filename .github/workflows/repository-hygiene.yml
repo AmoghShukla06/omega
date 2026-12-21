@@ -26,3 +26,5 @@ jobs:
           persist-credentials: false
       - name: Check tracked-tree hygiene
         run: npm run check:repository-hygiene
+      - name: Check benchmark claims parity
+        run: npm run check:benchmark-claims

@@ -36,7 +36,7 @@ function fixedEnv(withoutCode: number, withCode: number): ToolProbeEnv {
 const probe = { id: "outcome-1", script: "#!/usr/bin/env sh\nexit 0\n" };
 
 async function startHarness(name: string): Promise<HarnessHandle> {
-  return defineHarness({ name, rootDir: scratchDir() }).start();
+  return defineHarness({ name, rootDir: scratchDir(), sandbox: "local" }).start();
 }
 
 describe("defineTool - draft mode (no probes, never durable)", () => {
@@ -185,11 +185,11 @@ describe("defineTool - an admission survives a restart on the same rootDir", () 
 
   it("a fresh harness sees the earlier promote for the same source, not for a changed one", async () => {
     const rootDir = scratchDir();
-    const first = await defineHarness({ name: "tool-durable", rootDir }).start();
+    const first = await defineHarness({ name: "tool-durable", rootDir, sandbox: "local" }).start();
     expect((await first.defineTool(def("module.exports = (i) => i.nm;")).admit()).admitted).toBe(true);
     await first.stop();
 
-    const second = await defineHarness({ name: "tool-durable", rootDir }).start();
+    const second = await defineHarness({ name: "tool-durable", rootDir, sandbox: "local" }).start();
     const same = second.defineTool(def("module.exports = (i) => i.nm;"));
     expect(same.admitted).toBe(true);
     expect(same.decision?.decision).toBe("promote");
@@ -205,11 +205,11 @@ describe("defineTool - an admission survives a restart on the same rootDir", () 
   it("a redefinition measured under other probes, trials, threshold or environment is measured again", async () => {
     const rootDir = scratchDir();
     const source = "module.exports = (i) => i.nm;";
-    const first = await defineHarness({ name: "tool-criteria", rootDir }).start();
+    const first = await defineHarness({ name: "tool-criteria", rootDir, sandbox: "local" }).start();
     expect((await first.defineTool(def(source)).admit()).admitted).toBe(true);
     await first.stop();
 
-    const second = await defineHarness({ name: "tool-criteria", rootDir }).start();
+    const second = await defineHarness({ name: "tool-criteria", rootDir, sandbox: "local" }).start();
     expect(second.defineTool(def(source)).admitted).toBe(true);
     // Stating the defaults explicitly is the same measurement.
     expect(second.defineTool({ ...def(source), reliability: { trials: 1, threshold: 1 } }).admitted).toBe(true);
@@ -227,11 +227,11 @@ describe("defineTool - an admission survives a restart on the same rootDir", () 
 
   it("a rolled-back admission is not restored", async () => {
     const rootDir = scratchDir();
-    const first = await defineHarness({ name: "tool-rollback", rootDir }).start();
+    const first = await defineHarness({ name: "tool-rollback", rootDir, sandbox: "local" }).start();
     const result = await first.defineTool(def("module.exports = (i) => i.nm;")).admit();
     first.os.promotion.rollback(result.decision.id, { reason: "regressed", actor: "ops" });
     await first.stop();
-    const second = await defineHarness({ name: "tool-rollback", rootDir }).start();
+    const second = await defineHarness({ name: "tool-rollback", rootDir, sandbox: "local" }).start();
     expect(second.defineTool(def("module.exports = (i) => i.nm;")).admitted).toBe(false);
     await second.stop();
   });

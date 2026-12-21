@@ -1,10 +1,14 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { parseAutoModelArgument } from "./auto-model-selector.js";
 import {
   chatRequestedModel,
   formatChatModelLabel,
   requestedModelName,
   type ChatRequestedModel
 } from "./session-model-label.js";
+import { resolveVertexCredentialsPath } from "@omega/core";
+import { loadGatewayAuth } from "../gateway-auth-store.js";
+import { loadCustomProviders } from "./custom-providers/load.js";
 import {
   chatProviderCatalog,
   type ChatProviderCatalogEntry,
@@ -12,6 +16,8 @@ import {
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
+import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -28,6 +34,7 @@ export interface ChatModelReceipt {
   readonly protocol: typeof MODEL_PROTOCOL;
   readonly generatedAt: string;
   readonly status: ChatModelReceiptStatus;
+  readonly autoMode?: boolean;
   readonly picker: {
     readonly title: "Model picker";
     readonly currentLabel: string;
@@ -84,6 +91,7 @@ export interface ChatModelCatalogEntry {
   readonly kind: string;
   readonly aliases: readonly string[];
   readonly credential?: ChatProviderCredentialMode;
+  readonly keyless?: boolean;
 }
 
 export interface ChatModelCatalogRow extends ChatModelCatalogEntry {
@@ -120,6 +128,10 @@ export interface ModelSlashCommandInput {
   readonly getBackend: () => string;
   readonly isSwitchable: () => boolean;
   readonly switchModel: (target: string) => Promise<ChatModelSwitchResult>;
+  readonly autoModel?: {
+    readonly get: () => boolean;
+    readonly set: (enabled: boolean) => void;
+  };
   readonly catalog?: readonly ChatModelCatalogEntry[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
@@ -134,7 +146,7 @@ export function createModelSlashCommands<Ctx>(
       summary: "choose which AI model to use - /model <name> (also /backend)",
       acceptsArgs: true,
       source: "builtin",
-      run: async (line) => {
+      run: async (line) => { if (await writeModelListRefresh(input, line)) return; // `/model refresh` (and `/backend refresh`)
         const parsed = parseModelArgs(line, input.json);
         if (!parsed.ok) {
           writeOut(input.io, formatModelArgumentError(parsed.token, parsed.args, parsed.json, {
@@ -154,6 +166,38 @@ export function createModelSlashCommands<Ctx>(
           ));
           return;
         }
+        const autoAction = parseAutoModelArgument(parsed.target);
+        if (autoAction !== undefined) {
+          if (input.autoModel === undefined) {
+            writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "not-switchable", {
+              requestedModel: parsed.target,
+              reason: "Auto model mode is not available on this surface."
+            }), input.json || parsed.json, "model"));
+            return;
+          }
+          if (autoAction.action === "on") {
+            input.autoModel.set(true);
+            writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "switched", {
+              requestedModel: parsed.target,
+              reason: "Auto model mode enabled (opt-in, zero side effects; each turn prints its pick and reason)."
+            }), input.json || parsed.json, "model"));
+            return;
+          }
+          if (autoAction.action === "off") {
+            input.autoModel.set(false);
+            writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "switched", {
+              requestedModel: parsed.target,
+              reason: `Auto model mode disabled; staying on ${input.getModel()}.`
+            }), input.json || parsed.json, "model"));
+            return;
+          }
+          writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "current", {
+            reason: input.autoModel.get()
+              ? `Auto model mode is ON (current: ${input.getModel()}).`
+              : `Auto model mode is OFF (current: ${input.getModel()}).`
+          }), input.json || parsed.json, "model"));
+          return;
+        }
         if (!input.isSwitchable()) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "not-switchable", {
             requestedModel: parsed.target,
@@ -162,9 +206,10 @@ export function createModelSlashCommands<Ctx>(
           return;
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
+        const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
         const managedModelCheck = managed.failClosed
           ? { allowed: false, reason: "Model switching is blocked because managed settings failed closed." }
-          : checkManagedModelPolicy(managed.settings, parsed.target);
+          : checkManagedModelPolicy(managed.settings, canonicalTarget.model, canonicalTarget.provider);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,
@@ -174,6 +219,7 @@ export function createModelSlashCommands<Ctx>(
         }
         const switched = await input.switchModel(parsed.target);
         if (switched.ok) {
+          input.autoModel?.set(false);
           // `/model fable` switches to claude-fable-5-1: the name typed stays beside that id, as at launch.
           input.requestedModel?.set(chatRequestedModel(parsed.target, switched.model));
         }
@@ -190,7 +236,7 @@ export function createModelSlashCommands<Ctx>(
       summary: "show model/provider and how to switch",
       acceptsArgs: true,
       source: "builtin",
-      run: (line) => {
+      run: async (line) => { if (await writeModelListRefresh(input, line)) return; // `/models refresh`
         const parsed = parseModelsArgs(line, input.json);
         if (!parsed.ok) {
           writeOut(input.io, formatModelArgumentError(parsed.token, parsed.args, parsed.json));
@@ -202,8 +248,24 @@ export function createModelSlashCommands<Ctx>(
   };
 }
 
-export function defaultChatModelCatalog(): readonly ChatModelCatalogEntry[] {
-  return chatProviderCatalog().map(modelCatalogEntryFromProvider);
+export function defaultChatModelCatalog(env?: NodeJS.ProcessEnv): readonly ChatModelCatalogEntry[] {
+  const builtin = chatProviderCatalog().map(modelCatalogEntryFromProvider);
+  const seen = new Set(builtin.map((e) => e.backend.toLowerCase()));
+  const custom: ChatModelCatalogEntry[] = [];
+  for (const def of loadCustomProviders(env ?? process.env)) {
+    if (seen.has(def.id.toLowerCase())) continue;
+    seen.add(def.id.toLowerCase());
+    custom.push({
+      backend: def.id,
+      label: def.label,
+      defaultModel: def.defaultModel,
+      kind: "custom",
+      aliases: [],
+      credential: "omega-connect",
+      apiKeyEnv: def.apiKeyEnv
+    });
+  }
+  return [...builtin, ...custom];
 }
 
 function buildModelReceipt(
@@ -218,7 +280,10 @@ function buildModelReceipt(
 ): ChatModelReceipt {
   const switchable = input.isSwitchable();
   const backend = input.getBackend();
-  const catalog = extra.includeCatalog === true ? modelCatalogRows(input.catalog ?? defaultChatModelCatalog(), backend) : undefined;
+  const effectiveEnv = input.io.env ?? process.env;
+  const catalog = extra.includeCatalog === true
+    ? modelCatalogRows(input.catalog ?? defaultChatModelCatalog(effectiveEnv), backend, effectiveEnv)
+    : undefined;
   const workflow = modelWorkflowCockpit(input);
   const requestedModel = requestedModelName(input.getModel(), input.requestedModel?.get());
   const currentLabel = formatChatModelLabel(input.getModel(), requestedModel);
@@ -226,6 +291,7 @@ function buildModelReceipt(
     protocol: MODEL_PROTOCOL,
     generatedAt: new Date().toISOString(),
     status,
+    ...(input.autoModel !== undefined ? { autoMode: input.autoModel.get() } : {}),
     picker: {
       title: "Model picker",
       currentLabel: `${currentLabel} via ${backend}`,
@@ -289,26 +355,35 @@ function displayProvider(providerId: string, model: string, backend: string): st
 
 function modelCatalogRows(
   catalog: readonly ChatModelCatalogEntry[],
-  currentBackend: string
+  currentBackend: string,
+  env: NodeJS.ProcessEnv = process.env
 ): readonly ChatModelCatalogRow[] {
   const gatewayConfigured =
-    Boolean(process.env["AGENTCC_API_KEY"]?.trim()) ||
-    Boolean(process.env["OMEGA_GATEWAY_API_KEY"]?.trim());
+    Boolean(env["AGENTCC_API_KEY"]?.trim()) ||
+    Boolean(env["OMEGA_GATEWAY_API_KEY"]?.trim()) ||
+    Boolean(env["OMEGA_MODEL_BASE_URL"]?.trim()) ||
+    loadGatewayAuth(env) !== undefined;
+  const vertexConfigured = resolveVertexCredentialsPath(env) !== undefined;
   return catalog.map((entry) => {
     const current = entry.backend === currentBackend || entry.aliases.includes(currentBackend);
-    const credentialStatus = credentialStatusForCatalogEntry(entry);
-    const isLocal = entry.kind === "local" || credentialStatus === "not-required";
-    const isVertex = entry.backend === "vertex" || entry.backend === "vertex-maas";
+    const credentialStatus = entry.keyless === true ? "not-required" : credentialStatusForCatalogEntry(entry);
+    const isLocal = entry.kind === "local" || entry.keyless === true || credentialStatus === "not-required";
+    const isVertex =
+      entry.backend === "vertex" ||
+      entry.backend === "vertex-maas" ||
+      entry.kind === "vertex" ||
+      entry.credential === "service-account";
     const isLocalCli = entry.credential === "local-cli";
     const isCustom = entry.kind === "custom";
+    const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(env[entry.apiKeyEnv]?.trim()) : true);
     const loginCommand = isLocal
-      ? "not required"
+      ? (entry.keyless === true ? "not required (start the local server)" : "not required")
       : credentialStatus === "gateway"
         ? "omega login --provider future-agi (or set AGENTCC_API_KEY)"
         : isLocalCli
           ? "omega login --reuse (uses local claude CLI)"
           : isVertex
-            ? "gcloud auth application-default login (and set GOOGLE_CLOUD_PROJECT)"
+            ? "set OMEGA_VERTEX_CREDS or GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON key file"
             : isCustom
               ? (entry.apiKeyEnv ? `set ${entry.apiKeyEnv}` : "configure in ~/.omega/providers.json")
               : `/login ${entry.backend}`;
@@ -319,7 +394,11 @@ function modelCatalogRows(
         ? "ready"
         : credentialStatus === "gateway"
           ? (gatewayConfigured ? "ready" : "needs-auth")
-          : "needs-auth";
+          : isVertex
+            ? (vertexConfigured ? "ready" : "needs-auth")
+            : isCustom
+              ? (customConfigured ? "ready" : "needs-auth")
+              : "needs-auth";
     return {
       ...entry,
       current,
@@ -353,7 +432,8 @@ function modelCatalogEntryFromProvider(entry: ChatProviderCatalogEntry): ChatMod
     aliases: entry.aliases,
     credential: entry.credential,
     ...(entry.modelEnv !== undefined ? { modelEnv: entry.modelEnv } : {}),
-    ...(entry.apiKeyEnv !== undefined ? { apiKeyEnv: entry.apiKeyEnv } : {})
+    ...(entry.apiKeyEnv !== undefined ? { apiKeyEnv: entry.apiKeyEnv } : {}),
+    ...(entry.keyless === true ? { keyless: true } : {})
   };
 }
 
@@ -394,6 +474,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     `    current   : ${formatChatModelLabel(receipt.current.model, receipt.current.requestedModel)}`,
     `    provider  : ${receipt.current.provider}`,
     `    backend   : ${receipt.current.backend}`,
+    ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
     ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}`] : []),
     ...(receipt.reason !== undefined ? [`    reason    : ${receipt.reason}`] : []),
@@ -411,11 +492,31 @@ function modelWorkflowCockpit(input: ModelSlashCommandInput): ChatWorkflowCockpi
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }
 
+function canonicalManagedModelTarget(target: string, backend: string): { readonly model: string; readonly provider?: string } {
+  const vendor = vendorForBackend(backend);
+  if (vendor === undefined) return { model: target };
+  const separator = target.search(/[/:]/u);
+  if (separator > 0 && separator < target.length - 1) {
+    const prefix = target.slice(0, separator);
+    const qualifiedVendor = vendorForBackend(prefix);
+    // A slash in a provider's model id is not a provider qualifier unless it names this
+    // line-mode route. Preserve ids such as openrouter/anthropic/claude for that case.
+    if (qualifiedVendor === vendor) {
+      return {
+        model: canonicalizeModelAlias(vendor, target.slice(separator + 1)),
+        provider: vendor,
+      };
+    }
+  }
+  return { model: canonicalizeModelAlias(vendor, target), provider: vendor };
+}
+
 function parseModelArgs(line: string, globalJson: boolean): { readonly ok: true; readonly target: string | undefined; readonly json: boolean } | { readonly ok: false; readonly token: string; readonly args: string; readonly json: boolean } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const targets = args.filter((arg) => arg !== "--json");
-  if (targets.length > 1) {
+  const joinedTarget = targets.join(" ");
+  if (targets.length > 1 && parseAutoModelArgument(joinedTarget) === undefined) {
     return {
       ok: false,
       token: slashToken(line) || "/model",
@@ -425,7 +526,7 @@ function parseModelArgs(line: string, globalJson: boolean): { readonly ok: true;
   }
   return {
     ok: true,
-    target: targets[0],
+    target: targets.length > 1 ? joinedTarget : targets[0],
     json
   };
 }
@@ -481,4 +582,22 @@ function formatModelArgumentError(
     `  Search: /help ${helpToken}`,
     ""
   ].join("\n");
+}
+
+/**
+ * `/model refresh`, `/models refresh` (and `/backend refresh`): refresh the model list now
+ * (connect/model-list-refresh.ts) and print "model list updated: +N new (…)", or the result as JSON with
+ * `--json`. True when the line asked for a refresh. The model receipt is not reused for this: a refresh makes
+ * network requests, and the receipt's `safety.networkCall: false` says the model commands make none.
+ */
+async function writeModelListRefresh(input: ModelSlashCommandInput, line: string): Promise<boolean> {
+  const args = line.trim().split(/\s+/).slice(1);
+  const words = args.filter((arg) => arg !== "--json");
+  if (words.length !== 1 || words[0]!.toLowerCase() !== "refresh") {
+    return false;
+  }
+  const { formatModelListRefresh, refreshModelList } = await import("../connect/model-list-refresh.js");
+  const result = await refreshModelList({ trigger: "manual", ...(input.io.env !== undefined ? { env: input.io.env } : {}) });
+  writeOut(input.io, input.json || args.includes("--json") ? `${JSON.stringify(result, null, 2)}\n` : `${formatModelListRefresh(result)}\n`);
+  return true;
 }

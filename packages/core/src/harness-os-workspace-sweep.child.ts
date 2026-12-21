@@ -4,7 +4,7 @@
 import { defineHarness } from "./harness-os-sdk.js";
 
 const [rootDir, baseDir] = process.argv.slice(2);
-const harness = await defineHarness({ name: "doomed", rootDir: rootDir!, sandboxOptions: { baseDir: baseDir! } }).start();
+const harness = await defineHarness({ name: "doomed", rootDir: rootDir!, sandboxOptions: { baseDir: baseDir! }, sandbox: "local" }).start();
 await harness
   .defineAgentProcess({
     name: "killed-mid-run",

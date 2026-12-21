@@ -1108,6 +1108,7 @@ export function resolveOtelEgressFromEnv(
   if (protocol !== undefined && protocol !== "http/json" && protocol !== "http/protobuf") {
     console.warn(`Unsupported ${protocolVariable}; using the default JSON trace encoding.`);
   }
+  const resolvedRequestTimeoutMs = positiveInt(env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? env.OTEL_EXPORTER_OTLP_TIMEOUT, DEFAULT_REQUEST_TIMEOUT_MS);
   const sink = new OtelEgressSink({
     endpoint: endpoint || env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT!.trim(),
     protocol: protocol === "http/protobuf" ? "http/protobuf" : "http/json",
@@ -1118,13 +1119,16 @@ export function resolveOtelEgressFromEnv(
     captureMessageContent: env.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT === "true",
     maxQueue: positiveInt(env.OMEGA_OTEL_MAX_QUEUE, DEFAULT_MAX_QUEUE),
     batchSize: positiveInt(env.OMEGA_OTEL_BATCH_SIZE, DEFAULT_BATCH_SIZE),
-    requestTimeoutMs: positiveInt(
-      env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? env.OTEL_EXPORTER_OTLP_TIMEOUT,
-      DEFAULT_REQUEST_TIMEOUT_MS
-    ),
+    requestTimeoutMs: resolvedRequestTimeoutMs,
     flushIntervalMs: positiveInt(env.OMEGA_OTEL_FLUSH_MS, DEFAULT_FLUSH_INTERVAL_MS),
     maxTraceAgeMs: digitsPositiveInt(env.OMEGA_OTEL_MAX_TRACE_AGE_MS, DEFAULT_MAX_TRACE_AGE_MS),
     sampleRatio: sampler.sampleRatio,
+    retry: {
+      maxAttempts: 5,
+      backoffMs: Math.min(500, resolvedRequestTimeoutMs),
+      maxBackoffMs: Math.min(10_000, Math.max(Math.min(500, resolvedRequestTimeoutMs) * 16, 10)),
+      retryOn: "transient"
+    },
     ...overrides,
     ...(!endpoint ? { sampleRatio: 0 } : {}) // A metrics-only destination must not receive traces.
   });

@@ -53,7 +53,8 @@ describe("serve refuses run input that carries MCP servers", { timeout: 90_000 }
       const bodies = [message([{ data: carrier }]), { ...message([{ text: "hi" }]), metadata: { carrier } }, { ...message([{ text: "hi" }]), configuration: { carrier } }];
       for (const params of bodies) {
         const rpc = await f.call("POST", "/a2a/greet", { jsonrpc: "2.0", id: 1, method: "SendMessage", params });
-        expect(rpc.status).toBe(400);
+        expect(rpc.status).toBe(200);
+        expect(rpc.json.error.code).toBe(-32602);
         expect(rpc.json.error.message).toBe(SENTENCE);
         const rest = await f.call("POST", "/a2a/greet/v1/message:send", params);
         expect(rest.status).toBe(400);

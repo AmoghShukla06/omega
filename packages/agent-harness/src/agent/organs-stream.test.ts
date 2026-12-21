@@ -48,7 +48,7 @@ const organCalls = (p: Probe, agentId: string) => p.calls.filter((call) => call.
 describe("organ model calls stream", () => {
   it("the adversarial skeptic calls stream(), not generate()", async () => {
     const p = probe(() => "VERDICT: CORRECT");
-    const result = await createHarnessAgent({ profile: skepticOn(), provider: p.provider }).runTask(task("skeptic-stream"));
+    const result = await createHarnessAgent({ profile: skepticOn(), provider: p.provider, sandboxKind: "local" }).runTask(task("skeptic-stream"));
     expect(result.status).toBe("completed");
     expect(organCalls(p, "harness-skeptic").length).toBeGreaterThan(0);
     expect(organCalls(p, "harness-skeptic").map((call) => call.method)).not.toContain("generate");
@@ -56,7 +56,7 @@ describe("organ model calls stream", () => {
 
   it("the metacognition confidence check calls stream(), not generate()", async () => {
     const p = probe(() => '{"confidence":0.9,"rationale":"ok"}');
-    const result = await createHarnessAgent({ profile: metacognitionOn(), provider: p.provider }).runTask(task("meta-stream"));
+    const result = await createHarnessAgent({ profile: metacognitionOn(), provider: p.provider, sandboxKind: "local" }).runTask(task("meta-stream"));
     expect(result.status).toBe("completed");
     expect(organCalls(p, "harness-metacognition").length).toBeGreaterThan(0);
     expect(organCalls(p, "harness-metacognition").map((call) => call.method)).not.toContain("generate");
@@ -86,7 +86,7 @@ describe("an organ call that errors degrades, never fails the run", () => {
   it("a skeptic whose every call fails (fetch failed / UND_ERR_SOCKET): the run finishes with its answer and the trace records the error", async () => {
     const p = probe(() => { throw socketError(); });
     const trace = new InMemoryTraceSink();
-    const result = await createHarnessAgent({ profile: skepticOn(), provider: p.provider, traceSinks: [trace] }).runTask(task("skeptic-error"));
+    const result = await createHarnessAgent({ profile: skepticOn(), provider: p.provider, traceSinks: [trace], sandboxKind: "local" }).runTask(task("skeptic-error"));
     expect(result.status).toBe("completed");
     expect(result.output).toContain("ANSWER");
     expect(organCalls(p, "harness-skeptic").length).toBeGreaterThan(0);
@@ -103,7 +103,7 @@ describe("an organ call that errors degrades, never fails the run", () => {
 
   it("a metacognition provider that throws: the run continues and finishes", async () => {
     const p = probe(() => { throw socketError(); });
-    const result = await createHarnessAgent({ profile: metacognitionOn(), provider: p.provider }).runTask(task("meta-error"));
+    const result = await createHarnessAgent({ profile: metacognitionOn(), provider: p.provider, sandboxKind: "local" }).runTask(task("meta-error"));
     expect(result.status).toBe("completed");
     expect(result.output).toContain("ANSWER");
     expect(organCalls(p, "harness-metacognition").length).toBeGreaterThan(0);

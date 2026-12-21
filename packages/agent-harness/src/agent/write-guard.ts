@@ -8,9 +8,11 @@
 //
 //   1. ID provenance. Every value of every `idParams` argument must appear verbatim in an EARLIER TOOL RESULT of
 //      this conversation. A value only the user stated does not count: the agent has to look it up first.
-//   2. Confirm before write. The agent's previous text message named this action (it mentions the tool's name)
-//      and a user message came after it. A tool opts out with `requiresConfirmation: false`; mutating tools
-//      default to true. There is no list of tools or policies here, only what each tool declares about itself.
+//   2. Confirm before write. The agent's previous text message named this action (it mentions the tool's name and,
+//      each as a whole token, the id or argument values the call binds) and the user's latest reply after it says
+//      yes: an affirmative word, with no refusal, no hedge (`not`, `can't`, `cannot`, `maybe`, `unsure`) and no
+//      trailing question mark. A tool opts out with `requiresConfirmation: false`; mutating tools default to true.
+//      There is no list of tools or policies here, only what each tool declares about itself.
 //   3. Repeated-read breaker. The same read call (same tool, same arguments) made by the model 3 times in a row is not
 //      run a third time; the call ends as a failed tool call whose error is a set note. The executions of one model
 //      call (its `toolRetry` attempts, an `afterTool` retry, a `wrapToolCall` calling `next` again) count as that one call.
@@ -39,7 +41,9 @@
 //
 // Limits, stated plainly: a failed tool result that echoes an id (an error message) still counts as having
 // returned it; "named the action" is a case-insensitive mention of the tool name (underscores may be spaces);
-// any later user-role message counts as the user's reply, including one the harness itself injected.
+// the latest later user-role message is read as the user's reply, including one the harness itself injected; a
+// bound value is named when it appears in the prompt not run into a letter, digit or `_`, directly or across a
+// joining `-./@:+,` (so `12` is not named by `123`, `B-12` or `12.5`, and `B-100.` at a sentence end names `b-100`).
 
 import type { JsonObject, Message, RuntimeMiddleware, ToolCall, ToolDefinition, ToolResult } from "@omega/core";
 
@@ -118,6 +122,10 @@ export const WRITE_GUARD_REPEAT_LIMIT = 3;
 const MAX_ATOMS = 100_000;
 const TOKEN_SPLIT = /[\s,;:()[\]{}"'`<>=|]+/u;
 const EDGE_PUNCTUATION = /^[.,;:!?]+|[.,;:!?]+$/gu;
+// A letter, digit, mark or `_` continues a token; letters of scripts written without spaces between words do not, so a
+// value written straight after one still counts as named. A joiner continues a token only when a token character follows.
+const TOKEN_CHAR = /(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{N}\p{M}_]/u;
+const TOKEN_JOINER = /[-./@:+,]/u;
 
 const refusalNotLookedUp = (param: string): string =>
   `Refused: ${param} was not returned by an earlier lookup in this conversation. Look it up first, then retry.`;
@@ -157,6 +165,49 @@ function atomsOf(value: unknown, into: Set<string>): void {
   collect(value, into);
   if (typeof value !== "string") return;
   try { collect(JSON.parse(value) as unknown, into); } catch { /* plain text: the tokens above are all there is */ }
+}
+
+/**
+ * Precompute the nearest non-joiner index to the left and right of every position in `text` so checking whether a
+ * candidate match sits inside a larger token is O(1) even for long joiner runs (`"----"`, `"...."`, `"////"`).
+ */
+function endsTokenFor(text: string): {
+  readonly left: (at: number) => boolean;
+  readonly right: (at: number) => boolean;
+} {
+  const n = text.length;
+  const prevNonJoiner = new Int32Array(n);
+  const nextNonJoiner = new Int32Array(n);
+  let last = -1;
+  for (let i = 0; i < n; i += 1) {
+    if (!TOKEN_JOINER.test(text[i]!)) last = i;
+    prevNonJoiner[i] = last;
+  }
+  let next = n;
+  for (let i = n - 1; i >= 0; i -= 1) {
+    if (!TOKEN_JOINER.test(text[i]!)) next = i;
+    nextNonJoiner[i] = next;
+  }
+  return {
+    left(at) {
+      if (at < 0) return true;
+      const stop = prevNonJoiner[at]!;
+      return stop < 0 || !TOKEN_CHAR.test(text[stop]!);
+    },
+    right(at) {
+      if (at >= n) return true;
+      const stop = nextNonJoiner[at]!;
+      return stop >= n || !TOKEN_CHAR.test(text[stop]!);
+    }
+  };
+}
+
+/** Whether `text` names `value` (compared literally) as a whole token or run of tokens, not as part of a longer one. */
+function namesValue(text: string, value: string, ends = endsTokenFor(text)): boolean {
+  for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) {
+    if (ends.left(at - 1) && ends.right(at + value.length)) return true;
+  }
+  return false;
 }
 
 function argValues(value: unknown): string[] {
@@ -298,6 +349,11 @@ export function createWriteGuard(): WriteGuard {
 
   const AFFIRMATIVE_REPLY = /\b(?:yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|proceed|go\s+ahead|do\s+it|approv(?:e|ed)|accept|continue|please\s+do)\b/iu;
   const NEGATIVE_REPLY = /\b(?:no|nope|nah|don'?t|do\s+not|never|stop|abort|decline|reject|wait|hold\s+on|not\s+now)\b/iu;
+  // A hedge or a question is not a yes, even with an affirmative word in it: "I'm not sure", "can't confirm yet",
+  // "maybe", "is it safe to continue?". The tail after the last `?` excludes `?` itself, so a long run of question
+  // marks is read once (linear) instead of once per mark.
+  const HEDGED_REPLY = /\b(?:not|unsure|uncertain|maybe|perhaps|cannot|cant|\w+n't)\b|\?[^\p{L}\p{N}?]*$/iu;
+  const TYPOGRAPHIC_APOSTROPHE = /[\u2018\u2019\u02BC]/gu;
 
   /** Extract target/argument tokens that the assistant's confirmation prompt must explicitly bind. */
   const boundConfirmationValues = (declared: DeclaredMetadata, input: JsonObject): string[] => {
@@ -345,13 +401,16 @@ export function createWriteGuard(): WriteGuard {
     // Bind target IDs / decision-relevant arguments to the assistant's confirmation prompt so confirming one
     // target never authorizes mutating a different target or unstated arguments.
     const requiredValues = boundConfirmationValues(declared, input);
-    for (const value of requiredValues) {
-      if (!text.includes(value)) return false;
+    if (requiredValues.length > 0) {
+      const ends = endsTokenFor(text);
+      for (const value of requiredValues) {
+        if (!namesValue(text, value, ends)) return false;
+      }
     }
     const userReplies = conversation.slice(named + 1).filter((message) => message.role === "user");
     if (userReplies.length === 0) return false;
-    const latestReply = textOf(userReplies[userReplies.length - 1]!).trim();
-    if (latestReply.length === 0 || NEGATIVE_REPLY.test(latestReply)) return false;
+    const latestReply = textOf(userReplies[userReplies.length - 1]!).trim().replace(TYPOGRAPHIC_APOSTROPHE, "'");
+    if (latestReply.length === 0 || NEGATIVE_REPLY.test(latestReply) || HEDGED_REPLY.test(latestReply)) return false;
     return AFFIRMATIVE_REPLY.test(latestReply);
   };
 

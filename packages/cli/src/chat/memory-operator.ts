@@ -12,6 +12,17 @@ export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
 export const MEMORY_SEARCH_LIMIT = 8;
 
+function isPoisonMemoryWriteBlocked(error: unknown): boolean {
+  if (error === null || (typeof error !== "object" && typeof error !== "function")
+    || (error as { readonly code?: unknown }).code !== "MEMORY_WRITE_BLOCKED") {
+    return false;
+  }
+  const blockedBy = (error as { readonly blockedBy?: unknown }).blockedBy;
+  return Array.isArray(blockedBy) && blockedBy.some((detector) => (
+    typeof detector === "string" && detector.startsWith("poison.")
+  ));
+}
+
 export const TUI_MEMORY_JSON_UNSUPPORTED =
   "TUI does not print JSON receipts for /memory — use line-mode `omega chat --json`.";
 
@@ -19,7 +30,7 @@ export interface MemoryProjectScope {
   readonly projectId: string;
   readonly sessionId: string;
   readonly agentId: string;
-  /** OME-1160 — the chat's `--user`; facts go to scope "user" with this owner. Absent: no user. */
+  /** the chat's `--user`; facts go to scope "user" with this owner. Absent: no user. */
   readonly userId?: string;
 }
 
@@ -127,7 +138,7 @@ export async function rememberVerifiedUserFact(
    * case is the one a user most needs named: the product's own write path reported success and then
    * lost the fact.
    */
-  readonly failure?: "empty" | "rejected" | "not-durable";
+  readonly failure?: "empty" | "rejected" | "not-durable" | "poison-blocked";
 }> {
   const content = fact.trim();
   if (content.length === 0) return { ok: false, content, failure: "empty" };
@@ -147,8 +158,8 @@ export async function rememberVerifiedUserFact(
     return durability.durable
       ? { ok: true, content: stored.content, id: stored.id, checkedAgainst: durability.checkedAgainst, ...(masked !== undefined ? { masked } : {}) }
       : { ok: false, content, failure: "not-durable" };
-  } catch {
-    return { ok: false, content, failure: "rejected" };
+  } catch (error) {
+    return { ok: false, content, failure: isPoisonMemoryWriteBlocked(error) ? "poison-blocked" : "rejected" };
   }
 }
 
@@ -277,7 +288,7 @@ export const FORGET_PARAPHRASE_TERM_OVERLAP = 0.75;
 const FORGET_PARAPHRASE_MIN_TERMS = 3;
 
 /**
- * OME-2172 — does a derived record (a /dream or /evolve lesson, a consolidation) still carry an erased
+ * does a derived record (a /dream or /evolve lesson, a consolidation) still carry an erased
  * fact's content? A model-written lesson rarely repeats the fact verbatim, so besides the verbatim text
  * this also counts a distinctive identifier from the fact (a token with a digit, such as `ZK-4127` or
  * `5439`) or a paraphrase that repeats most of the fact's content terms. Callers additionally require
@@ -434,7 +445,7 @@ export function formatTuiMemoryBoard(
 ): string {
   const facts = records.filter(isUserFactRecord);
   const rest = records.filter((record) => !isUserFactRecord(record));
-  const lines: string[] = [`💭 project memory (${records.length})`];
+  const lines: string[] = [`◇ project memory (${records.length})`];
   if (facts.length === 0) {
     lines.push("saved facts: none yet. /remember <fact> stores one.");
   } else {
@@ -467,10 +478,10 @@ export function formatTuiMemorySearch(
   options: { readonly jsonRequested?: boolean } = {}
 ): string {
   if (records.length === 0) {
-    const empty = `💭 no memory matched "${query}". /memory lists everything in this project.`;
+    const empty = `◇ no memory matched "${query}". /memory lists everything in this project.`;
     return options.jsonRequested === true ? `${empty}\n${TUI_MEMORY_JSON_UNSUPPORTED}` : empty;
   }
-  const lines = [`💭 ${records.length} match${records.length === 1 ? "" : "es"} for "${query}":`];
+  const lines = [`◇ ${records.length} match${records.length === 1 ? "" : "es"} for "${query}":`];
   for (const record of records) {
     lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content, MEMORY_BOARD_PREVIEW_MAX_CHARS)}`);
   }
@@ -490,12 +501,12 @@ function oneLine(text: string, maxChars = MEMORY_BOARD_PREVIEW_MAX_CHARS): strin
   return `${cut.trimEnd()}…`;
 }
 
-/** OME-1160 — a session record admits only the same owner, no owner counting as equal (memory.ts:12976-12979). */
+/** a session record admits only the same owner, no owner counting as equal (memory.ts:12976-12979). */
 function ownerMatches(record: MemoryRecord, ctx: MemoryProjectScope): boolean {
   return (record.ownerId ?? undefined) === (ctx.userId ?? undefined);
 }
 
-/** OME-1160 — query scopes plus "user" and the owner when the chat names a user; absent: the scopes as given. */
+/** query scopes plus "user" and the owner when the chat names a user; absent: the scopes as given. */
 export function userScopedQuery<S extends string>(
   scopes: readonly S[],
   ctx: { readonly userId?: string }

@@ -49,6 +49,53 @@ export function slashCommandOpensArgumentComposer(entry: SlashCommandArgumentPol
   return summarizeSlashCommandUsageArguments(entry.usage, entry.name) !== undefined;
 }
 
+/**
+ * True when the command cannot do anything useful bare: the primary form of its usage names a REQUIRED
+ * argument (`/background <agent> <task>`, `/add <path>`). Optional arguments (`/model [model]`) do not
+ * count; those commands run bare and ask, or show their current state.
+ */
+export function slashCommandRequiresArgument(entry: SlashCommandArgumentPolicyEntry): boolean {
+  if (entry.usage === undefined || entry.usage.trim().length === 0) {
+    return false;
+  }
+  const primary = splitTopLevelPipes(entry.usage)
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(entry.name));
+  if (primary === undefined) {
+    return false;
+  }
+  const tokens = tokenizeUsageForm(primary);
+  if (tokens[0] !== entry.name) {
+    return false;
+  }
+  return tokens.slice(1).some((token) => {
+    const piece = summarizeUsageToken(token);
+    return piece !== undefined && piece.required && !token.startsWith("-");
+  });
+}
+
+/**
+ * The short argument hint a menu row shows after the command name: the primary usage form minus the
+ * name, e.g. `[model]` for `/model [model]` or `<agent> <task>` for `/background <agent> <task>`. When the
+ * primary form has no arguments, the first alternative that has some (`/memory | /memory search <query>`
+ * gives `search <query>`). Undefined when the usage names no arguments at all.
+ */
+export function slashCommandArgumentHint(entry: SlashCommandArgumentPolicyEntry): string | undefined {
+  if (entry.usage === undefined || entry.usage.trim().length === 0) {
+    return undefined;
+  }
+  for (const part of splitTopLevelPipes(entry.usage).map((piece) => piece.trim())) {
+    if (!part.startsWith(`${entry.name} `)) {
+      continue;
+    }
+    const rest = part.slice(entry.name.length).trim();
+    if (rest.length > 0) {
+      return rest.replace(/\s+/g, " ");
+    }
+  }
+  return undefined;
+}
+
 export interface SlashCommandPreviewOptions {
   /**
    * Keep a maintainer command in the example and the next steps whatever OMEGA_MAINTAINER says. The `--json`

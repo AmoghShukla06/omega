@@ -104,8 +104,9 @@ memory
             │  sandbox-hosted-provider, code-worker-adapter
             ├─ model-provider-adapter ─┬─ model-chat-provider
             │                          └─ model-response-provider
-            ├─ realtime-adapter ─ realtime-room-provider ─┬─ realtime-telephony-provider
-            │                                              └─ realtime-web-provider
+            ├─ realtime-adapter ─┬─ realtime-room-provider ─┬─ realtime-telephony-provider
+            │                    │                          └─ realtime-web-provider
+            │                    └─ realtime-soniox-provider
             ├─ robotics-adapter ─ robotics-ros2-provider
             └─ workflow-runtime-adapter ─ workflow-local-provider ─ workflow-graph-provider
 
@@ -141,6 +142,7 @@ Start reading at the entry file; each package's `README.md` has its own guide.
 | `model-response-provider` | Structured-response model provider | core, model-provider-adapter | `src/index.ts` |
 | `realtime-adapter` | Vendor-neutral realtime adapter helpers and provider kit | core | `src/index.ts` |
 | `realtime-room-provider` | Room-style realtime provider | core, realtime-adapter | `src/index.ts` |
+| `realtime-soniox-provider` | Soniox Omnio interaction provider and run-steering tools | core, realtime-adapter | `src/index.ts` |
 | `realtime-telephony-provider` | Telephony realtime provider | core, realtime-adapter, realtime-room-provider | `src/index.ts` |
 | `realtime-web-provider` | Browser and WebRTC realtime provider | core, realtime-adapter, realtime-room-provider | `src/index.ts` |
 | `robotics-adapter` | Vendor-neutral robotics adapter helpers and provider kit | core | `src/index.ts` |
@@ -175,12 +177,14 @@ Start reading at the entry file; each package's `README.md` has its own guide.
 | `integrations/` | Editor and harness integrations: ACP (Zed, JetBrains, Neovim, Emacs), Harbor, VS Code |
 | `packages/` | Every workspace package (table above) |
 | `packaging/` | Distribution packaging, such as the Homebrew formula template |
+| `patches/` | pnpm patches applied to third-party dependencies at install (`pnpm.patchedDependencies` in `package.json`) |
 | `release/` | Release data: published coordinates (`distribution.json`), version policy, export stability, support matrix |
 | `rsi/` | The recursive self-improvement module; its code lives here, its docs in `docs/` |
 | `schemas/` | JSON Schemas for the agent spec, agent interaction protocol, proof receipts and runtime adapters |
 | `scripts/` | Repository checks and build scripts that `pnpm verify` and CI run (boundary, hygiene, contract drift, docs checks) |
 | `sdks/` | SDKs outside the TypeScript workspace (Python); the TypeScript SDK is `packages/sdk` |
 | `skills/` | Agent skills shipped with Omega (Omega core, integration authoring, migration guides from other frameworks) |
+| `test/` | The workspace test quarantine (`quarantine.json`): test files that fail on `main`, skipped by `pnpm test` until fixed, each with an owner and an issue |
 | `tools/` | Maintainer tooling: the API Extractor setup behind `api-reports/` and the Final 50 benchmark release gate (task selection, freeze, validation) |
 
 ### Find the right package

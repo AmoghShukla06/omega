@@ -1,6 +1,6 @@
 // `omega agent-mailbox` end to end on a real file store: the filter flags the help advertises, text output,
 // close/pause/reopen, takeover, check exit codes, and the parsers' error messages.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,7 @@ import {
   agentMessageIntentFromCli,
   agentMessagePriorityFromCli
 } from "./agent-mailbox-command.js";
+import { acknowledgeMailboxWithLockRetry } from "./agent-mailbox-ack-retry.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -146,5 +147,72 @@ describe("agent-mailbox parsers", () => {
     expect(await agentMailboxContentFromArgs(["--content", "plain"])).toBe("plain");
     expect(await agentMailboxContentFromArgs(["--content-json", '{"a":1}'])).toEqual({ a: 1 });
     await expect(agentMailboxContentFromArgs([])).rejects.toThrow();
+  });
+
+  it("ack lock-timeout retry helper recovers on transient lock timeouts, preserves budget exhaustion, and recovers in CLI ack command", async () => {
+    let transientCalls = 0;
+    const ok = await acknowledgeMailboxWithLockRetry(
+      async () => {
+        transientCalls += 1;
+        if (transientCalls < 3) {
+          throw new Error("Timed out acquiring agent mailbox store lock: /tmp/mb.json.");
+        }
+        return "acked";
+      },
+      { maxRetries: 2, baseDelayMs: 5, maxDelayMs: 10 },
+    );
+    expect(ok).toBe("acked");
+    expect(transientCalls).toBe(3);
+
+    let nonTimeoutCalls = 0;
+    await expect(
+      acknowledgeMailboxWithLockRetry(async () => {
+        nonTimeoutCalls += 1;
+        throw new Error("validation failed");
+      }),
+    ).rejects.toThrow("validation failed");
+    expect(nonTimeoutCalls).toBe(1);
+
+    let storeMarkedCalls = 0;
+    await expect(
+      acknowledgeMailboxWithLockRetry(async () => {
+        storeMarkedCalls += 1;
+        const err = new Error("Timed out acquiring agent mailbox store lock: /tmp/mb.json.");
+        Object.defineProperty(err, Symbol.for("omega.agentMailbox.ackLockRetryExhausted"), { value: true });
+        throw err;
+      }),
+    ).rejects.toThrow(/Timed out acquiring agent mailbox store lock/);
+    expect(storeMarkedCalls).toBe(1);
+
+    const prevTimeout = process.env.OMEGA_FILE_STORE_LOCK_TIMEOUT_MS;
+    process.env.OMEGA_FILE_STORE_LOCK_TIMEOUT_MS = "120";
+    const d = await mkdtemp(path.join(tmpdir(), "omega-mailbox-cli-ack-retry-"));
+    dirs.push(d);
+    const file = path.join(d, "mailbox.json");
+    const lockPath = `${path.resolve(file)}.lock`;
+    try {
+      await run(["open", "--session-id", "s-cli", "--objective", "cli ack retry", "--participant", "worker:agent:w1", "--store", file]);
+      const sent = await run(["send", "s-cli", "--store", file, "--from", "agent:main", "--to", "agent:w1", "--content", "work", "--json"]);
+      const deliveryId = (JSON.parse(sent.out) as { delivery: { id: string } }).delivery.id;
+      await run(["claim", "s-cli", "--store", file, "--to", "agent:w1", "--claimer", "agent:w1", "--json"]);
+
+      await mkdir(lockPath);
+      await writeFile(
+        path.join(lockPath, "owner.json"),
+        JSON.stringify({ pid: process.pid, token: "cli-lock", createdAt: new Date().toISOString(), storePath: path.resolve(file) }),
+        "utf8",
+      );
+      setTimeout(() => {
+        void rm(lockPath, { recursive: true, force: true });
+      }, 170);
+
+      const ackRes = await run(["ack", deliveryId, "--store", file, "--by", "agent:w1", "--status", "handled", "--json"]);
+      expect(ackRes.code).toBe(0);
+      expect(JSON.parse(ackRes.out)).toMatchObject({ delivery: { id: deliveryId, status: "acknowledged" } });
+    } finally {
+      await rm(lockPath, { recursive: true, force: true });
+      if (prevTimeout === undefined) delete process.env.OMEGA_FILE_STORE_LOCK_TIMEOUT_MS;
+      else process.env.OMEGA_FILE_STORE_LOCK_TIMEOUT_MS = prevTimeout;
+    }
   });
 });

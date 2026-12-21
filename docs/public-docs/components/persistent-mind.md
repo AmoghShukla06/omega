@@ -487,7 +487,7 @@ Run the file directly, with `teach` and then `recall` and a directory, and it us
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4832-4924`, `packages/core/src/learning.ts:169-180`, `packages/core/src/unified-mind.ts:72-93`, `packages/core/src/memory-layers.ts:478-499`.
+`packages/memory/src/stores/memory.ts:4974-5066`, `packages/core/src/learning.ts:169-180`, `packages/core/src/unified-mind.ts:72-93`, `packages/core/src/memory-layers.ts:478-499`.
 
 </details>
 

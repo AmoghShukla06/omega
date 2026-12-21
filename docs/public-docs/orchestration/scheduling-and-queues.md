@@ -341,7 +341,7 @@ A throttled job stays in the queue and loses no attempt: it gets a later `notBef
 
 <details><summary>Source</summary>
 
-The schedule and its defaults: `packages/core/src/durable-task.ts:382-406`, `packages/core/src/durable-task.ts:2488-2519`, `packages/core/src/durable-task.ts:2543-2558`, `packages/core/src/durable-task.ts:2608-2624`. The queue's options and defaults: `packages/core/src/harness-os/process-queue/types.ts:219-268`, `packages/core/src/harness-os/process-queue/queue.ts:55-95`. Replay on open: `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/runtime/persistence.ts:228-246`. Leases, pressure and the sweep: `packages/core/src/harness-os/process-queue/queue.ts:244-286`, `packages/core/src/harness-os/process-queue/queue.ts:323-371`. Priority, aging and fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:1-24`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-134`.
+The schedule and its defaults: `packages/core/src/durable-task.ts:382-406`, `packages/core/src/durable-task.ts:2488-2519`, `packages/core/src/durable-task.ts:2543-2558`, `packages/core/src/durable-task.ts:2608-2624`. The queue's options and defaults: `packages/core/src/harness-os/process-queue/types.ts:219-268`, `packages/core/src/harness-os/process-queue/queue.ts:55-97`. Replay on open: `packages/core/src/harness-os/process-queue/queue.ts:151-181`, `packages/core/src/harness-os/runtime/persistence.ts:228-246`. Leases, pressure and the sweep: `packages/core/src/harness-os/process-queue/queue.ts:255-297`, `packages/core/src/harness-os/process-queue/queue.ts:378-426`. Priority, aging and fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:1-24`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-134`.
 
 </details>
 
@@ -579,11 +579,32 @@ Over the first eight leases, acme got four and beta and gamma two each: a 2 : 1 
 <!-- evidence: unit -->
 ### Event stores
 
-The log lives in a JSONL file (`filePath`), in SQLite (`createWorkQueueSqliteEventStore`), or in PostgreSQL (`createWorkQueuePostgresEventStore`). The PostgreSQL store runs its SQL through `psql` or through a client you supply. CI runs it through `psql` against a PostgreSQL 16 server (`packages/core/src/harness-os-process-queue.postgres.integration.test.ts`); run that test yourself with `OMEGA_TEST_POSTGRES_URL` set to a server you can write to. Where Docker is available, `packages/core/src/harness-os-process-queue-postgres.test.ts` also runs it against a throwaway `postgres:16` container, restarts included. [WorkQueuePostgresEventStoreOptions](scheduling-and-queues-options.md#workqueuepostgreseventstoreoptions) shows it. Any object with `load()` and `append(event)` can serve as a store (`WorkQueueEventStore`).
+The log lives in a JSONL file (`filePath`), in SQLite (`createWorkQueueSqliteEventStore`), or in PostgreSQL (`createWorkQueuePostgresEventStore`). The PostgreSQL store runs its SQL through its default client or through a client you supply.
+
+The default client keeps one warm connection to the server in a worker thread, opened when the store is created, and needs no `psql` binary. It starts one `psql` per statement instead when `OMEGA_POSTGRES_BRIDGE=psql` is set, when you pass `psqlCommand`, or when the connection needs something the worker does not do. Those are PG* environment variables, a `.pgpass` or service file, certificate verification, and sockets.
+
+On the default client each queue operation is one statement. The write checks that no other process has written since this queue last read. When one has, the same statement returns those events, and the queue applies them before it tries again. A statement that does not answer within `queryTimeoutMs` (10 s by default) throws `PostgresQueryTimeoutError`. The statement may still have committed, and the next one runs on a new connection.
+
+CI runs the store through `psql` against a PostgreSQL 16 server (`packages/core/src/harness-os-process-queue.postgres.integration.test.ts`); run that test yourself with `OMEGA_TEST_POSTGRES_URL` set to a server you can write to. Where Docker is available, `packages/core/src/harness-os-process-queue-postgres.test.ts` also runs it against a throwaway `postgres:16` container, restarts included. [WorkQueuePostgresEventStoreOptions](scheduling-and-queues-options.md#workqueuepostgreseventstoreoptions) shows it. Any object with `load()` and `append(event)` can serve as a store (`WorkQueueEventStore`); one that also has `appendIfCurrent(event, expectedLastSeq)` gets the one-statement path.
+
+#### Throughput on PostgreSQL
+
+Every call to these stores is synchronous: the caller's thread waits for the database, so the time a call takes is the time it holds the Node.js event loop. On the default client a call holds the loop only for the round trip to the server. Measured with `packages/core/src/harness-os-postgres-store-throughput.postgres.integration.test.ts` on 15 December 2026: one process, PostgreSQL 16 in Docker on the same host (16 vCPU, Node.js 22.18), 100 items and 400 operations per store, one at a time.
+
+Each write also waits for its commit to reach the server's data directory, so the disk under PostgreSQL sets much of the rate. The table gives each figure twice: with the data directory in memory (tmpfs), then on the host's persistent disk.
+
+| Store | Operations | Operations per second (memory / disk) | p95 per operation (memory / disk) | Longest operation (memory / disk) |
+| --- | --- | --- | --- | --- |
+| Work queue | enqueue, then lease, renew and complete each item | 1,280-1,340 / 420-435 | 0.9-1.0 ms / 2.6-2.7 ms | 3.1-3.2 ms / 2.9-5.0 ms |
+| Tenant leases | acquire, renew, fenced write and release each tenant | 1,870-1,890 / 475-520 | 0.7 ms / 2.1-2.5 ms | 1.9-2.1 ms / 3.7-4.1 ms |
+| Society store | spawn, admit, assign and accept for each of 100 members | 795-800 / 350-355 | 1.6-1.7 ms / 3.3-3.6 ms | 3.9-4.1 ms / 6.0-6.4 ms |
+| Process kernel | spawn, start, heartbeat and stop each of 100 processes | 425-435 / 265-270 | 3.4-3.5 ms / 4.8-5.0 ms | 8.4-9.2 ms / 6.2-6.6 ms |
+
+On the persistent disk the process kernel stays under 300 operations a second. The society and kernel figures fall as they hold more members or processes: each change still reads the whole snapshot in the process (the database now receives only the entries that changed). With `OMEGA_POSTGRES_BRIDGE=psql` every statement starts a `psql` process and holds the loop until it exits: expect tens of operations per second, not hundreds. Run the test with `OMEGA_TEST_POSTGRES_URL` set, on its own: other work on the host lowers the figures.
 
 <details><summary>Source</summary>
 
-The queue's operations and their laws: `packages/core/src/harness-os/process-queue/queue.ts:1-27`, `packages/core/src/harness-os/process-queue/queue.ts:288-369`, `packages/core/src/harness-os/process-queue/types.ts:272-336`. Lease errors: `packages/core/src/harness-os/process-queue/errors.ts:40-88`. Fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:92-133`. The stores: `packages/core/src/harness-os/process-queue/sqlite-store.ts:16-22`, `packages/core/src/harness-os/process-queue/postgres-store.ts:16-66`. `examples/docs/orchestration/scheduling-and-queues/work-queue.docker.test.ts` runs [the work queue example](#work-queue) with its log in a real PostgreSQL 16 server, and reopens the queue from a second process; its header gives the `docker run` and test commands, with `OMEGA_DOCS_PG_CONTAINER` naming the container. On 6 October 2026 it passed on PostgreSQL 16.15: the table held `enqueued,leased,failed,leased,dead_lettered`, and the second process reopened 1 job, dead-lettered `invoice-42`, the same as the file-backed run above. The harness's queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:665-684`.
+The queue's operations and their laws: `packages/core/src/harness-os/process-queue/queue.ts:1-27`, `packages/core/src/harness-os/process-queue/queue.ts:299-424`, `packages/core/src/harness-os/process-queue/types.ts:272-349`. Lease errors: `packages/core/src/harness-os/process-queue/errors.ts:40-88`. Fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:92-133`. The stores: `packages/core/src/harness-os/process-queue/sqlite-store.ts:16-22`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-98`. `examples/docs/orchestration/scheduling-and-queues/work-queue.docker.test.ts` runs [the work queue example](#work-queue) with its log in a real PostgreSQL 16 server, and reopens the queue from a second process; its header gives the `docker run` and test commands, with `OMEGA_DOCS_PG_CONTAINER` naming the container. On 6 October 2026 it passed on PostgreSQL 16.15: the table held `enqueued,leased,failed,leased,dead_lettered`, and the second process reopened 1 job, dead-lettered `invoice-42`, the same as the file-backed run above. The harness's queue: `packages/core/src/harness-os/runtime/create-harness-os.ts:665-684`.
 
 </details>
 
@@ -601,7 +622,7 @@ The queue's operations and their laws: `packages/core/src/harness-os/process-que
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1299-1321`, `packages/core/src/runs.ts:487-501`, `packages/core/src/runs.ts:1724-1769`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:1232-1248`, `packages/core/src/durable-task.ts:2488-2533`, `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/process-queue/queue.ts:391-424`, `packages/core/src/harness-os/process-queue/queue.ts:566-598`.
+`packages/core/src/runs.ts:1299-1321`, `packages/core/src/runs.ts:487-501`, `packages/core/src/runs.ts:1724-1769`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:1232-1248`, `packages/core/src/durable-task.ts:2488-2533`, `packages/core/src/harness-os/process-queue/queue.ts:151-181`, `packages/core/src/harness-os/process-queue/queue.ts:446-479`, `packages/core/src/harness-os/process-queue/queue.ts:621-653`.
 
 </details>
 

@@ -629,8 +629,8 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
         from: fromMember.process.id,
         to: target.process.id,
         origin, ...(reason !== undefined ? { reason } : {}),
-        newAssignmentId: episode.id,
-        newCommitmentId: newCommitment.id,
+        newAssignmentId: episode.id, newCommitmentId: newCommitment.id,
+        newCommitment: newCommitment as unknown as JsonObject, ...(successorMetadata !== undefined ? { successorMetadata } : {}),
       },
     });
     return receipt;
@@ -844,7 +844,7 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
         recipients: [member.process],
         summary: `Assigned ${workItem.id} to ${member.process.id}.`,
         commitment,
-        payload: { workItemId: workItem.id, memberId: member.process.id, assignmentId: assignment.id },
+        payload: { workItemId: workItem.id, memberId: member.process.id, assignmentId: assignment.id, workItem: workItem as unknown as JsonObject },
       });
       return assignmentSnapshot(assignment);
     },
@@ -1170,10 +1170,10 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
         societyId,
         generatedAt: now(),
         members: [...members.values()].map(memberSnapshot),
-        assignments: [...assignments.values()]
+        assignments: [...allOpenAssignments]
           .sort((a, b) => a.orderSeq - b.orderSeq)
           .map(assignmentSnapshot),
-        commitments: [...commitments.values()].map(commitmentSnapshot),
+        commitments: [...openCommitments].map(commitmentSnapshot),
         ledger: ledger.length > 64 ? ledger.slice(-64) : [...ledger],
       };
     },

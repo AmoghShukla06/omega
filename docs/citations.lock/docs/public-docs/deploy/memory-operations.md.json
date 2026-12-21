@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/memory-operations.md": {
-      "packages/core/src/sqlite-memory-legs.ts:59-73": [{ "text": "export function sqliteMemoryLegs(options: SqliteMemoryStoreOptions): SqliteMemoryLegs {", "sha": "813551e2260e" }],
-      "packages/core/src/sqlite.ts:265-277": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "e8a7b987c4d7" }],
+      "packages/core/src/sqlite-memory-legs.ts:59-73": [{ "text": "export function sqliteMemoryLegs(options: SqliteMemoryStoreOptions): SqliteMemoryLegs {", "sha": "e22a2c06e4d1" }],
+      "packages/core/src/sqlite.ts:296-308": [{ "text": "}", "sha": "5d5844e74d43" }],
       "packages/core/src/vertex-embedder.ts:72": [{ "text": "export const DEFAULT_VERTEX_EMBEDDING_DIM = 768 as const;", "sha": "3b0496703c82" }],
-      "packages/memory/src/backends/memory-pgvector.ts:381-405": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
-      "packages/memory/src/backends/memory-pgvector.ts:570-587": [{ "text": "/**", "sha": "3350268cab7e" }],
+      "packages/memory/src/backends/memory-pgvector.ts:450-474": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
+      "packages/memory/src/backends/memory-pgvector.ts:639-656": [{ "text": "/**", "sha": "3350268cab7e" }],
       "packages/memory/src/memory-file-lock.ts:272-319": [{ "text": "if (Date.now() >= deadline) {", "sha": "7c65e71bd5f8" }],
       "packages/memory/src/memory-graph-recall.ts:187-209": [{ "text": "export async function resolveMemoryGraphSearchOptions(", "sha": "88100afcff65" }],
       "packages/memory/src/memory-lexical-recall.ts:239-261": [{ "text": "export function resolveMemoryLexicalSearchOptions(", "sha": "6ea6802f64d0" }],
@@ -15,15 +15,15 @@
       "packages/memory/src/stores/memory-file-document.ts:56-87": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "d1b96154e131" }],
       "packages/memory/src/stores/memory-file-document.ts:92-100": [{ "text": "const entries = lists[list];", "sha": "03267744946e" }],
       "packages/memory/src/stores/memory-store-guards.ts:23-44": [{ "text": "export function assertMemoryQuery(query: MemoryQuery): void {", "sha": "3c6ab286e6ff" }],
-      "packages/memory/src/stores/memory.ts:11579-11585": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:12128": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
-      "packages/memory/src/stores/memory.ts:2833": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/memory/src/stores/memory.ts:2946-2954": [{ "text": "*", "sha": "7df1d04d5cdf" }],
-      "packages/memory/src/stores/memory.ts:3406": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/memory/src/stores/memory.ts:3563-3572": [{ "text": "*/", "sha": "6723b14a4bcd" }],
+      "packages/memory/src/stores/memory.ts:11729-11735": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:12278": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
+      "packages/memory/src/stores/memory.ts:2834": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/memory/src/stores/memory.ts:2947-2955": [{ "text": "*", "sha": "7df1d04d5cdf" }],
+      "packages/memory/src/stores/memory.ts:3474": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/memory/src/stores/memory.ts:3636-3645": [{ "text": "*/", "sha": "6723b14a4bcd" }],
       "packages/memory/src/stores/memory.ts:434-478": [{ "text": "*", "sha": "68097f4b3f54" }],
-      "packages/memory/src/stores/memory.ts:4692-4715": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "6f4b766edbbb" }],
-      "packages/memory/src/stores/memory.ts:471-487": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }]
+      "packages/memory/src/stores/memory.ts:471-487": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }],
+      "packages/memory/src/stores/memory.ts:4842-4865": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "3ecaeb177f10" }]
     }
   }
 }

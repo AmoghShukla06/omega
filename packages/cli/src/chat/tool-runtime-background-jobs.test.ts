@@ -31,7 +31,8 @@ describe("16: omega chat and background shell jobs", () => {
       expect(runtime.tools.find((tool) => tool.name === "shell_output")!.description).toContain("background:true");
       const surface = resolveChatToolSurface({ env: {}, tools: runtime.tools });
       expect(surface.deferred.has("shell")).toBe(false);
-      expect(surface.deferred.has("shell_output")).toBe(true);
+      expect(surface.deferred.has("shell_output")).toBe(false);
+      expect(surface.deferred.has("shell_kill")).toBe(false);
     } finally {
       await runtime.dispose?.();
     }

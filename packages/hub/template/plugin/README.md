@@ -14,7 +14,15 @@ It starts the server, lists its tools and calls one. No model runs.
 
 ## How it works
 
-`plugin/omega.plugin.json` declares the MCP server in `plugin/server.mjs`. `omega plugins add` installs it switched off; `main.ts` talks to the server the way an MCP client does.
+`plugin/omega.plugin.json` declares the MCP server in `plugin/server.mjs`; `main.ts` talks to the server the way an MCP client does.
+
+To install the plugin into `omega chat` switched off until you review and enable it, pass `--disabled` (without `--disabled`, `omega plugins add` enables the plugin immediately and bridges its tools into the next `omega chat` session):
+
+```bash
+omega plugins add ./plugin --disabled
+omega plugins enable community.greeter
+omega plugins remove community.greeter
+```
 
 ## Make it yours
 

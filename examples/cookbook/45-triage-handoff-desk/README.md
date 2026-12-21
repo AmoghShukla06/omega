@@ -42,7 +42,7 @@ escalation, operator says yes: triage -> security (routed by the recipe)
 ```
 <!-- tab: Your provider -->
 > [!CAUTION]
-> This calls the model you name and bills that vendor's account. The live run allows up to four model calls so triage can hand off to billing (or consult a peer via the multi-agent app's `ask_agent` tool first).
+> This calls the model you name and bills that vendor's account. The live run allows up to six model calls so triage can hand off to billing (with headroom to consult peers via the multi-agent app's `ask_agent` tool first).
 
 Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's key variable. The second line runs on Vertex AI (Gemini) with a service-account key file instead. [Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) lists every vendor, its key variable and local servers.
 
@@ -100,7 +100,7 @@ The runtime never runs `omega_handoff` as a tool:
 
 <details><summary>Source</summary>
 
-The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4799-4808`. Its schema: `packages/core/src/runtime.ts:10346-10387`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:6988-7025`, `packages/core/src/runtime.ts:10565-10585`. The run ends after the turn: `packages/core/src/runtime.ts:8709-8723`. The route policy: `packages/core/src/types.ts:1023-1077`.
+The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4829-4838`. Its schema: `packages/core/src/runtime.ts:10688-10729`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7096-7133`, `packages/core/src/runtime.ts:10907-10927`. The run ends after the turn: `packages/core/src/runtime.ts:9122-9136`. The route policy: `packages/core/src/types.ts:1031-1085`.
 
 </details>
 
@@ -123,7 +123,7 @@ export function deskTurn(request) {
 }
 
 export function createModel() {
-  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 4 });
+  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 6 });
 }
 ```
 
@@ -157,7 +157,7 @@ Billing therefore sees five messages: its own instructions, the customer's quest
 
 <details><summary>Source</summary>
 
-The routing loop: `packages/core/src/framework.ts:1921-2036`. The carried input: `packages/core/src/framework.ts:2011-2022`. `handoffChain`: `packages/core/src/framework.ts:8631-8643`.
+The routing loop: `packages/core/src/framework.ts:1940-2055`. The carried input: `packages/core/src/framework.ts:2030-2041`. `handoffChain`: `packages/core/src/framework.ts:8735-8747`.
 
 </details>
 
@@ -186,7 +186,7 @@ The recipe's `approveEscalation` callback stands in for your approval step: a pe
 
 <details><summary>Source</summary>
 
-The approval check: `packages/core/src/framework.ts:1988-2006` and `packages/core/src/framework.ts:8180-8231`.
+The approval check: `packages/core/src/framework.ts:2007-2025` and `packages/core/src/framework.ts:8284-8335`.
 
 </details>
 
@@ -220,7 +220,7 @@ The approval check: `packages/core/src/framework.ts:1988-2006` and `packages/cor
 
 <details><summary>Source</summary>
 
-Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1869`. `tools: []` is closed: `packages/core/src/framework.ts:5131-5152`, `packages/core/src/workflow.ts:2648-2656`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2261`. `runAgent` registers one agent: `packages/core/src/framework.ts:2964-2969`. Unregistered targets: `packages/core/src/framework.ts:1980-1987`.
+Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1888`. `tools: []` is closed: `packages/core/src/framework.ts:5235-5256`, `packages/core/src/workflow.ts:2650-2658`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2297`. `runAgent` registers one agent: `packages/core/src/framework.ts:3000-3005`. Unregistered targets: `packages/core/src/framework.ts:1999-2006`.
 
 </details>
 

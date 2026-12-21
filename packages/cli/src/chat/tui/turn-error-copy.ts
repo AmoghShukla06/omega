@@ -13,7 +13,13 @@ import {
 } from "../backend-resolution.js";
 import { DECLINED_WRITE_REFUSAL_PREFIX } from "@omega/core";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, SANDBOX_REFUSED_BEFORE_PROMPT, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
-import { decorateTurnError, isNetworkError, type TurnErrorContext } from "../auth-error-hint.js";
+import {
+  decorateTurnError,
+  formatTlsSetupCard,
+  isNetworkError,
+  isTlsCertificateVerificationError,
+  type TurnErrorContext,
+} from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME, orchestrationScriptGateRefusal } from "../orchestration-script-outcome.js";
 import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
@@ -107,6 +113,9 @@ export function formatTuiTurnError(error: unknown, context: TurnErrorContext = {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
+  if (isTlsCertificateVerificationError(error)) {
+    return formatTlsSetupCard("turn", TUI_TURN_CODE);
+  }
   return `${decorateTurnError(cause, context)}\n[${TUI_TURN_CODE}]`;
 }
 
@@ -181,11 +190,20 @@ export function formatTuiStartupException(error: unknown): string {
       "Fix: check ~/.omega/config.json for a syntax error, or run `omega setup` to rewrite it.",
     );
   }
+  if (isStartupEndpointSelectionError(cause)) {
+    return line(
+      "Startup failed: no endpoint is selected for the requested provider.",
+      "Fix: set OMEGA_MODEL_BASE_URL (with OMEGA_MODEL and OMEGA_MODEL_API_KEY), or choose another backend.",
+    );
+  }
   if (isStartupCredentialError(cause)) {
     return line(
       "Startup failed: no usable credential for the selected provider.",
       "Fix: run `omega auth login` (or start omega and type /login) to connect a provider.",
     );
+  }
+  if (isTlsCertificateVerificationError(error)) {
+    return formatTlsSetupCard("startup", TUI_STARTUP_EXCEPTION_CODE);
   }
   if (isNetworkError(cause)) {
     return line(
@@ -230,6 +248,13 @@ function isStartupConfigParseError(message: string): boolean {
     || /unexpected end of json input/iu.test(message)
     || /(?:failed|unable) to (?:parse|read) .*config/iu.test(message)
   );
+}
+
+/** A selected gateway/provider route cannot run until it has an endpoint. */
+function isStartupEndpointSelectionError(message: string): boolean {
+  return /gateway backend needs .* endpoint/iu.test(message)
+    || /(?:no|missing|unset) (?:selected |configured )?endpoint/iu.test(message)
+    || /endpoint (?:is )?(?:missing|required|not configured)/iu.test(message);
 }
 
 /** No credential at all for the chosen vendor (distinct from a rejected one — nothing to reject). */
@@ -329,7 +354,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       "Nothing failed and nothing was changed. Press Shift+Tab or type /mode default to let Omega act (it will ask first)."
     ].join("\n");
   }
-  // OME-85 S6 — `load_skill` refused a project skill because this directory runs reduced. The tool did what directory
+  // S6 — `load_skill` refused a project skill because this directory runs reduced. The tool did what directory
   // trust asks of it; the step that helps is trusting the folder. Its code, cause and next are line mode's (load-skill-trust-refusal.ts).
   const trustRefusal = loadSkillTrustRefusal(toolName, error, "tui"); if (trustRefusal !== undefined) {
     return [
@@ -391,7 +416,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       "Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run, or /sandbox-add-read-dir <path> to grant a directory it may read."
     ].join("\n");
   }
-  // OME-74 — the approval gate refused an orchestration script before or instead of its card (script_too_large,
+  // the approval gate refused an orchestration script before or instead of its card (script_too_large,
   // run_not_found, …). The connection is fine; the gate's own code and whole reason carry what happened and the next
   // step, so the reason is redacted but not cut.
   const scriptRefusal = orchestrationScriptGateRefusal(toolName, content);

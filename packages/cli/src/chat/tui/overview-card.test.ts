@@ -43,6 +43,18 @@ const PARTIAL_ORGANISM_RECEIPT: ChatWorkflowTurnReceipt = {
 };
 
 describe("TUI overview card", () => {
+  it("uses a Menlo-safe heading glyph", () => {
+    const text = renderTuiOverviewCard({
+      status: STATUS,
+      memoryFactCount: undefined,
+      forgedSkillCount: 0,
+      society: { mode: "OFF" },
+      taskCount: 0,
+    });
+    expect(text).toContain("◇ Omega — session at a glance");
+    expect(text).not.toContain("⟢");
+  });
+
   it("explains routing in plain words when no turn has routed yet", () => {
     const text = renderTuiOverviewCard({
       status: STATUS,

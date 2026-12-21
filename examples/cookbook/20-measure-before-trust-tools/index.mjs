@@ -170,7 +170,7 @@ export async function askWordStats({ handle, model = createModel(), question = '
 
 // 6. The whole recipe on one durable harness. Returns what happened; the harness is stopped at the end.
 export async function runMeasureBeforeTrust({ rootDir = tempDir("omega-cookbook-20-"), model } = {}) {
-  const harness = await defineHarness({ name: "word-stats", rootDir }).start();
+  const harness = await defineHarness({ name: "word-stats", rootDir, sandbox: "local" }).start();
   try {
     const tools = defineWordCounters(harness, tempDir("omega-cookbook-20-tools-"));
     const draftAdmit = await tools.draft.admit().then(

@@ -51,7 +51,12 @@ test("on a model endpoint the bot runs the chat agent and keeps one conversation
   ]);
 
   // The request that answered the second message carried the first one too: one shared session.
-  const users = (body) => body.messages.filter((message) => message.role === "user").map((message) => message.content);
+  const users = (body) => body.messages
+    .filter((message) => message.role === "user")
+    .map((message) => typeof message.content === "string"
+      ? message.content.replace(/\n\n<system-reminder>[\s\S]*<\/system-reminder>$/u, "")
+      : message.content)
+    .filter((content) => typeof content === "string" && !/^\s*<system-reminder>[\s\S]*<\/system-reminder>\s*$/u.test(content));
   const second = bot.modelRequests.find((body) => users(body).at(-1) === "what is my name?");
   assert.deepEqual(users(second), ["my name is Ana", "what is my name?"]);
   assert.equal(second.model, "local-model");
@@ -84,7 +89,12 @@ test("two members of one group get separate conversations, kept across a restart
   ]);
 
   // No request for one member carries the other member's words, in the history or in recalled memory.
-  const users = (body) => body.messages.filter((message) => message.role === "user").map((message) => message.content);
+  const users = (body) => body.messages
+    .filter((message) => message.role === "user")
+    .map((message) => typeof message.content === "string"
+      ? message.content.replace(/\n\n<system-reminder>[\s\S]*<\/system-reminder>$/u, "")
+      : message.content)
+    .filter((content) => typeof content === "string" && !/^\s*<system-reminder>[\s\S]*<\/system-reminder>\s*$/u.test(content));
   const ana = [...modelRequests, ...restartedRequests].filter((body) => /Ana|what is my name|hello in private/.test(users(body).join("\n")));
   const bo = [...modelRequests, ...restartedRequests].filter((body) => /Bo|and mine/.test(users(body).join("\n")));
   assert.ok(ana.length > 0 && bo.length > 0);

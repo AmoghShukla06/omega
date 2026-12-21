@@ -1,4 +1,4 @@
-// OME-72 step 3: a refusal by the asked agent's settings names who manages them (askPolicy.contact), on a line of its own
+// step 3: a refusal by the asked agent's settings names who manages them (askPolicy.contact), on a line of its own
 // before the Detail line, and the result and the agent.ask.refused event carry the same text.
 import { describe, expect, it } from "vitest";
 import {

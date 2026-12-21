@@ -52,10 +52,16 @@ function messageText(message: WireMessage): string {
   return "";
 }
 
+function isInlineReminderMessage(message: WireMessage): boolean {
+  if (message.role !== "user") return false;
+  const text = messageText(message).trim();
+  return text.startsWith("<system-reminder>") && text.endsWith("</system-reminder>");
+}
+
 function toRequest(body: Record<string, unknown>): ScriptedRequest {
   const messages = (Array.isArray(body["messages"]) ? body["messages"] : []) as WireMessage[];
   const tools = (Array.isArray(body["tools"]) ? body["tools"] : []) as { function?: { name?: string } }[];
-  const users = messages.filter((message) => message.role === "user");
+  const users = messages.filter((message) => message.role === "user" && !isInlineReminderMessage(message));
   const results = messages.filter((message) => message.role === "tool");
   return {
     text: messages.map(messageText).join("\n"),

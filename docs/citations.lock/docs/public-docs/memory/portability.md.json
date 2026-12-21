@@ -23,11 +23,11 @@
       "packages/memory/src/memory-portability.ts:63-134": [{ "text": "export const OMEGA_PORTABLE_MEMORY_PROTOCOL = \"omega-portable-memory/v1\" as const;", "sha": "690f6ef523d3" }],
       "packages/memory/src/memory-store-conformance-identity.ts:37-304": [{ "text": "export async function memoryStoreIdentityArms(", "sha": "a6986dfbc787" }],
       "packages/memory/src/memory-store-conformance.ts:136-155": [{ "text": "/**", "sha": "aa0b41c69321" }],
-      "packages/memory/src/memory-store-conformance.ts:375-630": [{ "text": "}", "sha": "9bdcd34e9ed8" }],
+      "packages/memory/src/memory-store-conformance.ts:375-630": [{ "text": "}", "sha": "eb61dfc810b5" }],
       "packages/memory/src/stores/memory-portable-state.ts:54-77": [{ "text": "export function preparePortableMemoryState(current: MemoryPortableState, incoming: MemoryPortableState): MemoryPortableState {", "sha": "82e7cb3d9fbf" }],
       "packages/memory/src/stores/memory-portable-state.ts:87-104": [{ "text": "/**", "sha": "e192fe477919" }],
-      "packages/memory/src/stores/memory.ts:3735-3744": [{ "text": "", "sha": "b2f82ad5e186" }],
-      "packages/memory/src/stores/memory.ts:4615-4629": [{ "text": "if (existing === undefined) {", "sha": "2822d7965815" }]
+      "packages/memory/src/stores/memory.ts:3848-3857": [{ "text": "", "sha": "b2f82ad5e186" }],
+      "packages/memory/src/stores/memory.ts:4765-4779": [{ "text": "if (existing === undefined) {", "sha": "2822d7965815" }]
     }
   }
 }

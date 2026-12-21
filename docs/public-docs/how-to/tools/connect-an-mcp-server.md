@@ -120,7 +120,7 @@ export async function main(notesFile = ".omega/notes.json") {
 
 <details><summary>Source</summary>
 
-The allowlist check, the catalog override and the default namespace (`packages/core/src/mcp-registry.ts:210-228`, `packages/core/src/mcp-registry.ts:244-252`); trust is passed on to the importer (`packages/core/src/mcp-registry.ts:262-268`), which believes a server's hints only when it is trusted (`packages/core/src/mcp.ts:4071-4079`); the server's environment (`packages/core/src/mcp.ts:1031-1056`); `close` stops the process (`packages/core/src/mcp.ts:1587-1595`).
+The allowlist check, the catalog override and the default namespace (`packages/core/src/mcp-registry.ts:210-228`, `packages/core/src/mcp-registry.ts:244-252`); trust is passed on to the importer (`packages/core/src/mcp-registry.ts:262-268`), which believes a server's hints only when it is trusted (`packages/core/src/mcp.ts:4417-4425`); the server's environment (`packages/core/src/mcp.ts:1031-1056`); `close` stops the process (`packages/core/src/mcp.ts:1587-1595`).
 
 </details>
 
@@ -177,7 +177,7 @@ The catalog entries (`MCP_SERVER_CATALOG`, generated into `packages/core/src/mcp
 
 <details><summary>Source</summary>
 
-The error message (`packages/core/src/mcp-registry.ts:192-208`); with no handler the runtime refuses the call (`packages/core/src/runtime.ts:10123-10139`).
+The error message (`packages/core/src/mcp-registry.ts:192-208`); with no handler the runtime refuses the call (`packages/core/src/runtime.ts:10461-10477`).
 
 </details>
 

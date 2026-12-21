@@ -1,4 +1,4 @@
-// Step panel Why vs the composer (OME-40, JOURNEY-STUDIO step 4), in Chromium against the BUILT omega dev, keyless and
+// Step panel Why vs the composer (JOURNEY-STUDIO step 4), in Chromium against the BUILT omega dev, keyless and
 // loopback only. A chat's Graph opens the agent's step; its step panel holds What it did, Why and What it used, with the
 // composer under the panel. At 390 x 844 (a phone, touch) the panel opens with the Why heading and its first line on
 // screen above the composer, the whole Why section scrolls into the panel's view clear of the composer (no point of it

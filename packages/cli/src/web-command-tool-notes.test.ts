@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWebChatServer, type WebChatServerHandle } from "./web-command.js";
 
 // A machine with no Playwright Chromium and no supported system browser: discovery offers no browser tools and says why.
-const BROWSER_ABSENT = "browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx playwright install chromium`)";
+const BROWSER_ABSENT = "browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)";
 vi.mock("./agent-platform-tools.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-platform-tools.js")>()),
   discoverPlatformAgentTools: async () => ({ tools: [], notes: ["web_search: set PARALLEL_API_KEY to enable", BROWSER_ABSENT] })

@@ -163,7 +163,7 @@ The resume does not run the asker again, and uses the graph stored with the run.
 
 <details><summary>Source</summary>
 
-The wait step and its key: `packages/core/src/framework.ts:4238-4247`, `packages/core/src/workflow.ts:3926-3936`, `packages/core/src/workflow.ts:2555-2571`. What a waiting run returns: `packages/core/src/workflow.ts:1826-1840`. `inline`: `packages/core/src/framework.ts:4201-4215`, `packages/core/src/workflow.ts:3156-3164`. The file store: `packages/core/src/workflow-runs.ts:409-436`. `"latest"`: `packages/core/src/workflow-runs.ts:552-570`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:121-177`.
+The wait step and its key: `packages/core/src/framework.ts:4296-4305`, `packages/core/src/workflow.ts:3936-3946`, `packages/core/src/workflow.ts:2555-2571`. What a waiting run returns: `packages/core/src/workflow.ts:1826-1840`. `inline`: `packages/core/src/framework.ts:4259-4273`, `packages/core/src/workflow.ts:3166-3174`. The file store: `packages/core/src/workflow-runs.ts:609-636`. `"latest"`: `packages/core/src/workflow-runs.ts:895-913`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:121-177`.
 
 </details>
 
@@ -196,7 +196,7 @@ The first run stopped `waiting`. The reply resumed it to `succeeded`, with the t
 
 <details><summary>Source</summary>
 
-`packages/core/src/sqlite.ts:1721-1795`, `packages/core/src/workflow-runs.ts:242-246`, `packages/cli/src/workflow-run-store-command.ts:44-53`.
+`packages/core/src/sqlite.ts:1863-2011`, `packages/core/src/workflow-runs.ts:247-251`, `packages/cli/src/workflow-run-store-command.ts:44-53`.
 
 </details>
 
@@ -215,7 +215,7 @@ The first run stopped `waiting`. The reply resumed it to `succeeded`, with the t
 
 <details><summary>Source</summary>
 
-A wrong key parks the step again: `packages/core/src/workflow.ts:3936-3964`. An agent the runner does not know: `packages/core/src/workflow.ts:3165-3171`. A finished run: `packages/core/src/workflow-runs.ts:552-555`. The claim and the claimed save: `packages/core/src/workflow-run-claim.ts:108-177`.
+A wrong key parks the step again: `packages/core/src/workflow.ts:3946-3974`. An agent the runner does not know: `packages/core/src/workflow.ts:3175-3181`. A finished run: `packages/core/src/workflow-runs.ts:895-898`. The claim and the claimed save: `packages/core/src/workflow-run-claim.ts:157-261`.
 
 </details>
 

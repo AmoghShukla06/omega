@@ -1,6 +1,6 @@
 {
   "name": "@omega/agent-server",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "engines": {
     "node": ">=22.18.0"
   },
@@ -8,7 +8,10 @@
   "license": "Apache-2.0",
   "type": "module",
   "description": "Production Omega agent server (omega serve) for a Studio project, and the project bundle, local Docker and control-plane deploy behind omega deploy.",
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -17,6 +20,10 @@
     "./deploy-client": {
       "types": "./dist/deploy/client.d.ts",
       "import": "./dist/deploy/client.js"
+    },
+    "./acp": {
+      "types": "./dist/acp-server.d.ts",
+      "import": "./dist/acp-server.js"
     }
   },
   "scripts": {
@@ -32,5 +39,18 @@
     "@omega/studio-protocol": "workspace:*",
     "tldts": "7.6.4"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "agent-server",
+    "deployment",
+    "http-server",
+    "a2a",
+    "mcp",
+    "docker",
+    "typescript"
+  ]
 }

@@ -27,6 +27,6 @@ test("a plugin's server starts only once configured, untrusted, with the manifes
     "  server docs.tracker.tracker, trusted false",
     "  bridged tools: docs.tracker.tracker_comment_on_issue, docs.tracker.tracker_get_issue, docs.tracker.tracker_list_issues",
     "  kept out by the manifest's tools list: close_issue",
-    "  servers in your MCP config: 0"
+    "  servers in your MCP config: 1"
   ]);
 });

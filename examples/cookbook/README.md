@@ -1,7 +1,7 @@
 # Cookbook
 <!-- page: type=landing status=ready -->
 
-Each recipe is a small, complete example in its own folder: a page, a runnable `index.mjs` and a test that asserts what it does. All <!-- n: cookbook-recipes -->78<!-- /n --> recipes run with no API key, and most can also run live on a supported vendor, Vertex AI or a local server.
+Each recipe is a complete example in its own folder: a page, a runnable `index.mjs` and a test that asserts what it does. All <!-- n: cookbook-recipes -->78<!-- /n --> recipes run with no API key, and most can run live on a supported vendor, Vertex AI or a local server.
 
 <!-- cards cols=3 -->
 - [01 · Your first agent](01-first-agent/README.md): one agent, one tool, one run.
@@ -146,7 +146,7 @@ Each recipe is a small, complete example in its own folder: a page, a runnable `
 
 ### Retired recipes
 
-| Retired recipe | Redirect target |
+| Retired recipe (number not reused) | Where its content went; the old page redirects here |
 | --- | --- |
 | 71 · Python-authored agent | [How do I use the Future AGI platform SDK?](../../docs/public-docs/help/faq.md#how-do-i-use-the-future-agi-platform-sdk) |
 | 74 · Offline client contract | [Managed offering](../../docs/public-docs/deploy/managed-offering.md) |
@@ -204,7 +204,7 @@ OMEGA_VERTEX_CREDS=/path/to/key.json OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node 
 
 <details><summary>Source</summary>
 
-The live model: `packages/core/src/testing/live-model.ts:180-190`. The prefixes and the other settings: `packages/core/src/testing/live-model.ts:23-166`, and each prefix's key variables: `packages/core/src/model-route-description.ts:77-125`. `OMEGA_LIVE_MODEL` ignored under `node --test`: `packages/core/src/testing/live-model.ts:192-197`. The call cap and the spend log: `packages/core/src/testing/call-budget.ts:50-141`. The `reasoningEffort` option sets the reasoning effort that a provider built from a `vendor:model` string sends on `openai:` and on the other prefixes its doc comment names (the rest ignore it): `packages/core/src/models.ts:6846-6855`. The helper does not pass it: `packages/core/src/testing/live-model.ts:165`. The `--live` checks: `examples/cookbook/run-all.mjs:53-63`. `--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`.
+The live model: `packages/core/src/testing/live-model.ts:180-190`. The prefixes and the other settings: `packages/core/src/testing/live-model.ts:23-166`, and each prefix's key variables: `packages/core/src/model-route-description.ts:77-125`. `OMEGA_LIVE_MODEL` ignored under `node --test`: `packages/core/src/testing/live-model.ts:192-197`. The call cap and the spend log: `packages/core/src/testing/call-budget.ts:50-141`. The `reasoningEffort` option sets the reasoning effort that a provider built from a `vendor:model` string sends on `openai:` and on the other prefixes its doc comment names (the rest ignore it): `packages/core/src/models.ts:6984-6993`. The helper does not pass it: `packages/core/src/testing/live-model.ts:165`. The `--live` checks: `examples/cookbook/run-all.mjs:53-63`. `--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`.
 
 </details>
 

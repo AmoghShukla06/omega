@@ -1,5 +1,5 @@
 /**
- * Bounded Multi-Hop Memory Fact Resolution (OME-1340, opt-in, default OFF).
+ * Bounded Multi-Hop Memory Fact Resolution (opt-in, default OFF).
  *
  * Chains up to `maxHops` (default `1` = off, hard ceiling `3`) provenance-grounded lookups when an
  * extractor reading Hop-1 records emits a structured, own-data `followUp` naming an extracted
@@ -12,8 +12,8 @@
  *    constraints (zero widening), targets `${V1} ${targetAttribute}` with `entities: [V1]`, executes
  *    `store.search` directly (never through model-based selectors), and re-checks admission via
  *    `admittedMemoryRecords`.
- * 3. Resolves Hop-2 claims through the identical `resolveExtractedFactClaims` provenance + OME-1337
- *    grounding/cardinality + OME-1338 conflict engine, renders explicit `Step 1 (bridge)` ->
+ * 3. Resolves Hop-2 claims through the identical `resolveExtractedFactClaims` provenance +
+ *    grounding/cardinality + conflict engine, renders explicit `Step 1 (bridge)` ->
  *    `Step 2 (final answer)` lines, and promotes `[stepNPrimary, ..., step1Primary, ...]`.
  * 4. Emits strictly value-free {@link MultiHopFactResolveDiagnostics} (zero query text, record text,
  *    or extracted values) and fails open to the last resolved hop on any error, empty hop, or timeout.

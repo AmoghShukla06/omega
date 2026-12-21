@@ -1,4 +1,6 @@
+import { memo } from "react";
 import { Box, Text } from "ink";
+import { summarizeToolProgressGroup } from "../tool-progress.js";
 import type { TuiMessage, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
 import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
@@ -11,6 +13,7 @@ import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { expandTabs } from "../tab-expand.js";
 import type { JsonObject } from "@omega/core";
+import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
 
 /** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
 const GUTTER = "▌ ";
@@ -42,8 +45,8 @@ function fmtElapsed(ms: number): string {
 }
 
 /** Truncation footer with a correct plural (UXC-3): "… +1 more line" / "… +4 more lines". */
-function moreLines(n: number): string {
-  return `… +${n} more line${n === 1 ? "" : "s"}`;
+function moreLines(n: number, fullscreen = false): string {
+  return `… +${n} more line${n === 1 ? "" : "s"}${fullscreen ? " · Ctrl-T opens pager" : ""}`;
 }
 
 function cleanToolDetail(detail: string | undefined): string | undefined {
@@ -83,6 +86,11 @@ function summarizeToolRun(tools: readonly { readonly name: string }[]): string {
   return parts.length > 2
     ? `${parts.slice(0, 2).join(" · ")} · +${parts.length - 2} more`
     : parts.join(" · ");
+}
+
+function sharedExecutionTarget(tools: readonly { readonly executionTarget?: string }[]): string | undefined {
+  const targets = [...new Set(tools.map((tool) => tool.executionTarget).filter((target): target is string => target !== undefined))];
+  return targets.length === 1 ? targets[0] : undefined;
 }
 
 /** Color for an already-classified diff row (ST12 clean card body — headers/meta are dropped upstream). */
@@ -139,10 +147,14 @@ export interface MessageLineProps extends WithTheme {
   readonly columns?: number;
   /** Render assistant replies as raw plain text without styled Markdown or table borders (`--plain`). */
   readonly plain?: boolean;
+  /** Inside --fullscreen (overflow="hidden"), wrap tool JSON/receipts instead of single-line clipping. */
+  readonly fullscreen?: boolean;
+  /** Group consecutive read/search/edit/command tool calls cleanly (Ctrl+O / /verbose expands). */
+  readonly progressGrouping?: boolean;
 }
 
 /**
- * OME-85 / OME-1076 — a failed card whose body Omega wrote is prose the operator acts on, so it wraps inside the
+ * a failed card whose body Omega wrote is prose the operator acts on, so it wraps inside the
  * card; cutting it at the edge hid the one step that helps ("Type /trust …"). Two producers write such a body:
  *  - the tool-error path (turn-error-copy.ts `formatTuiToolNotRun`, error-safety.ts `safeTuiError`), whose cards
  *    carry their stable `[TUI-<AREA>-<NNN>]` code on the first line;
@@ -265,7 +277,7 @@ function SpeakerHeader({ theme, color, name, meta }: WithTheme & { readonly colo
   );
 }
 
-export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false }: MessageLineProps) {
+export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true }: MessageLineProps) {
   if (message.role === "user") {
     // You: magenta gutter + label, text indented under it so the turn reads as one block.
     return (
@@ -305,7 +317,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
       const state = deriveTuiToolState(tool);
       return state === tool.state ? tool : { ...tool, state };
     });
-    if (outputMax > TOOL_OUTPUT_MAX || group.some((tool) => tool.state !== "ok")) {
+    if (!progressGrouping || outputMax > TOOL_OUTPUT_MAX || group.some((tool) => tool.state !== "ok")) {
       return (
         <Box flexDirection="column">
           {group.map((tool, index) => (
@@ -314,6 +326,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
               theme={theme}
               outputMax={outputMax}
               {...(columns !== undefined ? { columns } : {})}
+              {...(fullscreen ? { fullscreen: true } : {})}
               message={{ id: `${message.id}-${index}`, role: "tool", text: tool.detail ?? "", tool: outputMax > TOOL_OUTPUT_MAX && tool.output === undefined && tool.summary !== undefined ? { ...tool, output: tool.summary } : tool }}
             />
           ))}
@@ -321,19 +334,24 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
       );
     }
 
-    const totalMs = group.reduce((sum, tool) => sum + (tool.elapsedMs ?? 0), 0);
+    const grp = summarizeToolProgressGroup(group);
+    const totalMs = grp.totalMs;
     const elapsed = totalMs > 0 ? fmtElapsed(totalMs) : undefined;
-    const summary = summarizeToolRun(group);
+    const summary = grp.summary;
+    const executionTarget = sharedExecutionTarget(group);
     // Always name the members (path + one-line summary). Hiding them behind a bare
     // "Explored 3 reads" made a basic "what's in these files" turn look empty.
     // Full output bodies still live on standalone cards / `/verbose`.
+    const hasDetails = group.some((t) => (t.output !== undefined && t.output.length > 0) || (t.raw !== undefined && t.raw.length > 0));
     return (
       <Box flexDirection="column" marginLeft={BODY_INDENT}>
         <Text wrap="truncate-end">
           <Text color={theme.success} bold>{"✓ "}</Text>
-          <Text color={theme.accent}>{"Explored"}</Text>
+          <Text color={theme.accent}>{grp.title}</Text>
           <Text color={theme.muted}>{` ${summary}`}</Text>
           {elapsed !== undefined ? <Text color={theme.dim} dimColor>{` · ${elapsed}`}</Text> : null}
+          {hasDetails ? <Text color={theme.dim} dimColor>{" · Ctrl+O details"}</Text> : null}
+          {executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${executionTarget}`}</Text> : null}
         </Text>
         {group.map((tool, index) => {
           const detail = displayToolDetail(tool.name, tool.detail);
@@ -344,6 +362,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
                 <Text color={theme.accent}>{toolDisplayName(tool.name)}</Text>
                 {detail !== undefined ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
                 {tool.summary !== undefined ? <Text color={theme.dim} dimColor>{` · ${tool.summary}`}</Text> : null}
+                {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
               </Text>
             </Box>
           );
@@ -414,7 +433,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
     const sandboxUnavailable = failed && message.tool.name === "run_orchestration_script"
       && (message.tool.detail === "sandbox_unavailable" || body.text.startsWith("refused · sandbox_unavailable"));
     const hasBody = refusal !== undefined || statusBoard.length > 0 || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
-    const bodyWrap = out !== undefined && isProseFailureCard(failed, message.tool, body.text) ? "wrap" : "truncate-end";
+    const bodyWrap = fullscreen || (out !== undefined && isProseFailureCard(failed, message.tool, body.text)) ? "wrap" : "truncate-end";
     return (
       <Box flexDirection="column" marginTop={1} marginLeft={BODY_INDENT}
         {...(columns !== undefined ? { width: Math.max(1, columns - BODY_INDENT) } : {})}>
@@ -430,6 +449,9 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
             ) : null}
             {message.tool.elapsedMs !== undefined ? (
               <Text color={theme.dim} dimColor>{`  ${fmtElapsed(message.tool.elapsedMs)}`}</Text>
+            ) : null}
+            {message.tool.executionTarget !== undefined ? (
+              <Text color={theme.dim}>{` · on remote workspace ${message.tool.executionTarget}`}</Text>
             ) : null}
           </Text>
           {/* A hairline gap between the header and the body so the card reads as header + content. */}
@@ -454,7 +476,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
                 </Box>
               ) : diff.omitted > 0 ? (
                 <Box paddingLeft={OUTPUT_INDENT}>
-                  <Text color={theme.dim}>{moreLines(diff.omitted)}</Text>
+                  <Text color={theme.dim}>{moreLines(diff.omitted, fullscreen)}</Text>
                 </Box>
               ) : null}
             </>
@@ -465,7 +487,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
               </Box>
               {statusBoard.map((line, j) => (
                 <Box key={j} paddingLeft={OUTPUT_INDENT}>
-                  <Text color={line.startsWith("action") ? theme.warn : theme.muted} wrap={line.startsWith("action") || isActionableToolRow(line) || isNetworkOffAdvice(line) || isOrchestrationOutcomeTool(message.tool?.name) ? "wrap" : "truncate-end"}>
+                  <Text color={line.startsWith("action") ? theme.warn : theme.muted} wrap={fullscreen || line.startsWith("action") || isActionableToolRow(line) || isNetworkOffAdvice(line) || isOrchestrationOutcomeTool(message.tool?.name) ? "wrap" : "truncate-end"}>
                     {line}
                   </Text>
                 </Box>
@@ -489,7 +511,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
               })}
               {out!.omitted > 0 ? (
                 <Box paddingLeft={OUTPUT_INDENT}>
-                  <Text color={theme.dim}>{moreLines(out!.omitted)}</Text>
+                  <Text color={theme.dim}>{moreLines(out!.omitted, fullscreen)}</Text>
                 </Box>
               ) : null}
             </>
@@ -510,11 +532,10 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
   // color washed out system notices/errors on dark themes). Layout belongs to ReceiptBlock: one
   // `<Text wrap="wrap">` here let Ink re-wrap already-aligned receipts to column 2 and cut JSON
   // mid-key (OMEGA-QA-001 / OMEGA-QA-009 / OMEGA-QA-010).
-  return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} />;
-}
+  return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
+});
 
-// OME-74 sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
-import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
+// sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
 const isNetworkOffAdvice = (line: string): boolean => line === ORCHESTRATION_NETWORK_DISABLED_MESSAGE;
 const isOrchestrationOutcomeTool = (name: string | undefined): boolean => name === ORCHESTRATION_OUTCOME_TOOL_NAME;
 const GATE_REFUSAL_HEADLINE_RE = /^Tool \S+ was refused and did not run\. \[[a-z][a-z0-9]*(?:_[a-z0-9]+)+\]$/u;

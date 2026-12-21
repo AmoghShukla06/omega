@@ -63,7 +63,7 @@ The live run gives the model one tool turn (`maxTurns: 1`) and stops at three mo
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6098-6157`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6132-6196`).
 
 </details>
 
@@ -93,7 +93,7 @@ import { isLive, lastToolOutputs, liveOrScripted } from "@omega/core/testing";
 //    ends. The recipe gives it a fresh base of its own, resolved with realpathSync because the local
 //    sandbox refuses a base reached through a symlink (such as /tmp on macOS).
 export async function bootHarness(rootDir, { workspaceBase = realpathSync(tempDir("omega-cookbook-18-workspaces-")) } = {}) {
-  return defineHarness({ name: "coding-harness", rootDir, sandboxOptions: { baseDir: workspaceBase } }).start();
+  return defineHarness({ name: "coding-harness", rootDir, sandboxOptions: { baseDir: workspaceBase }, sandbox: "local" }).start();
 }
 ```
 
@@ -148,7 +148,7 @@ export function workspaceApprover(ctx, workspace) {
 
 <details><summary>Source</summary>
 
-The approval rule: `packages/core/src/runtime.ts:10908-10912`. The boundary message after a refusal: `packages/core/src/runtime.ts:8479-8481`, with its text in `packages/core/src/tool-approval-rejection.ts:10-15`. `ctx.memory.append`: `packages/core/src/harness-os/sdk/define-agent-process.ts:294`.
+The approval rule: `packages/core/src/runtime.ts:11252-11256`. The boundary message after a refusal: `packages/core/src/runtime.ts:8880`, with its text in `packages/core/src/tool-approval-rejection.ts:10-15`. `ctx.memory.append`: `packages/core/src/harness-os/sdk/define-agent-process.ts:294`.
 
 </details>
 
@@ -226,7 +226,7 @@ What the model said never enters into the verdict. The long-term lesson goes to 
 
 <details><summary>Source</summary>
 
-`recordSpend` throws `budget_exceeded` once the kernel has killed the process: `packages/core/src/harness-os/sdk/define-agent-process.ts:342`, with the budget compared at `packages/core/src/harness-os/process/kernel.ts:367`. `verify` records and promotes the receipt at once: `packages/core/src/harness-os/sdk/define-agent-process.ts:312-340`.
+`recordSpend` throws `budget_exceeded` once the kernel has killed the process: `packages/core/src/harness-os/sdk/define-agent-process.ts:342`, with the budget compared at `packages/core/src/harness-os/process/kernel.ts:374`. `verify` records and promotes the receipt at once: `packages/core/src/harness-os/sdk/define-agent-process.ts:312-340`.
 
 </details>
 

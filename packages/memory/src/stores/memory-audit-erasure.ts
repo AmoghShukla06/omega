@@ -149,7 +149,7 @@ function hasErasureContent(operation: MemoryOperation, memoryId: string, tombsto
   if (tombstoneAuditEntryIds !== undefined && operation?.memoryId === memoryId && isTombstoneAuditEntry(operation, tombstoneAuditEntryIds)) {
     return !isDeepStrictEqual(JSON.parse(JSON.stringify(operation)), tombstoneAuditEntryFields(operation));
   }
-  const entry = typeof (operation as { kind?: unknown } | undefined)?.kind === "string", snapshotEntry = entry && String(operation.kind).startsWith("snapshot."), pending: [unknown, ErasureIdentity | undefined, boolean][] = [[operation, entry && copy !== undefined ? erasureEntryPlace(operation, memoryId, copy) : undefined, !entry]]; // OME-69 v3.4: a log entry is placed only by the store-set top-level identity of the entry (its own snapshot, else the live record of its memoryId; when they disagree it is not placed); a value nested in it never places itself
+  const entry = typeof (operation as { kind?: unknown } | undefined)?.kind === "string", snapshotEntry = entry && String(operation.kind).startsWith("snapshot."), pending: [unknown, ErasureIdentity | undefined, boolean][] = [[operation, entry && copy !== undefined ? erasureEntryPlace(operation, memoryId, copy) : undefined, !entry]]; // v3.4: a log entry is placed only by the store-set top-level identity of the entry (its own snapshot, else the live record of its memoryId; when they disagree it is not placed); a value nested in it never places itself
   const seen = new Set<object>();
   while (pending.length > 0) {
     const [value, inherited, free] = pending.pop()!;
@@ -158,8 +158,8 @@ function hasErasureContent(operation: MemoryOperation, memoryId: string, tombsto
     const item = value as Record<string, unknown>;
     const embedded = free && value !== operation && erasureEmbeddedEntry(item), owner = copy === undefined ? undefined : (inherited ?? (embedded ? erasureEntryPlace(item as unknown as MemoryOperation, memoryId, copy) : free ? erasureIdentityOf(item) : undefined)); // the entry's own place; only a record of a document body, or of a snapshot entry's top-level `after`/`before`, places itself: a value with no place counts (fail closed), and a copy outside the erased record's tenant and scope counts by keyed MAC only
     if (((item.sourceId === memoryId || item.targetId === memoryId || (item.memoryId === memoryId && hasPayload(item)) || (item.id === memoryId && refs && (Object.hasOwn(item, "tags") || Object.hasOwn(item, "fingerprint") || Object.hasOwn(item, "metadata")))) && // C1: a version ref keeps no content
-        (operation?.memoryId === memoryId || inErasureScope(copy, owner))) || // OME-69 P1-1: an id-only reference held by another record (its own entry, a snapshot or the store's body) counts only in the erased record's tenant and scope (rule (a))
-        (item.id === memoryId && Object.hasOwn(item, "content") && (countsAsErasureCopy(copy, owner, item.content) || erasureSnapshotHeldCopy(snapshotEntry, item.content))) || erasureNamedMacCopy(item, memoryId, copy, owner)) return true; // OME-69 v3.4 (bar4-C2): an object that names the erased id and holds a string whose keyed MAC is the erased content's counts in any place
+        (operation?.memoryId === memoryId || inErasureScope(copy, owner))) || // P1-1: an id-only reference held by another record (its own entry, a snapshot or the store's body) counts only in the erased record's tenant and scope (rule (a))
+        (item.id === memoryId && Object.hasOwn(item, "content") && (countsAsErasureCopy(copy, owner, item.content) || erasureSnapshotHeldCopy(snapshotEntry, item.content))) || erasureNamedMacCopy(item, memoryId, copy, owner)) return true; // v3.4 (bar4-C2): an object that names the erased id and holds a string whose keyed MAC is the erased content's counts in any place
     for (const [key, child] of Object.entries(item)) pending.push([child, owner, (free && !embedded) || (snapshotEntry && value === operation && (key === "after" || key === "before"))]);
   }
   return false;
@@ -171,7 +171,7 @@ function hasErasureContent(operation: MemoryOperation, memoryId: string, tombsto
  */
 function memoryFileDocumentHasErasureContent(raw: unknown, memoryId: string, copy?: ErasureCopyScope): boolean {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return memoryOperationHasErasureContent(raw as MemoryOperation, memoryId, undefined, copy);
-  const { operations, ...held } = raw as Record<string, unknown>, rest = erasureLedgerFieldsDropped(held); // OME-69 v3.7 (item 5, MAC-FP-ERASED-LEDGER): the store's own `erased` ledger fields are not candidate copies
+  const { operations, ...held } = raw as Record<string, unknown>, rest = erasureLedgerFieldsDropped(held); // v3.7 (item 5, MAC-FP-ERASED-LEDGER): the store's own `erased` ledger fields are not candidate copies
   const ids = memoryFileDocumentTombstoneAuditEntryIds(raw);
   if (memoryOperationHasErasureContent(rest as unknown as MemoryOperation, memoryId, undefined, copy)) return true; // review P3-4: the document body holds records, not log entries, so a neighbour's record that holds a ref is not residual
   if (!Array.isArray(operations)) return memoryOperationHasErasureResidual(operations as MemoryOperation, memoryId, undefined, copy);
@@ -240,7 +240,7 @@ export function memoryOperationHasErasureResidual(operation: MemoryOperation, me
 import { countsAsErasureCopy, erasureCouldOwn, erasureDerivedFromIds, erasureSubjectRecord, erasureIdentityOf, inErasureScope, type ErasureCopyScope, type ErasureIdentity } from "./memory-audit-erasure-copy.js";
 
 /**
- * OME-69 v3.4 (BAR1A-1, bar1b-C1): the place of a log entry for the verify, from the store-set top-level identity of the entry only: its own
+ * v3.4 (BAR1A-1, bar1b-C1): the place of a log entry for the verify, from the store-set top-level identity of the entry only: its own
  * `after` and `before` snapshots, and the place captured for the live record of its `memoryId` (`copy.live`; not for the erased record's own
  * entries). The entry's own snapshot is its place: the record that holds its id now never overrides it, and only fills a field the snapshot
  * leaves empty (a logged snapshot holds no organization). When two of them hold different values for the scope or an id, or a snapshot names
@@ -262,7 +262,7 @@ function erasureEntryPlace(operation: MemoryOperation, memoryId: string, copy: E
 }
 
 /**
- * OME-69 v3.4 (bar4-C2): whether `item` names `memoryId` (by `id`, `memoryId`, `sourceId` or `targetId`) and holds, as an own string value, a
+ * v3.4 (bar4-C2): whether `item` names `memoryId` (by `id`, `memoryId`, `sourceId` or `targetId`) and holds, as an own string value, a
  * text whose keyed MAC equals the erased content's (`copy.mac`), in any place but a known different organization (ruling A (b)). Counts only,
  * writes nothing, and compares no clear text: on a store without key material (`copy.mac` absent) it is always false, the limit of unkeyed
  * stores. A text that cannot be compared is counted.
@@ -272,7 +272,7 @@ function erasureNamedMacCopy(item: Record<string, unknown>, memoryId: string, co
   if (copy?.mac === undefined || copy.macOf === undefined || !naming.some((key) => ownField(item, key) === memoryId)) return false;
   if (owner !== undefined && owner[1] !== "" && copy.identity[1] !== "" && owner[1] !== copy.identity[1]) return false; // ruling A (b): a known different organization is not counted
   try {
-    return Object.keys(item).some((key) => { const held: unknown = ownField(item, key), skipped = naming.includes(key) || (key === "content" && ownField(item, "id") === memoryId) || (erasureEmbeddedEntry(item) && envelopeKeys.has(key) && erasureEnvelopeString(key, held)); return typeof held === "string" ? !skipped && copy.macOf!(held) === copy.mac : erasureMacOneBelow(held, copy); }); // the ids, the `{id, content}` copy compared above and a log entry's envelope (its kind, createdAt: OME-69 v3.6 LC2-fp) are not compared; v3.6 bar4-C2 (b): the strings one level below (an array element, a sub-object's own string values) are
+    return Object.keys(item).some((key) => { const held: unknown = ownField(item, key), skipped = naming.includes(key) || (key === "content" && ownField(item, "id") === memoryId) || (erasureEmbeddedEntry(item) && envelopeKeys.has(key) && erasureEnvelopeString(key, held)); return typeof held === "string" ? !skipped && copy.macOf!(held) === copy.mac : erasureMacOneBelow(held, copy); }); // the ids, the `{id, content}` copy compared above and a log entry's envelope (its kind, createdAt: v3.6 LC2-fp) are not compared; v3.6 bar4-C2 (b): the strings one level below (an array element, a sub-object's own string values) are
   } catch {
     return true;
   }
@@ -284,20 +284,20 @@ function erasureEmbeddedEntry(item: Record<string, unknown>): boolean {
   return typeof kind === "string" && /^(record|block|snapshot|link)\./.test(kind);
 }
 
-/** OME-69 v3.6 (bar4-C2 (b)): whether a string one level below `held` (an element of an array, an own string value of an object) has the erased content's keyed MAC. Counting only; it writes nothing. */
-function erasureMacOneBelow(held: unknown, copy: ErasureCopyScope): boolean { // OME-69 v3.7 (bar4-C2 (b), review #18081 D): the whole subtree, to ERASURE_MAC_WALK_DEPTH levels and ERASURE_MAC_WALK_NODES values; a subtree over either bound counts as held (fail closed)
+/** v3.6 (bar4-C2 (b)): whether a string one level below `held` (an element of an array, an own string value of an object) has the erased content's keyed MAC. Counting only; it writes nothing. */
+function erasureMacOneBelow(held: unknown, copy: ErasureCopyScope): boolean { // v3.7 (bar4-C2 (b), review #18081 D): the whole subtree, to ERASURE_MAC_WALK_DEPTH levels and ERASURE_MAC_WALK_NODES values; a subtree over either bound counts as held (fail closed)
   if (held === null || typeof held !== "object") return false; const pending: Array<[unknown, number]> = [[held, 1]], seen = new Set<object>(); let nodes = 0;
   while (pending.length > 0) { const [value, depth] = pending.pop()!; if (value === null || typeof value !== "object" || seen.has(value)) continue; seen.add(value); if (depth > ERASURE_MAC_WALK_DEPTH) return true; for (const child of Array.isArray(value) ? [...value] : Object.keys(value).map((key) => ownField(value, key))) { if ((nodes += 1) > ERASURE_MAC_WALK_NODES) return true; if (typeof child === "string" && copy.macOf!(child) === copy.mac) return true; if (child !== null && typeof child === "object") pending.push([child, depth + 1]); } }
   return false;
 }
 
-/** OME-69 v3.6 (bar4-C2 (b), LC2-fp): whether `held`, under the envelope key `key` of an object shaped as a log entry, is an envelope string: an operation kind or an ISO-8601 instant. Only such a string is not compared; any other value (a text, an array, a sub-object) is, so metadata shaped as a log entry does not hide a copy. */
+/** v3.6 (bar4-C2 (b), LC2-fp): whether `held`, under the envelope key `key` of an object shaped as a log entry, is an envelope string: an operation kind or an ISO-8601 instant. Only such a string is not compared; any other value (a text, an array, a sub-object) is, so metadata shaped as a log entry does not hide a copy. */
 function erasureEnvelopeString(key: string, held: unknown): boolean {
   return typeof held === "string" && ((key === "kind" && /^(record|block|snapshot|link)\.[a-z_.]+$/.test(held)) || (key === "createdAt" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(held)));
 }
 
 /**
- * OME-69 v3.7 (item 5, MAC-FP-ERASED-LEDGER): `body` (a parsed {@link FileMemoryStore} document without its log) with the store's own fields of its
+ * v3.7 (item 5, MAC-FP-ERASED-LEDGER): `body` (a parsed {@link FileMemoryStore} document without its log) with the store's own fields of its
  * `erased` ledger left out, recognised by structure, not by content: in each element of the top-level `erased` list that has an own string `id`,
  * the `at` field when it is an ISO-8601 instant and the `place` field when it is a list of six strings (a scope and five ids) with, as a seventh, an
  * optional 64-hex keyed MAC. Any other field of an element, and an element of another shape, is kept and judged by the same rules.
@@ -320,20 +320,20 @@ function erasureLedgerFieldsDropped(body: Record<string, unknown>): Record<strin
   return { ...body, erased: kept };
 }
 
-/** OME-69 v3.7 (bar4-C2 (b)): the keyed MAC walk under an object that names the erased id reads at most this many levels below it (a value deeper counts as held). */
+/** v3.7 (bar4-C2 (b)): the keyed MAC walk under an object that names the erased id reads at most this many levels below it (a value deeper counts as held). */
 export const ERASURE_MAC_WALK_DEPTH = 8;
-/** OME-69 v3.7 (bar4-C2 (b)): and at most this many values in all (a larger subtree counts as held). */
+/** v3.7 (bar4-C2 (b)): and at most this many values in all (a larger subtree counts as held). */
 export const ERASURE_MAC_WALK_NODES = 4096;
 
 /**
- * OME-69 v3.8 fold (fi-security f3235d83 ruling 4, F4 verify side): whether `operation`, an entry of ANOTHER record than `memoryId` whose place counts
+ * v3.8 fold (fi-security f3235d83 ruling 4, F4 verify side): whether `operation`, an entry of ANOTHER record than `memoryId` whose place counts
  * for the erased record ({@link inErasureScope}: the same scope and ids, an unknown organization counted), holds the erased record's text `text` in any
  * of its strings. Such an entry is one the erase left (it may write no entry whose organization it cannot prove), so the verify counts it rather than
  * certify while a copy of the erased text is held. A record of another tenant or scope is skipped before its strings are read. The answer is a boolean.
  */
 export function memoryOperationHoldsErasedText(operation: MemoryOperation, memoryId: string, text: unknown, copy?: ErasureCopyScope): boolean {
   if (copy === undefined || typeof text !== "string" || text === "" || operation === null || typeof operation !== "object" || operation.memoryId === memoryId || typeof operation.memoryId !== "string") return false;
-  const place = erasureEntryPlace(operation, memoryId, copy); if (!inErasureScope(copy, place) || (place !== undefined && !erasureCouldOwn(copy.identity, place) && ![ownField(operation, "after"), ownField(operation, "before")].some((snapshot) => snapshot !== null && typeof snapshot === "object" && erasureDerivedFromIds(ownField(snapshot, "metadata")).some((id) => erasureSubjectRecord(copy, memoryId, id))))) return false; // OME-1254 (fi-security ruling 2026-11-30): an entry of another owner's own record, with no provenance link to the erased id, does not hold the receipt
+  const place = erasureEntryPlace(operation, memoryId, copy); if (!inErasureScope(copy, place) || (place !== undefined && !erasureCouldOwn(copy.identity, place) && ![ownField(operation, "after"), ownField(operation, "before")].some((snapshot) => snapshot !== null && typeof snapshot === "object" && erasureDerivedFromIds(ownField(snapshot, "metadata")).some((id) => erasureSubjectRecord(copy, memoryId, id))))) return false; // (fi-security ruling 2026-11-30): an entry of another owner's own record, with no provenance link to the erased id, does not hold the receipt
   const pending: unknown[] = [operation], seen = new Set<object>();
   while (pending.length > 0) {
     const value = pending.pop();
@@ -346,7 +346,7 @@ export function memoryOperationHoldsErasedText(operation: MemoryOperation, memor
 }
 
 /**
- * OME-69 v3.8 H2 (LEAD STEER (1), fi-security ruling sealed 2026-11-27T21:25:17Z, option (a); 2ae5774b Q5 C2 "count the record as held without
+ * v3.8 H2 (LEAD STEER (1), fi-security ruling sealed 2026-11-27T21:25:17Z, option (a); 2ae5774b Q5 C2 "count the record as held without
  * comparing"): whether `operation`, an entry of ANOTHER record than `memoryId` that still holds a snapshot (not a redacted stub), sits in the erased
  * place ({@link inErasureScope}) with an organization that is unknown (no snapshot and no live record names one). A tenant view's verify counts every
  * such entry as held without reading any of its text, so the receipt does not depend on what the entry holds. The answer is a boolean.
@@ -362,7 +362,7 @@ export function memoryOperationHeldUnknownOrgInPlace(operation: MemoryOperation,
   }
 }
 
-/** OME-69 v3.8 H2 (LEAD STEER (2)(i), fi-security ruling sealed 2026-11-27T21:25:17Z): a whole copy of the erased id that a `snapshot.*` log entry holds is in the erased place (the same id): it is counted held WITHOUT comparing, whatever its organization; a keyed MAC may only add a count. */
+/** v3.8 H2 (LEAD STEER (2)(i), fi-security ruling sealed 2026-11-27T21:25:17Z): a whole copy of the erased id that a `snapshot.*` log entry holds is in the erased place (the same id): it is counted held WITHOUT comparing, whatever its organization; a keyed MAC may only add a count. */
 function erasureSnapshotHeldCopy(snapshotEntry: boolean, content: unknown): boolean {
   return snapshotEntry && (typeof content === "string" ? content !== "" : content !== undefined && content !== null);
 }

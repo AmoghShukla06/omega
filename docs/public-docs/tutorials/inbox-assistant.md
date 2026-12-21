@@ -163,7 +163,7 @@ The test behind this Checkpoint also checks what the model was shown: the three 
 
 <details><summary>Source</summary>
 
-Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:10923-10942`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:9960`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2399`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:11368-11387`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:10272`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2402`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -253,7 +253,7 @@ The test checks that the model was offered `decision` with exactly the three val
 
 <details><summary>Source</summary>
 
-The runtime validates a call against the tool's input schema before approval and before `execute` (`packages/core/src/runtime.ts:7144-7202`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The runtime validates a call against the tool's input schema before approval and before `execute` (`packages/core/src/runtime.ts:7250-7308`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -419,7 +419,7 @@ The test checks that the run made two model calls before it stopped and one afte
 
 <details><summary>Source</summary>
 
-The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10069-10077`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:10147-10163`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7572-7578`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3908-3910`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5620-5633`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:553-574`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:250-259`), and `--json` adds only their names (`packages/core/src/permissions.ts:852-883`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10511-10519`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:10589-10605`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7684-7690`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3911-3913`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5643-5658`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:649-670`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:250-259`), and `--json` adds only their names (`packages/core/src/permissions.ts:948-979`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -427,7 +427,7 @@ Why not let a grant cover the next run, as [Keep approvals across restarts](../h
 
 <details><summary>Source</summary>
 
-A grant with the default `exact` scope covers only a call with its arguments (`packages/core/src/permissions.ts:1820-1827`). Grant durations: a per-call grant needs the same run and call id, and a grant that ends only on revocation covers every call its scope allows (`packages/core/src/permissions.ts:1090-1099`). Every run gets a new id (`packages/core/src/runtime.ts:2750`). A reviewer's `--arguments` are stored as `approvedArguments` (`packages/core/src/permissions.ts:600`), and an approval's `arguments` replace the call's (`packages/core/src/runtime.ts:7654`).
+A grant with the default `exact` scope covers only a call with its arguments (`packages/core/src/permissions.ts:1916-1923`). Grant durations: a per-call grant needs the same run and call id, and a grant that ends only on revocation covers every call its scope allows (`packages/core/src/permissions.ts:1186-1195`). Every run gets a new id (`packages/core/src/runtime.ts:2753`). A reviewer's `--arguments` are stored as `approvedArguments` (`packages/core/src/permissions.ts:696`), and an approval's `arguments` replace the call's (`packages/core/src/runtime.ts:7766`).
 
 </details>
 
@@ -545,7 +545,7 @@ The test also delivers Ana's reply a second time: it is refused, and afterwards 
 
 <details><summary>Source</summary>
 
-The wait step and its key: `packages/core/src/workflow.ts:3926-3975`. `"latest"` picks the newest checkpoint that has steps left to run: `packages/core/src/workflow-runs.ts:891-907`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:130-177`. The tests, including one that hands the draft to step 3's `reply` and finds the send waiting: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The wait step and its key: `packages/core/src/workflow.ts:3936-3985`. `"latest"` picks the newest checkpoint that has steps left to run: `packages/core/src/workflow-runs.ts:891-907`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:130-177`. The tests, including one that hands the draft to step 3's `reply` and finds the send waiting: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -655,7 +655,7 @@ The CLI bridge starts only servers that could provide a tool the spec names, and
 
 <details><summary>Source</summary>
 
-Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:137-205`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:420-424`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4417-4460`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1327-1373`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1217-1316`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:664-681`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:193`).
+Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:144-212`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:420-424`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4417-4460`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1354-1400`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1244-1343`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:691-708`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:196`).
 
 </details>
 
@@ -813,7 +813,7 @@ The tests for both solutions are in `examples/docs/tutorials/inbox-assistant/cha
 
 <details><summary>Source</summary>
 
-Permission-store locking: `packages/core/src/permissions.ts:378-385`, `packages/core/src/permissions.ts:521-526`. CLI wait replies: `packages/cli/src/workflow-resume-claim.ts:165-214`. No OSS command clocks the CLI drain: `packages/cli/src/durable-task-command.ts:67-72`; the SDK retry limit is cited in step 5.
+Permission-store locking: `packages/core/src/permissions.ts:434-441`, `packages/core/src/permissions.ts:617-622`. CLI wait replies: `packages/cli/src/workflow-resume-claim.ts:165-214`. No OSS command clocks the CLI drain: `packages/cli/src/durable-task-command.ts:67-72`; the SDK retry limit is cited in step 5.
 
 
 `examples/docs/tutorials/inbox-assistant/03-ask-before-sending.ts:81-94`, `examples/docs/tutorials/inbox-assistant/03-ask-before-sending.ts:195-196`.

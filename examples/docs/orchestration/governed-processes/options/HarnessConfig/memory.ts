@@ -18,12 +18,12 @@ export async function main() {
   const rootDir = join(root, "state");
   const sandboxOptions = { baseDir: join(root, "sandboxes") };
 
-  const first = await defineHarness({ name: "desk", rootDir, sandboxOptions }).start();
+  const first = await defineHarness({ name: "desk", rootDir, sandboxOptions, sandbox: "local" }).start();
   first.os.memory.append({ ...note, content: { text: "Backups run at 02:00." } });
   await first.stop();
   appendFileSync(join(rootDir, "memory", "events.jsonl"), "{not json\n"); // a corrupt line
 
-  const tolerant = await defineHarness({ name: "desk", rootDir, sandboxOptions }).start(); // (1)
+  const tolerant = await defineHarness({ name: "desk", rootDir, sandboxOptions, sandbox: "local" }).start(); // (1)
   const loaded = tolerant.os.memory.list().length;
   const quarantined = tolerant.os.memory.loadReport()?.quarantined.length;
   await tolerant.stop();
@@ -31,7 +31,7 @@ export async function main() {
   let strictError = "";
   try {
     const memory = { strictLoad: true }; // (2)
-    await defineHarness({ name: "desk", rootDir, sandboxOptions, memory }).start();
+    await defineHarness({ name: "desk", rootDir, sandboxOptions, memory, sandbox: "local" }).start();
   } catch (error) {
     strictError = (error as { code?: string }).code ?? String(error);
   }
@@ -41,7 +41,8 @@ export async function main() {
     name: "desk",
     rootDir: sqliteDir,
     sandboxOptions,
-    memory: { sqliteEventLogPath: join(sqliteDir, "memory.db"), sqliteTimeoutMs: 500 } // (3)
+    memory: { sqliteEventLogPath: join(sqliteDir, "memory.db"), sqliteTimeoutMs: 500 },
+    sandbox: "local" // (3)
   }).start();
   sqlite.os.memory.append({ ...note, content: { text: "Stored in SQLite." } });
   await sqlite.stop();

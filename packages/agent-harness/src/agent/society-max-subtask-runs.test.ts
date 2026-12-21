@@ -265,7 +265,8 @@ describe("SocietyConfig.maxSubtaskRuns", () => {
           webSearch: false,
           society: { mode: "verified", verifiedMaxDepth: 0, maxSubtaskRuns: 0 }
         }),
-        provider
+        provider,
+        sandboxKind: "local"
       });
 
       const result = await agent.runTask({

@@ -58,7 +58,7 @@ describe("ModelStreamStalledError and Core's refusal envelope", () => {
     try {
       const error = new ModelStreamStalledError({ phase: "idle", afterMs: 45_000, providerId: "openai", attempts: 2 });
       expect(error.envelope()).toMatchObject({ code: MODEL_STREAM_STALLED_ERROR_CODE, kind: "limit", retryable: true });
-      // The mask refuses, so the provider id is the fixed "unknown", never the unmasked id (OME-589).
+      // The mask refuses, so the provider id is the fixed "unknown", never the unmasked id.
       expect(error.cause).toContain("Model provider unknown sent nothing for 45 s");
       expect(error.providerId).toBe("unknown");
       expect(Object.isFrozen(error.envelope())).toBe(true);

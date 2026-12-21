@@ -1139,7 +1139,9 @@ export interface CreateHarnessAgentOptions {
     readonly modelPriceTable?: Readonly<Record<string, OmegaModelPrice>>;
     readonly profile?: HarnessProfile;
     readonly provider?: ModelProvider;
+    readonly sandboxContainerImage?: string;
     readonly sandboxFor?: (task: AgentTaskInput, workdir: string) => Sandbox;
+    readonly sandboxKind?: "local" | "container";
     readonly skills?: OmegaAgentSkillsOptions;
     readonly traceSinks?: readonly TraceSink[];
     readonly trajectDb?: TrajectDB;

@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/serve-memory-over-http.md": {
-      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/memory/src/stores/memory.ts:12794-12797": [{ "text": "admitted: false,", "sha": "550254063061" }],
-      "packages/memory/src/stores/memory.ts:12983-12994": [{ "text": "withheld: partitioned.withheld.map((entry) => ({ record: entry.item, visibility: entry.visibility }))", "sha": "257eb90219c6" }],
-      "packages/memory/src/stores/memory.ts:12996-13002": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
-      "packages/memory/src/stores/memory.ts:13032-13041": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "4e3540a29452" }],
-      "packages/memory/src/stores/memory.ts:13062-13065": [{ "text": "// tenant's memory.", "sha": "ce3420722871" }],
+      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/memory/src/stores/memory.ts:12944-12947": [{ "text": "admitted: false,", "sha": "550254063061" }],
+      "packages/memory/src/stores/memory.ts:13133-13144": [{ "text": "withheld: partitioned.withheld.map((entry) => ({ record: entry.item, visibility: entry.visibility }))", "sha": "257eb90219c6" }],
+      "packages/memory/src/stores/memory.ts:13146-13152": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
+      "packages/memory/src/stores/memory.ts:13182-13191": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "4e3540a29452" }],
+      "packages/memory/src/stores/memory.ts:13212-13215": [{ "text": "// tenant's memory.", "sha": "ce3420722871" }],
       "packages/memory/src/stores/memory.ts:274-287": [{ "text": "record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">,", "sha": "a529cfa50a65" }]
     }
   }

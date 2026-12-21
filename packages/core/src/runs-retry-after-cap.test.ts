@@ -10,7 +10,7 @@ import { ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider } from "./types.js";
 
-// OME-51 finding 6: a provider's Retry-After must not park a durable run for years.
+// finding 6: a provider's Retry-After must not park a durable run for years.
 const agent: AgentSpec = { id: "retry-cap", name: "Retry cap", instructions: "Answer.", model: "script", sandbox: { mode: "none" } };
 const epoch = Date.parse("2026-06-01T00:00:00Z");
 const retry = { maxAttempts: 2, backoffMs: 100, backoffFactor: 2, maxBackoffMs: 250 };

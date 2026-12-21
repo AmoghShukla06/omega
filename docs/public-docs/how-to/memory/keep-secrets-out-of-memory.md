@@ -121,7 +121,7 @@ export function rememberTool(store, ownerId) {
 
 <details><summary>Source</summary>
 
-Stored secret and personal-data findings omit previews, spans and messages (`packages/memory/src/guards/gate.ts:218-229`). Other findings can retain matched text, including unrecognized credentials. Content redaction replaces detected spans (`packages/memory/src/guards/secret-scan.ts:374-402`). The gate's defaults are `packages/memory/src/guards/gate.ts:245-270`, and it scans only `content.text` and the strings under `content.data` (`packages/memory/src/guards/gate.ts:275-297`).
+Stored secret and personal-data findings omit previews, spans and messages (`packages/memory/src/guards/gate.ts:218-229`). Other findings can retain matched text, including unrecognized credentials. Content redaction replaces detected spans (`packages/memory/src/guards/secret-scan.ts:539-567`). The gate's defaults are `packages/memory/src/guards/gate.ts:245-270`, and it scans only `content.text` and the strings under `content.data` (`packages/memory/src/guards/gate.ts:275-297`).
 
 </details>
 

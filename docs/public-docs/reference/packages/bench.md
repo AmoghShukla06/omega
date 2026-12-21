@@ -5,18 +5,18 @@
 
 Benchmark harnesses for Omega agents, starting with Terminal-Bench style tasks.
 
-Publication receipt: `@future-agi/omega-bench@1.0.1` at `https://registry.npmjs.org/` (2026-12-11T03:36:17.820Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-bench@1.8.2` at `https://registry.npmjs.org/` (2026-12-20T09:44:33.224Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-bench@1.0.1
+npm install @future-agi/omega-bench@1.8.2
 ```
 
 ## Entry points
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/bench` | No module comment. | `packages/bench/src/index.ts` | `packages/bench/dist/index.js` | 378 |
+| `@omega/bench` | No module comment. | `packages/bench/src/index.ts` | `packages/bench/dist/index.js` | 386 |
 
 ## Commands
 
@@ -104,8 +104,16 @@ Installing the package puts these commands on the `PATH`:
 | `SIA_BUNDLED_TASKS` | const | — | `packages/bench/src/sia-reference.ts` |
 | `SqliteTerminalBenchRepairRunStore` | class | — | `packages/bench/src/sqlite-run-stores.ts` |
 | `SqliteTerminalBenchScheduledRunRecordStore` | class | — | `packages/bench/src/sqlite-run-stores.ts` |
+| `TAU_BENCH_BUILTIN_AGENT` | const | tau2's own baseline agent: the default `agent`. | `packages/bench/src/tau-bench.ts` |
+| `TAU_BENCH_BUILTIN_AGENT_LABEL` | const | — | `packages/bench/src/tau-bench.ts` |
 | `TAU_BENCH_CORE_DOMAINS` | const | — | `packages/bench/src/tau-bench.ts` |
 | `TAU_BENCH_DOMAINS` | const | — | `packages/bench/src/tau-bench.ts` |
+| `TAU_BENCH_OMEGA_AGENT` | const | The `agent` value that runs Omega instead of a tau2 agent implementation. | `packages/bench/src/tau-bench.ts` |
+| `TAU_BENCH_OMEGA_AGENT_FLAG` | const | The CLI flag that switches a plan to the Omega route. | `packages/bench/src/tau-bench.ts` |
+| `TAU_BENCH_OMEGA_AGENT_LABEL` | const | — | `packages/bench/src/tau-bench.ts` |
+| `TAU_BENCH_OMEGA_DEFAULT_TAU2_CHECKOUT` | const | Where the Omega route expects the tau2-bench source checkout by default, relative to the omega checkout. | `packages/bench/src/tau-bench.ts` |
+| `TAU_BENCH_OMEGA_DOMAINS` | const | Domains the Omega route covers: the tau2 bridge drives telecom tasks. | `packages/bench/src/tau-bench.ts` |
+| `TAU_BENCH_OMEGA_RUNNER` | const | The Omega route's runner, relative to the root of a git checkout of omega (not shipped in the npm package). | `packages/bench/src/tau-bench.ts` |
 | `TERMINAL_BENCH_ALPHA_PARITY_LAUNCH_MANIFEST_PROTOCOL` | const | — | `packages/bench/src/alpha-parity-launch-manifest.ts` |
 | `TERMINAL_BENCH_ALPHA_PARITY_OFFICIAL_GRADER_HANDOFF_PROTOCOL` | const | — | `packages/bench/src/alpha-parity-official-grader-handoff-archive.ts` |
 | `TERMINAL_BENCH_ASSET_GROUNDING_PREFLIGHT_PROTOCOL` | const | — | `packages/bench/src/bridge-asset-preflight.ts` |

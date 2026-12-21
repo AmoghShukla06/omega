@@ -2,11 +2,11 @@ import type { MemoryRecord } from "../types.js";
 import type { MemoryScopeIdentity } from "../stores/memory.js";
 
 /**
- * OME-174 (security-0219): the tenant gate's three-argument visibility predicate. Internal: no package entry point exports
+ * (security-0219): the tenant gate's three-argument visibility predicate. Internal: no package entry point exports
  * this module (`src/index.ts`, `./stores` and the other `package.json` exports do not name it), so a caller of the public
  * package reaches only `memoryRecordVisibleToScopeIdentity(record, identity)`, which grants no cross-tenant visibility.
  *
- * fi-security ruling 12-01 (OME-174): "add an internal (not exported from the package entry points) 3-argument variant that
+ * fi-security ruling 12-01: "add an internal (not exported from the package entry points) 3-argument variant that
  * keeps administratorAcrossTenants, used by the tenant gate where the flag is needed; the public export takes (record,
  * identity) only".
  *

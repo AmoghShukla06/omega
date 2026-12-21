@@ -1156,6 +1156,8 @@ describe("code-worker provider setup", () => {
     async function settleAfter(args: readonly string[], env: Record<string, string>, ms: number) {
       const silent = silentFetch();
       const provider = await codeWorkerProviderFromArgs([...args], { env, fetch: silent.fetch });
+      const prevFirstByte = process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+      process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = "0";
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
         let settled = false;
@@ -1175,6 +1177,8 @@ describe("code-worker provider setup", () => {
         return { pendingBefore, error };
       } finally {
         vi.useRealTimers();
+        if (prevFirstByte === undefined) delete process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+        else process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = prevFirstByte;
       }
     }
 

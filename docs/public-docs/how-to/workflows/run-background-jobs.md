@@ -153,7 +153,7 @@ export async function readJob(storePath: string, runId: string) {
 
 <details><summary>Source</summary>
 
-Submit, claim and dispatch: `packages/core/src/runs.ts:791-915`, `packages/core/src/runs.ts:925-1226`. A thrown run is recorded as failed: `packages/core/src/runs.ts:1091-1143`, `packages/core/src/runs.ts:1299-1321`. The worker loop and its stop conditions: `packages/core/src/runs.ts:1540-1615`. The SQLite claim: `packages/core/src/sqlite.ts:1500-1511`. A claim clears `error`: `packages/core/src/runs.ts:1191-1200`. The statuses: `packages/core/src/runs.ts:47-54`. The file store: `packages/core/src/runs.ts:581-744`; the CLI defaults to it at `.omega/runs.json`: `packages/cli/src/cli-main.ts:1497`, `packages/cli/src/cli-main.ts:5845`.
+Submit, claim and dispatch: `packages/core/src/runs.ts:791-915`, `packages/core/src/runs.ts:925-1226`. A thrown run is recorded as failed: `packages/core/src/runs.ts:1091-1143`, `packages/core/src/runs.ts:1299-1321`. The worker loop and its stop conditions: `packages/core/src/runs.ts:1540-1615`. The SQLite claim: `packages/core/src/sqlite.ts:1637-1648`. A claim clears `error`: `packages/core/src/runs.ts:1191-1200`. The statuses: `packages/core/src/runs.ts:47-54`. The file store: `packages/core/src/runs.ts:581-744`; the CLI defaults to it at `.omega/runs.json`: `packages/cli/src/cli-main.ts:1541`, `packages/cli/src/cli-main.ts:5914`.
 
 </details>
 
@@ -196,13 +196,13 @@ node packages/cli/dist/index.js worker --run-store runs.sqlite --max-runs 10
 
 <details><summary>Source</summary>
 
-`omega run --durable` is handled in `runSpec`: `packages/cli/src/cli-main.ts:1496-1526`. `omega worker`: `packages/cli/src/cli-main.ts:5835-5908`, `packages/cli/src/cli-main.ts:5920-5926`. Paused runs and resume: `packages/core/src/runs.ts:791-915`, `packages/core/src/runs.ts:1475-1491`.
+`omega run --durable` is handled in `runSpec`: `packages/cli/src/cli-main.ts:1540-1570`. `omega worker`: `packages/cli/src/cli-main.ts:5883-5956`, `packages/cli/src/cli-main.ts:5968-5974`. Paused runs and resume: `packages/core/src/runs.ts:791-915`, `packages/core/src/runs.ts:1475-1491`.
 
 </details>
 
 ## If something goes wrong
 
-- **A run is `failed` with `Agent contract blocked:` and `$.model: No provider is registered for model '<id>'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** The worker's runtime cannot serve the agent's model. Register that provider in the worker's `createOmega`.
+- **A run is `failed` with `Agent contract blocked:` and `$.model: No provider is registered for model '<id>'. Pass --provider-id <id> on omega worker, or queue the run with --backend <vendor> --model <model>.`** The worker's runtime cannot serve the agent's model. Register that provider in the worker's `createOmega`; the `--provider-id`, `--backend` and `--model` flags in the message are for `omega worker` and `omega run`.
 - **The worker stops at once, having run nothing.** Nothing was `queued` in the store it opened: check that producer and worker use the same path. From the CLI this is [`Exit 0: No run was available to drain.`](../../help/troubleshooting/running-agents.md#omega-worker-exits-straight-away-exit-0-no-run-was-available-to-drain)
 - **A run stays `running` after its worker was killed.** No worker takes a running run back unless it recovers stale runs: see [Scale out workers](scale-out-workers.md).
 

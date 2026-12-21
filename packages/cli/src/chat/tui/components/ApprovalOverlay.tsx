@@ -1,8 +1,7 @@
 import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surface-envelope.js";
-import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
+import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { Box, Text, useInput } from "ink";
 import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
-import { safeTuiText } from "../error-safety.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, WithTheme } from "../types.js";
 import { approvalFactorSuffix } from "../../approval-risk-gloss.js";
@@ -361,8 +360,32 @@ export function ApprovalOverlay({
     request.command, request.origin, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl, error
   ]) || hasHiddenApprovalText(request.takeover?.loginUrl, true);
   // Only layout/rendering consumes this projection; choices and callbacks keep request.
-  const displayRequest = { ...request, command: sanitizeExternalTerminalText(request.command),
-    ...(request.detail !== undefined ? { detail: sanitizeExternalTerminalText(request.detail) } : {}) };
+  const commandSanitized = sanitizeExternalTerminalText(request.command);
+  const detailSanitized = request.detail !== undefined ? sanitizeExternalTerminalText(request.detail) : undefined;
+  const shouldRedactUnscreened = request.maskedSpanCount === undefined && request.kind !== "orchestration-script";
+  const originSanitized = request.origin !== undefined ? sanitizeExternalTerminalText(request.origin) : undefined;
+  const commandRedacted = shouldRedactUnscreened ? redactApprovalTextWithCount(commandSanitized) : { text: commandSanitized, maskedSpans: 0 };
+  const detailRedacted = detailSanitized === undefined
+    ? undefined
+    : shouldRedactUnscreened ? redactApprovalTextWithCount(detailSanitized) : { text: detailSanitized, maskedSpans: 0 };
+  const originRedacted = originSanitized === undefined
+    ? undefined
+    : shouldRedactUnscreened ? redactApprovalTextWithCount(originSanitized) : { text: originSanitized, maskedSpans: 0 };
+  const k1RedactedSpans = request.decisionDisplay?.fields.reduce((total, field) => {
+    if (field.redactions.length === 0) return total;
+    const added = field.redactions.reduce((sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(field.original, redaction.replacement)), 0);
+    return total + added;
+  }, 0) ?? 0;
+  const maskedSpanCount = Math.max(
+    request.maskedSpanCount ?? 0,
+    k1RedactedSpans,
+    commandRedacted.maskedSpans + (detailRedacted?.maskedSpans ?? 0) + (originRedacted?.maskedSpans ?? 0)
+  );
+  const displayRequest = {
+    ...request,
+    command: commandRedacted.text,
+    ...(detailRedacted !== undefined ? { detail: detailRedacted.text } : {})
+  };
   const destination = browserLoginTakeover ? browserLoginDestination(request.takeover?.loginUrl) : undefined;
   const takeoverBody = [
     { text: "Omega is paused while you sign in directly in the managed browser.", tone: "main" as const },
@@ -374,8 +397,11 @@ export function ApprovalOverlay({
   const kindBit = browserLoginTakeover || cardKind !== "command" ? undefined : request.kind;
   // Provenance is persistent chrome, not command bytes or a collapsible detail preview.
   // The same sanitized line is measured and painted in every card tier and pager page.
-  const originLine = request.origin === undefined ? undefined : `from · ${safeTuiText(request.origin)}`;
-  const queueBits = [originLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const originLine = originRedacted === undefined ? undefined : `from · ${originRedacted.text}`;
+  const executionTargetLine = request.executionTarget === undefined
+    ? undefined
+    : `on remote workspace ${sanitizeExternalTerminalText(request.executionTarget)}`;
+  const queueBits = [originLine, executionTargetLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume"
@@ -429,7 +455,13 @@ export function ApprovalOverlay({
   const layoutInput = {
     request: displayRequest, columns: panelWidth, rows, takeover: browserLoginTakeover, takeoverBody,
     headline: displayHeadline, metaLines: queueBits.length, meta: queueBits.map(sanitizeExternalTerminalText),
-    ...(hidden ? { warning: APPROVAL_HIDDEN_TEXT_WARNING } : {}),
+    ...(() => {
+      const warningLines = [
+        ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
+        ...(maskedSpanCount > 0 ? [formatApprovalMaskedNotice(maskedSpanCount)] : [])
+      ];
+      return warningLines.length > 0 ? { warning: warningLines.join("\n") } : {};
+    })(),
     ...(tipText !== undefined ? { tip: tipText } : {}),
     previewLines: PREVIEW_LINES
   };
@@ -607,7 +639,7 @@ export function ApprovalOverlay({
     }
   };
 
-  useInput((ch, key) => {
+  useInput((ch, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
     // F24 review — a PASTE is never a keystroke. Ink hands this card a pasted `1` as three events
     // (`[200~`, `1`, `[201~`), and the marker-only event sanitizes to nothing below — so it is caught
     // here, before anything can return early: from the first marker on, digits are text for this card's
@@ -919,7 +951,8 @@ export function ApprovalOverlay({
     const start = viewTop === undefined ? 0 : Math.max(0, Math.min(viewTop, Math.max(0, fullViewRows.length - count)));
     const position = `${viewLabel} · lines ${start + 1}–${Math.min(fullViewRows.length, start + count)} of ${fullViewRows.length}`;
     const chrome = [viewHeadline, ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
-      ...(originLine !== undefined ? [originLine] : []), position, viewHint];
+      ...(maskedSpanCount > 0 ? [formatApprovalMaskedNotice(maskedSpanCount)] : []),
+      ...(originLine !== undefined ? [originLine] : []), ...(executionTargetLine !== undefined ? [executionTargetLine] : []), position, viewHint];
     const body = fullViewRows.slice(start, start + count);
     const fits = panelWidth >= 7 && 2 + chrome.reduce((sum, text) => sum + wrappedRows(text, inner), 0)
       + body.reduce((sum, row) => sum + wrappedRows(row.text || " ", plan.bodyWidth), 0) <= approvalCardRowBudget(rows)
@@ -943,7 +976,7 @@ export function ApprovalOverlay({
     || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []);
   useLayoutEffect(() => {
     paintFitsRef.current = viewTop === undefined ? plan.paintFits : viewPage.fits;
-    warningVisibleRef.current = !hidden || paintFitsRef.current;
+    warningVisibleRef.current = (!hidden && maskedSpanCount === 0) || paintFitsRef.current;
     if (viewTop !== undefined && viewPage.fits) {
       for (const index of requiredRows) {
         if (index >= viewStart && index < viewStart + viewRows) review.seen.add(index);
@@ -975,7 +1008,9 @@ export function ApprovalOverlay({
           <Text wrap="wrap"><Text bold color={theme.warn}>{wrapApprovalText(viewHeadline, inner).join("\n")}</Text></Text>
         </Box>
         {hidden ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(APPROVAL_HIDDEN_TEXT_WARNING, inner).join("\n")}</Text></Box> : null}
+        {maskedSpanCount > 0 ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(formatApprovalMaskedNotice(maskedSpanCount), inner).join("\n")}</Text></Box> : null}
         {originLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(originLine, inner).join("\n")}</Text></Box> : null}
+        {executionTargetLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(executionTargetLine, inner).join("\n")}</Text></Box> : null}
         <Box width={inner} flexShrink={0}>
           <Text color={theme.dim}>{wrapApprovalText(viewPage.position, inner).join("\n")}</Text>
         </Box>
@@ -1033,3 +1068,4 @@ export function browserLoginDestination(value: string | undefined): string | und
 }
 
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
+import { asConsentKey } from "../terminal-input-guard.js";

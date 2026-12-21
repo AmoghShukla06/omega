@@ -1,4 +1,4 @@
-// OME-50 r8 item 5 (lens r7 P2-5): a saved connect-store key with an invisible code point in its head (U+2028, U+2029,
+// r8 item 5 (lens r7 P2-5): a saved connect-store key with an invisible code point in its head (U+2028, U+2029,
 // a tag character U+E0000-U+E007F, a variation selector U+E0100-U+E01EF), followed by a string-to-end introducer,
 // shows no key character (a string introducer that runs to the end, or one ended by BEL or ST after the key).
 // environment-variable-name.ts readScopeOf removed DISPLAY_INVISIBLE_CHARACTERS, so the key was
@@ -97,7 +97,7 @@ afterAll(() => {
   }
 });
 
-describe("OME-50 r8 P2-5: a saved key with an invisible code point in its head, then a string-to-end introducer, shows no key character", () => {
+describe("r8 P2-5: a saved key with an invisible code point in its head, then a string-to-end introducer, shows no key character", () => {
   it("every site's key alphabet holds 4+ letters and 2+ digits", () => {
     for (const site of SITES) {
       const alphabet = alphabets.get(site.id) ?? "";

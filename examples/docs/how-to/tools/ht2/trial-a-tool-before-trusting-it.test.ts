@@ -25,7 +25,7 @@ async function withHarness<T>(run: (harness: Awaited<ReturnType<typeof boot>>, r
     await rm(rootDir, { recursive: true, force: true });
   }
 }
-const boot = (rootDir: string) => defineHarness({ name: "slug-tools", rootDir }).start();
+const boot = (rootDir: string) => defineHarness({ name: "slug-tools", rootDir, sandbox: "local" }).start();
 
 test("the check prints the refusal before admission, both decisions and the agent's answer", async (t) => {
   const log = t.mock.method(console, "log", () => {});
@@ -120,13 +120,13 @@ test("a symlinked temp directory is refused; sandboxOptions.baseDir with a real 
   const previous = process.env.TMPDIR;
   try {
     process.env.TMPDIR = link;
-    const refused = await defineHarness({ name: "slug-tools", rootDir: join(real, "root") }).start();
+    const refused = await defineHarness({ name: "slug-tools", rootDir: join(real, "root"), sandbox: "local" }).start();
     try {
       await assert.rejects(defineSlugTool(refused, "slugify", SLUGIFY).admit(), /non-symlink directory/);
     } finally {
       await refused.stop();
     }
-    const fixed = await defineHarness({ name: "slug-tools", rootDir: join(real, "root"), sandboxOptions: { baseDir: real } }).start();
+    const fixed = await defineHarness({ name: "slug-tools", rootDir: join(real, "root"), sandboxOptions: { baseDir: real }, sandbox: "local" }).start();
     try {
       assert.equal((await defineSlugTool(fixed, "slugify", SLUGIFY).admit()).admitted, true);
     } finally {

@@ -108,7 +108,7 @@ export const CASES: Readonly<Record<string, () => Promise<string>>> = {
   },
   "budget-exceeded": async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "omega-hl2-budget-")));
-    const harness = await defineHarness({ name: "desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: root } }).start();
+    const harness = await defineHarness({ name: "desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: root }, sandbox: "local" }).start();
     try {
       const spender = harness.defineAgentProcess({
         name: "spender",

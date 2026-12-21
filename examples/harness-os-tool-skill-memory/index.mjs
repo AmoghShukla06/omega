@@ -28,7 +28,7 @@ const rootDir = mkdtempSync(path.join(tmpdir(), "omega-tool-skill-memory-"));
 
 async function main() {
   // 1. Boot a durable, governed harness.
-  const harness = await defineHarness({ name: "tsm-demo", rootDir }).start();
+  const harness = await defineHarness({ name: "tsm-demo", rootDir, sandbox: "local" }).start();
   console.log(`[boot]   harness "${harness.name}" up; durable=${harness.durable}`);
 
   // 2. defineMemoryView - append two notes (one verified observe, one unverified claim) and project them.

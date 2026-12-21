@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * OME-1163: `omega optimize --generate` proposes new instructions with a model call (reflective mutation), scores them on
+ * `omega optimize --generate` proposes new instructions with a model call (reflective mutation), scores them on
  * the fit set only, and is bounded (--rounds, --max-calls, --budget-usd) and seeded (--seed). Without --generate,
  * `omega optimize` is unchanged. Echo provider, empty working directory: echo returns the proposer prompt, so the
  * `improved_instructions` element planted in the failing fit case comes back as the proposal.
@@ -101,7 +101,7 @@ describe("omega optimize --generate", { timeout: 60_000 }, () => {
 
   it("without --generate, omega optimize output is byte-identical (a heldOutEvalSuites entry is ignored)", async () => {
     const mask = (text: string) => text.replace(/opt_[A-Za-z0-9_-]+/g, "opt_X");
-    // Pinned against the base (pre-OME-1163) text output of `omega optimize` for this plan.
+    // Pinned against the base (pre-) text output of `omega optimize` for this plan.
     expect(mask((await runCli(["optimize", "--plan", "omega.optimize.json"])).stdout)).toBe([
       "Optimization: opt_X",
       "Provider: echo",

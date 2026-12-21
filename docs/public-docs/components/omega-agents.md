@@ -1,9 +1,9 @@
 # Omega Agents
 <!-- page: type=core-component status=ready evidence=ci-replay applies-to=sdk,cli -->
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
-> Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
+> Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
@@ -13,7 +13,7 @@
 
 <!-- glance -->
 - **Import:** `import { createOmegaAgent } from "@omega/agent-harness/agents"`
-- **Package:** `@future-agi/omega-agent-harness@0.1.0` ([Installation](../get-started/installation.md)); the repository examples use a built checkout
+- **Package:** `@future-agi/omega-agent-harness` at <!-- n: version:@omega/cli -->1.8.2<!-- /n --> ([Installation](../get-started/installation.md)); the repository examples use a built checkout
 - **Evidence:** tested in CI against recorded responses and scripted models; both complete examples run keyless in CI
 - **Run it:** `node examples/omega-agents/research-report/index.mjs`
 <!-- /glance -->
@@ -120,7 +120,7 @@ Table-only labels: **built-in by default** means sessions report built-in and au
 | Sandboxed shell in E2B or Daytona | configured, untested | `sandbox.backend: hostedSandboxBackend(...)` | tested against a fake backend only |
 | A real model doing the work well | untested | | CI uses recorded and scripted replies; live runs are not a gate |
 | Handoffs that transfer control | configured | `handoffs.specialists` | declared targets share the session, call/time limits and cancellation; tool permissions only narrow; instructions remain advisory |
-| Browser | configured | on by default; `browser: false` or CLI `--no-browser` opts out; without `browser.allowedOrigins` the browser refuses every request to a private or non-http(s) host (page, frame, image, stylesheet, fetch, redirect hop, WebSocket), so private content does not load at all; the opened URL must be public http(s) and an `href` is judged as the host it names in any spelling; without `browser.allowedOrigins` the launched Chromium sends all its TCP through a local egress proxy that resolves each host itself and refuses a private, loopback, link-local, metadata, CGNAT or unique-local address, or one of the machine's own interface addresses, on every hop, so a public name that re-resolves privately (DNS rebinding) is refused and a name that does not resolve gets the same refusal; preconnect and `dns-prefetch` can make a lookup, which leaks a name and no data; and a page that lands on a private host anyway is dropped by a live page read after each call; `browser.allowedOrigins` limits every request by origin, and a listed name that resolves to a private address is reached; iframe text is left out of snapshots and a screenshot is withheld when a frame is not public http(s) | `browser_*` tools on a headless Chromium each run starts on first use; each call needs the callback's yes; without Chromium each call says to run `npx playwright install chromium` |
+| Browser | configured | on by default; `browser: false` or CLI `--no-browser` opts out; without `browser.allowedOrigins` the browser refuses every request to a private or non-http(s) host (page, frame, image, stylesheet, fetch, redirect hop, WebSocket), so private content does not load at all; the opened URL must be public http(s) and an `href` is judged as the host it names in any spelling; without `browser.allowedOrigins` the launched Chromium sends all its TCP through a local egress proxy that resolves each host itself and refuses a private, loopback, link-local, metadata, CGNAT or unique-local address, or one of the machine's own interface addresses, on every hop, so a public name that re-resolves privately (DNS rebinding) is refused and a name that does not resolve gets the same refusal; preconnect and `dns-prefetch` can make a lookup, which leaks a name and no data; and a page that lands on a private host anyway is dropped by a live page read after each call; `browser.allowedOrigins` limits every request by origin, and a listed name that resolves to a private address is reached; iframe text is left out of snapshots and a screenshot is withheld when a frame is not public http(s) | `browser_*` tools on a headless Chromium each run starts on first use; each call needs the callback's yes; without Chromium each call says to run `npx -y playwright@1.65.1 install chromium` |
 | Host shell, web lookup | unavailable | | the only shell is the sandboxed one |
 | Studio adapter | configured | an `omegaAgentEntry` export in `omega.studio.json`; `durableApprovals: true` and local persistence for decisions | Chat and **Observed execution** for the handle, and one approve-or-deny decision for each suspended main-agent or specialist write; arguments cannot be edited. In Studio, a native handoff target's guarded call is not suspended; without an approval callback returning `true`, it is refused. |
 | Tool forge and cloud connectors | unavailable | | no option adds them in this release |
@@ -390,7 +390,7 @@ Subagents, native handoffs, skills, MCP servers, the sandboxed shell and durable
 
 > [!WARNING]
 > **Limits.**
-> - Install `@future-agi/omega-agent-harness@0.1.0` from npm for an application, or build this checkout for the repository examples. The unrelated `@omega` npm scope is not the Omega distribution; do not install packages from that scope.
+> - Install `@future-agi/omega-agent-harness` from npm for an application, or build this checkout for the repository examples. The unrelated `@omega` npm scope is not the Omega distribution; do not install packages from that scope.
 > - The path checks are not an operating-system boundary: keep the workspace to the agent while a run is open. MCP servers, approval callbacks, skills and injected providers are trusted code on your machine.
 > - Only writes by the main agent and delegated specialists suspend; a handoff target's write uses the callback or is denied. A run killed in the middle of a turn is not resumed on any path.
 > - Token/USD ceilings require provider-owned hard-budget capabilities and known pricing. In-flight reservations can conservatively exhaust a budget before actual usage reaches it.

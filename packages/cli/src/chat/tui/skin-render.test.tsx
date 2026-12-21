@@ -37,7 +37,7 @@ describe("skin + color rendered output (T2/T3)", () => {
     expect(base).not.toContain(neonBrandRgb);       // ...and only there
     // The un-skinned brand is the terminal's own foreground (X02): no colour code to carry a hue.
     expect(defaultTuiTheme.brand).toBe("");
-  });
+  }, 20_000);
 
   it("the mono/NO_COLOR theme strips hex — no truecolor codes in the rendered output (T3)", async () => {
     process.env.FORCE_COLOR = "3";

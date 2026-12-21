@@ -13,7 +13,8 @@ export async function main() {
     name: "nightly-desk", // (1)
     sandboxOptions: { baseDir: join(root, "sandboxes") },
     now: () => Date.parse("2026-09-25T02:00:00.000Z") + 1_000 * tick++, // (2)
-    newId: (prefix) => `${prefix}_${++serial}` // (3)
+    newId: (prefix) => `${prefix}_${++serial}`,
+    sandbox: "local" // (3)
   }).start();
   const run = await harness
     .defineAgentProcess({

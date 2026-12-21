@@ -102,10 +102,10 @@ describe("Mem0 FIX2 regressions", () => {
       id: op.id, memory_id: saved!.id, event: events[index], created_at: op.createdAt,
       old_memory: index === 0 ? null : "tea", new_memory: index === 3 ? null : "tea"
     })));
-    // OME-69 v3.8 H3/H4: the 521a7cdd assertion restored (an un-edit; was 0, counted, under 0537f419 V3 + f3235d83): fi-security f3235d83 #1 (allowed
+    // v3.8 H3/H4: the 521a7cdd assertion restored (an un-edit; was 0, counted, under 0537f419 V3 + f3235d83): fi-security f3235d83 #1 (allowed
     // refinement) + 28d5a8be + 3a107e45 Q2 + 57657cd9 R2: the single-org store with no organization anywhere places the id from its OWN newest store-written
     // record.delete (user scope, owner alice as the bound id; not import-marked; no newer delete), so the redaction writes its own 4 entries. Conditions 1-4
-    // and the paired negatives: memory-erasure-ome69v38h4-r2.test.ts.
+    // and the paired negatives: memory-erasure-v38h4-r2.test.ts.
     expect(await store.redactMemoryOperations(saved!.id)).toBe(4);
     expect(await client.history(saved!.id)).toEqual(operations.map((op, index) => ({
       id: op.id, memory_id: saved!.id, event: events[index], created_at: op.createdAt,

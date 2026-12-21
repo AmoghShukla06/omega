@@ -16,9 +16,16 @@ const COMPACT_PROTOCOL = "omega-chat-compact/v0";
 const AUTO_COMPACT_OPT_IN_PROTOCOL = "omega-chat-auto-compact/v1";
 const DEFAULT_KEEP_RECENT = 4;
 
-/** Use the same tool-safe split as bare `/compact` (manual or automatic) before consuming an automatic fold. */
-export function canFoldDefaultHistory(history: readonly Message[]): boolean {
-  return foldedSpan(history, autoCompactKeepRecentMessages(history)).length > 0;
+/**
+ * Use the same tool-safe split as bare `/compact` (manual or automatic) before consuming an automatic fold.
+ * `keepRecentTurns` is the count the model's compaction settings keep (the model registry overlay); undefined keeps
+ * the default split.
+ */
+export function canFoldDefaultHistory(history: readonly Message[], keepRecentTurns?: number): boolean {
+  const keep = keepRecentTurns === undefined
+    ? autoCompactKeepRecentMessages(history)
+    : compactKeepRecentMessages(history, { keepRecent: keepRecentTurns, keepRecentUnit: "turns" });
+  return foldedSpan(history, keep).length > 0;
 }
 
 function foldedSpan(history: readonly Message[], keepRecent: number): Message[] {
@@ -38,6 +45,16 @@ export function autoCompactKeepRecentMessages(history: readonly Message[]): numb
     if (!compactSpanTooShort(estimateContextTokens(foldedSpan(history, keep)))) return keep;
   }
   return DEFAULT_KEEP_RECENT;
+}
+
+/**
+ * Bare `/compact` (no `--keep-recent`) under a model whose compaction settings (for the session's vendor) name a turn
+ * count keeps that many turns; an explicit `--keep-recent <n>` always wins.
+ */
+export function compactArgsForModel(args: ChatCompactArgs, model: string | undefined, vendor?: string): ChatCompactArgs {
+  if (args.keepRecentUnit !== undefined) return args;
+  const turns = compactionKeepRecentTurnsFor(model, vendor);
+  return turns === undefined ? args : { ...args, keepRecent: turns, keepRecentUnit: "turns" };
 }
 
 const COMPACT_VALID_FORMS = [
@@ -68,7 +85,7 @@ export interface ChatCompactArgs {
 }
 
 /**
- * OME-1135 S5: the estimates behind a fold that was kept out because the summary would not shrink the
+ * S5: the estimates behind a fold that was kept out because the summary would not shrink the
  * transcript. A symbol key, so the --json receipt carries the same fields as a plain refusal.
  */
 export const COMPACT_KEPT_TURNS: unique symbol = Symbol("omega.compact.keptTurns");
@@ -87,7 +104,7 @@ export const COMPACT_TRANSCRIPT_HEADER = "Older turns (reference material):";
 export const COMPACT_TOO_SHORT_REASON = "the turns to fold are too short to summarize";
 
 /**
- * OME-1135 S5: the folded span, in estimated tokens, below which /compact (manual or automatic) makes no
+ * S5: the folded span, in estimated tokens, below which /compact (manual or automatic) makes no
  * summary call. It is the summary request's own overhead, the part that does not grow with the span:
  * the helper system line (28), the line that opens the folded turns with its turn count (17), the summary
  * prompt with its token target (98), and the header and fence the summary row is written under (54).
@@ -154,7 +171,7 @@ export interface ChatCompactReceipt {
     readonly keepMessages: number;
     readonly overBudget: boolean;
     /**
-     * OME-1135 S5: the same split in turns (a user turn and its replies; a summary row adds the turns it
+     * S5: the same split in turns (a user turn and its replies; a summary row adds the turns it
      * folded). A side is left out when it holds a summary saved without its count.
      */
     readonly summarizeTurns?: number;
@@ -206,6 +223,8 @@ export interface CompactSlashCommandInput<Ctx> {
     readonly storePath: string;
     /** True when the preferences file exists but cannot be read; folds stay off and the receipt says so. */
     readonly unreadable?: () => boolean;
+    /** The fold threshold the receipt names (the model's compaction settings); 90 when absent. */
+    readonly foldPct?: () => number;
   };
 }
 
@@ -341,6 +360,7 @@ function runAutoOptInAction(
       : "\n  the auto-compact opt-in isn't wired on this surface — nothing changed.\n";
   }
   const saved = action === "status" ? undefined : optIn.set(action === "on");
+  const foldPct = optIn.foldPct?.() ?? 90;
   const optedIn = optIn.get();
   // --no-auto-compact is the opt-out: its receipt (text and JSON) matches the receipt from before automatic folds
   // became the default, byte for byte.
@@ -366,18 +386,18 @@ function runAutoOptInAction(
   }
   const line = action === "status"
     ? optOutReceipt
-      ? `auto-compact: off for this session (--no-auto-compact overrides the saved opt-in) — 90% context pressure asks "compact now?" (answer with /compact) · saved preference: ${optIn.unreadable?.() === true ? "unreadable" : optedIn ? "on" : "off"} (${optIn.storePath})`
+      ? `auto-compact: off for this session (--no-auto-compact overrides the saved opt-in) — ${foldPct}% context pressure asks "compact now?" (answer with /compact) · saved preference: ${optIn.unreadable?.() === true ? "unreadable" : optedIn ? "on" : "off"} (${optIn.storePath})`
       : optedIn
-        ? `auto-compact: on — 90% context pressure folds automatically · /compact --auto off reverts (${optIn.storePath})`
-        : `auto-compact: off — 90% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in`
+        ? `auto-compact: on — ${foldPct}% context pressure folds automatically · /compact --auto off reverts (${optIn.storePath})`
+        : `auto-compact: off — ${foldPct}% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in`
     : action === "on"
       ? saved === true
         ? optOutReceipt
-          ? `✓ auto-compact opt-in saved — chats without --no-auto-compact fold automatically at 90%; this session keeps asking (--no-auto-compact) · /compact --auto off reverts (${optIn.storePath})`
-          : `✓ auto-compact opt-in saved — 90% context pressure now folds automatically · /compact --auto off reverts (${optIn.storePath})`
-        : `couldn't save the auto-compact opt-in (write to ${optIn.storePath} failed) — ${optOutReceipt ? "the TUI keeps asking at 90%." : "the preference was not changed."}`
+          ? `✓ auto-compact opt-in saved — chats without --no-auto-compact fold automatically at ${foldPct}%; this session keeps asking (--no-auto-compact) · /compact --auto off reverts (${optIn.storePath})`
+          : `✓ auto-compact opt-in saved — ${foldPct}% context pressure now folds automatically · /compact --auto off reverts (${optIn.storePath})`
+        : `couldn't save the auto-compact opt-in (write to ${optIn.storePath} failed) — ${optOutReceipt ? `the TUI keeps asking at ${foldPct}%.` : "the preference was not changed."}`
       : saved === true
-        ? `✓ auto-compact opt-in removed — the TUI asks "compact now?" at 90% again (answer with /compact).`
+        ? `✓ auto-compact opt-in removed — the TUI asks "compact now?" at ${foldPct}% again (answer with /compact).`
         : `couldn't update ${optIn.storePath} — the saved opt-in is unchanged.`;
   const unreadableNote = unreadable
     ? `\n  ${optIn.storePath} could not be read, so automatic folds are off. /compact --auto on or off rewrites it.`
@@ -456,7 +476,7 @@ function formatCompactArgumentError(error: CompactArgumentError, workflow?: Chat
   ].join("\n");
 }
 
-/** OME-1135: the folded span in plain words, `3 earlier turns` (the folded range when recorded, else the plan's count). */
+/** the folded span in plain words, `3 earlier turns` (the folded range when recorded, else the plan's count). */
 function foldedTurnsPhrase(receipt: ChatCompactReceipt): string {
   const folded = receipt.folded?.fromTurn !== undefined && receipt.folded.toTurn !== undefined ? receipt.folded.toTurn - receipt.folded.fromTurn + 1 : receipt.plan.summarizeTurns;
   return folded === undefined ? "the earlier turns" : `${folded} earlier turn${folded === 1 ? "" : "s"}`;
@@ -474,7 +494,7 @@ function planTurns(plan: ContextCompactionPlan): { summarizeTurns?: number; keep
   };
 }
 
-/** OME-1135: the turns a fold keeps as written, `the last 4 turns` (`the last turn`, `the recent turns` when not known). */
+/** the turns a fold keeps as written, `the last 4 turns` (`the last turn`, `the recent turns` when not known). */
 function keptTurnsPhrase(plan: ChatCompactReceipt["plan"]): string {
   const kept = plan.keepTurns;
   return kept === undefined ? "the recent turns" : kept === 0 ? "no recent turns" : kept === 1 ? "the last turn" : `the last ${kept} turns`;
@@ -554,7 +574,7 @@ export function buildCompactReceipt(input: {
           folded: {
             messages: input.plan.toSummarize.length,
             ...((): { fromTurn: number; toTurn: number } | Record<string, never> => {
-              // A summary row from an earlier fold counts the turns it holds, not as one turn (OME-989 S7).
+              // A summary row from an earlier fold counts the turns it holds, not as one turn (S7).
               const userTurns = turnsFoldedBy(input.plan.toSummarize);
               return userTurns !== undefined && userTurns > 0 ? { fromTurn: 1, toTurn: userTurns } : {};
             })()
@@ -606,7 +626,8 @@ export function landCompactionOnLiveHistory(
   snapshot: readonly Message[],
   summary: Message,
   keep: readonly Message[],
-  requireSavings = false
+  requireSavings = false,
+  onReplace?: (candidate: readonly Message[]) => void
 ): "stale" | "no-savings" | { estTokensBefore: number; estTokensAfter: number } {
   if (history.length < snapshot.length || snapshot.some((message, index) => history[index] !== message)) {
     return "stale";
@@ -616,6 +637,7 @@ export function landCompactionOnLiveHistory(
   if (requireSavings && estTokensAfter >= estTokensBefore) return "no-savings";
   history.length = 0;
   history.push(...candidate);
+  onReplace?.(candidate);
   return { estTokensBefore, estTokensAfter };
 }
 
@@ -637,7 +659,7 @@ export function estimateCompactionOnLiveHistory(
   return estimateCompactionCandidate(history, compactionCandidate(history, snapshot, summary, keep));
 }
 
-/** OME-1135 S5: the token target the summary request states, below the size of the turns it folds. */
+/** S5: the token target the summary request states, below the size of the turns it folds. */
 export function compactSummaryTokenTarget(foldedTokens: number): number {
   return Math.max(1, Math.floor(foldedTokens / 2));
 }
@@ -683,10 +705,12 @@ function compactSections(text: string): string[] {
 export function buildCompactPrompt(
   instructions: string,
   sources: readonly Pick<ChatProjectInstructionSource, "included" | "content">[] = [],
-  foldedTokens?: number
+  foldedTokens?: number,
+  /** The compaction strategy's own summarizer instruction (`tool-gist`); empty for the default. */
+  strategyInstruction = ""
 ): string {
   const extra = instructions.trim();
-  // OME-1135 S5: a summary is worth folding only when it is shorter than the turns it replaces.
+  // S5: a summary is worth folding only when it is shorter than the turns it replaces.
   const target = foldedTokens !== undefined && Number.isFinite(foldedTokens) && foldedTokens > 0
     ? `The folded turns come to about ${Math.round(foldedTokens)} tokens; keep the summary under about ${compactSummaryTokenTarget(foldedTokens)} tokens so it is shorter than they are.`
     : "";
@@ -695,6 +719,7 @@ export function buildCompactPrompt(
     "Summarize the conversation so far into a concise briefing that preserves the user's goals, key facts, decisions, file paths, and any open tasks.",
     "Preserve enough detail that another engineer can continue without the earlier raw turns.",
     target,
+    strategyInstruction.trim(),
     extra.length > 0 ? `Additional operator instructions: ${extra}` : "",
     projectFocus ? `Project compaction focus: ${projectFocus}` : "",
     "Output ONLY the summary."
@@ -716,15 +741,15 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
   const kept = receipt[COMPACT_KEPT_TURNS];
   if (receipt.status === "refused" && kept !== undefined) {
     if (kept.kind === "too-short") {
-      // OME-1135 S5: the span is below the floor, so no summary call was made; the turns stay as they were.
+      // S5: the span is below the floor, so no summary call was made; the turns stay as they were.
       return `\n  /compact: kept the turns: ${turnsWord(kept.turns)} (~${kept.foldedTokens} tokens) ${kept.turns === 1 ? "is" : "are"} too short to summarize\n`;
     }
-    // OME-1135 S5: one line when the summary would not shrink the transcript; the turns stay as they were.
+    // S5: one line when the summary would not shrink the transcript; the turns stay as they were.
     return `\n  /compact: kept the turns: a summary of ${turnsWord(kept.turns)} would not be shorter (~${kept.estTokensAfter} vs ~${kept.estTokensBefore} tokens)\n`;
   }
   const lastTurn = receipt.workflow !== undefined ? [`    last turn   : ${formatWorkflowCockpitSummaryForUser(receipt.workflow)}`] : [];
   const focus = receipt.request.instructions !== undefined ? [`  Focus: ${receipt.request.instructions}`] : [];
-  // OME-1135: human output says what was folded, what stays, the size, and where to see it; --json keeps every field.
+  // human output says what was folded, what stays, the size, and where to see it; --json keeps every field.
   if (receipt.status === "cancelled" || receipt.status === "refused") {
     return [
       "",
@@ -761,7 +786,7 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
 }
 
 /**
- * OME-1281: `--keep-recent <n>` (and its alias `--keep <n>`) keeps the last n TURNS as written. A turn is a
+ * `--keep-recent <n>` (and its alias `--keep <n>`) keeps the last n TURNS as written. A turn is a
  * row that opens one (a user row that is neither a summary nor a steering row, see opensTranscriptTurn) and
  * every row after it up to the next one, so its replies and tool rows stay with it. The parse marks the
  * count with `keepRecentUnit: "turns"`. Bare `/compact` keeps the last DEFAULT_KEEP_RECENT messages, or fewer
@@ -773,7 +798,7 @@ export interface ChatCompactArgs {
 }
 
 /**
- * OME-1281: the message count core's planner keeps (its `keepRecent` counts messages) for these args. With a
+ * the message count core's planner keeps (its `keepRecent` counts messages) for these args. With a
  * turn count it is every row from the row that opens the n-th last turn, so the cut falls on a turn's first
  * row. When the history holds n turns or fewer, everything is kept: a span before them holds no turn of its
  * own (an earlier summary at most), so there is nothing to fold. `0` keeps no row.
@@ -785,3 +810,6 @@ export function compactKeepRecentMessages(history: readonly Message[], args: Pic
   if (turnStarts.length <= args.keepRecent) return history.length;
   return history.length - turnStarts[turnStarts.length - args.keepRecent]!;
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
+import { compactionKeepRecentTurnsFor } from "./auto-compaction.js";

@@ -5,12 +5,12 @@ import { afterAll, describe, expect, it } from "vitest";
 import { SqliteMemoryStore } from "./sqlite.js";
 import type { MemoryQuery, MemoryRecord, MemorySearchResult } from "./types.js";
 
-// OME-989 (fi-security F2) on the SQLite store: a session-summary row needs a PROVEN org (a single-org store, or the
+// (fi-security F2) on the SQLite store: a session-summary row needs a PROVEN org (a single-org store, or the
 // record's org equal to the caller's) and an EXACT owner (both own ids present, "" counting as missing, and equal).
 // Evidence class: deterministic synthetic fixtures. The ranked rows are the general admission law's, as at LV6.
 
 const recap = "What did we talk about?";
-const root = mkdtempSync(join(tmpdir(), "omega-ome989-sqlite-"));
+const root = mkdtempSync(join(tmpdir(), "omega-ref989-sqlite-"));
 let serial = 0;
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -37,7 +37,7 @@ function query(ids: Ids, sessionSummaries = true): MemoryQuery {
 const recapRows = (rows: readonly MemorySearchResult[]) => rows.filter((row) => row.reason === "session-summary");
 const rest = (rows: readonly MemorySearchResult[]) => rows.filter((row) => row.reason !== "session-summary").map((row) => row.record.id);
 
-describe("OME-989 F2 recap rows need a proven org and an exact owner (SqliteMemoryStore)", () => {
+describe("F2 recap rows need a proven org and an exact owner (SqliteMemoryStore)", () => {
   it("RED-1: an org-less turn and a caller in another org on a multi-tenant store: no recap row", async () => {
     const store = await seeded({ ownerId: "ari" }, "multi-tenant");
     const rows = await store.search(query({ orgId: "acme", ownerId: "ari" }));

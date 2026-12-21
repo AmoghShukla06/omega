@@ -55,7 +55,7 @@ function adapter(id: string, options: {
       });
     }) as typeof fetch,
   };
-  const physical = options.kind === "gateway" ? gatewayModel({ ...config, env: {} })
+  const physical = options.kind === "gateway" ? gatewayModel({ ...config, env: {}, retry: false })
     : options.kind === "responses" ? new StructuredResponsesProvider(config)
     : new ChatCompletionsCompatibleProvider(config);
   const provider = Object.create(physical, {

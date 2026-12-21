@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Round 11 of the subagent tree, the conversation list (check C2): a conversation row whose turn ended with a child
 // still running reads "Done · 1 subagent running" once its trace tree is read, and plain "Done" (not "Checking
-// subagents", OME-72 step 6) while that read is held; and every listed conversation counts its running children, not
+// subagents", step 6) while that read is held; and every listed conversation counts its running children, not
 // only the one being viewed (also on a fresh mount, as after a reload). Component test with the trace tree mocked per turn, its reads held, then released: not
 // browser evidence.
 import { act } from "react";
@@ -87,7 +87,7 @@ async function release(): Promise<void> {
   await flush();
 }
 const plainDone = (text: string) => /\bDone\b/.test(text) && !text.includes("subagent running");
-/** The look OME-72 step 6 removed: a wait mark in place of the done look while the tree is not read. */
+/** The look step 6 removed: a wait mark in place of the done look while the tree is not read. */
 const checking = (text: string) => text.includes("Checking");
 
 describe("the conversation row paints the running count together with Done (C2, part 1)", () => {

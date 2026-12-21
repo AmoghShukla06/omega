@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/frameworks/autogen.md": {
-      "sdks/python/omega_bridge/bootstrap.py:1506-1527": [{ "text": "threads = {(entry_id, thread_id) for entry_id in entry_ids}", "sha": "5d79c7ba1d52" }],
+      "sdks/python/omega_bridge/bootstrap.py:1517-1538": [{ "text": "threads = {(entry_id, thread_id) for entry_id in entry_ids}", "sha": "5d79c7ba1d52" }],
       "sdks/python/omega_bridge/bootstrap.py:169-174": [{ "text": "def inject_cancel(run_id, record):", "sha": "b7b77d792e19" }],
-      "sdks/python/omega_bridge/bootstrap.py:472-475": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
-      "sdks/python/omega_bridge/bootstrap.py:917-957": [{ "text": "def cancel(self, *, scoped=False):", "sha": "3722c8441adc" }],
+      "sdks/python/omega_bridge/bootstrap.py:483-486": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
+      "sdks/python/omega_bridge/bootstrap.py:928-968": [{ "text": "def cancel(self, *, scoped=False):", "sha": "3722c8441adc" }],
       "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }]
     }
   }

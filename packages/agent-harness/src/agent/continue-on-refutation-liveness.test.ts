@@ -54,7 +54,7 @@ function scripted(verdict: string) {
 async function run(maxContinuations: number | false | undefined, verdict: string) {
   const trace = new InMemoryTraceSink();
   const p = scripted(verdict);
-  const result = await createHarnessAgent({ profile: benchProfile(maxContinuations), provider: p.provider, traceSinks: [trace] })
+  const result = await createHarnessAgent({ profile: benchProfile(maxContinuations), provider: p.provider, traceSinks: [trace], sandboxKind: "local" })
     .runTask({ taskId: "liveness", goal: "Answer ANSWER.", workdir: mkdtempSync(join(tmpdir(), "refcont-live-")) });
   const kinds = (kind: string) => trace.events.filter((event) => event.kind === kind);
   return { result, kinds, skeptic: p.skeptic };

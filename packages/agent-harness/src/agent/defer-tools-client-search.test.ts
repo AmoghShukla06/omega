@@ -139,7 +139,7 @@ const SEARCH_THEN_MOVE = (turn: number): Call | undefined =>
 describe("toolLoading: deferred, client-side tool search", () => {
   it("(a) request 1 on the kit route carries no server tool type, no defer_loading, one custom tool_search, and none of the deferred built-ins", async () => {
     const { fetchImpl, main } = anthropicScript(() => undefined, true);
-    const result = await createHarnessAgent({ profile: profile("deferred"), provider: kitProvider(fetchImpl), env: {} }).runTask({ taskId: "client-a", goal: "Reply Done.", workdir: workdir() });
+    const result = await createHarnessAgent({ profile: profile("deferred"), provider: kitProvider(fetchImpl), env: {}, sandboxKind: "local" }).runTask({ taskId: "client-a", goal: "Reply Done.", workdir: workdir() });
     expect(result.status).toBe("completed");
     const tools = (main[0]!["tools"] ?? []) as Tool[];
     expect(tools.filter((tool) => typeof tool.type === "string" && tool.type !== "custom")).toEqual([]);
@@ -155,7 +155,7 @@ describe("toolLoading: deferred, client-side tool search", () => {
       writeFileSync(join(dir, "a.txt"), "hello");
       const scripted = route === "kit" ? anthropicScript(SEARCH_THEN_MOVE, false) : chatScript(SEARCH_THEN_MOVE);
       const provider = route === "kit" ? kitProvider(scripted.fetchImpl) : chatProvider(scripted.fetchImpl);
-      const result = await createHarnessAgent({ profile: profile("deferred"), provider, env: {} }).runTask({ taskId: `client-b-${route}`, goal: "Rename a.txt to b.txt.", workdir: dir });
+      const result = await createHarnessAgent({ profile: profile("deferred"), provider, env: {}, sandboxKind: "local" }).runTask({ taskId: `client-b-${route}`, goal: "Rename a.txt to b.txt.", workdir: dir });
       console.error('DBG', route, scripted.main.length, result.status, JSON.stringify(result.toolsUsed), JSON.stringify(result).slice(0,600));
       const chat = route === "chat";
       const first = toolNames(scripted.main[0]!, chat);
@@ -177,7 +177,7 @@ describe("toolLoading: deferred, client-side tool search", () => {
     const dir = workdir();
     writeFileSync(join(dir, "a.txt"), "hello");
     const { fetchImpl, main, refused } = anthropicScript(SEARCH_THEN_MOVE, true);
-    const result = await createHarnessAgent({ profile: profile("deferred"), provider: kitProvider(fetchImpl), env: {} }).runTask({ taskId: "client-c", goal: "Rename a.txt to b.txt.", workdir: dir });
+    const result = await createHarnessAgent({ profile: profile("deferred"), provider: kitProvider(fetchImpl), env: {}, sandboxKind: "local" }).runTask({ taskId: "client-c", goal: "Rename a.txt to b.txt.", workdir: dir });
     expect(refused).toEqual([]);
     expect(result.status).toBe("completed");
     expect(main.length).toBeGreaterThanOrEqual(3);
@@ -186,7 +186,7 @@ describe("toolLoading: deferred, client-side tool search", () => {
   it("(d) absent sends the deferred request; eager sends no defer_loading, no tool search tool type, and every built-in", async () => {
     const names = async (toolLoading?: "eager" | "deferred") => {
       const { fetchImpl, main } = anthropicScript(() => undefined, true);
-      await createHarnessAgent({ profile: profile(toolLoading), provider: kitProvider(fetchImpl), env: {} }).runTask({ taskId: "client-d", goal: "Reply Done.", workdir: workdir() });
+      await createHarnessAgent({ profile: profile(toolLoading), provider: kitProvider(fetchImpl), env: {}, sandboxKind: "local" }).runTask({ taskId: "client-d", goal: "Reply Done.", workdir: workdir() });
       return main[0]!;
     };
     const absent = await names();
@@ -200,7 +200,7 @@ describe("toolLoading: deferred, client-side tool search", () => {
 
   it("(e) a direct Anthropic route still uses the server search: defer_loading on the deferred built-ins and one server tool_search tool", async () => {
     const { fetchImpl, main } = anthropicScript(() => undefined, false);
-    await createHarnessAgent({ profile: profile("deferred"), provider: anthropic(fetchImpl, undefined), env: {} }).runTask({ taskId: "client-e", goal: "Reply Done.", workdir: workdir() });
+    await createHarnessAgent({ profile: profile("deferred"), provider: anthropic(fetchImpl, undefined), env: {}, sandboxKind: "local" }).runTask({ taskId: "client-e", goal: "Reply Done.", workdir: workdir() });
     const tools = (main[0]!["tools"] ?? []) as Tool[];
     expect(tools.filter((tool) => typeof tool.type === "string" && String(tool.type).startsWith("tool_search_tool_"))).toHaveLength(1);
     expect(tools.filter((tool) => tool.defer_loading === true).length).toBeGreaterThanOrEqual(4);

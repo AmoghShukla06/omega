@@ -87,7 +87,7 @@ test("a job the runtime cannot run is recorded as failed, and the worker goes on
   assert.equal(failed.status, "failed");
   assert.equal(
     failed.error,
-    "Agent contract blocked:\n$.model: No provider is registered for model 'vertex:gemini-3.5-flash'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given."
+    "Agent contract blocked:\n$.model: No provider is registered for model 'vertex:gemini-3.5-flash'. Pass --provider-id vertex:gemini-3.5-flash on omega worker, or queue the run with --backend vertex --model gemini-3.5-flash."
   );
   assert.equal((await readJob(storePath, good)).status, "succeeded");
 });

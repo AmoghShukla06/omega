@@ -12,7 +12,8 @@ export async function main() {
   const harness = await defineHarness({
     name: "desk",
     sandboxOptions: { baseDir: join(root, "sandboxes") },
-    budgetDefaults: { maxTokens: 1_000, maxWallMs: 50 } // (1)
+    budgetDefaults: { maxTokens: 1_000, maxWallMs: 50 },
+    sandbox: "local" // (1)
   }).start();
 
   const tokens = await harness

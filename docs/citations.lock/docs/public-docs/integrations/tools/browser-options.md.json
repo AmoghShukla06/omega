@@ -262,7 +262,7 @@
       "packages/browser-tools-provider/src/table-aggregate.ts:782-817": [{ "text": "function detectPageScope(", "sha": "4b2343d18c3c" }],
       "packages/browser-tools-provider/src/table-aggregate.ts:9": [{ "text": "export type BrowserTableAggregateOperation = \"count\" | \"sum\";", "sha": "42bb809c52ff" }],
       "packages/browser-tools-provider/src/takeover-downloads.ts:1-63": [{ "text": "/**", "sha": "21bf34bc8348" }],
-      "packages/browser-tools-provider/src/trusted-browser-attachment.ts:5-61": [{ "text": "/**", "sha": "35ee5e918b99" }],
+      "packages/browser-tools-provider/src/trusted-browser-attachment.ts:5-61": [{ "text": "/**", "sha": "cbbd2c07f19f" }],
       "packages/browser-tools-provider/src/webrtc-boundary.ts:23-32": [{ "text": "export const CHROMIUM_WEBRTC_POLICY_SWITCH = \"webrtc-ip-handling-policy\";", "sha": "c87777c93b6e" }],
       "packages/browser-tools-provider/src/webrtc-boundary.ts:46-64": [{ "text": "export function chromiumWebRtcProblem(args: readonly string[]): string | undefined {", "sha": "e466a660b3d2" }],
       "packages/browser-tools-provider/src/workspace-binding.ts:4-28": [{ "text": "/** Trusted embedder identity. Never supplied by a browser tool or deserialized as authority. */", "sha": "baf902df0482" }],
@@ -270,9 +270,9 @@
       "packages/cli/src/agent-platform-tools.ts:220-228": [{ "text": "/** The environment variable that turns browser file uploads off. */", "sha": "1e085d1c42f8" }],
       "packages/cli/src/chat/browser-upload-attachments.ts:129-148": [{ "text": "export function registerTurnUploadAttachments(", "sha": "ff0ebb757b23" }],
       "packages/cli/src/chat/browser-upload-attachments.ts:71-110": [{ "text": "export function createChatUploadAttachmentStore(options: ChatUploadAttachmentStoreOptions = {}): ChatUploadAttachmentStore {", "sha": "d13a15071157" }],
-      "packages/core/src/permissions.ts:769-815": [{ "text": "* True when the tool needs a grant under these enforcement options. A tool without annotations never", "sha": "e7fc911b30c6" }],
+      "packages/core/src/permissions.ts:865-911": [{ "text": "* True when the tool needs a grant under these enforcement options. A tool without annotations never", "sha": "e7fc911b30c6" }],
       "packages/core/src/tool-contract.ts:215-240": [{ "text": "if (ref === \"#\") return root;", "sha": "ee56eac9b34f" }],
-      "packages/core/src/tool-contract.ts:50-66": [{ "text": "export interface SchemaValidationOptions {", "sha": "8050550ca336" }]
+      "packages/core/src/tool-contract.ts:50-66": [{ "text": "export interface SchemaValidationOptions {", "sha": "cad602822584" }]
     }
   }
 }

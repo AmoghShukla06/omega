@@ -47,7 +47,7 @@ export function RunLineView({ line, selected, setting, subagentModel, subagentFa
   readonly defaults?: ReactNode;
   /** Leave the status word out (it is said next to the line already). */
   readonly noStatus?: boolean;
-  /** The entry and thread shown, so an echo-model notice can offer a one-click switch to a real model (OME-1553). */
+  /** The entry and thread shown, so an echo-model notice can offer a one-click switch to a real model. */
   readonly entryId?: string | undefined;
   readonly threadId?: string | undefined;
 }): ReactElement {

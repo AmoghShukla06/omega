@@ -6,7 +6,7 @@ import {
   createAgentOrchestrationTrace
 } from "./agent-orchestration.js";
 
-describe("Orchestration quorum_gate and operator_gate enforcement (OME-1571)", () => {
+describe("Orchestration quorum_gate and operator_gate enforcement", () => {
   it("enforces quorum_gate by counting distinct non-owner reviewer approvals", () => {
     const plan = createAgentOrchestrationPlan({
       objective: "Ship quorum-verified change",

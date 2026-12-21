@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/answer-an-approval.md": {
       "packages/agent-server/src/serve/mounts/studio.ts:17-27": [{ "text": "", "sha": "8c00eeaad62e" }],
-      "packages/cli/src/init-command.ts:1118-1121": [{ "text": "/** `{ workflowApproval }` for `omega init --json` when the workflow has an approval node, else nothing. */", "sha": "e689d2d6e875" }],
+      "packages/cli/src/init-command.ts:1131-1134": [{ "text": "/** `{ workflowApproval }` for `omega init --json` when the workflow has an approval node, else nothing. */", "sha": "e689d2d6e875" }],
       "packages/studio/src/interrupts/decision.ts:30-35": [{ "text": "export function refuseRejectWithoutReason(reason: unknown): void {", "sha": "5ae6d60ae1c9" }],
       "packages/studio/src/interrupts/routes.ts:164-166": [{ "text": "await joinStudioRun(state, outcome.runId, clientGone(context.res));", "sha": "7d99dbcd897c" }],
       "packages/studio/src/receipts/receipt-actor.ts:4-25": [{ "text": "/** Serve's private, token-gated listener receives this header only from the authenticated front proxy. */", "sha": "37df583dbb96" }]

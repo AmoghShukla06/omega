@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:495-523`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6254-6257`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2388-2392`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:509-537`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6352-6355`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2389-2393`).
 
 </details>
 
@@ -93,7 +93,7 @@ export async function main(projectDir: string) {
 
 <details><summary>Source</summary>
 
-`resolveInsideRoot` (`packages/core/src/sandbox.ts:1574-1580`).
+`resolveInsideRoot` (`packages/core/src/sandbox.ts:1646-1652`).
 
 </details>
 
@@ -118,7 +118,7 @@ realpath shared/notes.txt
 
 <details><summary>Source</summary>
 
-`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1582-1591`).
+`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1669-1687`).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main(root: string, line = "ls && rm notes.txt") {
 
 <details><summary>Source</summary>
 
-The list check (`packages/core/src/sandbox.ts:6458-6480`) and the guard's refusal (`packages/core/src/sandbox.ts:876-880`).
+The list check (`packages/core/src/sandbox.ts:6556-6578`) and the guard's refusal (`packages/core/src/sandbox.ts:948-952`).
 
 </details>
 
@@ -197,7 +197,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6472-6479`.
+`packages/core/src/sandbox.ts:6570-6577`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a line a person should decide, pass a `commandApprover` next to `commandAppr
 
 <details><summary>Source</summary>
 
-`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:291-336`) and the refusal (`packages/core/src/sandbox.ts:1648-1666`).
+`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:291-336`) and the refusal (`packages/core/src/sandbox.ts:1744-1762`).
 
 </details>
 
@@ -281,7 +281,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1600-1632`).
+`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1696-1728`).
 
 </details>
 
@@ -326,7 +326,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/personal-tools.ts:1226-1229` and the message (`packages/core/src/terminal-exec-command.ts:193-199`).
+`packages/core/src/personal-tools.ts:1235-1238` and the message (`packages/core/src/terminal-exec-command.ts:193-199`).
 
 </details>
 
@@ -366,19 +366,19 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:5959-5972`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:772`).
+`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6057-6070`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:844`).
 
 </details>
 
 ## `Sandbox shell confinement is required but unavailable, so the command was refused: <reason>`
 
-**What you see** on Linux (not re-run by CI: the reason depends on the host):
+**What you see** on a host without Landlock or Seatbelt, such as Windows or Linux with Landlock disabled (not re-run by CI: the reason depends on the host):
 
 ```text
-Sandbox shell confinement is required but unavailable, so the command was refused: No supported OS confinement mechanism on platform "linux". Omega only claims kernel-enforced shell confinement where it has one (currently macOS seatbelt).
+Sandbox shell confinement is required but unavailable, so the command was refused: No supported OS confinement mechanism on platform "win32". Omega enforces kernel-level shell write confinement on macOS (seatbelt) and Linux (Landlock). Fix: use a Docker sandbox (`--sandbox docker`) or set `OMEGA_SHELL_CONFINEMENT=off` to allow unconfined execution.
 ```
 
-**Why.** `confineShell: "required"` means "confine the command or do not run it", and kernel confinement exists only on macOS. The reason names what is missing.
+**Why.** `confineShell: "required"` means "confine the command or do not run it", and the host lacks macOS Seatbelt or Linux 5.13+ Landlock. The reason names what is missing.
 
 **Fix.** Use `"auto"`, and read what is enforced before you rely on it; for isolation elsewhere, use a `docker` sandbox:
 
@@ -407,7 +407,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:852-854`).
+`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:924-926`).
 
 </details>
 
@@ -423,7 +423,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-Where npm's cache goes (`packages/core/src/sandbox-npm-cache.ts:55-77`), and the call before spawning (`packages/core/src/sandbox.ts:871-872`).
+Where npm's cache goes (`packages/core/src/sandbox-npm-cache.ts:55-77`), and the call before spawning (`packages/core/src/sandbox.ts:943-944`).
 
 </details>
 
@@ -462,7 +462,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:167-282`), the message (`packages/core/src/sandbox-network-confinement.ts:323-326`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:856-859`).
+The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:167-282`), the message (`packages/core/src/sandbox-network-confinement.ts:323-326`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:928-931`).
 
 </details>
 
@@ -480,7 +480,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6798-6843`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
+The comparison and the restore (`packages/core/src/sandbox.ts:6896-6941`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
 
 </details>
 
@@ -535,7 +535,7 @@ export function policies(root: string): Record<"local" | "docker", SandboxPolicy
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6258-6279`).
+`createSandbox` (`packages/core/src/sandbox.ts:6356-6377`).
 
 </details>
 
@@ -560,7 +560,7 @@ docker version
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6267-6270`.
+`packages/core/src/sandbox.ts:6365-6368`.
 
 </details>
 
@@ -588,7 +588,8 @@ export async function main(stateDir: string) {
   const harness = await defineHarness({
     name: "desk",
     rootDir: stateDir,
-    sandboxOptions: { baseDir: workspaces } // (2)
+    sandboxOptions: { baseDir: workspaces },
+    sandbox: "local" // (2)
   }).start();
   try {
     const writer = harness.defineAgentProcess({ name: "writer", main: async () => "done" });
@@ -597,7 +598,6 @@ export async function main(stateDir: string) {
   } finally {
     await harness.stop();
   }
-}
 ```
 
 <!-- annotations -->
@@ -616,7 +616,7 @@ export async function main(stateDir: string) {
 
 > [!WARNING]
 > **Limits.**
-> - `LocalSandbox` does not confine what a shell command reads, and confines its writes only on macOS. [Details](../known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)
+> - `LocalSandbox` confines shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock), and confines shell reads of secrets only on macOS Seatbelt or an active Linux mount namespace. [Details](../known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)
 > - `LocalSandbox` gives a command only `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`, so a tool that needs another variable fails unless you name it in `secretEnv` (or set `inheritEnv: true`).
 > - Unless `tempDirectory` is `"shared"`, a command's `TMPDIR`, `TMP` and `TEMP` name a directory of the sandbox's own, which `dispose()` and process exit delete; under shell confinement it is the only temp directory a command may write. A program that keeps state under the host's `TMPDIR` needs `"shared"`. [Details](../../components/sandbox-options.md#tempdirectory)
 > - A local sandbox holds `network: "egress"` on macOS only, and `"none"` on Linux only with unprivileged user namespaces; elsewhere it refuses its commands. [Details](../known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host)

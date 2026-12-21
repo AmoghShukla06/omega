@@ -122,8 +122,8 @@ omega deploy --project ./container-agent --local-docker \
 
 - `packages/studio-adapter-bridge/fixtures/container-go/smoke.mjs:43-91`: Deployment flags and the fixture's reuse and changed-setting checks.
 - `packages/studio-adapter-bridge/src/process.ts:264-284`: Only named and standard variables pass through the bridge environment builder.
-- `packages/agent-server/src/deploy/local-docker.ts:1390-1411`; `packages/agent-server/src/deploy/local-docker.ts:2795-2810`: Reuse fingerprint and strict entry readiness.
-- `packages/agent-server/src/deploy/local-docker.ts:2709-2719`: Loopback publishing and the data volume.
+- `packages/agent-server/src/deploy/local-docker.ts:1411-1432`; `packages/agent-server/src/deploy/local-docker.ts:2926-2941`: Reuse fingerprint and strict entry readiness.
+- `packages/agent-server/src/deploy/local-docker.ts:2840-2850`: Loopback publishing and the data volume.
 
 </details>
 

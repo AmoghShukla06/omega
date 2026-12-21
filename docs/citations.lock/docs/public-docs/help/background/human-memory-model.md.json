@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/background/human-memory-model.md": {
-      "packages/cli/src/memory-command.ts:1572-1608": [{ "text": "try {", "sha": "868e15ed07f6" }],
+      "packages/cli/src/memory-command.ts:1593-1629": [{ "text": "try {", "sha": "868e15ed07f6" }],
       "packages/cli/src/memory-rest-cycle-apply.ts:36-60": [{ "text": "/**", "sha": "71e846e09079" }],
       "packages/core/src/brain-memory.ts:1-35": [{ "text": "/**", "sha": "a7e39a2cc4a4" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:1350-1354": [{ "text": "/**", "sha": "084e3630517c" }],
@@ -38,8 +38,8 @@
       "packages/memory/src/service/gate.ts:323-324": [{ "text": "recordValidatedUse(eventId: string, at?: string): void {", "sha": "81130f014ff1" }],
       "packages/memory/src/service/usage-tally.ts:1-24": [{ "text": "/**", "sha": "a86e9ff57989" }],
       "packages/memory/src/service/usage-tally.ts:68": [{ "text": "recordValidatedUse(eventId: string, at?: string): MemoryUsageStats {", "sha": "362ae2f8784b" }],
-      "packages/memory/src/stores/memory.ts:14854": [{ "text": "...queryMorphologySignal(variantOnly),", "sha": "a63822063f8b" }],
-      "packages/memory/src/stores/memory.ts:14854-14870": [{ "text": "...queryMorphologySignal(variantOnly),", "sha": "3dce44cf9297" }],
+      "packages/memory/src/stores/memory.ts:14996": [{ "text": "...queryMorphologySignal(variantOnly),", "sha": "a63822063f8b" }],
+      "packages/memory/src/stores/memory.ts:14996-15012": [{ "text": "...queryMorphologySignal(variantOnly),", "sha": "3dce44cf9297" }],
       "packages/memory/src/stores/memory.ts:518-532": [{ "text": "queryEmbedding,", "sha": "6ea2a834e83f" }],
       "packages/memory/src/temporal/usage-decay.ts:10": [{ "text": "*        / (1 + crowding * (linkedCount - 1)^2)         // anti-popularity penalty", "sha": "a8a546d673b2" }],
       "packages/memory/src/temporal/usage-decay.ts:182": [{ "text": "const crowdingDivisor = 1 + config.crowdingPenalty * Math.pow(Math.max(0, linkedCount - 1), 2);", "sha": "2eaa32409059" }],

@@ -1,4 +1,4 @@
-// OME-842 round 7 (lens, probe4 at 1440x900, 1280x800 and 1024x768): an agent entry's Graph view lays the Chat/Graph
+// round 7 (lens, probe4 at 1440x900, 1280x800 and 1024x768): an agent entry's Graph view lays the Chat/Graph
 // toggle (`.agent-graph-bar`, chat.css) over the top right of the map pane. With Timing shown there, the toggle covered
 // the words of Timing's header ("1 tool call (not run) · no token counts"). The header leaves room for the toggle at its
 // end in the Graph view on a wide window; on a narrow one (599 px and under) the toggle sits in a bar of its own above

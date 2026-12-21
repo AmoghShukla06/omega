@@ -6,7 +6,7 @@
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:15-24": [{ "text": "export const refundOrder = tool({", "sha": "ed8ec50e949b" }],
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:36-53": [{ "text": "export function askTheBrowser(send: Send, signal: AbortSignal, timeoutMs = 300_000) {", "sha": "b5522966b3da" }],
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:88-115": [{ "text": "export function createApprovalServer(timeoutMs?: number): Server {", "sha": "f8bc055a8d9e" }],
-      "packages/agent-server/src/serve/front-server.ts:479-485": [{ "text": "const principal: ServePrincipal | undefined = credential === \"refused\" ? undefined : dispatch?.principal ?? (options.authenticate === undefined", "sha": "53d5bbe1fa0a" }],
+      "packages/agent-server/src/serve/front-server.ts:510-516": [{ "text": "const principal: ServePrincipal | undefined = credential === \"refused\" ? undefined : dispatch?.principal ?? (options.authenticate === undefined", "sha": "53d5bbe1fa0a" }],
       "packages/sdk/src/remote/client.ts:1092-1102": [{ "text": "", "sha": "dc4de1cae122" }],
       "packages/sdk/src/remote/client.ts:1103-1105": [{ "text": "checkRunChoices(copy, threadId);", "sha": "dc77a0c840ce" }],
       "packages/sdk/src/remote/client.ts:1396-1399": [{ "text": "const items = ownField(answer, \"runs\");", "sha": "f46f9ad6a78c" }],
@@ -33,7 +33,7 @@
       "packages/studio/src/interrupts/routes.ts:155-175": [{ "text": "const outcome = outcomes[0]!;", "sha": "59cf8cc8f70e" }],
       "packages/studio/src/interrupts/routes.ts:157-166": [{ "text": "const background = prefersAsync(req);", "sha": "03173f632c34" }],
       "packages/studio/src/interrupts/routes.ts:50-87": [{ "text": "async function listInterrupts(context: StudioRouteContext): Promise<void> {", "sha": "2878a110fa16" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2189-2192": [{ "text": "\"\"\"The listed id a resume key names: the list id itself, or the LangGraph id of a bridged row. A key naming neither is returned unchanged, for the caller to refuse.\"\"\"", "sha": "05709b52112f" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:2214-2217": [{ "text": "\"\"\"The listed id a resume key names: the list id itself, or the LangGraph id of a bridged row. A key naming neither is returned unchanged, for the caller to refuse.\"\"\"", "sha": "05709b52112f" }],
       "sdks/python/omega_client/src/omega_client/__init__.py:850": [{ "text": "def diff(self, assistant_id, from_version, to_version) -> AssistantDiff: return self._c.request(\"GET\", f\"/studio/v1/presets/{_id(assistant_id)}/diff\" + _query({\"from\": from_version, \"to\": to_version}))", "sha": "271cc6879319" }],
       "sdks/python/omega_client/src/omega_client/__init__.py:854-861": [{ "text": "summary = {\"entryId\": result.get(\"entryId\"), \"presetId\": result.get(\"presetId\"), \"version\": result.get(\"version\")}", "sha": "e95199bdab9d" }]
     }

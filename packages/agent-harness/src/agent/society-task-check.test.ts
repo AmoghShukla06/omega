@@ -134,7 +134,7 @@ async function run(width: number, check: ((input: AgentTaskCompletionCheckContex
   const root = scratch();
   const workdir = join(root, "given");
   mkdirSync(workdir);
-  const result: AgentTaskResult = await createHarnessAgent({ profile: teamProfile(width, rewrite), provider: team.model, workdirRoot: root })
+  const result: AgentTaskResult = await createHarnessAgent({ profile: teamProfile(width, rewrite), provider: team.model, workdirRoot: root, sandboxKind: "local" })
     .runTask({ taskId, goal: GOAL, workdir, ...(check !== undefined ? { completionCheck: check } : {}) });
   return { result, team, workdir };
 }

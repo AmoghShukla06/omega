@@ -102,7 +102,7 @@ describe("discoverPlatformAgentTools (graceful platform capabilities)", () => {
     expect(platform.browserProvider).toBeUndefined();
     expect(browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider).not.toHaveBeenCalled();
     expect(platform.notes).toContain(
-      "browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx playwright install chromium`)"
+      "browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)"
     );
   });
 

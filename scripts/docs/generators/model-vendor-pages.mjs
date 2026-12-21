@@ -76,7 +76,35 @@ const ADD_TOOL = `const add = tool({
 
 /** The snippet a page shows; the first two lines are the banner, so the page includes from line 3. */
 export function snippetFor(vendor) {
-  const head = [TS_BANNER, `// ${vendor.name}: one tool call through a ${vendor.kind === "local" ? "server you run" : "hosted model"}. Tested keyless in vendor-pages.test.ts.`];
+  const textOnly = vendor.textOnlyExample;
+  const head = [
+    TS_BANNER,
+    textOnly
+      ? `// ${vendor.name}: one text-only streaming call through a hosted model. Tested keyless in vendor-pages.test.ts.`
+      : `// ${vendor.name}: one tool call through a ${vendor.kind === "local" ? "server you run" : "hosted model"}. Tested keyless in vendor-pages.test.ts.`
+  ];
+  if (textOnly) {
+    return [
+      ...head,
+      `import { runAgent } from "@omega/core";`,
+      ``,
+      `export async function main() {`,
+      `  const result = await runAgent(`,
+      `    {`,
+      `      name: ${JSON.stringify(textOnly.agentName)},`,
+      `      instructions: ${JSON.stringify(textOnly.instructions)},`,
+      `      model: "${vendor.spec}" // (1)`,
+      `    },`,
+      `    ${JSON.stringify(textOnly.prompt)}`,
+      `  );`,
+      `  console.log(result.content);`,
+      `  return result;`,
+      `}`,
+      ``,
+      `if (process.argv[1] === import.meta.filename) await main();`,
+      ``
+    ].join("\n");
+  }
   if (vendor.kind === "local") {
     return [
       ...head,
@@ -198,6 +226,9 @@ function statusLine(vendor, recorded, asOf) {
   if (vendor.kind === "local") {
     return `**Status:** ${experimental(asOf)}. The test below runs the snippet against a fake OpenAI-compatible server and checks the request. No ${vendor.name} server was started when this was written.`;
   }
+  if (vendor.textOnlyExample) {
+    return `**Status:** ${experimental(asOf)}. The test below runs the snippet against a fake OpenAI-compatible server on loopback and checks the URL, the key header, the body, streaming, a text reply and an error. No call has reached ${vendor.name}.`;
+  }
   return `**Status:** ${experimental(asOf)}. The test below runs the snippet against a fake OpenAI-compatible server on loopback and checks the URL, the key header, the body, streaming, a tool call and an error. No call has reached ${vendor.name}.`;
 }
 
@@ -249,7 +280,7 @@ Run agents on ${vendor.name} models by writing \`${vendor.id}:<model>\` as the a
 
 | Capability | Supported | Notes |
 | --- | --- | --- |
-| Tool calls | route tested | A tool-call round trip is tested against a fake server. ${vendor.name}'s own docs: ${vendor.toolCalling === "verified" ? "say tools are supported" : "do not state it for these models"}; which models accept \`tools\` is the model's ([docs](${vendor.doc})) |
+| Tool calls | ${vendor.textOnlyExample ? (vendor.toolCalling === "verified" ? "non-streaming only" : "not guaranteed") : "route tested"} | ${vendor.textOnlyExample ? `${vendor.name}'s own docs: ${vendor.toolCalling === "verified" ? "require non-streaming requests when \`tools\` are sent" : "do not guarantee function calling for these models"}; this page's streaming snippet omits \`tools\` ([docs](${vendor.doc}))` : `A tool-call round trip is tested against a fake server. ${vendor.name}'s own docs: ${vendor.toolCalling === "verified" ? "say tools are supported" : "do not state it for these models"}; which models accept \`tools\` is the model's ([docs](${vendor.doc}))`} |
 | Streaming | yes | The runtime streams by default; the test checks \`stream: true\` |
 | Structured output | partial | The schema goes into the instructions and, by default, as ${vendor.protocol === "anthropic" ? "\`output_config.format\`" : "\`response_format\`"}, and \`runJson\` checks the reply; a 400 or 422 that names the field is sent once more without it; a call the one-key gateway routes sends none unless \`nativeStructuredOutput: true\` |
 | Errors | yes | An HTTP error rejects the run with ${vendor.name}'s status and body (both tested) |
@@ -300,7 +331,7 @@ ${checkRows.join("\n")}
 
 ## Minimal example
 
-An agent that must call an \`add\` tool, then answer:
+${vendor.textOnlyExample ? `> [!NOTE]\n> ${vendor.textOnlyExample.note}\n\n${vendor.textOnlyExample.lead}` : "An agent that must call an `add` tool, then answer:"}
 
 <!-- include: ${LIVE_DIR}/${vendor.slug}.ts#L3-L${vendor.snippetEnd} -->
 \`\`\`ts
@@ -313,7 +344,7 @@ ${vendor.snippetBody}
 > [!NOTE]
 > Tested in CI against a fake OpenAI-compatible server${vendor.protocol === "anthropic" ? " (an Anthropic Messages one for this vendor)" : ""}; CI does not call ${vendor.name}.
 
-The test \`examples/docs/integrations/models/live/vendor-pages.test.ts\` runs this snippet unchanged. Every request is sent to \`${vendor.expectedUrl}\` and redirected to a loopback server; the test checks the key header, \`model\`, \`tools\`, \`stream: true\`, the tool result in the second request, the final answer, and that no \`response_format\` is sent.
+The test \`examples/docs/integrations/models/live/vendor-pages.test.ts\` runs this snippet unchanged. Every request is sent to \`${vendor.expectedUrl}\` and redirected to a loopback server; the test checks the key header, \`model\`, ${vendor.textOnlyExample ? "`stream: true`, the final answer, and that neither `tools` nor `response_format` is sent." : "`tools`, `stream: true`, the tool result in the second request, the final answer, and that no `response_format` is sent."}
 
 > [!CAUTION]
 > This command calls ${vendor.name} with your key, and ${vendor.name} bills the calls.
@@ -357,7 +388,7 @@ OMEGA_LIVE_MATRIX=1 ${vendor.needs.map((name) => `${name.split(" or ")[0]}=<valu
 
 <details><summary>Source</summary>
 
-\`packages/core/src/models.ts:6833-6850\`, \`packages/core/src/models.ts:7040-7042\`, \`packages/core/src/models.ts:7071-7083\`.
+\`packages/core/src/models.ts:6886-6903\`, \`packages/core/src/models.ts:7093-7095\`, \`packages/core/src/models.ts:7124-7136\`.
 
 </details>
 
@@ -375,7 +406,7 @@ ${customization}
 
 <details><summary>Source</summary>
 
-${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:3890-3898\`, \`packages/core/src/models.ts:4395-4415\`, \`packages/core/src/models.ts:4457\`, \`packages/core/src/models.ts:6775-6796\`, \`packages/core/src/models.ts:6978-7026\`, \`packages/core/src/models.ts:9756-9761\`, \`packages/core/src/models.ts:9886-9908\`. Responses-only option refusal: \`packages/core/src/models.ts:6886-6906\`, \`packages/core/src/models.ts:6920-6922\`, \`packages/core/src/models.ts:6975-6977\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6775-6796\`, \`packages/core/src/models.ts:6978-7026\`, \`packages/core/src/models.ts:9762-9766\`, \`packages/core/src/models.ts:9886-9908\`. Responses-only option refusal: \`packages/core/src/models.ts:6886-6906\`, \`packages/core/src/models.ts:6920-6922\`, \`packages/core/src/models.ts:6975-6977\`.`}
+${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:3915-3923\`, \`packages/core/src/models.ts:4420-4440\`, \`packages/core/src/models.ts:4482\`, \`packages/core/src/models.ts:6828-6849\`, \`packages/core/src/models.ts:7031-7079\`, \`packages/core/src/models.ts:9839-9844\`, \`packages/core/src/models.ts:9969-9991\`. Responses-only option refusal: \`packages/core/src/models.ts:6939-6959\`, \`packages/core/src/models.ts:6973-6975\`, \`packages/core/src/models.ts:7028-7030\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6828-6849\`, \`packages/core/src/models.ts:7031-7079\`, \`packages/core/src/models.ts:9845-9849\`, \`packages/core/src/models.ts:9969-9991\`. Responses-only option refusal: \`packages/core/src/models.ts:6939-6959\`, \`packages/core/src/models.ts:6973-6975\`, \`packages/core/src/models.ts:7028-7030\`.`}
 
 </details>
 
@@ -613,6 +644,7 @@ export async function generate(root = REPO_ROOT, core = undefined) {
     urlEnv: vendor.kind === "hosted" ? vendor.urlEnv : [vendor.urlEnv],
     standIn: vendor.standIn ?? {},
     ...(vendor.kind === "local" ? { baseUrl: vendor.baseUrl } : {}),
+    ...(vendor.textOnlyExample ? { textOnly: true, textOnlyExample: vendor.textOnlyExample } : {}),
     needs: vendor.needs
   }));
   const imports = vendors.map((vendor, index) => `import { main as v${index} } from "./${vendor.slug}.ts";`);

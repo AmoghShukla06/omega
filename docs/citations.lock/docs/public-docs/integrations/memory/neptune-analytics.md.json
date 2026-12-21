@@ -25,7 +25,7 @@
       "packages/memory/src/backends/memory-neptune-analytics.ts:511-525": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.dimension) {", "sha": "64cd33ba876c" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:548-550": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-neptune-analytics.ts:78-84": [{ "text": "*  - **`graphIdentifier` is documented two contradictory ways**: the API reference shows it on a", "sha": "d69c71da3db5" }],
-      "packages/memory/src/stores/memory.ts:10971-10979": [{ "text": "} else {", "sha": "e8a3e7275104" }],
+      "packages/memory/src/stores/memory.ts:11121-11129": [{ "text": "} else {", "sha": "e8a3e7275104" }],
       "packages/memory/src/stores/memory.ts:284-293": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
       "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:1056-1060": [{ "text": "/**", "sha": "90d7a8be5f1a" }],

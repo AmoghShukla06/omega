@@ -23,7 +23,8 @@ export async function main() {
     const harness = await defineHarness({
       name: "release-desk",
       sandboxOptions: { baseDir: join(root, "sandboxes") },
-      ...(promotionPolicy !== undefined ? { promotionPolicy } : {})
+      ...(promotionPolicy !== undefined ? { promotionPolicy } : {}),
+      sandbox: "local"
     }).start();
     const promotedAt = new Date().toISOString();
     const context = { release, environment: "staging" as const, promotedAt };

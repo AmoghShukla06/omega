@@ -7,7 +7,7 @@
       "packages/agent-server/src/deploy/dockerfile.ts:175-209": [{ "text": "export function projectServeCommand(studio: boolean, graceMs = CONTAINER_GRACE_MS): string[] {", "sha": "aa2439e01cb0" }],
       "packages/agent-server/src/deploy/dockerfile.ts:46-54": [{ "text": "export const SERVE_CONTAINER_PORT = 8080;", "sha": "4f1a3f50da58" }],
       "packages/agent-server/src/deploy/protocol.ts:112-113": [{ "text": "/** Variables a deployment sets itself (the server token, the deployment stamp, the platform and revision control digests): never a setting or a secret. */", "sha": "074a04fba0a1" }],
-      "packages/agent-server/src/serve/agent-server.ts:506-509": [{ "text": "health: (request) => {", "sha": "5640d53adf45" }],
+      "packages/agent-server/src/serve/agent-server.ts:508-511": [{ "text": "health: (request) => {", "sha": "5640d53adf45" }],
       "packages/agent-server/src/serve/health.ts:76-111": [{ "text": "export function serveHealth(", "sha": "2ad62e6c68ed" }],
       "packages/agent-server/src/serve/token.ts:1-9": [{ "text": "// The agent server's bearer token: one concern. `omega serve` never runs without one. It comes from a", "sha": "a7dbc7bfc689" }],
       "packages/agent-server/src/serve/token.ts:45-64": [{ "text": "/** The digest a server can be given instead of the token: `sha256:` and the SHA-256 of the token in hex. */", "sha": "8d034457e025" }],

@@ -1,4 +1,4 @@
-// What Studio says about a stopped deployment (OME-845 S6): one concern, pure. A run the server refused with HTTP 503
+// What Studio says about a stopped deployment (S6): one concern, pure. A run the server refused with HTTP 503
 // `deployment_stopped` did not run: that is a definite refusal, so the words say the deployment is stopped and nothing
 // ran, how to resume and who can, and not that the send is unconfirmed. The resume path differs by server: under
 // `omega serve` the Deploy panel's Resume deployment without project authentication, and with it `POST /deployment/resume`

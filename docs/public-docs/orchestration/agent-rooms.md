@@ -590,7 +590,7 @@ An Omega room gives you routing, permissions, the floor, the mailbox and a repla
 
 <details><summary>Source</summary>
 
-`runSociety` builds its own room for dispatch, the peer review rounds and `ask_member` (`packages/core/src/society-runtime.ts:3989-4005`, `packages/core/src/society-runtime.ts:4715-4751`, `packages/core/src/society-member-ask.ts:159-259`); the mesh bus (`packages/core/src/society-mesh-bus.ts:154`), which a tree builds only when `mesh.enabled` is `true` (`packages/core/src/society-tree.ts:2130`).
+`runSociety` builds its own room for dispatch, the peer review rounds and `ask_member` (`packages/core/src/society-runtime.ts:4002-4018`, `packages/core/src/society-runtime.ts:4730-4766`, `packages/core/src/society-member-ask.ts:159-259`); the mesh bus (`packages/core/src/society-mesh-bus.ts:154`), which a tree builds only when `mesh.enabled` is `true` (`packages/core/src/society-tree.ts:2130`).
 
 </details>
 

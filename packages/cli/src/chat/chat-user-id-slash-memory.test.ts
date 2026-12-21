@@ -9,7 +9,7 @@ import {
   type MemoryProjectScope
 } from "./memory-operator.js";
 
-// OME-1160 — the operator verbs (/remember, /memory, /recall, /forget in the TUI and line mode, and memory_status)
+// the operator verbs (/remember, /memory, /recall, /forget in the TUI and line mode, and memory_status)
 // keep one user's facts and session records away from another user of the same project.
 const dana: MemoryProjectScope = { projectId: "acme", sessionId: "s-1", agentId: "omega-chat", userId: "dana" };
 const lee: MemoryProjectScope = { projectId: "acme", sessionId: "s-1", agentId: "omega-chat", userId: "lee" };
@@ -24,7 +24,7 @@ async function seeded(): Promise<InMemoryMemoryStore> {
   return store;
 }
 
-describe("OME-1160 slash memory verbs with --user", () => {
+describe("slash memory verbs with --user", () => {
   it("/remember with --user dana writes one scope-user record with ownerId dana and workspaceId acme", async () => {
     const store = await seeded();
     const facts = (await store.list()).filter((record) => record.content.includes("Biscuit"));

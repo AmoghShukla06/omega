@@ -21,6 +21,8 @@ When the runtime image is missing, pnpm may fetch packages (only from a source c
 
 ### Kubernetes
 
+For the complete `kind` and `kubectl` walkthrough using the checked manifests in `examples/docs/deploy/kubernetes-serve/`, see [Serve your own agent on Kubernetes](kubernetes-serve.md).
+
 Push the image to your registry and replace the image reference. Create Secret `omega-serve` with key `digest` containing `TOKEN_DIGEST`. Choose a persistent block-backed storage class; ensure its permissions support `fsGroup`. `Recreate` prevents overlapping replicas during updates.
 
 <!-- verified-by: examples/docs/deploy/run-the-image/run.docker.test.ts -->

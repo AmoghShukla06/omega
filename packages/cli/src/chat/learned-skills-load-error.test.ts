@@ -1,5 +1,5 @@
 /**
- * `load_skill`'s refused-input error (OME-85 S6). The registry's input validation reads the tool's `describeInputError`:
+ * `load_skill`'s refused-input error (S6). The registry's input validation reads the tool's `describeInputError`:
  * in a trusted folder, and in a reduced folder that holds back no project skill, the model reads the input schema's own
  * message; while a project skill is withheld, the withheld or no-stored-skill message with the trust line, kept within
  * the registry's 2000-character limit. No model call.

@@ -1,4 +1,4 @@
-// Units of the v3 thread stream's WebSocket transport (OME-1063): the RFC 6455 handshake key, the server's frame reader (client
+// Units of the v3 thread stream's WebSocket transport: the RFC 6455 handshake key, the server's frame reader (client
 // frames must be masked; fragments, control frames, size and UTF-8 limits) and writer, and the per-connection outbound queue that
 // stops reading the thread's event streams while the client's socket is behind (a slow reader cannot grow the server's memory).
 import { Writable } from "node:stream";

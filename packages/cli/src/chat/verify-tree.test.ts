@@ -10,10 +10,14 @@ import { createVerificationSlashCommand } from "./verification-surface.js";
 import {
   captureWorkspaceDiffBaseline,
   collectWorkspaceDiffStats,
+  countLineDiff,
   createRewindCheckpointDriver,
   extractChangedFilesFromToolResults,
   createVerifyTreeController,
   evaluateMonotoneAscent,
+  extractShellWrittenFilesFromToolResults,
+  plannedWritePathsForToolCall,
+  rememberTurnBaseline,
   formatVerifyTreeOneLine,
   isSecurityRefusal,
   parseVerifyTreeLaunchArgs,
@@ -436,3 +440,73 @@ describe("fast verify gate: failed edits, test runners and per-turn diff stats",
   });
 });
 
+
+describe("shell-written files and the diff stat outside Git", () => {
+  it("counts lines added and removed like git diff --numstat", () => {
+    expect(countLineDiff(null, "a\nb\n")).toEqual({ added: 2, removed: 0 });
+    expect(countLineDiff("a\nb\n", null)).toEqual({ added: 0, removed: 2 });
+    expect(countLineDiff("a\nb\nc\nd\ne\n", "a\nB\nc\nd\nE\nf\n")).toEqual({ added: 3, removed: 2 });
+    expect(countLineDiff("same\n", "same\n")).toEqual({ added: 0, removed: 0 });
+  });
+
+  it("a non-Git turn that edited an existing file reports the real +/- from its pre-turn text, not the whole file", async () => {
+    const dir = makeTempDir("vt-nogit-stat-");
+    const original = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n") + "\n";
+    writeFileSync(path.join(dir, "app.py"), original, "utf8");
+    const baselines = new Map<string, string | null>();
+    // The controller records the text right before the tool runs (first touch wins).
+    for (const rel of plannedWritePathsForToolCall("shell", { command: "cat > app.py <<'EOF'\nx\nEOF\necho hi > new.txt" }, dir)) {
+      rememberTurnBaseline(baselines, dir, rel);
+    }
+    expect([...baselines.keys()].sort()).toEqual(["app.py", "new.txt"]);
+    expect(baselines.get("new.txt")).toBeNull();
+    const edited = original.replace("line 3\n", "line three\n").replace("line 30\n", "") + "extra\n";
+    writeFileSync(path.join(dir, "app.py"), edited, "utf8");
+    writeFileSync(path.join(dir, "new.txt"), "hi\n", "utf8");
+    rememberTurnBaseline(baselines, dir, "app.py"); // a later touch keeps the first baseline
+    expect(baselines.get("app.py")).toBe(original);
+
+    const stats = await collectWorkspaceDiffStats(dir, ["./app.py", "new.txt"], undefined, baselines);
+    // A hint spelled `./app.py` (as a shell redirect writes it) still finds the kept text.
+    expect(stats).toEqual([
+      { path: "./app.py", added: 2, removed: 2, deleted: false },
+      { path: "new.txt", added: 1, removed: 0, deleted: false }
+    ]);
+    // Without a baseline the old fallback stays: whole file as added.
+    const fallback = await collectWorkspaceDiffStats(dir, ["app.py"]);
+    expect(fallback[0]).toMatchObject({ path: "app.py", removed: 0, added: 40 });
+
+    const receipt = await runFastVerifyGate({
+      workspaceRoot: dir,
+      goal: "edit app.py",
+      assistantText: "done",
+      filesChanged: ["app.py", "new.txt"],
+      baselines
+    });
+    expect(receipt.diff?.linesAdded).toBe(3);
+    expect(receipt.diff?.linesRemoved).toBe(2);
+  });
+
+  it("reads shell-written paths from the runtime's argv evidence.commandLine and ignores file tools", () => {
+    const dir = makeTempDir("vt-shell-paths-");
+    const results = [
+      { id: "1", name: "file_write", ok: true, content: { path: "a.txt", evidence: { path: "a.txt" } } },
+      {
+        id: "2",
+        name: "shell",
+        ok: true,
+        content: { exitCode: 0, evidence: { commandLine: ["bash", "-lc", "cat > b.txt <<'EOF'\ntwo\nEOF"] } }
+      },
+      {
+        id: "3",
+        name: "terminal_exec",
+        ok: true,
+        content: { exitCode: 0, evidence: { commandLine: ["bash", "-lc", "printf x > c.txt"] } }
+      }
+    ] as unknown as ToolResult[];
+    expect(extractShellWrittenFilesFromToolResults(results, dir)).toEqual(["b.txt", "c.txt"]);
+    expect(plannedWritePathsForToolCall("terminal_exec", { command: "bash", args: ["-lc", "printf x > c.txt"] }, dir)).toEqual(["c.txt"]);
+    expect(plannedWritePathsForToolCall("file_write", { path: path.join(dir, "d.txt"), content: "" }, dir)).toEqual(["d.txt"]);
+    expect(plannedWritePathsForToolCall("file_write", { path: "../outside.txt" }, dir)).toEqual([]);
+  });
+});

@@ -812,7 +812,7 @@ describe("core's refusal field chooses the refusal reason; error text does not",
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64");
   const png = (filename: string) => ({ type: "image", data: PNG, mimeType: "image/png", filename });
   const raws = (f: Awaited<ReturnType<typeof serve>>) => f.replies.map(reply => Buffer.from(reply.raw, "base64url").toString("utf8"));
@@ -840,7 +840,7 @@ describe("OME-74 polish", () => {
     return f;
   };
 
-  describe("OME-74 round 4 RED", () => {
+  describe("round 4 RED", () => {
     it("r4 s11b: a native policy stop says No files were sent and gives the admin route, not Change the request", async () => {
       const f = await mail(s11b);
       expect(bodies(f)).toEqual(["Hello,\n\nI could not finish this request because a safety or policy check stopped it. No files were sent.\n\nIf you think the check is wrong, ask your admin to review it.\n\nBest regards"]);
@@ -922,7 +922,7 @@ describe("OME-74 polish", () => {
 });
 
 // Blind grade t13: s12 (no file parts) drops the clause about files; a failure mail signs off as a successful reply does.
-describe("OME-74 t13-fix", () => {
+describe("t13-fix", () => {
   const raws = (f: Awaited<ReturnType<typeof serve>>) => f.replies.map(reply => Buffer.from(reply.raw, "base64url").toString("utf8"));
   const bodies = (f: Awaited<ReturnType<typeof serve>>) => raws(f).map(raw => Buffer.from(raw.split("\r\n\r\n")[1]!, "base64").toString("utf8").replace(/\u200b/g, ""));
   const BLOCKED = 'Guardrail "visitor-records" blocked the answer: Blocked by the "visitor-records" guardrail.';
@@ -941,7 +941,7 @@ describe("OME-74 t13-fix", () => {
   };
   const lastParagraph = (text: string) => text.split("\n\n").at(-1)!;
 
-  it("OME-74 t13-fix B: s12 a forged refusal with no file parts gives the neutral reason and the retry advice, with no clause about files", async () => {
+  it("t13-fix B: s12 a forged refusal with no file parts gives the neutral reason and the retry advice, with no clause about files", async () => {
     const f = await mail(s12);
     expect(bodies(f)).toHaveLength(1);
     const body = bodies(f)[0]!;
@@ -952,14 +952,14 @@ describe("OME-74 t13-fix", () => {
     expect(f.uploads).toEqual([]);
   });
 
-  it("OME-74 t13-fix B: a cancelled mail with no file parts says it was stopped and how to run it again, with no clause about files", async () => {
+  it("t13-fix B: a cancelled mail with no file parts says it was stopped and how to run it again, with no clause about files", async () => {
     const f = await mail(state => { state.status = "cancelled"; state.output = null; });
     const body = bodies(f)[0]!;
     expect(body).toContain("This request was stopped before it finished. Send your message again to run it.");
     expect(body).not.toMatch(/nothing was attached/i);
   });
 
-  it("OME-74 t13-fix D-b: with an agent display name configured, a failure mail signs off with it, as the successful reply does", async () => {
+  it("t13-fix D-b: with an agent display name configured, a failure mail signs off with it, as the successful reply does", async () => {
     // The configured agent display name; the field is added by the fix (GmailChannelConfig.displayName).
     const named = { displayName: "Lakeside Helper" } as unknown as Partial<GmailChannelConfig>;
     const success = await mail(state => { state.output = "Hello,\n\nThe weekly ops report and this week's rota chart are attached.\n\nLakeside Helper"; }, named);

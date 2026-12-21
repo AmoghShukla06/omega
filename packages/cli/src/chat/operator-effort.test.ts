@@ -26,7 +26,8 @@ describe("W2-18 · effort chip visibility", () => {
     expect(effortChipLabel("xhigh")).toBe("effort xhigh");
     expect(effortChipLabel("XHIGH")).toBe("effort xhigh"); // case-insensitive
     expect(effortChipLabel("deep")).toBe("effort high"); // alias normalizes to its native rung
-    expect(effortChipLabel("max")).toBe("effort xhigh");
+    expect(effortChipLabel("max")).toBe("effort max"); // max is its own rung now
+    expect(effortChipLabel("ultracode")).toBe("effort xhigh");
   });
 });
 
@@ -45,10 +46,12 @@ describe("W2-18 · alt+, / alt+. stepping with boundary feedback", () => {
   });
 
   it("does not wrap at the ladder edges — it reports the boundary instead", () => {
-    const top = stepChatEffort("xhigh", "up");
-    expect(top).toMatchObject({ from: "xhigh", to: "xhigh", changed: false, atBoundary: true });
+    const top = stepChatEffort("max", "up");
+    expect(top).toMatchObject({ from: "max", to: "max", changed: false, atBoundary: true });
     expect(top.feedback).toContain("deepest");
-    expect(top.feedback).toContain("xhigh");
+    expect(top.feedback).toContain("max");
+    // A model whose ladder stops at xhigh reports its own top.
+    expect(stepChatEffort("xhigh", "up", ["low", "medium", "high", "xhigh"])).toMatchObject({ from: "xhigh", to: "xhigh", changed: false, atBoundary: true });
 
     const bottom = stepChatEffort("low", "down");
     expect(bottom).toMatchObject({ from: "low", to: "low", changed: false, atBoundary: true });

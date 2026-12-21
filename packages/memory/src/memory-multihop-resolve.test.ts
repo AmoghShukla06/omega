@@ -1,4 +1,4 @@
-// OME-1340 bounded multi-hop fact resolution tests (memory layer).
+// bounded multi-hop fact resolution tests (memory layer).
 // Synthetic fixtures only, zero benchmark names, deterministic clocks and extractors.
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -142,7 +142,7 @@ describe("MH-2: buildFactResolvePrompt and parseFactResolveReply", () => {
   });
 });
 
-describe("OME-1340 resolveMultiHopFacts (T1-T6, T8)", () => {
+describe("resolveMultiHopFacts (T1-T6, T8)", () => {
   async function seedLargeTwoHopStore() {
     const store = new InMemoryMemoryStore({
       embedder: null,
@@ -773,7 +773,7 @@ describe("OME-1340 resolveMultiHopFacts (T1-T6, T8)", () => {
     expect(searchErr.resolved?.text).toContain("Brava Institute");
   });
 
-  it("T8: preserves OME-1337/1338 parity on Hop 2, stops on multi-valued bridge, and tracks value-free parse diagnostics", async () => {
+  it("T8: preserves parity on Hop 2, stops on multi-valued bridge, and tracks value-free parse diagnostics", async () => {
     const store = new InMemoryMemoryStore({ embedder: null, selector: null, ingestSeq: true, clock: () => SAME_DAY });
     const h1 = await store.put({ scope: "user", ownerId: "u1", content: "Vaelor Observatory is affiliated with Brava Institute.", tags: [], importance: 0.5 });
     const h2a = await store.put({

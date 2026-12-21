@@ -1,5 +1,5 @@
 /**
- * OME-2555 — the sleep-inhibitor "unavailable" note belongs in the status line, never the transcript.
+ * the sleep-inhibitor "unavailable" note belongs in the status line, never the transcript.
  *
  * The transcript holds only the conversation, so the live controller wires the inhibitor's
  * `onUnavailable` to `onStatus({ statusLabel })` and must never post it via `onMessage`. The
@@ -56,7 +56,7 @@ afterEach(async () => {
   }
 });
 
-describe("live controller — sleep-inhibitor unavailable note (OME-2555)", () => {
+describe("live controller — sleep-inhibitor unavailable note", () => {
   it("onUnavailable updates the status line and never posts a transcript message", async () => {
     const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-tui-sleep-note-"));
     execFileSync("git", ["-C", workspaceRoot, "init", "--quiet"], { stdio: "ignore" });

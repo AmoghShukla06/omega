@@ -90,7 +90,7 @@ describe("verifiablyDeleteMemory", () => {
     const rec = await store.put({ scope: "user", ownerId: "user-fixture", content: "learned preference", tags: [], importance: 0.5 });
     const receipt = await verifiablyDeleteMemory(store, rec.id);
     expect(receipt.provenance?.source).toBe("learning");
-    expect(receipt.provenance?.writerAgentId).toBeUndefined(); // an in-memory store has no data key: the receipt drops the id (OME-69 v3.2 RCPT-1)
+    expect(receipt.provenance?.writerAgentId).toBeUndefined(); // an in-memory store has no data key: the receipt drops the id (v3.2 RCPT-1)
     expect(JSON.stringify(receipt).includes(createHash("sha256").update("agent_x", "utf8").digest("hex"))).toBe(false);
   });
 

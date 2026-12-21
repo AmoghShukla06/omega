@@ -1,6 +1,6 @@
 /**
  * The code block controls, the new-tab links, the badges and the top tabs, in Chromium, on the
- * pages the r3 grade walked (OME-994 r7, items 3-5). Needs Playwright; see tests/_e2e.mjs.
+ * pages the r3 grade walked (r7, items 3-5). Needs Playwright; see tests/_e2e.mjs.
  *
  *   OMEGA_LOCAL_PLAYWRIGHT=<dir>/node_modules/playwright PLAYWRIGHT_BROWSERS_PATH=<dir> \
  *     node --test docs/public-docs/site/tests/controls.e2e.mjs

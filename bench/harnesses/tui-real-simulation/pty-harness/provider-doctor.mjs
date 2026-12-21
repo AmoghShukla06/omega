@@ -141,12 +141,12 @@ function envSignal(names) {
   return Object.fromEntries(names.map((name) => [name, Boolean(process.env[name])]));
 }
 
-function runProgressReport() {
+function runProgressReport(targetRunsDir = runsDir) {
   const run = spawnSync("node", [
     resolve(here, "progress-report.mjs"),
     "--json",
     "--runs-dir",
-    runsDir,
+    targetRunsDir,
     "--corpus",
     corpusPath,
     "--seed",
@@ -320,7 +320,19 @@ try {
   const progress = runProgressReport();
   const authFiles = authFileSignals();
   const openAiOauth = readOpenAiOauthReadiness({ cwd: programDir });
-  const latestByBackend = progress.progress?.preflightEvidence?.latestByBackend ?? {};
+  const preflightRunsDir = process.env.TUI_SIM_PREFLIGHT_RUNS_DIR
+    ? resolve(process.env.TUI_SIM_PREFLIGHT_RUNS_DIR)
+    : undefined;
+  let fallbackByBackend = {};
+  if (preflightRunsDir !== undefined && preflightRunsDir !== resolve(runsDir) && existsSync(preflightRunsDir)) {
+    try {
+      const preflightProgress = runProgressReport(preflightRunsDir);
+      fallbackByBackend = preflightProgress.progress?.preflightEvidence?.latestByBackend ?? {};
+    } catch {
+      fallbackByBackend = {};
+    }
+  }
+  const latestByBackend = { ...fallbackByBackend, ...(progress.progress?.preflightEvidence?.latestByBackend ?? {}) };
   const backends = Array.from(new Set([...backendOrder, ...Object.keys(latestByBackend)])).map((backend) =>
     backendReport(backend, latestByBackend, authFiles, openAiOauth)
   );

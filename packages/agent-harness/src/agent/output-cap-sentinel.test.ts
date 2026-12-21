@@ -37,7 +37,8 @@ it("does not publish a capped draft as the final answer under the no-cap sentine
       // Same preflight stub as output-cap-recovery-harness.test.ts; no reply here is an answer to verify.
       executedVerifierSandboxFor: () => Object.assign(core.createSandbox({ mode: "none" }), {
         async beginExecutedVerificationAttempt(): Promise<never> { throw new Error("Unexpected verification"); }
-      })
+      }),
+      sandboxKind: "local"
     });
     const result = await agent.runTask({ taskId: "cap", goal: "Finish the task.", workdir });
     expect(requests).toHaveLength(1);

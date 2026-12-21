@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/components/persistent-mind.md": {
       "packages/core/src/brain-memory.ts:397": [{ "text": "export class BrainMemoryBackend implements OmegaMemoryBackend {", "sha": "794d2cc71e1a" }],
-      "packages/core/src/learning.ts:169-180": [{ "text": "/** Lock, re-read, apply `change` (return `false` for \"nothing changed\"), then publish atomically. */", "sha": "c3517a5239f3" }],
+      "packages/core/src/learning.ts:169-180": [{ "text": "items: new Map(raw.filter(isLearningItem).map((item) => [item.id, item])),", "sha": "877f69d9f911" }],
       "packages/core/src/memory-layers.ts:168-186": [{ "text": "// LayeredMemory options", "sha": "0c63b5913486" }],
       "packages/core/src/memory-layers.ts:198-346": [{ "text": "export class LayeredMemory {", "sha": "b713b1649706" }],
       "packages/core/src/memory-layers.ts:280-409": [{ "text": "async write(", "sha": "a771eeee812c" }],
@@ -27,7 +27,7 @@
       "packages/memory/src/memory-backend.ts:119-146": [{ "text": "export interface OmegaMemoryBackend {", "sha": "6c96d3c860ef" }],
       "packages/memory/src/stores/memory.ts:264-287": [{ "text": "/**", "sha": "9faab8d9fbc9" }],
       "packages/memory/src/stores/memory.ts:265-272": [{ "text": "* The four operations every memory store implements. Stores with blocks, links and an operation log", "sha": "6dc89b717bb6" }],
-      "packages/memory/src/stores/memory.ts:4824-4916": [{ "text": "}", "sha": "17a4e3f2139a" }]
+      "packages/memory/src/stores/memory.ts:4974-5066": [{ "text": "}", "sha": "daf5f96ce246" }]
     }
   }
 }

@@ -35,7 +35,7 @@ export async function main(model: () => ModelProvider) {
   for (const [arm, [governance, extra]] of Object.entries(ARMS)) {
     const workdir = mkdtempSync(join(tmpdir(), "omega-harness-"));
     const profile = governed(governance);
-    const agent = createHarnessAgent({ provider: model(), profile, ...extra });
+    const agent = createHarnessAgent({ provider: model(), profile, ...extra, sandboxKind: "local" });
     const result = await agent.runTask({ taskId: "write", goal: "Write hi to out.txt.", workdir });
     const audit = existsSync(`${workdir}.audit`) ? readdirSync(`${workdir}.audit`) : [];
     rows.push({ arm, result, wrote: existsSync(join(workdir, "out.txt")), audit });

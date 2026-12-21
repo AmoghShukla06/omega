@@ -78,7 +78,7 @@ export const STUDIO_SERVE_OPERATOR_ONLY_SENTENCE = "Under omega serve only the d
 /**
  * The Studio operations only the deployment's operator can call under omega serve (agent-server serve/auth/actions.ts
  * marks exactly these `operatorOnly`): a node's source, an entry's team, session model keys, Try this call, deploy, samples, and stopping, resuming and erasing the deployment. The serve
- * document marks each `x-omega-serve-operator-only`. OME-1160 adds the project memory store's routes (`omega serve --memory-store`): listing its
+ * document marks each `x-omega-serve-operator-only`. adds the project memory store's routes (`omega serve --memory-store`): listing its
  * records and blocks and erasing a set of its records; an app user gets 403 before any handler reads the store.
  */
 const SERVE_OPERATOR_ONLY_OPERATIONS: ReadonlySet<string> = new Set([

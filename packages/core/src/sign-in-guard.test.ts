@@ -182,6 +182,7 @@ describe("test sign-in guard sees through launchers", () => {
     expect(classifyCommand("pnpm", ["exec", "codex", "login"], real)).toMatch(/^starts the real codex CLI \(pnpm exec codex login\)/);
     expect(classifyCommand("pnpm", ["dlx", "@openai/codex"], real)).toMatch(/^starts the real codex CLI/);
     expect(classifyShell("npm exec -- @anthropic-ai/claude-code", real)).toMatch(/^starts the real claude CLI/);
+    expect(classifyShell("npm exe -- @anthropic-ai/claude-code", real)).toMatch(/^starts the real claude CLI/);
     expect(classifyCommand("npx", ["-c", "open https://claude.ai/"], real)).toBe("opens a browser (open https://claude.ai/)");
     // Ordinary package runs pass.
     expect(classifyCommand("npx", ["tsx", "script.ts"], real)).toBeUndefined();

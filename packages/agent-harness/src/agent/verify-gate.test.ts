@@ -154,7 +154,7 @@ describe("V6 off is today's behaviour", () => {
   it("the harness builds no gate and discovers nothing when the profile sets off", async () => {
     const root = workspace(NPM);
     const provider = new ScriptedProvider([write(), sh("ls"), done]);
-    const result = await createHarnessAgent({ profile: { ...longHorizonV2Profile(), organs: leanProfile().organs, webSearch: false, verifyGate: "off" }, provider })
+    const result = await createHarnessAgent({ profile: { ...longHorizonV2Profile(), organs: leanProfile().organs, webSearch: false, verifyGate: "off" }, provider, sandboxKind: "local" })
       .runTask({ taskId: "off", goal: "Write answer.txt.", workdir: root, maxTurns: 12, allowedTools: ["file_write", "shell"] });
     expect("verifyGate" in result).toBe(false);
     // The existing bounded reminder alone ran: its own text, never the gate's.
@@ -162,7 +162,7 @@ describe("V6 off is today's behaviour", () => {
   });
   it.each([longHorizonProfile(), leanProfile()])("$id keeps no gate when the profile sets off", async (profile) => {
     const provider = new ScriptedProvider([write(), done]);
-    const result = await createHarnessAgent({ profile: { ...profile, organs: leanProfile().organs, webSearch: false, verifyGate: "off" }, provider })
+    const result = await createHarnessAgent({ profile: { ...profile, organs: leanProfile().organs, webSearch: false, verifyGate: "off" }, provider, sandboxKind: "local" })
       .runTask({ taskId: "off2", goal: "Write answer.txt.", workdir: workspace(NPM), maxTurns: 12, allowedTools: ["file_write", "shell"] });
     expect("verifyGate" in result).toBe(false);
     expect(provider.requests).toHaveLength(2);
@@ -226,7 +226,7 @@ describe("V8 the verifyGate object", () => {
   it("the harness result carries it when the task asks for the strict gate", async () => {
     const root = workspace(NPM);
     const provider = new ScriptedProvider([write(), sh("ls"), done]);
-    const result = await createHarnessAgent({ profile: { ...leanProfile(), organs: leanProfile().organs, webSearch: false }, provider })
+    const result = await createHarnessAgent({ profile: { ...leanProfile(), organs: leanProfile().organs, webSearch: false }, provider, sandboxKind: "local" })
       .runTask({ taskId: "on", goal: "Write answer.txt.", workdir: root, maxTurns: 12, allowedTools: ["file_write", "shell"], verifyGate: "strict" });
     expect(result.verifyGate).toMatchObject({ nudges: 1, qualifyingChecks: 0, fallback: false, graderPathsAbsent: true });
   });
@@ -234,7 +234,7 @@ describe("V8 the verifyGate object", () => {
     // A real `npm test` runs in the task sandbox here, so the script passes.
     const root = workspace({ "package.json": JSON.stringify({ name: "p", scripts: { test: "node --test" } }), "a.test.js": "require(\"node:test\")(\"a\", () => {});\n" });
     const provider = new ScriptedProvider([write(), done, sh("npm test"), done]);
-    const result = await createHarnessAgent({ profile: { ...leanProfile(), organs: leanProfile().organs, webSearch: false, verifyGate: "strict" }, provider })
+    const result = await createHarnessAgent({ profile: { ...leanProfile(), organs: leanProfile().organs, webSearch: false, verifyGate: "strict" }, provider, sandboxKind: "local" })
       .runTask({ taskId: "profile", goal: "Write answer.txt.", workdir: root, maxTurns: 12, allowedTools: ["file_write", "shell"] });
     expect(result.verifyGate).toMatchObject({ nudges: 1, qualifyingChecks: 1, overridden: 0 });
   });

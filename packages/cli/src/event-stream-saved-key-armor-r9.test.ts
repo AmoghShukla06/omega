@@ -1,4 +1,4 @@
-// OME-50 r9 (census re-cut, site class d; owner OME-122): the --events stream's screen() cut free text at private key
+// r9 (census re-cut, site class d; owner): the --events stream's screen() cut free text at private key
 // armor (PrivateFrameScreen at packages/cli/src/event-stream.ts:45, :50, :51 and :60) and by the tool screen's secret
 // spans before any saved-key mask ran; maskKnownSecretValuesInJson in emit() runs after the cut, on text where the
 // saved key is not whole. A saved connect-store key that spans an armor END line therefore showed its tail in a
@@ -123,7 +123,7 @@ function keyCharacters(shape: Shape, sink: Sink): { readonly count: number; read
   return { count, alphabet: alphabet.length };
 }
 
-describe("OME-50 r9: a saved key that spans private key armor shows no key character in the --events stream", () => {
+describe("r9: a saved key that spans private key armor shows no key character in the --events stream", () => {
   beforeEach(() => {
     home = mkdtempSync(path.join(tmpdir(), "omega-r9-armor-"));
     vi.stubEnv("HOME", home);

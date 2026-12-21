@@ -302,7 +302,7 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
       expect(lines).toEqual([]);
     }
 
-    // A receipt written before OME-2611 (fixed "1.0.2" label, no releaseSource) at the current schema is not "newer".
+    // A receipt written before (fixed "1.0.2" label, no releaseSource) at the current schema is not "newer".
     writeFileSync(
       path.join(omegaHome, "state-version.json"),
       JSON.stringify({ schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION, release: "1.0.2", migratedAt: "", migratedCount: 1 }),

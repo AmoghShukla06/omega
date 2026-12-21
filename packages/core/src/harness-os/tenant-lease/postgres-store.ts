@@ -66,7 +66,10 @@ import {
   type TenantLeaseRenewInput,
   type TenantLeaseStore
 } from "./types.js";
-import { runPsqlStatement } from "../runtime/psql-bridge.js";
+import { PostgresQueryTimeoutError, runPostgresStatementAsync, runPsqlStatement } from "../runtime/psql-bridge.js";
+
+/** How long the default client waits for one statement before a `PostgresQueryTimeoutError`. */
+export const DEFAULT_TENANT_LEASE_POSTGRES_QUERY_TIMEOUT_MS = 10_000;
 
 /**
  * A synchronous query seam. Return one map per result row; `[]` when a statement returns nothing.
@@ -78,11 +81,17 @@ import { runPsqlStatement } from "../runtime/psql-bridge.js";
  */
 export interface TenantLeasePostgresQueryClient {
   query(sql: string, params?: readonly unknown[]): readonly Record<string, unknown>[];
+  /** `query` without holding the caller's thread. Optional; `renewAsync` falls back to `query` without it. */
+  queryAsync?(sql: string, params?: readonly unknown[]): Promise<readonly Record<string, unknown>[]>;
   close?(): void;
 }
 
 export interface TenantLeasePostgresStoreOptions {
-  /** Connection string for the default `psql` bridge. Ignored when `client` is supplied. */
+  /**
+   * Connection string for the default client: one warm connection held by a worker thread (`psql` per
+   * statement only with `OMEGA_POSTGRES_BRIDGE=psql`, a custom `psqlCommand`, or settings the worker
+   * cannot use, such as PG* environment, certificate verification or a socket). Ignored when `client` is supplied.
+   */
   readonly connectionString?: string;
   /** Bring your own driver, or reach a database that `psql` on this host cannot. */
   readonly client?: TenantLeasePostgresQueryClient;
@@ -92,6 +101,13 @@ export interface TenantLeasePostgresStoreOptions {
   readonly tablePrefix?: string;
   /** `psql` binary path/name for the default bridge. */
   readonly psqlCommand?: string;
+  /**
+   * How long the default client waits for one statement before a `PostgresQueryTimeoutError`. Ignored
+   * with `client`.
+   *
+   * @default 10000
+   */
+  readonly queryTimeoutMs?: number;
 }
 
 /** Open a synchronous Postgres-backed tenant lease store. */
@@ -123,7 +139,8 @@ class TenantLeasePostgresStore implements TenantLeaseStore {
       options.client ??
       new PsqlTenantLeaseClient({
         connectionString: requireNonEmptyText(options.connectionString ?? "", "connectionString"),
-        command: options.psqlCommand ?? "psql"
+        command: options.psqlCommand ?? "psql",
+        timeoutMs: positiveTimeout(options.queryTimeoutMs ?? DEFAULT_TENANT_LEASE_POSTGRES_QUERY_TIMEOUT_MS)
       });
     const store = new TenantLeasePostgresStore(
       client,
@@ -191,19 +208,30 @@ class TenantLeasePostgresStore implements TenantLeaseStore {
   }
 
   renew(input: TenantLeaseRenewInput): TenantLeaseRecord | undefined {
+    const [sql, params] = this.renewStatement(input);
+    const rows = this.client.query(sql, params);
+    return rows.length === 0 ? undefined : this.toRecord(rows[0] as Record<string, unknown>);
+  }
+
+  async renewAsync(input: TenantLeaseRenewInput): Promise<TenantLeaseRecord | undefined> {
+    const [sql, params] = this.renewStatement(input);
+    const rows = this.client.queryAsync !== undefined ? await this.client.queryAsync(sql, params) : this.client.query(sql, params);
+    return rows.length === 0 ? undefined : this.toRecord(rows[0] as Record<string, unknown>);
+  }
+
+  private renewStatement(input: TenantLeaseRenewInput): [string, readonly unknown[]] {
     this.assertOpen();
     const tenantId = tenantLeaseIdentifier(input.tenantId, "tenantId");
     const ownerId = tenantLeaseIdentifier(input.ownerId, "ownerId");
     const token = tenantLeaseToken(input.token, "token");
     const nowMs = tenantLeaseInstant(input.nowMs, "nowMs");
     const ttlMs = tenantLeaseDuration(input.ttlMs, "ttlMs");
-    const rows = this.client.query(
+    return [
       `UPDATE ${this.leaseTable} SET expires_at_ms = $4
         WHERE tenant_id = $1 AND owner_id = $2 AND token = $3
         RETURNING ${LEASE_COLUMNS}`,
       [tenantId, ownerId, token, nowMs + ttlMs]
-    );
-    return rows.length === 0 ? undefined : this.toRecord(rows[0] as Record<string, unknown>);
+    ];
   }
 
   release(input: TenantLeaseReleaseInput): void {
@@ -321,9 +349,31 @@ class TenantLeasePostgresStore implements TenantLeaseStore {
  * typed instead of as positional text.
  */
 class PsqlTenantLeaseClient implements TenantLeasePostgresQueryClient {
-  constructor(private readonly input: { readonly connectionString: string; readonly command: string }) {}
+  constructor(private readonly input: { readonly connectionString: string; readonly command: string; readonly timeoutMs: number }) {}
 
   query(sql: string, params: readonly unknown[] = []): readonly Record<string, unknown>[] {
+    const { statement, isDdl } = this.shape(sql, params);
+    let output: string;
+    try {
+      output = runPsqlStatement({ command: this.input.command, connectionString: this.input.connectionString, statement, timeoutMs: this.input.timeoutMs });
+    } catch (error) {
+      throw storeFailure(error);
+    }
+    return isDdl ? [] : parseRows(output);
+  }
+
+  async queryAsync(sql: string, params: readonly unknown[] = []): Promise<readonly Record<string, unknown>[]> {
+    const { statement, isDdl } = this.shape(sql, params);
+    let output: string;
+    try {
+      output = await runPostgresStatementAsync({ command: this.input.command, connectionString: this.input.connectionString, statement, timeoutMs: this.input.timeoutMs });
+    } catch (error) {
+      throw storeFailure(error);
+    }
+    return isDdl ? [] : parseRows(output);
+  }
+
+  private shape(sql: string, params: readonly unknown[]): { readonly statement: string; readonly isDdl: boolean } {
     const rendered = renderSql(sql, params);
     // Pass-through class: scripts that return no row set and must NOT be wrapped in a CTE. `BEGIN`
     // covers the setup script, whose advisory lock only works inside its own explicit transaction.
@@ -331,20 +381,24 @@ class PsqlTenantLeaseClient implements TenantLeasePostgresQueryClient {
     const statement = isDdl
       ? rendered
       : `WITH q AS (${stripTrailingSemicolon(rendered)}) SELECT coalesce(json_agg(row_to_json(q)), '[]'::json)::text FROM q`;
-    let output: string;
-    try {
-      output = runPsqlStatement({ command: this.input.command, connectionString: this.input.connectionString, statement });
-    } catch (error) {
-      throw new TenantLeaseError(
-        "store_unavailable",
-        `Postgres tenant lease query failed. Cause: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-    if (isDdl) {
-      return [];
-    }
-    return parseRows(output);
+    return { statement, isDdl };
   }
+}
+
+/** A timeout keeps its own type (the statement may have committed); anything else is `store_unavailable`. */
+function storeFailure(error: unknown): Error {
+  if (error instanceof PostgresQueryTimeoutError) return error;
+  return new TenantLeaseError(
+    "store_unavailable",
+    `Postgres tenant lease query failed. Cause: ${error instanceof Error ? error.message : String(error)}`
+  );
+}
+
+function positiveTimeout(value: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new TenantLeaseError("invalid_options", `queryTimeoutMs must be a positive number of milliseconds, got ${String(value)}.`);
+  }
+  return value;
 }
 
 /** Parse the single-line JSON document a wrapped statement returns. */

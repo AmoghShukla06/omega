@@ -23,7 +23,7 @@ function texts(request: ModelRequest): string[] {
 describe("runTask history", () => {
   it("passes the earlier turns of a multi-turn task to the run, so turn 2 can use what turn 1 said", async () => {
     const requests: ModelRequest[] = [];
-    const agent = createHarnessAgent({ profile: leanProfile(), provider: recordingProvider("Your order number is ORDER-4471.", requests) });
+    const agent = createHarnessAgent({ profile: leanProfile(), provider: recordingProvider("Your order number is ORDER-4471.", requests), sandboxKind: "local" });
     const history: Message[] = [
       { role: "user", content: "My order number is ORDER-4471. Please hold on to it." },
       { role: "assistant", content: "Noted: ORDER-4471." }
@@ -42,7 +42,7 @@ describe("runTask history", () => {
 
   it("starts from the goal alone when the task carries no history", async () => {
     const requests: ModelRequest[] = [];
-    const agent = createHarnessAgent({ profile: leanProfile(), provider: recordingProvider("Hello.", requests) });
+    const agent = createHarnessAgent({ profile: leanProfile(), provider: recordingProvider("Hello.", requests), sandboxKind: "local" });
     const result = await agent.runTask({ taskId: "turn-1", sessionId: "conversation-2", goal: "Say hello." });
     expect(result.status).toBe("completed");
     expect(requests[0]!.messages.filter((message) => message.role === "user")).toHaveLength(1);

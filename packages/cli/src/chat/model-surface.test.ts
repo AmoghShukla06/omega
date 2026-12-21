@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createModelSlashCommands,
@@ -25,10 +28,12 @@ function modelCommands(input: {
   readonly backend?: string;
   readonly catalog?: readonly ChatModelCatalogEntry[];
   readonly workflowReceipt?: ChatWorkflowTurnReceipt;
+  readonly initialAutoModel?: boolean;
 } = {}) {
   const out = capture();
   let currentModel = "fixture-capture";
   let currentProvider = "fixture-capture";
+  let autoMode = input.initialAutoModel ?? false;
   const switchCalls: string[] = [];
   const commands = createModelSlashCommands({
     io: { stdout: out.stdout },
@@ -37,6 +42,10 @@ function modelCommands(input: {
     getProviderId: () => currentProvider,
     getBackend: () => input.backend ?? "echo",
     isSwitchable: () => input.switchable ?? false,
+    autoModel: {
+      get: () => autoMode,
+      set: (next) => { autoMode = next; }
+    },
     switchModel: async (target) => {
       switchCalls.push(target);
       currentModel = target;
@@ -46,7 +55,7 @@ function modelCommands(input: {
     ...(input.catalog !== undefined ? { catalog: input.catalog } : {}),
     ...(input.workflowReceipt !== undefined ? { getLastWorkflowReceipt: () => input.workflowReceipt } : {})
   });
-  return { commands, out, switchCalls };
+  return { commands, out, switchCalls, isAutoMode: () => autoMode };
 }
 
 describe("model chat surface", () => {
@@ -425,6 +434,25 @@ describe("model chat surface", () => {
       })
     });
   });
+
+  it("supports opt-in /model auto on, status, off and disables auto on explicit model switch", async () => {
+    const { commands, out, isAutoMode } = modelCommands({ switchable: true });
+    expect(isAutoMode()).toBe(false);
+
+    await commands.model.run("/model auto --json", undefined as never);
+    expect(isAutoMode()).toBe(true);
+    await commands.model.run("/model auto status --json", undefined as never);
+    await commands.model.run("/model claude-sonnet-4-6 --json", undefined as never);
+    expect(isAutoMode()).toBe(false);
+    await commands.model.run("/model auto off --json", undefined as never);
+    expect(isAutoMode()).toBe(false);
+
+    const lines = out.text().trim().split("\n").map((line) => JSON.parse(line) as { model: { autoMode?: boolean; reason?: string; status: string } });
+    expect(lines[0]!.model.autoMode).toBe(true);
+    expect(lines[1]!.model.autoMode).toBe(true);
+    expect(lines[2]!.model.autoMode).toBe(false);
+    expect(lines[3]!.model.autoMode).toBe(false);
+  });
 });
 
 function modelWorkflowReceipt(): ChatWorkflowTurnReceipt {
@@ -472,3 +500,44 @@ function modelWorkflowReceipt(): ChatWorkflowTurnReceipt {
     }
   };
 }
+
+describe("/model refresh and /models refresh (line mode)", () => {
+  // OMEGA_OFFLINE=1 keeps these hermetic: the refresh answers without any request.
+  function refreshCommands(json = false) {
+    const out = capture();
+    const switchCalls: string[] = [];
+    const home = mkdtempSync(path.join(tmpdir(), "model-refresh-slash-"));
+    const commands = createModelSlashCommands({
+      io: { stdout: out.stdout, env: { OMEGA_OFFLINE: "1", OMEGA_HOME: home } },
+      json,
+      getModel: () => "fixture-capture",
+      getProviderId: () => "fixture-capture",
+      getBackend: () => "echo",
+      isSwitchable: () => true,
+      switchModel: async (target) => {
+        switchCalls.push(target);
+        return { ok: true, model: target, providerId: target };
+      }
+    });
+    return { commands, out, switchCalls };
+  }
+
+  it("/model refresh refreshes the list instead of switching to a model named refresh", async () => {
+    const { commands, out, switchCalls } = refreshCommands();
+    await commands.model.run("/model refresh", undefined as never);
+    expect(switchCalls).toEqual([]);
+    expect(out.text()).toMatch(/^model list not refreshed: offline mode/u);
+  });
+
+  it("/models refresh is accepted (it used to be an invalid argument) and --json prints the result", async () => {
+    const { commands, out } = refreshCommands();
+    await commands.models.run("/models refresh --json", undefined as never);
+    expect(JSON.parse(out.text())).toMatchObject({ status: "offline", addedCount: 0, sources: [] });
+  });
+
+  it("any other argument keeps its old meaning", async () => {
+    const { commands, switchCalls } = refreshCommands();
+    await commands.model.run("/model gpt-live-a", undefined as never);
+    expect(switchCalls).toEqual(["gpt-live-a"]);
+  });
+});

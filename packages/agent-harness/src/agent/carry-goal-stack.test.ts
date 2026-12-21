@@ -99,7 +99,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
       organs: { ...fullProfile().organs, adversarialVerify: false, toolForgeEngine: false, foraging: false }
     };
 
-    const agent1 = createHarnessAgent({ profile, provider: turn1.provider });
+    const agent1 = createHarnessAgent({ profile, provider: turn1.provider, sandboxKind: "local" });
     const res1 = await agent1.runTask({
       taskId: "t1",
       sessionId: "sess-1",
@@ -133,7 +133,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
       },
       { content: "Completed step two and queued receipt." }
     ]);
-    const agent2 = createHarnessAgent({ profile, provider: turn2.provider });
+    const agent2 = createHarnessAgent({ profile, provider: turn2.provider, sandboxKind: "local" });
     const res2 = await agent2.runTask({
       taskId: "t2",
       sessionId: "sess-1",
@@ -167,7 +167,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
       { content: "", toolCalls: [{ id: "l1", name: "omega_subgoal", arguments: { action: "push", goal: "Open lean subgoal" } }] },
       { content: "Turn 1 done." }
     ]);
-    const res1 = await createHarnessAgent({ profile, provider: turn1.provider }).runTask({
+    const res1 = await createHarnessAgent({ profile, provider: turn1.provider, sandboxKind: "local" }).runTask({
       taskId: "lean-t1",
       sessionId: "lean-sess",
       goal: "Track a subgoal.",
@@ -178,7 +178,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
     expect(res1.goalStack?.open.map((f) => f.goal)).toEqual(["Open lean subgoal"]);
 
     const turn2 = scriptedProvider([{ content: "Turn 2 done." }]);
-    const res2 = await createHarnessAgent({ profile, provider: turn2.provider }).runTask({
+    const res2 = await createHarnessAgent({ profile, provider: turn2.provider, sandboxKind: "local" }).runTask({
       taskId: "lean-t2",
       sessionId: "lean-sess",
       goal: "Continue.",
@@ -201,7 +201,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
 
     const { sink, events } = recordingSink();
     const turn = scriptedProvider([{ content: "Fresh start reply." }]);
-    const res = await createHarnessAgent({ profile, provider: turn.provider, traceSinks: [sink] }).runTask({
+    const res = await createHarnessAgent({ profile, provider: turn.provider, traceSinks: [sink], sandboxKind: "local" }).runTask({
       taskId: "t-local",
       sessionId: "sess-local",
       goal: "Start clean.",
@@ -236,7 +236,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
       { content: "", toolCalls: [{ id: "d1", name: "omega_subgoal", arguments: { action: "push", goal: "Task one goal" } }] },
       { content: "Done." }
     ]);
-    const res1 = await createHarnessAgent({ profile, provider: turn1.provider }).runTask({
+    const res1 = await createHarnessAgent({ profile, provider: turn1.provider, sandboxKind: "local" }).runTask({
       taskId: "task-alpha",
       goal: "Do task alpha.",
       workdir,
@@ -247,7 +247,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
 
     const { sink, events } = recordingSink();
     const turn2 = scriptedProvider([{ content: "Done." }]);
-    const res2 = await createHarnessAgent({ profile, provider: turn2.provider, traceSinks: [sink] }).runTask({
+    const res2 = await createHarnessAgent({ profile, provider: turn2.provider, traceSinks: [sink], sandboxKind: "local" }).runTask({
       taskId: "task-beta",
       goal: "Do task beta.",
       workdir,
@@ -266,7 +266,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
     const profile = leanProfile({ carryGoalStack: true, verifyGate: "off", webSearch: false });
     const turn = scriptedProvider([{ content: "Should not run." }]);
 
-    const res = await createHarnessAgent({ profile, provider: turn.provider }).runTask({
+    const res = await createHarnessAgent({ profile, provider: turn.provider, sandboxKind: "local" }).runTask({
       taskId: "bad-snap",
       sessionId: "sess-bad",
       goal: "Run.",
@@ -286,7 +286,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
     const profile = leanProfile({ carryGoalStack: "yes" as unknown as boolean, verifyGate: "off", webSearch: false });
     const turn = scriptedProvider([{ content: "Should not run." }]);
 
-    const res = await createHarnessAgent({ profile, provider: turn.provider }).runTask({
+    const res = await createHarnessAgent({ profile, provider: turn.provider, sandboxKind: "local" }).runTask({
       taskId: "bad-flag",
       sessionId: "sess-bad-flag",
       goal: "Run.",
@@ -320,7 +320,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
     const snap = new GoalStack();
     snap.push({ goal: "Ignored when off", turn: 1 });
 
-    const resA = await createHarnessAgent({ profile: offProfile, provider: runA.provider }).runTask({
+    const resA = await createHarnessAgent({ profile: offProfile, provider: runA.provider, sandboxKind: "local" }).runTask({
       taskId: "off-check",
       sessionId: "s-off",
       goal: "Answer plainly.",
@@ -328,7 +328,7 @@ describe("harness carryGoalStack cross-turn plan carry", () => {
       maxTurns: 4,
       allowedTools: ["file_read"]
     });
-    const resB = await createHarnessAgent({ profile: explicitFalse, provider: runB.provider }).runTask({
+    const resB = await createHarnessAgent({ profile: explicitFalse, provider: runB.provider, sandboxKind: "local" }).runTask({
       taskId: "off-check",
       sessionId: "s-off",
       goal: "Answer plainly.",

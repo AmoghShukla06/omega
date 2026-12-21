@@ -1,5 +1,5 @@
 /**
- * OME-1160 (S4): omega chat sends the project's memory blocks to the model each turn.
+ * (S4): omega chat sends the project's memory blocks to the model each turn.
  *
  * The blocks are read when each turn's context is built, so a block created or changed during a session reaches the
  * next turn. Each block is bounded by its own limit (the first `limit` characters), and the section has a TOTAL cap per
@@ -36,7 +36,7 @@ export interface ChatMemoryBlockSendRow {
 }
 
 // The setting is read from omega chat's launch args by chat/memory-block-flag.ts (`resolveChatMemoryBlockSend`): a module
-// omega code-worker does not load, since the flag is a chat flag (OME-1160 L4k).
+// omega code-worker does not load, since the flag is a chat flag (L4k).
 
 /** The estimated tokens of a text: about four characters per token, at least one (core's context estimate). */
 export function estimateChatMemoryBlockTokens(text: string): number {

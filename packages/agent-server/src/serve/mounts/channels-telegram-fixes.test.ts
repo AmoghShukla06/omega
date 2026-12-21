@@ -424,7 +424,7 @@ describe("Telegram reply after an approval decision", () => {
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const FAILED = "I could not finish this request because something failed partway through. Send your message again the same way to retry.";
   const CANCELLED = "This request was stopped before it finished. Send your message again the same way to run it.";
   it("polish: a failed run after a shown draft replaces it with the reply, with no Stopped: label, and records the same text for a restart", async () => {
@@ -458,8 +458,8 @@ describe("OME-74 polish", () => {
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Buffer.from("chart")]).toString("base64");
 const chart = { type: "image", data: PNG, mimeType: "image/png", filename: "chart.png" };
 
-describe("OME-74 t13-fix", () => {
-  it("OME-74 t13-fix B: a failed or cancelled Telegram run with no file parts gives its sentence with no clause about files, shown or not", async () => {
+describe("t13-fix", () => {
+  it("t13-fix B: a failed or cancelled Telegram run with no file parts gives its sentence with no clause about files, shown or not", async () => {
     for (const status of ["failed", "cancelled"] as const) {
       for (const shown of [undefined, "Plan A costs less than plan B."]) {
         const f = await serve(); f.state.status = status;
@@ -479,7 +479,7 @@ describe("OME-74 t13-fix", () => {
       }
     }
   });
-  it("OME-74 t13-fix B: a failed Telegram run that returned files replaces the shown text with a reply naming the file that was not sent (s9, guard)", async () => {
+  it("t13-fix B: a failed Telegram run that returned files replaces the shown text with a reply naming the file that was not sent (s9, guard)", async () => {
     const f = await serve(); f.state.status = "failed";
     f.state.endedOutput = [{ type: "image", data: PNG, mimeType: "image/png", filename: "queue-chart.png" }];
     await f.post(); await f.connected();
@@ -492,7 +492,7 @@ describe("OME-74 t13-fix", () => {
   });
 });
 
-describe("OME-74 F1: Telegram formatting follows the recorded reply kind", () => {
+describe("F1: Telegram formatting follows the recorded reply kind", () => {
   it("routes a verbatim standalone ending from a successful run through normal formatting", async () => {
     const f = await serve({ channel: { streaming: false } });
     f.state.hold = false; f.state.output = CHANNEL_RUN_TEXT.failed;
@@ -736,7 +736,7 @@ it("telegram: retries pending preview cleanup after restart without reposting a 
 });
 
 // Blind grade r1 fix c: the failed sentence names the cause class from the run's recorded steps and the files that were not sent.
-describe("OME-74 grade r1 fix c (Telegram)", () => {
+describe("grade r1 fix c (Telegram)", () => {
   it("c: a failed run with no step on record says so neutrally and names the files that were not sent", async () => {
     const f = await serve({ channel: { streaming: false } }); f.state.status = "failed"; f.state.hold = false;
     f.state.endedOutput = [{ type: "file", data: PNG, mimeType: "application/pdf", filename: "lakeside-weekly-report.pdf" }, { type: "image", data: PNG, mimeType: "image/png", filename: "queue-depth.png" }];
@@ -755,7 +755,7 @@ describe("OME-74 grade r1 fix c (Telegram)", () => {
 });
 
 // Blind grade r1 fix a (s9): the final bubble replaces the streamed promise, has no Stopped: label, and says the report and the chart were not sent.
-describe("OME-74 grade r1 fix a (Telegram s9)", () => {
+describe("grade r1 fix a (Telegram s9)", () => {
   const PROMISE = "Building the weekly ops report and the queue chart now.";
   const files = [{ type: "text", text: PROMISE }, { type: "file", data: PNG, mimeType: "application/pdf", filename: "lakeside-weekly-report.pdf" }, { type: "image", data: PNG, mimeType: "image/png", filename: "queue-depth.png" }];
   const S9 = "No files were sent. I could not finish this request because something failed partway through.\n\nNot sent: lakeside-weekly-report\u200b.pdf and queue-depth\u200b.png.\n\nSend your message again the same way to retry.";
@@ -779,7 +779,7 @@ describe("OME-74 grade r1 fix a (Telegram s9)", () => {
   }
 });
 
-describe("OME-74 round 4 RED", () => {
+describe("round 4 RED", () => {
   it.each([
     { count: "1", withPreview: true },
     { count: "2", withPreview: false },

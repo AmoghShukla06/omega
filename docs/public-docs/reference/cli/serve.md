@@ -1,8 +1,20 @@
 # omega serve
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega serve`.
 
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/serve-command.test.ts -->
+```text
+omega serve [--project <dir|omega.studio.json>] [--host <address>] [--port <n>] [--store <path>] [--token-file <path> [--create-token-file]]
+    [--memory-store <path>] [--no-studio] [--allow-origin <origin>]... [--public-origin <origin>] [--grace-ms <n>]
+    [--context-repair-policy-record-store <path> [--context-store <path>]] [--channels-config <path>]
+  omega serve token [--file <path>] [--json]  create or reuse a 0600 token file; print only its sha256 digest
+```
+
+See [Full CLI help](../cli.md#omega-serve) for the full help screen.
 ## Serve one agent from an installed omega
 
 An agent module that imports `@omega/core` loads only in an Omega checkout: an installed omega refuses the `@omega` npm scope. With an installed omega, declare the agent in `omega.agent.json`, which needs no package. `examples/journeys/agents/omega.agent.json` is one.
@@ -22,6 +34,7 @@ The walk in `examples/journeys/agents/walk.sh` runs these steps, then deploys th
 
 Studio loads one `@omega/core`: the core of the omega that serves the project. A project whose `node_modules/@omega/core` is another core, such as a project `omega init` wrote in a clone and then installed with `pnpm install`, served by an installed omega, does not start. `omega serve` exits 1 and prints a refusal with a code, a cause naming the two cores by version, and the command that serves the project:
 
+<!-- verified-by: packages/cli/src/serve-command.test.ts -->
 ```text
 omega serve: the server did not start, so nothing is being served (the reason is below).
 Studio refused this project's own Omega core (the @omega/core or @future-agi/omega-core in the project's node_modules). Studio loads that copy only when it can confirm it is the Omega core this omega serve or omega dev runs, or a published copy that passes Studio's checks, and it could not confirm either here (or could not check the project's node_modules safely). Serve the project with the omega that created it, or remove the project's node_modules copy of the core.
@@ -183,3 +196,12 @@ The answer above shows one of its five receipts. `setErase: true` marks a receip
 - **What to do:** run the card's command (here `cat .omega/serve/token`) in the project folder, paste the token into the card and press Open.
 - **If it fails:** `That server token was not accepted. Check it and paste it again. If it still fails, ask your operator for a new server token.` means the pasted value is not this server's token. A pasted `sha256:` digest gets `That is a sha256: digest, not the server token. Paste the token itself, as omega serve wrote it to the file given to --token-file.` Paste the token itself, not the digest that `omega serve token` prints.
 - **Source:** `packages/studio-ui/src/connection/reconnect-copy.ts` (`SERVE_TITLE`, `SERVE_BODY`), `packages/studio-ui/src/connection/gate.ts` (`serverOfRefusal`), `packages/agent-server/src/serve/auth/credential-refusal.ts` (`serveRefusal401`), `packages/cli/src/serve-token-command.ts` (`DEFAULT_SERVE_TOKEN_FILE`), `packages/studio-ui/src/connection/KeyFacts.tsx` (`ServeTokenFacts`), `packages/studio-ui/src/node/app-files.ts` (`studioUiServeTokenMeta`), `packages/studio-ui/src/connection/server-kind.ts` (`serverFromHealth`).
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Runtime, execution, or verification failure. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

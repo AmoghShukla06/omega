@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/subagents.md": {
-      "packages/cli/src/agent-mailbox-command.ts:407": [{ "text": "\".omega/agent-mailboxes.json\";", "sha": "95bbed15cc22" }],
+      "packages/cli/src/agent-mailbox-command.ts:410": [{ "text": "\".omega/agent-mailboxes.json\";", "sha": "95bbed15cc22" }],
       "packages/cli/src/delegated-work-adapter-command.ts:171-173": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, profile.env))", "sha": "ec4651c46546" }],
-      "packages/cli/src/delegated-work-mailbox-run-command.ts:332-334": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, worker.profile.env))", "sha": "4b13e3f89261" }],
+      "packages/cli/src/delegated-work-mailbox-run-command.ts:333-335": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, worker.profile.env))", "sha": "4b13e3f89261" }],
       "packages/cli/src/delegated-work-run-command.ts:429-431": [{ "text": "store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, profile.env))", "sha": "ec4651c46546" }],
       "packages/cli/src/subagent-command.ts:68-74": [{ "text": "const env = envFromArgs(args);", "sha": "5d6b05477ca9" }],
       "packages/cli/src/subagent-env-policy.ts:104-142": [{ "text": "// What a session record's redaction touches, by name. Free text (the task, the worker's output, the", "sha": "c61d64648ab3" }],
@@ -13,7 +13,7 @@
       "packages/cli/src/subagent-env-policy.ts:23-39": [{ "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "599b12e318e0" }],
       "packages/cli/src/subagent-env-policy.ts:41-102": [{ "text": "// A name looks secret when one of its parts (split on anything but letters and digits) ends with one", "sha": "03bd22a85b75" }],
       "packages/core/src/agent-mailbox-policy.ts:98-104": [{ "text": "export function agentMailboxClaimOptionsWithPolicy(", "sha": "e6be35e5a627" }],
-      "packages/core/src/agent-mailbox.ts:826": [{ "text": "const leaseMs = Math.max(1, Math.floor(options.leaseMs ?? DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS));", "sha": "bb8c90ddd0f1" }],
+      "packages/core/src/agent-mailbox.ts:957": [{ "text": "const leaseMs = Math.max(1, Math.floor(options.leaseMs ?? DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS));", "sha": "bb8c90ddd0f1" }],
       "packages/core/src/subagents.ts:1077-1084": [{ "text": "...(valueFree ? { program: subagentProgramName(input.profile.command), argCount: args.length } : { command: input.profile.command, args, cwd }),", "sha": "b6871c81db3e" }],
       "packages/core/src/subagents.ts:1114-1185": [{ "text": "args,", "sha": "ec4e12293f63" }],
       "packages/core/src/subagents.ts:1210-1236": [{ "text": "}))", "sha": "74545af7a5d0" }],

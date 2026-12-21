@@ -28,7 +28,7 @@
     "Web search": "Read by core's default web-search tool (`createDefaultWebSearchTool` and `resolveDefaultWebSearchPort`, `packages/core/src/web-search-providers.ts`) and by the chat's platform tools. With no key set, search falls back to a keyless provider, so these are optional. Every provider, the keyless fallback included, sends your queries to its vendor over the network.",
     "Chat and the terminal CLI": "Behaviour switches for `omega chat` and the other interactive CLI surfaces. Several are opt-in experiments that default to off. The full-screen chat itself is not documented here.",
     "Code worker": "Model and credential settings for `omega code-worker` and the local code-worker chat runtime (`packages/cli/src/code-worker-provider-setup.ts`). The matching command-line flag wins over each variable.",
-    "Benchmarks and Terminal-Bench (internal)": "Used by Omega's own benchmark tooling: the Terminal-Bench official-run bridge, the Harbor runtime and a few live proof scripts. You do not need any of them to build, run or evaluate agents. The `OMEGA_TB_*` names that are \"named only\" are keys you put in an official run's agent environment (`--agent-env NAME=value`); the CLI passes each value to the bridge agent as the matching `omega_*` agent argument unless that argument is already set (`packages/cli/src/bench-official-command.ts:1759`).\n\nHarbor exits 2 if a route switch has an invalid value or if inputs for the same switch disagree. See [Harbor route switches](./exit-codes.md#harbor-route-switches) for the error codes.",
+    "Benchmarks and Terminal-Bench (internal)": "Used by Omega's own benchmark tooling: the Terminal-Bench official-run bridge, the Harbor runtime and a few live proof scripts. You do not need any of them to build, run or evaluate agents. The `OMEGA_TB_*` names that are \"named only\" are keys you put in an official run's agent environment (`--agent-env NAME=value`); the CLI passes each value to the bridge agent as the matching `omega_*` agent argument unless that argument is already set (`packages/cli/src/bench-official-command.ts:1790`).\n\nHarbor exits 2 if a route switch has an invalid value or if inputs for the same switch disagree. See [Harbor route switches](./exit-codes.md#harbor-route-switches) for the error codes.",
     "Terminal-UI benchmark isolation (internal)": "Set by the terminal-UI benchmark harness, not by hand. `OMEGA_TUI_SIM_HARD_ISOLATION=1` makes chat run its tools inside a pinned Docker container; the other variables pin that container and are checked against it (`packages/cli/src/chat/tool-runtime.ts:129`).",
     "Internal names (not settings)": "The scan finds these names, but they are not configuration. Omega sets them itself for a child process, or uses them as fixture values in its conformance suites. Setting them yourself has no useful effect.",
     "Live test runs": "Read by `@omega/core/testing`: `liveOrScripted` returns its scripted model unless `OMEGA_LIVE_MODEL` (or `OMEGA_LIVE_VERTEX=1`) names a real one, which it builds with `createLiveModel` behind `withCallBudget`. Most cookbook recipes get their model this way. Delete the names in `LIVE_ENV_VARS` and a run is keyless. `liveModelMatrix` reads `OMEGA_LIVE_VENDORS`, `OMEGA_LIVE_MATRIX`, `OMEGA_TEST_OLLAMA_URL` and `OMEGA_LIVE_MODEL_<VENDOR>`, such as `OMEGA_LIVE_MODEL_OPENAI=gpt-4.1-nano` or `OMEGA_LIVE_MODEL_SAP_AI_CORE` (the vendor upper-cased, `-` as `_`), which names the model one vendor of the matrix runs on.",
@@ -46,6 +46,10 @@
     "OMEGA_MODEL": {
       "group": "Model endpoints",
       "description": "Model id that `--provider chat-completions`, the `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories use when `--model` is not passed."
+    },
+    "OMEGA_MODEL_CONTEXT_WINDOW": {
+      "group": "Model endpoints",
+      "description": "Positive integer context window token count declared for `gatewayModel()` and the `gateway` chat backend when explicit model limits are not supplied. Takes precedence over `chat.gateway.contextWindow`; invalid values throw a `RangeError`."
     },
     "OMEGA_MODEL_API_KEY": {
       "group": "Model endpoints",
@@ -77,7 +81,7 @@
     },
     "OPENAI_BASE_URL": {
       "group": "Model endpoints",
-      "description": "Base URL of the OpenAI API, as the OpenAI SDKs read it. The code worker's OpenAI route uses it when neither `--base-url` nor `OMEGA_CODE_WORKER_BASE_URL` is set, and the CLI's semantic recall sends its `OPENAI_API_KEY` embedding requests there when `OMEGA_EMBEDDING_BASE_URL` is not set. Unset, `https://api.openai.com/v1`."
+      "description": "Base URL of the OpenAI API, as the OpenAI SDKs read it. Honored by `createProviderFromModel(\"openai:<model>\")`, the ACP server, the code worker's OpenAI route (when neither `--base-url` nor `OMEGA_CODE_WORKER_BASE_URL` is set), and the CLI's semantic recall (when `OMEGA_EMBEDDING_BASE_URL` is not set). Unset, `https://api.openai.com/v1`."
     },
     "OMEGA_OPENAI_MODEL": {
       "group": "Model endpoints",
@@ -89,7 +93,7 @@
     },
     "OMEGA_GOOGLE_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend google` when `--model` is not passed (default `gemini-2.5-flash`)."
+      "description": "Model for `omega chat --backend google` when `--model` is not passed (default `gemini-3.5-flash-lite`)."
     },
     "GROQ_API_KEY": {
       "group": "Model endpoints",
@@ -325,7 +329,7 @@
     },
     "OMEGA_MODEL_RETRY": {
       "group": "Model endpoints",
-      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:6887-6895`, `:6873-6878`)."
+      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:6944-6952`, `:6884-6889`)."
     },
     "OMEGA_OPENROUTER_APP_ATTRIBUTION": {
       "group": "Model endpoints",
@@ -333,11 +337,11 @@
     },
     "OMEGA_OFFLINE": {
       "group": "Network and updates",
-      "description": "`1` stops the CLI fetching the models.dev model catalog over the network, and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set."
+      "description": "`1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set."
     },
     "OMEGA_MODELS_DEV_REFRESH": {
       "group": "Network and updates",
-      "description": "`0` has the same effect as `OMEGA_OFFLINE=1` on the models.dev catalog."
+      "description": "`0` has the same effect as `OMEGA_OFFLINE=1` on the model list refresh (the models.dev catalog and each connected provider's own model list)."
     },
     "OMEGA_NO_UPDATE_CHECK": {
       "group": "Network and updates",
@@ -469,11 +473,11 @@
     },
     "FI_BASE_URL": {
       "group": "Tracing",
-      "description": "Future AGI trace collector address without a path. On the Compose host, use `http://localhost:4318`, not Django's port 8000. Omega appends `/tracer/v1/traces`; the default is `https://api.futureagi.com`."
+      "description": "Future AGI API address, such as `http://localhost:8000` on the Compose host. Omega appends `/tracer/v1/traces` for trace export when `FI_TRACES_URL` is unset; the default is `https://api.futureagi.com`. A self-hosted install sets `FI_TRACES_URL` to the collector and leaves this variable as the API address, or the Future AGI SDKs' API calls in the same shell go to the collector."
     },
     "FI_TRACES_URL": {
       "group": "Tracing",
-      "description": "A full Future AGI traces URL, such as `https://api.futureagi.com/tracer/v1/traces`. Set and not blank, it takes precedence over `FI_BASE_URL`, as in the Future AGI SDKs; Omega appends `/tracer/v1/traces` only when the URL lacks that path. The environment's `FI_API_KEY` and `FI_SECRET_KEY` go to this URL."
+      "description": "A full Future AGI traces URL, such as `https://api.futureagi.com/tracer/v1/traces`. Set and not blank, it takes precedence over `FI_BASE_URL`, as in the Future AGI SDKs; Omega appends `/tracer/v1/traces` only when the URL lacks that path. On the Compose host, use the collector at `http://localhost:4318`, not Django's port 8000. The environment's `FI_API_KEY` and `FI_SECRET_KEY` go to this URL."
     },
     "FI_PROJECT_NAME": {
       "group": "Tracing",
@@ -485,7 +489,7 @@
     },
     "OMEGA_FI_CAPTURE_CONTENT": {
       "group": "Tracing",
-      "description": "`false` (also `0`, `off`, `no`, `disabled`) keeps prompts, answers and tool input and output out of Future AGI traces; structure, timing, models and token counts still go. Content is sent, redacted, by default."
+      "description": "`true` (also `1`, `on`, `yes`, `enabled`) opts in to sending redacted prompts, answers and tool input and output in Future AGI traces. Off by default: when unset or any other value, only structure, timing, models and token counts go."
     },
     "OMEGA_SHELL_CONFINEMENT": {
       "group": "Sandbox and skills",
@@ -605,7 +609,7 @@
     },
     "OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS": {
       "group": "Model endpoints",
-      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5211`)."
+      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5237`)."
     },
     "OMEGA_VERTEX_PROJECT": {
       "group": "Vertex credentials",
@@ -737,7 +741,7 @@
     },
     "OMEGA_CHAT_COST_BUDGET_USD": {
       "group": "Chat and the terminal CLI",
-      "description": "Session spend budget in US dollars (a positive number). The full-screen chat's effort chip, when shown (any effort other than medium), turns amber when the projected spend at that effort reaches the budget. Display only: it stops nothing. It wins over `OMEGA_COST_BUDGET_USD` (`packages/cli/src/chat/operator-effort.ts:165-199`)."
+      "description": "Session spend budget in US dollars (a positive number). The full-screen chat's effort chip, when shown (any effort other than medium), turns amber when the projected spend at that effort reaches the budget. Display only: it stops nothing. It wins over `OMEGA_COST_BUDGET_USD` (`packages/cli/src/chat/operator-effort.ts:182-216`)."
     },
     "OMEGA_COST_BUDGET_USD": {
       "group": "Chat and the terminal CLI",
@@ -753,7 +757,7 @@
     },
     "OMEGA_CHAT_SKEPTIC_EFFORT": {
       "group": "Chat and the terminal CLI",
-      "description": "Reasoning effort of chat's skeptic call: `low` (the default), `medium`, `high` or `xhigh` (aliases such as `fast`, `balanced`, `deep` and `max` also work), or `default` to send none. Any other value is refused (`packages/cli/src/chat/skeptic-posture.ts:59-72`, `packages/cli/src/chat/operator-effort.ts:5-24`)."
+      "description": "Reasoning effort of chat's skeptic call: `low` (the default), `medium`, `high`, `xhigh` or `max` (aliases such as `fast`, `balanced`, `deep` and `ultracode` also work), fitted to the levels the route's model takes, or `default` to send none. Any other value is refused (`packages/cli/src/chat/skeptic-posture.ts:59-72`, `packages/cli/src/chat/operator-effort.ts:10-30`)."
     },
     "OMEGA_CHAT_TOOL_SURFACE": {
       "group": "Chat and the terminal CLI",
@@ -825,7 +829,7 @@
     },
     "OMEGA_RUNS_TOKEN_FILE": {
       "group": "Chat and the terminal CLI",
-      "description": "Path to the Studio bearer token file for the same server-backed actions as `OMEGA_RUNS_SERVER` (`omega runs` actions, `omega prompt` and `omega trace ship`), not only list and get. With neither connection flag, set this and `OMEGA_RUNS_SERVER` together. A lone or empty value blocks profile fallback; leave both unset to use the active profile, except for actions that start, cancel or change runs, which do not use a profile (`packages/cli/src/runs-remote.ts:574-590`, `packages/cli/src/doctor/doctor-command.ts:303`). With orchestration scripts on, `omega chat` also reads it with `OMEGA_RUNS_SERVER` to record its orchestration script runs; the file must hold the token `omega serve` was started with, and chat reads it once per session."
+      "description": "Path to the Studio bearer token file for the same server-backed actions as `OMEGA_RUNS_SERVER` (`omega runs` actions, `omega prompt` and `omega trace ship`), not only list and get. With neither connection flag, set this and `OMEGA_RUNS_SERVER` together. A lone or empty value blocks profile fallback; leave both unset to use the active profile, except for actions that start, cancel or change runs, which do not use a profile (`packages/cli/src/runs-remote.ts:574-590`, `packages/cli/src/doctor/doctor-command.ts:309`). With orchestration scripts on, `omega chat` also reads it with `OMEGA_RUNS_SERVER` to record its orchestration script runs; the file must hold the token `omega serve` was started with, and chat reads it once per session."
     },
     "OMEGA_STORE_SERVER": {
       "group": "Chat and the terminal CLI",
@@ -985,7 +989,7 @@
     },
     "OMEGA_CODE_WORKER_LLM_TIMEOUT_MS": {
       "group": "Code worker",
-      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:9973`)."
+      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:10078`)."
     },
     "OMEGA_CODE_WORKER_MAX_TOKENS": {
       "group": "Code worker",
@@ -1471,6 +1475,14 @@
       "group": "Tracing",
       "description": "Where this process's runs come from (`api`, `studio`, `console`, `check`); every span sent to Future AGI carries it as `omega.run.source`, so check runs can be left out of every number."
     },
+    "OMEGA_TRAJECTDB_MAX_TRAJECTORIES": {
+      "group": "Tracing",
+      "description": "How many trajectories the TrajectDB sink started from `OMEGA_TRAJECTDB_URL` keeps in memory (a positive whole number; default 512). Past it the oldest trajectory that is not running is dropped first; a running one is never dropped. Any other value is ignored."
+    },
+    "OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS": {
+      "group": "Tracing",
+      "description": "How long, in milliseconds, the TrajectDB sink waits for its last flush when the process is about to exit (a positive whole number; default 3000). Past it the sink warns, closes its client and lets the process exit. Any other value is ignored."
+    },
     "HTTP_PROXY": {
       "group": "Network and updates",
       "description": "With `allowedOrigins` and no proxy option, the browser provider's egress proxies forward the allowed `http:` and `ws:` traffic through this proxy, and the `https:` and `wss:` traffic too when `HTTPS_PROXY` is unset. `http_proxy` is read first and wins; an empty value means none. It must be an http, https or socks5 URL: another value is refused with an error that names the variable but not its value. Read from the provider process's environment, not from `launchOptions.env`."
@@ -1509,7 +1521,7 @@
     },
     "AZURE_AI_API_KEY": {
       "group": "Model endpoints",
-      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:9744-9750`)."
+      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:9849-9855`)."
     },
     "BLAND_AI_API_KEY": {
       "group": "Integrations",
@@ -1597,7 +1609,7 @@
     },
     "AIMLAPI_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the AI/ML API key for `omega chat --backend aimlapi` and `aimlapi:<model>` model specs (`packages/cli/src/connect/backend.ts:294`, `packages/cli/src/connect/backend.ts:1217`, `packages/core/src/model-registry/builtin-providers.ts:266`)."
+      "description": "Supplies the AI/ML API key for `omega chat --backend aimlapi` and `aimlapi:<model>` model specs (`packages/cli/src/connect/backend.ts:294`, `packages/cli/src/connect/backend.ts:1219`, `packages/core/src/model-registry/builtin-providers.ts:266`)."
     },
     "ATLASSIAN_API_KEY": {
       "group": "Integrations",
@@ -1621,7 +1633,7 @@
     },
     "DEEPINFRA_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the DeepInfra API key for `omega chat --backend deepinfra` and `deepinfra:<model>` model specs (`packages/cli/src/connect/backend.ts:276`, `packages/cli/src/connect/backend.ts:1217`, `packages/core/src/model-registry/builtin-providers.ts:243`)."
+      "description": "Supplies the DeepInfra API key for `omega chat --backend deepinfra` and `deepinfra:<model>` model specs (`packages/cli/src/connect/backend.ts:276`, `packages/cli/src/connect/backend.ts:1219`, `packages/core/src/model-registry/builtin-providers.ts:243`)."
     },
     "EASYPOST_API_KEY": {
       "group": "Integrations",
@@ -1781,7 +1793,7 @@
     },
     "AI21_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the AI21 Labs API key for `omega chat --backend ai21` (`packages/cli/src/connect/backend.ts:251`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the AI21 Labs API key for `omega chat --backend ai21` (`packages/cli/src/connect/backend.ts:251`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "ASSEMBLYAI_API_KEY": {
       "group": "Integrations",
@@ -1789,7 +1801,7 @@
     },
     "BASETEN_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Baseten API key for `omega chat --backend baseten` (`packages/cli/src/connect/backend.ts:226`, `packages/cli/src/connect/backend.ts:1217`); the Baseten MCP connector also uses it as a bearer token and calls for a key with management permissions (`packages/cli/src/chat/connector-recipes.generated.ts:254`)."
+      "description": "Supplies the Baseten API key for `omega chat --backend baseten` (`packages/cli/src/connect/backend.ts:226`, `packages/cli/src/connect/backend.ts:1219`); the Baseten MCP connector also uses it as a bearer token and calls for a key with management permissions (`packages/cli/src/chat/connector-recipes.generated.ts:254`)."
     },
     "BREX_API_KEY": {
       "group": "Integrations",
@@ -1801,7 +1813,7 @@
     },
     "CLOVASTUDIO_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Naver CLOVA Studio API key for `omega chat --backend clova` (`packages/cli/src/connect/backend.ts:303`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the Naver CLOVA Studio API key for `omega chat --backend clova` (`packages/cli/src/connect/backend.ts:303`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "CRONITOR_API_KEY": {
       "group": "Integrations",
@@ -1809,7 +1821,7 @@
     },
     "DOUBLEWORD_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Doubleword API key for `omega chat --backend doubleword` (`packages/cli/src/connect/backend.ts:336`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the Doubleword API key for `omega chat --backend doubleword` (`packages/cli/src/connect/backend.ts:336`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "FIVETRAN_API_KEY": {
       "group": "Integrations",
@@ -1829,7 +1841,7 @@
     },
     "NEBIUS_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Nebius Token Factory API key for `omega chat --backend nebius` (`packages/cli/src/connect/backend.ts:234`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the Nebius Token Factory API key for `omega chat --backend nebius` (`packages/cli/src/connect/backend.ts:234`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "ORB_API_KEY": {
       "group": "Integrations",
@@ -1849,11 +1861,11 @@
     },
     "SARVAM_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Sarvam AI API key for `omega chat --backend sarvam` (`packages/cli/src/connect/backend.ts:268`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the Sarvam AI API key for `omega chat --backend sarvam` (`packages/cli/src/connect/backend.ts:268`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "SILICONFLOW_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the SiliconFlow API key for `omega chat --backend siliconflow` (`packages/cli/src/connect/backend.ts:260`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the SiliconFlow API key for `omega chat --backend siliconflow` (`packages/cli/src/connect/backend.ts:260`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "TEAMWORK_COM_API_KEY": {
       "group": "Integrations",
@@ -1937,7 +1949,7 @@
     },
     "OMEGA_A2A_EXTENSIONS": {
       "group": "Integrations",
-      "description": "JSON array of extensions the A2A agent card advertises, each with a unique absolute `uri` and optional `description` (string), `required` (boolean) and `params` (object). Without an explicit `a2aExtensions` option, an unset or blank value advertises none and malformed input stops server startup (`packages/agent-server/src/serve/front-server.ts:242-244`, `packages/agent-server/src/serve/mounts/a2a-card.ts:135-152`)."
+      "description": "JSON array of extensions the A2A agent card advertises, each with a unique absolute `uri` and optional `description` (string), `required` (boolean) and `params` (object). Without an explicit `a2aExtensions` option, an unset or blank value advertises none and malformed input stops server startup (`packages/agent-server/src/serve/front-server.ts:242-244`, `packages/agent-server/src/serve/mounts/a2a-card.ts:291-308`)."
     },
     "OMEGA_AUTH_PYTHON": {
       "group": "Stores and paths",
@@ -2041,7 +2053,7 @@
     },
     "OMEGA_PLATFORM_FA_URL": {
       "group": "Integrations",
-      "description": "Sets the required Future AGI origin for `omega deploy --platform` session exchange and the default deploy base at `/omega/api`; use an HTTPS origin, or HTTP on loopback, without credentials, path, query or fragment (`packages/cli/src/deploy-platform.ts:190`)."
+      "description": "Overrides the default Future AGI origin (`https://app.futureagi.com`) for `omega deploy --platform` session exchange and the deploy base at `/omega/api`; use an HTTPS origin, or HTTP on loopback, without credentials, path, query or fragment (`packages/cli/src/deploy-platform.ts:190`)."
     },
     "OMEGA_PLATFORM_URL": {
       "group": "Integrations",
@@ -2049,7 +2061,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:727`, `packages/cli/src/cli-main.ts:1452`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:950`, `packages/cli/src/cli-main.ts:1601`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",
@@ -2077,7 +2089,7 @@
     },
     "OMEGA_SANDBOX_COMMAND_ENV": {
       "group": "Internal names (not settings)",
-      "description": "The Linux sandbox wrapper ignores any caller-supplied value and uses this variable to restore the command’s environment after dropping capabilities, then unsets it before starting the command (`packages/core/src/sandbox-linux-mount-confinement.ts:671`)."
+      "description": "The Linux sandbox wrapper ignores any caller-supplied value and uses this variable to restore the command’s environment after dropping capabilities, then unsets it before starting the command (`packages/core/src/sandbox-linux-mount-confinement.ts:731`)."
     },
     "OMEGA_MEMORY_FILE_KEY": {
       "group": "Stores and paths",
@@ -2085,7 +2097,7 @@
     },
     "OMEGA_PGVECTOR_MAX_CONNECTIONS": {
       "group": "Stores and paths",
-      "description": "Caps the `psql` processes, and so Postgres connections, that the pgvector and Supabase memory stores’ `psql` bridge runs at once per process and connection string (an integer from 1 to 128, default 4) when `psql.maxConnections` is not set; further statements queue (`packages/memory/src/backends/memory-pgvector-client.ts:251`)."
+      "description": "Caps the `psql` processes, and so Postgres connections, that the pgvector and Supabase memory stores’ `psql` bridge runs at once per process and connection string (an integer from 1 to 128, default 4) when `psql.maxConnections` is not set; further statements queue. With `OMEGA_PGVECTOR_BRIDGE=tcp`, it sizes each store's TCP connection pool instead (`packages/memory/src/backends/memory-pgvector-client.ts:293`)."
     },
     "OMEGA_PYTHON_SESSION_LIMITS": {
       "group": "Sandbox and skills",

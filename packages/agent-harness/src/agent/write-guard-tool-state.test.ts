@@ -43,7 +43,7 @@ async function seenValues(tool: ToolDefinition, options: { writeGuard: boolean; 
   ]);
   try {
     const profile = leanProfile({ maxTurns: 6, writeGuard: options.writeGuard, compactToolDefinitions: options.compact });
-    const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: [tool] })
+    const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: [tool], sandboxKind: "local" })
       .runTask({ taskId: "wg-state", goal: "Count", workdir, allowedTools: ["counter"] });
     expect(result.status).toBe("completed");
     const texts = (recording.requests.at(-1)?.messages ?? []).filter((m) => m.role === "tool").map(textOf);

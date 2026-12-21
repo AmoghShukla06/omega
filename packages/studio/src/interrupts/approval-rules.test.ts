@@ -1,4 +1,4 @@
-// OME-842: an approval row's `decisions` (approvalDecisions) list exactly what the resolve route's check accepts, and
+// an approval row's `decisions` (approvalDecisions) list exactly what the resolve route's check accepts, and
 // an allowedDecisions list reads as Core reads it. Pure: synthetic rows and graphs.
 import { describe, expect, it } from "vitest";
 import type { AgentWorkflow, JsonObject, JsonValue } from "@omega/core";

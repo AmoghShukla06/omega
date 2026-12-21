@@ -280,3 +280,47 @@ describe("omega provider check --live on a route that points at another host", (
     expect(all()).not.toContain(proxyToken);
   });
 });
+
+describe("omega provider check --live: OpenRouter key validation", () => {
+  const OPENROUTER_KEY = "sk-or-v1-fake-live-check-00000001";
+
+  it("returns active (exit 0) when OpenRouter /api/v1/auth/key accepts the Bearer key", async () => {
+    const code = await providersCommand(
+      ["check", "openrouter/openai/gpt-4o-mini", "--live"],
+      io({ OPENROUTER_API_KEY: OPENROUTER_KEY })
+    );
+    expect(code, all()).toBe(0);
+    expect(seen).toEqual([
+      { url: "https://openrouter.ai/api/v1/auth/key", method: "GET", authorization: `Bearer ${OPENROUTER_KEY}` }
+    ]);
+    expect(out.join("")).toContain("active");
+    expect(all()).not.toContain(OPENROUTER_KEY);
+  });
+
+  it("returns refused (exit 1) when OpenRouter /api/v1/auth/key answers 401", async () => {
+    answer = { status: 401, body: { error: { message: "No auth credentials found" } } };
+    const code = await providersCommand(
+      ["check", "openrouter/openai/gpt-4o-mini", "--live"],
+      io({ OPENROUTER_API_KEY: OPENROUTER_KEY })
+    );
+    expect(code, all()).toBe(1);
+    expect(seen).toEqual([
+      { url: "https://openrouter.ai/api/v1/auth/key", method: "GET", authorization: `Bearer ${OPENROUTER_KEY}` }
+    ]);
+    expect(out.join("")).toContain("refused");
+    expect(all()).toContain("401");
+    expect(all()).not.toContain(OPENROUTER_KEY);
+  });
+
+  it("respects explicit OPENROUTER_BASE_URL override when checking --live", async () => {
+    const code = await providersCommand(
+      ["check", "openrouter/openai/gpt-4o-mini", "--live"],
+      io({ OPENROUTER_API_KEY: OPENROUTER_KEY, OPENROUTER_BASE_URL: "http://127.0.0.1:8411/api/v1" })
+    );
+    expect(code, all()).toBe(0);
+    expect(seen).toEqual([
+      { url: "http://127.0.0.1:8411/api/v1/auth/key", method: "GET", authorization: `Bearer ${OPENROUTER_KEY}` }
+    ]);
+    expect(all()).not.toContain(OPENROUTER_KEY);
+  });
+});

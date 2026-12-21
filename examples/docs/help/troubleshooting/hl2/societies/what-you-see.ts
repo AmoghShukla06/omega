@@ -74,7 +74,7 @@ function subagent(command: string, args: string[], timeoutMs = 10_000) {
 export const CASES: Readonly<Record<string, () => Promise<string>>> = {
   "illegal-transition": () =>
     withDir(async (dir) => {
-      const harness = await defineHarness({ name: "release-desk", rootDir: join(dir, "state"), sandboxOptions: { baseDir: dir } }).start();
+      const harness = await defineHarness({ name: "release-desk", rootDir: join(dir, "state"), sandboxOptions: { baseDir: dir }, sandbox: "local" }).start();
       try {
         const crew = harness.defineSociety({ name: "release-crew", members: [{ name: "researcher", duty: "gather evidence" }] });
         const work = crew.assign({ description: "Fix the login timeout" });

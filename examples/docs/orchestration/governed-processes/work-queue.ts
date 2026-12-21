@@ -9,6 +9,7 @@ export async function main() {
   const config = {
     name: "report-desk",
     rootDir: join(root, "state"),
+    sandbox: "local" as const,
     sandboxOptions: { baseDir: join(root, "sandboxes") }
   };
   const first = await defineHarness(config).start();

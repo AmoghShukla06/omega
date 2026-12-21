@@ -104,7 +104,7 @@ export async function main(maxRunUsd = 0.01) {
 
 <details><summary>Source</summary>
 
-The runtime wraps the run's provider in a budget ledger when `spendBudget` is set in its default `block` mode (`packages/core/src/runtime.ts:3930-3944`). Before each call the ledger estimates the input, prices it, and either sends the call with an output limit or refuses it (`packages/core/src/spend-budget.ts:775-921`). A price comes from your `priceTable` by the provider's id, or from the built-in table only when you pass none (`packages/core/src/spend-budget.ts:108-140`, `packages/core/src/spend-budget.ts:666-672`, `packages/core/src/spend-budget.ts:1005-1007`). Each settled call carries `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`), and the run adds it up (`packages/core/src/runtime.ts:4037-4048`). The error and its fields: `packages/core/src/spend-budget.ts:1596-1619`. Each call's output allowance is the request's own limit, else `reserveOutputTokens`, else one derived from a valid output limit the provider declares or, without one, 8,192 tokens when the provider declares reasoning support, else 1,024 (`packages/core/src/spend-budget.ts:1469-1500`).
+The runtime wraps the run's provider in a budget ledger when `spendBudget` is set in its default `block` mode (`packages/core/src/runtime.ts:3932-3946`). Before each call the ledger estimates the input, prices it, and either sends the call with an output limit or refuses it (`packages/core/src/spend-budget.ts:775-921`). A price comes from your `priceTable` by the provider's id, or from the built-in table only when you pass none (`packages/core/src/spend-budget.ts:108-140`, `packages/core/src/spend-budget.ts:666-672`, `packages/core/src/spend-budget.ts:1005-1007`). Each settled call carries `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`), and the run adds it up (`packages/core/src/runtime.ts:4039-4050`). The error and its fields: `packages/core/src/spend-budget.ts:1596-1619`. Each call's output allowance is the request's own limit, else `reserveOutputTokens`, else one derived from a valid output limit the provider declares or, without one, 8,192 tokens when the provider declares reasoning support, else 1,024 (`packages/core/src/spend-budget.ts:1469-1500`).
 
 </details>
 
@@ -170,11 +170,11 @@ export async function warnOnly(maxRunUsd: number) {
 1. No output limit is sent, and `usage` carries no `costUsd`.
 2. One event per call over the cap, with `limit`, `projected` and `reason` in its `data`.
 
-**In the terminal chat.** `omega chat --cost-budget-usd <n>` warns; past it [no further society-route or task-tree member starts](../../production/cost-and-budgets.md#costs-in-the-terminal-chat); `delegate_to_society`, `plan_task_tree` and `wide_research` are uncounted, unbound.
+**In the terminal chat.** `--cost-budget-usd <n>` warns only ([details](../../production/cost-and-budgets.md#costs-in-the-terminal-chat)); `--max-budget-usd <n>` enforces a hard USD cap across lead, delegates, verifiers and retries (exit 3; refuses unpriced routes).
 
 <details><summary>Source</summary>
 
-A token-only policy with no price refuses as `capability` (`packages/core/src/spend-budget.ts:1017-1025`). In `warn` mode the decision's status is `warn`, and the runtime traces it and sends the call (`packages/core/src/spend-budget.ts:368-419`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5436-5453`). Only a `block`-mode budget wraps the provider in the ledger that limits each call's output and prices it (`packages/core/src/runtime.ts:3930-3944`). The ledger and a provider bound to it: `packages/core/src/spend-budget.ts:1045-1111`. The chat's flags and the vendor list prices it prices turns with, `OMEGA_MODEL_LIST_PRICES`: `packages/cli/src/chat/help-text.ts:63-64`, `packages/cli/src/chat/turn-cost.ts:56-122`, `packages/core/src/model-list-prices.ts:105-256`.
+A token-only policy with no price refuses as `capability` (`packages/core/src/spend-budget.ts:1017-1025`). In `warn` mode the decision's status is `warn`, and the runtime traces it and sends the call (`packages/core/src/spend-budget.ts:368-419`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5460-5477`). Only a `block`-mode budget wraps the provider in the ledger that limits each call's output and prices it (`packages/core/src/runtime.ts:3931-3945`). The ledger and a provider bound to it: `packages/core/src/spend-budget.ts:1045-1111`. The chat's flags and the vendor list prices it prices turns with, `OMEGA_MODEL_LIST_PRICES`: `packages/cli/src/chat/help-text.ts:64-65`, `packages/cli/src/chat/turn-cost.ts:56-122`, `packages/core/src/model-list-prices.ts:105-260`.
 
 </details>
 
@@ -189,7 +189,7 @@ A token-only policy with no price refuses as `capability` (`packages/core/src/sp
 
 <details><summary>Source</summary>
 
-The Responses provider's image bound (`packages/core/src/models.ts:2342-2381`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4489-4515`, `packages/core/src/models.ts:5753-5779`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:45-105`).
+The Responses provider's image bound (`packages/core/src/models.ts:2424-2466`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4599-4625`, `packages/core/src/models.ts:5891-5917`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:45-105`).
 
 </details>
 

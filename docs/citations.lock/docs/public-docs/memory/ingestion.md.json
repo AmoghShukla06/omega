@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/ingestion.md": {
-      "packages/core/src/contexts.ts:161-171": [{ "text": "export const RUNTIME_DEFAULT_RECALL = Object.freeze({", "sha": "f5efaef56831" }],
-      "packages/core/src/contexts.ts:202-212": [{ "text": "// The query copy of the profile: no assembly-only key reaches a store query.", "sha": "07c08eb8a919" }],
+      "packages/core/src/contexts.ts:163-173": [{ "text": "export const RUNTIME_DEFAULT_RECALL = Object.freeze({", "sha": "8a10799bc823" }],
+      "packages/core/src/contexts.ts:204-214": [{ "text": "// The query copy of the profile: no assembly-only key reaches a store query.", "sha": "1a9242678604" }],
       "packages/memory/src/default-recall-retrieval.ts:12-20": [{ "text": "export const DEFAULT_RECALL_RETRIEVAL: Readonly<MemoryRetrievalPolicy> = Object.freeze({", "sha": "1b0ff27d8a0c" }],
       "packages/memory/src/ingest/chunk-code.ts:1-38": [{ "text": "/**", "sha": "3932a9c7f0af" }],
       "packages/memory/src/ingest/chunk-code.ts:74-80": [{ "text": "export function chunkCodeDocument(document: MemoryDocument, config: CodeChunkConfig): MemoryChunk[] {", "sha": "df3d5de285e3" }],
@@ -88,10 +88,10 @@
       "packages/memory/src/memory-rerank-learned-v1.ts:283-305": [{ "text": "const sessionId = boundedText(own(source, \"sessionId\"), 512), ordinal = own(source, \"turnIndex\");", "sha": "c34230fd3e8d" }],
       "packages/memory/src/memory-session-groups.ts:136-150": [{ "text": "export function memoryConversationTurn(record: MemoryRecord): (MemorySessionTurn & { readonly role?: unknown; readonly speaker?: string }) | undefined {", "sha": "925bc3496d2f" }],
       "packages/memory/src/memory-session-groups.ts:46-65": [{ "text": "export function groupMemoriesBySession<T>(", "sha": "33439ad1c131" }],
-      "packages/memory/src/stores/memory.ts:11012-11029": [{ "text": "* {@link isMemoryRecord} and silently drops anything that fails, and the next `flush()` writes the", "sha": "5a74f20e93e7" }],
-      "packages/memory/src/stores/memory.ts:11812-11814": [{ "text": "const clock = query.now === undefined ? undefined : { now: query.now };", "sha": "5bbdf596ff4b" }],
-      "packages/memory/src/stores/memory.ts:11949-11954": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "16f5630cce75" }],
-      "packages/memory/src/stores/memory.ts:12342-12350": [{ "text": "? union", "sha": "fb79e05c5a2f" }],
+      "packages/memory/src/stores/memory.ts:11162-11179": [{ "text": "* {@link isMemoryRecord} and silently drops anything that fails, and the next `flush()` writes the", "sha": "5a74f20e93e7" }],
+      "packages/memory/src/stores/memory.ts:11962-11964": [{ "text": "const clock = query.now === undefined ? undefined : { now: query.now };", "sha": "5bbdf596ff4b" }],
+      "packages/memory/src/stores/memory.ts:12099-12104": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "16f5630cce75" }],
+      "packages/memory/src/stores/memory.ts:12492-12500": [{ "text": "? union", "sha": "fb79e05c5a2f" }],
       "packages/memory/src/types.ts:589-608": [{ "text": "/**", "sha": "003f49160d41" }],
       "packages/memory/src/types.ts:623-644": [{ "text": "/**", "sha": "99ba8549ada2" }]
     }

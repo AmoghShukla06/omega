@@ -7,7 +7,7 @@ import { ingestMemoryFeed } from "./source-pull.js";
 import type { MemoryChunk, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 round 6, SNAP-1/2/3 (fi-security 8b981305, in-process SDK): every public ingest entry reads the caller's
+ * round 6, SNAP-1/2/3 (fi-security 8b981305, in-process SDK): every public ingest entry reads the caller's
  * objects once, into a deep-frozen snapshot, FIRST; a document or chunk list that is not an object is refused; the
  * fields a post-screen consumer is handed (`id`, `documentId`, `contentHash`, the provenance fields) are scalars. Each
  * RED stores a key, or reads the caller's object again, at 597aa9a2 and is refused (or reads once and stores only the

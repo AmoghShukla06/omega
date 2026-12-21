@@ -63,7 +63,7 @@ Only the agent step goes to the live model. It gives the model one tool turn (`m
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6098-6110`). The temporary directories are removed on exit: `examples/cookbook/_shared/fixtures.mjs:39-49`. The demo key: `examples/cookbook/20-measure-before-trust-tools/index.mjs:206`.
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6132-6144`). The temporary directories are removed on exit: `examples/cookbook/_shared/fixtures.mjs:39-49`. The demo key: `examples/cookbook/20-measure-before-trust-tools/index.mjs:206`.
 
 </details>
 
@@ -253,7 +253,7 @@ With `signature` set, `skill.admit()` reads the key from `env[keyEnv]` when it r
 
 <details><summary>Source</summary>
 
-The signature gate: `packages/core/src/harness-os/sdk/define-skill.ts:153-168`. The mapping, its grants, memory scope and sandbox policy: `packages/core/src/harness-os/sdk/graduate.ts:62-104`. The default approval policy: `packages/core/src/harness-os/sdk/graduate.ts:18`.
+The signature gate: `packages/core/src/harness-os/sdk/define-skill.ts:153-168`. The mapping, its grants, memory scope and sandbox policy: `packages/core/src/harness-os/sdk/graduate.ts:62-111`. The default approval policy: `packages/core/src/harness-os/sdk/graduate.ts:18`.
 
 </details>
 

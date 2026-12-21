@@ -24,6 +24,7 @@ import {
   createOmega,
   defineTool,
   importOpenApiTools,
+  isOmegaRunInProgressError,
   mediaPart,
   omegaDurableTaskStepIdempotencyKey,
   runAgent,
@@ -4200,7 +4201,88 @@ describe("memory write-gate (omega-memory-write-gate/v0)", () => {
     }
     await firstRun;
 
+    // The first run is still executing, so the duplicate delivery is refused as a run in progress
+    // before it can reach the step; the effect still fires exactly once.
+    expect(isOmegaRunInProgressError(retryError)).toBe(true);
+    expect((retryError as Error).message).toContain("already in progress");
+    expect(execCount).toBe(1);
+  });
+
+  it("journal RESUME: a started step whose owning run is gone fails closed as indeterminate", async () => {
+    const journal = new InMemoryOmegaDurableTaskJournalStore();
+    const stableRunId = "stable-run-indeterminate-orphan-test";
+    let releaseFirst!: () => void;
+    const firstExecutionGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let execCount = 0;
+
+    const probeTool = defineTool({
+      name: "probe",
+      description: "A probe with an externally visible effect.",
+      inputSchema: { type: "object", properties: {} },
+      execute: async () => {
+        execCount += 1;
+        if (execCount === 1) await firstExecutionGate;
+        return { probed: true, seq: execCount };
+      }
+    });
+    class DeterministicProvider implements ModelProvider {
+      readonly id = "indeterminate-provider";
+      readonly supports = ["text"] as const;
+      private turn = 0;
+      constructor(private readonly providerCallId: string) {}
+      async generate(): Promise<ModelResponse> {
+        this.turn += 1;
+        if (this.turn === 1) {
+          return { content: "Probing.", toolCalls: [{ id: this.providerCallId, name: "probe", arguments: {} }] };
+        }
+        return { content: "Done." };
+      }
+    }
+    const agent: AgentSpec = {
+      id: "indeterminate-agent",
+      name: "Indeterminate",
+      instructions: "Probe once.",
+      model: "indeterminate-provider",
+      tools: ["probe"]
+    };
+    let attempt = 0;
+    const makeRuntime = (store: InMemoryOmegaDurableTaskJournalStore) => new OmegaRuntime({
+      providers: new ProviderRegistry().register(new DeterministicProvider(`provider-call-${++attempt}`)),
+      tools: new ToolRegistry().register(probeTool),
+      journal: { store, runId: stableRunId }
+    });
+
+    const firstRun = makeRuntime(journal).run(agent, { input: "go" });
+    let started = false;
+    for (let poll = 0; poll < 100; poll += 1) {
+      started = (await journal.list({ taskId: stableRunId, status: "started" })).length === 1;
+      if (started) break;
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    expect(started).toBe(true);
+
+    // A second store handle over the same records stands in for a fresh process resuming after the
+    // owner crashed: no active run is registered for it, so only the started record is visible.
+    const resumedView = new Proxy(journal, {
+      get(target, property) {
+        const value = Reflect.get(target, property, target) as unknown;
+        return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      }
+    });
+    let retryError: unknown;
+    try {
+      await makeRuntime(resumedView).run(agent, { input: "go" });
+    } catch (error) {
+      retryError = error;
+    } finally {
+      releaseFirst();
+    }
+    await firstRun;
+
     expect(retryError).toBeInstanceOf(Error);
+    expect(isOmegaRunInProgressError(retryError)).toBe(false);
     expect((retryError as Error).message).toContain("external effect is indeterminate");
     expect(execCount).toBe(1);
   });

@@ -29,7 +29,7 @@ import { assertObjectPrototypeClean } from "../../../../scripts/lib/pollution-ha
 
 /** The digests this file printed at c753cf487 (P_POLL_B2_PRINT=1 prints the current ones). */
 const EXPECTED: Readonly<Record<string, string>> = {
-  // OME-1045: re-pinned. One outcome moved toward withheld: case 86, multi-tenant memoryCallerList for an identity naming an orgId
+  // re-pinned. One outcome moved toward withheld: case 86, multi-tenant memoryCallerList for an identity naming an orgId
   // does not return mem_346, a record that names no orgId and is not global or that identity's own user record.
   gate: "5c45d64af01c7ec6f42c04a571287c80691b62d4d84ef4401e728132d515844c",
   exportBundle: "721301fcb4fa272f8159cf10dcd56e9e7622235eb758e49771f16dae0a286e51",

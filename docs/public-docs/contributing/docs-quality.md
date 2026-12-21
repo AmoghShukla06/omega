@@ -30,7 +30,7 @@ CI runs its workspace and docs checks in three parallel Ubuntu jobs with Node.js
 
 <details><summary>Source</summary>
 
-The docs checks in `verify`: `.github/workflows/ci.yml:122-180`. The examples, evidence and site job: `.github/workflows/ci.yml:275-371`. The output job: `.github/workflows/ci.yml:373-417`. The flags: `scripts/check-public-docs.mjs:1221-1284`.
+The docs checks in `verify`: `.github/workflows/ci.yml:122-185`. The examples, evidence and site job: `.github/workflows/ci.yml:280-379`. The output job: `.github/workflows/ci.yml:381-425`. The flags: `scripts/check-public-docs.mjs:1221-1284`.
 
 </details>
 
@@ -293,7 +293,7 @@ The [component](../_templates/core-component.md) and [integration](../_templates
 
 <details><summary>Source</summary>
 
-Outputs: `scripts/check-doc-outputs.mjs:13-36`. Snippets: `scripts/docs/run-snippets.mjs:19-35`. The evidence file: `scripts/docs/evidence/collect.mjs:1-23`, used at `.github/workflows/ci.yml:345-355`.
+Outputs: `scripts/check-doc-outputs.mjs:13-36`. Snippets: `scripts/docs/run-snippets.mjs:19-35`. The evidence file: `scripts/docs/evidence/collect.mjs:1-23`, used at `.github/workflows/ci.yml:350-363`.
 
 </details>
 

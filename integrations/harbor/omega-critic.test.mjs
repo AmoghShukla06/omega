@@ -45,7 +45,7 @@ async function setup(t, options = {}) {
   const critic = script('critic-fixture', (req, n) => options.critic?.(req, n, { root, workdir }) ?? pass);
   const base = { ...leanProfile(), webSearch: false };
   const original = createHarnessAgent({ profile: { ...base, ...options.profile }, provider: agent.provider,
-    instructions: agentInstructions, extraTools: options.agentTools ?? [] });
+    sandboxKind: 'local', instructions: agentInstructions, extraTools: options.agentTools ?? [] });
   const criticTasks = [];
   const runner = withCriticReview(original.runTask, {
     // The v1 compatibility fixtures exercise the changed-files-only reviewer on every host.

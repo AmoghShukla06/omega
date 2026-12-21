@@ -21,7 +21,7 @@ export async function main() {
   const root = tempRoot();
   const config = {
     name: "report-desk",
-    rootDir: join(root, "state"),
+    rootDir: join(root, "state"), sandbox: "local" as const,
     sandboxOptions: { baseDir: join(root, "sandboxes") }
   };
   await leaveACrashedWriter(config); // boot 1 ends with the host dying

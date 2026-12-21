@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/showcases/research-society.md": {
-      "packages/core/src/elastic-society.ts:280-292": [{ "text": "// SCALE membership to the work (capped). More independent units → more members; integrate → fewer.", "sha": "e47e3432d944" }],
+      "packages/core/src/elastic-society.ts:289-301": [{ "text": "// SCALE membership to the work (capped). More independent units → more members; integrate → fewer.", "sha": "e47e3432d944" }],
       "packages/core/src/forge-governed-admission.ts:107-118": [{ "text": "export async function admitForgedToolGoverned(", "sha": "4d7b7f379cdb" }],
       "packages/core/src/forge-run-offer.ts:58-75": [{ "text": "export async function beginForgedToolRun(", "sha": "0c263a460966" }],
       "packages/core/src/forge-run-offer.ts:84-111": [{ "text": "export async function offerAdoptedForgedTools(", "sha": "8e5502358ff6" }],
@@ -15,9 +15,9 @@
       "packages/core/src/runtime-tool-forge.ts:1005-1007": [{ "text": "this.governedAdmission = declaredField(options, \"governedAdmission\"); // P-POLL: never Object.prototype's", "sha": "1e2a26bfa52f" }],
       "packages/core/src/runtime-tool-forge.ts:1259-1299": [{ "text": "private async governAdoption(args: {", "sha": "484590c38419" }],
       "packages/core/src/runtime-tool-forge.ts:220-224": [{ "text": "/** The policy of a forge's tools when it has `governedAdmission` and no `forgedToolApproval`. */", "sha": "2546138e3a4b" }],
-      "packages/core/src/runtime.ts:4464-4466": [{ "text": "if (call.name === \"shell_output\") { const jobId = ownField(call.arguments, \"jobId\"); return execute().then((result) => { if (typeof jobId === \"string\" && shellJobEpochs.get(jobId) === verificationMutationEpoch && shellJobReadSucceeded(result)) { verifyBeforeFinishNeeded = false; if (verifyGate !== undefined) { if (verifyGateFallbackNow()) { verifyGateFallbackUsed = true; verifyGateNeeded = false; } else if (verifyGateShellJobs.get(jobId) === true && verifyGateTestsRan(call, result)) { verifyGateQualifying += 1; verifyGateNeeded = false; } } } return result; }); } if (call.name === \"python_session\") {", "sha": "e335b1ff4fe7" }],
-      "packages/core/src/runtime.ts:4717-4731": [{ "text": "", "sha": "4f1e3623fc2c" }],
-      "packages/core/src/runtime.ts:8505-8519": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
+      "packages/core/src/runtime.ts:4465-4467": [{ "text": "}", "sha": "4d1552e082ef" }],
+      "packages/core/src/runtime.ts:4745-4759": [{ "text": "", "sha": "4f1e3623fc2c" }],
+      "packages/core/src/runtime.ts:8916-8930": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
       "packages/memory/src/event-log/translator.ts:141-147": [{ "text": "const tier = log.effectiveTier(event.id) ?? \"unverified\";", "sha": "19c53049e091" }],
       "packages/memory/src/graph/sources.ts:48-55": [{ "text": "/** One runtime memory record as a graph source. */", "sha": "10ab1d99289b" }],
       "packages/memory/src/ontology/ontology.ts:234-239": [{ "text": "if (subjectSide === \"refused\") {", "sha": "91748dc07e6c" }]

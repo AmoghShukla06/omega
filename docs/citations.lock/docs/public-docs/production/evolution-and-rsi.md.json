@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/evolution-and-rsi.md": {
-      ".github/workflows/ci.yml:94-95": [{ "text": "- name: Check the RSI source-path firewall", "sha": "e4f5ca04f2e7" }],
+      ".github/workflows/ci.yml:98-99": [{ "text": "- name: Check the RSI source-path firewall", "sha": "e4f5ca04f2e7" }],
       "packages/core/src/bayesian-population-improvement.ts:238-296": [{ "text": "export function selectRobustWinner(", "sha": "a4bde41ff15a" }],
       "packages/core/src/bayesian-population-improvement.ts:264-267": [{ "text": "if (sampler === undefined) {", "sha": "dcc7d3c446df" }],
       "packages/core/src/bayesian-population-improvement.ts:298-439": [{ "text": "export async function runBayesianPopulationImprovement(", "sha": "2b191a15a586" }],

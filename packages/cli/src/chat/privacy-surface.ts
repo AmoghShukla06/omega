@@ -23,8 +23,8 @@ import { resolveTelemetryConfig } from "../telemetry/index.js";
  * telemetry, analytics or crash upload), the diagnostics ledger is OFF until the operator opts in, and its
  * entries are redacted + HMAC-chained on the operator's own disk. `/feedback export` (feedback-surface)
  * bundles a redacted, inspectable pack. The automatic network checks that DO run (the launch update check,
- * update/update-command.ts `maybeShowUpdateNotice`; the full-screen chat's models.dev catalog refresh,
- * connect/models-dev.ts `loadModelsDevCatalog`) are listed in {@link AUTOMATIC_NETWORK_CHECKS} with their
+ * update/update-command.ts `maybeShowUpdateNotice`; the full-screen chat's model-list refresh,
+ * connect/model-list-refresh.ts `refreshModelList`) are listed in {@link AUTOMATIC_NETWORK_CHECKS} with their
  * opt-outs, so the posture never implies "no network at all".
  */
 
@@ -34,14 +34,14 @@ const AUTOMATIC_NETWORK_CHECKS = [
     what: "updateCheck",
     label: "Update check",
     when: "omega chat launch, at most once per 24h (detached; never blocks startup)",
-    contacts: "a source checkout's own git remote (git fetch), or the release server you set (OMEGA_RELEASE_BASE_URL; none by default)",
+    contacts: "a source checkout's own git remote (git fetch); for a Homebrew install the tap's formula on raw.githubusercontent.com, for an npm install registry.npmjs.org (a global npm install then updates itself with npm; OMEGA_NO_AUTO_UPDATE=1 stops that); or the release server you set (OMEGA_RELEASE_BASE_URL; none by default)",
     optOut: "OMEGA_NO_UPDATE_CHECK=1"
   },
   {
     what: "modelCatalogRefresh",
     label: "Model catalog",
-    when: "full-screen chat launch, when ~/.omega/models-dev.json is over an hour old",
-    contacts: "https://models.dev/api.json",
+    when: "full-screen chat launch, at most every 6 hours (~/.omega/model-list.json); /model refresh and omega models refresh on demand",
+    contacts: "https://models.dev/api.json, and each connected provider's own model list (OpenAI, OpenRouter, Gemini, Anthropic with an API key, a local Ollama); a key goes only to its own provider",
     optOut: "OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0"
   },
   {

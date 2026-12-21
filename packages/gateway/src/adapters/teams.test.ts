@@ -216,7 +216,7 @@ describe("Teams replies", () => {
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const S5 = "The live dashboard chart is here:\n\n[visits.png](https://dashboards.example.test/lakeside/visits.png)";
   const S9 = "Building the weekly ops report and the queue chart now.\n\nStopped: I couldn't finish this, so nothing was attached. Send your message again the same way to retry. If it fails again, try rewording it.";
   it("polish: send and edit deliver a markdown link and a labelled closing unchanged, with no textFormat", async () => {

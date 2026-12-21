@@ -4,7 +4,7 @@
 
 This page lists what you can import: the runtime (value) exports of `@omega/sdk`, and every subpath that `@omega/core` exports. Summaries are quoted from the source. For an SDK export, the summary is the first sentence of the doc comment above its declaration, and **Declared at** cites that line. A dash means the declaration has no doc comment yet.
 
-The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.0.1`) and `@future-agi/omega-core` (version `1.0.1`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
+The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.8.2`) and `@future-agi/omega-core` (version `1.8.2`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
 
 To import `@omega/sdk` by package name from a built checkout in your own project, [link the SDK package](../how-to/deploy/add-dataset-rows-in-bulk.md#install-the-typescript-sdk).
 
@@ -23,8 +23,8 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | Export | Kind | Summary | Imported from | Declared at |
 | --- | --- | --- | --- | --- |
 | `Client` | class | A LangGraph-style constructor over one existing connect client; construction sends no request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:43` |
-| `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:701` |
-| `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:654` |
+| `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:902` |
+| `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:855` |
 | `FleetClient` | class | Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*), and Core Agent Server (/studio/v1/*). | `./fleet.js` | `packages/sdk/src/fleet.ts:725` |
 | `FleetClientError` | class | Typed error thrown by FleetClient on HTTP, transport, validation, or stream errors. | `./fleet.js` | `packages/sdk/src/fleet.ts:559` |
 | `HarnessSdkError` | class | A typed SDK error. The `HarnessSdkErrorCode` is stable for programmatic handling; `details` carries structured context (never secrets). | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/errors.ts:67` |
@@ -32,12 +32,12 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `RemoteAgentError` | class | A request to a deployed agent that did not succeed: the server's refusal, a network failure, or an answer the client cannot use. | `./remote/index.js` | `packages/sdk/src/remote/errors.ts:8` |
 | `RemoteDefaultSetError` | class | The default preset of an entry is set, and the read of the catalog that follows was refused or failed. | `./remote/index.js` | `packages/sdk/src/remote/errors.ts:59` |
 | `SandboxError` | class | A typed error from a `SandboxProvider`. The `code` is stable for programmatic handling. | `@omega/core/harness-os-sandbox` | `packages/core/src/harness-os/sandbox/errors.ts:56` |
-| `agent` | function | Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along. | `@omega/core` | `packages/core/src/framework.ts:3231` |
+| `agent` | function | Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along. | `@omega/core/framework` | `packages/core/src/framework.ts:3289` |
 | `asTool` | function | Wraps a deployed agent as a tool in core's shape, so one agent can call another agent's deployment like a local tool. | `./remote/index.js` | `packages/sdk/src/remote/as-tool.ts:63` |
 | `connect` | function | Creates a client for a deployed Omega agent (an `omega serve` agent server) at `url` with its bearer token, without sending a request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:211` |
 | `compilePrompt` | function | Fills the `{{variables}}` of a version's template. | `./remote/index.js` | `packages/sdk/src/remote/prompts.ts:170` |
-| `createFleetClient` | function | Factory helper for creating a FleetClient. | `./fleet.js` | `packages/sdk/src/fleet.ts:2041` |
-| `createOmega` | function | Create an Omega app: a registry of agents, model providers and tools over one runtime. | `@omega/core` | `packages/core/src/framework.ts:2858` |
+| `createFleetClient` | function | Factory helper for creating a FleetClient. | `./fleet.js` | `packages/sdk/src/fleet.ts:2044` |
+| `createOmega` | function | Create an Omega app: a registry of agents, model providers and tools over one runtime. | `@omega/core/framework` | `packages/core/src/framework.ts:2894` |
 | `createRunStreamStore` | function | Creates a run stream store over `client`; nothing is sent until `submit` or `join`. | `./remote/index.js` | `packages/sdk/src/remote/stream-store.ts:222` |
 | `defineHarness` | function | Validate a harness config and return a not-yet-started definition. | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/define-harness.ts:75` |
 | `evaluate` | function | Runs `target` on each example and scores each output with `evaluators`, up to `concurrency` examples at once. | `./evaluate.js` | `packages/sdk/src/evaluate.ts:233` |
@@ -48,9 +48,9 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `PromptCompileError` | class | `compile` was given values that do not fit the template: `missing` names each required variable with no value. | `./remote/index.js` | `packages/sdk/src/remote/prompts.ts:121` |
 | `regionalBaseUrl` | function | The control-plane endpoint for `region`, from the OMEGA_DEPLOY_REGION_ENDPOINTS map in `env` (default: this process's environment), checked as `omega deploy --region` checks it: the whole map, before an endpoint is chosen. | `./deployments.js` | `packages/agent-server/src/deploy/region.ts:47` |
 | `remoteGraph` | function | A graph-shaped facade over connect(); no new transport, and state is written only as a new run on the thread. | `./remote/index.js` | `packages/sdk/src/remote/graph.ts:267` |
-| `runAgent` | function | Run a single agent once, without hand-building an app. | `@omega/core` | `packages/core/src/framework.ts:2956` |
+| `runAgent` | function | Run a single agent once, without hand-building an app. | `@omega/core/framework` | `packages/core/src/framework.ts:2992` |
 | `setTraceSink` | function | Sets the sink every traced call records to, or clears it with undefined. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:45` |
-| `tool` | function | Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs. | `@omega/core` | `packages/core/src/framework.ts:3338` |
+| `tool` | function | Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs. | `@omega/core/framework` | `packages/core/src/framework.ts:3396` |
 | `toManagedAgentSpec` | function | Map a one-file agent definition + graduation options into a `ManagedAgentSpecInput`. | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/graduate.ts:62` |
 | `traced` | function | Wraps `fn` so each call records one span (name, kind, input, output, duration, status, error) to the active sink, nested under the traced call that made it. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:214` |
 | `withTraceSink` | function | Runs `fn` with `sink` as the sink of every traced call made under it, however deep and however async. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:48` |
@@ -67,18 +67,18 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 ## `@omega/core` subpath exports
 
-`packages/core/package.json` exports 82 entry points: the package root (`@omega/core`) and 81 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
+`packages/core/package.json` exports 83 entry points: the package root (`@omega/core`) and 82 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6678 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6716 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
 | `@omega/core/sdk-bindings` | No module comment. Values include `OMEGA_SDK_BINDING_LANGUAGES`, `createOmegaSdkBindingPlan`, `formatOmegaSdkBindingPlan`, `listOmegaSdkBindingLanguages`, `renderOmegaSdkBindingFiles`. | `packages/core/src/sdk-bindings.ts` | 5 |
 | `@omega/core/sdk-codegen` | No module comment. Values include `createOmegaSdkClientConformanceFixtures`, `createOmegaSdkCodegenPlan`, `createOmegaSdkConformanceReport`, `createOmegaSdkEnumDescriptors`, `createOmegaSdkModelDescriptors` and 9 more. | `packages/core/src/sdk-codegen.ts` | 14 |
 | `@omega/core/prompts` | No module comment. Values include `FilePromptRegistry`, `InMemoryPromptRegistry`, `applyPromptVersionToAgentSpec`, `createPromptVersion`, `createPromptVersionFromAgentSpec` and 5 more. | `packages/core/src/prompts.ts` | 10 |
-| `@omega/core/contexts` | No module comment. Values include `ASSEMBLY_ONLY_KEYS`, `FileContextRepairPolicyStore`, `FileContextVersionRegistry`, `FileContextVersionRepairPolicyApplicationStore`, `InMemoryContextRepairPolicyStore` and 69 more. | `packages/core/src/contexts.ts` | 74 |
+| `@omega/core/contexts` | No module comment. Values include `ASSEMBLY_ONLY_KEYS`, `FileContextRepairPolicyStore`, `FileContextVersionRegistry`, `FileContextVersionRepairPolicyApplicationStore`, `InMemoryContextRepairPolicyStore` and 72 more. | `packages/core/src/contexts.ts` | 77 |
 | `@omega/core/releases` | Agent releases: a fingerprinted record of one agent version, judged ready or not ready to ship to an environment. | `packages/core/src/releases.ts` | 117 |
 | `@omega/core/online-evals` | Online evaluation of a released agent: turn production runs and eval results into observations, then judge a release against a window of them. | `packages/core/src/online-evals.ts` | 5 |
 | `@omega/core/online-eval-worker` | A scheduled worker that re-judges releases against their online observations and, when allowed, promotes the ones that pass. | `packages/core/src/online-eval-worker.ts` | 8 |
@@ -88,7 +88,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/capability-packs` | No module comment. Values include `FileCapabilityPackInstallStore`, `FileCapabilityPackMutationJournal`, `InMemoryCapabilityPackInstallStore`, `applyCapabilityPackInstall`, `compareSkillVersions` and 16 more. | `packages/core/src/capability-packs.ts` | 21 |
 | `@omega/core/workflow` | No module comment. Values include `AgentWorkflowRunner`, `ReservedSessionIdError`, `WorkflowNodeTimeoutError`, `WorkflowSendLimitError`, `agentWorkflowStreamEventToJson` and 6 more. | `packages/core/src/workflow.ts` | 11 |
 | `@omega/core/workflow-validation` | No module comment. Values include `ReservedSessionIdError`, `WorkflowChildSessionMismatchError`, `assertSerializableWorkflowReducers`, `callerSessionId`, `copyWorkflowOutputValue` and 4 more. | `packages/core/src/workflow-validation.ts` | 9 |
-| `@omega/core/workflow-runs` | No module comment. Values include `FileWorkflowRunStore`, `InMemoryWorkflowRunStore`, `checkedWorkflowPruneKeep`, `checkpointApprovalBindings`, `compareWorkflowRunKeys` and 19 more. | `packages/core/src/workflow-runs.ts` | 24 |
+| `@omega/core/workflow-runs` | No module comment. Values include `FileWorkflowRunStore`, `InMemoryWorkflowRunStore`, `applyCheckpointAppendToRecord`, `checkedWorkflowPruneKeep`, `checkpointApprovalBindings` and 20 more. | `packages/core/src/workflow-runs.ts` | 25 |
 | `@omega/core/agent-communication` | No module comment. Values include `agentCommitmentToJson`, `agentDeliberationContributionToJson`, `agentEndpointToJson`, `agentInteractionEventToJson`, `agentMessageToJson` and 17 more. | `packages/core/src/agent-communication.ts` | 22 |
 | `@omega/core/agent-mailbox` | No module comment. Values include `FileAgentMailboxStore`, `InMemoryAgentMailboxStore`, `OMEGA_AGENT_MAILBOX_DELIVERY_PROTOCOL`, `OMEGA_AGENT_MAILBOX_SESSION_PROTOCOL`, `OMEGA_AGENT_MAILBOX_SNAPSHOT_PROTOCOL` and 18 more. | `packages/core/src/agent-mailbox.ts` | 23 |
 | `@omega/core/agent-orchestration` | No module comment. Values include `OMEGA_AGENT_ORCHESTRATION_PLAN_PROTOCOL`, `OMEGA_AGENT_ORCHESTRATION_RECEIPT_PROTOCOL`, `agentOrchestrationPlanToJson`, `agentOrchestrationReceiptToJson`, `createAgentOrchestrationPlan` and 5 more. | `packages/core/src/agent-orchestration.ts` | 10 |
@@ -129,9 +129,9 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/harness-os-managed-sandbox` | Managed SANDBOX runtime (Phase 6C). Re-export shim: the implementation lives under `./harness-os/managed-sandbox/` (registry, lifecycle, snapshot, metering). | `packages/core/src/harness-os-managed-sandbox.ts` | 48 |
 | `@omega/core/harness-os-society-scheduler` | Compatibility shim. The society mesh + scheduler module was decomposed into `./harness-os/society/`; this file preserves the original public import path. | `packages/core/src/harness-os-society-scheduler.ts` | 34 |
 | `@omega/core/harness-os-realtime-rooms` | Compatibility shim. The realtime room provider module was decomposed into `./harness-os/realtime/`; this file preserves the original public import path. | `packages/core/src/harness-os-realtime-rooms.ts` | 33 |
-| `@omega/core/harness-os-runtime` | Omega Agent Harness OS - runtime composition root (stable public import path). | `packages/core/src/harness-os-runtime.ts` | 52 |
+| `@omega/core/harness-os-runtime` | Omega Agent Harness OS - runtime composition root (stable public import path). | `packages/core/src/harness-os-runtime.ts` | 53 |
 | `@omega/core/harness-os-sdk` | Omega Agent Harness OS - SDK (stable public import path). | `packages/core/src/harness-os-sdk.ts` | 18 |
-| `@omega/core/harness-os-managed-agents` | Managed Deployable Agents (Phase 11) — stable public import path. | `packages/core/src/harness-os-managed-agents.ts` | 135 |
+| `@omega/core/harness-os-managed-agents` | Managed Deployable Agents (Phase 11) — stable public import path. | `packages/core/src/harness-os-managed-agents.ts` | 137 |
 | `@omega/core/harness-os-model-planner` | Model-Driven Planner (Phase 11, executor lane) — stable public import path. | `packages/core/src/harness-os-model-planner.ts` | 9 |
 | `@omega/core/harness-os-agent-definition` | Authorable Agent Definitions (`omega-agent-definition/v1`) — stable public import path. | `packages/core/src/harness-os-agent-definition.ts` | 10 |
 | `@omega/core/harness-os-memory-service` | Phase 18 Managed Memory Service. | `packages/core/src/harness-os-memory-service.ts` | 11 |
@@ -142,7 +142,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/workflow-communication-policies` | No module comment. Values include `FileWorkflowCommunicationPolicyStore`, `InMemoryWorkflowCommunicationPolicyStore`, `createWorkflowCommunicationPolicyRecord`, `filterWorkflowCommunicationPolicyRecords`, `planWorkflowCommunicationPolicyMaterialization` and 7 more. | `packages/core/src/workflow-communication-policies.ts` | 12 |
 | `@omega/core/communication-trace-summary` | Summarize and review how agents communicated in a trace: messages, delegated tasks, context leases, commitments, negotiations and society decisions, as a peer graph with counts. | `packages/core/src/communication-trace-summary.ts` | 2 |
 | `@omega/core/subagents` | No module comment. Values include `CommandSubagentRunner`, `FileSubagentSessionStore`, `InMemorySubagentSessionStore`, `OMEGA_SUBAGENT_SESSION_REPLAY_COMPARISON_PROTOCOL`, `OMEGA_SUBAGENT_SESSION_REPLAY_PROTOCOL` and 15 more. | `packages/core/src/subagents.ts` | 20 |
-| `@omega/core/learning` | No module comment. Values include `ContinualLearningEngine`, `FileLearningArtifactReviewStore`, `FileLearningReleaseChecklistStore`, `FileLearningRunbookStore`, `FileLearningSkillStore` and 54 more. | `packages/core/src/learning.ts` | 59 |
+| `@omega/core/learning` | No module comment. Values include `ContinualLearningEngine`, `FileLearningArtifactReviewStore`, `FileLearningReleaseChecklistStore`, `FileLearningRunbookStore`, `FileLearningSkillStore` and 58 more. | `packages/core/src/learning.ts` | 63 |
 | `@omega/core/personal-tools` | No module comment. Values include `EXTRACT_PDF_MAX_BYTES`, `FILE_READ_MAX_BYTES`, `OMEGA_BUILTIN_PERSONAL_TOOLS`, `VIEW_IMAGE_MAX_BYTES`, `builtInPersonalToolManifest` and 11 more. | `packages/core/src/personal-tools.ts` | 16 |
 | `@omega/core/personal-process` | No module comment. Values include `FilePersonalAgentProcessStore`, `InMemoryPersonalAgentProcessStore`, `PersonalAgentProcessController`, `latestPersonalAgentProcess`, `summarizePersonalAgentProcess`. | `packages/core/src/personal-process.ts` | 5 |
 | `@omega/core/permissions` | No module comment. Values include `FilePermissionStore`, `InMemoryPermissionStore`, `PermissionController`, `ToolPermissionRequiredError`, `assertToolPermissionGrant` and 7 more. | `packages/core/src/permissions.ts` | 12 |
@@ -153,5 +153,6 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/prototype-readiness` | No module comment. Values include `OMEGA_NO_UI_ARTIFACT_PRODUCER_PLAN_PROTOCOL`, `OMEGA_NO_UI_PROTOTYPE_READINESS_PROTOCOL`, `createOmegaNoUiPrototypeReadiness`, `createOmegaNoUiPrototypeReadinessFromArtifacts`, `isOmegaNoUiPrototypeReadiness` and 4 more. | `packages/core/src/prototype-readiness.ts` | 9 |
 | `@omega/core/testing` | Test doubles for agents built on Omega, with no API key and no network: scripted and function-driven models, a live-or-scripted switch with a call cap, a live model matrix across vendors, vendor wire replay, wire-format reply builders, a network guard and a fake Chat Completions server. | `packages/core/src/testing.ts` | 48 |
 | `@omega/core/oss-telemetry` | Privacy-first Open-Source PostHog product analytics and scrubbed crash reporting shared by Omega Studio, Agent Server, SDKs, and editor integrations. | `packages/core/src/oss-telemetry.ts` | 21 |
+| `@omega/core/leaf-utilities` | Helpers that `@omega/sdk`, `@omega/studio-protocol` and the deploy client import without the `@omega/core` root barrel, as one entry point that loads all of them (about 270 modules) when any one is imported: secret masking and redaction, trace events, the proxy-aware fetch, canonical JSON, ids, the run-control model, the workflow-run claim key, breakpoint pauses and approval requests. | `packages/core/src/leaf-utilities.ts` | 39 |
 
 Each subpath's value export names are listed in `scripts/docs/sdk-reference.exports.json`.

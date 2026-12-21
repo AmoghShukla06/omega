@@ -39,7 +39,7 @@ A denial requires `status: 403 | 404` and a caller-safe `reason`. Direct Studio 
 
 <details><summary>Source</summary>
 
-Resources, actions, handler types and lookup: `packages/agent-server/src/serve/auth/actions.ts:21-23`; `packages/agent-server/src/serve/auth/actions.ts:297-321`; `packages/agent-server/src/serve/auth/actions.ts:517-524`; `packages/agent-server/src/serve/auth/actions.ts:579-592`. Handler selection and loopback exception: `packages/agent-server/src/serve/auth/actions.ts:644-652`; `packages/agent-server/src/serve/auth/actions.ts:702-745`. Direct policy dispatch: `packages/agent-server/src/serve/front-server.ts:527-528`; `packages/agent-server/src/serve/front-server.ts:1189-1208`. Denial response: `packages/agent-server/src/serve/front-server.ts:558-562`. Status and built-in refusal test source: `packages/agent-server/src/serve/custom-auth.test.ts:139-149`; `packages/agent-server/src/serve/custom-auth.test.ts:230-242`.
+Resources, actions, handler types and lookup: `packages/agent-server/src/serve/auth/actions.ts:21-23`; `packages/agent-server/src/serve/auth/actions.ts:297-321`; `packages/agent-server/src/serve/auth/actions.ts:517-524`; `packages/agent-server/src/serve/auth/actions.ts:579-592`. Handler selection and loopback exception: `packages/agent-server/src/serve/auth/actions.ts:644-652`; `packages/agent-server/src/serve/auth/actions.ts:702-745`. Direct policy dispatch: `packages/agent-server/src/serve/front-server.ts:558-559`; `packages/agent-server/src/serve/front-server.ts:1266-1285`. Denial response: `packages/agent-server/src/serve/front-server.ts:589-593`. Status and built-in refusal test source: `packages/agent-server/src/serve/custom-auth.test.ts:139-149`; `packages/agent-server/src/serve/custom-auth.test.ts:230-242`.
 
 </details>
 
@@ -47,7 +47,7 @@ Direct authorization uses the admitted principal. Delegated `authorize(method, p
 
 <details><summary>Source</summary>
 
-Callback contracts: `packages/agent-server/src/serve/mounts/types.ts:40-43`; `packages/agent-server/src/serve/mounts/types.ts:82-93`; callback implementation: `packages/agent-server/src/serve/front-server.ts:401-410`; direct dispatch: `packages/agent-server/src/serve/front-server.ts:527-528`. Delegated-policy test source: `packages/agent-server/src/serve/custom-auth.test.ts:210-228`. Cron firing boundary and identity: `packages/agent-server/src/serve/crons.ts:1-13`; `packages/agent-server/src/serve/crons.ts:196-222`. Schedule preset visibility: `packages/agent-server/src/serve/crons.ts:410-415`; `packages/agent-server/src/serve/crons.ts:666-675`; `packages/agent-server/src/serve/crons.ts:701-707`.
+Callback contracts: `packages/agent-server/src/serve/mounts/types.ts:40-43`; `packages/agent-server/src/serve/mounts/types.ts:82-93`; callback implementation: `packages/agent-server/src/serve/front-server.ts:432-441`; direct dispatch: `packages/agent-server/src/serve/front-server.ts:558-559`. Delegated-policy test source: `packages/agent-server/src/serve/custom-auth.test.ts:210-228`. Cron firing boundary and identity: `packages/agent-server/src/serve/crons.ts:1-13`; `packages/agent-server/src/serve/crons.ts:196-222`. Schedule preset visibility: `packages/agent-server/src/serve/crons.ts:410-415`; `packages/agent-server/src/serve/crons.ts:666-675`; `packages/agent-server/src/serve/crons.ts:701-707`.
 
 </details>
 

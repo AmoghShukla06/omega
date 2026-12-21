@@ -15,6 +15,7 @@ import type {
 import { looksLikeDiff, summarizeDiff } from "./markdown-format.js";
 import type { SocietyTree } from "../../society/contract.js";
 import { deriveTuiToolState } from "./tool-result-status.js";
+import { classifyToolProgressCategory, coalesceProgressSegments } from "./tool-progress.js";
 
 export interface TuiAppState {
   readonly messages: readonly TuiMessage[];
@@ -116,55 +117,26 @@ function toolCardFromEvent(tool: TuiTool): TuiToolCard {
     ...(tool.raw !== undefined ? { raw: capSettledToolText(tool.raw) } : {}),
     ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
     ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {}),
+    ...(tool.executionTarget !== undefined ? { executionTarget: tool.executionTarget } : {}),
     ...(diffSummary !== undefined ? { diffSummary } : {}),
     ...(diffTruncated ? { diffTruncated: true } : {}),
     ...(diffTotalLines !== undefined ? { diffTotalLines } : {})
   };
 }
 
-const EXPLORATION_TOOL_OPERATION = /(?:^|[_.:-])(?:fetch|find|get|grep|inspect|list|lookup|navigate|open|query|read|recall|screenshot|search)(?:[_.:-]|$)/;
-const ACTION_TOOL_OPERATION = /(?:^|[_.:-])(?:add|apply|approve|cancel|click|commit|copy|create|delete|disable|dispatch|edit|enable|exec|forget|merge|move|patch|post|push|rebook|remember|remove|rename|reprovision|run|schedule|send|set|shell|spawn|start|stop|submit|tap|toggle|type|update|upload|write)(?:[_.:-]|$)/;
-const STATUS_TOOL = /(?:^|[_.:-])(?:society|workflow|organism|memory|tooling|framework|harness|component|realtime|safety|reality|process)_status$/;
-
-type SettledTool = Pick<TuiToolCard, "name" | "state" | "output">;
-
-function hasDiffOutput(tool: SettledTool): boolean {
-  const out = tool.output ?? "";
-  return out.startsWith("---") || out.startsWith("diff ") || out.includes("\n@@ ") || out.includes("@@ -");
-}
-
-function isCoalescibleTool(tool: SettledTool): boolean {
-  if (tool.state !== "ok") return false;
-  const normalizedName = tool.name.trim().toLowerCase();
-  if (hasDiffOutput(tool) || STATUS_TOOL.test(normalizedName)) return false;
-  return !ACTION_TOOL_OPERATION.test(normalizedName) && EXPLORATION_TOOL_OPERATION.test(normalizedName);
-}
-
-const TOOL_RUN_COALESCE_MIN = 3;
+const TOOL_RUN_COALESCE_MIN = 2;
 
 function flushToolRun(state: TuiAppState): Pick<TuiAppState, "messages" | "toolRun"> {
   if (state.toolRun.length === 0) return { messages: state.messages, toolRun: [] };
 
   const messages = [...state.messages];
-  let explorationRun: TuiToolCard[] = [];
-  const flushExplorationRun = (): void => {
-    if (explorationRun.length >= TOOL_RUN_COALESCE_MIN) {
-      messages.push({ id: nextId("toolgroup"), role: "tool", text: "", toolGroup: explorationRun });
+  for (const segment of coalesceProgressSegments(state.toolRun, TOOL_RUN_COALESCE_MIN)) {
+    if (segment.kind === "group") {
+      messages.push({ id: nextId("toolgroup"), role: "tool", text: "", toolGroup: segment.tools });
     } else {
-      messages.push(...explorationRun.map((tool) => ({ id: nextId("tool"), role: "tool" as const, text: tool.detail ?? "", tool })));
+      messages.push({ id: nextId("tool"), role: "tool", text: segment.tool.detail ?? "", tool: segment.tool });
     }
-    explorationRun = [];
-  };
-
-  for (const tool of state.toolRun) {
-    if (isCoalescibleTool(tool)) {
-      explorationRun.push(tool);
-      continue;
-    }
-    flushExplorationRun();
-    messages.push({ id: nextId("tool"), role: "tool", text: tool.detail ?? "", tool });
   }
-  flushExplorationRun();
   return { messages, toolRun: [] };
 }
 
@@ -216,7 +188,7 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
       if (eventTool.state === "ok" || eventTool.state === "failed") {
         const remaining = tools.filter((t) => t.id !== eventTool.id);
         const card = toolCardFromEvent(eventTool);
-        if (eventTool.state === "ok" && !hasDiffOutput(eventTool) && !STATUS_TOOL.test(eventTool.name.trim().toLowerCase())) {
+        if (eventTool.state === "ok" && classifyToolProgressCategory(card) !== "other") {
           return { ...state, tools: remaining, toolRun: [...state.toolRun, card] };
         }
         const flushed = flushToolRun(state);

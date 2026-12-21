@@ -15,6 +15,14 @@ const connectors: readonly WizardConnectorOption[] = [
   { id: "sms", label: "SMS (Twilio)", summary: "send & receive SMS/MMS", auth: "local-setup", connected: true }
 ];
 
+const manyConnectors: readonly WizardConnectorOption[] = Array.from({ length: 120 }, (_, i) => ({
+  id: `connector-${i + 1}`,
+  label: `Connector ${String(i + 1).padStart(3, "0")}`,
+  summary: `tools for connector ${i + 1}`,
+  auth: "api_key",
+  connected: false
+}));
+
 const start = { step: 0, modelSel: 0 } as const;
 // Reference steps by name so the tests survive step insertions/reordering.
 const MODEL = WIZARD_STEPS.indexOf("model");
@@ -390,6 +398,24 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalled());
   });
 
+  it("a bracketed-pasted digit is text and cannot choose an onboarding path", async () => {
+    const onLogin = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onLogin={onLogin} onStrayInput={onStrayInput} />);
+    stdin.write("[200~"); stdin.write("2"); stdin.write("[201~");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
+  it("keeps a coalesced pasted digit inert when the closing marker shares its chunk", async () => {
+    const onLogin = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onLogin={onLogin} onStrayInput={onStrayInput} />);
+    stdin.write("[200~"); stdin.write("2[201~");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
   it("guided path (press 2) reaches the welcome step with the indicator", async () => {
     const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} />);
     stdin.write("2"); // choose guided
@@ -534,6 +560,51 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     expect(cancelled.effect).toBeUndefined();
     expect(cancelled.state.pending).toBeUndefined();
     expect(cancelled.state.mode).toBe("choose");
+  });
+
+  it.each([24, 34])("connectors step keeps its chrome visible at %i terminal rows", (rows) => {
+    const { lastFrame } = render(
+      <OnboardingWizard
+        theme={defaultTuiTheme}
+        options={options}
+        connectors={manyConnectors}
+        {...noop}
+        rows={rows}
+        initialState={{ mode: "guided", step: CONN, modelSel: 0, connectorSel: 0 }}
+      />
+    );
+    const frame = stripAnsi(lastFrame() ?? "").trimEnd();
+    expect(frame).toContain(`step ${CONN + 1}/${WIZARD_STEP_COUNT}`);
+    expect(frame).toContain("connect your tools");
+    expect(frame).toMatch(/▸ .*Connector 001/);
+    expect(frame).toContain("1-");
+    expect(frame).toContain("of 120");
+    expect(frame.split("\n").length).toBeLessThanOrEqual(rows);
+  });
+
+  it("moving to the last connector keeps it visible and windows out the first", async () => {
+    const view = render(
+      <OnboardingWizard
+        theme={defaultTuiTheme}
+        options={options}
+        connectors={manyConnectors}
+        {...noop}
+        rows={24}
+        initialState={{ mode: "guided", step: CONN, modelSel: 0, connectorSel: 0 }}
+      />
+    );
+    for (let i = 1; i < manyConnectors.length; i += 1) {
+      view.stdin.write("\u001b[B");
+    }
+    await vi.waitFor(() => {
+      const frame = stripAnsi(view.lastFrame() ?? "").trimEnd();
+      expect(frame).toContain(`step ${CONN + 1}/${WIZARD_STEP_COUNT}`);
+      expect(frame).toContain("connect your tools");
+      expect(frame).toMatch(/▸ .*Connector 120/);
+      expect(frame).not.toContain("Connector 001");
+      expect(frame).toContain("of 120");
+      expect(frame.split("\n").length).toBeLessThanOrEqual(24);
+    });
   });
 
   it("BUG-004: onboardingModelStepWindow keeps active cursor visible inside viewport height", () => {

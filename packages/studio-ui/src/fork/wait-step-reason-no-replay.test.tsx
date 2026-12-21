@@ -1,4 +1,4 @@
-// A Wait step's reason line names Replay from here only when there is one (OME-154 review): a wait that ran in the
+// A Wait step's reason line names Replay from here only when there is one (review): a wait that ran in the
 // run's first step has no step before it to replay from, so its line says only that its answer can't be edited.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

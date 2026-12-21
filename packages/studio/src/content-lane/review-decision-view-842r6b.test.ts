@@ -1,4 +1,4 @@
-// OME-842 round 6 (copy-mask lane): with content capture off, an edit request carries the whole argument object, so a
+// round 6 (copy-mask lane): with content capture off, an edit request carries the whole argument object, so a
 // field the reviewer left alone (Order A-1042) is not an edited value. Given the reviewed arguments, the projection
 // masks only the keys whose value differs: the decision view keeps an untouched key equal to the original, and the
 // receipt leaves it out, so "amount edited" is what the chat card and the run record say. Deterministic fixtures only.

@@ -36,7 +36,7 @@ const done: ModelResponse = { content: "Done." };
 
 async function run(profile: HarnessProfile, script: readonly ModelResponse[]) {
   const provider = new ScriptedProvider(script);
-  const result = await createHarnessAgent({ profile: { ...profile, webSearch: false }, provider })
+  const result = await createHarnessAgent({ profile: { ...profile, webSearch: false }, provider, sandboxKind: "local" })
     .runTask({ taskId: "budget", goal: "Write answer.txt.", workdir: workspace(), maxTurns: 12, allowedTools: ["file_write", "shell"] });
   const reminders = (provider.requests.at(-1)?.messages ?? []).filter((message) => message.role === "user" && message.content === VERIFY_GATE_NUDGE_TEXT);
   return { result, provider, reminders };
@@ -59,7 +59,7 @@ describe("HarnessProfile.verifyGateMaxNudges", () => {
 
   it("a budget out of range fails the task before any model request", async () => {
     const provider = new ScriptedProvider([write, done]);
-    const outcome = await createHarnessAgent({ profile: { ...leanProfile({ verifyGateMaxNudges: 9 }), webSearch: false }, provider })
+    const outcome = await createHarnessAgent({ profile: { ...leanProfile({ verifyGateMaxNudges: 9 }), webSearch: false }, provider, sandboxKind: "local" })
       .runTask({ taskId: "budget", goal: "Write answer.txt.", workdir: workspace(), maxTurns: 12, allowedTools: ["file_write", "shell"] })
       .then((result) => ({ result }), (error: unknown) => ({ error }));
     expect(provider.requests).toHaveLength(0);

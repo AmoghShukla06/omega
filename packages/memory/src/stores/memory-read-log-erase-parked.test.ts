@@ -42,7 +42,7 @@ describe("C5: erasing a parked id scrubs the read log", () => {
     dirs.push(dir);
     const file = path.join(dir, "memory.json");
     const sidecar = `${file}.reads.jsonl`;
-    const a = new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* OME-1037 (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
+    const a = new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
     const ana = await a.put({ ...base, content: "Ana keeps ERASURE_CANARY_51" });
     const bo = await a.put({ ...base, content: "Bo note ERASURE_CANARY_52" });
     await a.get(ana.id);
@@ -61,7 +61,7 @@ describe("C5: erasing a parked id scrubs the read log", () => {
     faults.rewrite = false;
     expect(await readFile(sidecar, "utf8")).toContain(bo.id); // the failed scrub left it on disk; A's pending retry stays in A
 
-    const b = new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* OME-1037 (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
+    const b = new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
     expect((await b.listTombstones()).map((entry) => entry.id)).toEqual([bo.id]); // parked, not live
     expect((await b.list()).map((record) => record.id)).not.toContain(bo.id);
     const receipt = await verifiablyDeleteMemory(b, bo.id).then((value) => value, () => undefined);
@@ -78,7 +78,7 @@ describe("C5: erasing a parked id scrubs the read log", () => {
     dirs.push(dir);
     const file = path.join(dir, "memory.json");
     const sidecar = `${file}.reads.jsonl`;
-    const a = new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* OME-1037 (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
+    const a = new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
     const ana = await a.put({ ...base, content: "Ana keeps ERASURE_CANARY_61" });
     const bo = await a.put({ ...base, content: "Bo note ERASURE_CANARY_62" });
     await a.get(ana.id);
@@ -89,7 +89,7 @@ describe("C5: erasing a parked id scrubs the read log", () => {
     faults.rewrite = false;
     expect(await readFile(sidecar, "utf8")).toContain(bo.id); // listed as erased, still in the read log
 
-    const b = new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* OME-1037 (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
+    const b = new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
     expect(await b.erasedIds()).toContain(bo.id);
     const receipt = await verifiablyDeleteMemory(b, bo.id).then((value) => value, () => undefined);
     const after = await readFile(sidecar, "utf8");

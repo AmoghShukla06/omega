@@ -384,6 +384,7 @@ interface LearningSignal {
     readonly source?: string;
     // (undocumented)
     readonly tags?: string[];
+    readonly taskInput?: string;
 }
 
 // @public (undocumented)
@@ -676,6 +677,15 @@ type PermissionRequestStatus = "pending" | "approved" | "rejected" | "expired";
 
 // @public
 interface PermissionStore {
+    consumePerCallGrant?(input: {
+        readonly toolName: ToolName;
+        readonly agentId: string;
+        readonly arguments: JsonObject;
+        readonly userId?: string;
+        readonly workspaceId?: string;
+        readonly reason?: string;
+        readonly match?: (grant: PermissionGrantRecord, request: PermissionRequestRecord | undefined) => boolean;
+    }): Promise<PermissionGrantRecord | undefined>;
     // (undocumented)
     createGrant(input: PermissionGrantRecord): Promise<PermissionGrantRecord>;
     // (undocumented)

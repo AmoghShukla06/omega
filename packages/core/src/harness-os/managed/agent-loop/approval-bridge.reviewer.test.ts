@@ -1,5 +1,5 @@
 /**
- * OME-842 A3: a managed `ApprovalOutcome` names who decided (`reviewerId`), and the approval bridge records that reviewer on
+ * A3: a managed `ApprovalOutcome` names who decided (`reviewerId`), and the approval bridge records that reviewer on
  * the runtime decision. Without one, an approval keeps the `managed-agent` reviewer.
  */
 import { describe, expect, it, vi } from "vitest";

@@ -79,7 +79,8 @@ const selectedBackends = allCommon
   : backends.length > 0
     ? backends
     : [process.env.TUI_SIM_BACKEND ?? "anthropic"];
-const runDir = resolve(outDir ?? resolve(tuiSimulationRunsDir(), label));
+const baseRunsDir = process.env.TUI_SIM_PREFLIGHT_RUNS_DIR ?? process.env.TUI_SIM_RUNS_DIR ?? tuiSimulationRunsDir();
+const runDir = resolve(outDir ?? resolve(baseRunsDir, label));
 const workspaceBase = resolve(process.env.TUI_SIM_WORKSPACE_DIR ?? tuiSimulationWorkspaceDir());
 mkdirSync(runDir, { recursive: true });
 mkdirSync(workspaceBase, { recursive: true });

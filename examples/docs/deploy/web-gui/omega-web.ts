@@ -14,10 +14,8 @@ export interface OmegaWeb {
   /** The server's origin (the printed address without its one-time token). */
   readonly url: string;
   readonly port: number;
-  /** The session cookie the printed address was exchanged for, as a browser would: `call` sends it. */
-  readonly cookie: string;
-  /** The session's scoped `/api/s/<scope>` prefix parsed from `Set-Cookie` `Path=...`. */
-  readonly apiPrefix: string;
+  /** The session token exchanged from the one-time launch address; `call` sends it in `x-omega-web-session`. */
+  readonly sessionToken: string;
   output(): string;
   /** Send the signal and resolve with the exit code (null when the process died by the signal). */
   stop(signal?: NodeJS.Signals): Promise<number | null>;
@@ -74,12 +72,11 @@ export function startOmegaWeb(args: readonly string[], env: NodeJS.ProcessEnv, c
       const port = Number(printed.port);
       const token = printed.searchParams.get("token") ?? (tokenFile === undefined ? "" : readFileSync(tokenFile, "utf8").trim());
       const launchPath = token === "" ? `${printed.pathname}${printed.search}` : `/?token=${encodeURIComponent(token)}`;
-      void exchange(port, launchPath).then(({ cookie, apiPrefix }) => resolve({
+      void exchange(port, launchPath).then(({ sessionToken }) => resolve({
         child,
         url: printed.origin,
         port,
-        cookie,
-        apiPrefix,
+        sessionToken,
         output: () => output,
         stop: (signal = "SIGTERM") => {
           if (child.exitCode === null && child.signalCode === null) child.kill(signal);
@@ -106,31 +103,28 @@ export interface WebAnswer {
   readonly text: string;
 }
 
-/** Opens the printed address once, as the browser does: the one-time token becomes the session cookie it sets. */
-function exchange(port: number, path: string): Promise<{ cookie: string; apiPrefix: string }> {
+/** Opens the printed address once, as the browser does: the one-time token becomes a cookie-free fragment session. */
+function exchange(port: number, path: string): Promise<{ sessionToken: string }> {
   return new Promise((resolve, reject) => {
     const req = httpRequest({ host: "127.0.0.1", port, method: "GET", path, headers: { host: `127.0.0.1:${port}` } }, (res) => {
       res.resume();
-      const setCookie = [res.headers["set-cookie"] ?? []].flat()[0] ?? "";
-      const cookie = setCookie.split(";")[0];
-      const apiPrefix = /;\s*Path=(\/api\/s\/[A-Za-z0-9_-]+)\//i.exec(setCookie)?.[1] ?? "/api";
-      if (res.statusCode === 303 && cookie !== undefined && cookie !== "") resolve({ cookie, apiPrefix });
-      else reject(new Error(`the printed address answered ${String(res.statusCode)} without a session cookie`));
+      const match = /^\/#s=([A-Za-z0-9_-]+)$/.exec(String(res.headers.location ?? ""));
+      if (res.statusCode === 303 && res.headers["set-cookie"] === undefined && match !== null) resolve({ sessionToken: match[1]! });
+      else reject(new Error(`the printed address answered ${String(res.statusCode)} without a fragment session token`));
     });
     req.on("error", reject);
     req.end();
   });
 }
 
-/** One HTTP request to the server over node:http, so the test sets every header, Host and Origin included; with the session cookie. */
+/** One HTTP request to the server over node:http, so the test sets every header, Host and Origin included; with the session header. */
 export function call(
   web: OmegaWeb,
   { method = "GET", path = "/", headers = {}, body }: { method?: string; path?: string; headers?: Record<string, string>; body?: unknown } = {}
 ): Promise<WebAnswer> {
-  const scopedPath = path.startsWith("/api/") && !path.startsWith("/api/s/") ? `${web.apiPrefix}${path.slice(4)}` : path;
   return new Promise((resolve, reject) => {
     const req = httpRequest(
-      { host: "127.0.0.1", port: web.port, method, path: scopedPath, headers: { host: `127.0.0.1:${web.port}`, cookie: web.cookie, ...headers } },
+      { host: "127.0.0.1", port: web.port, method, path, headers: { host: `127.0.0.1:${web.port}`, "x-omega-web-session": web.sessionToken, ...headers } },
       (res) => {
         let text = "";
         res.setEncoding("utf8");

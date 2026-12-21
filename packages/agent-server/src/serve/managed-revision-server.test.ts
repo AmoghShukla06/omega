@@ -135,3 +135,85 @@ it("a managed previous controller registers compensation after its own activatio
   await expect(compensateFailed({ ...compensation, runtime: failedRuntime, expectedAdmissionGeneration: 4 })).rejects.toThrow();
   expect(start).toHaveBeenCalledTimes(2);
 });
+
+it("keeps a candidate prepared across a transient tickets refusal and activates on retry", async () => {
+  await mkdir(SCRATCH, { recursive: true });
+  const root = await mkdtemp(path.join(SCRATCH, "managed-tickets-retry-"));
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const storePath = path.join(root, "studio.sqlite");
+  const store = await StudioDevStore.open({ location: storePath });
+  cleanups.push(() => store.close());
+  const old = { deploymentId: NAME, revision: 1, runtimeId: "old-proc", incarnation: "old-boot" };
+  store.revisionOwnership.register(old, 300_000);
+  store.revisionOwnership.activate(old, 0, 1);
+  const issued = await store.revisionLedger.issueAdmissionTicket({
+    deploymentId: NAME,
+    requestId: "http-steady-ticket-1",
+    runtime: old,
+    bodyTimeoutMs: 300_000
+  });
+  expect(issued.issued).toBe(true);
+
+  const closeServing = vi.fn(async () => undefined);
+  const start = vi.spyOn(serving, "startAgentServer").mockImplementation(async (options) => {
+    await (options as { readonly stage?: { codeReady(worker: never): Promise<void> } }).stage?.codeReady(undefined as never);
+    return { close: closeServing } as unknown as serving.AgentServerHandle;
+  });
+  const prepare = vi.spyOn(revisions, "prepareAgentServerRevision");
+  const controlCredential = mintRevisionControlCredential();
+  const managed = prepareManagedRevisionServer({
+    projectPath: FIXTURE,
+    storePath,
+    host: "127.0.0.1",
+    port: 0,
+    token: BEARER,
+    getuid: () => 1000,
+    env: {
+      OMEGA_DEPLOY_NAME: NAME,
+      OMEGA_DEPLOY_REVISION: "2",
+      OMEGA_REVISION_CONTROL_DIGEST: revisionControlDigest(controlCredential)
+    },
+    revisionMode: "candidate",
+    revisionControlPort: 0,
+    revisionAdmissionGeneration: 1
+  });
+  cleanups.push(() => managed.close());
+  const ready = await managed.ready();
+  const prepared = prepare.mock.results[0]!.value as revisions.PreparedAgentServerRevision;
+  const runtime = (await prepared.ready()).runtime!;
+  const activation = { operationId: "cutover-tickets", runtime, expectedAdmissionGeneration: 1 };
+
+  const postActivate = () => fetch(`http://127.0.0.1:${ready.controlPort}/revision/activate`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${controlCredential}`, "content-type": "application/json" },
+    body: JSON.stringify(activation),
+    signal: AbortSignal.timeout(5_000)
+  });
+
+  const refused = await postActivate();
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({ error: "activation_conflict", cause: "Revision admission refused: tickets" });
+  const stateAfterRefusal = await fetch(`http://127.0.0.1:${ready.controlPort}/revision/state`, {
+    headers: { authorization: `Bearer ${controlCredential}` },
+    signal: AbortSignal.timeout(5_000)
+  });
+  expect(stateAfterRefusal.status).toBe(200);
+  expect(await stateAfterRefusal.json()).toMatchObject({ phase: "prepared", runtime });
+
+  await store.revisionLedger.settleAdmissionTicket({
+    deploymentId: NAME,
+    requestId: "http-steady-ticket-1",
+    accepted: true
+  });
+
+  const activated = await postActivate();
+  expect(activated.status).toBe(200);
+  expect(await activated.json()).toEqual({
+    protocol: 1,
+    phase: "active",
+    operationId: "cutover-tickets",
+    runtime,
+    committedAdmissionGeneration: 2
+  });
+  expect(start).toHaveBeenCalledTimes(1);
+});

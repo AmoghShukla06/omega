@@ -555,6 +555,28 @@ export interface BrowserTargetFacts {
 // @public (undocumented)
 type BrowserToolSource = Pick<OmegaPlaywrightBrowserToolsProvider, "open" | "click" | "type" | "snapshot" | "scroll" | "pressKey" | "hover" | "selectOption" | "waitFor" | "navigate"> & Partial<Pick<OmegaPlaywrightBrowserToolsProvider, "drag" | "handleDialog" | "uploadFile" | "downloadsEnabled" | "waitForDownload" | "aggregateTable" | "domQuery" | "fillForm" | "readRecord" | "siteLinks" | "consoleMessages" | "networkRequests" | "listTabs" | "activateTab" | "closeTab" | "closeTabForModel" | "interactionRecoveryContext" | "contentScreenPage" | "contentScreenScope" | "modelPixelGeneration" | "assertModelPixelPublication" | "typeSecret" | "secretsEnabled">>;
 
+// @public
+export interface BrowserToolsReadiness {
+    readonly chromiumExecutable?: string;
+    readonly playwrightVersion?: string;
+    readonly systemBrowser?: string;
+}
+
+// @public
+export function browserToolsReadiness(options?: BrowserToolsReadinessOptions): BrowserToolsReadiness;
+
+// @public
+export interface BrowserToolsReadinessOptions {
+    // (undocumented)
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    // (undocumented)
+    readonly exists?: (path: string) => boolean;
+    // (undocumented)
+    readonly platform?: string;
+    // (undocumented)
+    readonly resolve?: (id: string) => unknown;
+}
+
 // @public (undocumented)
 export interface BrowserTrajectHookOptions {
     readonly readMemoryIds?: () => readonly string[];

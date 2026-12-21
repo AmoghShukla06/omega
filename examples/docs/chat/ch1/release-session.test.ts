@@ -10,7 +10,7 @@ import { cleanEnv, sandbox } from "./chat-cli.ts";
 import { main as output, WRITERS } from "./release-session-output.ts";
 import { digest, main, onDisk, RELEASE_FILES } from "./release-session.ts";
 
-// OME-1579: where chat's shell gets no Linux mount namespace, `git log` asks first and the /approve grant asks again,
+// where chat's shell gets no Linux mount namespace, `git log` asks first and the /approve grant asks again,
 // so the page's output (and its docs-outputs block, marked requires=mount-namespace) holds only where the namespace does.
 const host = await chatShellHost();
 

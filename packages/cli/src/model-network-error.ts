@@ -233,10 +233,10 @@ export function vendorReplyReason(body: string): string | undefined {
   if (found === undefined) return undefined;
   // Masked whole for registered values (maskForDisplay, environment-variable-name.ts:306) BEFORE the key-shape rules and
   // the whitespace normalization below, which could otherwise change a registered value's spelling so neither cutReason's
-  // own mask nor the output boundary recognises it (OME-50 S5).
+  // own mask nor the output boundary recognises it (S5).
   // A registered key the vendor echoes masked (`sk-…****…0000`) loses its start to maskForDisplay and its masked rest to
   // the 24-character rule: the two adjacent placeholders read as one, as the library prints it (run-model-network-error-r4).
-  const line = regExpReplace(regExpReplace(redactKeyShapes(maskForDisplay(displayText(found, { keepTab: true, keepNewline: true }).replace(/\s+/gu, " "))), /[A-Za-z0-9_\-.*]{24,}/gu, "[redacted]"), /(?:\[redacted\]){2,}/gu, "[redacted]") // masked again over the whitespace-collapsed text (a space-holding value echoed with other whitespace is only the value once collapsed; the 24-character rule would eat its start): OME-50 adversarial r2
+  const line = regExpReplace(regExpReplace(redactKeyShapes(maskForDisplay(displayText(found, { keepTab: true, keepNewline: true }).replace(/\s+/gu, " "))), /[A-Za-z0-9_\-.*]{24,}/gu, "[redacted]"), /(?:\[redacted\]){2,}/gu, "[redacted]") // masked again over the whitespace-collapsed text (a space-holding value echoed with other whitespace is only the value once collapsed; the 24-character rule would eat its start): adversarial r2
     .replace(/\s+/gu, " ")
     .trim()
     .replace(/[.\s]+$/u, "");
@@ -247,11 +247,11 @@ export function vendorReplyReason(body: string): string | undefined {
  * `text` cut to at most `limit` characters, an ellipsis included: at the last space before the cut, and before a link
  * or a `[redacted]` placeholder the cut would fall inside, so either is shown whole or not at all. Text that fits is
  * returned as it is; text that does not is masked WHOLE for registered values (maskForDisplay) before it is cut, so the
- * cut cannot end inside one and leave its start behind (OME-50 S5: no residual, not even the 1-3 bytes the output
+ * cut cannot end inside one and leave its start behind (S5: no residual, not even the 1-3 bytes the output
  * boundary's marker rule lets through). Text with nothing before the cut is `undefined`.
  */
 export function cutReason(text: string, limit: number): string | undefined {
-  const masked = displayText(text, { keepTab: true, keepNewline: true }); // normalised, then masked whole (also across kept tabs and newlines) before the cut below (OME-50 r5)
+  const masked = displayText(text, { keepTab: true, keepNewline: true }); // normalised, then masked whole (also across kept tabs and newlines) before the cut below (r5)
   if (masked.length <= limit) return masked;
   let end = limit - 1;
   for (const whole of masked.matchAll(/https?:\/\/\S+|\[redacted\]/gu)) {
@@ -314,7 +314,7 @@ export function modelErrorDebugView(error: unknown, plain: string, env: NodeJS.P
   // echoes reads `[redacted]`, as in the plain line), cut to 2 KiB. The reply is masked WHOLE for registered values
   // (maskForDisplay, environment-variable-name.ts:306) before key shapes and before the byte cap: a registered value
   // straddling byte 2048 is then already [redacted] when capUtf8 (below) cuts, so no start of it is left with nothing
-  // after it for maskPrintedError to recognise (OME-50 S3, fi-security display-cut ruling).
+  // after it for maskPrintedError to recognise (S3, fi-security display-cut ruling).
   if (refused) lines.push(`Cause: ${capUtf8(echoTailMerged(redactKeyShapes(displayText(withVendorPrefix(message, backend), { keepTab: true, keepNewline: true }))), VENDOR_REPLY_LIMIT_BYTES)}`);
   for (const cause of causesOf(error)) lines.push(`Cause: ${describe(cause)}`);
   const frames = stackFrames(error);

@@ -185,6 +185,39 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
     expect(result.text).toContain("u1");
   });
 
+  it("a new plan after a failed join drops the old plan's finished units (unit ids repeat across plans)", async () => {
+    // Round 1 plans three units that all finish, but the join reads as working notes, so the round fails with no
+    // unit missing and round 2 asks the decomposer again. Its one-unit plan reuses id u0; the old plan's u1 and u2
+    // outputs must not be joined into the new answer.
+    const decomposerReplies = [["old part alpha", "old part beta", "old part gamma"], ["new single lane"]];
+    let decomposeCalls = 0;
+    const joinerInputs: string[] = [];
+    const provider = {
+      id: "elastic-replan-fixture",
+      supports: ["text"],
+      async generate(request: ModelRequest) {
+        const serialized = JSON.stringify(request.messages);
+        if (request.agent.id === "elastic-decomposer") {
+          const reply = decomposerReplies[Math.min(decomposeCalls, decomposerReplies.length - 1)]!;
+          decomposeCalls += 1;
+          return { content: JSON.stringify(reply) };
+        }
+        if (request.agent.id === "elastic-joiner") {
+          joinerInputs.push(serialized);
+          return { content: "Let me think about this. Actually, I should reconsider." };
+        }
+        const unit = ["old part alpha", "old part beta", "old part gamma", "new single lane"].find((u) => serialized.includes(u));
+        return { content: `solved: ${unit ?? "unit"}` };
+      },
+    } as unknown as ModelProvider;
+    const result = await runElasticSocietyChatTurn({ text: "answer the question", provider });
+    expect(decomposeCalls).toBe(2);
+    expect(joinerInputs).toHaveLength(1); // round 2 has one finished unit, so no join call is made
+    expect(result.text).toBe("solved: new single lane");
+    expect(result.text).not.toContain("old part");
+    expect(result.deliverable).toBe(true);
+  });
+
   it("surfaces each member's tool calls onto the tree (agent.tool → toolCount + lastTool per member)", async () => {
     const provider = new ElasticFixtureProvider(["scan pricing pages", "read the docs"]);
     // A tool-capable member runner: unit u0 fires two tools (last = read_file), u1 fires one failing tool.

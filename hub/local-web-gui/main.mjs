@@ -7,8 +7,8 @@
  * answers each request with the model from `liveOrScripted()`: a scripted model by default, so no key
  * and no network. The recipe then drives the API the way the page does: a JSON turn, a streamed (SSE)
  * turn in the same session, the tools, posture and traces views. First it signs in the way a browser does:
- * `omega web` prints an address with a one-time token, and the first request to it is answered with a session
- * cookie (HttpOnly, SameSite=Strict); every /api/ request needs that cookie. Last, it sends the requests another
+ * `omega web` prints an address with a one-time token, and the first request to it redirects to `/#s=<session>`
+ * without setting any cookie; every /api/ request sends that session in `x-omega-web-session`. Last, it sends the requests another
  * website or a DNS-rebinding page would send, and a request with no session, and shows that they are refused
  * before any turn runs.
  *
@@ -155,14 +155,10 @@ function launchOmegaWeb({ args = [], env = webEnv(), workspace = tempDir("omega-
 // 4. Talk to it over plain node:http, so the test controls every header, Host and Origin included.
 export function call(web, { method = "GET", path = "/", headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
-    // Once signed in (see signIn), every request carries the session cookie, as the browser's would,
-    // and routes `/api/*` requests through the session's scoped prefix (`/api/s/<scope>/*`).
-    const session = web.cookie === undefined ? {} : { cookie: web.cookie };
-    const scopedPath =
-      web.apiPrefix && path.startsWith("/api/") && !path.startsWith("/api/s/")
-        ? `${web.apiPrefix}${path.slice(4)}`
-        : path;
-    const req = httpRequest({ host: "127.0.0.1", port: web.port, method, path: scopedPath, headers: { host: `127.0.0.1:${web.port}`, ...session, ...headers } }, (res) => {
+    // Once signed in (see signIn), every request sends the session token in `x-omega-web-session`
+    // (no browser cookies are set, so sibling loopback ports cannot receive it).
+    const session = web.sessionToken === undefined ? {} : { "x-omega-web-session": web.sessionToken };
+    const req = httpRequest({ host: "127.0.0.1", port: web.port, method, path, headers: { host: `127.0.0.1:${web.port}`, ...session, ...headers } }, (res) => {
       let text = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => {
@@ -185,18 +181,18 @@ export function call(web, { method = "GET", path = "/", headers = {}, body } = {
 }
 
 /**
- * Sign in the way a browser does: open the address omega web printed. The server answers 303 with a session cookie
- * (HttpOnly, SameSite=Strict) and sends the browser on to `/`, without the token. The token works once; keep the cookie.
+ * Sign in the way a browser does: open the address omega web printed. The server answers 303 to `/#s=<session>`
+ * with no Set-Cookie header so sibling loopback ports cannot receive a browser cookie. The token works once.
  */
 export async function signIn(web) {
   const reply = await call(web, { path: web.launchPath });
-  const setCookie = String(reply.headers["set-cookie"] ?? "");
-  const cookie = setCookie.split(";")[0];
-  if (reply.status !== 303 || cookie === "") throw new Error(`sign-in was refused: ${reply.status} ${reply.text}`);
-  web.cookie = cookie;
-  const pathMatch = /;\s*Path=(\/api\/s\/[A-Za-z0-9_-]+)\//i.exec(setCookie);
-  web.apiPrefix = pathMatch ? pathMatch[1] : "/api";
-  return { status: reply.status, location: reply.headers.location, setCookie };
+  const location = String(reply.headers.location ?? "");
+  const tokenMatch = /^\/#s=([A-Za-z0-9_-]+)$/.exec(location);
+  if (reply.status !== 303 || reply.headers["set-cookie"] !== undefined || !tokenMatch) {
+    throw new Error(`sign-in was refused: ${reply.status} ${reply.text}`);
+  }
+  web.sessionToken = tokenMatch[1];
+  return { status: reply.status, location: "/#s=<redacted>", setCookie: reply.headers["set-cookie"], hasSessionToken: true };
 }
 
 function apiPath(web, suffix) {
@@ -234,7 +230,7 @@ export async function runWebGuiTour({ model = createModel() } = {}) {
     report.noSession = await call(web, { path: "/api/traces" });
     report.wrongToken = await call(web, { path: "/?token=not-the-token" });
     report.signIn = await signIn(web);
-    report.reusedToken = await call(web, { path: web.launchPath, headers: { cookie: "" } });
+    report.reusedToken = await call(web, { path: web.launchPath, headers: { "x-omega-web-session": "" } });
     const page = await call(web);
     report.page = { status: page.status, contentType: page.contentType, hasChatForm: page.text.includes("/api/chat") };
 
@@ -279,7 +275,7 @@ if (isMain(import.meta.url)) {
   const failure = r.turn1.error ?? (done === undefined ? r.turn2.frames.find((frame) => frame.error)?.error ?? "no done frame" : undefined);
   console.log(`omega web --backend gateway at ${r.url}; model endpoint ${r.endpoint}`);
   console.log(`no session: GET /api/traces ${r.noSession.status} ${r.noSession.json.error}; wrong token ${r.wrongToken.status}`);
-  console.log(`sign in: GET /?token=... ${r.signIn.status} to ${r.signIn.location}, cookie ${/HttpOnly/.test(r.signIn.setCookie) && /SameSite=Strict/.test(r.signIn.setCookie) ? "HttpOnly, SameSite=Strict" : "missing flags"}; the same token again ${r.reusedToken.status}`);
+  console.log(`sign in: GET /?token=... ${r.signIn.status} to ${r.signIn.location}, set-cookie ${r.signIn.setCookie === undefined ? "none" : "present"}; the same token again ${r.reusedToken.status}`);
   console.log(`GET /: ${r.page.status} ${r.page.contentType}`);
   console.log(`turn 1, POST /api/chat: "${r.turn1.reply ?? r.turn1.error}" (${r.turn1.usage?.totalTokens ?? "no"} tokens)`);
   console.log(`turn 2, POST /api/chat/stream: ${streamed} delta frame(s), then ${done ? `done: "${done.reply}"` : "no done frame"}`);

@@ -1,5 +1,5 @@
 /**
- * OME-82 repair r7: the c24b2111 floor of the injection screen's secret read (`flooredSecretRegions` in
+ * repair r7: the c24b2111 floor of the injection screen's secret read (`flooredSecretRegions` in
  * untrusted-tool-result-screen.ts).
  *
  * `neutralise` runs HEAD's read and the frozen c24b2111 read (untrusted-tool-result-screen-base-floor.ts) on the same

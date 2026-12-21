@@ -1,4 +1,4 @@
-// OME-1341: the option set the C+ arm was measured with, applied verbatim to the ported code. Store
+// the option set the C+ arm was measured with, applied verbatim to the ported code. Store
 // and ingest keys go to the stores and the ingest pipeline, retrieval keys to the agent's retrieval
 // policy and the store query, assembly keys to the assembly options. The measured config names the
 // extractor by a model id; a deterministic stub extractor stands in for that model here. Every key

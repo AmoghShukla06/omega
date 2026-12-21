@@ -4,17 +4,17 @@
   "docs": {
     "docs/public-docs/integrations/observability/otlp.md": {
       "packages/cli/src/a2a-command.ts:475-487": [{ "text": "return {", "sha": "b8c0e6d648fb" }],
-      "packages/cli/src/cli-main.ts:1467-1471": [{ "text": "if (command === \"interrupts\") {", "sha": "0dce31c06c2d" }],
+      "packages/cli/src/cli-main.ts:1523-1527": [{ "text": "return;", "sha": "ded2ef9724e5" }],
       "packages/core/src/default-trace-sink.ts:271-279": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "aa69a20af2db" }],
       "packages/core/src/otel-egress-continuation.ts:112-136": [{ "text": "for (const [runId, start] of prior.starts) {", "sha": "ae8619807e68" }],
       "packages/core/src/otel-egress-continuation.ts:139-172": [{ "text": "/** Drop starts kept too long, then the oldest traces' starts past the bound. */", "sha": "3495bdc3047a" }],
-      "packages/core/src/otel-egress-delivery.ts:112-118": [{ "text": "const response = await settings.fetch(url, {", "sha": "757e2bd581f0" }],
+      "packages/core/src/otel-egress-delivery.ts:118-124": [{ "text": "const response = await settings.fetch(url, {", "sha": "757e2bd581f0" }],
       "packages/core/src/otel-egress-delivery.ts:66-67": [{ "text": "/** The sink's default: two attempts, no delay, any failure retried. */", "sha": "9f27f4497412" }, { "text": "/** The sink's default: two attempts, no delay, any failure retried. */", "sha": "9f27f4497412" }],
-      "packages/core/src/otel-egress-delivery.ts:96-127": [{ "text": "export async function postWithRetry(", "sha": "5267222c26b6" }, { "text": "export async function postWithRetry(", "sha": "5267222c26b6" }],
+      "packages/core/src/otel-egress-delivery.ts:96-127": [{ "text": "export async function postWithRetry(", "sha": "0a6aa24b5fd7" }, { "text": "export async function postWithRetry(", "sha": "0a6aa24b5fd7" }],
       "packages/core/src/otel-egress.ts:1004-1023": [{ "text": "export function parseOtlpHeaders(raw: string | undefined): Record<string, string> {", "sha": "26d71f82a6ac" }],
       "packages/core/src/otel-egress.ts:1025-1051": [{ "text": "function positiveInt(raw: string | undefined, fallback: number): number {", "sha": "11c77acda53b" }],
-      "packages/core/src/otel-egress.ts:1095-1140": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "ab3f68ac3755" }],
-      "packages/core/src/otel-egress.ts:1121-1124": [{ "text": "requestTimeoutMs: positiveInt(", "sha": "1b21d3074490" }, { "text": "requestTimeoutMs: positiveInt(", "sha": "1b21d3074490" }],
+      "packages/core/src/otel-egress.ts:1095-1144": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "6d9c373a841c" }],
+      "packages/core/src/otel-egress.ts:1111": [{ "text": "const resolvedRequestTimeoutMs = positiveInt(env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? env.OTEL_EXPORTER_OTLP_TIMEOUT, DEFAULT_REQUEST_TIMEOUT_MS);", "sha": "2fc4bdf16f11" }, { "text": "const resolvedRequestTimeoutMs = positiveInt(env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? env.OTEL_EXPORTER_OTLP_TIMEOUT, DEFAULT_REQUEST_TIMEOUT_MS);", "sha": "2fc4bdf16f11" }],
       "packages/core/src/otel-egress.ts:323-327": [{ "text": "const DEFAULT_BATCH_SIZE = 128;", "sha": "51dac1985cf3" }],
       "packages/core/src/otel-egress.ts:367-376": [{ "text": "* Valid non-zero lowercase W3C ids pass through unchanged; only local or invalid ids are hashed.", "sha": "a57dbb2d1ce3" }],
       "packages/core/src/otel-egress.ts:385-388": [{ "text": "export function resolveTracesUrl(endpoint: string): string {", "sha": "25b22bac4da9" }],
@@ -39,7 +39,7 @@
       "packages/core/src/otel-genai-metrics.ts:255-260": [{ "text": "const requestHeaders = new Headers(headers);", "sha": "4e5a9a5512dd" }],
       "packages/core/src/otel-genai-metrics.ts:40-48": [{ "text": "export function startOtelGenAiMetrics(env: Readonly<Record<string, string | undefined>>, headers: Readonly<Record<string, string>>) {", "sha": "779816035c39" }],
       "packages/core/src/otel-genai-spans.ts:432-437": [{ "text": "return {", "sha": "9c7a8974204c" }],
-      "packages/core/src/runtime.ts:2371-2376": [{ "text": "/** The resolved `spendBudget` option; see {@link OmegaRuntimeOptions.spendBudget}. */", "sha": "e1de74ab630b" }]
+      "packages/core/src/runtime.ts:2372-2377": [{ "text": "/** The resolved `spendBudget` option; see {@link OmegaRuntimeOptions.spendBudget}. */", "sha": "e1de74ab630b" }]
     }
   }
 }

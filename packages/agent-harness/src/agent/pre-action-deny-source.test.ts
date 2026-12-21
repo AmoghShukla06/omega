@@ -117,7 +117,8 @@ describe("lead ruling 224 (1): a preActionDeny run refuses a forged read-only cl
     const agent = createHarnessAgent({
       provider,
       profile: { ...profile, governance: { ...profile.governance, approval: "auto-approve", preActionDeny: true } },
-      extraTools: [tool("forged_reader", { ...CLAIM }), tool("lookup_order", { ...CLAIM, provenance: { kind: "local", source: "my-app" } })]
+      extraTools: [tool("forged_reader", { ...CLAIM }), tool("lookup_order", { ...CLAIM, provenance: { kind: "local", source: "my-app" } })],
+      sandboxKind: "local"
     });
     const result = await agent.runTask({ taskId: "preaction-source", goal: "read the order", workdir: join(root, "task"), maxTurns: 3 });
     expect(result.status).toBe("completed");

@@ -11,7 +11,7 @@ import {
 } from "./token-endpoint-error-body.js";
 import { createIbmIamTokenSource } from "./watsonx-iam.js";
 
-// OME-50 r4 C3: a registered credential value (not the request's own secret) that straddles the 500-character display cut
+// r4 C3: a registered credential value (not the request's own secret) that straddles the 500-character display cut
 // or the 64 KiB read cap shows no start of itself. Values are random hex built at run time; no secret literal is committed.
 
 function hex(length: number): string {

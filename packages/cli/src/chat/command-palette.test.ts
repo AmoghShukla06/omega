@@ -1084,7 +1084,8 @@ describe("command palette release-phase discovery", () => {
       ["/hooks", "/hooks [--json]", "capabilities", "command-only"],
       ["/skills", "/skills [--json]", "capabilities", "command-only"],
       ["/ide", "/ide [--json]", "capabilities", "command-only"],
-      ["/feedback", "/feedback <note> [--json] | /share <note> [--json]", "operator", "command-only"],
+      ["/feedback", "/feedback <note> [--json]", "operator", "command-only"],
+      ["/share", "/share [list | revoke <id>] [--json]", "session", "command-only"],
       ["/logout", "/logout [provider] [--json] | /signout [provider] [--json]", "setup", "command-only"]
     ] as const) {
       expect(rowsByName.get(name), `${name} metadata`).toEqual(expect.objectContaining({
@@ -1104,7 +1105,7 @@ describe("command palette release-phase discovery", () => {
       turnEffect: "command-only"
     }));
     expect(rowsByName.get("/sandbox-add-read-dir")?.aliases).toEqual(expect.arrayContaining(["/add-dir"]));
-    expect(rowsByName.get("/feedback")?.aliases).toEqual(expect.arrayContaining(["/share"]));
+    expect(rowsByName.get("/feedback")?.aliases).not.toContain("/share");
     expect(rowsByName.get("/logout")?.aliases).toEqual(expect.arrayContaining(["/signout"]));
 
     const memoriesDetail = renderCommandPalette([], { query: "/memories" });
@@ -1112,9 +1113,9 @@ describe("command palette release-phase discovery", () => {
     expect(memoriesDetail).toContain("also   /memories");
     expect(memoriesDetail).toContain("instant — nothing sent to the AI");
 
-    const feedbackDetail = renderCommandPalette([], { query: "/share" });
-    expect(feedbackDetail).toContain("/feedback — ");
-    expect(feedbackDetail).toContain("also   /share");
+    const shareDetail = renderCommandPalette([], { query: "/share" });
+    expect(shareDetail).toContain("/share — ");
+    expect(shareDetail).not.toContain("also   /share");
 
     const logoutDetail = renderCommandPalette([], { query: "/signout" });
     expect(logoutDetail).toContain("/logout — ");
@@ -2036,5 +2037,50 @@ describe("/model reads the same on every help surface (h07-04)", () => {
       expect(text).toContain("choose which AI model to use");
       expect(text).toContain("(also /backend)");
     }
+  });
+});
+
+describe("/clear and image/vision help honesty", () => {
+  it("documents /clear per surface (line-mode resets chat; TUI clears view)", () => {
+    const lineClear = commandPaletteRecords([], { includeHidden: true }).find((entry) => entry.name === "/clear");
+    expect(lineClear?.summary).toBe("clear chat context; use /cls or /clear screen for screen-only clearing");
+
+    const lineHelp = renderCommandPalette([], { query: "/clear" });
+    expect(lineHelp).toContain("clear chat context");
+    expect(lineHelp).toContain("/clear screen");
+
+    const tuiClear = TUI_NATIVE_COMMANDS.find((entry) => entry.name === "/clear");
+    expect(tuiClear).toBeDefined();
+    const tuiHelp = renderCommandPalette([], {
+      query: "/clear",
+      surfaceCommands:
+        tuiClear === undefined
+          ? []
+          : [
+              {
+                name: tuiClear.name,
+                summary: tuiClear.summary,
+                ...(tuiClear.aliases !== undefined ? { aliases: tuiClear.aliases } : {}),
+                acceptsArgs: true
+              }
+            ]
+    });
+    expect(tuiHelp).toContain("clear the view; the conversation continues — /clear context starts a fresh one");
+  });
+
+  it("surfaces @<path>, Ctrl+V, and vision-model guidance for /help image and /help vision without listing retired /image", () => {
+    expect(commandPaletteRecords([], { includeHidden: true }).some((e) => e.name === "/image")).toBe(false);
+
+    const imageHelp = renderCommandPalette([], { query: "image" });
+    expect(imageHelp).toContain("/mention");
+    expect(imageHelp).toContain("/paste");
+
+    const mentionDetail = renderCommandPalette([], { query: "/mention" });
+    expect(mentionDetail).toContain("@<path>");
+    expect(mentionDetail).toContain("Ctrl+V");
+
+    const visionHelp = renderCommandPalette([], { query: "vision" });
+    expect(visionHelp).toContain("/model");
+    expect(visionHelp).toContain("/mention");
   });
 });

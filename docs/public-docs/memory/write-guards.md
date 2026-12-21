@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1192-1204`, `packages/core/src/runtime.ts:11076-11148`, `packages/memory/src/stores/memory.ts:13683-13785`. The three write sites: `packages/core/src/runtime.ts:3835-3856`, `packages/core/src/runtime.ts:7878-7910`, `packages/core/src/runtime.ts:9255-9273`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1200-1212`, `packages/core/src/runtime.ts:11377-11449`, `packages/memory/src/stores/memory.ts:13825-13927`. The three write sites: `packages/core/src/runtime.ts:3837-3858`, `packages/core/src/runtime.ts:8127-8159`, `packages/core/src/runtime.ts:9664-9682`.
 
 </details>
 
@@ -699,7 +699,7 @@ The governed runtime puts this gate in front of its memory event log, with the d
 import { createMemoryScopeRef, defineHarness, MemoryEventLogError } from "@omega/core";
 
 export async function screenOnTheGovernedLog(rootDir: string) {
-  const harness = await defineHarness({ name: "memory-desk", rootDir }).start();
+  const harness = await defineHarness({ name: "memory-desk", rootDir, sandbox: "local" }).start();
   try {
     const scope = createMemoryScopeRef({ id: "user-alice", scope: "user", userId: "alice" });
     const producer = { id: "support-agent", source: "conversation" as const };
@@ -932,7 +932,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:12766-12777`.
+`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:12908-12919`.
 
 </details>
 
@@ -945,7 +945,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11170-11187`.
+`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11514-11531`.
 
 </details>
 
@@ -984,7 +984,7 @@ Neither is stored. `conversationFactScreenCounts(receipt.rawRecords)` returns th
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:1306-1362`, `packages/memory/src/stores/memory-store-write-gate.ts:423-510`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8512`, `packages/core/src/runtime.ts:8536`.
+`packages/memory/src/ingest/pipeline.ts:1306-1362`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8923`, `packages/core/src/runtime.ts:8949`.
 
 </details>
 

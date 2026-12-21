@@ -50,7 +50,7 @@ describe("harness society phase persistence", () => {
   it("appends phases to the configured sink and annotates existing runtime ids of member and integrating runs", async () => {
     const { root, workdir, traceFile } = scratch();
     const provider = planned(() => "PRIVATE MODEL TEXT");
-    const result = await createHarnessAgent({ profile: rewriteProfile(), provider, workdirRoot: root }).runTask({
+    const result = await createHarnessAgent({ profile: rewriteProfile(), provider, workdirRoot: root, sandboxKind: "local" }).runTask({
       taskId: "timed", goal: "PRIVATE GOAL", workdir, seedFiles: [{ path: "seed.txt", contents: "PRIVATE SEED" }],
       metadata: { traceFile, credential: "PRIVATE CREDENTIAL", arbitrary: { text: "PRIVATE METADATA" } },
     });
@@ -92,7 +92,8 @@ describe("harness society phase persistence", () => {
     for (const withOwnId of [false, true]) {
       const { root, workdir, traceFile } = scratch();
       const handle = createHarnessAgent({ profile: leanProfile({ webSearch: false }),
-        provider: functionModel({ id: "phase-fake", respond: () => "done" }), workdirRoot: root });
+        provider: functionModel({ id: "phase-fake", respond: () => "done" }), workdirRoot: root,
+        sandboxKind: "local" });
       const metadata = { traceFile, societyRunId: "caller-run", subtaskId: "caller-part", societyMember: "caller-member", societyAttempt: 7,
         ...(withOwnId ? { societyId: "caller-society" } : {}) };
       const previous = Object.getOwnPropertyDescriptor(Object.prototype, "societyId");
@@ -146,7 +147,8 @@ describe("harness society phase persistence", () => {
     if (kind === "own accessor") Object.defineProperty(metadata, "societyId", { get() { getterReads++; return "accessor-society"; } });
     if (kind === "class value") Object.defineProperty(CallerMetadata.prototype, "societyId", { value: "inherited-society" });
     const result = await createHarnessAgent({ profile: leanProfile({ webSearch: false }),
-      provider: functionModel({ id: "phase-fake", respond: () => "done" }), workdirRoot: root }).runTask({
+      provider: functionModel({ id: "phase-fake", respond: () => "done" }), workdirRoot: root,
+      sandboxKind: "local" }).runTask({
       taskId: "non-data-identity", goal: "goal", workdir, metadata, seedFiles: [{ path: "seed.txt", contents: "seed" }],
     });
     expect(result.status).toBe("completed"); expect(getterReads).toBe(0);
@@ -159,7 +161,8 @@ describe("harness society phase persistence", () => {
   it("rejects an own societyId accessor when its descriptor inherits a polluted value", async () => {
     const { root, workdir, traceFile } = scratch();
     const handle = createHarnessAgent({ profile: leanProfile({ webSearch: false }),
-      provider: functionModel({ id: "phase-fake", respond: () => "done" }), workdirRoot: root });
+      provider: functionModel({ id: "phase-fake", respond: () => "done" }), workdirRoot: root,
+      sandboxKind: "local" });
     let getterReads = 0, pollutedDescriptorReads = 0;
     const target = { traceFile, societyRunId: "caller-run", subtaskId: "caller-part", societyMember: "caller-member", societyAttempt: 1 };
     Object.defineProperty(target, "societyId", { get() { getterReads++; return "accessor-society"; } });
@@ -214,10 +217,10 @@ describe("harness society phase persistence", () => {
   it("default-off and a sink that cannot append leave execution unchanged", async () => {
     const provider = planned();
     const plain = scratch();
-    const first = await createHarnessAgent({ profile: profile(), provider, workdirRoot: plain.root }).runTask({ taskId: "plain", goal: "goal", workdir: plain.workdir });
+    const first = await createHarnessAgent({ profile: profile(), provider, workdirRoot: plain.root, sandboxKind: "local" }).runTask({ taskId: "plain", goal: "goal", workdir: plain.workdir });
     expect(existsSync(plain.traceFile)).toBe(false);
     const broken = scratch(); mkdirSync(broken.traceFile); // appendFileSync will throw EISDIR.
-    const second = await createHarnessAgent({ profile: profile(), provider, workdirRoot: broken.root }).runTask({
+    const second = await createHarnessAgent({ profile: profile(), provider, workdirRoot: broken.root, sandboxKind: "local" }).runTask({
       taskId: "broken", goal: "goal", workdir: broken.workdir, metadata: { traceFile: broken.traceFile },
     });
     expect([second.status, second.output, second.turns]).toEqual([first.status, first.output, first.turns]);
@@ -262,7 +265,7 @@ describe("harness society phase persistence", () => {
   it("times width-one seeding where it actually runs, in the first member", async () => {
     const { root, workdir, traceFile } = scratch();
     const provider = planned();
-    await createHarnessAgent({ profile: profile(1), provider, workdirRoot: root }).runTask({
+    await createHarnessAgent({ profile: profile(1), provider, workdirRoot: root, sandboxKind: "local" }).runTask({
       taskId: "seed-one", goal: "goal", workdir, seedFiles: [{ path: "seed.txt", contents: "seed" }], metadata: { traceFile },
     });
     const events = readEvents(traceFile), seed = phases(events, "seed");
@@ -278,7 +281,7 @@ describe("harness society phase persistence", () => {
       if ((request.tools?.length ?? 0) > 0) controller.abort();
       return "done";
     });
-    const result = await createHarnessAgent({ profile: profile(), provider, workdirRoot: root }).runTask({
+    const result = await createHarnessAgent({ profile: profile(), provider, workdirRoot: root, sandboxKind: "local" }).runTask({
       taskId: "abort", goal: "goal", workdir, metadata: { traceFile }, signal: controller.signal,
     });
     expect(result.status).toBe("canceled");

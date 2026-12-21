@@ -220,7 +220,7 @@ export interface TrajectDBOptions {
   readonly maxStepsPerTrajectory?: number;
   /** Optional fail-open JSONL file path for non-blocking append-only persistence. */
   readonly persistPath?: string;
-  /** Optional live `future-agi/trajectdb` v1.6.0 Rust client for real-time span/score/RLVR streaming. */
+  /** Optional live `future-agi/trajectdb` v1.12.0 Rust client for real-time span/score/RLVR streaming. */
   readonly remoteClient?: TrajectClient;
   /** Optional URL to auto-construct a `TrajectClient` (`OMEGA_TRAJECTDB_URL` / `TRAJECTDB_URL`). */
   readonly remoteUrl?: string;

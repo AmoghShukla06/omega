@@ -30,6 +30,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { ownField, setOwn } from "./own-fields.js";
+import { dedupeSocietyLearningHits } from "./society-learning-dedup.js";
 import { renderSocietyChildHandoffs, type SocietyChildHandoff } from "./society-child-handoff.js";
 import { societyCriterionExactClaims } from "./society-criterion-contract.js";
 import { inheritSocietyDeadlineIdentity, isSocietyDeadlineError } from "./society-deadline-error.js";
@@ -180,7 +181,7 @@ import { renderMeshInbox } from "./society-mesh-bus.js";
 import { recordInteractionTraceToTraceSink } from "./a2a-client.js";
 import type { TraceSink } from "./types.js";
 import { startSocietyLeaseRenewal, type SocietyLeaseRenewal } from "./society-lease-renewal.js";
-import { openSocietyDurableQueueFile, removeSocietyDurableQueueFile } from "./society-durable-queue-file.js";
+import { openSocietyDurableQueueFile, releaseSocietyDurableQueueFile, removeSocietyDurableQueueFile } from "./society-durable-queue-file.js";
 import type { SocietyMeshBus } from "./society-mesh-bus.js";
 import type {
   SocietyMemberTaskLifecycleInput,
@@ -1460,11 +1461,18 @@ export interface SocietyDurableDispatchRuntimeOptions {
    * of the same `societyId` resumes from the file only with `resume: true`; without it, a subtask the file shows completed
    * gets no lease and fails without running. When omitted, the run uses a new file of its own,
    * `<cwd>/.omega/societies/<societyId>/run-<ms>-<id>.jsonl`, so a re-run never finds another run's items; `resume`
-   * reopens the newest such file of its `societyId`. The run removes that file when it ends `completed` or its
-   * `societyId` was not declared, and each run first removes such files not written for seven days. When the file
-   * cannot be made, the queue is in memory for the run and `errors` says why.
+   * reopens the newest such file of its `societyId`. That default file is written per event without an fsync: a killed
+   * process loses no event, an operating-system crash or power loss can lose the latest ones. The run removes it when it
+   * ends `completed` or its `societyId` was not declared; such files not written for seven days are removed in the
+   * background after a later run starts. When the file cannot be made, the queue is in memory for the run and `errors` says why.
    */
   readonly queueFilePath?: string;
+  /**
+   * Keep the queue in memory, with no file, for a run nothing will resume (`omega society run` and `omega chat` set
+   * it). Default `false`. Leases, settlement and the receipt work as usual, without `queueFilePath`. With
+   * `queueFilePath` or `resume: true`, `runSociety` throws a `TypeError`.
+   */
+  readonly inMemory?: boolean;
   /**
    * Resume the run of the same `societyId` from `queueFilePath`. Default `false`. Each subtask the file
    * shows completed, with an artifact whose recorded digest matches it, made for the same work, is not run
@@ -2000,8 +2008,8 @@ export interface SocietyRuntimeOptions {
   /**
    * DURABLE DISPATCH, on unless this is `false` (or `enabled: false`). Each subtask's lifecycle (submit → lease →
    * settle) is carried by the durable society dispatch plane, and a subtask runs only under a lease the plane
-   * granted. Lifecycle events are appended to a JSONL file and fsynced: `queueFilePath`, else a file of the
-   * run's own under `.omega/societies/<societyId>/` in the working directory, removed when the run ends `completed`.
+   * granted. Lifecycle events are appended to a JSONL file: `queueFilePath` (fsynced), else a file of the run's own
+   * under `.omega/societies/<societyId>/` in the working directory (not fsynced), removed when the run ends `completed`.
    * `resume: true` lets a re-run of the same `societyId` reuse the subtasks it completed. `false` coordinates in
    * process only, with no queue and no receipt. See {@link SocietyDurableDispatchRuntimeOptions}.
    */
@@ -2635,9 +2643,10 @@ function fallbackGoalSubject(goal: string): string {
 /** What the model integrator (`integrate: true`) is told. */
 const SOCIETY_INTEGRATOR_INSTRUCTIONS =
   "You integrate the work of a society of agents into one final answer to its goal. Below are the goal and each " +
-  "member's result. Write the single answer the goal asks for from those results only: keep each part's facts and " +
-  "decisions, resolve overlaps between parts, and do not add what no result says. Name each part listed as not " +
-  "done instead of filling it in.";
+  "member's result. Write the single complete answer the goal asks for from those results only: preserve concrete " +
+  "details, figures, code blocks, and any output format requested by the goal; keep each part's facts and " +
+  "decisions, resolve overlaps and contradictions between parts, and do not add what no result says. Name each part " +
+  "listed as not done instead of filling it in.";
 
 /** The model integrator's input: the goal, each part's artifact (each within its share of the handoff budget), the parts not done and the conflicts. */
 function societyIntegratorInput(input: SocietyIntegrationInput): string {
@@ -2975,6 +2984,9 @@ export async function runSociety(
       "durableDispatch.resume needs the societyId of the run to resume (policy.societyId): the default id is random."
     );
   }
+  if (durableOptions?.inMemory === true && (durableOptions.queueFilePath !== undefined || durableResume)) {
+    throw new TypeError("durableDispatch.inMemory keeps the queue in memory: it takes no queueFilePath and cannot resume.");
+  }
   const maxConcurrentSubtasks = options.maxConcurrentSubtasks ?? 1;
   if (!Number.isSafeInteger(maxConcurrentSubtasks) || maxConcurrentSubtasks < 1) {
     throw new RangeError(
@@ -3274,6 +3286,7 @@ export async function runSociety(
     plannedOwners,
     // Above 1 the planner is told how many members work at the same time; at 1 it gets the text it always got.
     ...(maxConcurrentSubtasks > 1 ? { maxConcurrentSubtasks } : {}),
+    ...(options.integrate !== undefined && !(maxConcurrentSubtasks > 1) ? { hasIntegrator: true } : {}),
     onPlanShape: (record) => { plannedShape.record = record; },
     // An admitted plan is the host's, not the planner's: a chain in it is not judged.
     ...(decompositionIsFixed ? { fixedPlan: true } : {}), requireChainReason: options.requireChainReason ?? maxConcurrentSubtasks > 1,
@@ -4212,11 +4225,13 @@ export async function runSociety(
             })
           : [];
 
-      // Recall context from shared memory
+      // Recall context from shared memory (deduplicate repeated society learning flags so
+      // identical flags cannot crowd stored artifacts out of the top-3 recall window).
       let recalledContext = "";
       if (memberHandle !== undefined) {
         try {
-          const hits = await memberHandle.recall(subtaskId, 3);
+          const rawHits = await memberHandle.recall(subtaskId, 12);
+          const hits = dedupeSocietyLearningHits(rawHits, 3);
           recalledContext = hits.map((h) => h.content).join(" ");
         } catch (error) {
           recordSharedMemoryFailure("recall", error);
@@ -5553,6 +5568,10 @@ export async function runSociety(
       return;
     }
     try {
+      const existing = await handle.recall(content, 10);
+      if (existing.some((hit) => hit.sourceScope === "society" && hit.content === content)) {
+        return;
+      }
       await handle.remember({ content, metadata }, "society");
     } catch (error) {
       recordSharedMemoryFailure("write", error);
@@ -5870,7 +5889,7 @@ export async function runSociety(
   // the newest). A default file that cannot be made leaves the queue in memory, so the default never fails a run.
   let durableQueueFilePath = durableOptions?.queueFilePath;
   let durableDefaultQueueFile = false;
-  if (durableDispatchEnabled && durableQueueFilePath === undefined) {
+  if (durableDispatchEnabled && durableQueueFilePath === undefined && durableOptions?.inMemory !== true) {
     const opened = openSocietyDurableQueueFile({ societyId, resume: durableResume });
     if ("queueFilePath" in opened) {
       durableQueueFilePath = opened.queueFilePath;
@@ -5893,7 +5912,8 @@ export async function runSociety(
       members: society.members.map((m) => ({ id: m.endpoint.id, role: m.role })),
       nowIso: nowIsoFn,
       now: clock,
-      ...(queueFilePath !== undefined ? { queueFilePath } : {}),
+      // The caller's file is fsynced per event, as documented; the run's own default file is not (no fsync on the loop).
+      ...(queueFilePath !== undefined ? { queueFilePath, durable: !durableDefaultQueueFile } : {}),
     });
     try {
       durablePlane = createDurablePlane(durableQueueFilePath);
@@ -5905,6 +5925,7 @@ export async function runSociety(
       // in-memory queue. A caller's queueFilePath leaves no lease to run under: every subtask then fails with this
       // reason (durableProduceAndLease) instead of running outside the queue it was asked to use.
       if (durableDefaultQueueFile) {
+        if (durableQueueFilePath !== undefined) releaseSocietyDurableQueueFile(durableQueueFilePath);
         durableQueueFilePath = undefined;
         durableDefaultQueueFile = false;
         try {
@@ -7228,6 +7249,8 @@ export async function runSociety(
     // without a declared societyId can never be named by one.
     if (durableDefaultQueueFile && durableQueueFilePath !== undefined && (status === "completed" || declaredSocietyId === undefined)) {
       removeSocietyDurableQueueFile(durableQueueFilePath);
+    } else if (durableDefaultQueueFile && durableQueueFilePath !== undefined) {
+      releaseSocietyDurableQueueFile(durableQueueFilePath);
     }
   }
 

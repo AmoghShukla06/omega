@@ -105,7 +105,8 @@ function scenario(elapsedAtSteps: readonly number[], batchSize = 1, options: {
     extraTools: [work],
     // A host sandbox forces direct assembly: the binding cannot describe its private restrictions.
     ...(options.hostSuppliedSandbox ? { sandboxFor: () => createSandbox({ mode: "local", root }) } : {}),
-    workdirRoot: root
+    workdirRoot: root,
+    sandboxKind: "local"
   });
   const run = (options: Partial<AgentTaskInput> = {}) => handle.runTask({
     taskId: "deadline-wrapup", goal: GOAL, workdir: root, allowedTools: [work.name], ...options

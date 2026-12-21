@@ -54,7 +54,7 @@ export const BACKEND_SLASH_SLOW_AFTER_MS = 1_500;
 const OFFLINE_MUTATING_OR_EXEC_SLASHES: ReadonlySet<string> = new Set([
   "/model", "/models", "/mode", "/browser", "/add", "/approve", "/add-dir",
   "/goal", "/agent", "/agents", "/run", "/test", "/lint", "/git", "/effort",
-  "/think", "/fast", "/plan", "/delegate", "/compact", "/rewind",
+  "/think", "/fast", "/plan", "/btw", "/delegate", "/compact", "/rewind",
   "/undo", "/redo", "/fork", "/verify", "/review", "/commit", "/branch",
   "/permissions", "/pin", "/unpin", "/schedule", "/bg", "/cancel-task", "/merge-task"
 ]);

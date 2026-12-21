@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OtelEgressSink, type OtelEgressStats } from "./otel-egress.js";
 import type { TraceEvent } from "./types.js";
 
-// OME-2374: `exported` counts spans while `recorded`/`dropped` count events, so loss could not be read
+// `exported` counts spans while `recorded`/`dropped` count events, so loss could not be read
 // from stats(). `exportedEvents` and `droppedEvents` share the unit of `recorded`.
 
 interface WireSpan { readonly traceId: string; readonly spanId: string; readonly parentSpanId?: string }
@@ -58,7 +58,7 @@ function orphans(spans: readonly WireSpan[]): WireSpan[] {
   return spans.filter((span) => span.parentSpanId !== undefined && span.parentSpanId !== "" && !ids.has(span.parentSpanId));
 }
 
-describe("OME-2374: OtelEgressSink stats report export and loss in one unit", () => {
+describe("OtelEgressSink stats report export and loss in one unit", () => {
   it("default queue: 1,000 concurrent runs export every event and every span, with no orphans", async () => {
     const { fetch, spans } = collector();
     const sink = new OtelEgressSink({ flushOnExit: false, endpoint: "http://collector.test:4318", fetch });

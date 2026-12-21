@@ -10,7 +10,7 @@ import { createLivingMemoryCoordinator } from "./living-memory-bridge.js";
 import { checkpointCompletedTurn, isQuestionOnlyUserInput } from "./turn-checkpoint.js";
 import { deriveClosedLoopOutcome, isMemoryAbstentionSummary, recordClosedLoopActionEpisode } from "../living-memory-hook.js";
 
-// OME-2453: in a project many agents share, question copies, task episodes and action episodes filled every recall
+// in a project many agents share, question copies, task episodes and action episodes filled every recall
 // slot and the fact that answers the question was never shown to the model.
 
 const AGENT: AgentSpec = {
@@ -26,7 +26,7 @@ const agentKey = (i: number) => `a${String(i).padStart(5, "0")}`;
 const vaultCode = (i: number) => `VC${String((i * 7919) % 1_000_000).padStart(6, "0")}`;
 const question = (i: number) => `What is the vault code for agent ${agentKey(i)}? Answer with the code only.`;
 
-describe("OME-2453 shared-project recall", () => {
+describe("shared-project recall", () => {
   it("classifies question-only turns", () => {
     expect(isQuestionOnlyUserInput("What is the vault code for agent a00911?")).toBe(true);
     expect(isQuestionOnlyUserInput("What is the vault code for agent a00911? Answer with the code only.")).toBe(true);

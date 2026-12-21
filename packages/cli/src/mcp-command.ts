@@ -5,6 +5,7 @@ import type { McpClient } from "@omega/core";
 import type { McpProbeTarget } from "./chat/mcp-probe.js";
 import { connectHomeDir } from "./connect/store.js";
 import { defaultOpenBrowser } from "./auth-command.js";
+import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
 import { ownField } from "./own-fields.js";
 import {
   McpOAuthError,
@@ -36,7 +37,8 @@ export interface McpServerEntry {
   name: string;
   /** stdio transport: the command to spawn (omit for an http server). */
   command?: string;
-  args?: string[];
+  args?: readonly string[];
+  pluginId?: string;
   env?: Record<string, string>;
   /** http (remote) transport: the Streamable-HTTP endpoint URL, or the event-stream URL with `transport: "sse"`. */
   url?: string;
@@ -62,7 +64,7 @@ export interface McpCommandIo {
   /** W3-01 `omega mcp login` seams (tests drive the OAuth flow offline; prod uses real browser/network). */
   readonly openBrowser?: (url: string) => void | Promise<void>;
   readonly oauthFetch?: typeof fetch;
-  readonly readPaste?: (prompt: string) => Promise<string>;
+  readonly readPaste?: (prompt: string) => Promise<string>; readonly pickOAuthRedirectUri?: () => Promise<string>; // seam: discovery's pinned redirect
   readonly driveOAuthCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
 }
 
@@ -82,7 +84,10 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(unknownFlagError("omega mcp list", unknown, MCP_LIST_FLAGS, "listed"));
       return 2;
     }
-    const servers = readServers(file);
+    const diskServers = readServers(file);
+    const mergedServers = scope === "user"
+      ? mergePluginMcpServers(diskServers, { env: io.env ?? process.env }).servers
+      : diskServers;
     // W1-09 — `--json` emits the machine receipt the chat surfaces advertise (`omega mcp list --json`).
     // Secret VALUES never print: env/header entries are reduced to their key names.
     if (rest.includes("--json")) {
@@ -90,8 +95,8 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
         protocol: "omega-mcp-list/v1",
         scope,
         file,
-        total: servers.length,
-        servers: servers.map((s) => ({
+        total: mergedServers.length,
+        servers: mergedServers.map((s) => ({
           name: s.name,
           transport: s.url !== undefined ? s.transport ?? "http" : "stdio",
           ...(s.command !== undefined ? { command: s.command } : {}),
@@ -101,26 +106,28 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
           headerNames: Object.keys(s.headers ?? {}).sort(),
           ...(s.authTokenEnv !== undefined ? { authTokenEnv: s.authTokenEnv } : {}),
           trusted: s.trusted === true,
-          enabled: s.enabled !== false
+          enabled: s.enabled !== false,
+          ...(s.pluginId !== undefined ? { pluginId: s.pluginId } : {})
         })),
         safety: { secretValuesPrinted: false, serverAutoStart: false }
       })}\n`);
       return 0;
     }
-    if (servers.length === 0) {
+    if (mergedServers.length === 0) {
       out(`No MCP servers configured (${scope} scope: ${file}).\n` +
           `Add one:  omega mcp add <name> <command> [args…] [--env K=V] [--trusted]\n` +
           `Example:  omega mcp add filesystem npx -y @modelcontextprotocol/server-filesystem /tmp\n`);
       return 0;
     }
     out(`MCP servers (${scope} scope):\n`);
-    for (const s of servers) {
+    for (const s of mergedServers) {
       const target = s.url
         ? `${s.url} (${s.transport ?? "http"})`
         : `${s.command ?? "?"}${s.args && s.args.length ? " " + s.args.join(" ") : ""}`;
       const flags = [
         ...(s.enabled === false ? ["disabled"] : []),
         s.trusted ? "trusted" : "gated",
+        ...(s.pluginId !== undefined ? [`plugin:${s.pluginId}`] : []),
         ...(s.env ? [`${Object.keys(s.env).length} env`] : []),
         ...(s.authTokenEnv ? [`auth:${s.authTokenEnv}`] : [])
       ].join(", ");
@@ -305,7 +312,23 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     }
     const json = rest.includes("--json");
     const name = positionals(rest)[0];
-    const entry = readServers(file).find((s) => s.name === name);
+    const diskEntry = readServers(file).find((s) => s.name === name);
+    const pluginEntry = diskEntry === undefined && scope === "user"
+      ? mergePluginMcpServers(readServers(file), { env: io.env ?? process.env }).plugins.servers.find((s) => s.name === name)
+      : undefined;
+    const entry: McpServerEntry | undefined = diskEntry ?? (pluginEntry === undefined ? undefined : {
+      name: pluginEntry.name,
+      ...(pluginEntry.command !== undefined ? { command: pluginEntry.command } : {}),
+      ...(pluginEntry.args !== undefined ? { args: [...pluginEntry.args] } : {}),
+      ...(pluginEntry.env !== undefined ? { env: { ...pluginEntry.env } } : {}),
+      ...(Object.hasOwn(pluginEntry, "url") && pluginEntry.url !== undefined ? { url: pluginEntry.url } : {}),
+      ...(pluginEntry.transport !== undefined && pluginEntry.transport !== "stdio" ? { transport: pluginEntry.transport } : {}),
+      ...(pluginEntry.authTokenEnv !== undefined ? { authTokenEnv: pluginEntry.authTokenEnv } : {}),
+      ...(pluginEntry.headers !== undefined ? { headers: { ...pluginEntry.headers } } : {}),
+      ...(pluginEntry.trusted !== undefined ? { trusted: pluginEntry.trusted } : {}),
+      ...(pluginEntry.enabled !== undefined ? { enabled: pluginEntry.enabled } : {}),
+      ...(pluginEntry.pluginId !== undefined ? { pluginId: pluginEntry.pluginId } : {})
+    });
     if (!entry) {
       if (json) {
         out(`${JSON.stringify({ protocol: "omega-mcp-get/v1", scope, name: maskEchoedField(name ?? null), found: false })}\n`);
@@ -341,6 +364,15 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     }
     const result = setMcpServerEnabled(name, sub === "enable", scope, io);
     if (!result.found) {
+      const pluginServer = scope === "user"
+        ? mergePluginMcpServers(readServers(file), { env: io.env ?? process.env }).plugins.servers.find(
+            (s) => s.name.toLowerCase() === name.toLowerCase() && s.pluginId !== undefined
+          )
+        : undefined;
+      if (pluginServer !== undefined) {
+        out(`MCP server '${pluginServer.name}' is managed by plugin ${pluginServer.pluginId} — run: omega plugins ${sub} ${pluginServer.pluginId}\n`);
+        return 1;
+      }
       out(`No MCP server '${maskEchoedField(name)}' in ${maskEchoedSpan(scope)} scope.\n`);
       return 1;
     }
@@ -436,7 +468,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-logout/v1", ...result, receipt: result.receipt?.entryId ?? null })}\n` : `${mcpLogoutReceiptLine(result)}\n`);
       return 0;
     }
-    const resolved = resolveMcpOAuthProvider({ name: entry.name, ...(entry.url !== undefined ? { url: entry.url } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) });
+    const resolved = await resolveOrDiscoverMcpOAuth(entry, file, scope, io, out); // URL-only servers discover OAuth
     if (!resolved.ok) {
       out(`${maskEchoedSpan(resolved.reason)}\n`);
       return 2;
@@ -456,7 +488,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-login/v1", server: result.server, scopes: result.scopes, receipt: result.receipt.entryId })}\n` : `${mcpLoginReceiptLine(result)}\n`);
       return 0;
     } catch (error) {
-      out(`Login failed for '${maskEchoedSpan(entry.name)}': ${maskCaughtErrorText(error, error instanceof McpOAuthError ? error.message : error instanceof Error ? error.message : String(error))}\n`);
+      out(`Login failed for '${maskEchoedSpan(entry.name)}': ${maskCaughtErrorText(error, error instanceof McpOAuthError ? error.message : error instanceof Error ? error.message : String(error))}\n${busyRedirectHint(error, entry)}`);
       return 1;
     }
   }
@@ -473,6 +505,26 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     const before = readServers(file);
     const after = before.filter((s) => s.name !== name);
     if (after.length === before.length) {
+      const pluginServer = scope === "user" && name !== undefined
+        ? mergePluginMcpServers(before, { env: io.env ?? process.env }).plugins.servers.find(
+            (s) => s.name.toLowerCase() === name.toLowerCase() && s.pluginId !== undefined
+          )
+        : undefined;
+      if (pluginServer !== undefined) {
+        if (json) {
+          out(`${JSON.stringify({
+            protocol: "omega-mcp-remove/v1",
+            scope,
+            name: pluginServer.name,
+            removed: false,
+            pluginId: pluginServer.pluginId,
+            note: `managed by plugin ${pluginServer.pluginId} — run: omega plugins remove ${pluginServer.pluginId}`
+          })}\n`);
+        } else {
+          out(`MCP server '${pluginServer.name}' is managed by plugin ${pluginServer.pluginId} — run: omega plugins remove ${pluginServer.pluginId}\n`);
+        }
+        return 1;
+      }
       if (json) {
         out(`${JSON.stringify({ protocol: "omega-mcp-remove/v1", scope, name: maskEchoedField(name ?? null), removed: false })}\n`);
       } else {
@@ -536,7 +588,7 @@ function mcpHelpText(): string {
       `  omega mcp login <name> [--paste] [--scope …] [--json]   (OAuth 2.1: PKCE loopback, or --paste for headless)\n` +
       `  omega mcp logout <name> [--scope …] [--json]   (revoke the stored token; keeps the receipt trail)\n` +
       `  omega mcp remove <name> [--scope …] [--json]\n` + `  omega mcp serve --spec <file> [--http [--port <n>]] [--backend <vendor>]   (serve an agent to MCP clients; see 'omega mcp serve --help')\n\n` +
-      `Configure OAuth on a remote server so login can authorize it:\n` +
+      `OAuth on a remote server: 'omega mcp login <name>' discovers it from the URL and registers a client; or set it by hand:\n` +
       `  omega mcp add <name> --url <https://…> --oauth-authorize <URL> --oauth-token <URL> --oauth-client-id <ID> [--oauth-scope <s>]…\n\n` +
       `User-scope servers (the default) are bridged into the chat agent's governed tool set on the next\n` +
       `'omega chat' (or immediately via '/mcp reconnect <name>' inside a running chat — no restart).\n` +
@@ -810,3 +862,48 @@ function trustedServerNote(trusted: boolean | undefined): string {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
 import { writeShortMcpCredentialWarnings } from "./mcp-credential-floor.js";
+
+/**
+ * resolve a login-ready provider; for a URL-only server (no complete `oauth` block) discover the
+ * authorization server (RFC 9728 / RFC 8414), register a public client (RFC 7591) when no client id was given,
+ * and keep the result on the entry so later logins and token refreshes use the same client. Fields the user
+ * configured win over discovered ones. Defined last so the lines above keep their numbers.
+ */
+async function resolveOrDiscoverMcpOAuth(
+  entry: McpServerEntry, file: string, scope: string, io: McpCommandIo, out: (text: string) => void
+): Promise<ReturnType<typeof resolveMcpOAuthProvider>> {
+  const entryUrl = ownField(entry, "url");
+  const resolved = resolveMcpOAuthProvider({ name: entry.name, ...(entryUrl !== undefined ? { url: entryUrl } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) });
+  if (resolved.ok || typeof entryUrl !== "string") return resolved;
+  try {
+    const discovered = await discoverMcpOAuthConfig({
+      serverUrl: entryUrl,
+      ...(entry.oauth !== undefined ? { configured: entry.oauth } : {}),
+      ...(io.oauthFetch !== undefined ? { fetch: io.oauthFetch } : {}),
+      ...(io.pickOAuthRedirectUri !== undefined ? { pickRedirectUri: io.pickOAuthRedirectUri } : {})
+    });
+    upsert(file, { ...entry, oauth: discovered.oauth });
+    out(
+      `Discovered OAuth for '${maskEchoedSpan(entry.name)}' at ${maskEchoedSpan(discovered.issuer)}` +
+      `${discovered.registered ? ` and registered client ${maskEchoedSpan(discovered.oauth.clientId ?? "")}` : ""} (saved to ${maskEchoedSpan(scope)} scope).\n`
+    );
+    return resolveMcpOAuthProvider({ name: entry.name, url: entryUrl, oauth: discovered.oauth });
+  } catch (error) {
+    const why = error instanceof McpOAuthDiscoveryError ? error.message : error instanceof Error ? error.message : String(error);
+    out(`OAuth discovery failed for '${maskEchoedSpan(entry.name)}': ${maskCaughtErrorText(error, why)}\n`);
+    return resolved;
+  }
+}
+
+/** the pinned loopback redirect port is taken: say how to get a new one instead of a bare EADDRINUSE. */
+function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
+  if ((error as { code?: unknown } | null)?.code !== "EADDRINUSE") return "";
+  const redirect = entry.oauth?.redirectUri ?? "the redirect";
+  return (
+    `The login listens on ${maskEchoedSpan(redirect)}, and another program holds that port. Close it and retry, or re-add the server ` +
+    `(omega mcp remove ${maskEchoedSpan(entry.name)}, then omega mcp add ${maskEchoedSpan(entry.name)} --url <URL>) so the next login registers a new port.\n`
+  );
+}
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";

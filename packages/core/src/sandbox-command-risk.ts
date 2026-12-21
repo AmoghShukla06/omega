@@ -28,8 +28,18 @@
  *   to `high` so they require explicit approval.
  */
 import { createHash } from "node:crypto";
-import { ownField } from "./own-fields.js";
-import { SHELL_PROGRAMS, argsReadProgramFromStdin, stdinProgramGrammar } from "./shell-line-wrappers.js";
+import { ownField, regExpTest } from "./own-fields.js";
+import { readOnlyBinaryWriteTargets } from "./shell-file-writes.js";
+import { parseShellEvents } from "./shell-line-commands.js";
+import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import {
+  COMMAND_WRAPPERS,
+  SHELL_PROGRAMS,
+  argsReadProgramFromStdin,
+  scanShellInvocation,
+  scanWrapper,
+  stdinProgramGrammar
+} from "./shell-line-wrappers.js";
 import {
   classifyOmegaCommandRisk,
   createOmegaWorkerCommandApproval,
@@ -306,29 +316,502 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
 }
 
 const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel"])],
-  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package"])],
+  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel", "--registry"])],
+  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package", "--tag", "--before"])],
   ["yarn", new Set(["--cwd", "--modules-folder", "--cache-folder", "--registry", "--network-concurrency", "--mutex"])],
   ["bun", new Set(["--cwd", "--config", "-c", "--env-file", "--preload", "-r"])]
 ]);
 
-function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
-  const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
-  let i = 0;
-  while (i < args.length) {
-    const token = args[i] ?? "";
-    if (token === "--") return args[i + 1];
-    if (token.startsWith("-")) {
-      if (!token.includes("=") && valueFlags?.has(token) && i + 1 < args.length) {
-        i += 2;
-        continue;
+const PACKAGE_RUNNER_REMOTE_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["pnpm", new Set(["dlx", "exec"])],
+  ["yarn", new Set(["dlx"])],
+  ["npm", new Set(["exec", "exe", "x"])], // npm expands the unique abbreviation `exe` to `exec` (`ex` is ambiguous)
+  ["bun", new Set(["x"])]
+]);
+
+const PACKAGE_RUNNER_BOOLEAN_FLAGS = new Set([
+  "-y", "--yes", "-q", "--quiet", "-s", "--silent", "-v", "--verbose",
+  "-g", "--global", "-D", "--save-dev", "-P", "--save-prod", "-O", "--save-optional",
+  "--json", "--dry-run", "--ignore-scripts", "--offline", "--prefer-offline",
+  "--legacy-peer-deps", "--foreground-scripts", "--force", "--workspaces", "--ws",
+  "-S", "--save", "-E", "--save-exact", "--save-peer"
+]);
+
+/**
+ * npm's option parser lets a boolean option take a following literal `true` or `false`,
+ * and `null` when the option's type list includes it (`--yes`, `--workspaces`).
+ */
+const PACKAGE_RUNNER_BOOLEAN_VALUES = new Set(["true", "false", "null"]);
+
+/** Longest argv the option scan walks; longer runner commands fail closed. */
+const PACKAGE_RUNNER_MAX_SCAN_ARGS = 512;
+
+// Initializers: given a package operand they fetch and run a remote package (`npm init <pkg>` is
+// `npm exec create-<pkg>`; pnpm, yarn and bun `create <pkg>` likewise). npm's command table
+// (lib/utils/cmd-list.js) resolves `create`, `innit` and each unique prefix listed here to `init`; bun
+// takes `c` for `create`. With no operand (`npm init`, `npm init -y`) they only write a local package.json.
+const PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["npm", new Set(["init", "ini", "innit", "inni", "inn", "create", "creat", "crea", "cre", "cr"])],
+  ["pnpm", new Set(["create"])],
+  ["yarn", new Set(["create"])],
+  ["bun", new Set(["create", "c"])]
+]);
+
+// `npm init` options that take a value in every npm release from 9 on (npm's own option types, read by nopt): the
+// word after one is that value, not the initializer operand. `--init-type` is not here: npm 9 and 10 do not know it,
+// take it as boolean, and run the next word as the initializer.
+const NPM_INITIALIZER_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--init-author-name",
+  "--init-author-email",
+  "--init-author-url",
+  "--init-license",
+  "--init-module",
+  "--init-version",
+  "--scope"
+]);
+
+/**
+ * True when the words after an initializer subcommand hold a package operand, as each tool parses them:
+ * - npm (nopt): options are skipped, with the value of an option that takes one and an explicit `true`/`false`
+ *   after any other (`--yes true`). An unknown option is boolean, so the word after it is the operand (fails
+ *   closed). After `--` any word is an operand.
+ * - pnpm: any word, even one that looks like an option (`pnpm create --silent` fetches `create---silent`).
+ * - yarn and bun: any word that is not an option; an option never takes the next word (`yarn create --verbose true`
+ *   fetches `create-true`).
+ */
+function hasInitializerOperand(program: string, rest: readonly string[]): boolean {
+  if (program === "pnpm") return rest.length > 0;
+  if (program !== "npm") return rest.some((word) => !(word.startsWith("-") && word.length > 1));
+  const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get("npm");
+  for (let i = 0; i < rest.length; i += 1) {
+    const token = rest[i] ?? "";
+    if (token === "--") return i + 1 < rest.length;
+    if (token.startsWith("-") && token.length > 1) {
+      if (token.includes("=")) continue;
+      const next = rest[i + 1];
+      if (valueFlags?.has(token) || NPM_INITIALIZER_VALUE_FLAGS.has(token) || next === "true" || next === "false") i += 1;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+// How deep the initializer scan follows nested shells (`bash -c`, `env -S`) and substitutions (`$(…)`, `<(…)`).
+// Past it the scan fails closed (rated a remote initializer). Wrappers do not count: each one only shortens the argv.
+const INITIALIZER_SCAN_MAX_DEPTH = 8;
+
+/** A shell word as text: its literal text, or `$NAME` / `$(…)` for an expansion (never an option, so an operand). */
+function shellWordText(word: ShellWord): string {
+  return word.parts
+    .map((part) => (part.kind === "text" ? part.text : part.kind === "param" ? `$${part.name}` : "$(…)"))
+    .join("");
+}
+
+/**
+ * True when a simple command of the line runs an initializer with a package operand, also behind a wrapper the
+ * command splitter follows (`sudo`, `env`, `env -S`, `timeout`, `xargs`…), inside `$(…)` or `<(…)`, or in a
+ * `bash -c` script. It reads the shell's own words, so a quoted value stays one word
+ * (`--init-author-name 'Jane Doe'`), `&&`, `||`, `;`, `|`, a newline or a `#` comment end the command, and
+ * redirections are not words.
+ */
+function lineRunsRemoteInitializer(line: string, depth: number): boolean {
+  return depth > INITIALIZER_SCAN_MAX_DEPTH || tokensRunRemoteInitializer(lexShellLine(line).tokens, depth);
+}
+
+function tokensRunRemoteInitializer(tokens: readonly ShellToken[], depth: number): boolean {
+  if (depth > INITIALIZER_SCAN_MAX_DEPTH) return true;
+  for (const event of parseShellEvents(tokens)) {
+    const words = event.kind === "command" ? [...event.assignments, ...event.words] : "words" in event ? (event.words ?? []) : [];
+    for (const word of words) {
+      for (const part of word.parts) {
+        if ((part.kind === "command-sub" || part.kind === "process-sub") && tokensRunRemoteInitializer(part.body, depth + 1)) {
+          return true;
+        }
       }
+    }
+    if (event.kind === "command" && event.words.length > 0 && argvRunsRemoteInitializer(event.words.map(shellWordText), depth)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// GNU coreutils env's long options and whether each takes a value. Like getopt_long, env accepts any unique prefix of
+// a name (`--spl` is `--split-string`).
+const ENV_LONG_OPTIONS: ReadonlyMap<string, "none" | "required" | "optional"> = new Map([
+  ["argv0", "required"],
+  ["block-signal", "optional"],
+  ["chdir", "required"],
+  ["debug", "none"],
+  ["default-signal", "optional"],
+  ["help", "none"],
+  ["ignore-environment", "none"],
+  ["ignore-signal", "optional"],
+  ["list-signal-handling", "none"],
+  ["null", "none"],
+  ["split-string", "required"],
+  ["unset", "required"],
+  ["version", "none"]
+]);
+// env's short options: GNU's `-i`, `-0`, `-v` (and space and tab, which GNU accepts as no-op options) take no value;
+// GNU's `-a`, `-C`, `-S`, `-u` and BSD's `-P`, `-L`, `-U` take one, attached or as the next word.
+const ENV_SHORT_FLAGS = "i0v \t";
+const ENV_SHORT_VALUE_OPTIONS = "aCSuPLU";
+
+type EnvOptionScan =
+  | { readonly kind: "program"; readonly index: number }
+  | { readonly kind: "split"; readonly text: string; readonly next: number }
+  | { readonly kind: "uncertain" }
+  | { readonly kind: "none" };
+
+function envLongOption(name: string): string | undefined {
+  if (ENV_LONG_OPTIONS.has(name)) return name;
+  const matches = [...ENV_LONG_OPTIONS.keys()].filter((option) => option.startsWith(name));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/**
+ * env's options from `words[start]` on, as env parses them (options stop at the first word that is not one, then
+ * `NAME=value` words set variables). `split` is a `-S`/`--split-string` value: env rebuilds its argv from the
+ * string's words and the words after it, and parses its options again. `uncertain` is an option env does not
+ * know, an ambiguous prefix, or a missing value.
+ */
+function scanEnvOptions(words: readonly string[], start: number): EnvOptionScan {
+  let i = start;
+  while (i < words.length) {
+    const word = words[i] ?? "";
+    if (word === "--") {
+      i += 1;
+      break;
+    }
+    if (word === "-") {
       i += 1;
       continue;
     }
-    return token;
+    if (word.startsWith("--")) {
+      const equals = word.indexOf("=");
+      const name = envLongOption(word.slice(2, equals < 0 ? undefined : equals));
+      if (name === undefined) return { kind: "uncertain" };
+      const takes = ENV_LONG_OPTIONS.get(name);
+      if (takes === "required") {
+        const value = equals >= 0 ? word.slice(equals + 1) : words[i + 1];
+        if (value === undefined) return { kind: "uncertain" };
+        const next = equals >= 0 ? i + 1 : i + 2;
+        if (name === "split-string") return { kind: "split", text: value, next };
+        i = next;
+        continue;
+      }
+      if (takes === "none" && equals >= 0) return { kind: "uncertain" };
+      i += 1;
+      continue;
+    }
+    if (word.startsWith("-") && word.length > 1) {
+      let next = i + 1;
+      for (let k = 1; k < word.length; k += 1) {
+        const letter = word[k] ?? "";
+        if (ENV_SHORT_FLAGS.includes(letter)) continue;
+        if (!ENV_SHORT_VALUE_OPTIONS.includes(letter)) return { kind: "uncertain" };
+        const attached = word.slice(k + 1);
+        const value = attached.length > 0 ? attached : words[i + 1];
+        if (value === undefined) return { kind: "uncertain" };
+        if (attached.length === 0) next = i + 2;
+        if (letter === "S") return { kind: "split", text: value, next };
+        break;
+      }
+      i = next;
+      continue;
+    }
+    break;
+  }
+  while (i < words.length && (words[i] ?? "").includes("=")) i += 1;
+  return i < words.length ? { kind: "program", index: i } : { kind: "none" };
+}
+
+const ENV_STRING_ESCAPES: Readonly<Record<string, string>> = { f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "#": "#", $: "$" };
+
+/**
+ * The words of an `env -S` string, split as GNU env splits it: whitespace separates words, quotes group, `\_` is a
+ * separator outside quotes (a space inside double quotes), `\c` ends the string, and a `#` at the start of a word
+ * starts a comment. A `${NAME}` expansion stays as written. `resolved` is false where env would refuse the string
+ * (an unknown escape, a bare `$`, an open quote), so the caller fails closed.
+ */
+function splitEnvString(text: string): { readonly words: readonly string[]; readonly resolved: boolean } {
+  const words: string[] = [];
+  let current = "";
+  let inWord = false;
+  let quote: "'" | '"' | undefined;
+  let resolved = true;
+  const endWord = (): void => {
+    if (inWord) words.push(current);
+    current = "";
+    inWord = false;
+  };
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i] ?? "";
+    if (quote === "'") {
+      if (ch === "'") quote = undefined;
+      else if (ch === "\\" && (text[i + 1] === "\\" || text[i + 1] === "'")) {
+        current += text[i + 1];
+        i += 1;
+      } else current += ch;
+      continue;
+    }
+    if (ch === "\\") {
+      const next = text[i + 1];
+      i += 1;
+      if (next === "_") {
+        if (quote === '"') current += " ";
+        else endWord();
+        continue;
+      }
+      if (next === "c" && quote === undefined) break;
+      const escaped = next === undefined ? undefined : ENV_STRING_ESCAPES[next];
+      if (escaped === undefined) resolved = false;
+      current += escaped ?? next ?? "";
+      inWord = true;
+      continue;
+    }
+    if (ch === "$") {
+      const close = text[i + 1] === "{" ? text.indexOf("}", i + 2) : -1;
+      if (close < 0) resolved = false;
+      const end = close < 0 ? i : close;
+      current += text.slice(i, end + 1);
+      inWord = true;
+      i = end;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') quote = undefined;
+      else current += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      inWord = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      endWord();
+      continue;
+    }
+    if (ch === "#" && !inWord) break;
+    current += ch;
+    inWord = true;
+  }
+  if (quote !== undefined) resolved = false;
+  endWord();
+  return { words, resolved };
+}
+
+/**
+ * The simple command `argv` runs a remote initializer.
+ * - Wrappers are followed at the same depth, however many there are: each step starts further along the argv.
+ * - After a wrapper, a word holding `=` that is not an option sets a variable (`sudo -u root CI=1 cmd`) and is
+ *   skipped. Where the wrapper would instead run it as a program, skipping it only rates more lines high.
+ * - env is read with its own grammar (scanEnvOptions). On `-S STRING`, env rebuilds its argv as `env`, the words of
+ *   STRING, then the words after it, and parses its options again: so does this scan, one level deeper each time.
+ * - Under `xargs`, which appends words from its input, an initializer gets an operand anyway.
+ * - Fails closed: where an option cannot be resolved (unknown, ambiguous, missing its value, an env string env
+ *   would refuse, or an option where the program should be), every later word is tried as the program.
+ */
+function argvRunsRemoteInitializer(argv: readonly string[], depth: number): boolean {
+  return walkForRemoteInitializer(argv, 0, depth, false, false, new Map());
+}
+
+function walkForRemoteInitializer(
+  argv: readonly string[],
+  from: number,
+  depth: number,
+  underXargs: boolean,
+  afterWrapper: boolean,
+  memo: Map<readonly string[], Map<string, boolean>>
+): boolean {
+  const key = `${from}:${depth}:${underXargs ? 1 : 0}:${afterWrapper ? 1 : 0}`;
+  const known = memo.get(argv)?.get(key);
+  if (known !== undefined) return known;
+  let words = argv;
+  let start = from;
+  let level = depth;
+  let wrapped = afterWrapper;
+  let appended = underXargs;
+  // Unresolved option: try every later word of `words` as the program (memoized, so each start is walked once).
+  const anyLaterProgram = (after: number): boolean => {
+    for (let j = after; j < words.length; j += 1) {
+      if (walkForRemoteInitializer(words, j, level, appended, true, memo)) return true;
+    }
+    return false;
+  };
+  const result = ((): boolean => {
+    while (start < words.length) {
+      const word = words[start] ?? "";
+      if (wrapped && !word.startsWith("-") && word.includes("=")) {
+        start += 1;
+        continue;
+      }
+      // An option or an expansion where the program should be is unresolved: options of the shell's `time` keyword
+      // (`time -f %e cmd`, which GNU time would run), env's `--` after its assignments, or `env $OPTS cmd`, where
+      // `$OPTS` may expand to options or to nothing.
+      if (word.startsWith("-") || word.includes("$")) return anyLaterProgram(start + 1);
+      const program = programBasename(word);
+      const args = words.slice(start + 1);
+      if (SHELL_PROGRAMS.has(program)) {
+        const scan = scanShellInvocation(args, 0);
+        const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
+        return script !== undefined && lineRunsRemoteInitializer(script, level + 1);
+      }
+      if (program === "env") {
+        const scan = scanEnvOptions(words, start + 1);
+        if (scan.kind === "none") return false;
+        if (scan.kind === "uncertain") return anyLaterProgram(start + 1);
+        if (scan.kind === "split") {
+          level += 1;
+          if (level > INITIALIZER_SCAN_MAX_DEPTH) return true;
+          const split = splitEnvString(scan.text);
+          words = ["env", ...split.words, ...words.slice(scan.next)];
+          if (!split.resolved) return anyLaterProgram(1);
+          start = 0;
+          continue;
+        }
+        wrapped = true;
+        start = scan.index;
+        continue;
+      }
+      const wrapper = COMMAND_WRAPPERS[program];
+      if (wrapper !== undefined) {
+        const scan = scanWrapper(wrapper, words, start + 1);
+        appended ||= program === "xargs";
+        if (scan.uncertain) return anyLaterProgram(start + 1);
+        if (scan.program <= start) return false;
+        wrapped = true;
+        start = scan.program;
+        continue;
+      }
+      const initializers = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
+      if (initializers === undefined) return false;
+      const runner = findPackageInitializerSubcommand(program, args);
+      return runner !== undefined && initializers.has(runner.word) && (appended || hasInitializerOperand(program, runner.rest));
+    }
+    return false;
+  })();
+  let byKey = memo.get(argv);
+  if (byKey === undefined) {
+    byKey = new Map();
+    memo.set(argv, byKey);
+  }
+  byKey.set(key, result);
+  return result;
+}
+
+/**
+ * The package manager subcommand word (lowercased when it is a runner or initializer) and the words after it, for the
+ * initializer scan. Remote runner subcommands are rated by findPackageRunnerSubcommand.
+ */
+function findPackageInitializerSubcommand(
+  program: string,
+  args: readonly string[]
+): { readonly word: string; readonly rest: readonly string[] } | undefined {
+  const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
+  const remoteSubcommands = PACKAGE_RUNNER_REMOTE_SUBCOMMANDS.get(program);
+  const initializerSubcommands = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
+  let i = 0;
+  let expectingPossibleFlagValue = false;
+  while (i < args.length) {
+    const token = args[i] ?? "";
+    if (token === "--") {
+      const word = args[i + 1];
+      return word === undefined ? undefined : { word, rest: args.slice(i + 2) };
+    }
+    if (token.startsWith("-")) {
+      if (!token.includes("=") && valueFlags?.has(token) && i + 1 < args.length) {
+        expectingPossibleFlagValue = false;
+        i += 2;
+        continue;
+      }
+      expectingPossibleFlagValue = !token.includes("=");
+      i += 1;
+      continue;
+    }
+    const lower = token.toLowerCase();
+    if (remoteSubcommands?.has(lower) || initializerSubcommands?.has(lower)) {
+      return { word: lower, rest: args.slice(i + 1) };
+    }
+    if (expectingPossibleFlagValue) {
+      expectingPossibleFlagValue = false;
+      i += 1;
+      continue;
+    }
+    return { word: token, rest: args.slice(i + 1) };
   }
   return undefined;
+}
+
+function isRemoteRunnerSubcommand(program: string, word: string | undefined): boolean {
+  if (word === undefined) return false;
+  const lower = word.toLowerCase();
+  if (PACKAGE_RUNNER_REMOTE_SUBCOMMANDS.get(program)?.has(lower) === true) return true;
+  // npm expands unique command prefixes, and `exe` resolves to `exec`.
+  return program === "npm" && lower === "exe";
+}
+
+function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
+  if (args.length > PACKAGE_RUNNER_MAX_SCAN_ARGS) {
+    const remote = args.find((arg) => isRemoteRunnerSubcommand(program, arg));
+    if (remote !== undefined) return remote.toLowerCase();
+    return undefined;
+  }
+  const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
+  // Track every argv position reachable under both option-arity readings in O(N) time so an
+  // unknown, abbreviated, short, `--no-*`, or `-`-valued option can never mask a remote runner
+  // subcommand while known safe shapes (`npm --silent run x`, `npm --tag beta install`) stay low.
+  // Keep known value flags ahead of the `-`-led branch and report any skipped word that names a
+  // remote runner subcommand so parser disagreements fail closed.
+  const reachable = new Uint8Array(args.length + 1);
+  reachable[0] = 1;
+  let firstNonRemote: string | undefined;
+  for (let i = 0; i < args.length; i += 1) {
+    if (reachable[i] === 0) continue;
+    const token = args[i] ?? "";
+    if (token === "--") {
+      const afterDashes = args[i + 1];
+      if (isRemoteRunnerSubcommand(program, afterDashes)) return afterDashes?.toLowerCase();
+      firstNonRemote ??= afterDashes;
+      continue;
+    }
+    if (!token.startsWith("-")) {
+      if (isRemoteRunnerSubcommand(program, token)) return token.toLowerCase();
+      firstNonRemote ??= token;
+      continue;
+    }
+    const next = args[i + 1];
+    if (token.includes("=") || next === undefined) {
+      reachable[i + 1] = 1;
+      continue;
+    }
+    if (isRemoteRunnerSubcommand(program, next)) return next.toLowerCase();
+    if (valueFlags?.has(token)) {
+      // A known value flag consumes its next word even when dash-led (e.g. nopt on
+      // `npm --registry --tag exec`); also explore `i + 1` for dash-led words so parsers that
+      // treat `next` as a flag cannot slip past either.
+      if (i + 2 <= args.length) reachable[i + 2] = 1;
+      if (next.startsWith("-")) reachable[i + 1] = 1;
+      continue;
+    }
+    if (PACKAGE_RUNNER_BOOLEAN_FLAGS.has(token)) {
+      if (PACKAGE_RUNNER_BOOLEAN_VALUES.has(next)) {
+        if (i + 2 <= args.length) reachable[i + 2] = 1;
+      } else {
+        reachable[i + 1] = 1;
+      }
+      continue;
+    }
+    // Fail closed on any other option followed by a word, `--no-*` options and `-`-led values
+    // included: npm expands option abbreviations (`--reg`), has short aliases (`-L`, `-m`), and
+    // lets some `--no-*` or string/url/date flags consume a `-`-led word as their value.
+    reachable[i + 1] = 1;
+    if (i + 2 <= args.length) reachable[i + 2] = 1;
+  }
+  return firstNonRemote;
 }
 
 function splitUnquotedPipes(command: string): string[] {
@@ -397,7 +880,408 @@ export function hasPipedCodeReadingInterpreter(command: string): boolean {
   return false;
 }
 
-function classifySingleSegment(segment: string): SegmentRiskHit[] {
+const SAFE_GIT_ENV_VARIABLES = /^(?:GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE)|GIT_TERMINAL_PROMPT|GIT_PAGER_IN_USE|GIT_OPTIONAL_LOCKS|GIT_NO_LAZY_FETCH)$/i;
+const DANGEROUS_NON_GIT_ENV_VARIABLES = /^(?:PS[0-4]|BASH_ENV|ENV|ZDOTDIR|IFS|CDPATH|PROMPT_COMMAND|SHELLOPTS|BASHOPTS|BASH_FUNC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|PYTHONSTARTUP|PYTHONHOME|PYTHONPATH|PYTHONINSPECT|PERL5LIB|PERL5OPT|PERLLIB|RUBYOPT|RUBYLIB|AWKPATH|RIPGREP_CONFIG_PATH|EDITOR|VISUAL|FCEDIT|SUDO_EDITOR|PAGER|MANPAGER|SYSTEMD_PAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE)$/i;
+const SHELL_DECLARATION_BUILTINS = new Set(["export", "declare", "typeset", "local", "readonly"]);
+
+function isDangerousEnvVariable(name: string): boolean {
+  if (/^GIT_/i.test(name)) return !regExpTest(SAFE_GIT_ENV_VARIABLES, name);
+  return regExpTest(DANGEROUS_NON_GIT_ENV_VARIABLES, name);
+}
+
+/**
+ * Inspect leading `NAME=VAL` prefixes, `env` operands (`NAME=VAL` and `-S`/`--split-string`),
+ * and shell variable declarations (`export`/`declare`/`typeset`/`local`/`readonly`).
+ */
+function collectEnvAndWrapperHits(words: readonly string[], depth = 0): SegmentRiskHit[] {
+  const hits: SegmentRiskHit[] = [];
+  const checkAssignment = (word: string): void => {
+    const eqIdx = word.indexOf("=");
+    if (eqIdx <= 0) return;
+    const name = word.slice(0, eqIdx);
+    if (isDangerousEnvVariable(name)) {
+      hits.push({ level: "high", factor: "env_command_injection" });
+    }
+  };
+  let i = 0;
+  let hops = 0;
+  while (i < words.length && hops < 16) {
+    hops += 1;
+    while (i < words.length && ENV_ASSIGNMENT_RE.test(words[i]!)) {
+      checkAssignment(words[i]!);
+      i += 1;
+    }
+    const raw = words[i];
+    if (raw === undefined) break;
+    const base = programBasename(raw);
+    if (SHELL_DECLARATION_BUILTINS.has(base)) {
+      for (const operand of words.slice(i + 1)) {
+        if (ENV_ASSIGNMENT_RE.test(operand)) checkAssignment(operand);
+      }
+      break;
+    }
+    const wrapper = SEGMENT_WRAPPERS.get(base);
+    if (wrapper === undefined) break;
+    i += 1;
+    let skippedPositional = 0;
+    const needPositional = wrapper.positionalCount ?? 0;
+    while (i < words.length) {
+      const tok = words[i]!;
+      if (tok === "--") { i += 1; break; }
+      if (base === "env" && ENV_ASSIGNMENT_RE.test(tok)) {
+        checkAssignment(tok);
+        i += 1;
+        continue;
+      }
+      const envShortSplit = base === "env" && tok.startsWith("-") && !tok.startsWith("--") && /^-[A-RT-Za-z]*S/.test(tok);
+      if (base === "env" && (tok === "--split-string" || tok.startsWith("--split-string=") || envShortSplit)) {
+        hits.push({ level: "high", factor: "opaque_or_egress_shape" });
+        const sIdx = envShortSplit ? tok.indexOf("S", 1) : -1;
+        const payload = tok.startsWith("--split-string=")
+          ? tok.slice("--split-string=".length)
+          : sIdx >= 1 && sIdx < tok.length - 1
+            ? tok.slice(sIdx + 1)
+            : (words[i + 1] ?? "");
+        if (payload.length > 0 && depth < 8) hits.push(...classifySingleSegment(payload, depth + 1));
+        i += (tok === "--split-string" || (sIdx >= 1 && sIdx === tok.length - 1)) ? 2 : 1;
+        continue;
+      }
+      if (tok.startsWith("-") && tok.length > 1) {
+        const eqIdx = tok.indexOf("=");
+        const flagName = eqIdx >= 0 ? tok.slice(0, eqIdx) : tok;
+        i += 1;
+        if (eqIdx < 0 && wrapper.valueFlags.has(flagName)) i += 1;
+        continue;
+      }
+      if (skippedPositional < needPositional) {
+        skippedPositional += 1;
+        i += 1;
+        continue;
+      }
+      break;
+    }
+  }
+  return hits;
+}
+
+const DANGEROUS_GIT_CONFIG_KEY_RE = /^(?:alias\.|core\.(?:pager|editor|fsmonitor|sshcommand|hookspath|askpass|gitproxy|alternaterefscommand)|sequence\.editor|pager\.|diff\.(?:external|.+\.(?:command|textconv))|(?:diff|merge)tool\..+\.(?:cmd|path)|merge\..+\.driver|filter\.|credential\.(?:.+\.)?helper|gpg\.(?:.+\.)?program|gpg\.ssh\.defaultkeycommand|remote\..+\.(?:uploadpack|receivepack|vcs)|uploadpack\.packobjectshook|protocol\.|include(?:if)?\.|init\.templatedir|submodule\..+\.update|interactive\.difffilter|trailer\..+\.(?:command|cmd)|sendemail\.|(?:guitool|browser|man)\..+\.(?:cmd|path)|web\.browser)(?:=|$)/i;
+
+function isDangerousGitConfigSetting(raw: string): boolean {
+  const eq = raw.indexOf("=");
+  const key = (eq >= 0 ? raw.slice(0, eq) : raw).trim().toLowerCase();
+  return regExpTest(DANGEROUS_GIT_CONFIG_KEY_RE, key);
+}
+
+function matchesLongFlagPrefix(flag: string, full: string, minPrefix: string): boolean {
+  return flag.startsWith(minPrefix) && full.startsWith(flag);
+}
+
+/** Detect dangerous git global/subcommand exec hooks, templates, config writes, and external diff flags. */
+function collectGitHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  const hits: SegmentRiskHit[] = [];
+  const globalWithArg = new Set(["-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--attr-source"]);
+  let subIdx = -1;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    const eq = arg.indexOf("=");
+    const flag = (eq >= 0 ? arg.slice(0, eq) : arg).toLowerCase();
+    if (arg === "-c") {
+      if (isDangerousGitConfigSetting(args[i + 1] ?? "")) hits.push({ level: "high", factor: "git_command_hook" });
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-c") && arg.length > 2) {
+      if (isDangerousGitConfigSetting(arg.slice(2))) hits.push({ level: "high", factor: "git_command_hook" });
+      continue;
+    }
+    if (matchesLongFlagPrefix(flag, "--config-env", "--config-e")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+      if (eq < 0) i += 1;
+      continue;
+    }
+    if (matchesLongFlagPrefix(flag, "--exec-path", "--exec-p")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+      continue;
+    }
+    if (globalWithArg.has(arg)) {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) continue;
+    subIdx = i;
+    break;
+  }
+  if (subIdx < 0) return hits;
+
+  const sub = args[subIdx]!.toLowerCase();
+  const rest = args.slice(subIdx + 1);
+  if (sub === "instaweb" || sub === "filter-branch") {
+    hits.push({ level: "high", factor: "git_command_hook" });
+    return hits;
+  }
+  if (sub === "bisect" && rest[0]?.toLowerCase() === "run") {
+    hits.push({ level: "high", factor: "git_command_hook" });
+    return hits;
+  }
+  if (sub === "submodule") {
+    for (const word of rest) {
+      if (word === "--") break;
+      if (word === "foreach") {
+        hits.push({ level: "high", factor: "git_command_hook" });
+        return hits;
+      }
+    }
+  }
+  if (sub === "config") {
+    const readOpts = new Set(["--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list", "--unset", "--unset-all", "--remove-section"]);
+    const valOpts = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
+    const positionals: string[] = [];
+    let verb: string | undefined;
+    let reads = false;
+    let adds = false;
+    for (let i = 0; i < rest.length; i += 1) {
+      const w = rest[i]!;
+      if (w === "--") { positionals.push(...rest.slice(i + 1)); break; }
+      if (w.startsWith("-") && w.length > 1) {
+        const name = w.includes("=") ? w.slice(0, w.indexOf("=")) : w;
+        if (name === "-e" || name === "--edit" || name === "--rename-section") {
+          hits.push({ level: "high", factor: "git_command_hook" });
+          return hits;
+        }
+        if (name === "--add" || name === "--replace-all") adds = true;
+        else if (readOpts.has(name)) reads = true;
+        else if (valOpts.has(name) && !w.includes("=")) i += 1;
+        continue;
+      }
+      if (verb === undefined && positionals.length === 0 && /^(?:get|list|set|unset|rename-section|remove-section|edit)$/.test(w)) {
+        verb = w;
+        if (verb === "edit" || verb === "rename-section") {
+          hits.push({ level: "high", factor: "git_command_hook" });
+          return hits;
+        }
+        continue;
+      }
+      positionals.push(w);
+    }
+    const writes = verb === "set" || adds || (verb === undefined && positionals.length >= 2);
+    if (!reads && verb !== "get" && verb !== "list" && verb !== "unset" && verb !== "remove-section" && writes && positionals[0] && isDangerousGitConfigSetting(positionals[0])) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    }
+    return hits;
+  }
+
+  for (let i = 0; i < rest.length; i += 1) {
+    const w = rest[i]!;
+    if (w === "--") break;
+    if (!w.startsWith("-") || w.length < 2) continue;
+    const eq = w.indexOf("=");
+    const flag = (eq >= 0 ? w.slice(0, eq) : w).toLowerCase();
+    if (matchesLongFlagPrefix(flag, "--ext-diff", "--ext-dif") && (sub === "diff" || sub === "log" || sub === "show" || sub === "whatchanged")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if ((matchesLongFlagPrefix(flag, "--upload-pack", "--upload-pa") && (sub === "clone" || sub === "ls-remote" || sub === "fetch" || sub === "pull")) ||
+      ((sub === "clone" || sub === "ls-remote") && !w.startsWith("--") && w.includes("u"))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if ((matchesLongFlagPrefix(flag, "--receive-pack", "--receive-pa") || matchesLongFlagPrefix(flag, "--exec", "--exe")) && (sub === "push" || sub === "send-pack" || sub === "archive")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (flag === "--remote" && sub === "archive") {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (matchesLongFlagPrefix(flag, "--template", "--templ") && (sub === "clone" || sub === "init")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (sub === "clone" && (flag === "-c" || flag === "--config" || (!w.startsWith("--") && w.includes("c")))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (sub === "grep" && (matchesLongFlagPrefix(flag, "--open-files-in-pager", "--open-files-in-p") || (!w.startsWith("--") && w.includes("O")))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (sub === "rebase" && (matchesLongFlagPrefix(flag, "--exec", "--exe") || (!w.startsWith("--") && w.includes("x")))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if ((sub === "difftool" || sub === "mergetool") && (matchesLongFlagPrefix(flag, "--extcmd", "--extcm") || (!w.startsWith("--") && w.includes("x")))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (sub === "send-email" && ["--smtp-server", "--to-cmd", "--cc-cmd", "--header-cmd"].includes(flag)) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    }
+  }
+  return hits;
+}
+
+const RG_VALUE_FLAGS = new Set([
+  "-e", "--regexp", "-f", "--file", "-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not",
+  "--type-add", "--type-clear", "-m", "--max-count", "--max-columns", "--max-depth", "-d",
+  "-A", "-B", "-C", "--after-context", "--before-context", "--context", "-j", "--threads",
+  "--color", "--colors", "--encoding", "-E", "--engine", "--field-context-separator",
+  "--field-match-separator", "--max-filesize", "-M", "--path-separator", "--sort", "--sortr",
+  "-r", "--replace"
+]);
+
+function collectRipgrepHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (!arg.startsWith("-") || arg.length < 2) continue;
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      const flag = eq >= 0 ? arg.slice(0, eq) : arg;
+      if (flag === "--pre" || flag === "--pre-glob" || flag === "--config-path" || flag === "--hostname-bin" || flag === "--search-zip") {
+        return [{ level: "high", factor: "rg_command_exec" }];
+      }
+      if (eq < 0 && RG_VALUE_FLAGS.has(flag)) i += 1;
+      continue;
+    }
+    const shortVal = "efgtTmdABCjEMr";
+    let consumedNext = false;
+    for (let k = 1; k < arg.length; k += 1) {
+      const ch = arg[k]!;
+      if (ch === "z") return [{ level: "high", factor: "rg_command_exec" }];
+      if (shortVal.includes(ch)) {
+        if (k === arg.length - 1) consumedNext = true;
+        break;
+      }
+    }
+    if (consumedNext) i += 1;
+  }
+  return [];
+}
+
+function collectSortHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  const hits: SegmentRiskHit[] = [];
+  const skipValueFlags = new Set(["-k", "-t", "-S", "--key", "--field-separator", "--buffer-size"]);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (!arg.startsWith("-") || arg.length < 2) continue;
+    const eq = arg.indexOf("=");
+    const flag = eq >= 0 ? arg.slice(0, eq) : arg;
+    if (matchesLongFlagPrefix(flag, "--compress-program", "--comp")) {
+      hits.push({ level: "high", factor: "arbitrary_command_exec" });
+      if (eq < 0) i += 1;
+    } else if (
+      flag === "-T"
+      || matchesLongFlagPrefix(flag, "--temporary-directory", "--temp")
+      || matchesLongFlagPrefix(flag, "--files0-from", "--files0")
+      || (!arg.startsWith("--") && arg.includes("T"))
+    ) {
+      hits.push({ level: "high", factor: "file_write" });
+      if (
+        eq < 0 && (
+          flag === "-T"
+          || matchesLongFlagPrefix(flag, "--temporary-directory", "--temp")
+          || matchesLongFlagPrefix(flag, "--files0-from", "--files0")
+          || (!arg.startsWith("--") && arg.endsWith("T"))
+        )
+      ) {
+        i += 1;
+      }
+    } else if (eq < 0 && skipValueFlags.has(flag)) {
+      i += 1;
+    }
+  }
+  return hits;
+}
+
+const JQ_TWO_ARG_FLAGS = new Set(["--arg", "--argjson", "--slurpfile", "--rawfile"]);
+const JQ_ONE_ARG_FLAGS = new Set(["--indent", "-L", "--library-path", "-f", "--from-file"]);
+
+/** Strip non-interpolated JSON strings from a jq filter so `.env` / `"env"` stay safe while string interpolations are kept. */
+function stripPlainJqStrings(filter: string): string {
+  let out = "";
+  const stack: Array<{ mode: "string" } | { mode: "interp"; parens: number }> = [];
+  for (let i = 0; i < filter.length; i += 1) {
+    const ch = filter[i]!;
+    const top = stack[stack.length - 1];
+    if (top?.mode === "string") {
+      if (ch === "\\") {
+        if (filter[i + 1] === "(") {
+          stack.push({ mode: "interp", parens: 1 });
+          out += " ";
+        }
+        i += 1;
+      } else if (ch === '"') {
+        stack.pop();
+        out += " ";
+      }
+      continue;
+    }
+    if (ch === '"') {
+      stack.push({ mode: "string" });
+      out += " ";
+      continue;
+    }
+    if (top?.mode === "interp") {
+      if (ch === "(") top.parens += 1;
+      else if (ch === ")") {
+        top.parens -= 1;
+        if (top.parens === 0) {
+          stack.pop();
+          out += " ";
+          continue;
+        }
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function collectJqHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  let filter: string | undefined;
+  let afterDash = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (!afterDash && arg === "--") { afterDash = true; continue; }
+    if (!afterDash && arg.startsWith("-") && arg.length > 1) {
+      const eq = arg.indexOf("=");
+      const flag = eq >= 0 ? arg.slice(0, eq) : arg;
+      // External filter files (`-f`, `--from-file`, combined short flags like `-rf`) cannot be
+      // statically verified free of `env` / `$ENV` access; fail closed.
+      if (flag === "-f" || flag === "--from-file" || (!arg.startsWith("--") && /^-[A-Za-z]+$/.test(arg) && arg.includes("f"))) {
+        return [{ level: "high", factor: "credential_access" }];
+      }
+      if (eq < 0) {
+        if (JQ_TWO_ARG_FLAGS.has(flag)) i += 2;
+        else if (JQ_ONE_ARG_FLAGS.has(flag)) i += 1;
+      }
+      continue;
+    }
+    filter = arg;
+    break;
+  }
+  if (filter === undefined) return [];
+  const scanned = stripPlainJqStrings(filter);
+  if (/\$ENV\b/.test(scanned) || /(?<![.$A-Za-z0-9_])env(?![A-Za-z0-9_])(?![ \t]*:)/.test(scanned)) {
+    return [{ level: "high", factor: "credential_access" }];
+  }
+  return [];
+}
+
+const PS_VALUE_FLAGS = new Set(["-p", "-u", "-U", "-g", "-G", "-t", "-C", "-o", "-O", "-k", "-N", "--pid", "--ppid", "--user", "--User", "--group", "--Group", "--tty", "--format", "--sort", "--deselect"]);
+
+function collectPsHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (arg.startsWith("--")) {
+      const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
+      if (flag === "--environment" || flag === "--env") {
+        return [{ level: "high", factor: "credential_access" }];
+      }
+      if (!arg.includes("=") && PS_VALUE_FLAGS.has(flag)) i += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      const isAlphaFlags = /^-[A-Za-z]+$/.test(arg);
+      if (isAlphaFlags && arg.includes("e")) return [{ level: "high", factor: "credential_access" }];
+      if (PS_VALUE_FLAGS.has(arg) || (isAlphaFlags && "puUgGtCoOkN".includes(arg[arg.length - 1]!))) i += 1;
+      continue;
+    }
+    const isBsdFlags = /^[A-Za-z]+$/.test(arg);
+    if (isBsdFlags && arg.includes("e")) {
+      return [{ level: "high", factor: "credential_access" }];
+    }
+    if (isBsdFlags && "puUgGtCoOkN".includes(arg[arg.length - 1]!)) i += 1;
+  }
+  return [];
+}
+
+function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
   const hits: SegmentRiskHit[] = [];
   if (OMEGA_VAULT_COMMAND_PATTERN.test(segment)) {
     hits.push({ level: "high", factor: "omega_credential_vault" });
@@ -411,11 +1295,44 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
   }
 
   const words = tokenizeSegmentWords(segment);
+  hits.push(...collectEnvAndWrapperHits(words, depth));
   const effective = peelToEffectiveProgram(words);
-  if (effective === undefined) return hits;
+  if (effective === undefined) {
+    // Bare `env` (or `env` with only flags/assignments and no wrapped program) prints the entire environment.
+    if (words.some((word) => programBasename(word) === "env")) {
+      hits.push({ level: "high", factor: "credential_access" });
+    }
+    return hits;
+  }
 
   const { program, args } = effective;
   const joinedArgs = args.join(" ");
+
+  if (program === "printenv") {
+    hits.push({ level: "high", factor: "credential_access" });
+  } else if (program === "rg") {
+    hits.push(...collectRipgrepHardenedHits(args));
+  } else if (program === "ack" && args.some((a) => {
+    const f = a.includes("=") ? a.slice(0, a.indexOf("=")) : a;
+    return f === "--pager" || f === "--man";
+  })) {
+    hits.push({ level: "high", factor: "arbitrary_command_exec" });
+  } else if (program === "git") {
+    hits.push(...collectGitHardenedHits(args));
+  } else if (program === "jq") {
+    hits.push(...collectJqHardenedHits(args));
+  } else if (program === "ps") {
+    hits.push(...collectPsHardenedHits(args));
+  } else if (program === "sort") {
+    hits.push(...collectSortHardenedHits(args));
+  }
+
+  if (
+    (program === "sort" || program === "uniq" || program === "tree" || program === "xxd")
+    && readOnlyBinaryWriteTargets(program, args).length > 0
+  ) {
+    hits.push({ level: "high", factor: "file_write" });
+  }
 
   // C0747: shell heredoc / here-string feeding a code-reading interpreter (e.g. `python3 <<'EOF'`).
   if (isCodeReadingInterpreterName(program) && HEREDOC_OR_HERESTRING_RE.test(segment)) {
@@ -423,7 +1340,9 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "opaque_or_egress_shape" });
   }
 
-  // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`, `pipx`, `uv tool run`, remote `go run`).
+  // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`/`exe`/`x`, `pipx`, `uv tool run`, remote `go run`).
+  // Initializers given a package operand (`npm init <pkg>`, `pnpm create <pkg>`) are rated on the shell's own words in
+  // classifyHardenedCommandRisk (lineRunsRemoteInitializer), not on this unquoted segment text.
   const runnerSub =
     program === "pnpm" || program === "yarn" || program === "npm" || program === "bun"
       ? findPackageRunnerSubcommand(program, args)
@@ -434,7 +1353,7 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "yarn" && runnerSub === "dlx") {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "x")) {
+  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "exe" || runnerSub === "x")) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "bun" && runnerSub === "x") {
     hits.push({ level: "high", factor: "remote_code_execution" });
@@ -569,6 +1488,7 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
       raise(hit.level, hit.factor);
     }
   }
+  if (lineRunsRemoteInitializer(command, 0)) raise("high", "remote_code_execution");
 
   if (typeof stdin === "string" && stdin.trim().length > 0) {
     const invokesCodeReader = candidates.some((candidate) => isCodeReadingStdinProgram(candidate));

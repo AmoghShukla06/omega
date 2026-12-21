@@ -1,4 +1,4 @@
-// OME-57: on a stopped deployment, a candidate that carries the stop takes admission; if the deploy then compensates (the candidate
+// on a stopped deployment, a candidate that carries the stop takes admission; if the deploy then compensates (the candidate
 // committed but did not serve), the retained boot that serves stopped re-elects stopped too, so the stop never strands the cutover
 // in a reconcile loop. Real SQLite store, real revision runtimes (no mocks). A boot that does not carry the stop is still refused.
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -35,7 +35,7 @@ async function stoppedCutover(mode: "stopped" | "emergency") {
   return { store, first, next, request, admission };
 }
 
-describe("OME-57 compensation on a stopped deployment", () => {
+describe("compensation on a stopped deployment", () => {
   it.each(["stopped", "emergency"] as const)("OME57-COMP-1: the carried-stop candidate took admission while %s; the retained boot that serves stopped re-elects", async (mode) => {
     const f = await stoppedCutover(mode);
     expect(f.admission()).toMatchObject({ generation: 2, identity: JSON.stringify(f.next.identity) });

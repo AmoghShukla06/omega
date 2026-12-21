@@ -48,7 +48,7 @@ export function forgeNameRefusal(
   capability: string
 ): { readonly kind: "name-taken" | "already-available"; readonly name: string; readonly reason: string } | undefined {
   const name = normaliseForgedToolName(capability.trim());
-  // The forge's one name rule (forge-tool-name.ts, OME-1236); a capability with no usable name is the forge's to refuse.
+  // The forge's one name rule (forge-tool-name.ts); a capability with no usable name is the forge's to refuse.
   if (name === undefined) return undefined; // no usable name: the forge refuses it itself (empty-capability / empty-name)
   if (reservedBuiltInToolNameReason(name) !== undefined) return undefined; // the forge refuses a reserved name itself
   const holder = registry.get(name);

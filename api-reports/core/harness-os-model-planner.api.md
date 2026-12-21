@@ -499,6 +499,7 @@ interface LearningSignal {
     readonly source?: string;
     // (undocumented)
     readonly tags?: string[];
+    readonly taskInput?: string;
 }
 
 // @public (undocumented)
@@ -1436,6 +1437,7 @@ interface ModelRequest {
     readonly runtimeContinuation?: "adversarial_verify";
     readonly seed?: number;
     readonly signal?: AbortSignal;
+    readonly speed?: "fast" | "standard";
     readonly stop?: readonly string[];
     readonly temperature?: number;
     readonly thinkingBudget?: number;

@@ -25,13 +25,13 @@ afterEach(() => {
 
 describe("long-horizon idle limit at the harness's own provider resolution", () => {
   it("createHarnessAgent on long-horizon-v1 resolves an openai: spec with timeoutMs 900,000", () => {
-    createHarnessAgent({ profile: longHorizonProfile(), model: "openai:gpt-4o-mini", apiKey: "unit-fixture", env: {} });
+    createHarnessAgent({ profile: longHorizonProfile(), model: "openai:gpt-4o-mini", apiKey: "unit-fixture", env: {}, sandboxKind: "local" });
     expect(resolved).toHaveBeenCalledTimes(1);
     expect(resolved.mock.calls[0]![1]).toMatchObject({ timeoutMs: 900_000 });
   });
 
   it("createHarnessAgent on lean resolves an openai: spec with timeoutMs 900,000 (long-run default)", () => {
-    createHarnessAgent({ profile: leanProfile(), model: "openai:gpt-4o-mini", apiKey: "unit-fixture", env: {} });
+    createHarnessAgent({ profile: leanProfile(), model: "openai:gpt-4o-mini", apiKey: "unit-fixture", env: {}, sandboxKind: "local" });
     expect(resolved).toHaveBeenCalledTimes(1);
     expect(resolved.mock.calls[0]![1]).toMatchObject({ timeoutMs: 900_000 });
   });

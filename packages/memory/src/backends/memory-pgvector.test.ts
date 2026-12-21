@@ -133,7 +133,7 @@ async function withEmptyPath(body: () => Promise<void>): Promise<void> {
 describe("the psql bridge when psql is not installed", () => {
   it("says psql is missing and how to proceed, instead of a bare spawn ENOENT", async () => {
     await withEmptyPath(async () => {
-      await expect(PgVectorMemoryStore.open({ psql: { connectionString: "postgresql://postgres:secret@127.0.0.1:5432/omega" } })).rejects.toThrow(
+      await expect(PgVectorMemoryStore.open({ psql: {} })).rejects.toThrow(
         "memory-pgvector: psql was not found on PATH. Install the PostgreSQL client (psql), or pass `client` to use your own connection."
       );
     });

@@ -138,7 +138,7 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
     try {
       const mod = await import("@omega/browser-tools-provider");
       if (!mod.chromiumExecutableAvailable()) {
-        notes.push("browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx playwright install chromium`)");
+        notes.push("browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)");
       } else {
         const headless = options.browserHeadless !== false;
         // Uploads are on: a host's own resolver is kept; otherwise this session's attachment store answers.

@@ -1,5 +1,5 @@
 /**
- * OME-1058: when one line per page does not fit llms.txt, the root index links each section's
+ * when one line per page does not fit llms.txt, the root index links each section's
  * index file (or each of its parts) with its page count, and lists no page itself. Every page
  * is reachable from llms.txt through its section's index, and adding pages to one section
  * changes no other section's block in llms.txt.

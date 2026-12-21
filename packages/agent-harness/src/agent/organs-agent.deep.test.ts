@@ -46,7 +46,7 @@ const task = (id: string) => ({ taskId: id, goal: "Answer ANSWER.", workdir: mkd
 describe("adversarialVerify organ", () => {
   it("on: a refuted answer goes back to the worker once (maxRetries 1) and the second verdict ends the run", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: the answer is empty of evidence", "VERDICT: CORRECT"]);
-    const result = await createHarnessAgent({ profile: leanProfile({ organs: { ...leanProfile().organs, adversarialVerify: { maxRetries: 1 } } }), provider: p.provider }).runTask(task("av-on"));
+    const result = await createHarnessAgent({ profile: leanProfile({ organs: { ...leanProfile().organs, adversarialVerify: { maxRetries: 1 } } }), provider: p.provider, sandboxKind: "local" }).runTask(task("av-on"));
     expect(result.status).toBe("completed");
     expect(p.skeptic()).toHaveLength(2);
     const workerCalls = p.requests.length - p.skeptic().length;
@@ -55,7 +55,7 @@ describe("adversarialVerify organ", () => {
 
   it("on: a model-skeptic verdict that stays WRONG after maxRetries delivers the answer with a refuted receipt", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: still wrong"]);
-    const result = await createHarnessAgent({ profile: leanProfile({ organs: { ...leanProfile().organs, adversarialVerify: { maxRetries: 1 } } }), provider: p.provider }).runTask(task("av-exhaust"));
+    const result = await createHarnessAgent({ profile: leanProfile({ organs: { ...leanProfile().organs, adversarialVerify: { maxRetries: 1 } } }), provider: p.provider, sandboxKind: "local" }).runTask(task("av-exhaust"));
     expect(result.status).toBe("completed");
     expect(result.output.length).toBeGreaterThan(0);
     expect(result.verification).toMatchObject({ status: "refuted" });
@@ -65,14 +65,14 @@ describe("adversarialVerify organ", () => {
 
   it("on, exhaustion fail_closed: a verdict that stays WRONG after maxRetries fails closed", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: still wrong"]);
-    const result = await createHarnessAgent({ profile: leanProfile({ organs: { ...leanProfile().organs, adversarialVerify: { maxRetries: 1, exhaustion: "fail_closed" } } }), provider: p.provider }).runTask(task("av-exhaust-closed"));
+    const result = await createHarnessAgent({ profile: leanProfile({ organs: { ...leanProfile().organs, adversarialVerify: { maxRetries: 1, exhaustion: "fail_closed" } } }), provider: p.provider, sandboxKind: "local" }).runTask(task("av-exhaust-closed"));
     expect(result.status).not.toBe("completed");
     expect(p.skeptic()).toHaveLength(2);
   });
 
   it("off: the skeptic is never consulted", async () => {
     const p = probe(["VERDICT: WRONG"]);
-    const result = await createHarnessAgent({ profile: ablate(fullProfile(), "adversarialVerify"), provider: p.provider }).runTask(task("av-off"));
+    const result = await createHarnessAgent({ profile: ablate(fullProfile(), "adversarialVerify"), provider: p.provider, sandboxKind: "local" }).runTask(task("av-off"));
     expect(result.status).toBe("completed");
     expect(p.skeptic()).toHaveLength(0);
   });
@@ -81,10 +81,10 @@ describe("adversarialVerify organ", () => {
 describe("toolForgeEngine organ", () => {
   it("on: the model is offered forge_tool; off (ablated): it is not", async () => {
     const on = probe(["VERDICT: CORRECT"]);
-    await createHarnessAgent({ profile: fullProfile(), provider: on.provider }).runTask(task("forge-on"));
+    await createHarnessAgent({ profile: fullProfile(), provider: on.provider, sandboxKind: "local" }).runTask(task("forge-on"));
     expect(toolNames(on.requests.find((r) => r.agent.id !== "harness-skeptic")!)).toContain("forge_tool");
     const off = probe(["VERDICT: CORRECT"]);
-    await createHarnessAgent({ profile: ablate(fullProfile(), "toolForgeEngine"), provider: off.provider }).runTask(task("forge-off"));
+    await createHarnessAgent({ profile: ablate(fullProfile(), "toolForgeEngine"), provider: off.provider, sandboxKind: "local" }).runTask(task("forge-off"));
     expect(toolNames(off.requests.find((r) => r.agent.id !== "harness-skeptic")!)).not.toContain("forge_tool");
   });
 });
@@ -100,7 +100,7 @@ describe("contextManager organ: admitToolResults", () => {
       organs: { ...leanProfile().organs, contextManager: { metacognition: false, engageMinTokens: 8000, windowMax: 180_000, admitToolResults: admit } }
     });
     const t = task(`admit-${String(admit)}`);
-    const handle = createHarnessAgent({ profile, provider: p.provider });
+    const handle = createHarnessAgent({ profile, provider: p.provider, sandboxKind: "local" });
     await handle.runTask({ ...t, seedFiles: [{ path: "big.txt", contents: big }] });
     const second = p.requests.filter((r) => r.agent.id !== "harness-skeptic")[1]!;
     return JSON.stringify(second.messages);
@@ -150,7 +150,7 @@ describe("organs reach the runtime: each leaves its own trace event when on and 
   async function eventTypes(profile: ReturnType<typeof fullProfile>, id: string): Promise<Set<string>> {
     const traceFile = join(mkdtempSync(join(tmpdir(), `organs-trace-${id}-`)), "trace.jsonl");
     const p = probe(["VERDICT: CORRECT"], script);
-    const result = await createHarnessAgent({ profile, provider: p.provider, extraTools: [EMPTY_TOOL], env: searchEnv }).runTask({
+    const result = await createHarnessAgent({ profile, provider: p.provider, extraTools: [EMPTY_TOOL], env: searchEnv, sandboxKind: "local" }).runTask({
       ...task(id), metadata: { traceFile }
     });
     expect(result.status, id).toBe("completed");
@@ -196,7 +196,7 @@ describe("organs under abort", () => {
       if (n === 1) ac.abort();
       return { content: "ANSWER" };
     });
-    const result = await createHarnessAgent({ profile: fullProfile(), provider: p.provider }).runTask({ ...task("abort"), signal: ac.signal });
+    const result = await createHarnessAgent({ profile: fullProfile(), provider: p.provider, sandboxKind: "local" }).runTask({ ...task("abort"), signal: ac.signal });
     expect(result.status).toBe("canceled");
   });
 });
@@ -207,7 +207,7 @@ describe("every organ, on and off, through a whole run", () => {
   it("the full profile with any ONE organ switched off still completes, and a worker call happens for each", async () => {
     for (const organ of ORGANS) {
       const p = probe(["VERDICT: CORRECT"]);
-      const result = await createHarnessAgent({ profile: ablate(fullProfile(), organ), provider: p.provider }).runTask(task(`off-${organ}`));
+      const result = await createHarnessAgent({ profile: ablate(fullProfile(), organ), provider: p.provider, sandboxKind: "local" }).runTask(task(`off-${organ}`));
       expect(result.status, organ).toBe("completed");
       expect(p.requests.some((r) => r.agent.id !== "harness-skeptic"), organ).toBe(true);
       // The skeptic runs exactly when its organ is on.
@@ -221,7 +221,7 @@ describe("every organ, on and off, through a whole run", () => {
     for (const organ of ORGANS) {
       const p = probe(["VERDICT: CORRECT"]);
       const profile = leanProfile({ organs: { ...lean.organs, [organ]: full.organs[organ] } });
-      const result = await createHarnessAgent({ profile, provider: p.provider }).runTask(task(`on-${organ}`));
+      const result = await createHarnessAgent({ profile, provider: p.provider, sandboxKind: "local" }).runTask(task(`on-${organ}`));
       expect(result.status, organ).toBe("completed");
       expect(p.skeptic().length > 0, organ).toBe(organ === "adversarialVerify");
     }

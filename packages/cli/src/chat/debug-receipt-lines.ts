@@ -1,5 +1,5 @@
 /**
- * OME-2613: internal routing and verification receipt lines stay out of default chat output.
+ * internal routing and verification receipt lines stay out of default chat output.
  *
  * Slash-command receipts end with a workflow cockpit line (`workflow: task-tree: expected no; called no |
  * inspect=/route last --json | control=...`) and write turns end with a verify-tree one-liner
@@ -21,7 +21,7 @@ const ANSI_SGR = /\x1b\[[0-9;]*m/gu;
 
 /**
  * The raw workflow cockpit tail (`| inspect=/route last --json | control=/route …`). The user-term form that
- * OME-1135 screens print on purpose (`| details=… | change=/route`) is not matched.
+ * screens print on purpose (`| details=… | change=/route`) is not matched.
  */
 const COCKPIT_LINE = /\|\s*inspect=\/route last --json\s*\|\s*control=\S/u;
 /**

@@ -5,24 +5,24 @@
     "examples/cookbook/72-local-web-gui/README.md": {
       "packages/cli/src/chat/omega-runtime.ts:673-683": [{ "text": "return review;", "sha": "0e6f457046b7" }],
       "packages/cli/src/chat/omega-runtime.ts:699-712": [{ "text": "};", "sha": "775c39aeca25" }],
-      "packages/cli/src/connect/backend.ts:359": [{ "text": "function codexTransportError(", "sha": "210083af440d" }],
+      "packages/cli/src/connect/backend.ts:369": [{ "text": "function codexTransportError(", "sha": "210083af440d" }],
       "packages/cli/src/web-agent-spec.ts:31-35": [{ "text": "export function webAgentFromSpec(base: OmegaAgent, spec: AgentSpec, model: string, toolkitNames: readonly string[]): OmegaAgent {", "sha": "8bc992dd2eea" }],
-      "packages/cli/src/web-approval-gate.ts:106-130": [{ "text": "const command = commandLineFromArgs(request.arguments), notOmegas = builtIn === \"\"; // a tool that is not Omega's own: never more permissive", "sha": "1d793be0b415" }],
+      "packages/cli/src/web-approval-gate.ts:106-130": [{ "text": "const command = commandLineFromArgs(request.arguments), notOmegas = builtIn === \"\"; // a tool that is not Omega's own: never more permissive", "sha": "4442f925a141" }],
       "packages/cli/src/web-command.ts:129-141": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "ee292d90590a" }],
-      "packages/cli/src/web-command.ts:1591-1597": [{ "text": "const portIndex = args.indexOf(\"--port\");", "sha": "076cc053a2b3" }],
-      "packages/cli/src/web-command.ts:1593-1599": [{ "text": "if (portIndex >= 0 && port === undefined) {", "sha": "3c5632687844" }],
-      "packages/cli/src/web-command.ts:1616-1621": [{ "text": "// Point the Memory + Tools(/api/capabilities) surfaces at the durable unified mind so the GUI shows the", "sha": "5c4b0c1b65d2" }],
+      "packages/cli/src/web-command.ts:1608-1614": [{ "text": "const portIndex = args.indexOf(\"--port\");", "sha": "076cc053a2b3" }],
+      "packages/cli/src/web-command.ts:1610-1616": [{ "text": "if (portIndex >= 0 && port === undefined) {", "sha": "3c5632687844" }],
       "packages/cli/src/web-command.ts:162-197": [{ "text": "async function resolveWebProvider(", "sha": "d04e5ca71d4e" }],
+      "packages/cli/src/web-command.ts:1633-1638": [{ "text": "// Point the Memory + Tools(/api/capabilities) surfaces at the durable unified mind so the GUI shows the", "sha": "5c4b0c1b65d2" }],
       "packages/cli/src/web-command.ts:172-186": [{ "text": "if (backend !== undefined && backend !== \"echo\" && backend !== \"gateway\") {", "sha": "cc565bcb7d3c" }],
       "packages/cli/src/web-command.ts:187-194": [{ "text": "if (backend === \"gateway\" || (backend === undefined && env.OMEGA_CHAT_LIVE)) {", "sha": "f224a3c06fb4" }],
       "packages/cli/src/web-command.ts:241": [{ "text": "const RUN_LOG_CAP = 100;", "sha": "c932e3c9fb2f" }],
       "packages/cli/src/web-command.ts:317-365": [{ "text": "/**", "sha": "61acdd43d811" }],
       "packages/cli/src/web-command.ts:384": [{ "text": "const workspaceRoot = options.workspace ?? process.cwd();", "sha": "30b94b2ccaa7" }],
       "packages/cli/src/web-command.ts:466-482": [{ "text": "const server = createServer((req, res) => {", "sha": "3863fd2ae8d5" }],
-      "packages/cli/src/web-command.ts:484-576": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/\") {", "sha": "bb3eaebc150d" }],
+      "packages/cli/src/web-command.ts:484-576": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/\") {", "sha": "bb72c2732a26" }],
       "packages/cli/src/web-command.ts:60-84": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "d03979a7c72c" }],
       "packages/cli/src/web-command.ts:628": [{ "text": "const sessionId = typeof parsed.sessionId === \"string\" && parsed.sessionId.length > 0 ? parsed.sessionId : \"web\";", "sha": "7bd17e6de018" }],
-      "packages/core/src/framework.ts:4308-4333": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "437a3cc41f36" }]
+      "packages/core/src/framework.ts:4366-4433": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "f3ad36a3f6e9" }]
     }
   }
 }

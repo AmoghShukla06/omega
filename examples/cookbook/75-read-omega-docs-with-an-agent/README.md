@@ -91,7 +91,7 @@ The server never builds while a client connects. When the site is missing or was
 
 <details><summary>Source</summary>
 
-The build, its stamp and the swap into place (`scripts/docs/mcp/site.mjs:168-201`, `scripts/docs/mcp/site.mjs:141-158`); the commit it stamps (`scripts/docs/mcp/site.mjs:45-49`); the default directory (`scripts/docs/mcp/site.mjs:38-42`); the answer for a missing or stale site (`scripts/docs/mcp/site.mjs:119-128`), checked on every tool call and built there only with `--auto-build` (`scripts/docs/mcp/context.mjs:31-43`, `scripts/docs/mcp/context.mjs:55-58`).
+The build, its stamp and the swap into place (`scripts/docs/mcp/site.mjs:190-224`, `scripts/docs/mcp/site.mjs:163-180`); the commit it stamps (`scripts/docs/mcp/site.mjs:52-56`); the default directory (`scripts/docs/mcp/site.mjs:45-49`); the answer for a missing or stale site (`scripts/docs/mcp/site.mjs:138-150`), checked on every tool call and built there only with `--auto-build` (`scripts/docs/mcp/context.mjs:31-43`, `scripts/docs/mcp/context.mjs:55-58`).
 
 </details>
 
@@ -127,7 +127,7 @@ export async function mountDocs({ site, feedbackFile, registry = new ToolRegistr
 
 <details><summary>Source</summary>
 
-The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3160-3162`, `packages/core/src/mcp.ts:3188-3196`).
+The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3506-3508`, `packages/core/src/mcp.ts:3534-3542`).
 
 </details>
 
@@ -154,7 +154,7 @@ A denied call never reaches the server. It comes back to the model as a failed t
 
 <details><summary>Source</summary>
 
-Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:10896-10912`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:10017-10055`, `packages/core/src/runtime.ts:10123-10139`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:64-74`.
+Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:11240-11256`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:10355-10393`, `packages/core/src/runtime.ts:10461-10477`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:64-74`.
 
 </details>
 
@@ -255,7 +255,7 @@ The assertions (`examples/cookbook/75-read-omega-docs-with-an-agent/index.test.m
 
 <details><summary>Source</summary>
 
-The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:45-49`, `scripts/docs/mcp/site.mjs:168-199`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:119-128`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:185-190`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:33-38`); the canonical URL (`scripts/docs/mcp/catalog.mjs:124-133`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:139-162`); `close()` stops the process (`packages/core/src/mcp.ts:1583-1605`).
+The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:52-56`, `scripts/docs/mcp/site.mjs:190-222`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:138-150`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:207-212`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:33-38`); the canonical URL (`scripts/docs/mcp/catalog.mjs:124-133`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:139-162`); `close()` stops the process (`packages/core/src/mcp.ts:1583-1605`).
 
 </details>
 

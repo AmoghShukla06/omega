@@ -31,7 +31,7 @@ async function seed(store: Store): Promise<void> {
 
 // Seeding is 1,000 durable commits (each put is its own BEGIN IMMEDIATE ... COMMIT, about 4 fsyncs in rollback-journal
 // mode): about 3.4 s alone on a fleet VM and 6.3 s to 6.7 s inside the full `vitest run memory sqlite ingest` run, where
-// other files share the disk (OME-1162). Each of the two tests below seeded its own file, so each spent its whole 5 s
+// other files share the disk. Each of the two tests below seeded its own file, so each spent its whole 5 s
 // default on setup. They only read, so they share one seeded pair, built once here. The seed took 14.1 s when that run
 // shared the VM with a full cli `src/chat` run and a second core run (load average about 25 on 8 vCPUs); the 60 s
 // budget for the disk-bound seed is over 4x that measurement.

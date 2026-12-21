@@ -78,7 +78,7 @@ describe("a flat society's declaration in its members' composition records", () 
     ({ ...leanProfile(), id: "society-declared", society });
 
   async function societyDeclarationHash(profile: HarnessProfile, taskId: string): Promise<string> {
-    const result: AgentTaskResult = await createHarnessAgent({ profile, provider: answers }).runTask({ taskId, goal: "Answer the question." });
+    const result: AgentTaskResult = await createHarnessAgent({ profile, provider: answers, sandboxKind: "local" }).runTask({ taskId, goal: "Answer the question." });
     expect(result.status, result.error).toBe("completed");
     const [member, ...others] = result.societyMemberExecutionCompositionAttestations ?? [];
     expect(others).toEqual([]);
@@ -96,7 +96,7 @@ describe("a flat society's declaration in its members' composition records", () 
 
   it("a maxConcurrentSubtasks above 32 never reaches the society: runTask rejects with a RangeError that says the range", async () => {
     vi.mocked(runSociety).mockClear();
-    const error = await createHarnessAgent({ profile: flat({ maxConcurrentSubtasks: 33 }), provider: answers })
+    const error = await createHarnessAgent({ profile: flat({ maxConcurrentSubtasks: 33 }), provider: answers, sandboxKind: "local" })
       .runTask({ taskId: "declared-33", goal: "Answer the question." })
       .then(() => undefined, (thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(RangeError);

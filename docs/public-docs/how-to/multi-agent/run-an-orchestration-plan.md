@@ -181,7 +181,7 @@ dispatched; blocked gates: none
 
 <details><summary>Source</summary>
 
-The plan's defaults and its id (`packages/core/src/agent-orchestration.ts:361-398`); the progress events per status (`packages/core/src/agent-orchestration.ts:462-691`); the receipt's status (`packages/core/src/agent-orchestration.ts:693-704`); a cycle is gated unless the receipt is `ready` (`packages/core/src/agent-orchestration-scheduler.ts:247-264`).
+The plan's defaults and its id (`packages/core/src/agent-orchestration.ts:361-415`); the progress events per status (`packages/core/src/agent-orchestration.ts:479-708`); the receipt's status (`packages/core/src/agent-orchestration.ts:710-721`); a cycle is gated unless the receipt is `ready` (`packages/core/src/agent-orchestration-scheduler.ts:247-264`).
 
 </details>
 
@@ -318,7 +318,7 @@ export async function runWorkItems(
 
 <details><summary>Source</summary>
 
-Dispatch needs a mailbox session, and waits for a ready receipt (`packages/core/src/agent-orchestration-scheduler.ts:257-264`, `packages/core/src/agent-orchestration-scheduler.ts:311-368`); the consolidation message (`packages/core/src/agent-orchestration.ts:654-687`); the CLI's default mailbox store (`packages/cli/src/agent-mailbox-command.ts:404-408`); the CLI builds the scheduler with no mailbox, and its flags and exit codes (`packages/cli/src/orchestrate-command.ts:73-134`, `packages/cli/src/orchestrate-command.ts:188-196`); a failed record keeps `work_failed` (`packages/core/src/agent-orchestration.ts:1054-1059`, `packages/core/src/agent-orchestration.ts:1224-1239`). The first two variations are tested in `examples/docs/how-to/multi-agent/hma2/orchestration-plan.test.ts`, and the agent runs, with a 429, in `examples/docs/how-to/multi-agent/hma2/orchestration-agents.test.ts`.
+Dispatch needs a mailbox session, and waits for a ready receipt (`packages/core/src/agent-orchestration-scheduler.ts:257-264`, `packages/core/src/agent-orchestration-scheduler.ts:311-368`); the consolidation message (`packages/core/src/agent-orchestration.ts:671-704`); the CLI's default mailbox store (`packages/cli/src/agent-mailbox-command.ts:407-411`); the CLI builds the scheduler with no mailbox, and its flags and exit codes (`packages/cli/src/orchestrate-command.ts:73-134`, `packages/cli/src/orchestrate-command.ts:188-196`); a failed record keeps `work_failed` (`packages/core/src/agent-orchestration.ts:1076-1081`, `packages/core/src/agent-orchestration.ts:1264-1279`). The first two variations are tested in `examples/docs/how-to/multi-agent/hma2/orchestration-plan.test.ts`, and the agent runs, with a 429, in `examples/docs/how-to/multi-agent/hma2/orchestration-agents.test.ts`.
 
 </details>
 
@@ -355,7 +355,7 @@ Dispatch needs a mailbox session, and waits for a ready receipt (`packages/core/
 
 <details><summary>Source</summary>
 
-Issues and gates (`packages/core/src/agent-orchestration.ts:1143-1451`), which items need review (`packages/core/src/agent-orchestration.ts:1463-1465`), the blocker lines (`packages/core/src/agent-orchestration-scheduler.ts:449-459`), the CLI's plan checks (`packages/cli/src/orchestrate-command.ts:256-271`) and the plan and progress errors (`packages/core/src/agent-orchestration.ts:361-367`, `packages/core/src/agent-orchestration.ts:462-467`).
+Issues and gates (`packages/core/src/agent-orchestration.ts:1183-1491`), which items need review (`packages/core/src/agent-orchestration.ts:1503-1505`), the blocker lines (`packages/core/src/agent-orchestration-scheduler.ts:449-459`), the CLI's plan checks (`packages/cli/src/orchestrate-command.ts:256-271`) and the plan and progress errors (`packages/core/src/agent-orchestration.ts:361-367`, `packages/core/src/agent-orchestration.ts:479-484`).
 
 </details>
 

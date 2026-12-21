@@ -7,7 +7,7 @@ import { exchangeCodeForTokens } from "./oauth-flow.js";
 import type { ConnectOAuthProviderConfig } from "./providers.js";
 import { TOKEN_ERROR_BODY_READ_LIMIT, TOKEN_ERROR_BODY_WITHHELD } from "./token-error-body.js";
 
-// OME-50, fi-security binding ruling (group S1): a display cut, or the token error body's 64K read cap, that ends
+// fi-security binding ruling (group S1): a display cut, or the token error body's 64K read cap, that ends
 // inside a REGISTERED value (a credential-named environment value or a saved key) must not leave the value's start
 // behind, and a registered value wholly inside a short body must be masked too (the <= 500 return path). The whole text
 // is masked for registered values before any cut. Where the read cap loses the value's tail, no prefix of

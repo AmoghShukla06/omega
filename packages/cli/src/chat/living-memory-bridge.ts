@@ -95,7 +95,7 @@ function isSubstantiveTaskTurn(input: CaptureTaskEpisodeInput): boolean {
     || input.verifyVerdict === "warn"
     || input.verifyVerdict === "fail";
   if (hasFiles || hasLessons || hasVerifiedOutcome) return true;
-  // OME-2453: a question ("What is the vault code for agent a00911?") answered by reading alone is not a task. Its
+  // a question ("What is the vault code for agent a00911?") answered by reading alone is not a task. Its
   // "Task [completed|verify:skipped]: <question>" episode would outrank the fact that answers the next question.
   if ((input.toolsUsed ?? []).every((name) => READ_ONLY_TOOLS.has(name)) && isQuestionOnlyUserInput(input.goal)) return false;
   return hasWorkTools && input.goal.trim().length >= 16;
@@ -210,7 +210,7 @@ export function createLivingMemoryCoordinator(
           workspaceId: options.projectId,
           content,
           tags,
-          // OME-2453: an episode is not a user fact. Keep it below the 0.4 of a stated fact unless it was verified.
+          // an episode is not a user fact. Keep it below the 0.4 of a stated fact unless it was verified.
           importance: input.verifyVerdict === "pass" ? 0.45 : 0.3,
           metadata: {
             via: "living-memory",

@@ -1,9 +1,9 @@
 /**
- * OME-82 repair r7: REDs for the floor of the injection screen's secret redaction (`neutralise` and `secretRegions` in
+ * repair r7: REDs for the floor of the injection screen's secret redaction (`neutralise` and `secretRegions` in
  * untrusted-tool-result-screen.ts): every input character that c24b2111 hides, the screen hides.
  *
  * r6's adversary (scripts adv.mjs, tgt.mjs and tgt-url.mjs, regenerated without a screen by
- * test-support/ome82-adversary/cases.mjs, byte for byte) found cases at 84afd6bd where more of a secret reaches the model
+ * test-support/screen-adversary/cases.mjs, byte for byte) found cases at 84afd6bd where more of a secret reaches the model
  * than at c24b2111. The c24b2111 side is the frozen copy of its secret read, untrusted-tool-result-screen-base-floor.ts
  * (`baseSecretRegions`), and c24b2111's `neutralise` (the same code at 84afd6bd) is rebuilt here over it, so the test
  * needs no c24b2111 checkout. Over the 2,300 cases of families a, x, T1 and T2 used below, that rebuild gave c24b2111's
@@ -44,7 +44,7 @@
  * time from seeded generators (r6's scripts' own), so secret scanners skip this file.
  */
 import { describe, expect, it } from "vitest";
-import { cases, type AdversaryCase } from "../test-support/ome82-adversary/cases.mjs";
+import { cases, type AdversaryCase } from "../test-support/screen-adversary/cases.mjs";
 import { screenToolResultSecrets } from "./runtime-tool-result-screen.js";
 import { baseSecretRegions } from "./untrusted-tool-result-screen-base-floor.js";
 import { screenUntrustedToolResult } from "./untrusted-tool-result-screen.js";
@@ -333,7 +333,7 @@ function assertFloor(text: string, needle: string, secrets: Readonly<Record<stri
   }
 }
 
-describe("OME-82 r7 floor: what c24b2111 hides, the screen hides", () => {
+describe("r7 floor: what c24b2111 hides, the screen hides", () => {
   it("RED (floor) H1: an assigned value over 4,096 holding a JWT, the span in the JWT", () => {
     const { text, needle, secrets } = reproH1();
     expect(text.length).toBe(11000);
@@ -378,6 +378,6 @@ describe("OME-82 r7 floor: what c24b2111 hides, the screen hides", () => {
     }
     expect(checked).toBe(2300);
     expect(failures.join("; "), "cases with kept positions that c24b2111 hides (id: count)").toBe("");
-    if (ambiguous.length > 0) console.info(`OME-82 r7 floor, kept text: ${ambiguous.length} of ${checked} cases with fits that differ, each with a fit that keeps 0 (id: the most a fit keeps): ${ambiguous.join("; ")}`);
+    if (ambiguous.length > 0) console.info(`r7 floor, kept text: ${ambiguous.length} of ${checked} cases with fits that differ, each with a fit that keeps 0 (id: the most a fit keeps): ${ambiguous.join("; ")}`);
   });
 });

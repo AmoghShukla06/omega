@@ -174,10 +174,9 @@ describe("F15 — Enter runs a command typed in full, whatever the menu highligh
     expect(submitted).toEqual(["/docs"]);
   });
 
-  it("a half-typed name still completes (Enter's standing affordance)", async () => {
-    const { submitted, frame } = await typeAndEnter("/mod");
-    expect(submitted).toEqual([]);
-    expect(draft(frame)).toBe("/model");
+  it("a half-typed name runs the highlighted command (Tab is the key that completes)", async () => {
+    const { submitted } = await typeAndEnter("/mod");
+    expect(submitted).toEqual(["/model"]);
   });
 });
 
@@ -222,13 +221,13 @@ describe("argument picker — Enter runs what was typed; only a CHOSEN value is 
     await vi.waitFor(() => expect(submitted).toEqual(["/effort high"]));
   });
 
-  it("Enter on a strict prefix fills the value in and waits", async () => {
+  it("Enter on a typed prefix runs the highlighted value the hint line names", async () => {
     const submitted: string[] = [];
     const { stdin, lastFrame } = render(<Harness initial="/effort x" onSubmit={(v) => submitted.push(v)} />);
     await settle();
+    expect(lastFrame() ?? "").toContain("⏎ run /effort xhigh");
     stdin.write("\r");
-    await vi.waitFor(() => expect(draft(lastFrame())).toBe("/effort xhigh"));
-    expect(submitted).toEqual([]);
+    await vi.waitFor(() => expect(submitted).toEqual(["/effort xhigh"]));
   });
 });
 

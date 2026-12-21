@@ -15,7 +15,7 @@ export interface ProfilesCommandIo {
 export const PROFILES_COMMAND_USAGE = [
   "omega profiles list [--json]",
   "omega profiles show [name] [--json]",
-  "omega profiles create <name> [--label <text>]",
+  "omega profiles create <name> [--label <text>] (alias: new)",
   "omega profiles use <name>",
   "omega profiles connection set [name] [--studio-server <url>] [--control-plane <url>] [--token-file <absolute-path>]",
   "omega profiles connection show [name] [--json]",
@@ -86,7 +86,8 @@ export async function profilesCommand(args: readonly string[], io: ProfilesComma
     return 0;
   }
   try {
-    const action = args[0]!;
+    const rawAction = args[0]!;
+    const action = rawAction === "new" ? "create" : rawAction;
     const connectionAction = action === "connection" ? args[1] : undefined;
     requireUsage(["list", "show", "create", "use", "connection"].includes(action), "Unknown profiles action; use omega profiles --help.");
     requireUsage(action !== "connection" || ["set", "show", "clear"].includes(connectionAction ?? ""), "Expected connection set, show or clear.");

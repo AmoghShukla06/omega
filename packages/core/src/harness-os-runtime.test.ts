@@ -225,14 +225,29 @@ class MemoryRuntimeSocietyPostgresClient implements SocietyPostgresQueryClient {
     readonly payload_json: string;
   }> = [];
   readonly snapshots = new Map<string, string>();
+  /** `${societyId}|${part}|${position}` -> entry JSON, as the parts table holds it. */
+  readonly parts = new Map<string, string>();
 
   query(sql: string, params: readonly unknown[] = []): readonly Record<string, unknown>[] {
     if (/CREATE\s+(SCHEMA|TABLE|INDEX)/i.test(sql)) {
       return [];
     }
-    if (/SELECT\s+payload_json::text/i.test(sql) && /society_snapshots/i.test(sql)) {
-      const snapshot = this.snapshots.get(String(params[0]));
-      return snapshot !== undefined ? [{ payload_json: snapshot }] : [];
+    if (/'snapshot', payload_json/i.test(sql) && /society_snapshots/i.test(sql)) {
+      // loadSnapshot: the stored snapshot row, the ledger from the events table, the parts rows.
+      const societyId = String(params[0]);
+      const snapshot = this.snapshots.get(societyId);
+      if (snapshot === undefined) return [];
+      const ledger = this.events
+        .filter((row) => row.society_id === societyId)
+        .sort((a, b) => a.event_seq - b.event_seq)
+        .map((row) => JSON.parse(row.payload_json) as unknown);
+      const parts: Record<string, unknown[]> = {};
+      for (const [key, json] of [...this.parts].sort(([a], [b]) => Number(a.split("|")[2]) - Number(b.split("|")[2]))) {
+        const [owner, part] = key.split("|");
+        if (owner !== societyId) continue;
+        (parts[part!] ??= []).push(JSON.parse(json) as unknown);
+      }
+      return [{ payload_json: JSON.stringify({ snapshot: JSON.parse(snapshot) as unknown, ledger, parts }) }];
     }
     if (/SELECT\s+payload_json::text/i.test(sql) && /society_events/i.test(sql)) {
       const societyId = String(params[0]);
@@ -263,28 +278,25 @@ class MemoryRuntimeSocietyPostgresClient implements SocietyPostgresQueryClient {
         });
     }
     if (/BEGIN;/i.test(sql) && /INSERT\s+INTO/i.test(sql)) {
-      const eventParamCount = params.length - 4;
-      if (eventParamCount < 0 || eventParamCount % 8 !== 0) {
-        throw new Error(`unexpected society postgres params: ${params.length}`);
-      }
-      for (let offset = 0; offset < eventParamCount; offset += 8) {
-        const societyId = String(params[offset]);
-        const eventSeq = Number(params[offset + 1]);
-        const row = {
-          society_id: societyId,
-          event_seq: eventSeq,
-          event_at: String(params[offset + 5]),
-          payload_json: String(params[offset + 7])
-        };
-        const existing = this.events.findIndex((event) => event.society_id === societyId && event.event_seq === eventSeq);
-        if (existing >= 0) {
-          this.events[existing] = row;
-        } else {
-          this.events.push(row);
+      // Walk the batch statement by statement, taking each one's parameters in placeholder order.
+      let next = 0;
+      for (const statement of sql.split(/;\s*\n/u)) {
+        const own = params.slice(next, (next += new Set([...statement.matchAll(/\$(\d+)/gu)].map((m) => m[1])).size));
+        if (/INSERT\s+INTO\s+\S+society_events/i.test(statement)) {
+          const row = { society_id: String(own[0]), event_seq: Number(own[1]), event_at: String(own[5]), payload_json: String(own[7]) };
+          // A backfilled ledger row (ON CONFLICT DO NOTHING) keeps the stored one.
+          if (!this.events.some((event) => event.society_id === row.society_id && event.event_seq === row.event_seq)) this.events.push(row);
+        } else if (/INSERT\s+INTO\s+\S+_parts/i.test(statement)) {
+          this.parts.set(`${String(own[0])}|${String(own[1])}|${String(own[2])}`, String(own[3]));
+        } else if (/DELETE\s+FROM\s+\S+_parts/i.test(statement)) {
+          for (const key of [...this.parts.keys()]) {
+            const [owner, part, position] = key.split("|");
+            if (owner === String(own[0]) && part === String(own[1]) && Number(position) >= Number(own[2])) this.parts.delete(key);
+          }
+        } else if (/INSERT\s+INTO\s+\S+society_snapshots/i.test(statement)) {
+          this.snapshots.set(String(own[0]), String(own[3]));
         }
       }
-      const snapshotOffset = eventParamCount;
-      this.snapshots.set(String(params[snapshotOffset]), String(params[snapshotOffset + 3]));
       return [];
     }
     throw new Error(`unexpected SQL: ${sql}`);
@@ -292,7 +304,10 @@ class MemoryRuntimeSocietyPostgresClient implements SocietyPostgresQueryClient {
 }
 
 class MemoryRuntimeProcessPostgresClient implements AgentProcessKernelPostgresQueryClient {
+  /** Snapshot rows: a header with the process ids (the records live in the processes table). */
   readonly snapshots: string[] = [];
+  /** process id -> record JSON, as the processes table holds it. */
+  readonly processRows = new Map<string, string>();
   readonly currentProcesses: unknown[] = [];
   readonly currentEvents: unknown[] = [];
 
@@ -300,16 +315,28 @@ class MemoryRuntimeProcessPostgresClient implements AgentProcessKernelPostgresQu
     if (/CREATE\s+(SCHEMA|TABLE|INDEX)/i.test(sql)) {
       return [];
     }
-    if (/SELECT\s+payload_json::text/i.test(sql)) {
+    if (/'snapshot', s\.payload_json/i.test(sql)) {
       const latest = this.snapshots.at(-1);
-      return latest !== undefined ? [{ payload_json: latest }] : [];
+      if (latest === undefined) return [];
+      const header = JSON.parse(latest) as { readonly processIds: readonly string[] };
+      const records = Object.fromEntries(header.processIds.map((id) => [id, JSON.parse(this.processRows.get(id)!) as unknown]));
+      return [{ payload_json: JSON.stringify({ snapshot: header, records }) }];
     }
     if (/BEGIN;/i.test(sql) && /INSERT\s+INTO/i.test(sql)) {
-      const snapshotJson = String(params[2]);
-      const snapshot = JSON.parse(snapshotJson) as { readonly processes: readonly { readonly events: readonly unknown[] }[] };
-      this.snapshots.push(snapshotJson);
-      this.currentProcesses.splice(0, this.currentProcesses.length, ...snapshot.processes);
-      this.currentEvents.splice(0, this.currentEvents.length, ...snapshot.processes.flatMap((process) => process.events));
+      // Walk the batch statement by statement, taking each one's parameters in placeholder order.
+      let next = 0;
+      for (const statement of sql.split(/;\s*\n/u)) {
+        const count = new Set([...statement.matchAll(/\$(\d+)/gu)].map((m) => m[1])).size;
+        const own = params.slice(next, next + count);
+        next += count;
+        if (/captured_at,\s*process_count,/i.test(statement)) this.snapshots.push(String(own[2]));
+        if (/ON CONFLICT \(process_id\) DO UPDATE/i.test(statement)) this.processRows.set(String(own[0]), String(own.at(-1)));
+        if (/DELETE\s+FROM\s+\S+\s+WHERE\s+process_id\s*=/i.test(statement)) this.processRows.delete(String(own[0]));
+      }
+      const header = JSON.parse(this.snapshots.at(-1)!) as { readonly processIds: readonly string[] };
+      const processes = header.processIds.map((id) => JSON.parse(this.processRows.get(id)!) as { readonly events: readonly unknown[] });
+      this.currentProcesses.splice(0, this.currentProcesses.length, ...processes);
+      this.currentEvents.splice(0, this.currentEvents.length, ...processes.flatMap((process) => process.events));
       return [];
     }
     throw new Error(`unexpected SQL: ${sql}`);

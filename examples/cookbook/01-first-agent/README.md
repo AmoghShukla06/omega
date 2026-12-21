@@ -78,7 +78,7 @@ Before `execute` runs, the runtime checks the model's arguments against the sche
 
 <details><summary>Source</summary>
 
-`tool()` passes `inputSchema` through `jsonSchema()`, which expands the shorthand into an object schema with every key required and no other keys (`packages/core/src/framework.ts:3358-3364`, `packages/core/src/framework.ts:3418-3424`, `packages/core/src/framework.ts:5204-5233`). The registry validates the arguments before the body and returns `Invalid input for <tool>: …` with `ok: false` (`packages/core/src/tools.ts:631-665`). An error thrown by the body becomes `ok: false` with the error's message (`packages/core/src/tools.ts:941-971`).
+`tool()` passes `inputSchema` through `jsonSchema()`, which expands the shorthand into an object schema with every key required and no other keys (`packages/core/src/framework.ts:3416-3422`, `packages/core/src/framework.ts:3476-3482`, `packages/core/src/framework.ts:5308-5337`). The registry validates the arguments before the body and returns `Invalid input for <tool>: …` with `ok: false` (`packages/core/src/tools.ts:631-665`). An error thrown by the body becomes `ok: false` with the error's message (`packages/core/src/tools.ts:941-971`).
 
 </details>
 
@@ -113,7 +113,7 @@ A model provider is any object with an `id`, a `supports` list of modalities and
 
 <details><summary>Source</summary>
 
-The provider interface: `id` and `supports` (`packages/core/src/types.ts:867-874`), `generate` and the optional `stream` (`packages/core/src/types.ts:940-946`). The scripted model and `liveOrScripted`, from `@omega/core/testing`: `packages/core/src/testing/scripted-model.ts:81-168`, `packages/core/src/testing/live-model.ts:185-190`. The live model it builds for each prefix: `packages/core/src/testing/live-model.ts:126-166`.
+The provider interface: `id` and `supports` (`packages/core/src/types.ts:875-882`), `generate` and the optional `stream` (`packages/core/src/types.ts:948-954`). The scripted model and `liveOrScripted`, from `@omega/core/testing`: `packages/core/src/testing/scripted-model.ts:81-168`, `packages/core/src/testing/live-model.ts:185-190`. The live model it builds for each prefix: `packages/core/src/testing/live-model.ts:126-166`.
 
 </details>
 
@@ -151,7 +151,7 @@ The result is a `RunOutput`:
 
 <details><summary>Source</summary>
 
-`runAgent` wraps the agent in `createOmega` with it as the default agent and calls `app.run` (`packages/core/src/framework.ts:2946-2971`). A model with no registered provider is a contract error on `$.model` (`packages/core/src/agent-contract.ts:1006-1012`), and the contract throws `Agent contract blocked:` with each error's path and message (`packages/core/src/agent-contract.ts:481-482`). The result type: `packages/core/src/types.ts:1565-1671`, and `ToolResult`: `packages/core/src/types.ts:209-216`.
+`runAgent` wraps the agent in `createOmega` with it as the default agent and calls `app.run` (`packages/core/src/framework.ts:2982-3007`). A model with no registered provider is a contract error on `$.model` (`packages/core/src/agent-contract.ts:1006-1012`), and the contract throws `Agent contract blocked:` with each error's path and message (`packages/core/src/agent-contract.ts:481-482`). The result type: `packages/core/src/types.ts:1575-1681`, and `ToolResult`: `packages/core/src/types.ts:209-216`.
 
 </details>
 
@@ -174,7 +174,7 @@ The result is a `RunOutput`:
 
 <details><summary>Source</summary>
 
-With no `providers` and a model string that contains `:`, `runAgent` builds the provider from the string (`packages/core/src/framework.ts:2953-2959`). The live helper builds a provider for each prefix it accepts and refuses any other (`packages/core/src/testing/live-model.ts:126-166`).
+With no `providers` and a model string that contains `:`, `runAgent` builds the provider from the string (`packages/core/src/framework.ts:2989-2995`). The live helper builds a provider for each prefix it accepts and refuses any other (`packages/core/src/testing/live-model.ts:126-166`).
 
 </details>
 

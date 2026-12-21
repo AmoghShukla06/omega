@@ -352,6 +352,39 @@ export function resolveDefaultTraceSink(
   return resolveDefaultTraceSinkDetail(env).sink;
 }
 
+const NOOP_TRACE_SINK: TraceSink = Object.freeze({
+  record(): void {
+    // Deliberately retains nothing in process memory when no readable sink was requested.
+  }
+});
+
+/**
+ * @internal Egress-only trace sink for disposable one-shot `runAgent` invocations where the caller
+ * passed no `trace` store and cannot read back an in-memory buffer. Configured external transports
+ * (OTLP, TrajectDB, trace file) still receive every event; when none are configured, nothing is
+ * retained in process memory.
+ */
+export function resolveEgressOnlyTraceSink(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): TraceSink {
+  if (traceExportOff(env)) return NOOP_TRACE_SINK;
+  const key = egressCacheKey(env);
+  let egress = egressByConfig.get(key);
+  if (egress === undefined) {
+    egress = resolveOtelEgressFromEnv(env);
+    if (egress !== undefined) egressByConfig.set(key, egress);
+  }
+  const filePath = env.OMEGA_TRACE_FILE?.trim();
+  const hasFile = filePath !== undefined && filePath !== "";
+  const traject = resolveTrajectEgress(env);
+  const sinks: TraceSink[] = [];
+  if (egress !== undefined) sinks.push(egress);
+  if (traject !== undefined) sinks.push(traject.sink);
+  if (hasFile) sinks.push(fileSinkFor(filePath));
+  if (sinks.length === 0) return NOOP_TRACE_SINK;
+  return sinks.length === 1 ? sinks[0]! : new CompositeTraceSink(sinks);
+}
+
 /**
  * Keep a caller's own sink AND add the configured egress alongside it.
  *
@@ -391,7 +424,9 @@ export function teeWithDefaultTraceEgress(
 // Startup admission for automatic telemetry only. Explicit caller-owned sinks are not rewritten.
 // The process policy wins even when a caller supplies a separate credential environment.
 function traceExportOff(env: Readonly<Record<string, string | undefined>>): boolean {
-  const mode = ownField(process.env, "OMEGA_TRACE_EXPORT_MODE") ?? ownField(env, "OMEGA_TRACE_EXPORT_MODE");
+  const procMode = ownField(process.env, "OMEGA_TRACE_EXPORT_MODE");
+  const envMode = ownField(env, "OMEGA_TRACE_EXPORT_MODE");
+  const mode = (procMode !== undefined && procMode !== "") ? procMode : (envMode !== undefined && envMode !== "") ? envMode : undefined;
   if (mode === undefined) return false;
   if (mode !== "off") traceExportPolicyRefusal("OMEGA_TRACE_EXPORT_MODE");
   for (const variable of ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT", "OMEGA_TRACE_FILE"] as const) {

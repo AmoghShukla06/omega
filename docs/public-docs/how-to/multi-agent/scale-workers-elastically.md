@@ -137,7 +137,7 @@ Each round calls `decomposeParallel`, runs the units, calls `collaborate`, then 
 
 <details><summary>Source</summary>
 
-The loop, its defaults and its stop conditions (`packages/core/src/elastic-society.ts:236-372`); the concurrency limit (`packages/core/src/elastic-society.ts:181-198`); a failed member (`packages/core/src/elastic-society.ts:300-315`).
+The loop, its defaults and its stop conditions (`packages/core/src/elastic-society.ts:241-495`); the concurrency limit (`packages/core/src/elastic-society.ts:186-203`); a failed member (`packages/core/src/elastic-society.ts:309-425`).
 
 </details>
 
@@ -205,7 +205,7 @@ More errors are listed under [Societies and subagents](../../help/troubleshootin
 
 <details><summary>Source</summary>
 
-`minMembers` and `workspace` (`packages/core/src/elastic-society.ts:44-52`, `packages/core/src/elastic-society.ts:118-128`), and the units a `minMembers` round repeats (`packages/core/src/elastic-society.ts:284-291`); rounds run back to back, with no delay (`packages/core/src/elastic-society.ts:254-369`); the deadline, the breaker and the units past `maxMembers`, each tested in `examples/docs/how-to/multi-agent/hma2/elastic-workers.test.ts:73-146`.
+`minMembers` and `workspace` (`packages/core/src/elastic-society.ts:44-52`, `packages/core/src/elastic-society.ts:118-128`), and the units a `minMembers` round repeats (`packages/core/src/elastic-society.ts:293-300`); rounds run back to back, with no delay (`packages/core/src/elastic-society.ts:263-492`); the deadline, the breaker and the units past `maxMembers`, each tested in `examples/docs/how-to/multi-agent/hma2/elastic-workers.test.ts:73-146`.
 
 </details>
 

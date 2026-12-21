@@ -1,4 +1,4 @@
-// OME-842 round 7 (blind grade r3, s5a-after-reject): a person's deliberate reject of the Refund hold gate showed on the
+// round 7 (blind grade r3, s5a-after-reject): a person's deliberate reject of the Refund hold gate showed on the
 // Map as "Failed", and the story's row "Rejected by the access token" kept the waiting hand. The Map card of a step a
 // rejected approval stopped reads "Rejected" (its error line still says why), and a decided wait row carries the
 // decision's mark: a cross for a reject or a decline, a check for an approval; only a wait nobody decided keeps the hand.

@@ -15,7 +15,7 @@ test("exit 0 promotes, a non-zero exit rejects, and no shell touches the argumen
 });
 
 test("an empty command is a TypeError", async () => {
-  const harness = await defineHarness({ name: "desk" }).start();
+  const harness = await defineHarness({ name: "desk", sandbox: "local" }).start();
   await assert.rejects(harness.runGovernedCommand({ command: "" }), TypeError);
   await harness.stop();
 });

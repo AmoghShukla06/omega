@@ -1,4 +1,4 @@
-// The deployment stop state the page shares (OME-845 S6): one concern. The Deploy panel's stop controls, the reader
+// The deployment stop state the page shares (S6): one concern. The Deploy panel's stop controls, the reader
 // mounted with the page (DeploymentStopReader) and every stop refusal publish here, and each place runs start shows the
 // stopped notice from it. One page has one connection, so the state is the page's. Every publish that reports a mode
 // counts as a newer observation, so a stop read that started before one (a poll overtaken by the Deploy panel's confirmed

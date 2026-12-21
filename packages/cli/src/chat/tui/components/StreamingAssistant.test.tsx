@@ -389,3 +389,30 @@ describe("StreamingAssistant live row budget (F16)", () => {
     }
   });
 });
+
+describe("StreamingAssistant beside the live activity line", () => {
+  it("drops its own pre-answer shimmer and 'thinking…' wording; the reasoning summary stays as a quiet ✻ row", () => {
+    const { lastFrame, unmount } = render(
+      <StreamingAssistant
+        theme={defaultTuiTheme}
+        streamingText=""
+        thinking={{ text: "**Planning the migration**", streaming: true }}
+        tools={[]}
+        activityLine
+      />
+    );
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("✻ Planning the migration");
+    expect(frame).not.toContain("thinking…");
+    expect(frame).not.toMatch(/[░▒▓]/u); // no shimmer bar
+    unmount();
+  });
+
+  it("without the line it keeps the shimmer and its own wording", () => {
+    const { lastFrame, unmount } = render(
+      <StreamingAssistant theme={defaultTuiTheme} streamingText="" thinking={{ text: "**Planning the migration**", streaming: true }} tools={[]} />
+    );
+    expect(lastFrame() ?? "").toContain("thinking… Planning the migration");
+    unmount();
+  });
+});

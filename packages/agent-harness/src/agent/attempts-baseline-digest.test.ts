@@ -375,7 +375,7 @@ describe("runAttempts pristine baseline digest, swarm", () => {
           return command === undefined ? { content: "done", usage } : { content: "", usage,
             toolCalls: [{ id: `call-${commands.length}`, name: "shell", arguments: { command } }] };
         } };
-      const agent = createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks });
+      const agent = createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks, sandboxKind: "local" });
       return { async runTask(input) {
         if (ctx.index === 0) { tampers["rewrites a file after chmod"]!(pristineOf(input)); tampered.open(); } else await tampered.opened;
         return agent.runTask(input);

@@ -100,7 +100,7 @@ describe("askOutcomeLook", () => {
   });
 });
 
-describe("OME-72: a status poll of an open ask", () => {
+describe("a status poll of an open ask", () => {
   const HANDLE = ask({ status: "open", open: true, runId: "run_desk_1" });
   it("reads as a check on the ask, not as another ask", () => {
     expect(askOutcomeWords(HANDLE, null, "ask_agent_result")).toBe("Checked on the ask to Travel Desk · still working");

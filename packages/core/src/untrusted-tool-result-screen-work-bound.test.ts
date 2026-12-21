@@ -1,5 +1,5 @@
 /**
- * OME-82 repair, item 2 (RED): one result's scan work stays inside a stated bound.
+ * repair, item 2 (RED): one result's scan work stays inside a stated bound.
  *
  * The screen's budget is 2,000,000 characters per result. The raw text and every decoded copy are charged to it, each
  * at the larger of its length and its normalised length (the text the content screen's patterns read, NFKC-folded by

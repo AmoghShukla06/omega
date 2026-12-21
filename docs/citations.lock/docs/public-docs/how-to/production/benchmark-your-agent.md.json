@@ -14,7 +14,7 @@
       "packages/agent-harness/src/bench/runner.ts:83-102": [{ "text": "const trials = config.trials ?? 1;", "sha": "746ab29f8412" }],
       "packages/agent-harness/src/bench/score.ts:65-75": [{ "text": "const passed = attempts.filter((a) => a.score.pass).length;", "sha": "2627c59b9512" }],
       "packages/agent-harness/src/bench/score.ts:66-79": [{ "text": "const costUsdKnown = attempts.length > 0 && attempts.every((a) => a.result.usage?.costUsd !== undefined);", "sha": "b9ec50cdacc8" }],
-      "packages/agent-harness/src/cli.ts:285-303": [{ "text": "const run = await runBench(adapter, handle.runTask, config, {", "sha": "acd010970f86" }],
+      "packages/agent-harness/src/cli.ts:286-304": [{ "text": "const run = await runBench(adapter, handle.runTask, config, {", "sha": "acd010970f86" }],
       "packages/bench/src/work-agent-evals/metrics.ts:189": [{ "text": "anyPassCi95: wilsonScoreInterval(specsWithAnyPass, groupList.length)", "sha": "6b03ec484463" }]
     }
   }

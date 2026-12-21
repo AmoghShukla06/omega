@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/kubernetes-serve.md": {
+      ".github/workflows/kind-serve.yml:1-69": [{ "text": "name: Serve on kind", "sha": "6a9e37823faa" }],
+      "examples/docs/deploy/kubernetes-serve/20-deployment.yaml:1-61": [{ "text": "apiVersion: apps/v1", "sha": "bc2d314f92b4" }],
+      "examples/docs/deploy/kubernetes-serve/30-service.yaml:1-16": [{ "text": "apiVersion: v1", "sha": "680747dabd69" }],
+      "examples/docs/deploy/kubernetes-serve/prove-kind-serve.ts:1-25": [{ "text": "#!/usr/bin/env node", "sha": "05744e295544" }],
+      "examples/docs/deploy/omega-deploy/support-bot/agent.ts:1-10": [{ "text": "import { agent, createOmega, InMemoryTraceSink } from \"@omega/core\";", "sha": "596b00d60848" }],
+      "examples/docs/deploy/omega-deploy/support-bot/omega.studio.json:1-6": [{ "text": "{", "sha": "005eee74f8d9" }],
+      "packages/agent-server/src/deploy/dockerfile.ts:46-49": [{ "text": "export const SERVE_CONTAINER_PORT = 8080;", "sha": "5cd09bfcba18" }],
+      "packages/agent-server/src/serve/token.ts:17": [{ "text": "export const SERVE_TOKEN_ENV = \"OMEGA_SERVE_TOKEN\";", "sha": "f9068c125c67" }]
+    }
+  }
+}

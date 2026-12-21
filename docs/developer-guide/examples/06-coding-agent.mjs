@@ -43,7 +43,7 @@ const base = realpathSync(tmpdir()); // tmpdir() can be a symlink (/tmp on macOS
 const rootDir = mkdtempSync(join(base, "omega-guide-coding-"));
 const memoryPath = join(rootDir, "agent-memory.json"); // file location: under the harness root, NOT in the per-run sandbox workspace
 try {
-  const harness = await defineHarness({ name: "coding-harness", rootDir, sandboxOptions: { baseDir: base } }).start();
+  const harness = await defineHarness({ name: "coding-harness", rootDir, sandbox: "local", sandboxOptions: { baseDir: base } }).start();
   console.log("boot              -> harness.durable:", harness.durable);
 
   const codingAgent = harness.defineAgentProcess({
@@ -174,7 +174,7 @@ try {
   assert.equal(recalled.length, 1, "a fresh store must recall the previously written record");
   console.log("next session      -> recalls:", JSON.stringify(recalled[0].record.content.slice(0, 60)) + "…");
 
-  const rebooted = await defineHarness({ name: "coding-harness", rootDir, sandboxOptions: { baseDir: base } }).start();
+  const rebooted = await defineHarness({ name: "coding-harness", rootDir, sandbox: "local", sandboxOptions: { baseDir: base } }).start();
   const afterReboot = rebooted.defineMemoryView({ id: "coder-audit", scope: run.value.scope });
   assert.ok(afterReboot.entries().length >= entryCount, "the reopened harness must expose the recorded entries");
   assert.ok(afterReboot.entries().some((e) => (e.text ?? "").includes("approval DENIED")),

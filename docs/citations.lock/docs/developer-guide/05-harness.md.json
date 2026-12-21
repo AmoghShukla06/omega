@@ -17,7 +17,7 @@
       "packages/agent-harness/src/bench/runner.ts:71-80": [{ "text": "if (missing.length > 0) {", "sha": "6ed8101e8a31" }],
       "packages/agent-harness/src/bench/types.ts:58-80": [{ "text": "export interface PreparedAttempt {", "sha": "b2023fbfc210" }],
       "packages/agent-harness/src/bench/types.ts:96-110": [{ "text": "export interface BenchAdapter {", "sha": "885aefbe67c2" }],
-      "packages/agent-harness/src/cli.ts:285": [{ "text": "const run = await runBench(adapter, handle.runTask, config, {", "sha": "5934e6a2e7b9" }]
+      "packages/agent-harness/src/cli.ts:286": [{ "text": "const run = await runBench(adapter, handle.runTask, config, {", "sha": "5934e6a2e7b9" }]
     }
   }
 }

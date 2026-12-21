@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/channels/telegram.md": {
-      "examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-127": [{ "text": "test(\"the operator is answered, the stranger is ignored, and SIGTERM stops the bot cleanly\", async () => {", "sha": "040fa6bab1d5" }],
-      "packages/cli/src/chat/backend-resolution.ts:320-421": [{ "text": "}", "sha": "53ac4c8919de" }],
+      "examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-137": [{ "text": "test(\"the operator is answered, the stranger is ignored, and SIGTERM stops the bot cleanly\", async () => {", "sha": "a6318b7aa347" }],
+      "packages/cli/src/chat/backend-resolution.ts:345-449": [{ "text": "}", "sha": "3d5a46493ffe" }],
       "packages/cli/src/gateway/chat-turn.ts:70": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],
       "packages/cli/src/gateway/gateway-command.ts:112-137": [{ "text": "// The LOCAL brain: one chat session per conversation (a DM by chat id, a group message by chat and sender),", "sha": "44e6e6b5ff31" }],
       "packages/cli/src/gateway/gateway-command.ts:145-161": [{ "text": "// The SHARED runner (default-DENY via the allowlist) + the SHARED Telegram long-poll ingress.", "sha": "afabc61e3537" }],

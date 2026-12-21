@@ -34,6 +34,14 @@
       "commitDate": "2026-10-07",
       "tagObject": false
     },
+    "actions/create-github-app-token": {
+      "tag": "v3.4.0",
+      "commit": "f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+      "released": "2026-11-18",
+      "commitDate": "2026-11-18",
+      "tagObject": false,
+      "immutableRelease": true
+    },
     "actions/setup-python": {
       "tag": "v7.1.0",
       "commit": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",

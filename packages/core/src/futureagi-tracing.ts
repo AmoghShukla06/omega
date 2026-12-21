@@ -408,9 +408,9 @@ function cloudRefusalNotice(status: number): string {
     `Omega: Future AGI cloud (https://api.futureagi.com) refused a trace upload from this process (HTTP ${String(status)}); ` +
     "with the default retry policy, Omega drops it without retrying. If you run self-hosted Future AGI, this sink sends trace " +
     "data and its configured key pair, normally FI_API_KEY and FI_SECRET_KEY, to the cloud rather than your install. Check " +
-    "FI_TRACES_URL, FI_BASE_URL and any programmatic URL override. Set FI_BASE_URL to your collector's base address without a path, for " +
-    "example http://localhost:4318 if Omega runs on the compose host. To turn off Future AGI tracing configured through the " +
-    "environment, set OMEGA_FI_TRACING=off before starting Omega.\n"
+    "FI_TRACES_URL, FI_BASE_URL and any programmatic URL override. Set FI_TRACES_URL to your collector's full traces URL, for " +
+    "example http://localhost:4318/tracer/v1/traces if Omega runs on the compose host, and leave FI_BASE_URL as the Future AGI " +
+    "API address. To turn off Future AGI tracing configured through the environment, set OMEGA_FI_TRACING=off before starting Omega.\n"
   );
 }
 
@@ -419,7 +419,9 @@ import nodeFs from "node:fs";
 // Startup admission for automatic telemetry only. Explicit caller-owned sinks are not rewritten.
 // The process policy wins even when a caller supplies a separate credential environment.
 function traceExportOff(env: Readonly<Record<string, string | undefined>>): boolean {
-  const mode = ownField(process.env, "OMEGA_TRACE_EXPORT_MODE") ?? ownField(env, "OMEGA_TRACE_EXPORT_MODE");
+  const procMode = ownField(process.env, "OMEGA_TRACE_EXPORT_MODE");
+  const envMode = ownField(env, "OMEGA_TRACE_EXPORT_MODE");
+  const mode = (procMode !== undefined && procMode !== "") ? procMode : (envMode !== undefined && envMode !== "") ? envMode : undefined;
   if (mode === undefined) return false;
   if (mode !== "off") traceExportPolicyRefusal("OMEGA_TRACE_EXPORT_MODE");
   for (const variable of ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT", "OMEGA_TRACE_FILE"] as const) {

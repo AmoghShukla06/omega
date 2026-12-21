@@ -12,6 +12,8 @@
  * id `<id>` (`acct_ollama_<id>`). `omega doctor`'s host sandbox row, which appears only on a machine that cannot
  * confine chat's shell (stock Ubuntu 24.04, say), is left out, with the footer and `--json` summary it adds to, so a page
  * shows the same doctor output wherever it is rendered (packages/cli/src/doctor/host-sandbox.test.ts pins that row).
+ * Its browser tools row, which says what this machine has for the browser tools, reads `<readiness>`
+ * (packages/cli/src/doctor/browser-check.test.ts pins the row's text).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -26,6 +28,7 @@ const SAFE_ARG = /^[A-Za-z0-9_@%+=:,./{}-]+$/;
 const NODE_VERSION = /\bv\d+\.\d+\.\d+\b/g;
 const LOOPBACK_PORT = /127\.0\.0\.1:\d+/g;
 const ACCOUNT_ID = /\b(acct_[A-Za-z0-9]+_)[0-9a-f]{8}\b/g;
+const BROWSER_ROW = /^( {4}✓ browser tools · ).+$/gmu;
 
 export interface CliRun {
   readonly args: readonly string[];
@@ -129,7 +132,8 @@ export class CliSession {
     return out
       .replace(NODE_VERSION, "v<version>")
       .replace(LOOPBACK_PORT, "127.0.0.1:<port>")
-      .replace(ACCOUNT_ID, "$1<id>");
+      .replace(ACCOUNT_ID, "$1<id>")
+      .replace(BROWSER_ROW, "$1<readiness>");
   }
 
   private env(extra: Readonly<Record<string, string>> = {}): Record<string, string> {
@@ -274,11 +278,16 @@ export function withoutHostSandboxRow(args: readonly string[], stdout: string): 
   const lines = stdout.split("\n");
   const kept = lines.filter((line) => !line.startsWith(`    ▲ ${HOST_SANDBOX_LABEL} · `));
   if (kept.length === lines.length) return stdout;
+  // With no warning left, the footer is the one the CLI prints for a run with no warnings: the unverified-key line
+  // when the AI connection row found a key it did not check with the vendor, else "✓ all good"
+  // (packages/cli/src/doctor/doctor-command.ts, runDoctorCommand).
+  const unverified = kept.some((line) => /^ +✓ AI connection · .*not checked/u.test(line));
+  const clean = unverified ? "✓ local checks passed (API key unverified — run `omega doctor --online` to verify)" : "✓ all good";
   return kept.map((line) => {
     const footer = /^( +)▲ \d+ warnings?: (.*)\.( Next: .*)?$/u.exec(line);
     if (footer === null) return line;
     const names = footer[2]!.split(", ").filter((name) => name !== HOST_SANDBOX_LABEL);
-    if (names.length === 0) return `${footer[1]}✓ all good`;
+    if (names.length === 0) return `${footer[1]}${clean}`;
     return `${footer[1]}▲ ${names.length} warning${names.length === 1 ? "" : "s"}: ${names.join(", ")}.${footer[3] ?? ""}`;
   }).join("\n");
 }

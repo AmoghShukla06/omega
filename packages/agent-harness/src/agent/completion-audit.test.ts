@@ -33,7 +33,7 @@ async function run(profile: HarnessProfile, extraTools: readonly ToolDefinition[
     id: "audit-script", supports: ["text"],
     async generate(request: ModelRequest): Promise<ModelResponse> { requests.push(request); return { content: "Done." }; }
   };
-  const result = await createHarnessAgent({ profile: { ...profile, webSearch: false }, provider, ...(extraTools.length > 0 ? { extraTools } : {}) })
+  const result = await createHarnessAgent({ profile: { ...profile, webSearch: false }, provider, ...(extraTools.length > 0 ? { extraTools } : {}), sandboxKind: "local" })
     .runTask({ taskId: "completion-audit", goal: "Say done.", workdir: root, maxTurns: 4, allowedTools: ["file_read", ...extraTools.map((t) => t.name)] });
   return { result, requests };
 }

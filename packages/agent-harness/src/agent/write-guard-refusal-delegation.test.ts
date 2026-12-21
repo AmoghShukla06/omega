@@ -52,7 +52,7 @@ async function run(profile: ReturnType<typeof leanProfile>, tools: ToolDefinitio
   const workdir = mkdtempSync(join(tmpdir(), "write-guard-r6-"));
   const recording = scripted(responses);
   try {
-    const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: tools })
+    const result = await createHarnessAgent({ profile, provider: recording.provider, env: {}, extraTools: tools, sandboxKind: "local" })
       .runTask({ taskId: "wg-r6", goal, workdir, allowedTools: tools.map((t) => t.name) });
     return { result, requests: recording.requests };
   } finally { rmSync(workdir, { recursive: true, force: true }); }
@@ -122,27 +122,27 @@ describe("SEC-1 read side: the repeated-read note reaches the model as the note"
 
 describe("BEH-2: society and verified-society results carry writeGuard when opted in", () => {
   it("BEH-2a a flat society result has writeGuard when writeGuard: true, summed over its members", async () => {
-    const result = await createHarnessAgent({ profile: { ...leanProfile(), id: "society-wg", society: { maxConcurrentSubtasks: 1 }, writeGuard: true }, model: "echo" })
+    const result = await createHarnessAgent({ profile: { ...leanProfile(), id: "society-wg", society: { maxConcurrentSubtasks: 1 }, writeGuard: true }, model: "echo", sandboxKind: "local" })
       .runTask({ taskId: "society-wg", goal: "Say hello." });
     expect(result.writeGuard).toBeDefined();
     expect(result.writeGuard).toMatchObject({ writeGuardEvaluations: 0, provenanceRefusals: 0, confirmRefusals: 0, repeatedReadBreaks: 0, events: [] });
   });
 
   it("BEH-2b a verified-society result has writeGuard when writeGuard: true", async () => {
-    const result = await createHarnessAgent({ profile: { ...leanProfile(), society: { mode: "verified", verifiedMaxDepth: 1 }, writeGuard: true }, model: "echo" })
+    const result = await createHarnessAgent({ profile: { ...leanProfile(), society: { mode: "verified", verifiedMaxDepth: 1 }, writeGuard: true }, model: "echo", sandboxKind: "local" })
       .runTask({ taskId: "verified-wg", goal: "An open-ended goal." });
     expect(result.writeGuard).toBeDefined();
     expect(result.writeGuard?.writeGuardEvaluations).toBe(0);
   });
 
   it("BEH-2c with writeGuard absent or false neither society result has the key", async () => {
-    const flatDefault = await createHarnessAgent({ profile: { ...leanProfile(), id: "society-wg", society: { maxConcurrentSubtasks: 1 } }, model: "echo" })
+    const flatDefault = await createHarnessAgent({ profile: { ...leanProfile(), id: "society-wg", society: { maxConcurrentSubtasks: 1 } }, model: "echo", sandboxKind: "local" })
       .runTask({ taskId: "society-wg-default", goal: "Say hello." });
-    const flat = await createHarnessAgent({ profile: { ...leanProfile(), id: "society-wg", society: { maxConcurrentSubtasks: 1 }, writeGuard: false }, model: "echo" })
+    const flat = await createHarnessAgent({ profile: { ...leanProfile(), id: "society-wg", society: { maxConcurrentSubtasks: 1 }, writeGuard: false }, model: "echo", sandboxKind: "local" })
       .runTask({ taskId: "society-wg-off", goal: "Say hello." });
-    const verifiedDefault = await createHarnessAgent({ profile: { ...leanProfile(), society: { mode: "verified", verifiedMaxDepth: 1 } }, model: "echo" })
+    const verifiedDefault = await createHarnessAgent({ profile: { ...leanProfile(), society: { mode: "verified", verifiedMaxDepth: 1 } }, model: "echo", sandboxKind: "local" })
       .runTask({ taskId: "verified-wg-default", goal: "An open-ended goal." });
-    const verified = await createHarnessAgent({ profile: { ...leanProfile(), society: { mode: "verified", verifiedMaxDepth: 1 }, writeGuard: false }, model: "echo" })
+    const verified = await createHarnessAgent({ profile: { ...leanProfile(), society: { mode: "verified", verifiedMaxDepth: 1 }, writeGuard: false }, model: "echo", sandboxKind: "local" })
       .runTask({ taskId: "verified-wg-off", goal: "An open-ended goal." });
     expect("writeGuard" in flatDefault).toBe(false);
     expect("writeGuard" in flat).toBe(false);

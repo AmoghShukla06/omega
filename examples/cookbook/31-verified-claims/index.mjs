@@ -28,7 +28,7 @@ export const SCOPE = { id: "workspace:acme", scope: "workspace", workspaceId: "a
 // 1. A file-backed harness. `rootDir` holds the memory event log (memory/events.jsonl) and the promotion
 //    ledger (promotion/decisions.jsonl), where promotion decisions are recorded.
 export async function startHarness(rootDir) {
-  return defineHarness({ name: "config-auditor", rootDir }).start();
+  return defineHarness({ name: "config-auditor", rootDir, sandbox: "local" }).start();
 }
 
 // 2. The agent's only tool writes a `claim` event. A claim is unverified until promoted, and a memory

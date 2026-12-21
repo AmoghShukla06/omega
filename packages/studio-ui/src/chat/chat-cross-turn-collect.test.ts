@@ -1,4 +1,4 @@
-// OME-72: while turn 2 runs and collects turn 1's timed-out ask (its studio.tool.finished names turn 1's call in
+// while turn 2 runs and collects turn 1's timed-out ask (its studio.tool.finished names turn 1's call in
 // `collects`), turn 1's call row reads collected live, not open for collect; and the earlier run whose call was
 // collected is named (crossTurnCollects) so the conversation list reads that turn again. Pure model test: not browser evidence.
 import { describe, expect, it } from "vitest";
@@ -25,7 +25,7 @@ const collect = frame({ kind: "studio.tool.finished", metadata: { toolCall: {
   ask: outcome({}), result: { status: "done", answer: "Lisbon is fine." }, collects: { callId: "t1-ask", afterMs: 41_000 }
 } } });
 
-describe("OME-72: a later turn's live collect of an earlier turn's ask", () => {
+describe("a later turn's live collect of an earlier turn's ask", () => {
   it("reads the earlier turn's ask row collected while the later turn runs", () => {
     const live = applyChatFrame(liveReply("run_2"), collect);
     const shown = withLiveReply(messages, live);

@@ -12,8 +12,8 @@ import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { checkoutNodeCommand, omegaCheckoutRoot, resolveProjectDependency } from "@omega/studio";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { checkoutNodeCommand, hubNodeCommand, omegaCheckoutRoot, resolveProjectDependency } from "@omega/studio";
 
 export interface HubCheckout {
   /** The repository root: holds packages/hub, scripts/hub and the default hub/ folder. */
@@ -24,7 +24,9 @@ export interface HubCheckout {
   /** The live-run preload: the sign-in guard and workspace resolution, no network guard. */
   readonly livePreload: string;
   /** tsx's loader as a file URL, so `--import` works from any working directory. */
-  readonly tsx: string;
+  readonly tsx?: string;
+  /** Optional bundled CLI resolve hook (`hub-resolve.mjs`) for global installs outside a checkout. */
+  readonly runtimeResolve?: string;
 }
 
 /**
@@ -34,6 +36,28 @@ export interface HubCheckout {
  */
 export function defaultRepoRoot(): string | undefined {
   return omegaCheckoutRoot(import.meta.url);
+}
+
+/**
+ * Locate the bundled CLI's `hub-resolve.mjs` preload hook when running from a standalone / globally
+ * installed `@future-agi/omega` bundle (returns `undefined` inside an unbundled source checkout).
+ */
+export function findBundledHubResolve(anchorUrl: string | URL = import.meta.url): string | undefined {
+  const candidates: string[] = [];
+  try {
+    const anchorDir = path.dirname(fileURLToPath(anchorUrl));
+    candidates.push(path.join(anchorDir, "hub-resolve.mjs"), path.join(path.dirname(anchorDir), "hub-resolve.mjs"));
+  } catch {
+    // non-file URL; fall through to argv[1]
+  }
+  if (process.argv[1]) {
+    const entryDir = path.dirname(path.resolve(process.argv[1]));
+    candidates.push(path.join(entryDir, "hub-resolve.mjs"));
+  }
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
 }
 
 /**
@@ -61,7 +85,7 @@ export function findCheckout(env: NodeJS.ProcessEnv, repoRoot: string | undefine
  */
 export function checkoutRequired(sub: string, detail: string, source: string = githubHubSource()): string {
   const runs = ["run", "check"].includes(sub) ? " Running entry code needs the checkout's runner (tsx and the guard preloads): git clone https://github.com/future-agi/omega, run pnpm install and pnpm build there, then use its CLI (node packages/cli/dist/index.js hub ...)." : "";
-  return `omega hub ${sub}: this form requires an Omega checkout. ${detail}${runs}\nWithout a checkout, read the public catalog from GitHub: omega hub list --from ${source}; omega hub search <words> --from ${source}; omega hub show <id> --from ${source}; omega hub add <id> --from ${source}.\nRegistry forms without a checkout: omega hub list; omega hub search <words>; omega hub show hub:<publisher>/<name>; omega hub add hub:<publisher>/<name>; omega hub new <id> --from hub:<publisher>/<name>.\n`;
+  return `omega hub ${sub}: this form requires an Omega checkout. ${detail}${runs}\nWithout a checkout, read or run the public catalog from GitHub: omega hub list --from ${source}; omega hub search <words> --from ${source}; omega hub show <id> --from ${source}; omega hub add <id> --from ${source}; omega hub run <id> --from ${source}.\nRegistry forms without a checkout: omega hub list; omega hub search <words>; omega hub show hub:<publisher>/<name>; omega hub add hub:<publisher>/<name>; omega hub new <id> --from hub:<publisher>/<name>.\n`;
 }
 
 /** "keyless": sign-in guard + network guard; "live": sign-in guard only (the vendor is reached on purpose). */
@@ -76,28 +100,37 @@ export function runnerArgv(argv: readonly string[], checkout: HubCheckout, guard
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
     if ((arg === "--import" || arg === "--loader") && argv[index + 1] === "tsx") {
-      rest.push("--import", checkout.tsx);
+      if (checkout.tsx !== undefined) rest.push("--import", checkout.tsx);
       index += 1;
-    } else if (arg === "--import=tsx") rest.push(`--import=${checkout.tsx}`);
+    } else if (arg === "--import=tsx") {
+      if (checkout.tsx !== undefined) rest.push(`--import=${checkout.tsx}`);
+    }
     else rest.push(arg);
   }
   const hook = pathToFileURL(guard === "keyless" ? checkout.preload : checkout.livePreload).href;
-  return ["--import", hook, ...rest, ...extra];
+  const preloads = checkout.runtimeResolve !== undefined
+    ? ["--import", pathToFileURL(checkout.runtimeResolve).href, "--import", hook]
+    : ["--import", hook];
+  return [...preloads, ...rest, ...extra];
 }
 
 /** The argv of an entry's test: `node --import <tsx> --import <preload> --test <file>`. */
 export function testArgv(testFile: string, checkout: HubCheckout): string[] {
-  return ["--import", checkout.tsx, "--import", pathToFileURL(checkout.preload).href, "--test", "--test-reporter=tap", testFile];
+  return [...(checkout.tsx !== undefined ? ["--import", checkout.tsx] : []), "--import", pathToFileURL(checkout.preload).href, "--test", "--test-reporter=tap", testFile];
 }
 
 const SECRET_NAME = /(_API_KEY|_TOKEN|_SECRET|_SECRET_KEY|_PASSWORD)$|^AWS_/;
 const SECRET_EXACT = new Set(["OMEGA_VERTEX_CREDS", "GOOGLE_APPLICATION_CREDENTIALS"]);
 
-/** Add `--import <preload>` to NODE_OPTIONS, so every Node child inherits workspace resolution and the guards. */
-export function withPreload(env: NodeJS.ProcessEnv, preload: string): NodeJS.ProcessEnv {
-  const flag = `--import ${pathToFileURL(preload).href}`;
-  const current = env.NODE_OPTIONS ?? "";
-  return current.includes(flag) ? env : { ...env, NODE_OPTIONS: `${current} ${flag}`.trim() };
+/** Add `--import <preload>` (and optional bundled `runtimeResolve`) to NODE_OPTIONS, so every Node child inherits resolution and the guards. */
+export function withPreload(env: NodeJS.ProcessEnv, preload: string, runtimeResolve?: string): NodeJS.ProcessEnv {
+  let next = env.NODE_OPTIONS ?? "";
+  for (const file of [runtimeResolve, preload]) {
+    if (file === undefined) continue;
+    const flag = `--import ${pathToFileURL(file).href}`;
+    if (!next.includes(flag)) next = `${next} ${flag}`.trim();
+  }
+  return next === (env.NODE_OPTIONS ?? "") ? env : { ...env, NODE_OPTIONS: next };
 }
 
 /**
@@ -114,7 +147,7 @@ export function keylessEnv(env: NodeJS.ProcessEnv, extra: Record<string, string>
   for (const name of Object.keys(out)) {
     if (SECRET_EXACT.has(name) || regExpTest(SECRET_NAME, name) || keyNames.includes(name)) delete out[name];
   }
-  return checkout ? withPreload(out, checkout.preload) : out;
+  return checkout ? withPreload(out, checkout.preload, checkout.runtimeResolve) : out;
 }
 
 export interface CapturedRun {
@@ -127,13 +160,13 @@ export interface CapturedRun {
 }
 
 /** Spawn `node <args>` in `cwd`, capturing stdout and stderr interleaved, killed after `timeoutMs`. */
-export function spawnCapture(args: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number }): Promise<CapturedRun> {
+export function spawnCapture(args: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number; hubRoot?: string }): Promise<CapturedRun> {
   return new Promise((resolve) => {
     const started = process.hrtime.bigint();
     const chunks: { at: number; text: string }[] = [];
     let child: ReturnType<typeof spawn>;
     try {
-      const node = checkoutNodeCommand(import.meta.url, args);
+      const node = options.hubRoot !== undefined ? hubNodeCommand(options.hubRoot, args) : checkoutNodeCommand(import.meta.url, args);
       child = spawn(node.command, [...node.args], { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       resolve({ code: 1, signal: null, timedOut: false, chunks: [{ at: 0, text: `${error instanceof Error ? error.message : String(error)}\n` }], output: `${error instanceof Error ? error.message : String(error)}\n` });
@@ -160,11 +193,11 @@ export function spawnCapture(args: readonly string[], options: { cwd: string; en
 }
 
 /** Spawn `node <args>` with the terminal attached; resolves to the exit code. */
-export function spawnAttached(args: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv }): Promise<number> {
+export function spawnAttached(args: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv; hubRoot?: string }): Promise<number> {
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
-      const node = checkoutNodeCommand(import.meta.url, args);
+      const node = options.hubRoot !== undefined ? hubNodeCommand(options.hubRoot, args) : checkoutNodeCommand(import.meta.url, args);
       child = spawn(node.command, [...node.args], { cwd: options.cwd, env: options.env, stdio: "inherit" });
     } catch (error) {
       process.stderr.write(`${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);

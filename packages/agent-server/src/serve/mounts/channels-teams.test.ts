@@ -592,7 +592,7 @@ describe("Teams re-drive after a transient failure", () => {
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const FAILED = "I could not finish this request because something failed partway through. Send your message again the same way to retry.";
   const CANCELLED = "This request was stopped before it finished. Send your message again the same way to run it.";
   const replies = (f: Awaited<ReturnType<typeof serve>>) => f.posts.filter(post => post.body.type === "message").map(post => post.body.text);
@@ -623,10 +623,10 @@ describe("OME-74 polish", () => {
 });
 
 // Blind grade t13: a failed or cancelled run with no file parts drops the clause about files from its sentence.
-describe("OME-74 t13-fix", () => {
+describe("t13-fix", () => {
   const replies = (f: Awaited<ReturnType<typeof serve>>) => f.posts.filter(post => post.body.type === "message").map(post => String(post.body.text));
   const quiet = () => vi.spyOn(process.stderr, "write").mockImplementation((() => true) as typeof process.stderr.write);
-  it("OME-74 t13-fix B: a failed or cancelled Teams run with no file parts gives its sentence with no clause about files", async () => {
+  it("t13-fix B: a failed or cancelled Teams run with no file parts gives its sentence with no clause about files", async () => {
     quiet();
     for (const [status, output] of [["failed", { error: "private Studio error" }], ["failed", "tool error: private"], ["cancelled", "partial private text"]] as const) {
       const f = await serve(); f.state.status = status; f.state.output = output;
@@ -642,7 +642,7 @@ describe("OME-74 t13-fix", () => {
 });
 
 // Blind grade r1 fix c: the failed sentence names the cause class from the run's recorded steps and the file that was not sent.
-describe("OME-74 grade r1 fix c (Teams)", () => {
+describe("grade r1 fix c (Teams)", () => {
   const replies = (f: Awaited<ReturnType<typeof serve>>) => f.posts.filter(post => post.body.type === "message").map(post => String(post.body.text));
   it("c: a failed run whose terminal step is a tool names that cause and the file that was not sent", async () => {
     vi.spyOn(process.stderr, "write").mockImplementation((() => true) as typeof process.stderr.write);

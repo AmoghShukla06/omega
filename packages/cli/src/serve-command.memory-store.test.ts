@@ -1,4 +1,4 @@
-// OME-1160: `omega serve --memory-store <path>` serves the memory an `omega chat --memory-store <path>` wrote, over
+// `omega serve --memory-store <path>` serves the memory an `omega chat --memory-store <path>` wrote, over
 // GET /studio/v1/memory/records, GET /studio/v1/memory/blocks and POST /studio/v1/memory/erase (a set erase with
 // receipts). Deterministic fixture: synthetic chat-shaped records written to a sealed FileMemoryStore, real HTTP.
 import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -74,7 +74,7 @@ async function seedChatMemory(file: string): Promise<void> {
 interface WireRecord { readonly id: string; readonly scope: string; readonly sessionId?: string; readonly workspaceId?: string; readonly ownerId?: string;
   readonly kind: string; readonly content: string; readonly createdAt: string }
 
-describe("omega serve --memory-store (OME-1160)", () => {
+describe("omega serve --memory-store", () => {
   let served: Served;
   let memoryFile: string;
   beforeAll(async () => {
@@ -169,7 +169,7 @@ describe("omega serve --memory-store (OME-1160)", () => {
   });
 });
 
-describe("omega serve without --memory-store (OME-1160)", () => {
+describe("omega serve without --memory-store", () => {
   let served: Served;
   beforeAll(async () => { served = await serve("off", () => []); }, 120_000);
   afterAll(async () => { await served?.close(); }, 60_000);
@@ -185,7 +185,7 @@ describe("omega serve without --memory-store (OME-1160)", () => {
   });
 });
 
-describe("omega serve --memory-store with project authentication (OME-1160)", () => {
+describe("omega serve --memory-store with project authentication", () => {
   let served: Served;
   let memoryFile: string;
   beforeAll(async () => {

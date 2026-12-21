@@ -1,4 +1,4 @@
-// OME-50 (fi-security binding ruling): a display cut of free text that ends inside a REGISTERED value (a
+// (fi-security binding ruling): a display cut of free text that ends inside a REGISTERED value (a
 // credential-named environment value, or a key saved in the connect store) leaves the value's start with nothing after
 // it, so no later output boundary can recognise it. The whole text is masked for registered values BEFORE any cut.
 // Group S2S4:

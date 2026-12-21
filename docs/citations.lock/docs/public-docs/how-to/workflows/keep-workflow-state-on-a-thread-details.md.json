@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/keep-workflow-state-on-a-thread-details.md": {
-      "packages/core/src/workflow-thread-checkpointer.ts:182-206": [{ "text": "async function threadRuns(checkpointer: WorkflowCheckpointer, threadId: string, limit: number): Promise<WorkflowRunRecord[]> {", "sha": "c347df116896" }],
-      "packages/core/src/workflow-thread-checkpointer.ts:376-405": [{ "text": "async function resumeStoppedRun(context: RunContext, head: WorkflowRunRecord, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {", "sha": "66dd206eb9ed" }],
-      "packages/core/src/workflow-thread-checkpointer.ts:436-449": [{ "text": "function waitingAnswers(checkpoint: AgentWorkflowCheckpoint, value: AgentWorkflowRunInput[\"input\"]): WaitingAnswers {", "sha": "4e2724482b6b" }]
+      "packages/core/src/workflow-thread-checkpointer.ts:227-251": [{ "text": "async function threadRuns(checkpointer: WorkflowCheckpointer, threadId: string, limit: number): Promise<WorkflowRunRecord[]> {", "sha": "c347df116896" }],
+      "packages/core/src/workflow-thread-checkpointer.ts:469-498": [{ "text": "async function resumeStoppedRun(context: RunContext, head: WorkflowRunRecord, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {", "sha": "66dd206eb9ed" }],
+      "packages/core/src/workflow-thread-checkpointer.ts:529-542": [{ "text": "function waitingAnswers(checkpoint: AgentWorkflowCheckpoint, value: AgentWorkflowRunInput[\"input\"]): WaitingAnswers {", "sha": "4e2724482b6b" }]
     }
   }
 }

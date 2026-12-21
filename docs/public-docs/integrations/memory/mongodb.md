@@ -112,7 +112,7 @@ Each record earns its importance (0.5) and recency (1), plus 2 for `dana`. The m
 
 <details><summary>Source</summary>
 
-The collection shapes are `packages/memory/src/backends/memory-mongodb.ts:52-58` and `packages/memory/src/backends/memory-mongodb.ts:160-168`. Reads page through `find` and `getMore` at `packages/memory/src/backends/memory-mongodb.ts:171-193`; write errors are refused at `packages/memory/src/backends/memory-mongodb.ts:197-204`. `putExact` is `packages/memory/src/backends/memory-mongodb.ts:244-254`, `delete` is `packages/memory/src/backends/memory-mongodb.ts:261-281`, and the vector read is `packages/memory/src/backends/memory-mongodb.ts:377-418`.
+The collection shapes are `packages/memory/src/backends/memory-mongodb.ts:53-59` and `packages/memory/src/backends/memory-mongodb.ts:187-195`. Reads page through `find` and `getMore` at `packages/memory/src/backends/memory-mongodb.ts:198-220`; write errors are refused at `packages/memory/src/backends/memory-mongodb.ts:224-231`. `putExact` is `packages/memory/src/backends/memory-mongodb.ts:271-281`, `delete` is `packages/memory/src/backends/memory-mongodb.ts:289-309`, and the vector read is `packages/memory/src/backends/memory-mongodb.ts:429-470`.
 
 </details>
 
@@ -157,7 +157,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10313-10316`, `packages/memory/src/stores/memory.ts:5657-5683`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9228-9303`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mongodb.ts:285-303`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:243-255`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10611-10614`, `packages/memory/src/stores/memory.ts:5799-5825`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9636-9712`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mongodb.ts:313-331`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 
@@ -209,7 +209,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mongodb.ts:237-239`, and `putExact` is `packages/memory/src/backends/memory-mongodb.ts:244-254`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10362-10370`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mongodb.ts:264-266`, and `putExact` is `packages/memory/src/backends/memory-mongodb.ts:271-281`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10504-10512`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
 
 </details>
 
@@ -251,7 +251,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-mongodb.ts:237-239`, `packages/memory/src/backends/memory-mongodb.ts:285-303`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-mongodb.ts:264-266`, `packages/memory/src/backends/memory-mongodb.ts:313-331`.
 
 </details>
 
@@ -388,7 +388,7 @@ export async function main(driver: MongoDriver) {
 
 <details><summary>Source</summary>
 
-The transport contract, including the rejection on `ok: 0`, is `packages/memory/src/backends/memory-mongodb-client.ts:50-56`. The store reads in batches of `READ_BATCH` (`packages/memory/src/backends/memory-mongodb.ts:100`) and follows a cursor only while its id is a `bigint` at `packages/memory/src/backends/memory-mongodb.ts:171-193`; it checks `writeErrors` at `packages/memory/src/backends/memory-mongodb.ts:195-204`, and `close` closes the client at `packages/memory/src/backends/memory-mongodb.ts:420-422`.
+The transport contract, including the rejection on `ok: 0`, is `packages/memory/src/backends/memory-mongodb-client.ts:50-56`. The store reads in batches of `READ_BATCH` (`packages/memory/src/backends/memory-mongodb.ts:101`) and follows a cursor only while its id is a `bigint` at `packages/memory/src/backends/memory-mongodb.ts:198-220`; it checks `writeErrors` at `packages/memory/src/backends/memory-mongodb.ts:222-231`, and `close` closes the client at `packages/memory/src/backends/memory-mongodb.ts:472-474`.
 
 </details>
 
@@ -477,7 +477,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-mongodb.ts:73-94`, read by the constructor at `packages/memory/src/backends/memory-mongodb.ts:119-142`. The client options are `packages/memory/src/backends/memory-mongodb-client.ts:59-98`; the connection and the SCRAM exchange are `packages/memory/src/backends/memory-mongodb-client.ts:221` and `packages/memory/src/backends/memory-mongodb-client.ts:283-300`, and the stated limits `packages/memory/src/backends/memory-mongodb-client.ts:32-38`. `indexVectors` is `packages/memory/src/backends/memory-mongodb.ts:334-372`.
+The options are `packages/memory/src/backends/memory-mongodb.ts:74-95`, read by the constructor at `packages/memory/src/backends/memory-mongodb.ts:120-143`. The client options are `packages/memory/src/backends/memory-mongodb-client.ts:59-98`; the connection and the SCRAM exchange are `packages/memory/src/backends/memory-mongodb-client.ts:221` and `packages/memory/src/backends/memory-mongodb-client.ts:283-300`, and the stated limits `packages/memory/src/backends/memory-mongodb-client.ts:32-38`. `indexVectors` is `packages/memory/src/backends/memory-mongodb.ts:386-424`.
 
 </details>
 

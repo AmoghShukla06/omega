@@ -3,15 +3,15 @@
 
 Set `FI_API_KEY` and `FI_SECRET_KEY` to trace `runAgent`, `createOmega` and CLI runs automatically: with both keys it attaches once, beside the default sink and any explicit `trace`; without both it makes no Future AGI requests. Also set `OTEL_EXPORTER_OTLP_ENDPOINT` to export alongside it to another collector ([OTLP](otlp.md)). Both exporters use `OtelEgressSink`.
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's traces URL (`http://localhost:4318/tracer/v1/traces` locally, not Django's port 8000) with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
-> Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
+> Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
 ## When to use
 
-- **Evaluating runs in Future AGI:** prompts, answers and tool payloads are sent by default ([Content and redaction](#content-and-redaction)).
+- **Evaluating runs in Future AGI:** set `OMEGA_FI_CAPTURE_CONTENT=true` to include prompts, answers and tool payloads ([Content and redaction](#content-and-redaction)).
 - **Tracing every run with no code:** set two keys ([Minimal example](#minimal-example)).
 - **One project per agent, or one you name** with `FI_PROJECT_NAME` ([Configuration](#configuration)).
 - **Sending a run when you choose:** `FutureAgiTraceExporter` ([export a run](#futureagitraceexporteroptions)).
@@ -21,7 +21,7 @@ For automatic tracing, see [Automatic trace export policy](../../production/obse
 
 ## When not to use
 
-- **Prompts or tool results must not leave your systems.** Set `OMEGA_FI_CAPTURE_CONTENT=false`, or send structure only to your own collector ([OTLP](otlp.md)).
+- **Prompts or tool results must not leave your systems.** Content stays off by default, or use your own [OTLP](otlp.md) collector.
 - **Your traces go to Jaeger, Langfuse, Phoenix or an APM backend.** Use [OTLP](otlp.md), [Langfuse](langfuse.md) or the [OpenTelemetry Collector](otel-collector.md).
 - **No network at all,** such as tests and offline runs: leave the keys unset (nothing is contacted) and read an `InMemoryTraceSink` ([Observability and tracing](../../production/observability.md#smallest-working-example)).
 
@@ -32,22 +32,22 @@ For automatic tracing, see [Automatic trace export policy](../../production/obse
 | --- | --- | --- |
 | On by default when both keys are set | yes | `runAgent`, `createOmega`, `new OmegaRuntime` and the CLI; `OMEGA_FI_TRACING=off` disables Future AGI attachment; `OMEGA_TRACE_EXPORT_MODE=off` disables automatic trace export |
 | No contact without the keys | yes | No sink is built and no request is made; a test checks it with a `fetch` spy |
-| OTLP/HTTP with a JSON body | yes | `POST <FI_BASE_URL>/tracer/v1/traces` with `X-Api-Key` and `X-Secret-Key` |
+| OTLP/HTTP with a JSON body | yes | `POST <FI_TRACES_URL>` with `X-Api-Key` and `X-Secret-Key` |
 | `project_name` and `project_type` on every request | yes | `project_type` is `observe`; the name is `FI_PROJECT_NAME`, else the agent's name |
 | traceAI span attributes | yes | `fi.span.kind`, `input.value`, `output.value`, `llm.*`, `tool.*` |
-| Prompts, answers and tool input and output | yes | On by default; `OMEGA_FI_CAPTURE_CONTENT=false` sends structure, timing, names, token counts and ids only |
+| Prompts, answers and tool input and output | opt-in | Off by default; `OMEGA_FI_CAPTURE_CONTENT=true` includes them, otherwise structure, timing, names, token counts and ids only |
 | Secret redaction | yes | Secret-named scalar fields, known credential patterns, and selected credential values of at least eight characters |
 | Batching, retry and exit flush | yes | One request per run, more when a run outlives the 5-second idle interval; 3 attempts with backoff, a 5-second deadline per request |
 | Export from code at a time you choose | yes | `FutureAgiTraceExporter` |
 | OTLP over gRPC, or a protobuf body | no | Future AGI also accepts these from its own SDKs; Omega sends JSON |
 
 - **Import:** `import { FutureAgiTraceSink, FutureAgiTraceExporter, closeFutureAgiTracing } from "@omega/core"`
-- **Environment variables:** `FI_API_KEY`, `FI_SECRET_KEY`, `FI_BASE_URL`, `FI_PROJECT_NAME`, `OMEGA_FI_TRACING`, `OMEGA_FI_CAPTURE_CONTENT`, `OMEGA_DEPLOY_*`, `OMEGA_RUN_SOURCE` ([Configuration](#configuration)).
+- **Environment variables:** `FI_API_KEY`, `FI_SECRET_KEY`, `FI_TRACES_URL`, `FI_BASE_URL`, `FI_PROJECT_NAME`, `OMEGA_FI_TRACING`, `OMEGA_FI_CAPTURE_CONTENT`, `OMEGA_DEPLOY_*`, `OMEGA_RUN_SOURCE` ([Configuration](#configuration)).
 - **Reference:** [Observability and tracing](../../production/observability.md) covers trace sinks, spans and the OTLP exporter.
 
 <details><summary>Source</summary>
 
-The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2376`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:303-333`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:68-94`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:183-216`); the resource attributes (`packages/core/src/futureagi-spans.ts:116-149`).
+The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2377`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:303-333`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:68-94`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:183-216`); the resource attributes (`packages/core/src/futureagi-spans.ts:116-149`).
 
 </details>
 
@@ -138,11 +138,11 @@ The example above needs no account or network: synthetic keys, recorded model re
 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/ix2/futureagi/trace-every-run.test.ts
 ```
 
-It checks that both keys send one POST, that no keys or `OMEGA_FI_TRACING=off` send none, and that `OMEGA_FI_CAPTURE_CONTENT=false` keeps content out. A `trace` option does not stop the export (checked once by hand). This verifies the request, not delivery; no Observe read-back API is documented.
+It checks that both keys send one POST, no keys or `OMEGA_FI_TRACING=off` send none, and content stays off unless `OMEGA_FI_CAPTURE_CONTENT=true`. A `trace` option does not stop export. This checks the request, not delivery.
 
 ## What Future AGI receives
 
-A run is sent as one `POST <FI_BASE_URL>/tracer/v1/traces`, or several when it outlives the idle interval ([Limits](#limits)), with `content-type: application/json`, `X-Api-Key` and `X-Secret-Key`. The body is an OTLP trace export request in its JSON form. Every `resourceSpans` entry carries these resource attributes, without which Future AGI rejects the request:
+A run is sent as one `POST <FI_TRACES_URL>`, or several when it outlives the idle interval ([Limits](#limits)), with `content-type: application/json`, `X-Api-Key` and `X-Secret-Key`. The body is an OTLP trace export request in its JSON form. Every `resourceSpans` entry carries these resource attributes, without which Future AGI rejects the request:
 
 | Resource attribute | Value |
 | --- | --- |
@@ -170,7 +170,7 @@ Each span keeps Omega's ids, counts and labels permitted by the [OTLP allowlist]
 
 <details><summary>Source</summary>
 
-The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:123-139`); span events without data (`packages/core/src/futureagi-spans.ts:211`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3069-3079`, `packages/core/src/runtime.ts:5376-5400`, `packages/core/src/runtime.ts:5969-5986`, `packages/core/src/runtime.ts:7840-7853`, `packages/core/src/runtime.ts:8239-8246`, `packages/core/src/runtime.ts:9515-9530`).
+The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:123-139`); span events without data (`packages/core/src/futureagi-spans.ts:211`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3070-3080`, `packages/core/src/runtime.ts:5398-5422`, `packages/core/src/runtime.ts:6003-6020`, `packages/core/src/runtime.ts:8102-8121`, `packages/core/src/runtime.ts:8549-8556`, `packages/core/src/runtime.ts:9944-9959`).
 
 </details>
 
@@ -180,10 +180,11 @@ The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deploymen
 | --- | --- | --- |
 | `FI_API_KEY` | The `X-Api-Key` header. Tracing is on only when this and `FI_SECRET_KEY` are both set and not blank | unset: no tracing |
 | `FI_SECRET_KEY` | The `X-Secret-Key` header | unset: no tracing |
-| `FI_BASE_URL` | Collector root URL; Omega appends `/tracer/v1/traces`; a full `FI_TRACES_URL` URL takes precedence. Compose-host clients use `http://localhost:4318`, not Django's port 8000. | `https://api.futureagi.com` |
+| `FI_BASE_URL` | Future AGI API address. Omega appends `/tracer/v1/traces` for trace export when `FI_TRACES_URL` is unset; do not point it at a self-hosted collector, or the Future AGI SDKs' API calls in the same shell go there too. | `https://api.futureagi.com` |
+| `FI_TRACES_URL` | Full traces URL; takes precedence over `FI_BASE_URL`. For a self-hosted collector, use its full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000). | unset: derived from `FI_BASE_URL` |
 | `FI_PROJECT_NAME` | `project_name` for every trace | the agent's name |
 | `OMEGA_FI_TRACING` | `off`, `false`, `0`, `no` or `disabled` turns tracing off with the keys still set | on |
-| `OMEGA_FI_CAPTURE_CONTENT` | `false`, `0`, `off`, `no` or `disabled` sends no prompts, answers or tool payloads | content is sent |
+| `OMEGA_FI_CAPTURE_CONTENT` | `true`, `1`, `on`, `yes` or `enabled` sends prompts, answers and tool payloads (redacted) | off (structure, timing, names, token counts and ids only) |
 | `OMEGA_DEPLOY_ID`, `OMEGA_DEPLOY_NAME`, `OMEGA_DEPLOY_REVISION`, `OMEGA_DEPLOY_ENV`, `OMEGA_RUN_SOURCE` | `omega.deployment.id`, `.name`, `.revision` (a whole number from 1), `.environment` and `omega.run.source` on every span; a value with spaces or over 128 characters is left out. `omega deploy` sets the name and revision, a control plane the rest | unset: none |
 
 The variables are read when a runtime is built, and one sink is shared by every runtime in the process with the same configuration: one queue, one exit flush. In `omega chat`, `/privacy` shows whether traces go to Future AGI and where. [Environment variables](../../reference/env.md) lists every variable Omega reads.
@@ -196,7 +197,7 @@ The variables are read when a runtime is built, and one sink is shared by every 
 
 ### Content and redaction
 
-Prompts, answers and tool input and output are sent by default, because they are what Future AGI's evaluations and views work on. Set `OMEGA_FI_CAPTURE_CONTENT=false` to send only structure, timing, the agent, model and tool names, token counts and ids. With content off, these free-text values stay in the process too:
+Prompts, answers and tool payloads are **off by default**. Set `OMEGA_FI_CAPTURE_CONTENT=true` (`captureContent: true`) to score them in Future AGI; otherwise traces send structure, timing, names, token counts and ids only, keeping local:
 
 - the user id, which may be an email address;
 - each tool's description, which the agent's author writes and which can hold customer text;
@@ -214,7 +215,7 @@ Before anything is encoded, every content value goes through three redactions:
 A value longer than 16,000 characters is cut and ends with `…[truncated N chars]`. A model span carries the system messages and the newest messages, up to 64,000 characters; `omega.llm.input_messages.omitted` counts the older ones left out. Images, audio and files inside messages are sent as placeholders such as `[image]`, not as data or URLs.
 
 > [!CAUTION]
-> Redaction catches known secret shapes, not every secret or personal detail. If your prompts or tool results carry data that must not leave your systems, set `OMEGA_FI_CAPTURE_CONTENT=false`.
+> Redaction catches known secret shapes, not every secret or personal detail. Leave `OMEGA_FI_CAPTURE_CONTENT` unset for sensitive data.
 
 <details><summary>Source</summary>
 
@@ -295,8 +296,8 @@ Delivery settings:
 
 <!-- /fields -->
 
-- `endpoint`: the traces URL, used as given. Without it, the exporter posts to `FI_BASE_URL` plus `/tracer/v1/traces`.
-- `apiKey` and `secretKey`: they default to `FI_API_KEY` and `FI_SECRET_KEY`, but only for the URL `FI_BASE_URL` names; any other `endpoint` gets only the keys you pass. A missing key is left out, and Future AGI answers 401.
+- `endpoint`: the traces URL, used as given. Without it, the exporter posts to `FI_TRACES_URL`, else `FI_BASE_URL` plus `/tracer/v1/traces`.
+- `apiKey` and `secretKey`: they default to `FI_API_KEY` and `FI_SECRET_KEY`, but only for the environment's traces URL; any other `endpoint` gets only the keys you pass. A missing key is left out, and Future AGI answers 401.
 - `projectName`: names the project. `serviceName` is the earlier name of the same option, used when `projectName` is not set.
 - `fetch`: replaces the HTTP call.
 - `captureContent`, `secretValues`, `maxValueChars`, `maxBodyBytes` and `serviceVersion` work as on the sink.
@@ -372,9 +373,9 @@ With the keys also in the environment, the same run is traced twice: once by the
 | `sink.stats()`: `exported` above 0, `queued` 0, `dropped.post_failed` 0 | Delivered. `exported` counts spans, not traces. |
 | `dropped.post_failed` above 0 | Spans of a trace that got no 2xx on any attempt. The counters hold no status code or error text: read the receiver's log. |
 | `failedPosts` | Failed attempts, including ones a retry recovered, so it can be above 0 on a delivered trace. |
-| A stderr line `Omega: Future AGI cloud (...) refused a trace upload from this process (HTTP <status>)` | Future AGI cloud refused an upload with a 4xx other than 408 or 429; written once, with no key or trace content. A 5xx, a network error or a self-hosted `FI_BASE_URL` writes no line. |
+| A stderr line `Omega: Future AGI cloud (...) refused a trace upload from this process (HTTP <status>)` | Future AGI cloud refused an upload with a 4xx other than 408 or 429; written once, with no key or trace content. A 5xx, a network error or a self-hosted traces URL writes no line. |
 | Observe project | `FI_PROJECT_NAME`, else the agent's name. Search on `omega.run.id` (spans built from run events) or `omega.trace.id` (the agent span). The OTLP trace id is the Omega trace id when it is 32 lowercase hex digits, else the first 32 hex digits of its SHA-256. |
-| Check without a Future AGI account | Set `FI_BASE_URL` to a local server that answers `200` to `POST /tracer/v1/traces`, with any nonblank `FI_API_KEY` and `FI_SECRET_KEY` (they arrive as `X-Api-Key` and `X-Secret-Key`). Each upload reaches that server; this shows Omega's request, not Future AGI's service. |
+| Check without a Future AGI account | Set `FI_TRACES_URL` to a local server that answers `200` to `POST /tracer/v1/traces`, with any nonblank `FI_API_KEY` and `FI_SECRET_KEY` (they arrive as `X-Api-Key` and `X-Secret-Key`). Each upload reaches that server; this shows Omega's request, not Future AGI's service. |
 | Not attached | `OMEGA_FI_TRACING` off, `OMEGA_TRACE_EXPORT_MODE=off` (any other value is refused with a policy error), `autoTracing: false`, or a sink that already includes Future AGI. The Omega Agents harness attaches only with `OMEGA_AGENTS_TRACE=fi` as well. |
 
 <details><summary>Source</summary>
@@ -393,7 +394,7 @@ The counters and their snapshot (`packages/core/src/otel-egress.ts:88-104`, `pac
 
 <details><summary>Source</summary>
 
-The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-delivery.ts:71-73`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:209`); `record` does not throw (`packages/core/src/otel-egress.ts:505-549`); the exit flush (`packages/core/src/otel-egress.ts:488-491`). The end-to-end tests run a 500-answering stand-in and a script that exits without flushing (`packages/core/src/futureagi-tracing-e2e.test.ts`).
+The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-delivery.ts:71-73`, `packages/core/src/otel-egress-delivery.ts:96-136`, `packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:209`); `record` does not throw (`packages/core/src/otel-egress.ts:505-549`); the exit flush (`packages/core/src/otel-egress.ts:488-491`). The end-to-end tests run a 500-answering stand-in and a script that exits without flushing (`packages/core/src/futureagi-tracing-e2e.test.ts`).
 
 </details>
 
@@ -401,7 +402,7 @@ The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-de
 
 > [!WARNING]
 > **Limits.**
-> - Content is on by default and redaction is pattern-based. Set `OMEGA_FI_CAPTURE_CONTENT=false` for data that must not leave your systems.
+> - Content capture is off by default; opt in with `OMEGA_FI_CAPTURE_CONTENT=true` (redaction is pattern-based, so keep it off for data that must not leave your systems).
 > - The body is JSON over HTTP; there is no gRPC or protobuf transport.
 > - A trace is sent when its run ends. A run idle for 5 seconds sends the spans that have ended, and Future AGI joins the parts by trace id. A running model or tool call waits for its end; only a flush or the exit flush sends an open span.
 > - Run content is kept beside events only while a Future AGI sink or exporter exists, so an exporter built after a run exports that run without its prompts and tool payloads. An exporter releases each run's content only after exporting the run, so `close()` one you are done with.

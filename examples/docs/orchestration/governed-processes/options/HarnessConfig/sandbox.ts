@@ -15,7 +15,8 @@ export async function main() {
       baseDir: join(root, "sandboxes"),
       defaultTimeoutMs: 300, // (1)
       maxOutputBytes: 64
-    }
+    },
+    sandbox: "local"
   }).start();
   const limited = await harness
     .defineAgentProcess({

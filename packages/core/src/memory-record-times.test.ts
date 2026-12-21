@@ -7,7 +7,7 @@ import { functionModel } from "./testing/scripted-model.js";
 import type { AgentSpec, MemoryQuery, MemoryRecord, MemoryRetrievalPolicy, ModelRequest, RuntimeContext } from "./types.js";
 
 /**
- * OME-991: the assembled pack shows each recalled record's own date (`t=`) in rank order, so a reader can see which of three
+ * the assembled pack shows each recalled record's own date (`t=`) in rank order, so a reader can see which of three
  * dated moves is the newest. The dates are the pack's lowest priority part: the records, the answer contract, the current date
  * line and the basis rows are those of the pack without dates at every budget. Synthetic records and the scripted test model
  * only; no paid model call.
@@ -35,7 +35,7 @@ function packText(value: unknown): string | undefined {
   return undefined;
 }
 
-describe("OME-991 recordTimes through the answer path (scripted model)", () => {
+describe("recordTimes through the answer path (scripted model)", () => {
   it("the model reads three dated moves with their own times, beside the contract line", async () => {
     const memory = new InMemoryMemoryStore({ embedder: null });
     // Written newest first, so write order and date order disagree.
@@ -85,7 +85,7 @@ async function assemble(retrieval: MemoryRetrievalPolicy | undefined, options: C
   return { pack, text: renderContextPack(pack), query: search.mock.calls[0]![0] };
 }
 
-describe("OME-991 / OME-1211 recordTimes in the assembled pack (default off, opt-in true)", () => {
+describe("recordTimes in the assembled pack (default off, opt-in true)", () => {
   it("defaults to off (matching d9e363eb bytes) when recordTimes is not set", async () => {
     const def = await assemble(undefined, {});
     expect(def.pack.recordTimes).toBeUndefined();
@@ -122,7 +122,7 @@ describe("OME-991 / OME-1211 recordTimes in the assembled pack (default off, opt
 const undated = (text: string) => text.split("\n").filter((line) => !line.startsWith("t= is each record's own date")).map((line) => line.replace(/^(- \[mem:[^\]]+\] \[[^\]]+\]) t=\S+/u, "$1")).join("\n");
 const ids = (pack: { readonly entries: readonly { readonly record: MemoryRecord }[] }) => pack.entries.map((entry) => entry.record.id);
 
-describe("OME-991 F1/F2: the dates are the lowest priority part of the assembled pack", () => {
+describe("F1/F2: the dates are the lowest priority part of the assembled pack", () => {
   /** Assemble one budget with the dates (`recordTimes: true`) and without them (`recordTimes: false`, the d9e363eb bytes). */
   async function pair(budget: number, options: ContextAssemblyOptions = {}) {
     return { on: await assemble(undefined, { ...options, recordTimes: true }, budget), off: await assemble(undefined, { ...options, recordTimes: false }, budget) };

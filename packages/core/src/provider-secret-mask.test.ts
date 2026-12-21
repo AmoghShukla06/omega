@@ -492,7 +492,7 @@ it("bounds near-miss work for an 8192-unit credential against one MiB of its rep
   expect(elapsed).toBeLessThan(10_000);
 }, 15_000);
 
-it("OME-1035: maskKnownCredentialValues uses union-span masking so overlapping secrets leave zero partial reveal", () => {
+it("maskKnownCredentialValues uses union-span masking so overlapping secrets leave zero partial reveal", () => {
   const prevA = process.env.OPENAI_API_KEY;
   const prevB = process.env.ANTHROPIC_API_KEY;
   process.env.OPENAI_API_KEY = "sk-overlap-alpha-1234";
@@ -544,7 +544,7 @@ it("bounds failure walks for literal hex starts inside a long run of percent esc
   expect(elapsed).toBeLessThan(10_000);
 }, 15_000);
 
-it("OME-1035: maskKnownCredentialValues uses union-span masking so overlapping secrets leave zero partial reveal", () => {
+it("maskKnownCredentialValues uses union-span masking so overlapping secrets leave zero partial reveal", () => {
   const prevA = process.env.OPENAI_API_KEY;
   const prevB = process.env.ANTHROPIC_API_KEY;
   process.env.OPENAI_API_KEY = "sk-overlap-alpha-1234";

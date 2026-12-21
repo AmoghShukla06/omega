@@ -315,7 +315,7 @@ describe("omega crons: responses are checked and output is masked", () => {
       const result = await f.run(...args);
       expect(result.code).toBe(0);
       expect(result.stdout).toMatch(/omega crons list/); expect(result.stdout).toMatch(/omega crons search/); expect(result.stdout).toMatch(/omega crons count/);
-      // OME-2615: the read-only family names the command that pauses, resumes and deletes a cron on the same server.
+      // the read-only family names the command that pauses, resumes and deletes a cron on the same server.
       expect(result.stdout).toContain("omega deploy cron pause|resume <cron-id> --url <served url> --token-file <path> [--json]");
       expect(result.stdout).toContain("omega deploy cron delete <cron-id> --url <served url> --token-file <path> --yes [--json]");
     }

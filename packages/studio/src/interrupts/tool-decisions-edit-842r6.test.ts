@@ -1,4 +1,4 @@
-// OME-842 round 6 (G2): a tool call's advertised decisions match its card. A tool call with no policy of its own takes
+// round 6 (G2): a tool call's advertised decisions match its card. A tool call with no policy of its own takes
 // edited arguments with approve, and its card offers "Edit arguments", so its list names edit; a policy, a remote MCP
 // call, and every other kind keep their own lists.
 import { describe, expect, it } from "vitest";

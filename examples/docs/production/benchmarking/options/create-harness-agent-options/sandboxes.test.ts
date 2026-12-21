@@ -27,7 +27,8 @@ test("a profile that needs an isolated verifier fails closed before any model ca
     provider,
     profile: alphaParityProfile(),
     executedVerifierSandboxFor: (_task, workdir) =>
-      createSandbox({ mode: "local", root: workdir }) as unknown as ExecutedVerifierSandbox
+      createSandbox({ mode: "local", root: workdir }) as unknown as ExecutedVerifierSandbox,
+    sandboxKind: "local"
   }).runTask({ taskId: "fix-bug", goal: "Fix the failing test." });
   assert.deepEqual([plainSandbox.status, plainSandbox.preflight?.reason], ["failed", "isolated-verifier-capability-missing"]);
   assert.equal(provider.requests.length, 0);

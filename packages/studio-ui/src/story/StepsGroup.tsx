@@ -187,7 +187,7 @@ export function rowLook(row: StepRow): StatusLook {
     const against = row.decision.kind === "reject" || row.decision.kind === "respond";
     return { word: row.decision.word, icon: against ? "cross" : "check", tone: against ? "error" : "success" };
   }
-  // A step a person's reject of its approval stopped reads Rejected, as its Map card does (OME-842).
+  // A step a person's reject of its approval stopped reads Rejected, as its Map card does.
   if (row.status === "failed" && row.rejected === true) return REJECTED_LOOK;
   return NODE_STATUS_LOOK[row.status];
 }

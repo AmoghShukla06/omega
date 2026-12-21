@@ -103,9 +103,15 @@ export async function postWithRetry(
   const attempts = Math.max(1, Math.floor(retry.maxAttempts));
   const maxBackoffMs = retry.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
   let failedAttempts = 0;
+  let nextRetryAfterMs: number | undefined;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (attempt > 0 && retry.backoffMs > 0) {
-      await settings.sleep(Math.min(maxBackoffMs, retry.backoffMs * 2 ** (attempt - 1)));
+    if (attempt > 0) {
+      const expDelay = retry.backoffMs > 0 ? Math.min(maxBackoffMs, retry.backoffMs * 2 ** (attempt - 1)) : 0;
+      const delayMs = nextRetryAfterMs !== undefined ? Math.max(expDelay, nextRetryAfterMs) : expDelay;
+      nextRetryAfterMs = undefined;
+      if (delayMs > 0) {
+        await settings.sleep(delayMs);
+      }
     }
     let retryable = true;
     try {
@@ -119,6 +125,9 @@ export async function postWithRetry(
       response.body?.cancel?.().catch(() => undefined);
       if (response.ok) return { delivered: true, failedAttempts };
       retryable = retry.retryOn === "any" || isTransientStatus(response.status);
+      if (retryable && attempt + 1 < attempts) {
+        nextRetryAfterMs = parseRetryAfterMs(response.headers?.get?.("retry-after"), Math.max(maxBackoffMs, 30_000));
+      }
     } catch {
       // A network error or a timeout: fall through to the retry, then to the counted drop.
     }
@@ -126,4 +135,20 @@ export async function postWithRetry(
     if (!retryable) break;
   }
   return { delivered: false, failedAttempts };
+}
+
+function parseRetryAfterMs(header: string | null | undefined, capMs: number): number | undefined {
+  if (typeof header !== "string") return undefined;
+  const trimmed = header.trim();
+  if (trimmed.length === 0) return undefined;
+  if (/^\d+(?:\.\d+)?$/u.test(trimmed)) {
+    const secs = Number(trimmed);
+    if (Number.isFinite(secs) && secs >= 0) return Math.min(capMs, Math.ceil(secs * 1000));
+  }
+  const parsedDate = Date.parse(trimmed);
+  if (Number.isFinite(parsedDate)) {
+    const delta = parsedDate - Date.now();
+    if (delta > 0) return Math.min(capMs, delta);
+  }
+  return undefined;
 }

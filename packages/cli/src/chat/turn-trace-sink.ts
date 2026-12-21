@@ -18,7 +18,7 @@ import { InMemoryTraceSink } from "@omega/core";
 /**
  * Bounded event cap for interactive chat trace sinks (`liveRuntimeTrace`, `sharedTraceSink`,
  * and per-turn `/why` slices). Retains dozens of recent turns for `/why` and RSI without
- * allowing long 200+ turn TUI sessions to grow unboundedly in memory (OME-1587).
+ * allowing long 200+ turn TUI sessions to grow unboundedly in memory.
  */
 export const CHAT_TRACE_SINK_MAX_EVENTS = 500;
 

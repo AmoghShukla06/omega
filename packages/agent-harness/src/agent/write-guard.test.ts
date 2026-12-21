@@ -52,7 +52,8 @@ async function run(tools: GuardedTool[], responses: ModelResponse[], goal: strin
   try {
     return await createHarnessAgent({
       profile: leanProfile({ maxTurns: 8, ...(writeGuard === undefined ? {} : { writeGuard }) } as never),
-      provider: scripted(responses), env: {}, extraTools: tools
+      provider: scripted(responses), env: {}, extraTools: tools,
+      sandboxKind: "local"
     }).runTask({ taskId: "wg", goal, workdir, allowedTools: tools.map((t) => t.name) });
   } finally { rmSync(workdir, { recursive: true, force: true }); }
 }
@@ -182,6 +183,106 @@ describe("write guard unit", () => {
     u.see([msg("user", "hi"), msg("assistant", "I will call cancel_booking. Proceed?")]);
     await expect(u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx)).rejects.toThrow(/^Refused:/);
     expect(u.guard.report().confirmRefusals).toBe(2);
+  });
+
+  it("reads a refusal, a hedge or a question as no confirmation, and a plain yes as one", async () => {
+    const verdict = async (reply: string): Promise<string> => {
+      const u = unit(); await looked(u);
+      u.see([msg("user", "Please cancel my booking"), msg("assistant", "I will call cancel_booking for booking B-100. Shall I proceed?"), msg("user", reply)]);
+      try { await u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx); return "confirmed"; }
+      catch (error) { return /^Refused: state this action/.test((error as Error).message) ? "refused" : (error as Error).message; }
+    };
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["yes", "confirmed"], ["ok", "confirmed"], ["sure", "confirmed"], ["go ahead", "confirmed"], ["Yes, go ahead.", "confirmed"],
+      ["no", "refused"], ["cancel", "refused"], ["wait", "refused"], ["don\u2019t proceed", "refused"],
+      ["I'm not sure", "refused"], ["I\u2019m not sure", "refused"], ["not sure, what does it delete?", "refused"],
+      ["can't confirm yet", "refused"], ["can\u2019t confirm yet", "refused"], ["cannot confirm", "refused"], ["maybe, go ahead", "refused"],
+      ["ok? what will this change?", "refused"], ["is it safe to continue?", "refused"], ["continue?!", "refused"]
+    ];
+    const seen: [string, string][] = [];
+    for (const [reply] of cases) seen.push([reply, await verdict(reply)]);
+    expect(seen).toEqual(cases);
+  });
+
+  it("reads a long reply with a run of question marks in linear time", async () => {
+    const replying = async (reply: string) => {
+      const u = unit(); await looked(u);
+      u.see([msg("user", "Please cancel my booking"), msg("assistant", "I will call cancel_booking for booking B-100. Shall I proceed?"), msg("user", reply)]);
+      return u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx);
+    };
+    expect(await replying(`yes ${"?".repeat(200_000)}a`)).toBe("cancelled");
+    await expect(replying(`yes ${"? ".repeat(100_000)}`)).rejects.toThrow(/^Refused: state this action/);
+  });
+
+  it("binds an id or argument value only as a whole token of the confirmation prompt", async () => {
+    const outcome = async (prompt: string, id: string | number): Promise<string> => {
+      const u = unit();
+      u.see([{ role: "tool", content: JSON.stringify({ booking_id: id }), toolCallId: "t1" }, msg("user", "Cancel it"), msg("assistant", prompt), msg("user", "yes")]);
+      try { await u.by("cancel_booking").execute({ booking_id: id }, ctx); return "bound"; }
+      catch (error) { return /^Refused: state this action/.test((error as Error).message) ? "unbound" : (error as Error).message; }
+    };
+    const cases: ReadonlyArray<readonly [string, string | number, string]> = [
+      ["I will call cancel_booking for booking 123. Shall I proceed?", "12", "unbound"],
+      ["I will call cancel_booking for booking 123. Shall I proceed?", 12, "unbound"],
+      ["I will call cancel_booking for booking B-100. Shall I proceed?", "B-10", "unbound"],
+      ["I will call cancel_booking for booking B-1000. Shall I proceed?", "B-100", "unbound"],
+      ["I will call cancel_booking for booking AB-100. Shall I proceed?", "B-100", "unbound"],
+      ["I will call cancel_booking for booking B-12 on 2026-12-15 for 12.5 seats. Shall I proceed?", "12", "unbound"],
+      ["I will call cancel_booking for booking 12. Shall I proceed?", 12, "bound"],
+      ["I will call cancel_booking for booking (B-100), ok?", "B-100", "bound"],
+      ["I will call cancel_booking for booking **B-100**, ok?", "B-100", "bound"],
+      ["I will call cancel_booking for B-100", "B-100", "bound"]
+    ];
+    const seen: [string, string | number, string][] = [];
+    for (const [prompt, id] of cases) seen.push([prompt, id, await outcome(prompt, id)]);
+    expect(seen).toEqual(cases);
+  });
+
+  it("binds joiner-only bound values over a 64k joiner run in linear time", async () => {
+    const tools: GuardedTool[] = [{
+      name: "write_raw",
+      description: "write",
+      inputSchema: { type: "object", properties: {}, additionalProperties: true },
+      annotations: { approval: { mode: "never", reason: "test fixture" } },
+      mutating: true,
+      execute: () => "written"
+    }];
+    for (const joiner of ["-", ".", "/"]) {
+      const u = unit();
+      const mw = u.guard.middleware("agent", tools);
+      mw.beforeModel?.({
+        messages: [
+          msg("user", "write"),
+          msg("assistant", `I will call write_raw for ${joiner.repeat(64_000)}a. Proceed?`),
+          msg("user", "yes")
+        ],
+        agent: { id: "agent" }
+      } as never, {} as never);
+      const startedAt = performance.now();
+      const blocked = await mw.wrapToolExecution!(
+        { id: "c1", name: "write_raw", arguments: { target: joiner } },
+        async () => ({ id: "c1", name: "write_raw", ok: true, content: "written" }),
+        { agent: { id: "agent" }, tool: tools[0] } as never
+      );
+      const elapsedMs = performance.now() - startedAt;
+      expect(blocked.ok).toBe(false);
+      expect(blocked.error).toMatch(/^Refused: state this action/);
+      expect(elapsedMs).toBeLessThan(1000);
+    }
+  });
+
+  it("binds a multi-word argument of a tool without idParams as a run of whole tokens", async () => {
+    const guard = createWriteGuard();
+    const tools: GuardedTool[] = [{
+      name: "rename_board", description: "rename_board", inputSchema: { type: "object", properties: {}, additionalProperties: true },
+      mutating: true, execute: () => "renamed"
+    }];
+    const by = callsThroughGuard(guard, tools);
+    const see = (prompt: string) => guard.middleware("agent", tools).beforeModel?.({ messages: [msg("user", "Rename my board"), msg("assistant", prompt), msg("user", "yes")], agent: { id: "agent" } } as never, {} as never);
+    see("I will call rename_board to rename it to Weekly sync 2. Shall I proceed?");
+    expect(await by("rename_board").execute({ title: "Weekly sync 2" }, ctx)).toBe("renamed");
+    see("I will call rename_board to rename it to Weekly sync 21. Shall I proceed?");
+    await expect(by("rename_board").execute({ title: "Weekly sync 2" }, ctx)).rejects.toThrow(/^Refused: state this action/);
   });
 
   it("matches ids by trimmed equality, numbers as numbers, and each element of an array", async () => {

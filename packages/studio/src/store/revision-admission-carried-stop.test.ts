@@ -1,4 +1,4 @@
-// OME-57: a candidate that carries a deployment stop (a redeploy of a STOPPED deployment boots it with OMEGA_DEPLOYMENT_STOPPED=1)
+// a candidate that carries a deployment stop (a redeploy of a STOPPED deployment boots it with OMEGA_DEPLOYMENT_STOPPED=1)
 // takes over admission with `carriedStop: true` while the control row stays stopped/emergency. Only the stopped/emergency refusal is lifted.
 // Real SQLite StudioDevStore files, two connections on one file, revision overlap on. Synthetic values only.
 //

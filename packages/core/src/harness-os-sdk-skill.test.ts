@@ -41,7 +41,7 @@ function fixedEnv(withoutCode: number, withCode: number): ToolProbeEnv {
 const heldOutProbe = { id: "skill-outcome", script: "#!/usr/bin/env sh\nexit 0\n" };
 
 async function startHarness(name: string): Promise<HarnessHandle> {
-  return defineHarness({ name, rootDir: scratchDir() }).start();
+  return defineHarness({ name, rootDir: scratchDir(), sandbox: "local" }).start();
 }
 
 describe("defineSkill - signature gate", () => {

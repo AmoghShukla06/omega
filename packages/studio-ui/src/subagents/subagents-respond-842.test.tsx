@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842: a spawn ask declined with an instruction (the respond decision) reads as a decline wherever a rejection
+// a spawn ask declined with an instruction (the respond decision) reads as a decline wherever a rejection
 // does: the panel's count and line, the folded ask card, Chat's decided card, and the panel's starting rows (a respond
 // starts no child). Component tests with the trace tree and the waiting list mocked: not browser evidence.
 import { act, type ReactElement } from "react";

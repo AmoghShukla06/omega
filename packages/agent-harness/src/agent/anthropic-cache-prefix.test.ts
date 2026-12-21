@@ -211,7 +211,7 @@ describe("Anthropic prompt caching: each main-loop request starts with what the 
     mkdirSync(workdir);
     for (let turn = 1; turn <= TOOL_TURNS; turn += 1) writeFileSync(join(workdir, `notes-${turn}.txt`), `${BIG_FILE.slice(0, 20_000)}\nfile ${turn}`);
     const endpoint = scriptedAnthropic();
-    const result = await createHarnessAgent({ profile: cellProfile(), provider: cellProvider(endpoint.fetchImpl), workdirRoot: root })
+    const result = await createHarnessAgent({ profile: cellProfile(), provider: cellProvider(endpoint.fetchImpl), workdirRoot: root, sandboxKind: "local" })
       .runTask({ taskId: "cache-prefix", goal: "Read notes.txt and say what it holds.", workdir });
     const diagnosis = JSON.stringify({
       status: result.status, error: result.error, turns: result.turns, toolCalls: result.toolCalls, main: endpoint.main.length,

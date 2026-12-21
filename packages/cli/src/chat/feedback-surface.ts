@@ -36,7 +36,6 @@ interface ParsedFeedbackArgs {
 export function createFeedbackSlashCommand<Ctx>(input: FeedbackSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/feedback",
-    aliases: ["/share"],
     summary: "record operator feedback \u2014 /feedback <note>; /feedback export bundles a redacted local pack",
     acceptsArgs: true,
     source: "builtin",

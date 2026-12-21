@@ -103,13 +103,11 @@ test("another site's POST and a DNS-rebinding page get 403 before any turn runs 
   assert.deepEqual([r.notFound.status, r.notFound.json], [404, { error: "not found" }]);
 });
 
-test("the API refuses a caller with no session (401), a wrong token is 401, and the printed token signs in once (a second use is 403), with a cookie that is HttpOnly and SameSite=Strict", () => {
+test("the API refuses a caller with no session (401), a wrong token is 401, and the printed token signs in once (a second use is 403), via a cookie-free fragment session", () => {
   assert.equal(r.noSession.status, 401);
   assert.equal(r.noSession.json.error, "unauthorized");
   assert.equal(r.wrongToken.status, 401);
-  assert.deepEqual([r.signIn.status, r.signIn.location], [303, "/"]);
-  assert.match(r.signIn.setCookie, /HttpOnly/);
-  assert.match(r.signIn.setCookie, /SameSite=Strict/);
+  assert.deepEqual([r.signIn.status, r.signIn.location, r.signIn.setCookie, r.signIn.hasSessionToken], [303, "/#s=<redacted>", undefined, true]);
   assert.equal(r.reusedToken.status, 403, "an already used one-time address gets the fixed 403, not 401");
   assert.equal(r.reusedToken.json.error, "forbidden");
   for (const reply of [r.noSession, r.wrongToken, r.reusedToken]) assert.doesNotMatch(reply.text, /token=|omega_web_session/);
@@ -268,7 +266,7 @@ test("a bad --port exits 1, a non-loopback --host needs --allow-remote and warns
   assert.doesNotMatch(refused.stderr, /running at/);
   // 192.0.2.1 is a documentation address (RFC 5737): the warning prints, then the bind fails, so nothing is exposed.
   const exposed = runWeb(["--host", "192.0.2.1", "--allow-remote", "--port", "0"]);
-  assert.match(ownStderr(exposed), /^warning: --allow-remote serves the web GUI over plain HTTP, with no TLS here: put a TLS-terminating proxy in front of it on any network you do not fully control\.\n/);
+  assert.match(ownStderr(exposed), /^warning: --allow-remote exposes the unauthenticated web GUI \(authenticates no one\) over plain HTTP, with no TLS here: put an authenticating, TLS-terminating proxy in front of it on any network you do not fully control\.\n/);
   assert.equal(ownStderr(exposed).split("\n").filter((line) => line.startsWith("warning:")).length, 1);
   assert.equal(exposed.status, 1);
 

@@ -521,13 +521,13 @@ async function deploymentRequest(target: Pick<CronTarget, "url" | "token" | "tim
 const MAX_SERVER_TEXT = 500;
 
 /**
- * A server's own text as one terminal line (OME-50 r5, ADDENDUM-4 R1/R2; r8 P2-1): the invocation's redactor (`remembered`) on the RAW
+ * A server's own text as one terminal line (r5, ADDENDUM-4 R1/R2; r8 P2-1): the invocation's redactor (`remembered`) on the RAW
  * text first (a remembered value holding a tab, LF or CR is found as it is), THEN NORMALISED and masked whole (displayText: C0, C1, DEL,
  * zero-width, soft hyphen and bidi marks deleted, so a value split by them is the value again), THEN the redactor and the token again,
  * THEN displayText masks registered values and the token whole, cuts to MAX_SERVER_TEXT and drops a trailing start. Nothing after it deletes a character.
  */
 function serverText(text: string, token: string, remembered?: (line: string) => string): string {
-  const normal = displayText(remembered === undefined ? text : remembered(text), { remembered: [token] }); // the redactor on the RAW text first (a remembered value holding a tab, LF or CR, OME-50 r8 P2-1), then normalised and masked whole
+  const normal = displayText(remembered === undefined ? text : remembered(text), { remembered: [token] }); // the redactor on the RAW text first (a remembered value holding a tab, LF or CR, r8 P2-1), then normalised and masked whole
   const clean = splitLiteral(remembered === undefined ? normal : remembered(normal), token).join("[redacted]");
   return displayText(clean, { max: MAX_SERVER_TEXT, suffix: "…", remembered: [token] });
 }

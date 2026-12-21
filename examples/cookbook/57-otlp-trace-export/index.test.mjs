@@ -136,13 +136,13 @@ test("the order-desk run never records the question or the tool result, so the a
   }
 });
 
-test("a collector that answers 500 costs one retry and a counted drop; the run is unaffected", async () => {
+test("a collector that answers 500 retries with backoff and drops cleanly; the run is unaffected", async () => {
   const down = await startCollector({ status: 500 });
   try {
     const { result, stats } = await runTracedAgent({ endpoint: down.endpoint, model: createScriptedModel() });
     assert.equal(result.content, "Order A-1001 has shipped; it should arrive on 2026-09-26.");
-    assert.equal(down.posts.length, 2);
-    assert.deepEqual([stats.exported, stats.failedPosts, stats.dropped.post_failed], [0, 2, 6]);
+    assert.equal(down.posts.length, 5);
+    assert.deepEqual([stats.exported, stats.failedPosts, stats.dropped.post_failed], [0, 5, 6]);
   } finally {
     await down.close();
   }
@@ -205,6 +205,6 @@ test("node examples/cookbook/57-otlp-trace-export/index.mjs prints what each col
   assert.ok(printed, run.stdout);
   assert.equal(Number(printed[1]), derived.length, derived.join("\n"));
   assert.match(run.stdout, /^omega run \(exit 0\): Echo: Where is order A-1001\?$/m);
-  assert.match(run.stdout, /^collector answering 500: the run still answered \(yes\); posts tried 2, spans dropped 6, exported 0$/m);
+  assert.match(run.stdout, /^collector answering 500: the run still answered \(yes\); posts tried 5, spans dropped 6, exported 0$/m);
   assert.doesNotMatch(run.stdout, /question, email or order id on the wire: yes/);
 });

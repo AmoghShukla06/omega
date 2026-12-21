@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (lens, probe3 at 1280x800 and 390x844): with Amount edited to 25 and the card scrolled back to its top,
+// round 7 (lens, probe3 at 1280x800 and 390x844): with Amount edited to 25 and the card scrolled back to its top,
 // "Edited: amount" sits under Chat's sticky decision foot. A press on "Raw JSON" focused the link on mousedown, the card
 // scrolled 64 px to bring the edit line clear of the foot before mouseup, and the click landed elsewhere: the first click
 // did nothing. A field that takes focus from a pointer is not moved under the pointer; keyboard focus and edits keep

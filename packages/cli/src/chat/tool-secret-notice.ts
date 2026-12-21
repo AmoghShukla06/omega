@@ -6,7 +6,7 @@ import { safeTuiText } from "./tui/error-safety.js";
 import { toolDisplayName } from "./tui/tool-format.js";
 
 /**
- * OME-1160: the line `omega chat` prints when the runtime's secret screen (`redactToolResultSecrets`, on in chat) masked
+ * the line `omega chat` prints when the runtime's secret screen (`redactToolResultSecrets`, on in chat) masked
  * a tool's result before the model read it, such as `1 secret masked in handbook.md before the model saw it
  * (github-token)`. The screen records `tool.result.redacted` with how many spans it replaced and which detectors named
  * them; nothing in the CLI read that event, so the masking looked like the model's own choice. The line holds counts,

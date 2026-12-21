@@ -13,6 +13,7 @@ import type { GroundTruthOracleKind, GroundTruthTrustTier } from "../../harness-
 import type { CommandPlan, ManagedAgentSpecInput } from "../managed/types.js";
 import type {
   AgentProcessHandle,
+  HarnessConfig,
   AgentProcessMain,
   HarnessBudgetDefaults,
   HarnessDefinition,
@@ -107,6 +108,8 @@ export interface WorkAgentConfig {
   readonly name: string;
   /** Persistence root (memory + artifacts + process table + promotion ledger persist and rehydrate). */
   readonly rootDir?: string;
+  /** Explicit sandbox selection forwarded to `defineHarness`. Required: `defineWorkAgent` refuses a config without one. */
+  readonly sandbox?: HarnessConfig["sandbox"];
   /** Per-category autonomy overrides. Each must be >= the category's floor, else `floor_violation`. */
   readonly autonomy?: Partial<Record<WorkCategory, WorkAutonomyTier>>;
   /** Default per-process budget forwarded to the harness. */

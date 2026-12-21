@@ -1,6 +1,7 @@
 import { Box, Text, useInput } from "ink";
 import { osc8Link, sanitizeLinkUrl } from "../markdown-format.js";
 import type { WithTheme } from "../types.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface InsufficientCreditsInfo {
   readonly balanceUsd: number;
@@ -46,7 +47,7 @@ export function InsufficientCreditsCard({
   const safeUrl = sanitizeLinkUrl(info.topUpUrl);
   const bal = `$${Math.max(0, info.balanceUsd).toFixed(4)}`;
   const req = info.requiredUsd > 0 ? `$${info.requiredUsd.toFixed(4)}` : undefined;
-  const maxWidth = columns !== undefined && columns > 20 ? Math.min(columns, 110) : undefined;
+  const maxWidth = boundedOverlayWidth(columns, 110);
 
   return (
     <Box

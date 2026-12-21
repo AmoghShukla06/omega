@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: omega-serve
+  namespace: omega-serve
+  labels:
+    app.kubernetes.io/name: omega-serve
+    app.kubernetes.io/part-of: omega-serve
+spec:
+  type: ClusterIP
+  selector:
+    app: omega
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

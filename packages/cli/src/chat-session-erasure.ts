@@ -1,5 +1,5 @@
 /**
- * OME-1160 (S8): the saved chat sessions `omega memory erase --transcripts` erases, with one value-free receipt per session.
+ * (S8): the saved chat sessions `omega memory erase --transcripts` erases, with one value-free receipt per session.
  *
  * The store is the one `omega chat` writes (chat/session-controls.ts `resolveSessionStorePath`): `.omega/chat-sessions.json`
  * relative to the current folder, or `--session-store <path>`. The chat keeps one file per session record beside it
@@ -18,7 +18,7 @@
  * naming its record, and no other file in the store folder (a quarantined copy, a stray temporary file) holding the text of
  * one of its messages. A holder is named by session id or file name; no transcript text is on a line or in a receipt.
  *
- * Which sessions hold a receipt follows the record copy scope (OME-1254, fi-security ruling (A) on session holders): a session
+ * Which sessions hold a receipt follows the record copy scope (fi-security ruling (A) on session holders): a session
  * the erasure could own (the same user, or no user in the same project or session) is named; another user's session holds it
  * only when it derives from the erased session (its fork lineage reaches it, so it carries the erased session's turns), and
  * the line and the receipt then give {@link CHAT_SESSION_DERIVED_HOLDER_REASON} with no session id and no user; another
@@ -69,7 +69,7 @@ export interface ChatSessionErasureReceipt {
   readonly loads: boolean;
   /** The stored rows holding its transcript: other sessions by session id, other files by file name or {@link CHAT_SESSION_UNNAMED_FILE_HOLDER}. */
   readonly heldBy: readonly string[];
-  /** Present when a session of another user derived from this one holds its transcript; it names no session and no user (OME-1254). */
+  /** Present when a session of another user derived from this one holds its transcript; it names no session and no user. */
   readonly heldReason?: typeof CHAT_SESSION_DERIVED_HOLDER_REASON;
   readonly verified: boolean;
   readonly reason: string;
@@ -204,7 +204,7 @@ export function summarizeChatSessionErasure(receipt: ChatSessionErasureReceipt, 
     const more = receipt.heldBy.length > SHOWN_HOLDERS ? ` and ${receipt.heldBy.length - SHOWN_HOLDERS} more` : "";
     parts.push(`held by ${receipt.heldBy.slice(0, SHOWN_HOLDERS).map(show).join(", ")}${more}`);
   }
-  if (receipt.heldReason !== undefined) parts.push(CHAT_SESSION_DERIVED_HOLDER_REASON); // OME-1254: no session id, no user, no count
+  if (receipt.heldReason !== undefined) parts.push(CHAT_SESSION_DERIVED_HOLDER_REASON); // no session id, no user, no count
   parts.push(receipt.verified ? "verified ✓" : "VERIFY FAILED ✗");
   return parts.join(" · ");
 }
@@ -263,7 +263,7 @@ async function storedRows(storePath: string): Promise<StoredRows> {
 
 /**
  * The stored rows that hold `erased`'s transcript, by session id (a session record) or file name (any other file), and whether
- * another user's session derived from it holds it (`derived`). OME-1254: a session record that carries the transcript counts
+ * another user's session derived from it holds it (`derived`). a session record that carries the transcript counts
  * only when the erasure could own it ({@link sessionCouldOwn}), and is then named; another user's session counts only when it
  * derives from the erased session ({@link derivedFromErased}), and is then not named; any other is not counted or named.
  * `removed`: the records this erase removed, where a fork's lineage is looked up too.
@@ -336,9 +336,9 @@ async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   await rename(temporary, file);
 }
 
-// ---- OME-1254 follow-up a (fi-security ruling (A) covers session holders; the fix is scope): appended so no line above moves ----
+// ---- follow-up a (fi-security ruling (A) covers session holders; the fix is scope): appended so no line above moves ----
 
-/** The on-screen and receipt wording for a holder that is another user's session derived from the erased one (OME-1254). */
+/** The on-screen and receipt wording for a holder that is another user's session derived from the erased one. */
 export const CHAT_SESSION_DERIVED_HOLDER_REASON = "a transcript derived from the erased record still holds the erased text";
 /** The session-record metadata key a fork records its base session in (chat/session-controls.ts createForkedSession). */
 const FORKED_FROM_METADATA_KEY = "forkedFrom";
@@ -404,9 +404,9 @@ function derivedFromErased(row: DurableRunRecord, erased: DurableRunRecord, pool
   return false;
 }
 
-// ---- OME-1301 (fi-security ruling on store files): appended so no line above moves ----
+// ---- (fi-security ruling on store files): appended so no line above moves ----
 
-/** The on-screen and receipt wording for a store file that holds the erased text and whose name is not shown (OME-1301). */
+/** The on-screen and receipt wording for a store file that holds the erased text and whose name is not shown. */
 export const CHAT_SESSION_UNNAMED_FILE_HOLDER = "a file in the store folder";
 
 /**
@@ -427,7 +427,7 @@ function fileHolder(label: string, name: string, subject: SessionPlace, known: r
   return label;
 }
 
-// ---- OME-1300 (creation-time turn author): appended so no line above moves ----
+// ---- (creation-time turn author): appended so no line above moves ----
 import { chatTurnAuthorOf } from "./chat/session-controls.js";
 
 function derivedHolder(
@@ -444,7 +444,7 @@ function derivedHolder(
 
 /**
  * Whether `other` holds a USER-role turn whose creation-time author equals `erasedOwner` and whose text equals an erased
- * USER-role turn of at least {@link RAW_MATCH_MIN} characters (OME-1300). Assistant turns, turns authored by another user,
+ * USER-role turn of at least {@link RAW_MATCH_MIN} characters. Assistant turns, turns authored by another user,
  * and unauthored turns from before authors were recorded do not match. Report-only: the caller sets the derived flag and
  * no path edits or deletes the other user's session.
  */

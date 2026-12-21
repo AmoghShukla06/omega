@@ -49,7 +49,7 @@ export function chatSkepticInstructions(compactVerdict: boolean): string {
  * {@link CHAT_SKEPTIC_EFFORT_DEFAULT}; `default` ⇒ `undefined` (no explicit effort, so the operator's
  * effort or the model default applies as before this posture; the compact verdict format is separate
  * and still applies); any
- * effort the operator `/effort` command takes (`low|medium|high|xhigh` and its aliases) ⇒ that level.
+ * effort the operator `/effort` command takes (`low|medium|high|xhigh|max` and its aliases) ⇒ that level.
  * A present-but-unusable value is REFUSED rather than silently replaced, like
  * `OMEGA_CHAT_VERIFY_RETRIES`: substituting a level the operator did not ask for is how a knob lies.
  */
@@ -62,7 +62,7 @@ export function resolveChatSkepticEffort(
   const effort = normalizeChatEffortMode(raw);
   if (effort === undefined) {
     throw new Error(
-      `${CHAT_SKEPTIC_EFFORT_ENV} needs low, medium, high, xhigh or ${CHAT_SKEPTIC_EFFORT_MODEL_DEFAULT} ` +
+      `${CHAT_SKEPTIC_EFFORT_ENV} needs low, medium, high, xhigh, max or ${CHAT_SKEPTIC_EFFORT_MODEL_DEFAULT} ` +
         `(got ${JSON.stringify(raw)}).`,
     );
   }

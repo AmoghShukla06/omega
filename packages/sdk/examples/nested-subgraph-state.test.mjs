@@ -26,8 +26,16 @@ const DIGEST = createHash("sha256").update(TOKEN).digest("hex");
 const NAMESPACE = "mid:leaf";
 const MANIFEST = {
   name: "nested-subgraph-state",
-  entries: [{ id: "three-levels", kind: "workflow", module: "./three-levels.ts", export: "workflow", label: "Three levels" }],
-  auth: { path: "./auth.mjs:auth" }
+  entries: [
+    {
+      id: "three-levels",
+      kind: "workflow",
+      module: "./three-levels.ts",
+      export: "workflow",
+      label: "Three levels",
+    },
+  ],
+  auth: { path: "./auth.mjs:auth" },
 };
 const AUTH_MODULE = `
 export const authenticate = ({ headers }) =>
@@ -69,22 +77,52 @@ before(async () => {
   writeFileSync(join(project, "omega.studio.json"), JSON.stringify(MANIFEST, null, 2));
   writeFileSync(join(project, "auth.mjs"), AUTH_MODULE);
   const env = {
-    PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, TMPDIR: tmpdir(), OMEGA_NO_UPDATE_CHECK: "1", NO_COLOR: "1",
-    NODE_NO_WARNINGS: "1", OMEGA_SERVE_TOKEN: `sha256:${DIGEST}`,
-    ...(process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS })
+    PATH: process.env.PATH ?? "/usr/bin:/bin",
+    HOME: root,
+    TMPDIR: tmpdir(),
+    OMEGA_NO_UPDATE_CHECK: "1",
+    NO_COLOR: "1",
+    NODE_NO_WARNINGS: "1",
+    OMEGA_SERVE_TOKEN: `sha256:${DIGEST}`,
+    ...(process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS }),
   };
-  serve = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", "0",
-    "--store", process.env.OMEGA_NESTED_EXAMPLE_STORE === "memory" ? ":memory:" : join(root, "runs.sqlite")], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] });
-  serve.stdout.setEncoding("utf8").on("data", (chunk) => { serveLog += chunk; });
-  serve.stderr.setEncoding("utf8").on("data", (chunk) => { serveLog += chunk; });
+  serve = spawn(
+    process.execPath,
+    [
+      CLI,
+      "serve",
+      "--project",
+      project,
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "0",
+      "--store",
+      process.env.OMEGA_NESTED_EXAMPLE_STORE === "memory" ? ":memory:" : join(root, "runs.sqlite"),
+    ],
+    { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  serve.stdout.setEncoding("utf8").on("data", (chunk) => {
+    serveLog += chunk;
+  });
+  serve.stderr.setEncoding("utf8").on("data", (chunk) => {
+    serveLog += chunk;
+  });
   const deadline = Date.now() + 60_000;
   while (serve.exitCode === null && serve.signalCode === null && Date.now() < deadline) {
     if (url === "") {
       url = serveUrl(serveLog);
-      if (url === "") { await sleep(100); continue; }
+      if (url === "") {
+        await sleep(100);
+        continue;
+      }
     }
     const left = Math.max(1, Math.min(2_000, deadline - Date.now()));
-    if ((await fetch(`${url}/health`, { signal: AbortSignal.timeout(left) }).catch(() => undefined))?.status === 200) return;
+    if (
+      (await fetch(`${url}/health`, { signal: AbortSignal.timeout(left) }).catch(() => undefined))
+        ?.status === 200
+    )
+      return;
     await sleep(100);
   }
   throw new Error(`omega serve did not answer /health:\n${serveLog}`);
@@ -108,41 +146,86 @@ after(async () => {
 /** Runs a Python program with the checkout's client; it prints one JSON line. Bounded by a timeout. */
 async function python(program) {
   const child = spawn("python3", ["-I", "-c", program], {
-    env: { PATH: process.env.PATH ?? "/usr/bin:/bin", OMEGA_PY_CLIENT: PYTHON_CLIENT, OMEGA_URL: url, OMEGA_TOKEN: TOKEN, OMEGA_NS: NAMESPACE },
-    stdio: ["ignore", "pipe", "pipe"]
+    env: {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      OMEGA_PY_CLIENT: PYTHON_CLIENT,
+      OMEGA_URL: url,
+      OMEGA_TOKEN: TOKEN,
+      OMEGA_NS: NAMESPACE,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
   });
-  let stdout = "", stderr = "";
-  child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
-  child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+  let stdout = "",
+    stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => {
+    stdout += chunk;
+  });
+  child.stderr.setEncoding("utf8").on("data", (chunk) => {
+    stderr += chunk;
+  });
   const kill = setTimeout(() => child.kill("SIGKILL"), 60_000);
   const [code] = await once(child, "exit");
   clearTimeout(kill);
-  assert.equal(code, 0, `exit ${code}\nstdout:\n${stdout}\nstderr:\n${stderr}\nserver:\n${serveLog}`);
+  assert.equal(
+    code,
+    0,
+    `exit ${code}\nstdout:\n${stdout}\nstderr:\n${stderr}\nserver:\n${serveLog}`,
+  );
   return JSON.parse(stdout.trim().split("\n").at(-1));
 }
 
-const afterInput = (items) => items.find((item) => item.checkpoint.phase === "after_superstep" && item.checkpoint.completedNodeIds.includes("input"));
+const afterInput = (items) =>
+  items.find(
+    (item) =>
+      item.checkpoint.phase === "after_superstep" &&
+      item.checkpoint.completedNodeIds.includes("input"),
+  );
 
-test("the JavaScript client reads and writes state in a grandchild subgraph and continues from it", { timeout: 120_000 }, async () => {
+test("the JavaScript client reads and writes state in a grandchild subgraph and continues from it", {
+  timeout: 120_000,
+}, async () => {
   const client = connect(url, { token: TOKEN });
   const signal = () => AbortSignal.timeout(TIMEOUT_MS);
   const thread = await client.threads.create({ entryId: "three-levels", name: "js nested state" });
-  const first = await client.runs.wait({ input: { topic: "js" } }, { threadId: thread.id, signal: signal() });
+  const first = await client.runs.wait(
+    { input: { topic: "js" } },
+    { threadId: thread.id, signal: signal() },
+  );
   assert.equal(first.status, "waiting", serveLog);
-  const page = await client.threads.getHistory(thread.id, { checkpoint: { checkpoint_ns: NAMESPACE }, limit: 200, signal: signal() });
+  const page = await client.threads.getHistory(thread.id, {
+    checkpoint: { checkpoint_ns: NAMESPACE },
+    limit: 200,
+    signal: signal(),
+  });
   const at = afterInput(page.items);
-  assert.ok(at, `the grandchild's checkpoint after its input step: ${JSON.stringify(page.items.map((item) => item.checkpoint.phase))}\n${serveLog}`);
+  assert.ok(
+    at,
+    `the grandchild's checkpoint after its input step: ${JSON.stringify(page.items.map((item) => item.checkpoint.phase))}\n${serveLog}`,
+  );
   assert.equal(at.checkpointNs, NAMESPACE);
-  const written = await client.threads.updateState(thread.id, { note: "edited" }, { checkpointId: at.checkpoint.id, checkpointNs: NAMESPACE, signal: signal() });
+  const written = await client.threads.updateState(
+    thread.id,
+    { note: "edited" },
+    { checkpointId: at.checkpoint.id, checkpointNs: NAMESPACE, signal: signal() },
+  );
   assert.equal(written.run.status, "paused", serveLog);
   assert.notEqual(written.run.id, first.id);
   const continued = await client.runs.continue(written.run.id, {}, { signal: signal() });
-  assert.equal(continued.status, "waiting", "the continued run reaches the grandchild's wait again");
-  const state = await client.threads.getState(thread.id, { checkpoint: { checkpoint_ns: NAMESPACE }, signal: signal() });
+  assert.equal(
+    continued.status,
+    "waiting",
+    "the continued run reaches the grandchild's wait again",
+  );
+  const state = await client.threads.getState(thread.id, {
+    checkpoint: { checkpoint_ns: NAMESPACE },
+    signal: signal(),
+  });
   assert.deepEqual(state.state.values.nodes.input, { topic: "js", note: "edited" }, serveLog);
 });
 
-test("the Python client reads and writes state in a grandchild subgraph and continues from it", { timeout: 180_000 }, async () => {
+test("the Python client reads and writes state in a grandchild subgraph and continues from it", {
+  timeout: 180_000,
+}, async () => {
   const out = await python(`
 import json, os, sys
 sys.path.insert(0, os.environ["OMEGA_PY_CLIENT"])
@@ -161,12 +244,18 @@ state = client.threads.get_state(thread["id"], checkpoint={"checkpoint_ns": ns})
 print(json.dumps({"first": first["status"], "is_list": isinstance(history, list), "ns": at["checkpoint"]["checkpoint_ns"], "ns_item": at.get("checkpointNs"), "at_input": at["values"]["nodes"]["input"], "written": written["run"]["status"],
                   "continued": continued["status"], "input": state["state"]["values"]["nodes"]["input"]}))
 `);
-  const { ns, ns_item, ...rest } = out;
-  assert.deepEqual(rest, { first: "waiting", is_list: true, at_input: { topic: "py" }, written: "paused", continued: "waiting", input: { topic: "py", note: "edited" } }, serveLog);
-  // Known gap: Python get_history drops the checkpoint namespace (tracked). The README and the
-  // subgraph-checkpoints-by-namespace changeset say each list item carries the namespace it was listed in;
-  // the client does not yet. This passes while that is so and fails as soon as the client is fixed, whichever field the fix
-  // fills: the item's checkpoint reference (checkpoint.checkpoint_ns) or the item itself (checkpointNs, the page form).
-  assert.notEqual(ns, NAMESPACE, `known gap fixed: get_history list items now carry ${JSON.stringify(NAMESPACE)} in checkpoint.checkpoint_ns; switch this to assert.equal(ns, NAMESPACE) and remove this marker`);
-  assert.notEqual(ns_item, NAMESPACE, `known gap fixed: get_history list items now carry ${JSON.stringify(NAMESPACE)} in checkpointNs; switch this to assert.equal(ns_item, NAMESPACE) and remove this marker`);
+  const { ns, ns_item: _nsItem, ...rest } = out;
+  assert.deepEqual(
+    rest,
+    {
+      first: "waiting",
+      is_list: true,
+      at_input: { topic: "py" },
+      written: "paused",
+      continued: "waiting",
+      input: { topic: "py", note: "edited" },
+    },
+    serveLog,
+  );
+  assert.equal(ns, NAMESPACE, serveLog);
 });

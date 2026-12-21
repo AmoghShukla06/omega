@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-// OME-1012: `omega run --backend vertex`, with and without --debug, against the built CLI. A stand-in token endpoint on
+// `omega run --backend vertex`, with and without --debug, against the built CLI. A stand-in token endpoint on
 // 127.0.0.1 refuses the key and quotes its private_key_id, as a refusal for a disabled key can. The key is a throwaway
 // RSA key made for this run, and every other value is synthetic: nothing leaves the machine.
 
@@ -24,7 +24,7 @@ let keyJson: string;
 let privateKey: string;
 
 beforeAll(async () => {
-  scratch = mkdtempSync(path.join(tmpdir(), "omega-ome1012-"));
+  scratch = mkdtempSync(path.join(tmpdir(), "omega-ref1012-"));
   writeFileSync(path.join(scratch, "omega.agent.json"), JSON.stringify({ id: "t", name: "t", model: "echo", instructions: "Answer." }));
   server = createServer((request, response) => {
     request.resume();
@@ -86,7 +86,7 @@ function expectNoKeyMaterial(text: string): void {
 }
 
 describe("omega run --backend vertex: a refused key", () => {
-  it("OME1012-E2E-RED-1: the token error names the cause and the one action, with the key's id masked", async () => {
+  it("E2E-RED-1: the token error names the cause and the one action, with the key's id masked", async () => {
     const run = await runVertex([], { OMEGA_VERTEX_CREDS: keyFile });
     expect(run.code, run.err).toBe(1);
     expect(run.err).toContain("vertex token exchange failed: 400");
@@ -94,7 +94,7 @@ describe("omega run --backend vertex: a refused key", () => {
     expectNoKeyMaterial(`${run.out}${run.err}`);
   }, 120_000);
 
-  it("OME1012-E2E-RED-2: under --debug, private_key_id appears nowhere in the output", async () => {
+  it("E2E-RED-2: under --debug, private_key_id appears nowhere in the output", async () => {
     const run = await runVertex(["--debug"], { OMEGA_VERTEX_CREDS: keyFile });
     expect(run.code, run.err).toBe(1);
     expect(run.err).toContain("HTTP status: 400");
@@ -102,7 +102,7 @@ describe("omega run --backend vertex: a refused key", () => {
     expectNoKeyMaterial(`${run.out}${run.err}`);
   }, 120_000);
 
-  it("OME1012-E2E-RED-3: under --debug, inline key JSON that does not parse is named without its text", async () => {
+  it("E2E-RED-3: under --debug, inline key JSON that does not parse is named without its text", async () => {
     const run = await runVertex(["--debug"], { OMEGA_VERTEX_SA: `${keyJson.slice(0, -1)}, }` });
     expect(run.code, run.err).toBe(1);
     expect(run.err).toContain("OMEGA_VERTEX_SA is set to a value that is not shown (it looks like key material, not a file path) but could not be parsed as JSON.");

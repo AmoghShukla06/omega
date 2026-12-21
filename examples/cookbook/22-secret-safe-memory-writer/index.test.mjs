@@ -150,7 +150,7 @@ test("poison is flagged, not blocked, by default; blockOn.poison refuses it", ()
 
 test("the governed event log screens writes itself and keeps the key off disk", async () => {
   const rootDir = tempDir("omega-cookbook-22-harness-");
-  const harness = await defineHarness({ name: "notes", rootDir }).start();
+  const harness = await defineHarness({ name: "notes", rootDir, sandbox: "local" }).start();
   try {
     assert.deepEqual(appendNote(harness, { ownerId: "alice", text: `Staging deploy key: ${EXAMPLE_KEY}` }), {
       saved: false,

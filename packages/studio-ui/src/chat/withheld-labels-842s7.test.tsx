@@ -1,4 +1,4 @@
-// OME-842 S7: chat uses one label for a masked edit, and the folded decision card still shows names only.
+// S7: chat uses one label for a masked edit, and the folded decision card still shows names only.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StudioChatToolCall, StudioInterrupt } from "@omega/studio-protocol/client";
@@ -35,7 +35,7 @@ function expectMaskedEdit(html: string) {
   expect(shown).not.toContain("25");
 }
 
-describe("OME-842 S7: edited values with capture off", () => {
+describe("S7: edited values with capture off", () => {
   it("uses the shared label as the ToolCallRow export", () => {
     expect(VALUE_WITHHELD).toBe(EDITED_VALUE_WITHHELD);
   });

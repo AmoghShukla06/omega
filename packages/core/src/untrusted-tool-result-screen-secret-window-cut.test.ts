@@ -1,5 +1,5 @@
 /**
- * OME-82 repairs r3, r4 and r5: a secret that a read edge of the secret read around a neutralised span cuts must not
+ * repairs r3, r4 and r5: a secret that a read edge of the secret read around a neutralised span cuts must not
  * reach the model in part. The injection screen replaces each neutralised span with a marker; the secret screen that
  * runs after it cannot read a secret that a marker splits (the head of an `sk-` key is redacted, the tail matches no
  * detector). So `secretRegions` reads the string near each span, finds the secrets a span overlaps or touches, or that
@@ -390,7 +390,7 @@ describe("whole or not at all, and the redaction count", () => {
 });
 
 /**
- * OME-82 repair r4, first pass: the same invariant (no run of 8 characters of a secret reaches the model) for the shapes a
+ * repair r4, first pass: the same invariant (no run of 8 characters of a secret reaches the model) for the shapes a
  * second adversarial sweep found, each at the offsets that defeated the read at 178669e87. Those offsets are from the reads
  * of 2,048 characters that the source had then: `edge = 2_048` below is mid-read at 83de4d74 (reads of 4,224), so these
  * cases are regressions for "a long key, a dash, a span deep inside it, a key id and its run", not edge cases. The cases at

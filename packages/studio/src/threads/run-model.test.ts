@@ -163,7 +163,7 @@ describe("Studio run model selection", { timeout: 30_000 }, () => {
     expect([error.status, error.code]).toEqual([400, "invalid_run"]);
   });
 
-  it("OME-1553: switching an echo entry's thread to an unregistered vendor:model uses assertStudioModel's echo branch and lazily registers the provider in executor.ts", async () => {
+  it("switching an echo entry's thread to an unregistered vendor:model uses assertStudioModel's echo branch and lazily registers the provider in executor.ts", async () => {
     const VENDOR_MODEL = "openrouter:openai/gpt-4o-mini";
     const TEST_ENV_KEY = "test-placeholder-openrouter-key-1553";
     // First prove that without a vendor key, assertStudioModel refuses the unregistered vendor:model.

@@ -58,7 +58,7 @@ export interface ForgeToolResult {
   /** The forge failed with nothing to test: `"ForgeCodegenUnparseableError"` or `"ForgeNoTestsError"`. */
   readonly error?: string;
   /** Human-readable summary of the outcome (always present — the model's primary read), with the forge's reason. */
-  readonly message: string; /** OME-1236: the final tool name: registered under it when `adopted` (call it by this name), or the name refused. */ readonly name?: string; /** OME-1236: the forge refused the call for its name, before the writer was asked (`ToolForgeResult.refused`). */ readonly refused?: ForgeToolNameRefusalKind;
+  readonly message: string; /** the final tool name: registered under it when `adopted` (call it by this name), or the name refused. */ readonly name?: string; /** the forge refused the call for its name, before the writer was asked (`ToolForgeResult.refused`). */ readonly refused?: ForgeToolNameRefusalKind;
 }
 
 // Input shape (what the model passes) ----------------------------------------
@@ -140,7 +140,7 @@ export function createForgeTool(options: ForgeToolOptions): ToolDefinition {
           ok: !failed, adopted: forged.adopted,
           forgesUsed: forged.forgesUsed,
           ...(forged.hint !== undefined ? { hint: forged.hint } : {}), ...(failed ? { error: forged.error.name } : {}), ...(forged.toolName !== undefined ? { name: forged.toolName } : {}), ...(forged.refused !== undefined ? { refused: forged.refused } : {}),
-          message: forged.adopted // one outcome: adopted means registered under `name` (OME-1236); a clean name's message is unchanged
+          message: forged.adopted // one outcome: adopted means registered under `name`; a clean name's message is unchanged
             ? `forge_tool: forged + adopted a tool for "${capability}"${forged.toolName !== undefined && forged.toolName !== capability ? `, registered as "${forged.toolName}"; call it by that name` : ""} (now callable this turn).`
             : `forge_tool${failed ? " failed" : `: ran for "${capability}" but did not adopt a tool`}: ${forged.reason ?? "the forge gave no reason"}.`
         };
@@ -265,5 +265,5 @@ function notRepairedNames(pass: { readonly skipped: readonly string[]; readonly 
 function notRepairedClause(names: readonly string[]): string {
   return `[${names.join(", ")}] ${names.length === 1 ? "is retired or has" : "are retired or have"} no saved record`;
 }
-// OME-1236: the typed name refusal. At the end so that no line above it moves (the docs cite this file by line number).
+// the typed name refusal. At the end so that no line above it moves (the docs cite this file by line number).
 import type { ForgeToolNameRefusalKind } from "./forge-tool-name.js";

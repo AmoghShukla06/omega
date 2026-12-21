@@ -2,7 +2,7 @@ import type { FamilyCommandInventory } from "../family-command-lines.js";
 
 /**
  * The `framework` family's single command inventory rendered by both `omega framework --help`
- * and `omega help --all` / `omega help --internal` (OME-1589).
+ * and `omega help --all` / `omega help --internal`.
  */
 export const FRAMEWORK_CHECK_USAGE =
   "omega framework check <omega.framework.json> [--json]";

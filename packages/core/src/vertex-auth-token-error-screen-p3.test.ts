@@ -93,7 +93,7 @@ describe("the token-exchange error screen, second pass", () => {
     expect(pulled).toBeLessThanOrEqual(READ_LIMIT + 2 * CHUNK);
     expect(error.message.startsWith(PREFIX)).toBe(true);
     expect(error.message.endsWith(MARKER + FIX)).toBe(true);
-    // The shared screen drops the trailing token run where the 500-character cut ends inside a word (OME-952).
+    // The shared screen drops the trailing token run where the 500-character cut ends inside a word.
     expect(error.message).toBe(`${PREFIX}${"xxxxxxx ".repeat(62)}${MARKER}${FIX}`);
   });
 });
@@ -108,7 +108,7 @@ describe("controls", () => {
   });
 
   it("NT2B-CTL-2: a body without a readable stream is cut to 500 characters as before", async () => {
-    // Words, not one 200,000-character token: the shared screen drops a token run cut by the read cap or the display cut (OME-952).
+    // Words, not one 200,000-character token: the shared screen drops a token run cut by the read cap or the display cut.
     const error = await exchangeError(
       () => ({ ok: false, status: 400, headers: new Headers(), text: async () => `y${"zzzzzzz ".repeat(25_000)}` }) as unknown as Response
     );

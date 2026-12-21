@@ -188,6 +188,14 @@ export interface WorkQueue {
 }
 
 // @public
+export type WorkQueueAppendIfCurrentResult = {
+    readonly appended: true;
+} | {
+    readonly appended: false;
+    readonly newer: readonly WorkQueueEvent[];
+};
+
+// @public
 export class WorkQueueError extends Error {
     constructor(code: WorkQueueErrorCode, message: string, details?: JsonObject);
     // (undocumented)
@@ -218,6 +226,7 @@ export interface WorkQueueEvent {
 // @public
 export interface WorkQueueEventStore {
     append(event: WorkQueueEvent): void;
+    appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
     close?(): void;
     load(): readonly WorkQueueEvent[];
     loadAfter?(seq: number): readonly WorkQueueEvent[];
@@ -291,6 +300,7 @@ export interface WorkQueuePostgresEventStoreOptions {
     readonly client?: WorkQueuePostgresQueryClient;
     readonly connectionString?: string;
     readonly psqlCommand?: string;
+    readonly queryTimeoutMs?: number;
     readonly schema?: string;
     readonly table?: string;
 }

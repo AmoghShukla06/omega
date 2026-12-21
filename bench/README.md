@@ -1,5 +1,7 @@
 # Benchmarks
 
+See [`bench/REPRODUCE.md`](REPRODUCE.md) for the step-by-step reproduction guide covering every benchmark family in the root README.
+
 Use `pnpm bench` (or `python3 bench/bench.py`) from the repository root. The default lists the twenty source catalog entries and their current harness limitations. Listing, planning, checking and dry runs do not launch a model or runtime readiness checks.
 
 Prerequisites: Python 3.10+, Node.js 22, and the repository's pnpm dependencies and built Omega CLI for execution. Individual suites have additional runtime, dataset, and provider requirements; the existing selector and run-cycle guards still apply.

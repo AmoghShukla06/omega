@@ -14,6 +14,9 @@ import { CHAT_PERMISSION_MODES, normalizePermissionMode } from "../operator-stat
 import { CHAT_NATIVE_REASONING_EFFORTS, isEffortMode } from "../operator-effort.js";
 import { CHAT_WORKFLOW_ROUTE_DISCOVERY_ORDER } from "../workflow-route-override.js";
 import { detectImportSources } from "../import-config.js";
+import { MOTION_LEVELS } from "./motion.js";
+import { createConfigSafetySlashCommands } from "../config-surface.js";
+import { createSafetyControlSlashCommands } from "../safety-controls-surface.js";
 
 const values = (command: string): readonly string[] => slashArgChoices(command).map((c) => c.value);
 
@@ -123,6 +126,34 @@ describe("ui-truth (W1-07) — every advertised option round-trips through the r
         expect(resolveTuiSlash(`${command} ${mode}`)).toEqual({ kind: "societyMode", mode });
       }
     }
+  });
+
+  it("/permissions picker: each value is claimed by the command that parses it (posture vs saved rules)", () => {
+    // Factories only build matchers here; nothing runs, so no surface input is needed.
+    const posture = createConfigSafetySlashCommands({} as never).find((command) => command.name === "/permissions")!;
+    const rules = createSafetyControlSlashCommands({} as never).filter((command) => command.name.startsWith("/permissions "));
+    const owner = (line: string): string | undefined =>
+      posture.match?.(line) === true ? "/permissions" : rules.find((command) => command.match?.(line) === true)?.name;
+    expect(values("/permissions")).toEqual(["status", "queue", "grants", "rules", "revoke"]);
+    for (const value of ["status", "queue", "grants"]) expect(owner(`/permissions ${value}`), value).toBe("/permissions");
+    expect(owner("/permissions rules")).toBe("/permissions rules");
+    expect(owner("/permissions revoke 3")).toBe("/permissions revoke");
+  });
+
+  it("/motion, /vim, /access, /clear and /trust pickers: every value routes to the action it names", () => {
+    expect(values("/motion")).toEqual([...MOTION_LEVELS]);
+    for (const command of ["/motion", "/animation"]) {
+      for (const level of values(command)) expect(resolveTuiSlash(`${command} ${level}`)).toEqual({ kind: "motion", level });
+    }
+    for (const mode of values("/vim")) expect(resolveTuiSlash(`/vim ${mode}`)).toEqual({ kind: "vim", mode });
+    expect(values("/access")).toEqual(["on", "off", "status"]);
+    expect(resolveTuiSlash("/access on")).toEqual({ kind: "access", on: true });
+    expect(resolveTuiSlash("/access off")).toEqual({ kind: "access", on: false });
+    expect(resolveTuiSlash("/access status")).toEqual({ kind: "accessStatus" });
+    expect(resolveTuiSlash("/clear screen")).toEqual({ kind: "clear" });
+    expect(resolveTuiSlash("/clear context")).toEqual({ kind: "newSession", command: "/clear context" });
+    expect(values("/trust")).toEqual(["reset"]);
+    expect(resolveTuiSlash("/trust reset")).toEqual({ kind: "trust", reset: true });
   });
 
   it("usage strings advertise EXACTLY the real value sets (theme/skin/indicator)", async () => {

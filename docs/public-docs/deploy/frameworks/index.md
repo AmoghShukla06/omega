@@ -5,23 +5,54 @@ Use this page to check what each adapter runs. The LangGraph.js deploy path uses
 
 ## Frameworks
 
-| Framework | Verification status | State tier | Verified scope |
-| --- | --- | --- | --- |
-| Google ADK | Runtime-child verified | `native` | Entry readiness and health; session restoration after a runtime-child restart with a separate-thread control; streamed text and tool steps. |
-| Claude Agent SDK | Runtime-child verified | `native` | Readiness and streamed output, thread context kept after a runtime-child restart without injected bridge history, and thread isolation; checked with a model stand-in in a network-isolated, non-root container. |
-| OpenAI Agents | Runtime-child verified | `native` | Packaged-child readiness and health; SDK SQLite session restoration after a child restart without injected history; streamed text and updates followed by a final result. |
-| CrewAI | In progress | Not established | Restores saved Flow state in our runtime check. Conversation memory isn't covered, and running with network access turned off isn't verified. |
-| Pydantic AI | Runtime-child verified | `save` (caller-mediated) | Packaged-child discovery and final output; conversation restoration after a runtime-child restart when the caller returns the prior SDK message-history save. Final-only output; streaming was not checked. |
-| AutoGen | Runtime-child verified | `save` (caller-mediated) | Readiness and authenticated health, restoration after a child restart with the caller returning native saved state, and streamed text followed by a final result. AgentChat 0.7.5 quickstart definition tested with its invocation line omitted; subclass class-loss is rejected. |
-| [LangGraph.js](langgraph-js.md) | Live Docker fixture; separate Node process and simulated HTTP tests | Checkpoints on configured threads; caller-supplied history for discovery | Builds and reaches health; returns channel values for a stateless run and two thread runs; deploys staging and production. Checkpoint recovery after a child restart is tested outside Docker. |
-| LangGraph Python | Runtime-child verified | `native` | `AsyncSqliteSaver` checkpoint state restored after a runtime-child restart, with threads isolated. |
-| Strands | Runtime-child verified | `native` | Authenticated describe and a successful run, SDK snapshot restoration after a real child restart, and text frames followed by a final result. No separate health check was asserted; startup-call and disconnect caveats apply below. |
+| Framework | Verification status | State tier | Deployment-verified (live) | Verified scope |
+| --- | --- | --- | --- | --- |
+| Google ADK | Runtime-child verified | `native` | Not yet | Entry readiness and health; session restoration after a runtime-child restart with a separate-thread control; streamed text and tool steps. |
+| Claude Agent SDK | Runtime-child verified | `native` | Not yet | Readiness and streamed output, thread context kept after a runtime-child restart without injected bridge history, and thread isolation; checked with a model stand-in in a network-isolated, non-root container. |
+| OpenAI Agents | Runtime-child verified | `native` | Not yet | Packaged-child readiness and health; SDK SQLite session restoration after a child restart without injected history; streamed text and updates followed by a final result. |
+| CrewAI | Verified (local Docker + runtime-child) | `save` (Flow state) | Not yet | Discovers Crew/Flow projects, answers requests in local Docker with a live model, and restores saved Flow state across child restarts. Conversation memory is not covered. |
+| Pydantic AI | Runtime-child verified | `save` (caller-mediated) | Not yet | Packaged-child discovery and final output; conversation restoration after a runtime-child restart when the caller returns the prior SDK message-history save. Final-only output; streaming was not checked. |
+| AutoGen | Runtime-child verified | `save` (caller-mediated) | Not yet | Readiness and authenticated health, restoration after a child restart with the caller returning native saved state, and streamed text followed by a final result. AgentChat 0.7.5 quickstart definition tested with its invocation line omitted; subclass class-loss is rejected. |
+| [LangGraph.js](langgraph-js.md) | Live Docker fixture; separate Node process and simulated HTTP tests | Checkpoints on configured threads; caller-supplied history for discovery | Not yet | Builds and reaches health; returns channel values for a stateless run and two thread runs; deploys staging and production. Checkpoint recovery after a child restart is tested outside Docker. |
+| LangGraph Python | Runtime-child verified | `native` | Not yet | `AsyncSqliteSaver` checkpoint state restored after a runtime-child restart, with threads isolated. |
+| Strands | Runtime-child verified | `native` | Not yet | Authenticated describe and a successful run, SDK snapshot restoration after a real child restart, and text frames followed by a final result. No separate health check was asserted; startup-call and disconnect caveats apply below. |
+| Vercel AI SDK | Verified (local Docker) | stateless / caller-managed | Not yet | Discovers and deploys Node entrypoints using the Vercel AI SDK (`ai`) and serves concurrent requests in local Docker. |
+| Mastra | Verified (local Docker) | stateless / caller-managed | Not yet | Discovers and deploys Node entrypoints using Mastra agents and serves concurrent requests in local Docker. |
+| LlamaIndex | Custom bridge only (no built-in adapter) | caller-managed | Not yet | No dedicated SDK adapter is shipped yet; deploy via an explicit `bridge.command` in `omega.studio.json` (see [Any language](../any-language.md)). |
 
 ### Reading the verification levels
 
 - **Runtime-child verified** describes checks of a separate process that runs the framework. Restarting it is distinct from deploying the project.
 - **In progress** identifies an adapter without adapter-specific verification recorded on this page. **Not established** leaves its state tier unspecified; it is not a claim that the framework lacks state support.
 - **Live Docker fixture** runs a real container with a deterministic LangGraph.js project, not a live model provider. The standalone Node tests and simulated HTTP tests are separate from this run.
+
+## Runnable deploy starters
+
+Twelve runnable starters live under `examples/deploy-matrix/`. Each starter ships a pinned dependency manifest (`package.json` or `requirements.txt`), invokes its framework API against an OpenAI-compatible `/v1/chat/completions` or Anthropic `/v1/messages` endpoint, declares `bridge.env` for provider credentials, accepts `--secret OPENAI_API_KEY` or `--secret ANTHROPIC_API_KEY` (with optional base URL and model env overrides), and answers `/studio/v1/runs` through `@omega/agent-server`.
+
+The automated starter harness runs against a deterministic local mock HTTP provider and checks deploy preflight, `--secret` argument parsing, secret forwarding, `/studio/v1/entries`, `/studio/v1/runs`, multi-turn thread replay, and fail-closed errors when the required provider secret (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) is omitted. Because the harness uses a local mock HTTP provider rather than a live cloud provider over `--local-docker`, `Deployment-verified (live)` remains `Not yet` for every starter and framework until a live Docker provider run is recorded.
+
+| Starter | Framework | Directory | Secret forwarded | Starter harness | Deployment-verified (live) |
+| --- | --- | --- | --- | --- | --- |
+| `omega-ts` | Omega TypeScript | `examples/deploy-matrix/omega-ts` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `langgraph-python` | LangGraph Python | `examples/deploy-matrix/langgraph-python` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `mastra-ts` | Mastra | `examples/deploy-matrix/mastra-ts` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `crewai-python` | CrewAI | `examples/deploy-matrix/crewai-python` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `openai-agents-python` | OpenAI Agents | `examples/deploy-matrix/openai-agents-python` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `adk-python` | Google ADK | `examples/deploy-matrix/adk-python` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `claude-agent-sdk` | Claude Agent SDK | `examples/deploy-matrix/claude-agent-sdk` | `--secret ANTHROPIC_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `pydantic-ai` | Pydantic AI | `examples/deploy-matrix/pydantic-ai` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `autogen` | AutoGen | `examples/deploy-matrix/autogen` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `langgraph-js` | LangGraph.js | `examples/deploy-matrix/langgraph-js` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `strands` | Strands | `examples/deploy-matrix/strands` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+| `vercel-ai` | Vercel AI SDK | `examples/deploy-matrix/vercel-ai` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |
+
+From a built checkout, run the starter harness:
+
+<!-- verified-by: scripts/deploy/starter-harness.test.mjs -->
+```sh
+node --test scripts/deploy/starter-harness.test.mjs
+```
 
 ## LangGraph.js: local Docker verification
 

@@ -55,7 +55,7 @@ describe("safety floor: exhaustive over every category and tier", () => {
   it("every (category, requested tier) is accepted iff the tier meets the category's floor, at define time", () => {
     for (const cfg of WORK_CATEGORIES) {
       for (const tier of TIERS) {
-        const outcome = codeOf(() => defineWorkAgent({ name: "f", autonomy: { [cfg.category]: tier } }));
+        const outcome = codeOf(() => defineWorkAgent({ sandbox: "local", name: "f", autonomy: { [cfg.category]: tier } }));
         expect(outcome).toBe(tierMeetsFloor(tier, cfg.autonomyFloor) ? "no-error" : "floor_violation");
         expect(codeOf(() => assertCategoryTierMeetsFloor(cfg.category, tier, cfg.autonomyFloor))).toBe(outcome);
       }
@@ -65,7 +65,7 @@ describe("safety floor: exhaustive over every category and tier", () => {
   it("a refused override changes nothing: a later define still gets the table's default", () => {
     const strict = WORK_CATEGORIES.find((c) => c.autonomyFloor !== "free")!;
     expect(codeOf(() => defineWorkAgent({ name: "x", autonomy: { [strict.category]: "free" } }))).toBe("floor_violation");
-    const fine = defineWorkAgent({ name: "y" });
+    const fine = defineWorkAgent({ sandbox: "local", name: "y" });
     expect(fine.categories.find((c) => c.category === strict.category)!.defaultAutonomy).toBe(strict.defaultAutonomy);
   });
 
@@ -98,7 +98,7 @@ describe("safety floor: exhaustive over every category and tier", () => {
   });
 
   it("the category table cannot be loosened through a returned reference", () => {
-    const def = defineWorkAgent({ name: "m" });
+    const def = defineWorkAgent({ sandbox: "local", name: "m" });
     const victim = def.categories[0]! as { defaultAutonomy: WorkAutonomyTier; toolGrants: string[] };
     try {
       victim.defaultAutonomy = "free";
@@ -106,7 +106,7 @@ describe("safety floor: exhaustive over every category and tier", () => {
     } catch {
       /* frozen: strict mode throws */
     }
-    const second = defineWorkAgent({ name: "n" });
+    const second = defineWorkAgent({ sandbox: "local", name: "n" });
     const again = second.categories[0]!;
     const original = WORK_CATEGORIES[0]!;
     expect(again.defaultAutonomy).toBe(original.defaultAutonomy);
@@ -115,7 +115,7 @@ describe("safety floor: exhaustive over every category and tier", () => {
   });
 
   it("a launch-read-only category always graduates to deny, whatever the caller asks to tighten", async () => {
-    const work = await defineWorkAgent({ name: "ro", rootDir: scratch() }).start();
+    const work = await defineWorkAgent({ sandbox: "local", name: "ro", rootDir: scratch() }).start();
     try {
       const readOnly = work.categories.filter((c) => c.launchReadOnly === true);
       expect(readOnly.length).toBeGreaterThan(0);
@@ -129,7 +129,7 @@ describe("safety floor: exhaustive over every category and tier", () => {
   });
 
   it("grants: blank or missing names are invalid_config; names outside the allowlist are grant_out_of_category", async () => {
-    const work = await defineWorkAgent({ name: "g", rootDir: scratch() }).start();
+    const work = await defineWorkAgent({ sandbox: "local", name: "g", rootDir: scratch() }).start();
     try {
       const cat: WorkCategory = "research";
       expect(codeOf(() => work.graduateCategory(cat, { accountId: "a", toolGrants: [{ name: "" } as never] }))).toBe("invalid_config");

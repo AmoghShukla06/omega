@@ -238,7 +238,7 @@ export async function deployRemoteCommand(parsed: DeployArgs, io: DeployCommandI
       const reason = ownField(operation, "error"), code = ownField(operation, "errorCode");
       receipt = { deployment: selected, operation: {
         id: operation.id, kind: "delete", status: "failed", idempotencyKey: key,
-        // The remembered credentials (redact) on the RAW text first, so one holding a tab, LF or CR is found as it is (OME-50 r8 P2-1); then NORMALISE, mask whole (registered values and the token, then safe's remembered credentials) and cut (display-cut.ts displayText; OME-50 r5 R1).
+        // The remembered credentials (redact) on the RAW text first, so one holding a tab, LF or CR is found as it is (r8 P2-1); then NORMALISE, mask whole (registered values and the token, then safe's remembered credentials) and cut (display-cut.ts displayText; r5 R1).
         ...(reason === undefined ? {} : { error: reason === null ? null : displayText(safe(displayText(redact(reason), { remembered: [token] })), { max: 512, remembered: [token] }) }),
         ...(code === undefined ? {} : { errorCode: code === null ? null : displayText(safe(displayText(redact(code), { remembered: [token] })), { max: 128, remembered: [token] }) })
       } };

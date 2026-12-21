@@ -37,7 +37,7 @@ export function assertAdmissionPreconditions(db: Pick<SqliteConnection, "prepare
   const control = db.prepare("SELECT mode FROM studio_deployment_control WHERE deployment_id = ?").get(deploymentId);
   // A stopped deployment moves to no other revision while its admitted boot holds a live lease. Once that lease lapsed (the boot is
   // gone, its container removed), the stop stays in this row and binds the boot admitted next, so that admission is allowed.
-  // OME-57: so is the admission of a candidate that carries the stop (it booted stopped, as a redeploy of a stopped deployment
+  // so is the admission of a candidate that carries the stop (it booted stopped, as a redeploy of a stopped deployment
   // starts it): it takes over stopped, the row is untouched, and new runs stay refused until a start. Only this refusal is lifted.
   if (control !== undefined && control.mode !== "running" && carriedStop !== true &&
       db.prepare(`SELECT 1 FROM studio_runtime_leases WHERE identity = ? AND phase IN ('prepared', 'active', 'draining') AND expires_at > ${NOW}`).get(predecessor) !== undefined) {

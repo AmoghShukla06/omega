@@ -230,6 +230,6 @@ describe("review round: the scan cache and the ids a step lists", () => {
     await at.store.delete(at.bo.id); // a plain delete keeps the text in the log
     expect(await leaks(at, BO_NEEDLES)).not.toEqual([]);
     await at.store.recordErasedIds([at.bo.id]);
-    expect(await leaks(at, BO_NEEDLES)).not.toEqual([]); // OME-69 v3.8 (V3, fi-security record 0537f419): an id listed with no place attributes none of its entries, so they stay and the verify counts them
+    expect(await leaks(at, BO_NEEDLES)).not.toEqual([]); // v3.8 (V3, fi-security record 0537f419): an id listed with no place attributes none of its entries, so they stay and the verify counts them
   });
 });

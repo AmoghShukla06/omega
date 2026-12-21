@@ -29,7 +29,7 @@ import { clientGone, joinStudioRun } from "../threads/run-join.js";
 import { runStreamRequest } from "../stream/run-stream.js";
 import { assertKeepDecided, prefersEarly, startStudioV1RunFromRequest, statelessPlacement, threadFromState, waitingRequest } from "../threads/run-start.js";
 import { threadFromRecords } from "../threads/thread-lookup.js";
-import { listRunItems, readActiveRunView, readRunInspectionView, readRunRequest, readRunView } from "../threads/run-views.js";
+import { listRunItems, readActiveRunView, readRunInspectionView, readRunRequest, readRunView, withPendingApprovalStatus } from "../threads/run-views.js";
 import { startedBySchedule, withRunStarters } from "../threads/run-starter.js";
 import { withStudioRunRecord, withStudioRunRecords } from "../summary/run-record.js";
 import { studioRunProjectScope, studioThreadScope } from "../threads/thread-stamp.js";
@@ -397,7 +397,7 @@ async function getRun(context: StudioRouteContext): Promise<void> {
   const asked = await readAskedRun(context.state, runId);
   const view = await withStudioRunRecord(context.state, asked === undefined
     ? await withAgentRunHint(context.state, runId, () => readRunInspectionView(context.state, runId))
-    : await withProjectedRunSteers(context.state, await projectRunAsks(context.state, asked.view, asked.events.map(({ event }) => event)), asked.events.map(({ event }) => event)));
+    : await withPendingApprovalStatus(context.state, await withProjectedRunSteers(context.state, await projectRunAsks(context.state, asked.view, asked.events.map(({ event }) => event)), asked.events.map(({ event }) => event))));
   const request = includes.length === 0 ? undefined : await readRunRequest(context.state, view.id);
   context.reply.json(200, request === undefined ? view : { ...view, request });
 }

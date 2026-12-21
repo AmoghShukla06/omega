@@ -34,14 +34,15 @@ export async function main(provider: ModelProvider) {
 }
 
 export async function verifier(provider: ModelProvider) {
-  const agent = createHarnessAgent({ provider, profile: alphaParityProfile() }); // (3)
+  const agent = createHarnessAgent({ provider, profile: alphaParityProfile(), sandboxKind: "local" }); // (3)
   const noVerifier = await agent.runTask({ taskId: "fix-bug", goal: "Fix the failing test." });
   let contradiction = "";
   try {
     createHarnessAgent({
       provider,
       profile: alphaParityProfile(),
-      executedVerificationIsolationPolicy: "abstain" // (4)
+      executedVerificationIsolationPolicy: "abstain",
+      sandboxKind: "local" // (4)
     });
   } catch (error) {
     contradiction = (error as Error).message;

@@ -56,7 +56,7 @@ async function harness(script: readonly ModelResponse[], profile: HarnessProfile
   // Isolate the deterministic gate from optional organs that make their own model calls.
   // These cases are about the `verifyBeforeFinish` reminder; the strict gate, on by default, would replace it for the run.
   const configured = { ...profile, organs: leanProfile().organs, webSearch: false, verifyGate: "off" as const };
-  const result = await createHarnessAgent({ profile: configured, provider, traceSinks: [trace] }).runTask({
+  const result = await createHarnessAgent({ profile: configured, provider, traceSinks: [trace], sandboxKind: "local" }).runTask({
     taskId: "verify-before-finish", goal: "Write answer.txt and check the change.", workdir: root, maxTurns,
     allowedTools: ["file_write", "file_read", "shell", "terminal_exec"]
   });

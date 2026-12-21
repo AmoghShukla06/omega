@@ -13,7 +13,7 @@ import {
   importTauBenchReferenceRunEvidence
 } from "./index.js";
 
-describe("tau-bench agent route (OME-2087)", () => {
+describe("tau-bench agent route", () => {
   const fixed = {
     domains: ["retail", "airline", "telecom"] as const,
     agentLlm: "futureagi/omega-frontier",

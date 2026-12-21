@@ -42,8 +42,14 @@
  * Every value is a string, compared as written. The file is data for the gate, sorted by key,
  * with no date in it, so regenerating an unchanged tree changes nothing.
  *
- *   node scripts/docs/generators/claims.mjs            write scripts/docs/claims.json
- *   node scripts/docs/generators/claims.mjs --check    exit 1 when the file is stale or missing
+ * The write run also rewrites the text of every `<!-- n: version:<package> -->X<!-- /n -->` token in
+ * docs/public-docs to the value it writes, so a release that bumps a package's version changes the
+ * pages' current-version lines with no hand edit. A token in a code fence, an inline code span or a
+ * multi-line comment, a token on a generated page and a token whose key claims.json lacks are left
+ * as they are; every other byte of the page is kept.
+ *
+ *   node scripts/docs/generators/claims.mjs            write scripts/docs/claims.json and the version tokens
+ *   node scripts/docs/generators/claims.mjs --check    exit 1 when the file or a version token is stale or missing
  *   [--root <dir>]                                     read and write another tree (tests)
  *
  * Exit codes: 0 written or current; 1 stale (--check); 2 bad arguments or an unreadable source.
@@ -52,10 +58,14 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { scanMarkdown } from "../../check-public-docs.mjs";
 import { isInternalPackageDir } from "../../lib/internal-packages.mjs";
+import { isGenerated, stripInlineCode } from "../gates/_page.mjs";
+import { TOKEN } from "../gates/generated-claims.mjs";
 import { readDispatchFamilies } from "../generate-cli-reference.mjs";
 
 export const CLAIMS_FILE = "scripts/docs/claims.json";
+export const DOCS_DIR = "docs/public-docs";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const WIRE_HELPER = /(?:-client|-protocol|-frames|-bson|-fake|-candidates|-scan)\.ts$|^memory-bolt-packstream\.ts$|\.test\.ts$/;
 
@@ -271,6 +281,52 @@ export function renderClaims(claims) {
   return `${JSON.stringify(document, null, 2)}\n`;
 }
 
+/**
+ * `text` with the text of each `version:<package>` token set to the value `claims` holds for its key.
+ * Tokens in a code fence, an inline code span or a multi-line comment, on a generated page, or with a
+ * key `claims` lacks, are kept; so is the whitespace around a token's value, and every other byte.
+ */
+export function fixVersionTokens(text, claims) {
+  const lines = text.split("\n");
+  if (isGenerated(lines)) return text;
+  const scan = scanMarkdown(text);
+  return lines
+    .map((line, index) => {
+      if (scan.inFence[index] || scan.inComment[index] || !line.includes("version:")) return line;
+      const code = stripInlineCode(line);
+      return line.replace(TOKEN, (match, key, inner, offset) => {
+        const claim = claims[key];
+        if (!key.startsWith("version:") || !claim || code.slice(offset, offset + 4) !== "<!--") return match;
+        const [, before, value, after] = /^(\s*)(.*?)(\s*)$/.exec(inner);
+        if (value === String(claim.value)) return match;
+        const head = match.slice(0, match.indexOf("-->") + 3);
+        return `${head}${before}${claim.value}${after}${match.slice(head.length + inner.length)}`;
+      });
+    })
+    .join("\n");
+}
+
+/** Markdown files under docs/public-docs, repository-relative. */
+function docsPages(root, relative = DOCS_DIR) {
+  return list(root, relative).flatMap((entry) => {
+    const child = `${relative}/${entry.name}`;
+    if (entry.isDirectory()) return /^[._]/.test(entry.name) || entry.name === "node_modules" ? [] : docsPages(root, child);
+    return entry.isFile() && entry.name.endsWith(".md") ? [child] : [];
+  });
+}
+
+/** `[{ file, text }]`: the docs pages whose version tokens `claims` would change, with their new text. */
+export function staleVersionPages(root, claims) {
+  const out = [];
+  for (const file of docsPages(root)) {
+    const current = read(root, file);
+    if (current === null || !current.includes("version:")) continue;
+    const text = fixVersionTokens(current, claims);
+    if (text !== current) out.push({ file, text });
+  }
+  return out;
+}
+
 function main(argv) {
   let root = REPO_ROOT;
   let check = false;
@@ -282,25 +338,34 @@ function main(argv) {
       return 2;
     }
   }
+  let claims;
   let text;
   try {
-    text = renderClaims(computeClaims(root));
+    claims = computeClaims(root);
+    text = renderClaims(claims);
   } catch (error) {
     process.stderr.write(`claims: ${error.message}\n`);
     return 2;
   }
   const file = path.join(root, CLAIMS_FILE);
   const current = read(root, CLAIMS_FILE);
+  const pages = staleVersionPages(root, claims);
   if (check) {
-    if (current === text) {
-      process.stdout.write(`${CLAIMS_FILE} is current\n`);
+    const stale = pages.map((page) => `${page.file} has a version token that is not the value ${CLAIMS_FILE} holds`);
+    if (current !== text) stale.unshift(`${CLAIMS_FILE} is ${current === null ? "missing" : "stale"}`);
+    if (stale.length === 0) {
+      process.stdout.write(`${CLAIMS_FILE} and the docs version tokens are current\n`);
       return 0;
     }
-    process.stderr.write(`${CLAIMS_FILE} is ${current === null ? "missing" : "stale"}: run node scripts/docs/generators/claims.mjs\n`);
+    process.stderr.write(`${stale.join("\n")}\nrun node scripts/docs/generators/claims.mjs\n`);
     return 1;
   }
   if (current !== text) writeFileSync(file, text);
   process.stdout.write(`${current === text ? "unchanged" : "wrote"} ${CLAIMS_FILE}\n`);
+  for (const page of pages) {
+    writeFileSync(path.join(root, page.file), page.text);
+    process.stdout.write(`wrote ${page.file}\n`);
+  }
   return 0;
 }
 

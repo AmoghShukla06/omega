@@ -89,4 +89,12 @@ describe("accessProfileStatusLine", () => {
     expect(accessProfileStatusLine({ motion: "full", theme: "color", skin: "default" })).toContain("accessibility profile: off");
     expect(accessProfileStatusLine({ motion: "off", theme: "color", skin: "mono" })).toContain("/access on turns it on");
   });
+
+  it("offers linear mode and names the hardware cursor in the receipt and the status line", () => {
+    expect(accessProfileReceipt(true, "")).toContain("hardware cursor at the input");
+    expect(accessProfileReceipt(true, "")).toContain("omega chat --no-tui --plain");
+    expect(accessProfileStatusLine({ motion: "off", theme: "plain", skin: "mono", hardwareCursor: true })).toContain("hardware cursor on");
+    expect(accessProfileStatusLine({ motion: "full", theme: "auto", skin: "default", hardwareCursor: false })).toContain("hardware cursor off");
+    expect(accessProfileStatusLine({ motion: "full", theme: "auto", skin: "default" })).toContain("omega chat --no-tui --plain");
+  });
 });

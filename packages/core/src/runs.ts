@@ -1113,7 +1113,7 @@ export class DurableRunController {
         if (lease === this.heldLeases.get(claimed.id)) this.heldLeases.delete(claimed.id);
         return requireRun(this.store, claimed.id);
       }
-      const message = maskedEventErrorText(error instanceof Error ? error.message : String(error)); // the stored record and run.failed text, masked once; `error` stays raw
+      const message = maskedEventErrorText(formatDurableWorkerMissingProviderError(error instanceof Error ? error.message : String(error), claimed.metadata)); // the stored record and run.failed text, masked once; `error` stays raw
       // Capped-draft interventions the runtime attached to its terminal error (no draft text).
       const outcomes = typeof error === "object" && error !== null && Object.hasOwn(error, "guardrailOutcomes")
         ? (error as { readonly guardrailOutcomes?: unknown }).guardrailOutcomes : undefined;
@@ -2357,3 +2357,20 @@ import {
 export {
   DURABLE_RUN_CALLER_ABORT_ACTOR, DURABLE_RUN_OPERATOR_ACTOR, durableRunControlFromTraceEvent, type DurableRunControlOptions
 } from "./runs-control.js";
+
+const MISSING_PROVIDER_LINE_RE = /No provider is registered for model '([^']+)'\.[^\n]*/g;
+
+function durableWorkerMissingProviderBackendFlags(modelId: string): string {
+  const parts = /^([a-z][a-z0-9-]*):([A-Za-z0-9._/-]+)$/.exec(modelId);
+  return parts !== null ? `--backend ${parts[1]} --model ${parts[2]}` : `--backend <vendor> --model ${modelId}`;
+}
+
+function formatDurableWorkerMissingProviderError(message: string, claimedMetadata: JsonObject | undefined): string {
+  if (claimedMetadata === undefined || metadataString(claimedMetadata, "assignedWorkerId") === undefined) return message;
+  if (!message.includes("No provider is registered for model '")) return message;
+  return message.replace(
+    MISSING_PROVIDER_LINE_RE,
+    (_match, modelId: string) =>
+      `No provider is registered for model '${modelId}'. Pass --provider-id ${modelId} on omega worker, or queue the run with ${durableWorkerMissingProviderBackendFlags(modelId)}.`,
+  );
+}

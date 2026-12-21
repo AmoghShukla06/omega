@@ -26,7 +26,6 @@ const AUDIT_DEAD_ENDS = [
   "/claude-api",
   "/desktop",
   "/voice",
-  "/cd",
   "/fewer-permission-prompts",
   "/setup-bedrock",
   "/upgrade",
@@ -112,7 +111,7 @@ describe("/help all lists every offered command once, in plain words", () => {
     expect(text).not.toContain("Tab filters:");
     expect(text).not.toMatch(/Release (proof|checklist|run|evidence|package|notes|handoff)/u);
     expect(text).toContain("    /model ");
-    expect(text).toContain("In-session: `@path` includes a workspace file as context");
+    expect(text).toContain("In-session: `@path` attaches a workspace file or image (or paste images with `Ctrl+V`)");
   });
 
   it("lists the maintainer commands for OMEGA_MAINTAINER=1, still without the retired ones", () => {

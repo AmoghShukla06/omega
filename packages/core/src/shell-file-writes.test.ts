@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shellCommandWriteTargets, shellCommandWritesFiles } from "./shell-file-writes.js";
+import { readOnlyBinaryWriteTargets, shellCommandWriteTargets, shellCommandWritesFiles } from "./shell-file-writes.js";
 
 /**
  * GATE-CT-018 — the question the risk classifier could not answer: what would this line WRITE?
@@ -63,5 +63,33 @@ describe("shellCommandWriteTargets", () => {
 
   it("de-duplicates a path written twice in one line", () => {
     expect(shellCommandWriteTargets("echo a > f.txt && echo b >> f.txt")).toEqual(["f.txt"]);
+  });
+
+  it("extracts output targets for sort, uniq, tree, and two-positional xxd while leaving single-operand reads clean", () => {
+    expect(shellCommandWriteTargets("sort -o out.txt in.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("sort --output=out.txt in.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("sort --out=out.txt in.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("sort -ro out.txt in.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("sort -roout.txt in.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("uniq -c in.txt out.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("tree -o tree.txt src")).toEqual(["tree.txt"]);
+    expect(shellCommandWriteTargets("tree --output=tree.txt src")).toEqual(["tree.txt"]);
+    expect(shellCommandWriteTargets("xxd -r in.hex out.bin")).toEqual(["out.bin"]);
+    expect(shellCommandWriteTargets("xxd in.bin out.hex")).toEqual(["out.hex"]);
+    expect(readOnlyBinaryWriteTargets("xxd", ["-r", "in.hex", "out.bin"])).toEqual(["out.bin"]);
+    expect(readOnlyBinaryWriteTargets("sort", ["--out", "out.txt", "in.txt"])).toEqual(["out.txt"]);
+
+    for (const command of [
+      "sort in.txt",
+      "uniq in.txt",
+      "uniq -c in.txt",
+      "tree -L 2 src",
+      "xxd file.bin",
+      "xxd -r in.hex",
+      "xxd -r in.hex -"
+    ]) {
+      expect(shellCommandWriteTargets(command), command).toEqual([]);
+      expect(shellCommandWritesFiles(command), command).toBe(false);
+    }
   });
 });

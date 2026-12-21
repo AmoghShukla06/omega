@@ -3,7 +3,7 @@
  * answer. The owner approves the code with `omega gateway approve`, which links that user to an
  * account, and from then on the user's messages run the agent and are metered to that account.
  *
- * The gate is `createPairingGate` from `@omega/gateway`, over the file stores the CLI also uses, so a
+ * The gate is `createPairingGate` from `@future-agi/omega-gateway`, over the file stores the CLI also uses, so a
  * code your bot issues can be approved from another process. The bot here takes Telegram webhook
  * updates, called in-process; cookbook 62 shows how to mount a registry on an HTTP server.
  *
@@ -16,7 +16,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAgent } from "@omega/core";
+import { runAgent } from "@future-agi/omega-core";
 import {
   createFsIdentityStore,
   createFsPairingStore,
@@ -28,9 +28,9 @@ import {
   TELEGRAM_PLATFORM,
   TELEGRAM_SECRET_TOKEN_HEADER,
   verifyTelegramSecretToken
-} from "../../../packages/gateway/dist/index.js";
+} from "@future-agi/omega-gateway";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { liveOrScripted } from "@future-agi/omega-core/testing";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OMEGA_BIN = join(HERE, "../../../packages/cli/dist/index.js");

@@ -974,11 +974,8 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("elastic");
     expect(frame).not.toContain("direct");
-    // A typed PREFIX fills the value in (the command menu's rule for `/mo`); the next Enter runs it.
-    stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/route elastic"));
-    expect(submitted).toBe("");
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // The hint line names the highlighted value, and Enter runs it (Tab is the key that only fills).
+    expect(frame).toContain("⏎ run /route elastic");
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toBe("/route elastic"));
   });
@@ -989,11 +986,8 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("elastic");
     expect(frame).not.toContain("auto");
-    // A typed PREFIX fills the value in (the command menu's rule for `/mo`); the next Enter runs it.
-    stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/society-mode elastic"));
-    expect(submitted).toBe("");
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // The hint line names the highlighted value, and Enter runs it (Tab is the key that only fills).
+    expect(frame).toContain("⏎ run /society-mode elastic");
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toBe("/society-mode elastic"));
   });
@@ -1004,9 +998,11 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("full-access");
     expect(frame).not.toContain("auto-edit");
-    // A typed PREFIX fills the value in (the command menu's rule for `/mo`); the next Enter runs it.
+    // full-access widens what Omega may do, so from a partial value the first Enter only fills it in (the
+    // hint line says so); with the value whole on the line, the next Enter runs it.
+    expect(frame).toContain("⏎ fill /mode full-access");
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/mode full-access"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⏎ run /mode full-access"));
     expect(submitted).toBe("");
     await new Promise((resolve) => setTimeout(resolve, 30));
     stdin.write("\r");
@@ -1532,7 +1528,7 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
   });
 });
 
-describe("composerLineRuns — mid-line cursor highlights in place (OME-2696)", () => {
+describe("composerLineRuns — mid-line cursor highlights in place", () => {
   it("marks the character under a mid-word cursor without inserting extra characters", () => {
     const plan = composerLineRuns("do", 1);
     expect(plan).toEqual({
@@ -1624,7 +1620,7 @@ describe("composerLineRuns — mid-line cursor highlights in place (OME-2696)", 
   });
 });
 
-describe("Composer — mid-line cursor fallback when ANSI styling is disabled (OME-2696)", () => {
+describe("Composer — mid-line cursor fallback when ANSI styling is disabled", () => {
   const LEFT = "\x1b[D";
   const RIGHT = "\x1b[C";
   const UP = "\x1b[A";

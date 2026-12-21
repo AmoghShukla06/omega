@@ -155,7 +155,7 @@ describe("createHarnessAgent temp directories", () => {
   it.skipIf(process.platform === "win32")("gives each society member's sandbox its own temp directory, deleted when the member ends", async () => {
     const host = hostTemp();
     const workdir = scratch("society");
-    const handle = createHarnessAgent({ profile: { ...leanProfile(), society: {} }, provider: recordTmpdir });
+    const handle = createHarnessAgent({ profile: { ...leanProfile(), society: {} }, provider: recordTmpdir, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "society-temp", goal: "Record temp directories.", workdir });
     expect(result.status, result.error).toBe("completed");
 
@@ -180,7 +180,7 @@ describe("createHarnessAgent temp directories", () => {
   it.skipIf(process.platform === "win32")("gives a single-agent task core's default temp directory and records it in its sandbox identity", async () => {
     const host = hostTemp();
     const workdir = scratch("single");
-    const handle = createHarnessAgent({ profile: leanProfile(), provider: recordTmpdir });
+    const handle = createHarnessAgent({ profile: leanProfile(), provider: recordTmpdir, sandboxKind: "local" });
     const result = await handle.runTask({ taskId: "single-temp", goal: "Record the temp directory.", workdir });
     expect(result.status, result.error).toBe("completed");
     // Core's default since lead ruling 295 is a private directory under the host's TMPDIR (it was the host's TMPDIR).
@@ -195,13 +195,13 @@ describe("createHarnessAgent temp directories", () => {
   it.skipIf(process.platform === "win32")("gives a private and a shared single-agent sandbox different sandbox identities", async () => {
     const host = hostTemp();
     const privateWorkdir = scratch("single-private");
-    const privateRun = await createHarnessAgent({ profile: leanProfile(), provider: recordTmpdir })
+    const privateRun = await createHarnessAgent({ profile: leanProfile(), provider: recordTmpdir, sandboxKind: "local" })
       .runTask({ taskId: "single-private", goal: "Record the temp directory.", workdir: privateWorkdir });
     expect(privateRun.status, privateRun.error).toBe("completed");
     // The harness's own sandbox for this workdir is built with `tempDirectory: "shared"`, the host's temp variables.
     const sharedWorkdir = scratch("single-shared");
     sharedSandboxRoots.add(sharedWorkdir);
-    const sharedRun = await createHarnessAgent({ profile: leanProfile(), provider: recordTmpdir })
+    const sharedRun = await createHarnessAgent({ profile: leanProfile(), provider: recordTmpdir, sandboxKind: "local" })
       .runTask({ taskId: "single-shared", goal: "Record the temp directory.", workdir: sharedWorkdir });
     expect(sharedRun.status, sharedRun.error).toBe("completed");
     expect(recorded(sharedWorkdir)).toEqual([host]);
@@ -223,11 +223,11 @@ describe("createHarnessAgent temp directories", () => {
   it.skipIf(process.platform === "win32")("gives a private single agent and a flat-society member the same sandbox identity, never the same workspace, temp directory or composition", async () => {
     hostTemp();
     const singleWorkdir = scratch("q1-single");
-    const single = await createHarnessAgent({ profile: leanProfile(), provider: recordPlace })
+    const single = await createHarnessAgent({ profile: leanProfile(), provider: recordPlace, sandboxKind: "local" })
       .runTask({ taskId: "q1-single", goal: "Record where the command ran.", workdir: singleWorkdir });
     expect(single.status, single.error).toBe("completed");
     const societyWorkdir = scratch("q1-society");
-    const society = await createHarnessAgent({ profile: { ...leanProfile(), society: {} }, provider: recordPlace })
+    const society = await createHarnessAgent({ profile: { ...leanProfile(), society: {} }, provider: recordPlace, sandboxKind: "local" })
       .runTask({ taskId: "q1-society", goal: "Record where the commands ran.", workdir: societyWorkdir });
     expect(society.status, society.error).toBe("completed");
 

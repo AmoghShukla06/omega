@@ -33,7 +33,8 @@ export async function main(provider: () => ModelProvider, toolConcurrency: numbe
     provider: provider(),
     profile,
     instructions: "You look keys up.",
-    extraTools: [slowLookup]
+    extraTools: [slowLookup],
+    sandboxKind: "local"
   });
   const workdir = mkdtempSync(join(tmpdir(), "omega-harness-"));
   const capped = await agent.runTask({ taskId: "lookup", goal: "Look up a, b and c.", workdir });

@@ -10,15 +10,17 @@ import { ContextPack } from '@omega/memory/stores';
 import { ContextPackOptions } from '@omega/memory/stores';
 import { ContextPackVersion } from '@omega/memory/stores';
 import { ContextPackVersionDiff } from '@omega/memory/stores';
+import { DreamCycleOptions } from '@omega/memory/dreaming';
+import { DreamReceipt } from '@omega/memory/dreaming';
 import { FactResolveExtractor } from '@omega/memory/machinery';
 import { fenceUntrustedMemoryData } from '@omega/memory/stores';
 import { MemoryAnswerMode } from '@omega/memory/machinery';
 import { MemoryKind } from '@omega/memory';
 import type { MemoryPolicy } from '@omega/memory';
 import { MemoryQuery } from '@omega/memory';
-import type { MemoryRecord } from '@omega/memory';
+import { MemoryRecord } from '@omega/memory';
 import { MemoryRetrievalPolicy } from '@omega/memory';
-import type { MemoryScope } from '@omega/memory';
+import { MemoryScope } from '@omega/memory';
 import { MemorySearchResult } from '@omega/memory';
 import { MemoryStore } from '@omega/memory/stores';
 import type { MemoryWriteConflictPolicy } from '@omega/memory';
@@ -132,6 +134,14 @@ export interface AssemblyOnlyKeyFlags {
     readonly probeInherited?: boolean;
     readonly skipInCopy?: boolean;
     readonly stripFirst?: boolean;
+}
+
+// @public
+export interface AutoConsolidateOptions {
+    readonly dreamOptions?: DreamCycleOptions;
+    readonly minIntervalMs?: number;
+    readonly minRecords?: number;
+    readonly nowMs?: () => number;
 }
 
 // @public
@@ -1742,6 +1752,7 @@ interface LearningSignal {
     readonly source?: string;
     // (undocumented)
     readonly tags?: string[];
+    readonly taskInput?: string;
 }
 
 // @public (undocumented)
@@ -1756,12 +1767,24 @@ interface LimitValue {
 }
 
 // @public
+export function listLearnedStandingRules(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], identity: {
+    readonly agentId?: string;
+    readonly ownerId?: string;
+    readonly orgId?: string;
+    readonly workspaceId?: string;
+    readonly sessionId?: string;
+}, queryText: string): Promise<MemoryRecord[]>;
+
+// @public
 interface LoadedArtifact {
     readonly bytes: Uint8Array;
     readonly mimeType: string;
     readonly ref: ArtifactRef;
     readonly version: number;
 }
+
+// @public
+export function maybeRunMemoryConsolidation(memory: MemoryStore, options?: AutoConsolidateOptions): Promise<DreamReceipt | undefined>;
 
 // @public
 export function memoryImperativeTurn(query: string): boolean;
@@ -1976,6 +1999,7 @@ interface ModelRequest {
     readonly runtimeContinuation?: "adversarial_verify";
     readonly seed?: number;
     readonly signal?: AbortSignal;
+    readonly speed?: "fast" | "standard";
     readonly stop?: readonly string[];
     readonly temperature?: number;
     readonly thinkingBudget?: number;
@@ -2269,7 +2293,7 @@ interface RunInput {
 export const RUNTIME_DEFAULT_RECALL: Readonly<{
     readonly mode: "hybrid";
     readonly gistRescue: true;
-    readonly limit: 10;
+    readonly limit: 12;
     readonly answerFromRecalledEvidence: true;
     readonly derivedNotes: true;
     readonly preferenceProfile: true;
@@ -2551,7 +2575,12 @@ export interface SqlContextRepairPolicyStoreUpsertInput extends ContextRepairPol
 }
 
 // @public
+export const STANDING_RULE_TAGS: ReadonlySet<string>;
+
+// @public
 export interface StandingDirectivesAssemblyOptions {
+    readonly autoConsolidate?: AutoConsolidateOptions;
+    readonly includeLearnedRules?: boolean;
     readonly standingDirectivesSection?: boolean;
 }
 

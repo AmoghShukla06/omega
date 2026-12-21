@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-72 S5: a stopped ask's Collect in Chat sends the collection message through the chat's own send, in the same
+// S5: a stopped ask's Collect in Chat sends the collection message through the chat's own send, in the same
 // thread, naming the ask's exact askId; it is disabled while a reply runs and absent where the transcript cannot be written.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -86,7 +86,7 @@ async function mount(view: StudioChatView, props: { runnable?: boolean; appendOn
 
 const collectButtons = () => Array.from(host!.querySelectorAll<HTMLButtonElement>('[data-testid="chat-ask-collect"]'));
 
-describe("OME-72 S5 Collect in ChatView", () => {
+describe("S5 Collect in ChatView", () => {
   it("sends the exact collection message in the same thread once the reply has ended", async () => {
     const sent = await mount(chatView("succeeded"));
     const [button] = collectButtons();

@@ -72,18 +72,29 @@ export class ContextOverflowGuard {
   private readonly refillFraction: number;
   /** Proactive wire-size cap in JSON bytes (prevents HTTP 413 on reverse proxies and container OOM on long runs). */
   private readonly maxRequestBytes: number | undefined;
+  /** Default byte cap applied only when the provider declares no context window or byte limit. */
+  private readonly defaultUndeclaredWindowBytes: number | undefined;
 
   /**
    * `cacheSafe`: cut newest-eligible-first and name the stable message (see {@link ContextOverflowFit.stableMessage}).
    * `refillFraction`: a cut refills to this share of the budget; default 0.75, validated to (0, 0.95].
    * `maxRequestBytes`: proactive serialized payload ceiling in bytes (default 5 MiB; pass `0` or `Infinity` to disable).
+   * `defaultUndeclaredWindowBytes`: fallback wire byte budget for long runs on providers with no declared window.
    */
-  constructor(options: { readonly cacheSafe?: boolean; readonly refillFraction?: number; readonly maxRequestBytes?: number } = {}) {
+  constructor(options: {
+    readonly cacheSafe?: boolean;
+    readonly refillFraction?: number;
+    readonly maxRequestBytes?: number;
+    readonly defaultUndeclaredWindowBytes?: number;
+  } = {}) {
     this.cacheSafe = options.cacheSafe === true;
     this.refillFraction = options.refillFraction === undefined ? REFILL_FRACTION : checkRefillFraction(options.refillFraction);
     this.maxRequestBytes = options.maxRequestBytes === undefined
       ? DEFAULT_MAX_REQUEST_BYTES
       : normalizeMaxRequestBytes(options.maxRequestBytes);
+    this.defaultUndeclaredWindowBytes = options.defaultUndeclaredWindowBytes === undefined
+      ? undefined
+      : normalizeMaxRequestBytes(options.defaultUndeclaredWindowBytes);
   }
 
   /** The messages to send for `request`: its own array when nothing needs cutting. */
@@ -101,13 +112,21 @@ export class ContextOverflowGuard {
     const original = request.messages;
     const window = this.window(request.providerId, request.limits);
     const limitBytes = this.byteLimit(request.providerId, request.limitBytes);
-    const effectiveByteLimit = limitBytes !== undefined && this.maxRequestBytes !== undefined
+    const undeclaredByteLimit = window === undefined && limitBytes === undefined ? this.defaultUndeclaredWindowBytes : undefined;
+    const baseByteLimit = limitBytes !== undefined && this.maxRequestBytes !== undefined
       ? Math.min(limitBytes, this.maxRequestBytes)
       : limitBytes ?? this.maxRequestBytes;
+    const undeclaredMaxMessages = window === undefined && limitBytes === undefined && undeclaredByteLimit !== undefined
+      ? DEFAULT_UNDECLARED_MAX_MESSAGES
+      : undefined;
+    const effectiveByteLimit = baseByteLimit !== undefined && undeclaredByteLimit !== undefined
+      ? Math.min(baseByteLimit, undeclaredByteLimit)
+      : baseByteLimit ?? undeclaredByteLimit;
     const hasPriorCuts = this.receipts.size > 0 || this.strippedReasoning.size > 0 || this.dropThrough !== undefined;
     if (window === undefined && limitBytes === undefined && !hasPriorCuts) {
-      if (effectiveByteLimit === undefined || estimateWireBytes(original, request.tools) <= effectiveByteLimit) {
-        // No window or body limit is known, wire payload fits, and nothing was cut: the request goes as built.
+      const fitsMessages = undeclaredMaxMessages === undefined || original.length <= undeclaredMaxMessages;
+      if (fitsMessages && (effectiveByteLimit === undefined || estimateWireBytes(original, request.tools) <= effectiveByteLimit)) {
+        // No window or body limit is known, message count & wire payload fit, and nothing was cut: the request goes as built.
         this.lastEstimate = undefined;
         this.lastBytes = undefined;
         return { messages: original };
@@ -132,7 +151,8 @@ export class ContextOverflowGuard {
     let wireBytes = effectiveByteLimit === undefined ? 0 : (limitBytes !== undefined ? estimateRequestBodyBytes(messages, request.tools) : estimateWireBytes(messages, request.tools));
     const overTokens = window !== undefined && this.tokens(raw) > window.budget;
     const overBytes = effectiveByteLimit !== undefined && wireBytes > effectiveByteLimit;
-    if (!overTokens && !overBytes) {
+    const overMessages = undeclaredMaxMessages !== undefined && messages.length > undeclaredMaxMessages;
+    if (!overTokens && !overBytes && !overMessages) {
       this.lastEstimate = raw;
       this.lastBytes = limitBytes !== undefined ? wireBytes : estimateRequestBodyBytes(messages, request.tools);
       return { messages };
@@ -140,17 +160,22 @@ export class ContextOverflowGuard {
 
     const before = this.tokens(raw);
     const bytesBefore = wireBytes;
+    let remainingMessages = messages.length;
     const tokenTarget = overTokens ? Math.floor(window!.budget * this.refillFraction) : undefined;
     const byteTarget = overBytes ? Math.floor(effectiveByteLimit! * this.refillFraction) : undefined;
-    const needsTrim = (): boolean =>
+    const messageTarget = overMessages ? Math.floor(undeclaredMaxMessages! * this.refillFraction) : undefined;
+    const needsSizeTrim = (): boolean =>
       (tokenTarget !== undefined && this.tokens(raw) > tokenTarget) ||
       (byteTarget !== undefined && wireBytes > byteTarget);
+    const needsTrim = (): boolean =>
+      needsSizeTrim() ||
+      (messageTarget !== undefined && remainingMessages > messageTarget);
     const removed: string[] = [];
     let strippedCount = 0;
     let receipted = 0;
     const msgBytes = (m: Message): number => limitBytes !== undefined ? messageBodyBytes(m) : messageWireBytes(m);
     let firstCut: number | undefined;
-    for (let i = dropEnd; i < span.end && needsTrim(); i += 1) {
+    for (let i = dropEnd; i < span.end && needsSizeTrim(); i += 1) {
       const message = original[i]!;
       const ordinal = this.ordinals.get(message);
       if (ordinal === undefined || stripped.has(i) || replayedReasoningChars(message) <= 0) continue;
@@ -176,8 +201,8 @@ export class ContextOverflowGuard {
       receipted += 1;
       firstCut = firstCut === undefined ? i : Math.min(firstCut, i);
     };
-    if (this.cacheSafe) for (let i = span.end - 1; i >= dropEnd && needsTrim(); i -= 1) receiptAt(i);
-    else for (let i = dropEnd; i < span.end && needsTrim(); i += 1) receiptAt(i);
+    if (this.cacheSafe) for (let i = span.end - 1; i >= dropEnd && needsSizeTrim(); i -= 1) receiptAt(i);
+    else for (let i = dropEnd; i < span.end && needsSizeTrim(); i += 1) receiptAt(i);
     let dropped = 0;
     if (needsTrim() && dropEnd < span.end) {
       let end = dropEnd;
@@ -190,13 +215,24 @@ export class ContextOverflowGuard {
           if (byteTarget !== undefined) wireBytes -= msgBytes(effective);
           if (message.role === "tool" && message.toolCallId !== undefined && !receipts.has(i)) removed.push(message.toolCallId);
         }
+        remainingMessages -= next - end;
         end = next;
       }
       dropped = end - dropEnd;
       dropEnd = end;
       this.dropThrough = this.newestOrdinal(original, span.start, end);
+      const prevDigest = this.dropDigest;
       this.dropDigest = droppedActionsDigest(original.slice(span.start, end));
+      this.dropDigest = mergeDroppedDigest(prevDigest, this.dropDigest);
       this.droppedTotal += dropped;
+      if (this.dropThrough !== undefined) {
+        for (const key of this.receipts.keys()) {
+          if (key <= this.dropThrough) this.receipts.delete(key);
+        }
+        for (const key of this.strippedReasoning.keys()) {
+          if (key <= this.dropThrough) this.strippedReasoning.delete(key);
+        }
+      }
     }
     messages = this.assemble(original, span, dropEnd, receipts, stripped);
     this.lastEstimate = estimateContextTokens(messages) + overhead;
@@ -437,6 +473,25 @@ export class ContextOverflowGuard {
     for (let i = dropEnd; i < messages.length; i += 1) out.push(receipts.get(i) ?? stripped.get(i) ?? messages[i]!);
     return out;
   }
+
+  /**
+   * Compact the live run transcript in place after turns were dropped, releasing old message objects
+   * from heap on multi-thousand-step runs. Returns the number of dropped messages removed.
+   */
+  compactDroppedTranscript(transcript: Message[], runStart: number): number {
+    if (this.dropThrough === undefined) return 0;
+    const start = Math.max(0, runStart);
+    let dropEnd = start;
+    while (dropEnd < transcript.length) {
+      const ord = this.ordinals.get(transcript[dropEnd]!);
+      if (ord === undefined || ord > this.dropThrough) break;
+      dropEnd += 1;
+    }
+    const droppedCount = dropEnd - start;
+    if (droppedCount <= 0) return 0;
+    transcript.splice(start, droppedCount);
+    return droppedCount;
+  }
 }
 
 /** Where the guard's window came from. */
@@ -538,6 +593,36 @@ const MIN_WINDOW_TOKENS = 1_024;
  * gateway/proxy request limits while leaving normal turns untouched for KV-cache stability.
  */
 const DEFAULT_MAX_REQUEST_BYTES = 5 * 1024 * 1024;
+/**
+ * Opt-in long-run bounding for providers that declare no context window, when no custom context
+ * manager is attached: OFF unless `OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS` is set to a positive token
+ * count, which becomes a wire byte cap of 4 bytes per token (and a 128-message cap). When on, the
+ * runtime also drops trimmed turns from the run transcript and compacts tool results older than the
+ * newest 64; when off, a run keeps every message and tool result.
+ */
+const DEFAULT_UNDECLARED_MAX_MESSAGES = 128;
+
+export function resolveDefaultUndeclaredWindowBytes(env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" && process.env ? process.env : {}): number | undefined {
+  const raw = env["OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS"]?.trim();
+  if (raw === undefined || raw === "") return undefined;
+  if (/^(?:0|off|false|none|unlimited|infinity)$/i.test(raw)) return undefined;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+  return Math.max(MIN_MAX_REQUEST_BYTES, Math.floor(parsed * 4));
+}
+
+function mergeDroppedDigest(previous: Message | undefined, incoming: Message | undefined): Message | undefined {
+  if (incoming === undefined) return previous;
+  if (previous === undefined || typeof previous.content !== "string" || typeof incoming.content !== "string") {
+    return incoming;
+  }
+  const prevLines = previous.content.split("\n").filter((line) => line.startsWith("- "));
+  const nextLines = incoming.content.split("\n").filter((line) => line.startsWith("- "));
+  const header = incoming.content.split("\n")[0] ?? "Earlier turns were compacted:";
+  const combined = [...prevLines, ...nextLines];
+  const kept = combined.length > 24 ? [`- (${combined.length - 24} earlier actions omitted)`, ...combined.slice(-24)] : combined;
+  return { ...incoming, content: [header, ...kept].join("\n") };
+}
 /** Minimum configurable proactive wire-payload ceiling in bytes. */
 const MIN_MAX_REQUEST_BYTES = 4_096;
 /** Per-message JSON envelope overhead in bytes. */

@@ -11,7 +11,7 @@ import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatContextSnapshot } from "./status-formatters.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
-// OME-1135 item 3: the human (non --json) output of /compact, /compact --dry-run and /context speaks in
+// item 3: the human (non --json) output of /compact, /compact --dry-run and /context speaks in
 // user terms. Internal runtime words stay inside the --json receipts only.
 const INTERNAL_WORDS = /\b(organism|organisms|society|societies|workflow|workflows)\b/i;
 
@@ -191,7 +191,7 @@ function contextSurface(root: string, receipt: ChatWorkflowTurnReceipt, json = f
   return { out, registry, ctx: { pendingTurnInput: undefined } };
 }
 
-describe("compact and context human output uses user terms (OME-1135)", () => {
+describe("compact and context human output uses user terms", () => {
   for (const [label, receipt] of RECEIPTS) {
     for (const line of ["/compact --dry-run", "/compact keep the synthetic plan"]) {
       it(`${line} after a ${label} shows the last-turn line without internal words`, async () => {
@@ -255,7 +255,7 @@ describe("compact and context human output uses user terms (OME-1135)", () => {
   });
 });
 
-describe("user-term rewrites leave ids and commands alone (OME-1135 review)", () => {
+describe("user-term rewrites leave ids and commands alone (review)", () => {
   it("rewrites label words but not hyphenated ids or slash commands", async () => {
     const { formatWorkflowCockpitSummaryForUser } = await import("./workflow-cockpit-summary.js");
     const line = formatWorkflowCockpitSummaryForUser({

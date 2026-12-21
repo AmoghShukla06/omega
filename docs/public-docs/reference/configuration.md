@@ -79,3 +79,84 @@ An output-limit stop (`length`, `MAX_TOKENS`, `max_tokens`, `max_output_tokens`)
 A short answer with an ordinary stop, or a provider that reports no stop, is not guessed to be
 truncated. See [cost and budgets](../production/cost-and-budgets.md#spendbudget) for pricing and
 hard-budget preflight behavior.
+
+## Model registry: `models.json`
+
+New models and providers arrive faster than releases. The model registry lets you add them yourself: a file that Omega layers over its built-in and refreshed model catalog when it reads it.
+
+| File | Scope | Wins over |
+| --- | --- | --- |
+| `~/.omega/models.json` (or `models.yaml`, `models.yml`) | your user, in the active profile's Omega home | the catalog |
+| `<project>/.omega/models.json` (or `.yaml`, `.yml`) | one project | the global file, field by field |
+
+The file can add OpenAI-compatible providers, add or change models (context window, output limit, price, capabilities, default effort), hide models, and set compaction overall or per model:
+
+<!-- include: examples/docs/reference/configuration/models.yaml -->
+```yaml
+# ~/.omega/models.yaml (or models.json). A project's .omega/models.yaml wins over it, field by field.
+version: 1
+providers:
+  my-vllm:
+    label: My vLLM
+    baseUrl: https://vllm.example.com/v1
+    auth:
+      env: MY_VLLM_API_KEY
+    headers:
+      X-Team: agents
+models:
+  - id: qwen3-coder-30b
+    provider: my-vllm
+    name: Qwen3 Coder 30B
+    contextWindow: 262144
+    maxOutputTokens: 32768
+    pricing: {input: 0.1, output: 0.4}
+    capabilities:
+      tools: true
+      reasoning: [low, high, max]
+    defaultEffort: high
+  - id: claude-sonnet-4-6
+    provider: anthropic
+    contextWindow: 1000000
+    compaction:
+      autoCompactPercent: 80
+      strategy: tool-gist
+hide:
+  - "openai/*-preview"
+compaction:
+  autoCompactPercent: 85
+  strategy: keep-recent
+  keepRecentTurns: 6
+```
+
+| Key | What it holds |
+| --- | --- |
+| `providers.<id>` | `baseUrl` (`https://`, or `http://` to `localhost`, `127.0.0.1` or `::1` only), `auth`, optional `label`, `headers` and `defaultModel`. The id may not be a built-in vendor id, nor `gateway`, `vertex`, `echo`, `injected` or `claude-code`, which name Omega's own chat backends. |
+| `providers.<id>.auth` | `{ "env": "NAME" }` (the key stays in that environment variable), `{ "credential": "<account id>" }` (a key in Omega's secret store, written by `omega providers add … --key-stdin`), or `"none"` for a keyless local server. Never the key itself. |
+| `providers.<id>.headers` | Extra request headers. A value is a string or `{ "env": "NAME" }`; a credential header (`Authorization`, `X-Api-Key`, …) or a value shaped like a key must use `{ "env": "NAME" }`. |
+| `models[]` | `id` and `provider` (a built-in vendor such as `openai`, or a provider above), then any of `name`, `contextWindow`, `maxOutputTokens`, `pricing` (`input` and `output` in USD per 1M tokens; absent means "price unknown"), `capabilities` (`tools`, `vision`, `reasoning`: `true` or the effort levels from `none` to `max`, `fast`: `true` or `{ "variant": "<model id>", "tier": "<service tier>" }`), `defaultEffort`, `hidden` and `compaction`. An entry for a catalog model changes only the fields it sets. |
+| `hide[]` | `provider/model` or a bare model id; `*` matches any run of characters. An entry's own `hidden: false` shows it again. |
+| `compaction` | `autoCompactPercent` (default 90), `forecastPercent` (default 70, below the first), `strategy` and `keepRecentTurns`. `summarize` (the default) folds older turns into a summary and keeps the last few messages as written; `keep-recent` keeps the last `keepRecentTurns` turns (default 4) as written; `tool-gist` folds like `summarize` and keeps a one-line gist of each tool result (the tool, what it ran on, the outcome). A typed `/compact --keep-recent <n>` still wins for that fold, and a model's own `compaction` wins over this one. |
+
+Validation is strict: an unknown key, a wrong type or a key-shaped value is an error that names its path (`models[2].contextWindow: must be a whole number of tokens …`), and a file with any error is not applied until it is fixed. `omega models validate` prints every error. A project file applies only in a folder you trusted (`/trust`, or `omega permissions trust-directory`): until then its models, hidden models and compaction are not applied and its providers are listed as inactive, so a cloned repository can neither send your key to a host it chose nor shrink your context window. `/config` and `omega models validate` say when a project file is not applied for this reason.
+
+A model entry applies to the provider the chat runs on: an entry for `local-vllm/gpt-4o-mini` does not change an OpenAI session's `gpt-4o-mini`. A session on the Future AGI gateway, Vertex or `echo` takes no model entry at all, only the overall `compaction`: those backends serve other providers' models, so no entry is filed under them.
+
+Edit the file by hand, or with the commands, which validate before they write:
+
+<!-- verified-by: packages/cli/src/models-registry-command.test.ts -->
+```bash
+omega models add qwen3-coder-30b --provider my-vllm --context 256k --input-price 0.1 --output-price 0.4
+omega models edit claude-sonnet-4-6 --provider anthropic --context 1000000
+omega models compaction --auto-compact 85 --strategy keep-recent --keep-recent 6
+omega models validate
+```
+
+In the chat, `/config` shows the active model's context window and where it came from, its compaction settings and the registry files. The status bar shows the context in use against that window, `ctx 21% (42k / 200k)`. See [Models and providers](../components/models-and-providers.md#edit-the-model-and-provider-list) for every command and [Compaction](../chat/compaction.md) for what the strategies do.
+
+<details><summary>Source</summary>
+
+- `packages/cli/src/connect/model-registry-overlay.ts`: the schema, the strict validation, the merge and the queries.
+- `packages/cli/src/models-registry-command.ts`: `omega models add|edit|remove|import|hide|unhide|show|validate|compaction` and `omega providers add --openai-compatible|discover|remove`.
+- `packages/cli/src/connect/model-registry-providers.ts`: the providers as chat providers, the trust check and the key lookup.
+
+</details>

@@ -45,7 +45,7 @@ function scripted(cells: readonly string[] = ["x = 41", "print(x + 1)"]) {
 
 // The intersection lets the new behavior reach runtime assertions on the unmodified BASE.
 function harness(options: CreateHarnessAgentOptions & { readonly dedicatedTaskContainer?: boolean }) {
-  return createHarnessAgent(options);
+  return createHarnessAgent({ sandboxKind: "local", ...options });
 }
 
 function reply(requests: readonly ModelRequest[], id: string): unknown {

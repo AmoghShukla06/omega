@@ -7,7 +7,7 @@ import type { MemoryConnectorParse, MemorySourceConnector } from "./connector-ty
 import type { MemoryChunk, MemoryConversation, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 (a): a whole credential in a stored string field that is not the text (title, tags, document id,
+ * (a): a whole credential in a stored string field that is not the text (title, tags, document id,
  * provenance.sourceUri with its query and fragment, participant names, feed keys and titles, caller heading paths
  * and titles, HTML headings) refuses the whole call on the default ingest path: no `put`, the store unchanged, and
  * a refusal that carries the detector class and the field class only. Synthetic test keys, built by concatenation.
@@ -67,7 +67,7 @@ async function expectRefusedWhole(run: () => Promise<unknown>, store: InMemoryMe
   expectValueFree(consoleCalls);
 }
 
-describe("OME-963 (a): a whole secret in a stored metadata field refuses the whole ingest", () => {
+describe("(a): a whole secret in a stored metadata field refuses the whole ingest", () => {
   it("document title", async () => {
     const { store, put } = newStore();
     await expectRefusedWhole(() => ingestMemoryDocument(doc({ title: KEY }), { store }), store, put);
@@ -217,7 +217,7 @@ describe("OME-963 (a): a whole secret in a stored metadata field refuses the who
   });
 });
 
-describe("OME-963 (a): benign metadata is stored", () => {
+describe("(a): benign metadata is stored", () => {
   const sha = "3f2a9c1e4b7d8a6f0e5c2b1a9d8e7f6a5b4c3d2e";
   const uuid = "0b7e4c2a-9f1d-4e3b-8a6c-5d2f1e0a9b8c";
   const hex64 = "9e107d9d372bb6826bd81d3542a419d6e3f1c0b2a4d5e6f708192a3b4c5d6e7f";

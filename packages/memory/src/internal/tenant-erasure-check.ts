@@ -9,7 +9,7 @@ interface LinkResidue {
   readonly damaged?: DamagedResidual; // the moved-aside files the own store holds of an id the boundary owns: a count and a machine reason
 }
 type Check = () => Promise<LinkResidue>;
-type Prepare = (id: string, viaTenantView?: boolean) => Promise<Check>; // viaTenantView: a tenant view asks, so the store counts as multi-tenant (OME-69 v3.1)
+type Prepare = (id: string, viaTenantView?: boolean) => Promise<Check>; // viaTenantView: a tenant view asks, so the store counts as multi-tenant (v3.1)
 
 // Not exported from the package. Proxies forward the symbol's object unchanged (unlike a function,
 // which a forwarding proxy may bind). No administrator methods, raw ids or mutable registry escape.
@@ -38,7 +38,7 @@ export function registerTenantErasureCheck(
   inner: MemoryStore,
   owns: (id: string) => Promise<boolean>
 ): void {
-  const connector = isMemoryConnector(inner) ? inner : undefined; markErasureTenantView(view); // OME-69 v3.1: a tenant view counts as multi-tenant
+  const connector = isMemoryConnector(inner) ? inner : undefined; markErasureTenantView(view); // v3.1: a tenant view counts as multi-tenant
   const nested = capability(inner);
   const keepsMovedAside = typeof (Object.getPrototypeOf(inner) as Record<symbol, unknown> | null)?.[Symbol.for("omega.memory.damaged-sidecar-residual")] === "function";
   if (connector === undefined && nested === undefined && !keepsMovedAside) return;
@@ -75,7 +75,7 @@ export function isTenantRefusal(receipt: object): boolean {
 }
 import { captureErasureCopyScope, markErasureTenantView, MEMORY_ERASED_AUDIT_RESIDUAL_REASON, type ErasureCopyScope } from "../stores/memory-audit-erasure-copy.js"; // the erasure copy rule: at the end so that no line above moves
 
-// ---- OME-69 v3.8b (F3; fi-security ca4024d9): the deletes a tenant view made, so a verify can tell a view's delete it cannot resolve to that view ----
+// ---- v3.8b (F3; fi-security ca4024d9): the deletes a tenant view made, so a verify can tell a view's delete it cannot resolve to that view ----
 let tenantViewDeleteCount = 0;
 const tenantViewDeletes = new Map<string, Array<{ readonly view: object; readonly at: number }>>();
 

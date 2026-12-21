@@ -160,6 +160,8 @@ export interface ChatStartupRuntime {
    * value, else the provider id. Pricing, the route and the saved session read it.
    */
   readonly model: string;
+  /** Opt-in per-turn automatic model selection (`--model auto`). */
+  readonly autoModel?: boolean;
   /**
    * The `--model` name as typed (trimmed) when it names a different id than {@link model} (`fable`), else absent.
    * A person reads both as `claude-fable-5-1 (from fable)` (`session-model-label.ts`).
@@ -436,7 +438,7 @@ export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandI
 
 export async function resolveChatStartupRuntime(
   args: readonly string[],
-  io: ChatCommandIo
+  io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean } = {} // only chat-command's entry, never the TUI
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
@@ -445,7 +447,7 @@ export async function resolveChatStartupRuntime(
   const cfgArgs = augmentArgsWithConfig(args, config);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
-  const backend = await resolveChatBackend(io, cfgArgs);
+  const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}) });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
@@ -500,7 +502,7 @@ export async function resolveChatStartupRuntime(
         projectId,
         config,
         configDiagnostics: configLoad.diagnostics,
-        cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // OME-1160: chat/memory-block-flag.ts
+        cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
         rich,
         usingReadline,
         backend: setupBackend,
@@ -516,8 +518,10 @@ export async function resolveChatStartupRuntime(
   // `--model` value as it was. It is read trimmed, and an empty one counts as not given, so the gateway's header names
   // the id it sends for a padded or empty `--model` too.
   const typedModel = valueAfter(cfgArgs, "--model")?.trim() || undefined;
-  const requested = backend.model !== undefined ? chatRequestedModel(typedModel, backend.model) : undefined;
-  const model = requested?.model ?? typedModel ?? backend.model ?? provider.id;
+  const autoModel = typedModel?.toLowerCase() === "auto";
+  const effectiveTypedModel = autoModel ? undefined : typedModel;
+  const requested = backend.model !== undefined ? chatRequestedModel(effectiveTypedModel, backend.model) : undefined;
+  const model = requested?.model ?? effectiveTypedModel ?? backend.model ?? provider.id;
   const activeProviderId = provider.id;
   const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
   const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
@@ -538,11 +542,12 @@ export async function resolveChatStartupRuntime(
       workspaceRoot,
       config,
       configDiagnostics: configLoad.diagnostics,
-      cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // OME-1160: chat/memory-block-flag.ts
+      cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
       rich,
       usingReadline,
       provider,
       model,
+      ...(autoModel ? { autoModel: true } : {}),
       ...(requested !== undefined ? { requestedModel: requested.name } : {}),
       activeProviderId,
       chatVendor,
@@ -756,5 +761,5 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   const name = shownProviderName(backend, chatProviderCatalog().map((entry) => ({ name: entry.backend, aliases: entry.aliases })));
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
-import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // OME-1160 L4k, appended so no line above moves
+import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
 import { isClaudeCodeNotFoundDetail } from "./claude-code-backend.js"; // appended so no cited line above moves

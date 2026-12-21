@@ -272,7 +272,7 @@ for (const vendor of matrix) {
     it.skipIf(tinyLocal(vendor))("governed process: real model usage lands in the record, a receipt and a promotion; a token budget kills it", { timeout: TIMEOUT }, async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "omega-mh-gov-")));
       mkdirSync(join(root, "sandboxes"));
-      const harness = await defineHarness({ name: "mh-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: join(root, "sandboxes") } }).start();
+      const harness = await defineHarness({ name: "mh-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: join(root, "sandboxes") }, sandbox: "local" }).start();
       try {
         const model = vendor.createModel({ maxCalls: 4 });
         const agentStep = async (ctx: { recordSpend(spend: { tokens: number }): unknown }) => {

@@ -7,7 +7,7 @@ import { createManagedAgentSpec, defineWorkAgent } from "@omega/core";
 
 export async function main() {
   const definition = defineWorkAgent({
-    name: "office",
+    name: "office", sandbox: "local",
     rootDir: mkdtempSync(join(tmpdir(), "work-agent-")), // (1)
     autonomy: { research: "ask_first" } // (2)
   });

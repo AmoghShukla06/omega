@@ -14,8 +14,8 @@ const browse = tool({
 export async function main(provider: ModelProvider) {
   const profile = leanProfile({ webSearch: false });
   const task = { taskId: "open", goal: "Open the docs." };
-  const builtIn = await createHarnessAgent({ provider, profile }).runTask(task); // (1)
-  const injected = await createHarnessAgent({ provider, profile, extraTools: [browse] }) // (2)
+  const builtIn = await createHarnessAgent({ provider, profile, sandboxKind: "local" }).runTask(task); // (1)
+  const injected = await createHarnessAgent({ provider, profile, extraTools: [browse], sandboxKind: "local" }) // (2)
     .runTask(task);
   const declared = await createHarnessAgent({
     provider,
@@ -24,7 +24,8 @@ export async function main(provider: ModelProvider) {
     browserOriginPolicy: knownSurfaceFact({
       kind: "allowlist",
       origins: ["https://docs.example.com"]
-    }) // (3)
+    }),
+    sandboxKind: "local" // (3)
   }).runTask(task);
   const policy = (result: typeof builtIn) =>
     result.surfaceParityAttestation?.facts.browserOriginPolicy;

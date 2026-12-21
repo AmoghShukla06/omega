@@ -14,15 +14,22 @@ export interface LocalDeploymentListing {
   readonly prefix: string;
   /** The recorded current revision, else the newest labelled container's; null when neither exists. */
   readonly revision: number | null;
-  /** The newest revision whose container is running, else null. */
+  /** The revision currently serving traffic (derived from the committed route and container health; never an unhealthy candidate), or null when unknown/stopped. */
   readonly liveRevision: number | null;
   /** The state Docker reports for `revision`'s container, or "none". */
   readonly status: string;
   readonly port: number | null;
   readonly url: string | null;
+  /** Present when an interrupted replacement left a pending cutover on disk. */
+  readonly pendingCutover?: {
+    readonly fromRevision: number;
+    readonly toRevision: number;
+    readonly candidateHealth: "healthy" | "unhealthy" | "starting" | "none";
+    readonly recoveryCommand: string;
+  };
 }
 
-const FORMAT = ["{{.Names}}", ...[LABELS.prefix, LABELS.name, LABELS.revision].map((label) => `{{.Label "${label}"}}`), "{{.State}}", "{{.Ports}}", `{{.Label "${LABELS.owner}"}}`].join("\t");
+const FORMAT = ["{{.Names}}", ...[LABELS.prefix, LABELS.name, LABELS.revision].map((label) => `{{.Label "${label}"}}`), "{{.State}}", "{{.Ports}}", `{{.Label "${LABELS.owner}"}}`, "{{.Status}}"].join("\t");
 
 function projectDeployments(projectRoot: string): LocalDeploymentRecord[] {
   const directory = path.dirname(recordDirectory(projectRoot, "x"));
@@ -53,17 +60,26 @@ export async function localDockerList(options: {
   const filters = [`${LABELS.managed}=local-docker`, ...(prefix === undefined ? [] : [`${LABELS.prefix}=${prefix}`]), ...(name === undefined ? [] : [`${LABELS.name}=${name}`])];
   const environment = Object.hasOwn(options, "environment") ? options.environment : undefined;
   const stdout = await dockerOk(docker, ["ps", "-a", ...filters.flatMap((filter) => ["--filter", `label=${filter}`]), "--format", FORMAT]);
-  const groups = new Map<string, { name: string; prefix: string; containers: { revision: number; state: string; port: number | null; owner: string }[]; recorded?: LocalDeploymentRecord; environment?: string }>();
+  type ContainerHealth = "healthy" | "unhealthy" | "starting" | "none";
+  const parseContainerHealth = (dockerStatus: string): ContainerHealth => {
+    if (/\(unhealthy\)/iu.test(dockerStatus)) return "unhealthy";
+    if (/\(health:\s*starting\)/iu.test(dockerStatus)) return "starting";
+    if (/\(healthy\)/iu.test(dockerStatus)) return "healthy";
+    return "none";
+  };
+  const isHealthyRunning = (container: { state: string; health: ContainerHealth }): boolean =>
+    container.state === "running" && container.health !== "unhealthy";
+  const groups = new Map<string, { name: string; prefix: string; containers: { revision: number; state: string; health: ContainerHealth; port: number | null; owner: string }[]; recorded?: LocalDeploymentRecord; environment?: string }>();
   const group = (groupPrefix: string, groupName: string) => {
     const key = `${groupPrefix}\u0000${groupName}`;
     if (!groups.has(key)) groups.set(key, { name: groupName, prefix: groupPrefix, containers: [] });
     return groups.get(key)!;
   };
   for (const line of stdout.split("\n")) {
-    const [, rowPrefix = "", rowName = "", revision = "", state = "", ports = "", owner = ""] = line.split("\t");
+    const [, rowPrefix = "", rowName = "", revision = "", state = "", ports = "", owner = "", dockerStatus = ""] = line.split("\t");
     if (!/^[1-9][0-9]*$/.test(revision) || rowName === "" || rowPrefix === "") continue;
     const port = /:(\d{1,5})->/.exec(ports);
-    group(rowPrefix, rowName).containers.push({ revision: Number(revision), state, port: port === null ? null : Number(port[1]), owner });
+    group(rowPrefix, rowName).containers.push({ revision: Number(revision), state, health: parseContainerHealth(dockerStatus), port: port === null ? null : Number(port[1]), owner });
   }
   const records = projectDeployments(options.projectRoot);
   const owner = all && records.some((item) => item.environment !== undefined) ? createHash("sha256").update(realpathSync(options.projectRoot)).digest("hex") : undefined;
@@ -86,7 +102,45 @@ export async function localDockerList(options: {
     const revision = item.recorded?.current ?? newest[0]?.revision ?? null;
     const shown = newest.find((container) => container.revision === revision);
     const port = item.recorded?.port ?? shown?.port ?? newest[0]?.port ?? null;
-    return { name: item.name, prefix: item.prefix, ...(item.environment === undefined ? {} : { environment: item.environment }), revision, liveRevision: newest.find((container) => container.state === "running")?.revision ?? null,
-      status: shown?.state ?? "none", port, url: port === null ? null : `http://127.0.0.1:${port}` };
+    const pending = item.recorded?.pendingCutover;
+    const recordedCurrent = item.recorded?.current;
+    const currentContainer = recordedCurrent != null ? newest.find((container) => container.revision === recordedCurrent) : undefined;
+    // Derive liveRevision from the committed route + health, never labeling an unhealthy candidate as live.
+    let liveRevision: number | null;
+    if (recordedCurrent != null) {
+      if (currentContainer !== undefined && isHealthyRunning(currentContainer)) {
+        liveRevision = currentContainer.revision;
+      } else if (pending !== undefined) {
+        // Interrupted cutover where the committed revision is not confirmed healthy: report unknown (null).
+        liveRevision = null;
+      } else {
+        liveRevision = newest.find((container) => isHealthyRunning(container))?.revision ?? null;
+      }
+    } else {
+      liveRevision = newest.find((container) => isHealthyRunning(container))?.revision ?? null;
+    }
+    const pendingCandidate = pending !== undefined
+      ? newest.find((container) => container.revision === pending.runtime.revision)
+      : undefined;
+    const prefixFlag = item.prefix !== DEFAULT_RESOURCE_PREFIX ? ` --prefix ${item.prefix}` : "";
+    const pendingCutover = pending !== undefined
+      ? {
+          fromRevision: pending.previous.receipt.runtime.revision,
+          toRevision: pending.runtime.revision,
+          candidateHealth: pendingCandidate?.health ?? "none",
+          recoveryCommand: `omega deploy status --local-docker --name ${item.name}${prefixFlag}`
+        }
+      : undefined;
+    return {
+      name: item.name,
+      prefix: item.prefix,
+      ...(item.environment === undefined ? {} : { environment: item.environment }),
+      revision,
+      liveRevision,
+      status: shown?.state ?? "none",
+      port,
+      url: port === null ? null : `http://127.0.0.1:${port}`,
+      ...(pendingCutover !== undefined ? { pendingCutover } : {})
+    };
   });
 }

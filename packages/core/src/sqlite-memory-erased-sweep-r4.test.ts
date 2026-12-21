@@ -78,7 +78,7 @@ describe("an erase sweeps only the listed ids that hold no live record (erased-s
       await store.redactMemoryOperations(ana.id);
       const raw = JSON.stringify(dbOf(store).prepare("SELECT before_json, after_json, metadata_json FROM omega_memory_operations WHERE id IN ('legacy-sweep-put', 'legacy-sweep-ref')").all());
       expect(raw).not.toContain("ab".repeat(32));
-      // OME-69 v3.8 fold (item 2), 0537f419 V5 + f3235d83 (ruling 1): the listed id holds no place in this store, so its snapshot-held copy is
+      // v3.8 fold (item 2), 0537f419 V5 + f3235d83 (ruling 1): the listed id holds no place in this store, so its snapshot-held copy is
       // unattributable: the erase leaves the snapshot ref byte-identical (counted), where an earlier release rewrote it.
       expect(JSON.stringify(dbOf(store).prepare("SELECT after_json FROM omega_memory_operations WHERE id = 'legacy-sweep-ref'").all())).toBe(JSON.stringify([{ after_json: JSON.stringify({ records: [{ id: goneId, tags: ["gone-tag-sweep-r4"], fingerprint: "0badf00d" }] }) }]));
       store.close();
@@ -96,7 +96,7 @@ describe("a stale pre-erase bundle restored over an erase leaves no content of t
         await store.put({ scope: "user", orgId: "globex", ownerId: "bo", content: BO, tags: [], importance: 0.5 });
         const scoped: MemorySnapshotBundle = await store.exportSnapshot({ ownerId: "bo", allTenants: true, actor: ADMIN });
         expect(scoped.records.map((record) => record.orgId)).toEqual(["globex"]); // the bundle holds Bo's record only
-        expect(JSON.stringify(scoped.operations)).not.toContain("ERASURE_CANARY_SWEEP_ANA"); // OME-1065: a scoped export carries no entry of Ana's record
+        expect(JSON.stringify(scoped.operations)).not.toContain("ERASURE_CANARY_SWEEP_ANA"); // a scoped export carries no entry of Ana's record
         expect((scoped.erasedIds ?? []).length).toBe(0); // a scoped bundle carries no erased list
         const anaEntries = (await store.listOperations(undefined, { allTenants: true })).filter((entry) => entry.memoryId === ana.id);
         const bundle: MemorySnapshotBundle = { ...scoped, operations: [...scoped.operations, ...anaEntries] }; // the stale bundle a scoped export at 31df9088 wrote: Ana's put entry in its log

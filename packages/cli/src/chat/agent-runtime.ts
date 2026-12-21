@@ -37,6 +37,7 @@ import {
   valueAfter
 } from "./utils.js";
 import { createTaskTreePlannerTool } from "./task-tree-tool.js";
+import { searchWorkspaceInventory } from "./context-files.js";
 import {
   createCooperativeDelegateSocietyTool,
   type ChatDelegateSocietyWiring,
@@ -120,6 +121,7 @@ export function chatTools(
   return [
     ...coreTools,
     chatSearchTool(),
+    workspaceSearchTool(),
     createTaskTreePlannerTool(provider),
     // Wide research: the governed "do X for each of these N things" primitive. Per-item calls run through
     // the SAME chat provider (and thus whatever spend ledger / budget route it carries — exactly the
@@ -684,6 +686,57 @@ export function chatSearchTool(): ToolDefinition {
   });
 }
 
+export function workspaceSearchTool(): ToolDefinition {
+  return defineTool({
+    name: "workspace_search",
+    description:
+      "Search the persistent workspace path inventory by path substring. Read-only; returns bounded " +
+      "file and directory metadata from the active sandbox without rescanning file contents. The inventory " +
+      "is reused until /map-refresh or a new session observes a refresh.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Case-insensitive substring to match in indexed paths." },
+        path: { type: "string", description: "Optional directory prefix, relative to the workspace root." },
+        maxHits: { type: "number", description: "Maximum matching paths to return, capped at 200." }
+      },
+      required: ["query"],
+      additionalProperties: false
+    },
+    annotations: withBuiltInToolIdentity("workspace_search", {
+      title: "Search workspace paths",
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: false,
+      risk: "low",
+      approval: { mode: "never", reason: "Workspace inventory search is read-only and sandbox-scoped." },
+      provenance: { kind: "local", source: "@omega/cli/chat/workspace-inventory" },
+      repeatPolicy: "reuse-until-mutation"
+    }),
+    async execute(input, context) {
+      const query = requiredStringArg(input, "query");
+      const pathPrefix = optionalStringArg(input, "path");
+      const maxHits = optionalNumberArg(input, "maxHits") ?? 50;
+      const result = await searchWorkspaceInventory(context.sandbox, query, pathPrefix, maxHits, context.signal);
+      return {
+        query: result.query,
+        path: result.path,
+        total: result.total,
+        truncated: result.truncated,
+        inventory: { ...result.inventory },
+        matches: result.matches.map((entry) => ({
+          path: entry.path,
+          kind: entry.kind,
+          ...(entry.size !== undefined ? { size: entry.size } : {}),
+          ...(entry.modifiedAt !== undefined ? { modifiedAt: entry.modifiedAt } : {}),
+          ...(entry.hash !== undefined ? { hash: entry.hash } : {})
+        }))
+      };
+    }
+  });
+}
+
 export type ChatMemoryProfile = "off" | "conversational-fixed50" | "conversational-model100";
 
 export interface ChatOperatingEnvironment {
@@ -707,7 +760,7 @@ export interface ChatOperatingEnvironment {
    * resolved from `OMEGA_CHAT_TOOL_SURFACE` over the tools given, with no operator-enabled extras.
    */
   readonly toolSurface?: ChatToolSurface;
-  /** OME-1160: the chat's `--user`; with it the memory policy recalls user scope too. Absent: no user. */
+  /** the chat's `--user`; with it the memory policy recalls user scope too. Absent: no user. */
   readonly userId?: string;
   /**
    * Live interactive TUI/CLI self-awareness snapshot derived from registered slash commands,
@@ -838,13 +891,13 @@ export function chatAgent(
     ].filter((part): part is string => part !== undefined && part.length > 0).join("\n\n");
   };
 const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
-  "You are Omega, an expert autonomous software and systems engineering agent.",
-  "Use your tools directly to inspect the workspace, implement clean surgical changes, and verify results.",
-  "- Inspect files, build configs, and runtime state before making assumptions; batch independent read/shell checks when safe.",
-  "- Keep shell outputs focused (filter bulky logs with head/tail/grep) and iterate incrementally: implement small testable steps and verify early rather than over-thinking in a single turn.",
-  "- Prefer targeted edits over rewriting large files; never leave stray temporary or debug files behind.",
-  "- Before concluding, verify every requirement in the user's request end-to-end with executed commands (including edge cases, exit codes, permissions, and persistence).",
-  "- If an approach fails twice for the same reason, diagnose the root cause and pivot instead of repeating it."
+  "You are Omega, an expert autonomous software and systems engineering agent. Act decisively via tools to optimize correctness, verification, and minimal turns:",
+  "- Decompose all requirements upfront (paths, flat/nested CSV/JSON schemas, tolerances, plural exhaustiveness, permissions) and batch independent reads in parallel.",
+  "- Keep internal reasoning crisp on routine turns; issue concrete tool calls promptly, filter bulky logs cleanly, and use view_image (or file_read on images/plots) rather than guessing.",
+  "- Shell defaults to 60s: pass timeoutMs/background:true for long runs, use non-interactive flags (-y, -interaction=nonstopmode, </dev/null), and launch production/service daemons via setsid (<cmd> </dev/null >/tmp/svc.log 2>&1 &).",
+  "- Prefer surgical edits over lossy reserialization (preserve untouched/clean inputs byte-exact, git history intact, sibling files untouched) and clean stray scratch files.",
+  "- Treat deliverables, physical/domain units, dependency manifests (pip check), and live endpoints as strict contracts: prove end-to-end with synthetic /tmp ground-truth checks and clean/edge tests after your final edit.",
+  "- If an approach fails twice with the same symptom, diagnose root cause and pivot instead of repeating it."
 ].join("\n");
 
   const instructions = surface.mode === "lean"
@@ -945,7 +998,7 @@ export function chatMemoryPolicy(
   const conversation = profile === "conversational-fixed50" || profile === "conversational-model100";
   return {
     enabled: true,
-    // OME-1160: session stays first, so automatic writes stay session scope with the run's owner (runtime.ts:10499).
+    // session stays first, so automatic writes stay session scope with the run's owner (runtime.ts:10499).
     scopes: userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"],
     topK: conversation ? 10 : 8,
     ...(conversation ? { contextBudget: 2048 } : {}),
@@ -967,10 +1020,18 @@ export function chatMemoryPolicy(
   };
 }
 
-export function resolveMemoryStorePath(args: readonly string[], workspaceRoot: string): string {
+export function resolveMemoryStorePath(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const override = valueAfter(args, "--memory-store");
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
+  }
+  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
+  if (chatStateDir !== undefined && chatStateDir.length > 0) {
+    return path.join(path.resolve(chatStateDir), "chat-memory.json");
   }
   return path.join(workspaceRoot, ".omega", "chat-memory.json");
 }
@@ -993,7 +1054,7 @@ export function resolveProjectId(args: readonly string[], workspaceRoot: string)
   return `${base}-${rootHash}`;
 }
 
-/** OME-1160: the chat's `--user` (alias `--user-id`), or undefined when absent; launch refuses a bad value first. */
+/** the chat's `--user` (alias `--user-id`), or undefined when absent; launch refuses a bad value first. */
 export function resolveChatUserId(args: readonly string[]): string | undefined {
   const resolution = parseChatUserId(args);
   return resolution.ok ? resolution.userId : undefined;

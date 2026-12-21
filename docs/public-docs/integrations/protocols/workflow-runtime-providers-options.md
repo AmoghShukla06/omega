@@ -24,7 +24,7 @@ Every field of the workflow runtime providers, the adapter config for any engine
 | `name` | `string` | No | `"Omega local workflow provider"` | — |
 | `tags` | `string[]` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
-| `version` | `string` | No | `"0.1.0"` | — |
+| `version` | `string` | No | — | — |
 | `evidenceRefs` | `string[]` | No | — | — |
 | `capabilities` | `("agent_run" \| "workflow_run" \| "workflow_resume" \| "tool_call" \| "streaming" \| "checkpoint" \| "human_handoff" \| "multimodal_input" \| "multimodal_output" \| "memory_read" \| "memory_write" \| "context_lease" \| "trace_export" \| "metric_export" \| "eval_export" \| "secret_binding" \| "sandbox" \| "rollback" \| "drift_monitor")[]` | No | — | — |
 | `modalities` | `("text" \| "image" \| "audio" \| "video" \| "file" \| "event" \| "search_result")[]` | No | — | — |
@@ -318,10 +318,11 @@ The recommended value is 24 hours (`86_400_000`). It is longer than the slowest 
 
 - **`allowGraphChange`** lets `workflow_resume` continue a waiting checkpoint even when the workflow definition's graph fingerprint changed. Unset (`false`) by default, so resuming under a changed graph returns a `failed` response (`"The workflow graph changed since this checkpoint was written"`) while leaving the checkpoint resumable; set `true` once completed steps remain compatible. Passing any non-boolean own value throws `TypeError` at construction.
 - **`allowUnfingerprintedCheckpoint`** lets `workflow_resume` accept a legacy checkpoint that carries no `graphFingerprint`, logging a warning on each resume. Unset (`false`) by default, so resuming an unfingerprinted checkpoint returns a `failed` response (`"This workflow checkpoint has no graph fingerprint"`) while leaving the checkpoint resumable; set `true` only when migrating older checkpoints. Passing any non-boolean own value throws `TypeError` at construction.
+- **`maxCachedRuns`** caps the runs a provider keeps in memory, 512 unless set; past it the least recently used run is dropped. A dropped run is read back from `workflowStore` when there is one. Without a store, `workflow_resume` or an approval for that run fails because the provider no longer knows it, so raise the cap when many runs wait at once with no store. A value that is not a whole number of at least 1 falls back to 512.
 
 <details><summary>Source</summary>
 
-`packages/workflow-graph-provider/src/index.ts:107-121`, `packages/workflow-graph-provider/src/index.ts:279-294`, `packages/workflow-graph-provider/src/index.ts:334-335`, `packages/workflow-graph-provider/src/index.ts:478-491`, `packages/workflow-graph-provider/src/index.ts:523-539`, `packages/core/src/workflow-graph-fingerprint.ts:28-74`, `packages/core/src/workflow.ts:1044-1046`.
+`packages/workflow-graph-provider/src/index.ts:107-121`, `packages/workflow-graph-provider/src/index.ts:281-296`, `packages/workflow-graph-provider/src/index.ts:336-337`, `packages/workflow-graph-provider/src/index.ts:483-496`, `packages/workflow-graph-provider/src/index.ts:528-544`, `packages/core/src/workflow-graph-fingerprint.ts:28-74`, `packages/core/src/workflow.ts:1044-1046`.
 
 </details>
 
@@ -404,7 +405,7 @@ manifest metadata: nodes 4, owner docs-team
 
 <details><summary>Source</summary>
 
-The graph defaults and the manifest metadata (`packages/workflow-graph-provider/src/index.ts:216-270`); the runtime per job, the event hook and the run store (`packages/workflow-graph-provider/src/index.ts:310-546`, `packages/workflow-graph-provider/src/index.ts:1139-1185`); the run input (`packages/workflow-graph-provider/src/index.ts:1031-1051`).
+The graph defaults and the manifest metadata (`packages/workflow-graph-provider/src/index.ts:218-272`); the runtime per job, the event hook and the run store (`packages/workflow-graph-provider/src/index.ts:312-551`, `packages/workflow-graph-provider/src/index.ts:1144-1190`); the run input (`packages/workflow-graph-provider/src/index.ts:1036-1056`).
 
 </details>
 
@@ -422,7 +423,7 @@ The next `workflow_resume` of that checkpoint applies the recorded decisions. Th
 
 <details><summary>Source</summary>
 
-The approval call (`packages/workflow-graph-provider/src/index.ts:346-390`); the refusal of `workflowApprovals`, and of a `workflowResumes` entry that names an approval step, in a job (`packages/workflow-graph-provider/src/index.ts:394-404`, `packages/workflow-graph-provider/src/approvals.ts:118-174`); the decisions applied on resume (`packages/workflow-graph-provider/src/index.ts:1053-1087`); the recorded decisions and the client (`packages/workflow-graph-provider/src/approvals.ts:189-268`, `packages/workflow-graph-provider/src/approvals.ts:280-305`).
+The approval call (`packages/workflow-graph-provider/src/index.ts:351-395`); the refusal of `workflowApprovals`, and of a `workflowResumes` entry that names an approval step, in a job (`packages/workflow-graph-provider/src/index.ts:399-409`, `packages/workflow-graph-provider/src/approvals.ts:118-174`); the decisions applied on resume (`packages/workflow-graph-provider/src/index.ts:1058-1092`); the recorded decisions and the client (`packages/workflow-graph-provider/src/approvals.ts:189-268`, `packages/workflow-graph-provider/src/approvals.ts:280-305`).
 
 </details>
 
@@ -1417,7 +1418,7 @@ The adapter example [above](#omegaworkflowruntimeadapterconfig) runs the kit wit
 
 <details><summary>Source</summary>
 
-`packages/workflow-graph-provider/src/index.ts:186-194`, `packages/workflow-graph-provider/src/index.ts:279-294`, `packages/workflow-graph-provider/src/index.ts:478-485`, `packages/workflow-graph-provider/src/index.ts:792-799`, `packages/workflow-graph-provider/src/index.ts:825-848`.
+`packages/workflow-graph-provider/src/index.ts:188-196`, `packages/workflow-graph-provider/src/index.ts:281-296`, `packages/workflow-graph-provider/src/index.ts:483-490`, `packages/workflow-graph-provider/src/index.ts:797-804`, `packages/workflow-graph-provider/src/index.ts:830-853`.
 
 </details>
 
@@ -1528,7 +1529,7 @@ graph: passed; resume succeeded
 
 <details><summary>Source</summary>
 
-`packages/workflow-graph-provider/src/index.ts:167-177`, `packages/workflow-graph-provider/src/index.ts:279-294`, `packages/workflow-graph-provider/src/index.ts:478-485`, `packages/workflow-graph-provider/src/index.ts:709-760`.
+`packages/workflow-graph-provider/src/index.ts:169-179`, `packages/workflow-graph-provider/src/index.ts:281-296`, `packages/workflow-graph-provider/src/index.ts:483-490`, `packages/workflow-graph-provider/src/index.ts:714-765`.
 
 </details>
 
@@ -1582,7 +1583,7 @@ graph: passed; resume succeeded
 
 <details><summary>Source</summary>
 
-`packages/workflow-graph-provider/src/index.ts:179-184`, `packages/workflow-graph-provider/src/index.ts:279-294`, `packages/workflow-graph-provider/src/index.ts:334-335`, `packages/workflow-graph-provider/src/index.ts:612-654`.
+`packages/workflow-graph-provider/src/index.ts:181-186`, `packages/workflow-graph-provider/src/index.ts:281-296`, `packages/workflow-graph-provider/src/index.ts:336-337`, `packages/workflow-graph-provider/src/index.ts:617-659`.
 
 </details>
 
@@ -1632,7 +1633,7 @@ session smoke: eval passed true
 
 <details><summary>Source</summary>
 
-The package kits (`packages/workflow-local-provider/src/index.ts:333-385`, `packages/workflow-graph-provider/src/index.ts:784-878`); the smokes (`packages/workflow-local-provider/src/index.ts:277-331`, `packages/workflow-graph-provider/src/index.ts:548-782`); what each kit and smoke adds (`packages/workflow-graph-provider/src/index.ts:993-1029`); the eval's default pass score (`packages/core/src/runtime-session-communication-evals.ts:159`).
+The package kits (`packages/workflow-local-provider/src/index.ts:333-385`, `packages/workflow-graph-provider/src/index.ts:789-883`); the smokes (`packages/workflow-local-provider/src/index.ts:277-331`, `packages/workflow-graph-provider/src/index.ts:553-787`); what each kit and smoke adds (`packages/workflow-graph-provider/src/index.ts:998-1034`); the eval's default pass score (`packages/core/src/runtime-session-communication-evals.ts:159`).
 
 </details>
 

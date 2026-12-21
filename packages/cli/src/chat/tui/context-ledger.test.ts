@@ -66,6 +66,43 @@ describe("context ledger — provider reconciliation", () => {
     expect(snap.used).toBe(2_000);
   });
 
+  it("drops a reported floor at a context boundary before another model call", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("gpt-5.5");
+    ledger.setCharCounts({ system: 400_000, pins: 0, history: 200_000, toolSchemas: 400_000 });
+    ledger.reportTurnPromptTokens(352_000);
+    ledger.setCharCounts({ system: 400, pins: 0, history: 200, toolSchemas: 400 });
+    ledger.invalidateReportedPromptTokens();
+    expect(ledger.snapshot().used).toBe(250);
+  });
+
+  it("keeps the reported floor within a normal turn", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("gpt-5.5");
+    ledger.setCharCounts({ system: 400, pins: 0, history: 200, toolSchemas: 400 });
+    ledger.reportTurnPromptTokens(352_000);
+    ledger.setCharCounts({ system: 400, pins: 0, history: 400, toolSchemas: 400 });
+    expect(ledger.snapshot().used).toBe(352_000);
+  });
+
+  it("invalidates the floor when the effective model or context window changes", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("gpt-5.5");
+    ledger.setCharCounts({ system: 0, pins: 0, history: 400, toolSchemas: 0 });
+    ledger.reportTurnPromptTokens(352_000);
+    ledger.setModel("claude-opus-4-8");
+    expect(ledger.snapshot().used).toBe(100);
+  });
+
+  it("keeps the floor when setModel is repeated for the same route", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("gpt-5.5");
+    ledger.setCharCounts({ system: 0, pins: 0, history: 400, toolSchemas: 0 });
+    ledger.reportTurnPromptTokens(352_000);
+    ledger.setModel("gpt-5.5");
+    expect(ledger.snapshot().used).toBe(352_000);
+  });
+
   it("keeps the anchored ratio for later estimates (self-correcting chars/4)", () => {
     const ledger = createContextLedger();
     ledger.setModel("echo");

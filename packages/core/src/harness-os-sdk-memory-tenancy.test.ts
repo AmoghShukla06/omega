@@ -25,7 +25,7 @@ const foreign = { id: "other-tenant-writer", source: "runtime" as const };
 
 describe("SDK memory readers on a reused scope id", () => {
   it("ctx.memory.read() does not show an event that reuses the process scope id with another org", async () => {
-    const h = await defineHarness({ name: "mem-tenancy", rootDir: scratchDir() }).start();
+    const h = await defineHarness({ name: "mem-tenancy", rootDir: scratchDir(), sandbox: "local" }).start();
     const run = await h
       .defineAgentProcess({
         name: "reader",
@@ -46,7 +46,7 @@ describe("SDK memory readers on a reused scope id", () => {
   });
 
   it("defineMemoryView does not show another org's event on a reused id, in either mode", async () => {
-    const h = await defineHarness({ name: "mem-tenancy-view", rootDir: scratchDir() }).start();
+    const h = await defineHarness({ name: "mem-tenancy-view", rootDir: scratchDir(), sandbox: "local" }).start();
     const c = h.os.contracts;
     const acme = c.createMemoryScopeRef({ id: "support-scope", scope: "agent", orgId: "acme", agentId: "support" });
     const globex = c.createMemoryScopeRef({ id: "support-scope", scope: "agent", orgId: "globex", agentId: "support" });

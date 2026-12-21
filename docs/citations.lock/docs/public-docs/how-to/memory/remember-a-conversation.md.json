@@ -3,20 +3,20 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/remember-a-conversation.md": {
-      "packages/core/src/contexts.ts:213-216": [{ "text": "const searchLimit = () => {", "sha": "e4c0f5d81602" }],
-      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/contexts.ts:320-321": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "6c0a823aa4a3" }],
-      "packages/core/src/contexts.ts:320-325": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "b8875560060b" }],
-      "packages/core/src/framework.ts:2955-2959": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/framework.ts:2964-2970": [{ "text": "// provider from the model string (the provider id IS the model string, so it routes correctly).", "sha": "6d2675c19540" }],
-      "packages/core/src/runtime.ts:2362": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
-      "packages/core/src/runtime.ts:2751": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9290-9339": [{ "text": "}", "sha": "062e5467b22d" }],
-      "packages/memory/src/stores/memory.ts:13004-13015": [{ "text": "", "sha": "b3f1dd29c09b" }],
-      "packages/memory/src/stores/memory.ts:13051-13061": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }, { "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
-      "packages/memory/src/stores/memory.ts:4051-4055": [{ "text": "*/", "sha": "c83de44cf775" }],
-      "packages/memory/src/stores/memory.ts:4398-4404": [{ "text": "}", "sha": "d67f7da672c2" }],
-      "packages/memory/src/stores/memory.ts:4892-4903": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "56f8dadfa4aa" }]
+      "packages/core/src/contexts.ts:215-218": [{ "text": "const searchLimit = () => {", "sha": "e4c0f5d81602" }],
+      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/contexts.ts:332-333": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "6c0a823aa4a3" }],
+      "packages/core/src/contexts.ts:332-337": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "b8875560060b" }],
+      "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
+      "packages/core/src/framework.ts:2996-3002": [{ "text": "): Promise<RunOutput> {", "sha": "682f64ee7b57" }],
+      "packages/core/src/runtime.ts:2363": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
+      "packages/core/src/runtime.ts:2752": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
+      "packages/core/src/runtime.ts:9719-9768": [{ "text": "}", "sha": "062e5467b22d" }],
+      "packages/memory/src/stores/memory.ts:13154-13165": [{ "text": "", "sha": "749aced4c94a" }],
+      "packages/memory/src/stores/memory.ts:13201-13211": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }, { "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
+      "packages/memory/src/stores/memory.ts:4165-4169": [{ "text": "*/", "sha": "c83de44cf775" }],
+      "packages/memory/src/stores/memory.ts:4548-4554": [{ "text": "}", "sha": "d67f7da672c2" }],
+      "packages/memory/src/stores/memory.ts:5042-5053": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "56f8dadfa4aa" }]
     }
   }
 }

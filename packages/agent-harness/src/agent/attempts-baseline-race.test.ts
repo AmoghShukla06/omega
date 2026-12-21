@@ -115,7 +115,7 @@ describe("runAttempts selection after the run's abort", () => {
             return command === undefined ? { content: "done", usage } : { content: "", usage,
               toolCalls: [{ id: `call-${commands.length}`, name: "shell", arguments: { command } }] };
           } } as ModelProvider;
-        return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks });
+        return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks, sandboxKind: "local" });
       }
       return { async runTask(input) {
         await new Promise<void>((done) => { if (input.signal?.aborted) done(); input.signal?.addEventListener("abort", () => done()); });

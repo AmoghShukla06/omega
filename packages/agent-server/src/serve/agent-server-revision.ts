@@ -32,9 +32,10 @@ export interface PreparedAgentServerRevision {
   deploymentStop?(): StudioDeploymentStop;
 }
 
-// A channel mount's own fixed refusal (its fault()), and the admission CAS's own fixed refusals (OME-57: the cause a deploy prints when a
+// A channel mount's own fixed refusal (its fault()), and the admission CAS's own fixed refusals (the cause a deploy prints when a
 // cutover fails): the only startup failures the activation error carries on.
 const CHANNEL_REFUSAL = /^(?:Gmail|Slack|Teams|Telegram|WhatsApp) channel operation failed$/;
+const TICKETS_REFUSAL = "Revision admission refused: tickets";
 
 export class RevisionActivationError extends Error {
   /**
@@ -78,7 +79,7 @@ export function prepareAgentServerRevision(options: AgentServerOptions): Prepare
   // Reject malformed keys before electing this boot. Serve receives the same private environment snapshot.
   configureDispatch(config.env!);
   const stamp = deploymentStamp(config.env);
-  // OME-57: a candidate booted stopped (a redeploy of a stopped deployment starts it so) carries that stop into its admission, so the
+  // a candidate booted stopped (a redeploy of a stopped deployment starts it so) carries that stop into its admission, so the
   // stop does not refuse its takeover; it serves stopped (startAgentServer reads the same variable) and refuses new runs until a start.
   const bootStopped = config.env!.OMEGA_DEPLOYMENT_STOPPED, carriedStop = bootStopped === "1" || bootStopped === "true";
   // A managed revision on a run store URL shares its deployment's mask set: without the key it refuses before any admission write.
@@ -176,38 +177,54 @@ export function prepareAgentServerRevision(options: AgentServerOptions): Prepare
     const key = JSON.stringify([operationId, generation]);
     if (acknowledgement !== undefined && acknowledgement !== key) throw new Error("Conflicting activation acknowledgement");
     acknowledgement = key;
-    activation ??= (async () => {
-      let committed: number | undefined;
-      try {
-        await ready();
-        ensureOpen();
-        closeCandidate();
-        // Admission first: the CAS runs on a store opened without schema setup or core's records, so a candidate that is
-        // never admitted leaves the shared store as the live revision has it. The schema is brought up only after the CAS
-        // committed; startAgentServer then opens the store and core's records itself.
-        authority = await openAuthority();
-        ensureOpen();
-        const binding = own(request, "binding"), owner = own(request, "expectedOwner"), ticket = own(request, "ticket"), anchor = own(request, "anchor");
-        await managed.startAsync(authority.store, () => {}, generation, operationId, binding as string | undefined, {
-          ...(owner === undefined ? {} : { expectedOwner: owner as RevisionControlRuntime | null }),
-          ...(ticket === undefined ? {} : { ticket: ticket as string }), ...(anchor === undefined ? {} : { anchor: anchor as FloorAnchor }),
-          ...(carriedStop ? { carriedStop: true as const } : {}) });
-        committed = generation + 1;
-        authority.migrate();
-        await managed.verify();
-        gate?.admit(); // Explicit admission enable: the staged start continues only after the admission commit above.
-        handle = await (serving ?? startAgentServer({ ...config, preparedRuntime: managed }));
-        await managed.verify();
-        activated = true;
-        return Object.freeze({ protocol: 1, phase: "active", operationId, runtime: managed.identity, committedAdmissionGeneration: committed });
-      } catch (error) {
-        gate?.refuse();
-        const started = handle ?? await serving?.catch(() => undefined);
-        if (started !== undefined) await started.close().catch(() => undefined);
-        managed.stop();
-        throw new RevisionActivationError(committed, error);
-      }
-    })();
+    if (activation === undefined) {
+      let current!: Promise<RevisionActivationReceipt>;
+      current = (async () => {
+        let committed: number | undefined;
+        try {
+          await ready();
+          ensureOpen();
+          closeCandidate();
+          // Admission first: the CAS runs on a store opened without schema setup or core's records, so a candidate that is
+          // never admitted leaves the shared store as the live revision has it. The schema is brought up only after the CAS
+          // committed; startAgentServer then opens the store and core's records itself.
+          authority = await openAuthority();
+          ensureOpen();
+          const binding = own(request, "binding"), owner = own(request, "expectedOwner"), ticket = own(request, "ticket"), anchor = own(request, "anchor");
+          await managed.startAsync(authority.store, () => {}, generation, operationId, binding as string | undefined, {
+            ...(owner === undefined ? {} : { expectedOwner: owner as RevisionControlRuntime | null }),
+            ...(ticket === undefined ? {} : { ticket: ticket as string }), ...(anchor === undefined ? {} : { anchor: anchor as FloorAnchor }),
+            ...(carriedStop ? { carriedStop: true as const } : {}) });
+          committed = generation + 1;
+          authority.migrate();
+          await managed.verify();
+          gate?.admit(); // Explicit admission enable: the staged start continues only after the admission commit above.
+          handle = await (serving ?? startAgentServer({ ...config, preparedRuntime: managed }));
+          await managed.verify();
+          activated = true;
+          return Object.freeze({ protocol: 1, phase: "active", operationId, runtime: managed.identity, committedAdmissionGeneration: committed });
+        } catch (error) {
+          // A pre-commit tickets refusal is transient while the predecessor finishes admitting in-flight requests:
+          // keep the staged candidate parked so a retry can admit cleanly, and release the authority handle before clearing memoization.
+          if (committed === undefined && !closed && error instanceof Error && error.message === TICKETS_REFUSAL) {
+            const opened = authority;
+            authority = undefined;
+            try { await opened?.close(); } catch { /* best-effort authority cleanup before retry */ }
+            if (activation === current && !closed) {
+              activation = undefined;
+              acknowledgement = undefined;
+            }
+            throw new RevisionActivationError(committed, error);
+          }
+          gate?.refuse();
+          const started = handle ?? await serving?.catch(() => undefined);
+          if (started !== undefined) await started.close().catch(() => undefined);
+          managed.stop();
+          throw new RevisionActivationError(committed, error);
+        }
+      })();
+      activation = current;
+    }
     const receipt = await activation;
     await managed.verify(); // Replays must still own this exact committed generation and live lease.
     return receipt;
@@ -215,7 +232,7 @@ export function prepareAgentServerRevision(options: AgentServerOptions): Prepare
   const compensate = async (request: RevisionCompensationRequest): Promise<RevisionActivationReceipt> => {
     ensureOpen();
     if (!activated || managed === undefined) throw new Error("Revision has not activated successfully");
-    // OME-57: a boot that serves stopped re-elects stopped, so a stopped deployment's stop does not refuse its compensation.
+    // a boot that serves stopped re-elects stopped, so a stopped deployment's stop does not refuse its compensation.
     const servingStopped = handle !== undefined && servingDeploymentStop(handle)?.state().stopped != null;
     return managed.compensateAsync(request, servingStopped);
   };

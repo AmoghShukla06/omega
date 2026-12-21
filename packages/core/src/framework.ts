@@ -1,3 +1,4 @@
+import { resolveEgressOnlyTraceSink } from "./default-trace-sink.js";
 import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
@@ -83,6 +84,8 @@ import type {
 } from "./releases.js";
 import { SimulationRunner, parseSimulationScenario, type SimulationPersona, type SimulationScenario, type SimulationResult } from "./simulation.js";
 import { traceEvent, type TraceStore } from "./tracing.js";
+import type { ModelLimits } from "./model-registry/capabilities.js";
+import { routeModelLimits } from "./model-registry/route-limits.js";
 import { isStreamingModelProvider, streamModelResponse } from "./streaming.js";
 import {
   parseWorkflowEvalSuite,
@@ -541,6 +544,14 @@ export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" |
    * Unset: no replay or transcript writes. Use InMemoryThreadStore or provide a ThreadStore.
    */
   readonly threadStore?: ThreadStore;
+  /**
+   * Controls what each completed run appends to `threadStore`.
+   * - `"summary"` (default): appends only the user request and final assistant reply.
+   * - `"full"`: appends the complete turn transcript (user request, assistant tool calls,
+   *   tool results, and final assistant reply) so multi-turn event-driven sessions retain
+   *   grounded tool observations and preserve prompt-cache prefixes across turns.
+   */
+  readonly threadHistoryMode?: "summary" | "full";
   /**
    * Set false (an own data property; a getter or an inherited false is ignored) to disable session.rewind and
    * session.clear without disabling transcript replay. An edit reaches only this app's threadStore entry for the
@@ -1312,7 +1323,7 @@ export interface FrameworkBundleCheckFile {
 export interface FrameworkBundleCheckInput {
   readonly manifest: OmegaFrameworkBundleManifest | unknown;
   readonly files: readonly FrameworkBundleCheckFile[];
-  /** Project root against which relative sandbox paths (e.g. `.omega/workspace`) are resolved (OME-2014). */
+  /** Project root against which relative sandbox paths (e.g. `.omega/workspace`) are resolved. */
   readonly baseDir?: string;
 }
 
@@ -1497,7 +1508,7 @@ export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCo
    * placeholder that does not answer.
    */
   readonly baseUrl?: string;
-  /** Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). */
+  /** Transport retry options (defaults to 6 retries with full jitter for 429/408/409/5xx). Pass `false` or set `OMEGA_MODEL_RETRY=off` to opt out. */
   readonly retry?: boolean | ModelRetryOptions;
 }
 
@@ -1506,6 +1517,7 @@ export interface OmegaGatewayModelEnvironment {
   readonly OMEGA_MODEL?: string;
   readonly OMEGA_MODEL_BASE_URL?: string;
   readonly OMEGA_MODEL_API_KEY?: string;
+  readonly OMEGA_MODEL_CONTEXT_WINDOW?: string;
   readonly [key: string]: string | undefined;
 }
 
@@ -1718,6 +1730,7 @@ export class OmegaApp {
   private readonly agents = new Map<AgentId, AgentSpec>();
   private readonly agentOutputs = new Map<AgentId, OmegaStructuredOutputSpec<unknown>>();
   private readonly threadStore: ThreadStore | undefined;
+  private readonly threadHistoryMode: "summary" | "full";
   private defaultAgentId: AgentId | undefined;
   // The names in `options.tools` when the app was built: an agent tool may not replace one of these.
   private readonly appToolNames: ReadonlySet<ToolName>;
@@ -1738,7 +1751,9 @@ export class OmegaApp {
     const gate = Object.getOwnPropertyDescriptor(options, "threadMutations");
     this.threadMutations = !(gate && Object.hasOwn(gate, "value") && gate.value === false);
     carryRuntimeGateOptions(options, runtimeOptions); const validateToolInput = takeOwnAppOption(options, runtimeOptions, "validateToolInput"), controller = takeOwnAppOption(options, runtimeOptions, "controller"); // the gate options as new OmegaRuntime reads them; validateToolInput and controller as the caller's options hold them (PPOLL-RUNTIME-OPTS, -b)
-    this.threadStore = takeOwnAppOption(options, runtimeOptions, "threadStore"); registerAskAgentApp(this, takeOwnAppOption(options, runtimeOptions, "askAgents"), { agents: () => [...this.agents.values()], registeredTool: (name) => outsideToolScopes(() => this.tools.get(name)), run: (agentId, input, runOptions) => this.run(agentId, input, runOptions as OmegaAppRunOptions), trace: () => this.runtime.trace }); // agents asking agents (ask-agent-app.ts): on unless askAgents is false
+    this.threadStore = takeOwnAppOption(options, runtimeOptions, "threadStore");
+    const rawThreadHistoryMode = takeOwnAppOption(options, runtimeOptions, "threadHistoryMode");
+    this.threadHistoryMode = rawThreadHistoryMode === "full" ? "full" : "summary"; registerAskAgentApp(this, takeOwnAppOption(options, runtimeOptions, "askAgents"), { agents: () => [...this.agents.values()], registeredTool: (name) => outsideToolScopes(() => this.tools.get(name)), run: (agentId, input, runOptions) => this.run(agentId, input, runOptions as OmegaAppRunOptions), trace: () => this.runtime.trace }); // agents asking agents (ask-agent-app.ts): on unless askAgents is false
     const appNodeCache: unknown = takeOwnAppOption(options, runtimeOptions, "workflowNodeCache");
     if (appNodeCache !== undefined && appNodeCache !== false && !isWorkflowNodeCache(appNodeCache)) {
       throw new TypeError("OmegaApp workflowNodeCache must be false or a cache with get and set.");
@@ -1888,7 +1903,7 @@ export class OmegaApp {
     const runtimeRunOptions = runtimeRunOptionsFrom(plan.options);
     return withSessionRun(sessionRunGate(this.threadMutations, this.threadStore, plan.input), ownField(plan.input, "sessionId"), async () => {
       const input = this.threadStore === undefined ? plan.input : await this.threadInput(plan.input);
-      // OME-151: every hop of one app run shares one prompt-injection taint (run-injection-taint.ts), whatever its contextMode.
+      // every hop of one app run shares one prompt-injection taint (run-injection-taint.ts), whatever its contextMode.
       const routed = await withRunInjectionChain(() => this.routeHandoffs(plan, agent, input, resumedRequest, runtimeRunOptions,
         (hop, hopInput, options) => runAsRegisteredAgent(this, hop.id, () => this.controller.run(askAgentRunSpec(this, hop), hopInput, options))));
       if (this.threadStore !== undefined) await this.appendThreadTurn(input, routed.output, routed.threadRequest);
@@ -2117,12 +2132,12 @@ export class OmegaApp {
     // The route's onHandoff runs now that the hop is approved, before the target starts; a throw refuses the hop.
     const source = this.agents.get(fromAgentId), sourceRunId: unknown = ownField(pending, "runId");
     const listed = source !== undefined && (ownField(source, "handoffs") ?? []).includes(toAgentId);
-    const routeRunId = typeof sourceRunId === "string" ? sourceRunId : id; return resumeHandoffOnce(this.threadStore, id, ownField(options as Record<string, unknown>, "idempotencyKey"), async () => { // OME-2371: once per id
+    const routeRunId = typeof sourceRunId === "string" ? sourceRunId : id; return resumeHandoffOnce(this.threadStore, id, ownField(options as Record<string, unknown>, "idempotencyKey"), async () => { // once per id
     if (listed && !(await handoffRouteEnabledAtResume(source, toAgentId, { runId: routeRunId }))) return resumedHandoffRefusal(identity, fromAgentId, chain as AgentId[], disabledHandoffBlock(fromAgentId, toAgentId), approval);
     const hookBlock = source === undefined || !listed ? undefined
       : await runHandoffRouteHook(source, toAgentId, { runId: typeof sourceRunId === "string" ? sourceRunId : id, hop: (chain as AgentId[]).length });
     if (hookBlock !== undefined) return resumedHandoffRefusal(identity, fromAgentId, chain as AgentId[], hookBlock.blocked, approval);
-    const out = await withRunInjectionRecord(ownField(pending, "injectionTaint"), () => this.run(toAgentId, identity, runOptions)); // OME-151: the record's taint
+    const out = await withRunInjectionRecord(ownField(pending, "injectionTaint"), () => this.run(toAgentId, identity, runOptions)); // the record's taint
     return {
       ...out,
       metadata: { ...(out.metadata ?? {}), handoffApprovals: [approval, ...(Array.isArray(out.metadata?.handoffApprovals) ? (out.metadata!.handoffApprovals as JsonObject[]) : [])] }
@@ -2169,6 +2184,23 @@ export class OmegaApp {
     const sessionId = ownField(input, "sessionId");
     if (sessionId === undefined || request === undefined || input.signal?.aborted || ownField(output, "handoff") !== undefined
       || output.guardrails?.some((outcome) => outcome.action === "blocked")) return;
+    if (this.threadHistoryMode === "full" && Array.isArray(output.messages) && output.messages.length > 0) {
+      const priorNonSystemCount = Array.isArray(input.history)
+        ? input.history.filter((m) => m.role !== "system").length
+        : 0;
+      const turnMessages = output.messages
+        .filter((m) => m.role !== "system")
+        .slice(priorNonSystemCount);
+      if (turnMessages.length > 0) {
+        const last = turnMessages[turnMessages.length - 1];
+        const toAppend: Message[] = [...turnMessages];
+        if (last === undefined || last.role !== "assistant" || (last.toolCalls !== undefined && last.toolCalls.length > 0)) {
+          toAppend.push({ role: "assistant", content: output.content });
+        }
+        await this.threadStore!.append(sessionId, toAppend);
+        return;
+      }
+    }
     await this.threadStore!.append(sessionId, [
       { role: "user", content: request },
       { role: "assistant", content: output.content }
@@ -2272,7 +2304,7 @@ export class OmegaApp {
     return withSessionRun(tool ? undefined : sessionRunGate(this.threadMutations, this.threadStore, plan.input), ownField(plan.input, "sessionId"), async () => {
       // Strategy "tool" keeps no thread; the thread records only the final turn of a routed call.
       const input = tool || this.threadStore === undefined ? plan.input : await this.threadInput(plan.input);
-      const routed = await withRunInjectionChain(() => this.routeHandoffs(plan, agent, input, resumedRequest, runtimeRunOptions, dispatch)); // one taint across the hops (OME-151)
+      const routed = await withRunInjectionChain(() => this.routeHandoffs(plan, agent, input, resumedRequest, runtimeRunOptions, dispatch)); // one taint across the hops
       const run = withHandoffMetadata(routed.output, routed);
       let result: OmegaStructuredRunResult<TOutput> | OmegaStructuredRawRunResult<TOutput>;
       if (routed.handoffBlocked !== undefined || routed.handoffPending !== undefined) {
@@ -2977,6 +3009,9 @@ export async function runAgent(
   const providers = built !== undefined ? [built] : appOptions.providers;
   const app = createOmega({
     ...appOptions,
+    ...(ownField(appOptions, "trace") === undefined
+      ? { trace: ownField(appOptions, "autoTracing") === false ? { record() {} } : resolveEgressOnlyTraceSink() }
+      : {}),
     ...(providers !== undefined ? { providers } : {}),
     agents: [resolved],
     defaultAgent: resolved.spec.id
@@ -4335,15 +4370,15 @@ function wrapDefaultSdkModelRetry(
   retry: boolean | ModelRetryOptions | undefined,
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): ModelProvider {
-  if (retry === undefined || retry === false || isRetryingModelProvider(provider)) return provider;
-  return createRetryingModelProvider(
+  if (retry === false || isRetryingModelProvider(provider) || (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? ""))) return provider;
+  return carryDefaultRetryTelemetry(provider, createRetryingModelProvider(
     provider,
     withRefusedRetry({
       maxRetries: 6,
       jitter: "full",
       ...(typeof retry === "object" ? retry : {})
     })
-  );
+  ));
 }
 
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider {
@@ -4356,6 +4391,19 @@ export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions):
   return wrapDefaultSdkModelRetry(provider, retry);
 }
 
+function resolveGatewayContextWindowTokens(env: OmegaGatewayModelEnvironment): number | undefined {
+  const raw = env.OMEGA_MODEL_CONTEXT_WINDOW?.trim();
+  if (raw === undefined || raw === "") return undefined;
+  if (!/^[1-9]\d*$/u.test(raw)) {
+    throw new RangeError(`OMEGA_MODEL_CONTEXT_WINDOW must be a positive safe integer token count (got ${JSON.stringify(raw)}).`);
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new RangeError(`OMEGA_MODEL_CONTEXT_WINDOW must be a positive safe integer token count (got ${JSON.stringify(raw)}).`);
+  }
+  return parsed;
+}
+
 /**
  * A Chat Completions provider configured from `OMEGA_MODEL_*` variables: `OMEGA_MODEL_PROVIDER_ID`
  * (else `gateway`), `OMEGA_MODEL` (else `omega-default`), `OMEGA_MODEL_BASE_URL` and
@@ -4363,13 +4411,24 @@ export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions):
  * source.
  */
 export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvider {
-  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, retry, ...providerOptions } = options;
+  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, retry, limits, ...providerOptions } = options;
   const configuredEnv = env ?? currentOmegaModelEnvironment();
   const configuredApiKey = apiKey ?? configuredEnv.OMEGA_MODEL_API_KEY;
   const resolvedId = id ?? configuredEnv.OMEGA_MODEL_PROVIDER_ID ?? "gateway";
   const resolvedModel = model ?? configuredEnv.OMEGA_MODEL ?? "omega-default";
   const resolvedBaseUrl = baseUrl ?? configuredEnv.OMEGA_MODEL_BASE_URL ?? "https://models.example/v1";
   const resolvedApiMode = apiMode ?? resolveOpenAIApiMode(configuredEnv);
+  const configuredContextWindow = limits === undefined ? resolveGatewayContextWindowTokens(configuredEnv) : undefined;
+  const resolvedLimits: ModelLimits | undefined = limits ?? (configuredContextWindow !== undefined
+    ? (() => {
+        const directOpenRouter = resolvedBaseUrl.replace(/\/$/, "") === "https://openrouter.ai/api/v1";
+        const catalogLimits = routeModelLimits({ modelId: resolvedModel, ...(directOpenRouter ? { providerId: "openrouter" } : {}) });
+        return {
+          ...(catalogLimits?.outputTokens !== undefined ? { outputTokens: catalogLimits.outputTokens } : {}),
+          contextTokens: { value: configuredContextWindow, source: "user" as const }
+        };
+      })()
+    : undefined);
   if (
     resolvedApiMode === "responses" ||
     (resolvedApiMode === "auto" && isResponsesPreferredModel(resolvedModel))
@@ -4381,16 +4440,18 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
       baseUrl: resolvedBaseUrl,
       apiMode: resolvedApiMode,
       env: configuredEnv,
+      ...(resolvedLimits !== undefined ? { limits: resolvedLimits } : {}),
       ...(promptCacheKey !== undefined ? { promptCacheKey } : {}),
       ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
     });
     return wrapDefaultSdkModelRetry(adaptive, retry, configuredEnv);
   }
   const provider = new ChatCompletionsCompatibleProvider({
-    ...providerOptions,
+    ...resolveGatewayToolResultImageBridgeOptions(providerOptions, configuredEnv, resolvedModel),
     id: resolvedId,
     model: resolvedModel,
     baseUrl: resolvedBaseUrl,
+    ...(resolvedLimits !== undefined ? { limits: resolvedLimits } : {}),
     ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
   });
   return wrapDefaultSdkModelRetry(provider, retry, configuredEnv);
@@ -9150,7 +9211,7 @@ async function auditedSessionEdit<T>(runtime: OmegaRuntime, kind: "session.rewou
   return result;
 }
 
-// OME-151: a gated handoff left pending carries the app run's taint (run-injection-taint.ts), and `app.resumeHandoff`
+// a gated handoff left pending carries the app run's taint (run-injection-taint.ts), and `app.resumeHandoff`
 // starts the target's chain with it. At the end so that no line above it moves (the docs cite this file by line number).
 declare module "./framework.js" {
   interface HandoffPendingApproval {
@@ -9185,7 +9246,7 @@ import { askAgentRunSpec, askAgentToolsFor, askAgentWorkflowScope, askPolicyFiel
 import { ASK_AGENT_RESULT_TOOL_NAME, ASK_AGENT_TOOL_NAME, type AgentAskPolicy, type AskAgentAppOptions } from "./ask-agent.js";
 
 /**
- * OME-1351: `recallText` (or `memoryText`) for the run input, from the run options first, else from the run input. The
+ * `recallText` (or `memoryText`) for the run input, from the run options first, else from the run input. The
  * own property descriptor is copied, so an accessor is not invoked here; the runtime reads only an own data string.
  */
 function runRecallTextField<K extends "recallText" | "memoryText" = "recallText">(base: RunInput, options: OmegaAppRunOptions, key: K = "recallText" as K): { [P in K]?: string } {
@@ -9198,7 +9259,7 @@ import { streamInCutResendChain } from "./model-stream-cut-resend.js";
 // The decision kinds an approval step takes (OmegaApprovalWorkflowStepOptions.allowedDecisions). Imported last so the cited lines above stay put.
 import type { ToolApprovalDecisionKind } from "./types.js";
 
-// OME-2371: `app.resumeHandoff` runs the target at most once per handoff id. Within a process, repeated and concurrent
+// `app.resumeHandoff` runs the target at most once per handoff id. Within a process, repeated and concurrent
 // deliveries share one promise; a failed resume is forgotten, so a later delivery can run it. With a threadStore, the
 // processes sharing it agree through the session `__omega_handoff_resume__:<id>`: a resumer appends a claim carrying
 // its own token, re-reads the session, and runs only when its claim is the earliest one since the last release. The
@@ -9299,5 +9360,19 @@ function resumeHandoffOnce(store: ThreadStore | undefined, id: string, idempoten
   });
   return once;
 }
-// The claim token of a cross-process handoff resume (OME-2371). Imported last so the cited lines above stay put.
+// The claim token of a cross-process handoff resume. Imported last so the cited lines above stay put.
 import { randomUUID } from "node:crypto";
+
+// Telemetry defaults/endpoints for default SDK retry wrappers (imported last so cited lines above stay put).
+import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
+function carryDefaultRetryTelemetry(provider: ModelProvider, wrapped: ModelProvider): ModelProvider {
+  modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
+  carryAppliedDefaultsReader(provider, wrapped);
+  return wrapped;
+}
+
+import { gatewayRouteReadsImages } from "./model-registry/transport-flags.js";
+function resolveGatewayToolResultImageBridgeOptions(providerOptions: Record<string, unknown>, configuredEnv: Record<string, string | undefined>, resolvedModel: string): Record<string, unknown> {
+  if (providerOptions.toolResultImageBridge !== undefined || configuredEnv.OMEGA_TOOL_RESULT_IMAGES === "off" || !gatewayRouteReadsImages(resolvedModel)) return providerOptions;
+  return { ...providerOptions, toolResultImageBridge: "user-message" as const };
+}

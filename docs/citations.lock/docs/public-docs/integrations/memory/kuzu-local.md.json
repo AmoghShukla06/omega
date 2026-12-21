@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/kuzu-local.md": {
-      "docs/memory/16-backends.md:620-622": [{ "text": "**Caveat:** Kuzu upstream was archived 2025-10-10 (acquired by Apple). The", "sha": "8417a9c9bd4c" }],
-      "docs/memory/16-backends.md:638": [{ "text": "**Caveat:** Same upstream archival as Kuzu (§16.3.4).", "sha": "aeaa65842f25" }],
+      "docs/memory/16-backends.md:634-636": [{ "text": "**Caveat:** Kuzu upstream was archived 2025-10-10 (acquired by Apple). The", "sha": "8417a9c9bd4c" }],
+      "docs/memory/16-backends.md:652": [{ "text": "**Caveat:** Same upstream archival as Kuzu (§16.3.4).", "sha": "aeaa65842f25" }],
       "packages/memory/src/backends/memory-kuzu-local.optdep.test.ts:21-47": [{ "text": "/**", "sha": "1027ce928553" }],
       "packages/memory/src/backends/memory-kuzu-local.optdep.test.ts:36-47": [{ "text": "const MODULE_BASE = process.env[\"OMEGA_TEST_OPTDEP_MODULES\"] ?? join(homedir(), \"backends-optdep-out\", \"pkgs\");", "sha": "4aca3e28d1aa" }],
       "packages/memory/src/backends/memory-kuzu-local.optdep.test.ts:74": [{ "text": "describe.skipIf(RESOLVED === undefined)(\"KuzuLocalMemoryStore conformance (real engine)\", () => {", "sha": "3056a58d9485" }],

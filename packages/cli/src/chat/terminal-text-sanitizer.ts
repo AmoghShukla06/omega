@@ -12,7 +12,8 @@
  * refused to forward control chars into its OSC payloads; line mode now shares the same core.
  */
 
-import { ownField, regExpReplace } from "../own-fields.js";
+import { ownField, regExpMatch, regExpReplace } from "../own-fields.js";
+export { redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
 
 /** CSI and short ESC sequences; string sequences are handled by the linear scan below. */
 const TERMINAL_SEQUENCE_PATTERN = new RegExp(
@@ -139,6 +140,22 @@ export function hasHiddenApprovalText(value: unknown, decodeUriComponent = false
     }
   }
   return false;
+}
+
+const REDACTED_MARKER_SPAN_RE = /\[redacted(?:-[a-z0-9-]+)?\]/giu;
+
+/** Count `[redacted*]` spans newly introduced between `before` and `after`. */
+export function countAddedRedactionSpans(before: string, after: string): number {
+  if (after === before) return 0;
+  const beforeCount = regExpMatch(before, REDACTED_MARKER_SPAN_RE)?.length ?? 0;
+  const afterCount = regExpMatch(after, REDACTED_MARKER_SPAN_RE)?.length ?? 0;
+  return Math.max(0, afterCount - beforeCount);
+}
+
+/** Explicit disclosure printed on any approval card whose displayed text masked one or more sensitive spans. */
+export function formatApprovalMaskedNotice(maskedSpanCount: number): string {
+  const count = Math.max(1, Math.floor(maskedSpanCount));
+  return `Display masked: ${count} ${count === 1 ? "span" : "spans"} redacted in view; you approve the original.`;
 }
 
 export const APPROVAL_HIDDEN_TEXT_WARNING = "Hidden characters found. View hides unsafe types; you approve the original.";

@@ -39,7 +39,7 @@ const sh = (command: string, id = "s1"): ModelResponse => call("shell", { comman
 
 async function runStrict(script: readonly Step[], extra: Partial<AgentTaskInput> = {}): Promise<{ result: AgentTaskResult; provider: ScriptedProvider }> {
   const provider = new ScriptedProvider(script);
-  const result = await createHarnessAgent({ profile: { ...leanProfile(), webSearch: false, toolConcurrency: 1 }, provider })
+  const result = await createHarnessAgent({ profile: { ...leanProfile(), webSearch: false, toolConcurrency: 1 }, provider, sandboxKind: "local" })
     .runTask({ taskId: "rejected", goal: "Write answer.txt.", workdir: workspace(), maxTurns: 12, allowedTools: ["file_write", "shell"], verifyGate: "strict", ...extra });
   return { result, provider };
 }

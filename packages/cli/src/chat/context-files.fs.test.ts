@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LocalSandbox } from "@omega/core";
+import { ReadRootSandbox } from "./read-root-sandbox.js";
 import {
   LOAD_PROMPT_MAX_CHARS,
   applyPinnedContext,
@@ -92,5 +93,27 @@ describe("context files on a real workspace", () => {
     const none = sink();
     await handleSaveLatestAssistant("a.md", "", sandbox, none.io, true);
     expect(JSON.parse(none.text()).save.reason).toBe("no_assistant_reply");
+  });
+
+  it("downgrades /add pins on extraReadDirs siblings outside writableRoots to read-only", async () => {
+    const { root } = workspace();
+    const sibling = mkdtempSync(path.join(tmpdir(), "omega-sibling-ro-"));
+    try {
+      writeFileSync(path.join(sibling, "shared.txt"), "read-only sibling content\n");
+      const relToSibling = path.relative(root, path.join(sibling, "shared.txt"));
+      const sandbox = new ReadRootSandbox({ primaryRoot: root, getExtraReadDirs: () => [sibling] });
+      const pins: ChatPinnedContext[] = [];
+      const out = sink();
+
+      await handlePinCommand(["src/app.ts", relToSibling], "editable", pins, sandbox, out.io, false);
+      expect(pins).toEqual([
+        expect.objectContaining({ path: "src/app.ts", mode: "editable" }),
+        expect.objectContaining({ path: relToSibling, mode: "read-only" })
+      ]);
+      expect(out.text()).toContain("read-only: /add-dir grants read access only");
+    } finally {
+      rmSync(sibling, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

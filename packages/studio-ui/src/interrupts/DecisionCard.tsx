@@ -76,7 +76,7 @@ const ASKS = { tool: "wants to run a tool", approval: "needs your approval", wai
 const ASKS_REFUSED = { ...ASKS, approval: "needs approval" } as const;
 
 /**
- * What the card's header says the asker wants, fit to the decisions it offers (OME-842): a tool call by its tool's name, an
+ * What the card's header says the asker wants, fit to the decisions it offers: a tool call by its tool's name, an
  * approval that takes Reject alone as a reject-only gate (it does not ask for an approval it cannot take).
  */
 export function askWords(interrupt: StudioInterrupt, canApprove: boolean, canReject: boolean): string {
@@ -350,7 +350,7 @@ export function DecisionCard({
   // An approval card that edits its input shows that input in its form, so the step's same output is not quoted above it:
   // that second copy of each field went stale as soon as the person edited one.
   const ledInForm = back === undefined && approvalInputSchemaOf(interrupt) && JSON.stringify(led?.output) === JSON.stringify(interrupt.input);
-  // Unenforced guardrail results are shown apart from what is being approved (OME-2097).
+  // Unenforced guardrail results are shown apart from what is being approved.
   const approving = splitUnenforcedGuardrails(led?.output);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Nothing to decide from the keys either; the page's own ⌘↵ is never taken.

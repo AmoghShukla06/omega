@@ -46,13 +46,14 @@ The suite and how it finds the package are `packages/memory/src/backends/memory-
 <!-- steps -->
 ### Install the package
 
-Install the version the conformance suite ran against. It installs through an install script that downloads a prebuilt binary; npm set to refuse install scripts will not install it, and without a prebuilt binary for your platform it falls back to building FAISS with CMake.
-
-Not run by CI:
+Install the tested version (downloads a prebuilt binary via install script, or builds FAISS with CMake). Inside the Omega pnpm workspace, use `pnpm add -w` (`npm install` fails on `workspace:` deps; standalone npm projects use `npm install faiss-napi@0.10.3`). Not run by CI:
 
 <!-- verified-by: examples/docs/integrations/memory/m07/faiss.test.ts -->
 ```text
-npm install faiss-napi@0.10.3
+pnpm add -w faiss-napi@0.10.3
+# On pnpm 10+, approve the native binary build script if pnpm blocks it:
+pnpm approve-builds
+# (or add "faiss-napi" to pnpm.onlyBuiltDependencies in package.json and run pnpm rebuild faiss-napi)
 ```
 
 ### Choose where the sidecar lives
@@ -295,7 +296,7 @@ Both come with the shared store options. This store is its own vector source, so
 
 <details><summary>Source</summary>
 
-The option type is `packages/memory/src/backends/memory-faiss.ts:116-133`, and the index surface and the count it reads are `packages/memory/src/backends/memory-faiss.ts:93-112`. `open` and the class lookup are `packages/memory/src/backends/memory-faiss.ts:154-160` and `packages/memory/src/backends/memory-faiss.ts:205-216`. The error and its two reasons are `packages/memory/src/memory-optional-dependency.ts:69-106` and `packages/memory/src/memory-optional-dependency.ts:184-198`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-faiss.ts:179-201`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-faiss.ts:294`, `packages/memory/src/stores/memory.ts:10979-10987`). A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:286-297`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
+The option type is `packages/memory/src/backends/memory-faiss.ts:116-133`, and the index surface and the count it reads are `packages/memory/src/backends/memory-faiss.ts:93-112`. `open` and the class lookup are `packages/memory/src/backends/memory-faiss.ts:154-160` and `packages/memory/src/backends/memory-faiss.ts:205-216`. The error and its two reasons are `packages/memory/src/memory-optional-dependency.ts:69-106` and `packages/memory/src/memory-optional-dependency.ts:184-198`. The constructor reads `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-faiss.ts:179-201`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-faiss.ts:294`, `packages/memory/src/stores/memory.ts:11121-11129`). A record without a stored vector scores no semantic term (`packages/memory/src/embedding.ts:286-297`), and the process default embedder is resolved by `packages/memory/src/memory-embedding-default.ts:126-134`.
 
 </details>
 

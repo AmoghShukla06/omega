@@ -1,8 +1,20 @@
 # omega doctor
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega doctor`. The full option list is in [Full CLI help](../cli.md#omega-doctor).
 
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/doctor/doctor-command.test.ts -->
+```text
+omega doctor
+  omega doctor [--fix] [--json]                   diagnose your setup, and repair what is safely fixable
+  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix
+  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
+```
+
+See [Full CLI help](../cli.md#omega-doctor) for the full help screen.
 ## This host's sandbox
 
 <!-- verified-by: packages/cli/src/chat/sandbox-start-line.test.ts -->
@@ -78,3 +90,11 @@ The last line is the verdict. A failed check prints the count, the checks and th
 `--timeout` (default 10 s) bounds the reachability check, then bounds all the family probes together, which run at most four at a time, so the whole command takes at most about twice `--timeout`. A probe still pending at that deadline reads `? unknown (timed out)`.
 
 With `--json` the command prints one line of JSON, an `omega-doctor-server/v1` document: `{ "protocol": "omega-doctor-server/v1", "server", "ok", "problems", "next", "checks": [{ "id", "status", "detail", "fix" }], "families": [{ "family", "served", "path", "status", "reason" }] }`. `ok` is `false` when any check failed (exit 1). `problems` is the number of failed checks, the count in the human footer. `next` is the re-run command (`omega doctor --server <url> --token-file <path>`) when a check failed, the `Next:` command (`omega runs list --server <url> --token-file <path>`) when all is good, and `null` when there are only warnings, even when the human footer names a warning's fix after `Next:`. `next` keeps the token file as given, even when the token-file check failed and the human re-run line shows a literal `<path>`. When the token file came from `OMEGA_RUNS_TOKEN_FILE`, `next` names the variable as `"$OMEGA_RUNS_TOKEN_FILE"`, not its value. Each check's `fix` is the hint its human row prints after `fix:`, or `null` when it prints none (every passing check); `detail` still ends with that hint. The token-file `detail` keeps its full wording (`cannot read <path>: no such file · fix: …`, `the token file <path> is private and holds a bearer token`), while the human row is the short form above. Each family row keeps its probe `path`. `served` is `true`, `false` or `null` (unknown), and `status` is the HTTP status, or `null` when the probe had no answer. `reason` is one of `answered` (2xx), `validation` (400 or 422), `resource_404` (the route's own 404 for the probe id), `route_404` (no such route), `not_studio_404` (a 404 that is not a Studio error), `redirect` (not followed), `unauthorized` (401 or 403: the probe was refused, or `/studio/v1/info` asked for a token and no probe was sent), `server_error` (5xx), `unexpected_status`, `no_answer` (the probe failed or timed out) or `not_checked` (no probe was sent: the server was unreachable, or `/studio/v1/info` did not answer as a Studio server). The JSON lists every family in every case.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Runtime, execution, or verification failure. |
+| `2` | Invalid arguments or usage error. |

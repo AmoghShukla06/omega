@@ -12,6 +12,8 @@ import {
 import { OmegaProviderStore } from "./provider-store.js";
 import { resolveModelSelection, routeBilling, withRouteIdentity } from "./resolve-selection.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
+import type { ConnectConfig } from "../connect/store.js";
+import { liftLegacyConnectAccounts } from "./legacy-accounts.js";
 
 /**
  * The end-to-end proof that the three layers actually meet: a user's SELECTION resolves against the
@@ -465,7 +467,7 @@ describe("the google/vertex endpoint names its service-account path, not an API 
 describe("Anthropic, xAI, OpenCode, and Moonshot OAuth model-selection routing", () => {
   const CLAUDE_TOKEN_FIXTURE = ["sk", "ant", "oat01", "RESOLVESELECTIONFIXTURE"].join("-");
 
-  it("refuses an explicitly selected Anthropic OAuth account before any request, and names the API-key and Claude Code routes", async () => {
+  it("resolves an explicitly selected Anthropic OAuth account as a subscription route, without a request at resolve time", async () => {
     const claudeStore = new OmegaProviderStore({ dir: path.join(dir, "claude-oauth"), env: {} });
     const account = await claudeStore.addAccount({
       providerId: "anthropic",
@@ -483,12 +485,7 @@ describe("Anthropic, xAI, OpenCode, and Moonshot OAuth model-selection routing",
         return new Response("{}", { status: 200 });
       }) as typeof fetch
     });
-    expect(resolution.ok).toBe(false);
-    if (resolution.ok) return;
-    expect(resolution.code).toBe("no_credential");
-    expect(resolution.message).toContain("omega login claude");
-    expect(resolution.message).toContain("omega code-worker chat --provider claude-code");
-    expect(resolution.message).not.toContain(CLAUDE_TOKEN_FIXTURE);
+    expect(resolution.ok).toBe(true);
     expect(requests).toBe(0);
   });
 
@@ -591,3 +588,73 @@ describe("V-M9: --model <provider>/<model> declares an OAuth-bound route plan-bi
     expect(JSON.stringify([planned, perToken])).not.toContain(OAUTH_FIXTURE);
   });
 });
+
+describe("--model github-copilot/<model> exchanges the stored GitHub token for a Copilot API token", () => {
+  const GITHUB_TOKEN_FIXTURE = ["gho", "resolveCopilotTok4242"].join("_");
+
+  async function copilotCalls(meta?: Readonly<Record<string, string>>): Promise<{ url: string; authorization: string | null }[]> {
+    const copilotStore = new OmegaProviderStore({ dir: path.join(dir, "copilot"), env: {} });
+    await copilotStore.addAccount({
+      providerId: "github-copilot",
+      label: "copilot",
+      authMethod: "oauth",
+      material: { kind: "oauth", access: new RedactedSecret(GITHUB_TOKEN_FIXTURE, "o") },
+      ...(meta !== undefined ? { meta } : {})
+    });
+    const seen: { url: string; authorization: string | null }[] = [];
+    const resolution = await resolveModelSelection({
+      selection: { ref: { providerId: "github-copilot", modelId: "gpt-4o" } },
+      store: copilotStore,
+      env: {},
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        seen.push({ url, authorization: new Headers(init?.headers).get("authorization") });
+        if (url.endsWith("/copilot_internal/v2/token")) {
+          return new Response(JSON.stringify({ token: "tid=copilot-api-token", expires_at: Math.floor(Date.now() / 1000) + 1800 }), {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          });
+        }
+        return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }) as typeof fetch
+    });
+    expect(resolution.ok).toBe(true);
+    if (!resolution.ok) throw new Error(resolution.message);
+    await resolution.provider.generate(request());
+    return seen;
+  }
+
+  it("sends the GitHub token only to the exchange and the Copilot API token to the chat API", async () => {
+    const seen = await copilotCalls();
+    expect(seen).toEqual([
+      { url: "https://api.github.com/copilot_internal/v2/token", authorization: `token ${GITHUB_TOKEN_FIXTURE}` },
+      { url: "https://api.githubcopilot.com/chat/completions", authorization: "Bearer tid=copilot-api-token" }
+    ]);
+  });
+
+  it("exchanges on the GitHub Enterprise host stored with the login", async () => {
+    const seen = await copilotCalls({ enterpriseHost: "ghe.example.com" });
+    expect(seen).toEqual([
+      { url: "https://api.ghe.example.com/copilot_internal/v2/token", authorization: `token ${GITHUB_TOKEN_FIXTURE}` },
+      { url: "https://copilot-api.ghe.example.com/chat/completions", authorization: "Bearer tid=copilot-api-token" }
+    ]);
+  });
+
+  it("keeps the enterprise host when a Connect login is lifted into an account", () => {
+    const lifted = liftLegacyConnectAccounts({
+      credentials: {
+        "github-copilot": {
+          vendor: "github-copilot",
+          authMode: "oauth",
+          secret: new RedactedSecret(GITHUB_TOKEN_FIXTURE, "o"),
+          meta: { enterpriseHost: "ghe.example.com" }
+        }
+      }
+    } as unknown as ConnectConfig);
+    expect(lifted.accounts[0]?.meta?.enterpriseHost).toBe("ghe.example.com");
+  });
+});
+

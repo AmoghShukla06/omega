@@ -1,5 +1,5 @@
 /**
- * OME-82 step 2 (RED): the untrusted tool-result injection screen, end to end through `OmegaRuntime` / `createOmega`.
+ * step 2 (RED): the untrusted tool-result injection screen, end to end through `OmegaRuntime` / `createOmega`.
  *
  * A scripted two-turn provider calls one tool, then answers; it records every request, so each case reads the tool
  * message the model was handed on its SECOND request. The screen runs inside `projectToolResultForModel`
@@ -194,7 +194,7 @@ function scriptedMcpClient(result: McpCallToolResult): McpClient & { readonly ca
   };
 }
 
-describe("OME-82 runtime: untrusted tool results are screened before the model reads them", () => {
+describe("runtime: untrusted tool results are screened before the model reads them", () => {
   it("(o) web_search: the second request carries the neutralised snippet and the envelope; toolResults keeps the original", async () => {
     await expectScreenModule();
     const { provider, output } = await runWith(createWebSearchTool(stubPort(INJECTED_RESULTS)), { query: "pasta" });
@@ -339,7 +339,7 @@ describe("OME-82 runtime: untrusted tool results are screened before the model r
     const sent = parse(message);
     const snippets = (sent.results as { snippet: string }[]).map((item) => item.snippet);
     expect(snippets[0]).toBe(NEUTRALISED);
-    // OME-1160 brief: "the model-facing tool result carries one plain note the model reads ... placed with the masked
+    // brief: "the model-facing tool result carries one plain note the model reads ... placed with the masked
     // content." Paired RED: packages/core/src/runtime-tool-result-screen-model-note.test.ts.
     expect(snippets[1]).toBe("[Omega masked 1 secret (openai-key) in this result before you saw it; its value was not available to you.]\nRotate the key [REDACTED:secret.openai-key] today.");
     expectEnvelope(sent.untrustedContent, "web_search", 2);

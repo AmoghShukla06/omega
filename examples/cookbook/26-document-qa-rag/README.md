@@ -145,7 +145,7 @@ The policy recalls `org` scope only and sets neither write flag, so employees' q
 
 <details><summary>Source</summary>
 
-The org-scope rule: `packages/memory/src/stores/memory.ts:11411-11416`.
+The org-scope rule: `packages/memory/src/stores/memory.ts:11553-11558`.
 
 </details>
 
@@ -258,7 +258,7 @@ if (isMain(import.meta.url)) {
 
 <details><summary>Source</summary>
 
-`buildContextPack`: `packages/memory/src/stores/memory.ts:4794-4811`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:334-345`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
+`buildContextPack`: `packages/memory/src/stores/memory.ts:4936-4953`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:334-345`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
 
 </details>
 

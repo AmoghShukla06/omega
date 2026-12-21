@@ -521,7 +521,7 @@ The depot researcher asked to forge `fetch_grid_load`, a tool that would reach a
 
 <details><summary>Source</summary>
 
-After each tool-bearing turn, the runtime synchronizes the forge's tools with the run registry (`packages/core/src/runtime.ts:8505-8519`). It records adoption and adds a tool to the forge offer only when the registry recognizes it as belonging to that forge; name conflicts and registration failures leave it out (`packages/core/src/forge-run-offer.ts:84-111`). Tools already held by the forge are synchronized before the first request (`packages/core/src/runtime.ts:4464-4466`, `packages/core/src/forge-run-offer.ts:58-75`). An explicit tool list is automatically extended only when `strictToolAllowlist` is not true (`packages/core/src/runtime.ts:4717-4731`). With governed admission and no `forgedToolApproval` override, attached tools require approval on every call by default (`packages/core/src/runtime-tool-forge.ts:220-224`, `packages/core/src/runtime-tool-forge.ts:1005-1007`). A refused governed adoption unregisters its tool (`packages/core/src/runtime-tool-forge.ts:1259-1299`); a missing probe plan is refused before invoking admission (`packages/core/src/forge-governed-admission.ts:107-118`). `forge_tool` declares `risk: "medium"` (`packages/core/src/forge-tool.ts:111-119`).
+After each tool-bearing turn, the runtime synchronizes the forge's tools with the run registry (`packages/core/src/runtime.ts:8916-8930`). It records adoption and adds a tool to the forge offer only when the registry recognizes it as belonging to that forge; name conflicts and registration failures leave it out (`packages/core/src/forge-run-offer.ts:84-111`). Tools already held by the forge are synchronized before the first request (`packages/core/src/runtime.ts:4465-4467`, `packages/core/src/forge-run-offer.ts:58-75`). An explicit tool list is automatically extended only when `strictToolAllowlist` is not true (`packages/core/src/runtime.ts:4745-4759`). With governed admission and no `forgedToolApproval` override, attached tools require approval on every call by default (`packages/core/src/runtime-tool-forge.ts:220-224`, `packages/core/src/runtime-tool-forge.ts:1005-1007`). A refused governed adoption unregisters its tool (`packages/core/src/runtime-tool-forge.ts:1259-1299`); a missing probe plan is refused before invoking admission (`packages/core/src/forge-governed-admission.ts:107-118`). `forge_tool` declares `risk: "medium"` (`packages/core/src/forge-tool.ts:111-119`).
 
 </details>
 
@@ -604,14 +604,14 @@ export async function runResearchSociety(
   const harness = await defineHarness({
     name: "research-society",
     rootDir: join(dir, "harness"), // (1)
-    sandboxOptions: { baseDir: join(dir, "sandboxes") }
+    sandboxOptions: { baseDir: join(dir, "sandboxes") },
+    sandbox: "local"
   }).start();
   try {
     return await investigate(harness, provider, dir, question);
   } finally {
     await harness.stop();
   }
-}
 ```
 
 <!-- annotations -->
@@ -619,6 +619,7 @@ export async function runResearchSociety(
 
 <!-- include: examples/docs/showcases/research-society/society.ts#L54-L105 -->
 ```ts
+
 async function investigate(
   harness: HarnessHandle,
   provider: ModelProvider,
@@ -670,7 +671,6 @@ async function investigate(
     maxMembers: 5,
     signal: stop.signal,
     deadlineMs: Date.now() + 15 * 60_000
-  });
 ```
 
 <!-- annotations -->
@@ -684,7 +684,7 @@ Round 2 has one member. Its task carries the reviewer's reason, so the researche
 
 <details><summary>Source</summary>
 
-Each round runs every unit, at most `maxMembers` at once (`packages/core/src/elastic-society.ts:280-292`), with bounded concurrency (`:301`), and calls `verify` after `collaborate` (`:359`). The abort signal is checked at the top of every round (`:255`). The harness writes its state under `rootDir` and the next `start()` on the same path reads it back (`packages/core/src/harness-os/sdk/define-harness.ts:39-40`).
+Each round runs every unit, at most `maxMembers` at once (`packages/core/src/elastic-society.ts:289-301`), with bounded concurrency (`:301`), and calls `verify` after `collaborate` (`:359`). The abort signal is checked at the top of every round (`:255`). The harness writes its state under `rootDir` and the next `start()` on the same path reads it back (`packages/core/src/harness-os/sdk/define-harness.ts:39-40`).
 
 </details>
 
@@ -905,6 +905,7 @@ The end of the run builds the graph and the report from the verified findings, t
 
 <!-- include: examples/docs/showcases/research-society/society.ts#L107-L117 -->
 ```ts
+
   const findings = claims.verifiedClaims();
   const graph = await buildGraph(findings); // (1)
   const reach = await findingsFor(graph.records, "What does the Harbour depot depend on?");
@@ -915,7 +916,6 @@ The end of the run builds the graph and the report from the verified findings, t
   return {
     question, facets, rounds, society, findings, graph, reach, report, decisions, chainValid, trace
   };
-}
 ```
 
 <!-- annotations -->

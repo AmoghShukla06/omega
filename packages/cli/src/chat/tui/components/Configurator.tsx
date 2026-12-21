@@ -2,6 +2,8 @@ import { Box, Text, useInput } from "ink";
 import { useState } from "react";
 import type { WithTheme } from "../types.js";
 import { modelPickerAction } from "./ModelPicker.js";
+import { truncateText } from "../../utils.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 /**
  * W4-02 — a generic LIVE-PREVIEW configurator overlay. Same bordered grammar as the model / session
@@ -49,6 +51,7 @@ export interface ConfiguratorProps extends WithTheme {
   readonly onCancel: () => void;
   /** Optional visible row cap so tall option lists scroll cleanly on compact (e.g. 80x24) terminals. */
   readonly maxRows?: number;
+  readonly columns?: number;
 }
 
 /** The row index the overlay opens on: the current value, or 0 when it is not in the list (pure). */
@@ -60,7 +63,7 @@ export function configuratorInitialIndex(
   return i >= 0 ? i : 0;
 }
 
-export function Configurator({ theme, title, options, currentName, onPreview, onCommit, onCancel, maxRows }: ConfiguratorProps) {
+export function Configurator({ theme, title, options, currentName, onPreview, onCommit, onCancel, maxRows, columns }: ConfiguratorProps) {
   const [sel, setSel] = useState(() => configuratorInitialIndex(options, currentName));
 
   useInput((ch, key) => {
@@ -94,11 +97,16 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
   const visible = options.slice(start, start + windowSize);
   const above = start;
   const below = Math.max(0, options.length - (start + visible.length));
+  const width = boundedOverlayWidth(columns, 114);
+  const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
+  const clip = (text: string, reserve = 0): string => contentWidth === undefined
+    ? text
+    : truncateText(text, Math.max(1, contentWidth - reserve));
 
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>{title}</Text>
-      <Text color={theme.muted}>{"live preview — arrow to try each · esc keeps the one you started with"}</Text>
+    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1} {...(width !== undefined ? { width } : {})}>
+      <Text bold color={theme.accent} wrap="truncate-end">{clip(title)}</Text>
+      <Text color={theme.muted} wrap="truncate-end">{clip("live preview — arrow to try each · esc keeps the one you started with")}</Text>
       <Box flexDirection="column" marginTop={1}>
         {above > 0 ? <Text color={theme.dim}>{`  ↑ ${above} more above`}</Text> : null}
         {visible.map((opt, offset) => {
@@ -109,7 +117,7 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
             <Text key={opt.name}>
               <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
               <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
-                {`${i + 1}. ${opt.label}`}
+                {clip(`${i + 1}. ${opt.label}`, (opt.swatches?.length ?? 0) * 2 + (opt.detail !== undefined ? opt.detail.length + 2 : 0) + (opt.sample !== undefined ? opt.sample.length + 2 : 0) + (isCurrent ? 10 : 0))}
               </Text>
               {opt.swatches !== undefined && opt.swatches.length > 0 ? (
                 <>
@@ -119,8 +127,8 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
                   ))}
                 </>
               ) : null}
-              {opt.detail !== undefined ? <Text color={theme.muted}>{`  ${opt.detail}`}</Text> : null}
-              {opt.sample !== undefined ? <Text color={theme.dim}>{`  ${opt.sample}`}</Text> : null}
+              {opt.detail !== undefined ? <Text color={theme.muted} wrap="truncate-end">{`  ${clip(opt.detail)}`}</Text> : null}
+              {opt.sample !== undefined ? <Text color={theme.dim} wrap="truncate-end">{`  ${clip(opt.sample)}`}</Text> : null}
               {isCurrent ? <Text color={theme.success}>{"  ● current"}</Text> : null}
             </Text>
           );
@@ -128,7 +136,7 @@ export function Configurator({ theme, title, options, currentName, onPreview, on
         {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more below`}</Text> : null}
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim}>{"↑/↓ preview · 1-9 quick · enter keep · esc restore"}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip("↑/↓ preview · 1-9 quick · enter keep · esc restore")}</Text>
       </Box>
     </Box>
   );

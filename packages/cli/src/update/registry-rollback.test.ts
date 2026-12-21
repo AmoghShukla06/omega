@@ -64,15 +64,16 @@ function writeHistory(f: Fixture, entries: readonly { packageName: string; versi
   writeFileSync(path.join(f.home, "registry-install-history.json"), `${JSON.stringify({ entries: entries.map((entry) => ({ ...entry, recordedAt: 1 })) })}\n`);
 }
 
-const method = (version: string): InstallMethod => ({ kind: "npm-registry", packageName: PACKAGE, version });
+const method = (version: string, prefix?: string): InstallMethod => ({ kind: "npm-registry", packageName: PACKAGE, version, ...(prefix !== undefined ? { prefix } : {}) });
 
+/** `omega update` (and rollback) for the fixture's global install; the registry says 2.0.0 is the latest. */
 async function run(args: readonly string[], f: Fixture, version: string, extraEnv: NodeJS.ProcessEnv = {}): Promise<{ code: number; text: string }> {
   let text = "";
   const code = await runUpdateCommand(
     args,
-    { env: { ...f.env, ...extraEnv }, stdout: { write: (value: string) => { text += value; return true; } } },
-    method(version),
-    { registryPackageRoot: f.packageRoot }
+    { env: { ...f.env, ...(args[0] === "rollback" ? {} : { FAKE_OMEGA_VERSION: "2.0.0" }), ...extraEnv }, stdout: { write: (value: string) => { text += value; return true; } } },
+    method(version, f.prefix),
+    { registryPackageRoot: f.packageRoot, fetchLatestVersion: async () => "2.0.0" }
   );
   return { code, text };
 }
@@ -84,11 +85,14 @@ const historyFiles = (f: Fixture): string[] => {
 const history = (f: Fixture): { entries: { packageName: string; version: string; prefix: string }[] } => JSON.parse(readFileSync(historyFiles(f)[0]!, "utf8"));
 
 describe("registry install: omega update records what it will replace", () => {
-  it("records the package, version and npm prefix, and still prints the npm command", async () => {
+  it("records the package, version and npm prefix, prints the npm command, runs it for that prefix and confirms the new version", async () => {
     const f = fixture();
     const { code, text } = await run([], f, "1.0.0");
-    expect(code).toBe(0);
-    expect(text).toContain(`npm install -g ${PACKAGE}@latest`);
+    expect(code, text).toBe(0);
+    expect(text).toContain(`$ npm i -g --prefix ${f.prefix} ${PACKAGE}@latest`);
+    expect(readFileSync(f.log, "utf8").trimEnd().split("\n")).toEqual(["i", "-g", "--prefix", f.prefix, `${PACKAGE}@latest`]);
+    expect(text).toContain("updated omega 1.0.0 → 2.0.0");
+    expect(text).toContain("`omega update rollback --yes` puts 1.0.0 back");
     expect(history(f).entries).toEqual([expect.objectContaining({ packageName: PACKAGE, version: "1.0.0", prefix: f.prefix })]);
   });
 
@@ -103,6 +107,7 @@ describe("registry install: omega update rollback", () => {
   async function updated(): Promise<Fixture> {
     const f = fixture();
     await run([], f, "1.0.0"); // recorded while 1.0.0 was installed; npm then installed 2.0.0
+    rmSync(f.log, { force: true }); // the update's own npm run; each test below reads only the rollback's
     return f;
   }
 
@@ -121,6 +126,8 @@ describe("registry install: omega update rollback", () => {
     expect(code).toBe(0);
     expect(readFileSync(f.log, "utf8").trimEnd().split("\n")).toEqual(["i", "-g", "--prefix", f.prefix, `${PACKAGE}@1.0.0`]);
     expect(text).toContain("1.0.0");
+    // The background npm update must not put back the version the user just left.
+    expect(JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8"))).toMatchObject({ skippedVersion: "2.0.0", installedBy: "npm" });
   });
 
   it("refuses when the recorded prefix is not the prefix that owns this install", async () => {
@@ -175,6 +182,7 @@ describe("registry install: omega update rollback", () => {
   it("quotes a prefix holding a space and $ in the printed command, and hands it to npm as one argument", async () => {
     const f = fixture("pre fix$HOME");
     await run([], f, "1.0.0");
+    rmSync(f.log, { force: true }); // the update's own npm run
     const dry = await run(["rollback"], f, "2.0.0");
     expect(dry.code).toBe(0);
     expect(dry.text).toContain(`will run: npm i -g --prefix '${f.prefix}' ${PACKAGE}@1.0.0`);

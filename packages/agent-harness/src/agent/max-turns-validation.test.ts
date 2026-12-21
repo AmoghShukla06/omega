@@ -39,7 +39,7 @@ function workdirRoot(): string {
 describe("AgentTaskInput.maxTurns is validated (L01-F5)", () => {
   it.each([0, -3, Number.NaN, 1.5])("resolves maxTurns %s as failed with the reason and no model call", async (maxTurns) => {
     const { provider, requests } = counting();
-    const result = await createHarnessAgent({ profile: leanProfile(), provider, workdirRoot: workdirRoot() }).runTask({
+    const result = await createHarnessAgent({ profile: leanProfile(), provider, workdirRoot: workdirRoot(), sandboxKind: "local" }).runTask({
       taskId: "t-invalid",
       goal: "Say done.",
       maxTurns
@@ -51,7 +51,7 @@ describe("AgentTaskInput.maxTurns is validated (L01-F5)", () => {
 
   it("runs a valid limit (control)", async () => {
     const { provider, requests } = counting();
-    const result = await createHarnessAgent({ profile: leanProfile(), provider, workdirRoot: workdirRoot() }).runTask({
+    const result = await createHarnessAgent({ profile: leanProfile(), provider, workdirRoot: workdirRoot(), sandboxKind: "local" }).runTask({
       taskId: "t-valid",
       goal: "Say done.",
       maxTurns: 3

@@ -292,17 +292,23 @@ describe("GitHub Releases standalone installer classification & end-to-end self-
       classifyInstall({
         entryPath: "/opt/homebrew/Cellar/omega/1.0.1/libexec/package/omega-launch.cjs",
         nearestPackage: manifest,
-        ownedByInstaller: false
+        ownedByInstaller: false,
+        homebrewKeg: { prefix: "/opt/homebrew", kegVersion: "1.0.1" }
       })
-    ).toEqual({ kind: "homebrew", formula: "future-agi/tap/omega", version: "1.0.1" });
+    ).toEqual({ kind: "homebrew", formula: "future-agi/tap/omega", version: "1.0.1", prefix: "/opt/homebrew" });
 
     expect(
       classifyInstall({
         entryPath: "/usr/local/lib/node_modules/@future-agi/omega/omega-launch.cjs",
         nearestPackage: manifest,
-        ownedByInstaller: false
+        ownedByInstaller: false,
+        npmGlobalPrefix: "/usr/local"
       })
-    ).toEqual({ kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.1" });
+    ).toEqual({ kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.1", prefix: "/usr/local" });
+    // A Cellar path without Homebrew's receipt (the probe found no keg) is not Homebrew's.
+    expect(
+      classifyInstall({ entryPath: "/opt/homebrew/Cellar/omega/1.0.1/libexec/package/omega-launch.cjs", nearestPackage: manifest, ownedByInstaller: false }).kind
+    ).toBe("npm-registry");
   });
 
   it("Homebrew --check reads the tap formula rather than registry.npmjs.org", async () => {

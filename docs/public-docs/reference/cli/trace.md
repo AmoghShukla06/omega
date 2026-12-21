@@ -246,7 +246,7 @@ For HTTP 404, see [Recover from a run not found error](#recover-from-a-run-not-f
 
 <details><summary>Source</summary>
 
-Arguments, checks and output: `packages/cli/src/trace-remote.ts:301-416`. Statuses: `packages/cli/src/trace-remote.ts:30`. Run lookup by trace id: `packages/cli/src/trace-remote.ts:102-117`. The step tree lines: `packages/cli/src/trace-remote.ts:253-275`. The asking and asked run lines: `packages/cli/src/trace-remote.ts:286-299` and `packages/cli/src/run-trace-words.ts:44-98`. The missing-run hint: `packages/cli/src/run-trace-words.ts:176-182`. Exit 2 for usage and 1 for transport and response errors: `packages/cli/src/studio-read-remote.ts:120`. The endpoints are `GET /studio/v1/runs`, `GET /studio/v1/runs/{runId}/trace` and `GET /studio/v1/runs/{runId}/trace-tree` (`packages/cli/src/trace-remote.ts:1-9`).
+Arguments, checks and output: `packages/cli/src/trace-remote.ts:301-416`. Statuses: `packages/cli/src/trace-remote.ts:30`. Run lookup by trace id: `packages/cli/src/trace-remote.ts:102-117`. The step tree lines: `packages/cli/src/trace-remote.ts:253-275`. The asking and asked run lines: `packages/cli/src/trace-remote.ts:286-299` and `packages/cli/src/run-trace-words.ts:44-98`. The missing-run hint: `packages/cli/src/run-trace-words.ts:176-182`. Exit 2 for usage and 1 for transport and response errors: `packages/cli/src/studio-read-remote.ts:122`. The endpoints are `GET /studio/v1/runs`, `GET /studio/v1/runs/{runId}/trace` and `GET /studio/v1/runs/{runId}/trace-tree` (`packages/cli/src/trace-remote.ts:1-9`).
 
 </details>
 

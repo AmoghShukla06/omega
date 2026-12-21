@@ -150,7 +150,7 @@ describe("organs.adversarialVerify.continueOnRefutation", () => {
     const workdir = mkdtempSync(join(tmpdir(), "refcont-v3-"));
     const sealed = async (profile: typeof base) => {
       const p = probe(["VERDICT: CORRECT"]);
-      const result = await createHarnessAgent({ profile, provider: p.provider })
+      const result = await createHarnessAgent({ profile, provider: p.provider, sandboxKind: "local" })
         .runTask({ taskId: "refcont-v3", goal: "Answer ANSWER.", workdir });
       const attestation = result.executionCompositionAttestation;
       if (attestation === undefined || attestation.canonicality !== "canonical") throw new Error("the attempt sealed no canonical composition");
@@ -170,7 +170,7 @@ describe("organs.adversarialVerify.continueOnRefutation", () => {
   it("on: a skeptic that refutes twice then passes keeps the task working and delivers the passing answer", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: first flaw", "VERDICT: WRONG\nFLAW: second flaw", "VERDICT: CORRECT"]);
     const profile = fullProfile({ organs: withSkeptic(continueOnRefutation(2)) });
-    const result = await createHarnessAgent({ profile, provider: p.provider }).runTask(task("on"));
+    const result = await createHarnessAgent({ profile, provider: p.provider, sandboxKind: "local" }).runTask(task("on"));
     expect(result.status).toBe("completed");
     expect(result.verification).toMatchObject({ status: "verified" });
     expect(p.skeptic()).toHaveLength(3);
@@ -180,7 +180,7 @@ describe("organs.adversarialVerify.continueOnRefutation", () => {
   it("on: a skeptic that always refutes stops after maxContinuations and delivers the refuted answer", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: still wrong"]);
     const profile = fullProfile({ organs: withSkeptic(continueOnRefutation(2)) });
-    const result = await createHarnessAgent({ profile, provider: p.provider }).runTask(task("bound"));
+    const result = await createHarnessAgent({ profile, provider: p.provider, sandboxKind: "local" }).runTask(task("bound"));
     expect(result.status).toBe("completed");
     expect(result.verification).toMatchObject({ status: "refuted" });
     expect(p.skeptic()).toHaveLength(4);
@@ -190,7 +190,7 @@ describe("organs.adversarialVerify.continueOnRefutation", () => {
   it("off (false): the profile accepts false and a refuted answer is delivered after the repair round, with no continuation", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: still wrong"]);
     const profile = fullProfile({ organs: withSkeptic({ continueOnRefutation: false }) });
-    const result = await createHarnessAgent({ profile, provider: p.provider }).runTask(task("off-false"));
+    const result = await createHarnessAgent({ profile, provider: p.provider, sandboxKind: "local" }).runTask(task("off-false"));
     expect(result.status).toBe("completed");
     expect(result.verification).toMatchObject({ status: "refuted" });
     expect(p.skeptic()).toHaveLength(2);
@@ -208,7 +208,7 @@ describe("organs.adversarialVerify.continueOnRefutation", () => {
   it("off ({ maxContinuations: 0 }) still works and delivers after the repair round (control)", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: still wrong"]);
     const profile = fullProfile({ organs: withSkeptic(continueOnRefutation(0)) });
-    const result = await createHarnessAgent({ profile, provider: p.provider }).runTask(task("off-zero"));
+    const result = await createHarnessAgent({ profile, provider: p.provider, sandboxKind: "local" }).runTask(task("off-zero"));
     expect(result.verification).toMatchObject({ status: "refuted" });
     expect(p.worker()).toBe(2);
   });
@@ -216,7 +216,7 @@ describe("organs.adversarialVerify.continueOnRefutation", () => {
   it("on: the profile's turn limit still wins", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: still wrong"]);
     const profile = fullProfile({ maxTurns: 3, organs: withSkeptic(continueOnRefutation(5)) });
-    const result = await createHarnessAgent({ profile, provider: p.provider }).runTask(task("turns"));
+    const result = await createHarnessAgent({ profile, provider: p.provider, sandboxKind: "local" }).runTask(task("turns"));
     expect(result.verification).toMatchObject({ status: "refuted" });
     expect(p.worker()).toBe(3);
     expect(p.skeptic()).toHaveLength(3);
@@ -224,7 +224,7 @@ describe("organs.adversarialVerify.continueOnRefutation", () => {
 
   it("on by default: unset, core's 2 continuations follow the repair round", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: still wrong"]);
-    const result = await createHarnessAgent({ profile: fullProfile({ organs: withSkeptic({}) }), provider: p.provider }).runTask(task("default"));
+    const result = await createHarnessAgent({ profile: fullProfile({ organs: withSkeptic({}) }), provider: p.provider, sandboxKind: "local" }).runTask(task("default"));
     expect(result.status).toBe("completed");
     expect(result.verification).toMatchObject({ status: "refuted" });
     expect(p.skeptic()).toHaveLength(4);
@@ -233,7 +233,7 @@ describe("organs.adversarialVerify.continueOnRefutation", () => {
 
   it("off ({ maxContinuations: 0 }): one repair round, then the refuted answer is delivered", async () => {
     const p = probe(["VERDICT: WRONG\nFLAW: still wrong"]);
-    const result = await createHarnessAgent({ profile: fullProfile({ organs: withSkeptic(continueOnRefutation(0)) }), provider: p.provider }).runTask(task("off"));
+    const result = await createHarnessAgent({ profile: fullProfile({ organs: withSkeptic(continueOnRefutation(0)) }), provider: p.provider, sandboxKind: "local" }).runTask(task("off"));
     expect(result.status).toBe("completed");
     expect(result.verification).toMatchObject({ status: "refuted" });
     expect(p.skeptic()).toHaveLength(2);

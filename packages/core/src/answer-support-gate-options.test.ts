@@ -4,7 +4,7 @@ import { InMemoryMemoryStore, renderContextPack } from "@omega/memory/stores";
 import { assembleContextPack, type ContextAssemblyOptions } from "./contexts.js";
 import type { AgentSpec, JsonObject, RuntimeContext } from "./types.js";
 
-// OME-1345: three default-off options on the answer subject support gate. Synthetic memories only; contract text only.
+// three default-off options on the answer subject support gate. Synthetic memories only; contract text only.
 const clock = vi.hoisted(() => ({ sequence: 0 }));
 vi.mock("./id.js", () => ({ createId: (prefix: string) => `${prefix}_${clock.sequence++}`, nowIso: () => "2026-01-01T00:00:00.000Z" }));
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });

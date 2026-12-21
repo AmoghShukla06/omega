@@ -38,7 +38,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   // Re-recorded at port round 4b: 30 of 90 lines differ from 92d890d09's, all in screenMemoryRecordForWrite's result,
   // which R1-memory-b (eff58e7fb) routes through memory's screenMemoryRecordWrite: 29 lose `findings: 0`, and one screened
   // scope id is the record's orgId before its scope name (memory-store-write-gate.ts:101). Before: 3a05eb99.
-  // Re-recorded for OME-70's untrusted recall header: 30 of 90 lines differ, every one EmbodiedLayeredMemory.recall's
+  // Re-recorded for's untrusted recall header: 30 of 90 lines differ, every one EmbodiedLayeredMemory.recall's
   // context block, which now opens with the untrusted-data notice and gives each entry's text as one JSON string
   // (embodied-layered-memory.ts). The shared-plane and screen lines are byte-equal. Before: 5f4d654c.
   planesAndScreens: "f1dda82f2edfa42a489d85c14267ce9f5d6d1e6e2724627717a9d62c8443f428",

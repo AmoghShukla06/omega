@@ -54,7 +54,7 @@ describe.each(POSTURES)("redaction inside a locked step's publish keeps the reco
     const at = await seeded(options);
     // The step lists Bo as erased and removes him without redacting his log text (what an erase killed before its redaction leaves): the
     // flush wrapper redacts the erased id's text in this same publish, with its anchor.
-    await (at.store as unknown as Internals).flush(() => { (at.store as unknown as Internals).erased.set(at.bo.id, new Date().toISOString()); noteErasedRecordPlace(at.store, (at.store as unknown as { records: Map<string, unknown> }).records.get(at.bo.id), true); (at.store as unknown as { records: Map<string, unknown> }).records.delete(at.bo.id); }); // OME-69 v3.8 (V3): the place is noted with the id in one step, as an erase notes it (memory.ts:4344)
+    await (at.store as unknown as Internals).flush(() => { (at.store as unknown as Internals).erased.set(at.bo.id, new Date().toISOString()); noteErasedRecordPlace(at.store, (at.store as unknown as { records: Map<string, unknown> }).records.get(at.bo.id), true); (at.store as unknown as { records: Map<string, unknown> }).records.delete(at.bo.id); }); // v3.8 (V3): the place is noted with the id in one step, as an erase notes it (memory.ts:4344)
     const reopened = at.open();
     const operations = await reopened.listOperations();
     expect(JSON.stringify(operations)).not.toContain(TAG_CANARY);

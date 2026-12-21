@@ -135,7 +135,7 @@ describe("last response slash command", () => {
     expect(h.output()).toMatch(/workflow route: .*\| inspect=\/route last --json/u);
   });
 
-  it("keeps the workflow line out of default output and shows it under /verbose (OME-2613)", () => {
+  it("keeps the workflow line out of default output and shows it under /verbose", () => {
     const plain = (): ChatWorkflowTurnReceipt => ({
       ...workflowReceipt(),
       routeMode: "direct",

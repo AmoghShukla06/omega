@@ -5,6 +5,6 @@
   "team": { "folder": "base", "title": "A starter team", "tagline": "A starting point for a team of agents: one front-desk agent with a tool, ready to grow.", "emoji": "👥", "from": "indigo", "to": "purple", "tags": ["starter", "team"] },
   "workflow": { "folder": "base", "title": "A starter workflow", "tagline": "A starting point for a workflow: one agent step that calls a tool and answers.", "emoji": "🔁", "from": "green", "to": "blue", "tags": ["starter", "workflow"] },
   "skill": { "folder": "skill", "title": "A starter skill", "tagline": "A skill pack with one SKILL.md that tells an agent how to write release notes.", "emoji": "🧩", "from": "purple", "to": "pink", "tags": ["starter", "skill"] },
-  "plugin": { "folder": "plugin", "title": "A starter plugin", "tagline": "A plugin that declares one MCP server with a greet tool, installed switched off.", "emoji": "🔌", "from": "yellow", "to": "green", "tags": ["starter", "plugin"] },
+  "plugin": { "folder": "plugin", "title": "A starter plugin", "tagline": "A plugin that declares one MCP server with a greet tool; pass --disabled to keep it off.", "emoji": "🔌", "from": "yellow", "to": "green", "tags": ["starter", "plugin"] },
   "mcp": { "folder": "mcp", "title": "A starter MCP server", "tagline": "An MCP server over stdio with one greet tool, and a client that calls it.", "emoji": "🛰️", "from": "gray", "to": "blue", "tags": ["starter", "mcp"] }
 }

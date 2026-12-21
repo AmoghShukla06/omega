@@ -47,13 +47,14 @@ The suite and how it finds the package are `packages/memory/src/backends/memory-
 <!-- steps -->
 ### Install the package
 
-Install the version the conformance suite ran against. It ships prebuilt native binaries; on a platform without one, loading it fails.
-
-Not run by CI:
+Install the tested version (prebuilt native binaries; loading fails without one). Use `pnpm add -w` in the Omega workspace (`npm install` fails on `workspace:` deps; standalone projects: `npm install @lancedb/lancedb@0.37.1`). Not run by CI:
 
 <!-- verified-by: examples/docs/integrations/memory/m07/lancedb.test.ts -->
 ```text
-npm install @lancedb/lancedb@0.37.1
+pnpm add -w @lancedb/lancedb@0.37.1
+# On pnpm 10+, approve native build scripts if pnpm blocks them:
+pnpm approve-builds
+# (or add "@lancedb/lancedb" to pnpm.onlyBuiltDependencies in package.json and run pnpm rebuild @lancedb/lancedb)
 ```
 
 ### Open the store

@@ -3,18 +3,18 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/erasure-and-retention.md": {
-      "packages/cli/src/memory-command.ts:708-752": [{ "text": "]", "sha": "15b2b9f0ed16" }],
+      "packages/cli/src/memory-command.ts:729-773": [{ "text": "]", "sha": "15b2b9f0ed16" }],
       "packages/memory/src/event-log/event-log.ts:551-561": [{ "text": "const scope = requireScope(input.scope);", "sha": "a71cbe0f864f" }],
       "packages/memory/src/event-log/event-log.ts:616-619": [{ "text": "private seal(base: Record<string, unknown>): MemoryEvent {", "sha": "fc2e0da61407" }],
       "packages/memory/src/event-log/validation.ts:53-64": [{ "text": "export function requireScope(scope: OmegaMemoryScopeRef): OmegaMemoryScopeRef {", "sha": "4460fa412e9c" }],
-      "packages/memory/src/memory-deletion.ts:120-218": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "3865586d1828" }],
-      "packages/memory/src/memory-deletion.ts:125-198": [{ "text": "allVerified: failures.length === 0,", "sha": "78441a62ce47" }],
-      "packages/memory/src/memory-deletion.ts:129-205": [{ "text": "}", "sha": "b5bf2c143763" }],
+      "packages/memory/src/memory-deletion.ts:120-218": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "843a6206bc8a" }],
+      "packages/memory/src/memory-deletion.ts:125-198": [{ "text": "allVerified: failures.length === 0,", "sha": "fd7548756cac" }],
+      "packages/memory/src/memory-deletion.ts:129-205": [{ "text": "}", "sha": "19473a78f103" }],
       "packages/memory/src/memory-deletion.ts:135": [{ "text": "* Requires an exposed `MemoryConnector`. Tenant views do not cascade or disclose hidden link ids;", "sha": "2d31fd04f874" }],
       "packages/memory/src/memory-deletion.ts:169-178": [{ "text": "* @default 5", "sha": "b8cff27a278a" }],
       "packages/memory/src/memory-deletion.ts:194": [{ "text": "readonly cascadedLinkIds: string[];", "sha": "3d73a4d4d12e" }],
       "packages/memory/src/memory-deletion.ts:200-217": [{ "text": "* True when prior op-log content was not scrubbed or cannot be verified: redaction is unavailable,", "sha": "2fca22f6576a" }],
-      "packages/memory/src/memory-deletion.ts:721-738": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "2650fe3bb2a9" }],
+      "packages/memory/src/memory-deletion.ts:721-738": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
       "packages/memory/src/memory-deletion.ts:73-110": [{ "text": "}", "sha": "b838430c3591" }],
       "packages/memory/src/memory-expired-purge.ts:183-198": [{ "text": "for (const candidate of plan.candidates) {", "sha": "f247f42951fb" }],
       "packages/memory/src/memory-graph-recall.ts:43-53": [{ "text": "* `resolveMemoryGraphSearchOptions` takes the records that already passed the caller's scope/expiry", "sha": "68f67a100d2d" }],
@@ -49,8 +49,8 @@
       "packages/memory/src/service/service.ts:230-259": [{ "text": "write(principal: MemoryPrincipal, node: string, input: MemoryWriteInput): MemoryEvent {", "sha": "0a24dcc7ad37" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
       "packages/memory/src/stores/memory.ts:3049-3059": [{ "text": "/**", "sha": "68b711c5744e" }],
-      "packages/memory/src/stores/memory.ts:3595-3601": [{ "text": "}", "sha": "1606327a106f" }],
-      "packages/memory/src/stores/memory.ts:4955-4961": [{ "text": "", "sha": "a7b7d118bce0" }]
+      "packages/memory/src/stores/memory.ts:3701-3707": [{ "text": "}", "sha": "1606327a106f" }],
+      "packages/memory/src/stores/memory.ts:5097-5103": [{ "text": "", "sha": "a7b7d118bce0" }]
     }
   }
 }

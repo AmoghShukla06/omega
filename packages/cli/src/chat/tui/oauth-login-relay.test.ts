@@ -21,6 +21,36 @@ describe("createOAuthLoginGate", () => {
     gate.end();
     expect(gate.begin("openai")).toBeUndefined();
   });
+
+  it("the refusal names the way out (Esc or /login cancel) instead of only the five-minute wait", () => {
+    const gate = createOAuthLoginGate();
+    gate.begin("openai");
+    const refusal = gate.begin("openai");
+    expect(refusal).toContain("stop it with Esc or /login cancel");
+    expect(refusal).not.toContain("5 minutes");
+  });
+
+  it("hands each waiting login its own abort signal; cancel() aborts it and says whose it was", () => {
+    const gate = createOAuthLoginGate();
+    expect(gate.signal()).toBeUndefined();
+    expect(gate.cancel()).toBeUndefined();
+    gate.begin("openai");
+    const signal = gate.signal()!;
+    expect(gate.waiting()).toBe("openai");
+    expect(signal.aborted).toBe(false);
+    expect(gate.cancel()).toBe("openai");
+    expect(signal.aborted).toBe(true);
+    // A second cancel while the flow is still unwinding has nothing left to stop.
+    expect(gate.cancel()).toBeUndefined();
+    // The slot stays held until the flow's own finally frees it.
+    expect(gate.begin("xai")).toContain("already waiting");
+    gate.end();
+    expect(gate.waiting()).toBeUndefined();
+    expect(gate.begin("xai")).toBeUndefined();
+    expect(gate.signal()).not.toBe(signal);
+    expect(gate.signal()!.aborted).toBe(false);
+    expect(gate.cancel()).toBe("xai");
+  });
 });
 
 describe("createTuiOAuthLoginIo (X03: the terms are asked on the TUI's card, never refused for want of a terminal)", () => {

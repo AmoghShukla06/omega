@@ -538,6 +538,8 @@ class SandboxInfo:
     created_at: Optional[str] = None
     isolation_statement: Optional[str] = None
     raw: dict[str, Any] = dataclasses.field(default_factory=dict)
+    #: String labels set with ``Sandbox.create(metadata=...)``; filter on them with ``Sandbox.list(metadata=...)``.
+    metadata: dict[str, str] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -709,7 +711,14 @@ def _parse_sandbox_info(raw: Any) -> SandboxInfo:
         created_at=record.get("createdAt") if isinstance(record.get("createdAt"), str) else None,
         isolation_statement=_extract_isolation_statement(record),
         raw=dict(record),
+        metadata=_parse_metadata(record.get("metadata")),
     )
+
+
+def _parse_metadata(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}
 
 
 def _parse_snapshot_info(sandbox_id: str, raw: Any) -> SnapshotInfo:
@@ -1499,8 +1508,19 @@ class Sandbox:
         org_id: Optional[str] = None,
         headers: Optional[Mapping[str, str]] = None,
         timeout: float = 60.0,
+        metadata: Optional[Mapping[str, str]] = None,
     ) -> list[SandboxInfo]:
-        """List sandboxes in the scoped workspace."""
+        """List sandboxes in the scoped workspace.
+
+        ``metadata`` keeps only sandboxes whose labels contain every given
+        ``key: value`` pair. The server filters with ``?metadata=key=value``;
+        the result is checked here too, so a server that ignores the filter
+        never widens the list.
+        """
+        wanted = {str(k): str(v) for k, v in (metadata or {}).items()}
+        for key in wanted:
+            if not key:
+                raise ValueError("metadata keys must be non-empty")
         http = _SandboxHttp(
             base_url=base_url,
             token=token,
@@ -1512,11 +1532,15 @@ class Sandbox:
             headers=headers,
             timeout=timeout,
         )
-        raw = http.json_request("GET", "/workspace/sandboxes")
+        query = urlencode([("metadata", f"{k}={v}") for k, v in wanted.items()])
+        raw = http.json_request("GET", "/workspace/sandboxes" + (f"?{query}" if query else ""))
         items = raw.get("sandboxes")
         if not isinstance(items, list):
             return []
-        return [_parse_sandbox_info(item) for item in items]
+        infos = [_parse_sandbox_info(item) for item in items]
+        return [
+            info for info in infos if all(info.metadata.get(k) == v for k, v in wanted.items())
+        ]
 
     @classmethod
     def volume_create(

@@ -1,5 +1,5 @@
 /**
- * OME-963 NAMES-1/2/3 (fi-security ca58011a): the ingest reads a caller's document and chunks ONCE, into a plain-data
+ * NAMES-1/2/3 (fi-security ca58011a): the ingest reads a caller's document and chunks ONCE, into a plain-data
  * snapshot, at the ingest entry; the secret screen reads that snapshot and the writer writes it, and neither reads the
  * caller's objects again. A value that changes between two reads (a getter, a Proxy trap) therefore cannot differ
  * between what is screened and what is stored.

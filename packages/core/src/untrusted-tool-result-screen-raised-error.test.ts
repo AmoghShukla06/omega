@@ -1,5 +1,5 @@
 /**
- * OME-531 step 7 (RED): a screened tool's failure keeps the text the tool raised in `toolResults` and on the trace,
+ * step 7 (RED): a screened tool's failure keeps the text the tool raised in `toolResults` and on the trace,
  * while the model reads only the screened text; and a run traces `tool.result.screened` when the screen replaced text.
  *
  * A scripted two-turn provider calls one tool, then answers. The MCP tool calls a scripted in-process `McpClient`; no
@@ -93,7 +93,7 @@ const throwing = (): McpCallToolResult => {
   throw new Error(THROWN_TEXT);
 };
 
-describe("OME-531 step 7: a screened failure keeps the raised text outside the model", () => {
+describe("step 7: a screened failure keeps the raised text outside the model", () => {
   it("an MCP isError result: toolResults keep the server's text, the model reads the screened text", async () => {
     const { provider, output } = await runWith(await mcpTool(isErrorResult));
     expect(output.toolResults[0]?.ok).toBe(false);
@@ -170,7 +170,7 @@ describe("OME-531 step 7: a screened failure keeps the raised text outside the m
   });
 });
 
-describe("OME-531 step 7: tool.result.screened names the call and what was screened, with no screened text", () => {
+describe("step 7: tool.result.screened names the call and what was screened, with no screened text", () => {
   it("a screened isError result traces one tool.result.screened event", async () => {
     const { events } = await runWith(await mcpTool(isErrorResult));
     const screened = events.filter((event) => event.kind === "tool.result.screened");

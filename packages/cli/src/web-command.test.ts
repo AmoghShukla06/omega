@@ -538,11 +538,12 @@ function apiFetch(h: WebChatServerHandle, apiPath: string, init: RequestInit = {
   return fetch(`${h.url}${apiPath}`, { ...init, headers });
 }
 
-/** Redeem the printed `running at <launchUrl>` once: the plain origin plus the session cookie it sets. */
-async function redeemLaunchUrl(printed: string): Promise<{ readonly base: string; readonly cookie: string }> {
+/** Redeem the printed `running at <launchUrl>` once: the plain origin plus the session header from its URL fragment. */
+async function redeemLaunchUrl(printed: string): Promise<{ readonly base: string; readonly headers: Record<string, string> }> {
   const resp = await fetch(printed, { redirect: "manual" });
-  const cookie = (resp.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-  return { base: new URL(printed).origin, cookie };
+  const loc = resp.headers.get("location") ?? "";
+  const token = /^\/#s=([A-Za-z0-9_-]+)$/.exec(loc)?.[1] ?? "";
+  return { base: new URL(printed).origin, headers: { "x-omega-web-session": token } };
 }
 
 /** A raw HTTP call to the local server with full header control (fetch cannot forge Host). */
@@ -883,7 +884,7 @@ describe("omega web — CLI entry (webCommand)", () => {
       run = startWebCommand(["--backend", "echo", "--port", "0", "--spec", specPath]);
       expect(await settleOrStart(run)).toBe("started");
       const session = await redeemLaunchUrl(/running at (\S+)/.exec(run.stdout())?.[1] ?? "");
-      const data = (await (await fetch(`${session.base}/api/overview`, { headers: { cookie: session.cookie } })).json()) as { overview: { agent: string } };
+      const data = (await (await fetch(`${session.base}/api/overview`, { headers: session.headers })).json()) as { overview: { agent: string } };
       expect(data.overview.agent).toBe("Billing Desk");
     } finally {
       if (ttyDescriptor === undefined) Reflect.deleteProperty(process.stdout, "isTTY");
@@ -919,7 +920,7 @@ describe("omega web — CLI entry (webCommand)", () => {
       const stderr = run.stderr();
       const warnings = stderr.split("\n").filter((line) => line.startsWith("warning:"));
       expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toMatch(/--allow-remote serves the web GUI over plain HTTP, with no TLS here/);
+      expect(warnings[0]).toMatch(/--allow-remote exposes the unauthenticated web GUI \(authenticates no one\) over plain HTTP, with no TLS here/);
       expect(warnings[0]).toMatch(/TLS-terminating proxy/);
       expect(warnings[0]).not.toContain("192.0.2.1");
       expect(stderr).toContain("fixture bind failure");
@@ -945,13 +946,13 @@ describe("omega web — CLI entry (webCommand)", () => {
       expect(await settleOrStart(run)).toBe("started");
       const printed = /running at (\S+)/.exec(run.stdout())?.[1];
       expect(printed).toBeDefined();
-      const { base: url, cookie } = await redeemLaunchUrl(printed!);
-      expect((await fetch(`${url}/api/overview`, { headers: { cookie } })).status).toBe(200);
+      const { base: url, headers } = await redeemLaunchUrl(printed!);
+      expect((await fetch(`${url}/api/overview`, { headers })).status).toBe(200);
       const sigterm = run.addedListeners("SIGTERM");
       expect(sigterm).toHaveLength(1);
       sigterm[0]!("SIGTERM");
       expect(await run.done).toBe(0);
-      await expect(fetch(`${url}/api/overview`, { headers: { cookie } })).rejects.toThrow();
+      await expect(fetch(`${url}/api/overview`, { headers })).rejects.toThrow();
       // Both listeners are removed once the server closes, so nothing leaks into the next run.
       expect(run.addedListeners("SIGTERM")).toHaveLength(0);
       expect(run.addedListeners("SIGINT")).toHaveLength(0);

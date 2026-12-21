@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/background/memory-comparison.md": {
       "packages/memory/src/graph/index.ts:10-18": [{ "text": "* ## Invariants", "sha": "069d08fc9a6d" }],
-      "packages/memory/src/stores/memory.ts:11655-11699": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "4ae616e1c1c0" }],
+      "packages/memory/src/stores/memory.ts:11797-11841": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "4ae616e1c1c0" }],
       "packages/memory/src/temporal/types.ts:134-135": [{ "text": "* Id of an UNRESOLVED {@link TemporalContradictionDecision} this fact is party to. While set, the", "sha": "938b392713c0" }],
       "packages/memory/src/temporal/usage-decay.ts:29": [{ "text": "* 4. **`/(1 + crowding * (linkedCount - 1)^2)`** — mem0's anti-popularity penalty", "sha": "2c11ac152435" }],
       "packages/memory/src/temporal/usage-decay.ts:75": [{ "text": "/** Coefficient of the quadratic anti-popularity penalty (mem0's 0.001). */", "sha": "f463d8fb0afb" }],

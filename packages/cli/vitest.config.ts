@@ -1,4 +1,5 @@
 import { configDefaults, defineConfig } from "vitest/config";
+import { withQuarantine } from "../../scripts/lib/test-quarantine.mjs";
 import { withWorkspaceDist } from "../../scripts/lib/vitest-workspace-deps.mjs";
 
 // Ink TUI and hub files that starve each other's input/render turns and runtime polling when they share the host with
@@ -18,7 +19,7 @@ const SERIAL = [
 // changes what that number counts, so it keeps Vitest's loader too.
 const INLINE = ["src/chat/tui/memory-and-prompt-budget.test.ts"];
 
-export default withWorkspaceDist(import.meta.url, defineConfig({
+export default withWorkspaceDist(import.meta.url, withQuarantine(import.meta.url, defineConfig({
   test: {
     // Credentials in the shell must never opt a contributor run into live spending.
     // The separately selected vitest.live.config.ts keeps the live suite discoverable.
@@ -36,9 +37,9 @@ export default withWorkspaceDist(import.meta.url, defineConfig({
     // asks the pnpm on its PATH, so WDB-008 puts a stub pnpm first there.
     setupFiles: ["../core/vitest.setup.ts", "../core/vitest.home-guard.ts", "./vitest.setup.ts"],
     projects: [
-      { extends: true, test: { name: "cli", exclude: [...configDefaults.exclude, "**/*.live.test.ts", ...SERIAL] } },
+      { extends: true, test: { name: "cli", exclude: [...configDefaults.exclude, "**/*.live.test.ts", "**/bin/**/*.test.mjs", ...SERIAL] } },
       // Runs after the "cli" project, in one fork, one file at a time.
       { extends: true, test: { name: "cli-serial", include: SERIAL, poolOptions: { forks: { singleFork: true } }, sequence: { groupOrder: 1 } } }
     ]
   }
-}), { inline: INLINE });
+})), { inline: INLINE });

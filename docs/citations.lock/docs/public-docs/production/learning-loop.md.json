@@ -10,7 +10,7 @@
       "packages/core/src/causal-attribution.ts:505-537": [{ "text": "export function proposeRollback(input: ProposeRollbackInput): OmegaRollbackProposal {", "sha": "f2311a5e0c04" }],
       "packages/core/src/learning-dataset.ts:93-106": [{ "text": "export function weakTaskDatasetRowFromLearningExperience(", "sha": "b7dcb26c3234" }],
       "packages/core/src/learning-genealogy.ts:236-421": [{ "text": "export function buildLearningGenealogy(input: BuildLearningGenealogyInput): OmegaLearningGenealogy {", "sha": "d448f71fb573" }],
-      "packages/core/src/learning.ts:7012-7020": [{ "text": "function isPromotionBlocked(metadata?: JsonObject): boolean {", "sha": "15a737eeb718" }],
+      "packages/core/src/learning.ts:7327-7335": [{ "text": "function isPromotionBlocked(metadata?: JsonObject): boolean {", "sha": "15a737eeb718" }],
       "packages/core/src/lifelong-retention.ts:184-330": [{ "text": "export function computeLifelongRetention(", "sha": "d766ce31bee6" }],
       "packages/core/src/lifelong-retention.ts:232-251": [{ "text": "// --- Regressions detected by the replay gate in this cycle ---", "sha": "f13ee190ba51" }],
       "packages/core/src/negative-learning-store.ts:130-182": [{ "text": "export function negativeLearningKey(input: OmegaNegativeLearningKeyInput): string {", "sha": "007f3264de99" }],

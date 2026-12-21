@@ -8,7 +8,7 @@
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:208-234": [{ "text": "const beforeRecords = await withDelegatedWorkArtifactStore(delegatedWorkStorePathValue, (store) => store.list());", "sha": "c924db66395b" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:296": [{ "text": "const minimumScore = optionalFloat(args, \"--minimum-score\") ?? optionalFloat(args, \"--min-score\") ?? 0.9;", "sha": "c8d6ac6801b2" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:370": [{ "text": "return kitResult.ready || hasFlag(args, \"--allow-failed\") ? 0 : 1;", "sha": "ceccd35ac1e6" }],
-      "packages/cli/src/delegated-work-mailbox-run-command.ts:334": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }],
+      "packages/cli/src/delegated-work-mailbox-run-command.ts:335": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }],
       "packages/cli/src/delegated-work-receipt-command.ts:331": [{ "text": "return hasFlag(args, \"--check\") && receipt.status !== \"approved\" ? 1 : 0;", "sha": "d075c054cea5" }],
       "packages/cli/src/delegated-work-receipt-command.ts:459": [{ "text": "return hasFlag(args, \"--check\") && (receipt.status === \"blocked\" || receipt.status === \"rejected\") ? 1 : 0;", "sha": "261522248ef3" }],
       "packages/cli/src/delegated-work-receipt-command.ts:728-832": [{ "text": "for (const reviewRecordId of reviewRecordIds) {", "sha": "f8697e56dadb" }],
@@ -37,7 +37,7 @@
       "packages/core/src/delegated-work.ts:6393-6413": [{ "text": "function mergeStatusFromEvidence(input: {", "sha": "23fdcacb529c" }],
       "packages/core/src/delegated-work.ts:6415-6431": [{ "text": "function restStatusFromEvidence(input: {", "sha": "69621ef051ea" }],
       "packages/core/src/delegated-worker-adapters.ts:187-200": [{ "text": "", "sha": "769b431ac11b" }],
-      "packages/core/src/sandbox.ts:589": [{ "text": "mode: ownField(this.policy, \"confineShell\") ?? \"off\",", "sha": "a9d957891eb1" }]
+      "packages/core/src/sandbox.ts:610": [{ "text": "mode: ownField(this.policy, \"confineShell\") ?? \"off\",", "sha": "a9d957891eb1" }]
     }
   }
 }

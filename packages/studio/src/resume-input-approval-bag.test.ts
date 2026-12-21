@@ -1,4 +1,4 @@
-// OME-842: an approval's control bag value may carry edited input (`arguments`, with approved true), a reviewer's
+// an approval's control bag value may carry edited input (`arguments`, with approved true), a reviewer's
 // instruction (`response`, with approved false, standing in for a reason) and who decided (`approvedBy`). The boolean
 // and `{ approved, reason, calls }` values read as before.
 import { describe, expect, it } from "vitest";

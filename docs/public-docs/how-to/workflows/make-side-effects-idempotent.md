@@ -114,12 +114,17 @@ export function checkout(order: Order, journal: OmegaDurableTaskJournalStore, ta
 
 <!-- annotations -->
 1. By default a step's key is a hash of the task, epoch and step ids (and of a `tenancy` the epoch names), so the same order maps to the same journal records.
-2. One JSON file behind a cross-process lock. `await SqliteOmegaDurableTaskJournalStore.open(path)` keeps the journal in SQLite instead.
+2. One JSON file behind a cross-process lock; `await SqliteOmegaDurableTaskJournalStore.open(path)` keeps it in SQLite instead.
 3. Before a handler runs, its step is journaled `started` with a claim that keeps a second driver out; when it returns, `succeeded` with its result. When it throws, the step is `failed` and the epoch stops. `takeOverStepIds` lists the claims it may take over.
+
+| File journal retention option | Default | Behavior |
+| --- | --- | --- |
+| `maxTerminalRecords` | `4096` | Default cap on completed-epoch records kept before a save prunes older ones (pass `Infinity` to disable automatic pruning). Under a finite cap, an epoch paused at a step boundary or waiting on tool approval without a pending (`started` or `failed`) record looks completed and can be evicted once older than `minTerminalRecordAgeMs` and newer finished epochs exceed the cap. |
+| `minTerminalRecordAgeMs` | `86400000` (24 h) | Minimum age before a completed epoch (every step `succeeded` or `compensated`) may be pruned automatically; epochs with any `started` or `failed` step are never pruned automatically. |
 
 <details><summary>Source</summary>
 
-The epoch runner, the replay of succeeded activities and the journal writes: `packages/core/src/durable-task.ts:862-1068`. The key: `packages/core/src/durable-task.ts:2293-2304`. The file journal: `packages/core/src/durable-task-journal-store.ts:150-170`. The SQLite journal: `packages/core/src/sqlite.ts:1613-1621`.
+The epoch runner, the replay of succeeded activities and the journal writes: `packages/core/src/durable-task.ts:862-1068`. The key: `packages/core/src/durable-task.ts:2293-2304`. The file journal: `packages/core/src/durable-task-journal-store.ts:150-170`. The SQLite journal: `packages/core/src/sqlite.ts:1750-1758`.
 
 </details>
 
@@ -176,7 +181,7 @@ export function undo(order: Order, journal: OmegaDurableTaskJournalStore) {
 
 <details><summary>Source</summary>
 
-Compensation: `packages/core/src/durable-task.ts:2208-2290`. The journal's legal transitions: `packages/core/src/durable-task-journal-store.ts:402-409`.
+Compensation: `packages/core/src/durable-task.ts:2208-2290`. The journal's legal transitions: `packages/core/src/durable-task-journal-store.ts:447-454`.
 
 </details>
 

@@ -1,4 +1,4 @@
-// OME-1160 (S8): `omega memory erase --transcripts` also erases the person's saved chat sessions, the ones `omega chat`
+// (S8): `omega memory erase --transcripts` also erases the person's saved chat sessions, the ones `omega chat`
 // writes to its session store (.omega/chat-sessions.json, per-session records beside it), with one value-free receipt per
 // session in the same receipt folder. A session of another user or another project is not selected. Evidence class:
 // deterministic fixtures through the public CLI entry (memoryCommand) on a FileMemoryStore and the chat's own session store
@@ -38,7 +38,7 @@ interface Seeded {
 
 /** A memory store with one record of dana's, and a session store with 2 sessions of dana, 1 of lee and 1 in another project. */
 async function seed(options: { readonly leeHoldsDanaText?: boolean } = {}): Promise<Seeded> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-erase-transcripts-")); dirs.push(dir);
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-erase-transcripts-")); dirs.push(dir);
   const memory = path.join(dir, "memory.json");
   const sessions = path.join(dir, "chat-sessions.json");
   await new FileMemoryStore(memory).put({ scope: "user", ownerId: "dana", content: "Dana record SYNTH-1160", tags: [], importance: 0.5, metadata: {} } as Parameters<FileMemoryStore["put"]>[0]);
@@ -91,7 +91,7 @@ async function storeBytes(sessions: string): Promise<string> {
 const erase = (seeded: Seeded, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> =>
   run(["erase", ...args, "--store", seeded.memory, "--session-store", seeded.sessions, "--receipt-dir", seeded.receipts]);
 
-describe("omega memory erase --transcripts (OME-1160)", () => {
+describe("omega memory erase --transcripts", () => {
   it("--user dana --transcripts erases dana's 2 saved sessions with a receipt each; lee's session stays", async () => {
     const seeded = await seed();
     const result = await erase(seeded, "--user", "dana", "--transcripts");
@@ -156,9 +156,9 @@ describe("omega memory erase --transcripts (OME-1160)", () => {
     expect(await readdir(seeded.receipts).catch(() => [])).toEqual([]);
   });
 
-  // OME-1254 (fi-security ruling (A), session holders): "Another owner's session whose identical text does NOT derive from
+  // (fi-security ruling (A), session holders): "Another owner's session whose identical text does NOT derive from
   // the subject is NOT counted and NOT mentioned at all (the receipt can verify)." lee typed the same sentence in lee's own
-  // session, so dana's receipt verifies and nothing names lee's session; the paired RED is the OME-1254 describe below.
+  // session, so dana's receipt verifies and nothing names lee's session; the paired RED is the describe below.
   it("another user's session that holds the same text on its own does not hold the receipt and is not named", async () => {
     const seeded = await seed({ leeHoldsDanaText: true });
     const result = await erase(seeded, "--user", "dana", "--transcripts");
@@ -258,12 +258,12 @@ describe("omega memory erase --transcripts (OME-1160)", () => {
   });
 });
 
-// OME-1254 follow-up a (fi-security ruling (A) covers session holders; the fix is scope): a saved session of a user the erase
+// follow-up a (fi-security ruling (A) covers session holders; the fix is scope): a saved session of a user the erase
 // could own (the same user, or no user in the same project or session) holds the receipt and is named; another user's session
 // holds it only when its copy derives from the erased session (a session forked from it, which carries its turns), and is
 // then reported with the derived reason and no session id or user; another user's identical text on its own is not counted
 // and not mentioned. Synthetic data only.
-describe("omega memory erase --transcripts: session holders follow the copy scope (OME-1254)", () => {
+describe("omega memory erase --transcripts: session holders follow the copy scope", () => {
   const DERIVED = "a transcript derived from the erased record still holds the erased text";
   const DANA_2 = turns([DANA_TEXT_2, "Okay."]);
   /** lee forks dana's session dana-2 into `sessionId` and adds lee's own turn: a shared chat holding dana's turn. */
@@ -402,11 +402,11 @@ describe("omega memory erase --transcripts: session holders follow the copy scop
   });
 });
 
-// OME-1301 (fi-security ruling, binding), quoted from the brief: "name the file ONLY when its name contains nothing from another
+// (fi-security ruling, binding), quoted from the brief: "name the file ONLY when its name contains nothing from another
 // owner's scope: no session id outside sessionCouldOwn, checked against the session ids the store knows. Otherwise print
 // 'held by a file in the store folder' with NO file name, in text, --json and the receipt (heldBy keeps no name for it). It still
 // holds the receipt: verified=false (exit as today), since we cannot tell whose it is."
-describe("omega memory erase --transcripts: a stray store file is named only when its name holds nothing of another user (OME-1301)", () => {
+describe("omega memory erase --transcripts: a stray store file is named only when its name holds nothing of another user", () => {
   const UNNAMED = "a file in the store folder";
   /** A file that is not a session record, in the store folder, holding dana-2's turn. */
   const stray = async (seeded: Seeded, name: string): Promise<void> => {

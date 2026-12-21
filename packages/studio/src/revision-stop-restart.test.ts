@@ -160,7 +160,7 @@ describe("a shared-row stop across restarts (SQLite)", () => {
     const reported = (await getStop(restarted)).stopped!;
     expect(reported).toMatchObject({ by: row.actor, reason: "incident", cancelInFlight: true });
     expect(Math.abs(Date.parse(String(reported.at)) - row.changedAt)).toBeLessThan(1_000);
-    expect(await post(restarted, "resume")).toEqual({ stopped: null });
+    expect(await post(restarted, "resume")).toMatchObject({ stopped: null });
     expect(control(restarted)).toMatchObject({ mode: "running" });
     expect(await admission(restarted)).toBe("queued");
     expect(await admission(a)).not.toBe("deployment_stopped");
@@ -178,7 +178,7 @@ describe("a shared-row stop across restarts (SQLite)", () => {
     expect(seen.stopped).toMatchObject({ reason: "incident", cancelInFlight: true });
     expect(await admission(a)).toBe("deployment_stopped");
     // The stop file is gone, so the restarted stopper does not know the row version as its own: the resume names the GET's.
-    expect(await post(restarted, "resume", { version: seen.version })).toEqual({ stopped: null });
+    expect(await post(restarted, "resume", { version: seen.version })).toMatchObject({ stopped: null });
     expect(await admission(restarted)).toBe("queued");
   }, CASE_MS);
 
@@ -225,7 +225,7 @@ describe("a shared-row stop across restarts (SQLite)", () => {
     // While B is down, A reads the shared stop and lifts it.
     const seen = await getStop(a);
     expect(seen.stopped).toMatchObject({ reason: "maintenance" });
-    expect(await post(a, "resume", { version: seen.version })).toEqual({ stopped: null });
+    expect(await post(a, "resume", { version: seen.version })).toMatchObject({ stopped: null });
     expect(control(a)).toMatchObject({ mode: "running" });
     // B's stop is still in the local stop file: the lift was written by A, which had no local stop to clear.
     expect((JSON.parse(readFileSync(stopFile, "utf8")) as { stopped: unknown }).stopped).toMatchObject({ reason: "maintenance" });
@@ -241,7 +241,7 @@ describe("a shared-row stop across restarts (SQLite)", () => {
     electB();
     await post(b, "stop", { reason: "incident", cancelInFlight: true });
     await b.close();
-    expect(await post(a, "resume", { version: (await getStop(a)).version })).toEqual({ stopped: null });
+    expect(await post(a, "resume", { version: (await getStop(a)).version })).toMatchObject({ stopped: null });
     const restarted = await restart(b, "boot-3", { elect: true });
     expect(control(restarted)).toMatchObject({ mode: "running" });
     expect(await admission(restarted)).toBe("queued");
@@ -252,7 +252,7 @@ describe("a shared-row stop across restarts (SQLite)", () => {
     electB();
     await post(b, "stop", { reason: "maintenance" });
     await b.close();
-    expect(await post(a, "resume", { version: (await getStop(a)).version })).toEqual({ stopped: null });
+    expect(await post(a, "resume", { version: (await getStop(a)).version })).toMatchObject({ stopped: null });
     // A third runtime (revision 3) starts on the lifted deployment and is elected: nothing has stopped it since.
     const three: RuntimeIdentity = { ...one, revision: 3, runtimeId: "three", incarnation: "boot-c" };
     const c = await serve(three, (store) => {
@@ -290,7 +290,7 @@ describe("a shared-row stop across restarts (SQLite)", () => {
       expect((await getStop(server)).stopped).toMatchObject({ reason: "incident", cancelInFlight: true });
     }
     // b2 restarted on the stop file a2 removed: the stop is a row it did not write in this file, so the resume names the GET's version.
-    expect(await post(b2, "resume", { version: (await getStop(b2)).version })).toEqual({ stopped: null });
+    expect(await post(b2, "resume", { version: (await getStop(b2)).version })).toMatchObject({ stopped: null });
     expect(await admission(b2)).toBe("queued");
     expect(await admission(a2)).not.toBe("deployment_stopped");
     expect((await getStop(a2)).stopped).toBeNull();

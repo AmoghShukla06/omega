@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-57, walk depui3 step 8: a local deployment whose container Docker says is gone reads "Status unknown" (GET
+// walk depui3 step 8: a local deployment whose container Docker says is gone reads "Status unknown" (GET
 // /studio/v1/deployments answers status unknown with container gone), and its row says the container is not running and that a
 // redeploy starts it again, in the Deployments sheet and in serve's Deploy sheet. An unknown row whose Docker answer could not be
 // read (no container key) reads "Status unknown" with no hint, and a live row has none. Deterministic component interactions in

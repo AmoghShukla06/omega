@@ -221,7 +221,8 @@ describe("each member run's row is that run's own spend, and the society's own c
     const result = await createHarnessAgent({
       profile: teamProfile({}, { maxRunTokens: 100_000 }),
       provider: model.provider,
-      modelPriceTable: { [model.provider.id]: ONE_DOLLAR_A_TOKEN }
+      modelPriceTable: { [model.provider.id]: ONE_DOLLAR_A_TOKEN },
+      sandboxKind: "local"
     }).runTask({ taskId: "own-spend", goal: GOAL });
 
     expect(result.status).toBe("completed");
@@ -239,7 +240,7 @@ describe("each member run's row is that run's own spend, and the society's own c
 
   it("with no spend budget, societyOwnUsage gives the society's own calls, which the top-level usage (the members' sum, as before) leaves out", async () => {
     const model = scriptedTeamModel({ plan: [ONE, TWO], answer: answerChapters });
-    const result = await createHarnessAgent({ profile: teamProfile({}), provider: model.provider }).runTask({ taskId: "own-usage", goal: GOAL });
+    const result = await createHarnessAgent({ profile: teamProfile({}), provider: model.provider, sandboxKind: "local" }).runTask({ taskId: "own-usage", goal: GOAL });
 
     expect(result.societyMemberRuns?.map((row) => [row.subtaskId, row.usage])).toStrictEqual([["one", usage(100, 20)], ["two", usage(200, 30)]]);
     expect(result.usage).toStrictEqual(usage(300, 50));
@@ -332,7 +333,7 @@ describe("a team-wide model-call limit (SocietyConfig.maxModelCalls)", () => {
         ? { content: "", toolCalls: [{ id: `${subtask}-list`, name: "file_list", arguments: { dir: "." } }], usage: usage(10, 2) }
         : { content: `chapter ${subtask} summary`, usage: usage(10, 2) }
     });
-    const result = await createHarnessAgent({ profile: teamProfile({ maxModelCalls: 2 }), provider: model.provider }).runTask({ taskId: "call-limit", goal: GOAL });
+    const result = await createHarnessAgent({ profile: teamProfile({ maxModelCalls: 2 }), provider: model.provider, sandboxKind: "local" }).runTask({ taskId: "call-limit", goal: GOAL });
 
     // The planner's call and member one's first; member one's second call is refused before it is sent.
     expect(model.requests.map((entry) => entry.caller)).toEqual(["planner", "one"]);
@@ -383,13 +384,13 @@ describe("a member's turn limit as a share of the task's (SocietyConfig.memberTu
     // How many model requests a single run given 2 turns sends before it stops.
     let singleCalls = 0;
     const single: ModelProvider = { id: "single-list-again", supports: ["text"], generate: async () => listAgain("single", ++singleCalls) };
-    const alone = await createHarnessAgent({ profile: leanProfile({ id: "single-two-turns", webSearch: false, maxTurns: 2 }), provider: single })
+    const alone = await createHarnessAgent({ profile: leanProfile({ id: "single-two-turns", webSearch: false, maxTurns: 2 }), provider: single, sandboxKind: "local" })
       .runTask({ taskId: "two-turns", goal: "List the files." });
     expect(alone.status).toBe("budget_exhausted");
 
     // Profile turns 5, one planner call, 2 shares: (5 - 1) / 2 = 2 turns a member, so each member sends what that run sent.
     const model = scriptedTeamModel({ plan: [ONE, TWO], answer: listAgain });
-    const result = await createHarnessAgent({ profile: teamProfile({ memberTurnShares: 2 }, undefined, 5), provider: model.provider }).runTask({ taskId: "turn-share-agent", goal: GOAL });
+    const result = await createHarnessAgent({ profile: teamProfile({ memberTurnShares: 2 }, undefined, 5), provider: model.provider, sandboxKind: "local" }).runTask({ taskId: "turn-share-agent", goal: GOAL });
 
     expect(result.societyMemberRuns?.map((row) => [row.subtaskId, row.status])).toEqual([["one", "budget_exhausted"], ["two", "budget_exhausted"]]);
     const callsOf = (subtask: string): number => model.requests.filter((entry) => entry.caller === subtask).length;
@@ -414,7 +415,7 @@ describe("pins: what does not move", () => {
       };
       const base = leanProfile();
       const profile = leanProfile({ id: "single", webSearch: false, ...(spendBudget !== undefined ? { governance: { ...base.governance, spendBudget } } : {}) });
-      const result = await createHarnessAgent({ profile, provider }).runTask({ taskId: "single", goal: "answer once" });
+      const result = await createHarnessAgent({ profile, provider, sandboxKind: "local" }).runTask({ taskId: "single", goal: "answer once" });
       const { status, output, turns, toolCalls, toolsUsed, toolFailures, usage: used } = result;
       return { requests, result, seen: { status, output, turns, toolCalls, toolsUsed, toolFailures, usage: used } };
     };
@@ -459,7 +460,7 @@ describe("pins: what does not move", () => {
     // Through createHarnessAgent: the same option names, with the profile's provider itself or a layer that counts the
     // society's own calls over it (every other property read through to it); each row is its member's own usage.
     const agentModel = scriptedTeamModel({ plan: [ONE, TWO], answer: answerChapters });
-    const agentResult = await createHarnessAgent({ profile: teamProfile({}), provider: agentModel.provider }).runTask({ taskId: "no-budget-agent", goal: GOAL });
+    const agentResult = await createHarnessAgent({ profile: teamProfile({}), provider: agentModel.provider, sandboxKind: "local" }).runTask({ taskId: "no-budget-agent", goal: GOAL });
     const agentOptions = lastRunSocietyOptions();
     // No askMember: core's default (on) holds.
     expect(Object.keys(agentOptions).sort()).toEqual([
@@ -519,7 +520,7 @@ describe("a run in which the team's budget or call limit refused a call reads bu
         ? { content: "chapter one summary", usage: usage(100, 20) }
         : { content: "", toolCalls: [{ id: "two-list", name: "file_list", arguments: { dir: "." } }], usage: usage(LIMIT - 2 - servedTokens - 1, 1) }
     });
-    const result = await createHarnessAgent({ profile: teamProfile({}, { maxRunTokens: LIMIT }), provider: model.provider }).runTask({ taskId: "last-member-budget", goal: GOAL });
+    const result = await createHarnessAgent({ profile: teamProfile({}, { maxRunTokens: LIMIT }), provider: model.provider, sandboxKind: "local" }).runTask({ taskId: "last-member-budget", goal: GOAL });
 
     expect(model.requests.map((entry) => entry.caller)).toEqual(["planner", "one", "two"]);
     expect(result.societyMemberRuns?.map((row) => [row.subtaskId, row.status])).toEqual([["one", "completed"], ["two", "budget_exhausted"]]);
@@ -540,7 +541,7 @@ describe("a run in which the team's budget or call limit refused a call reads bu
         ? { content: "chapter one summary", usage: usage(10, 2) }
         : { content: "", toolCalls: [{ id: "two-list", name: "file_list", arguments: { dir: "." } }], usage: usage(10, 2) }
     });
-    const result = await createHarnessAgent({ profile: teamProfile({ maxModelCalls: 3 }), provider: model.provider }).runTask({ taskId: "last-member-calls", goal: GOAL });
+    const result = await createHarnessAgent({ profile: teamProfile({ maxModelCalls: 3 }), provider: model.provider, sandboxKind: "local" }).runTask({ taskId: "last-member-calls", goal: GOAL });
 
     expect(model.requests.map((entry) => entry.caller)).toEqual(["planner", "one", "two"]);
     expect(result.societyMemberRuns?.map((row) => [row.subtaskId, row.status])).toEqual([["one", "completed"], ["two", "budget_exhausted"]]);
@@ -660,7 +661,8 @@ describe("a member run's row is core's own total for that run, its components' c
         profile: fullTeamProfile(budget ? { maxRunTokens: 100_000 } : undefined),
         provider: model.provider,
         env: {},
-        ...(budget ? { modelPriceTable: { [model.provider.id]: ONE_DOLLAR_A_TOKEN } } : {})
+        ...(budget ? { modelPriceTable: { [model.provider.id]: ONE_DOLLAR_A_TOKEN } } : {}),
+        sandboxKind: "local"
       }).runTask({ taskId: budget ? "full-own-spend" : "full-own-usage", goal: GOAL });
       return { model, result };
     };
@@ -715,7 +717,7 @@ describe("the three new messages, word for word", () => {
         ? { content: "", toolCalls: [{ id: `${subtask}-list`, name: "file_list", arguments: { dir: "." } }], usage: usage(10, 2) }
         : { content: `chapter ${subtask} summary`, usage: usage(10, 2) }
     });
-    await createHarnessAgent({ profile: teamProfile({ maxModelCalls: 2 }), provider: limited.provider }).runTask({ taskId: "refused-call", goal: GOAL });
+    await createHarnessAgent({ profile: teamProfile({ maxModelCalls: 2 }), provider: limited.provider, sandboxKind: "local" }).runTask({ taskId: "refused-call", goal: GOAL });
     expect(memberAnswers).toEqual(["worker-error:one:harness:researcher:member ended budget_exhausted: Team model-call limit 2 reached: call refused before it was sent."]);
   });
 });
@@ -758,7 +760,7 @@ describe("paths the first round left untested", () => {
         ? { content: "", toolCalls: [{ id: `${subtask}-list`, name: "file_list", arguments: { dir: "." } }], usage: usage(10, 2) }
         : { content: `chapter ${subtask} summary`, usage: usage(10, 2) }
     });
-    const result = await createHarnessAgent({ profile: teamProfile({ maxModelCalls: 2 }), provider: model.provider }).runTask({ taskId: "streamed-calls", goal: GOAL });
+    const result = await createHarnessAgent({ profile: teamProfile({ maxModelCalls: 2 }), provider: model.provider, sandboxKind: "local" }).runTask({ taskId: "streamed-calls", goal: GOAL });
 
     expect(model.requests.map((entry) => [entry.caller, entry.via])).toEqual([["planner", "stream"], ["one", "stream"]]);
     expect(result.societyMemberRuns?.map((row) => [row.subtaskId, row.status])).toEqual([["one", "budget_exhausted"]]);

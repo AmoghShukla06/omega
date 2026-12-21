@@ -35,7 +35,7 @@ import {
 } from "./route-command-policy.js";
 import { CHAT_MANUAL_HANDOFF_COMMANDS } from "./handoff-command-paths.js";
 import { isMaintainerCommandHidden, offeredCommandLine } from "./command-retirement.js";
-import { loadCustomProviders } from "./custom-providers/load.js";
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
 import { buildChatReleasePriorityPlan, type ChatReleasePriorityPlan } from "./release-priority.js";
 import { CHAT_SETUP_FIRST_RUN_LOCAL_COMMANDS } from "./setup-command-paths.js";
 

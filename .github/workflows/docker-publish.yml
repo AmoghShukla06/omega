@@ -40,17 +40,35 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify Compose image tags match package.json version
+      - name: Verify Compose image tags match release version
         run: |
           set -euo pipefail
           node --test scripts/check-docker-compose-versions.test.mjs
           node scripts/check-docker-compose-versions.mjs
-          VERSION=$(node -p 'require("./package.json").version')
+          VERSION=$(node scripts/check-docker-compose-versions.mjs --print-version)
           for service in omega-server omega-studio omega-cli omega-sandbox omega-computer-use; do
-            image=$(docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
+            image=$(env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
             case "$image" in
               *:"$VERSION") ;;
               *) echo "::error::$service resolved to $image, expected tag :$VERSION"; exit 1 ;;
+            esac
+            env_image=$(env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose --env-file .env.example --profile cli --profile sandbox --profile computer-use config --images "$service")
+            case "$env_image" in
+              *:"$VERSION") ;;
+              *) echo "::error::$service with .env.example resolved to $env_image, expected tag :$VERSION"; exit 1 ;;
+            esac
+            override_image=$(env -u OMEGA_SANDBOX_IMAGE OMEGA_VERSION=latest docker compose --env-file .env.example --profile cli --profile sandbox --profile computer-use config --images "$service")
+            case "$override_image" in
+              *:latest) ;;
+              *) echo "::error::$service with .env.example and OMEGA_VERSION=latest resolved to $override_image, expected tag :latest"; exit 1 ;;
+            esac
+          done
+          for service in omega-server omega-studio omega-cli omega-sandbox omega-computer-use omega-browser-takeover; do
+            build_image=$(env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose -f docker-compose.yml -f docker-compose.build.yml --env-file .env.example --profile cli --profile sandbox --profile computer-use config --images "$service")
+            case "$build_image" in
+              ghcr.io/*) echo "::error::$service local build resolved to GHCR image $build_image"; exit 1 ;;
+              *:dev) ;;
+              *) echo "::error::$service local build resolved to $build_image, expected :dev tag"; exit 1 ;;
             esac
           done
 
@@ -75,6 +93,19 @@ jobs:
             test "$(docker image inspect "$image" --format '{{ .Config.User }}')" = "$user" || { echo "::error::$image does not run as $user"; exit 1; }
           done
 
+      - name: Enforce Docker image size budgets
+        run: |
+          set -euo pipefail
+          node --test scripts/release/docker-image-budget.test.mjs
+          node scripts/release/docker-image-budget.mjs --check-dockerfiles
+          args=()
+          for spec in omega-cli:omega-cli omega-server:omega-server omega-studio:omega-studio omega-sandbox:omega-sandbox omega-computer:omega-computer-use; do
+            IFS=: read -r key service <<< "$spec"
+            image=$(docker compose -f docker-compose.yml -f docker-compose.build.yml --profile cli --profile sandbox --profile computer-use config --images "$service")
+            args+=("--image" "${key}=${image}")
+          done
+          node scripts/release/docker-image-budget.mjs "${args[@]}"
+
       - name: docker compose up starts omega-server and omega-studio healthy, behind the bearer token
         run: |
           set -euo pipefail
@@ -91,7 +122,7 @@ jobs:
           token=$(docker compose -f docker-compose.yml -f docker-compose.build.yml exec -T omega-studio cat /data/serve-token)
           test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:4110/studio/v1/threads)" = "200"
 
-      # OME-2619: the "Next:" line omega-server prints, run as printed (inside the container, where `omega` is the CLI
+      # the "Next:" line omega-server prints, run as printed (inside the container, where `omega` is the CLI
       # entrypoint), must start a run the bundled support sample accepts. CI has no model key, so the run may fail at
       # the model call; it must never fail on its input ("Invalid input for lookup_order").
       - name: omega-server's printed Next line starts a run its sample accepts
@@ -144,7 +175,7 @@ jobs:
       contents: read
       actions: read
       packages: write
-    timeout-minutes: 120
+    timeout-minutes: 240 # a new major waits up to 120 for its commit's required CI, then the build and push
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,6 +192,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish/verify-approval.mjs --environment ghcr-publish
+
+      # A tag that opens a new major (vN.0.0) waits up to 120 minutes for its commit's required CI (a tag
+      # is often pushed with its commit), then refuses unless it is green. Any other tag only reports that
+      # CI as warnings and goes on, so a 1.x release keeps publishing.
+      - name: Check the release commit's required CI (a new major needs it green)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+        run: node scripts/ci/publish/verify-green-checks.mjs --sha "$SOURCE_SHA" --version "${REF_NAME#v}" --wait-minutes 120
 
       # QEMU for the arm64 build's RUN steps: tonistiigi/binfmt qemu-v9.2.2, pinned by digest
       # (the same image scripts/release/runtime-image.mjs pins).

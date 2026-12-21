@@ -26,7 +26,7 @@ export interface StudioToolAsk {
   readonly inputSchema: JsonObject | null;
   /** The step whose model made the call, when Studio saw it planned. */
   readonly nodeId: string | null;
-  /** OME-842: the tool's approval `allowedDecisions` as Core reads it; absent when it lists none. */
+  /** the tool's approval `allowedDecisions` as Core reads it; absent when it lists none. */
   readonly allowedDecisions?: readonly ToolApprovalDecisionKind[];
   /** A remote MCP call takes a decision on its original arguments. */
   readonly remoteMcp?: true;

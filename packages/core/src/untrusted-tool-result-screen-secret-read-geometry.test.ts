@@ -1,5 +1,5 @@
 /**
- * OME-82 repairs r4 and r5: the secret read around a neutralised span, at the source's read geometry.
+ * repairs r4 and r5: the secret read around a neutralised span, at the source's read geometry.
  *
  * The injection screen replaces each neutralised span with a marker, and the secret screen that runs after it cannot
  * read a secret that a marker splits (the head of an `sk-` key is redacted, the tail matches no detector). So
