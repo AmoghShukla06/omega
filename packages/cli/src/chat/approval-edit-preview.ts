@@ -3,7 +3,7 @@ import { applyFileEdits, applyFileEditsForReview, structuredUnifiedDiff, unified
 import { isDeepStrictEqual, types as utilTypes } from "node:util";
 import { ownField } from "../own-fields.js";
 import { DecisionProjectionError, layoutDecisionProjection, projectRedactedDecisionField } from "./decision-surface-projection.js";
-import { buildK1Display, k1OriginalRedactions, type K1DisplayEnvelope, type K1SemanticIdentity,
+import { buildK1Display, isDisplayBudgetExceeded, k1OriginalRedactions, type K1DisplayEnvelope, type K1SemanticIdentity,
   type K1FieldInput, type K1SourceSpan, type K1Part, type K1ByteDomain, type K1Line,
   type K1Requirement, type K1Problem } from "./decision-surface-envelope.js";
 import { countAddedRedactionSpans, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
@@ -155,21 +155,22 @@ export function writeApprovalPreviewWithCount(
   if (current === undefined) {
     // K1-M1 compatibility display: project the entire original before any split.
     // This string remains non-authoritative; K1 grants use the mapped builder.
-    const redactions = k1OriginalRedactions(k1Field("f0", proposed, ["proposed"]));
-    const maskedSpanCount = redactions.reduce(
-      (sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(proposed, redaction.replacement)),
-      0
-    );
     const count = proposed.length === 0 ? 0 : proposed.replace(/\n$/u, "").split("\n").length;
     const lineCount = `${count} line${count === 1 ? "" : "s"}`;
     let shown: string;
+    let maskedSpanCount: number;
     try {
+      const redactions = k1OriginalRedactions(k1Field("f0", proposed, ["proposed"]));
+      maskedSpanCount = redactions.reduce(
+        (sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(proposed, redaction.replacement)),
+        0
+      );
       const projection = projectRedactedDecisionField("f0", proposed, () => redactions);
       shown = layoutDecisionProjection(projection, "preview").text;
     } catch (error) {
       // Past the display budget the content cannot be shown, so the card offers only deny.
-      if (error instanceof DecisionProjectionError) {
-        return { text: `@@ new file · ${lineCount} (too large to show here) @@`, maskedSpanCount };
+      if (error instanceof DecisionProjectionError || isDisplayBudgetExceeded(error)) {
+        return { text: `@@ new file · ${lineCount} (too large to show here) @@`, maskedSpanCount: 0 };
       }
       throw error;
     }

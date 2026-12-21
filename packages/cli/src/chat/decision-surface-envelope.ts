@@ -130,6 +130,10 @@ import { hasHiddenApprovalText } from "./terminal-text-sanitizer.js";
 class InvalidDisplay extends Error {
   constructor(readonly problem: K1Problem) { super(problem); }
 }
+/** True when a display was refused because its content is past the display budget. */
+export function isDisplayBudgetExceeded(error: unknown): boolean {
+  return error instanceof InvalidDisplay && error.problem === "budget-exceeded";
+}
 function requireThat(condition: unknown, problem: K1Problem = "missing-source"): asserts condition {
   if (!condition) throw new InvalidDisplay(problem);
 }
