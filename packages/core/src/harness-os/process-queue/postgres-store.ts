@@ -260,6 +260,28 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
         PRIMARY KEY (stream_id, event_seq)
       );
       ALTER TABLE ${this.tableRef} ADD COLUMN IF NOT EXISTS stream_id TEXT NOT NULL DEFAULT 'default';
+      DO $$
+      DECLARE old_primary_key TEXT;
+      BEGIN
+        SELECT c.conname INTO old_primary_key
+        FROM pg_constraint c
+        WHERE c.conrelid = '${this.tableRef}'::regclass
+          AND c.contype = 'p'
+          AND pg_get_constraintdef(c.oid) <> 'PRIMARY KEY (stream_id, event_seq)'
+        LIMIT 1;
+        IF old_primary_key IS NOT NULL THEN
+          EXECUTE format('ALTER TABLE ${this.tableRef} DROP CONSTRAINT %I', old_primary_key);
+        END IF;
+        IF NOT EXISTS (
+          SELECT 1
+          FROM pg_constraint c
+          WHERE c.conrelid = '${this.tableRef}'::regclass
+            AND c.contype = 'p'
+            AND pg_get_constraintdef(c.oid) = 'PRIMARY KEY (stream_id, event_seq)'
+        ) THEN
+          ALTER TABLE ${this.tableRef} ADD PRIMARY KEY (stream_id, event_seq);
+        END IF;
+      END $$;
       CREATE INDEX IF NOT EXISTS ${this.indexName("stream")} ON ${this.tableRef}(stream_id);
       CREATE INDEX IF NOT EXISTS ${this.indexName("type")} ON ${this.tableRef}(event_type);
       CREATE INDEX IF NOT EXISTS ${this.indexName("at")} ON ${this.tableRef}(event_at);
