@@ -95,7 +95,6 @@ import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../decl
 import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../approval-rules.js";
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine } from "../directory-trust.js";
 import { createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
-import { createTuiApprovalPermissionQueue, type TuiApprovalPermissionQueue } from "./approval-permission-queue.js";
 import { createAskUserController, type AskUserController } from "../ask-user.js";
 import { handleQuickShell, resolveFileMentions } from "../input-workflow.js";
 import { redactSensitiveText } from "../local-diagnostics.js";
@@ -5417,10 +5416,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // `cause` rides a "no" back to the gate (ChatConfirmRequest.reportDecline) so the model is told
   // whether the operator chose deny or nobody answered — two outcomes with different next steps.
   const pendingApprovals = new Map<string, { resolve: (allowed: boolean, cause?: ChatConfirmDeclineCause) => void; request: ChatConfirmRequest }>();
-  const approvalPermissionQueue: TuiApprovalPermissionQueue = createTuiApprovalPermissionQueue({
-    workspaceRoot: options.workspaceRoot,
-    sessionId: currentSessionId
-  });
   // F3 — did the operator ask for task-tree orchestration on the CURRENT turn? Resolved with the turn's
   // route (submit) and bound to that turn's epoch, so it dies with the turn: an interrupt, a newer turn
   // or an idle slash command (no model turn active) all read `false`. See taskTreeOrchestrationRequested.
@@ -6786,7 +6781,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (signal.aborted) { resolve(false); return; }
               const removePending = () => {
                 if (!pendingApprovals.delete(id)) return;
-                approvalPermissionQueue.settle(id, "deny", "interrupted");
                 approvalWaits.push({ openedAt: approvalOpenedAt, closedAt: Date.now() });
                 resetTerminalTitle();
                 emitLifecycle("approval.resolved", "deny");
@@ -6802,16 +6796,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   resolve(allowed);
                 },
                 request: { ...persisted, signal }
-              });
-              approvalPermissionQueue.open({
-                id,
-                command: request.command,
-                risk: String(request.risk),
-                ...(request.factor !== undefined ? { factor: request.factor } : {}),
-                ...(request.refusalReason !== undefined ? { detail: request.refusalReason } : request.detail !== undefined ? { detail: request.detail } : {}),
-                ...(request.kind !== undefined ? { kind: request.kind } : {}),
-                ...(request.origin !== undefined ? { origin: request.origin } : {}),
-                requestedAt: new Date(approvalOpenedAt).toISOString()
               });
               // Generic K3 lifecycle/notification copy remains separate from the in-process K1
               // carrier. Never serialize the carrier or feed its marker text into these sinks.
@@ -13033,7 +13017,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const interruptedApprovals = [...pendingApprovals];
         pendingApprovals.clear();
         for (const [id, pending] of interruptedApprovals) {
-          approvalPermissionQueue.settle(id, "deny", "interrupted");
           emitLifecycle("approval.resolved", "deny");
           pending.resolve(false, "interrupted");
           handlers?.onApprovalResolved?.(id);
@@ -13315,7 +13298,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const pending = pendingApprovals.get(id);
       if (pending === undefined || pending.request.signal?.aborted === true || (pending.request.refusalReason !== undefined && decision !== "deny")) { return; }
       pendingApprovals.delete(id);
-      approvalPermissionQueue.settle(id, decision, cause);
       emitLifecycle("approval.resolved", decision);
       // W1-04 — answering the approval is user input; the "● Omega — action required" title (set when
       // the prompt arrived, K7 above) is stale the moment you decide. Hand the title back.
