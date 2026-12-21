@@ -202,8 +202,14 @@ describe("parseChatContinueFlag", () => {
     expect(parseChatContinueFlag([])).toEqual({ requested: false });
     expect(parseChatContinueFlag(["--session", "x"])).toEqual({ requested: false });
     expect(parseChatContinueFlag(["--continue"])).toEqual({ requested: true });
-    expect(parseChatContinueFlag(["--continue", "parser fix"])).toEqual({ requested: true, title: "parser fix" });
+    expect(parseChatContinueFlag(["--continue=parser fix"])).toEqual({ requested: true, title: "parser fix" });
+    expect(parseChatContinueFlag(["--continue="])).toEqual({ requested: true });
     expect(parseChatContinueFlag(["--continue", "--json"])).toEqual({ requested: true });
+  });
+
+  it("reads the word after a bare --continue as the prompt, never as a title", () => {
+    expect(parseChatContinueFlag(["--continue", "fix the failing test"])).toEqual({ requested: true });
+    expect(parseChatContinueFlag(["--", "--continue=not a flag"])).toEqual({ requested: false });
   });
 });
 
@@ -403,7 +409,7 @@ describe("formatContinueResolutionFailure", () => {
       },
       false
     );
-    expect(ambiguous).toContain('--continue "parser" matches 1 session:');
+    expect(ambiguous).toContain('--continue="parser" matches 1 session:');
     expect(ambiguous).toContain('chat-new  "parser fix"  2026-07-03');
     expect(ambiguous).toContain("pick one: omega chat --session <id> · most recently active: omega chat --continue");
     expect(ambiguous).not.toContain("newest");

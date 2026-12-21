@@ -91,7 +91,8 @@ describe("generateBashCompletion", () => {
     }
   });
   it("wires the dynamic --continue helper", () => {
-    expect(script).toContain('if [ "$prev" = "--continue" ]; then');
+    expect(script).toContain('if [ "$prev" = "=" ] && [ "${COMP_WORDS[COMP_CWORD-2]}" = "--continue" ]; then');
+    expect(script).not.toContain('if [ "$prev" = "--continue" ]');
     expect(script).toContain("omega completions __continue");
   });
   it("emits a case arm with mcp subcommands", () => {
@@ -109,6 +110,8 @@ describe("generateZshCompletion", () => {
   it("wires the dynamic --continue helper via command substitution", () => {
     expect(script).toContain("--continue");
     expect(script).toContain('_sessions=(${(f)"$(omega completions __continue 2>/dev/null)"})');
+    expect(script).toContain("if [[ $PREFIX == --continue=* ]]; then");
+    expect(script).toContain("compset -P '--continue='");
   });
   it("describes chat flags", () => {
     expect(script).toContain("compadd -- --continue --session");
@@ -122,7 +125,8 @@ describe("generateFishCompletion", () => {
   });
   it("wires --continue to the dynamic helper as an argument source", () => {
     expect(script).toContain("-l continue");
-    expect(script).toContain("-x -a '(omega completions __continue)'");
+    expect(script).not.toContain("-l continue -d 'resume a saved session (newest, or --continue=<title>)' -x");
+    expect(script).toContain(`string match -q -- "--continue=*" (commandline -ct)' -a '(omega completions __continue | string replace -r -- "^" "--continue=")'`);
   });
   it("emits mcp subcommands scoped to the mcp subcommand", () => {
     expect(script).toContain("complete -c omega -f -n '__fish_seen_subcommand_from mcp' -a list");

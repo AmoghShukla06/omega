@@ -4,7 +4,7 @@
  * scripts themselves are generated from the declarative registry in `completions-templates.ts` (so
  * they cannot drift from the real command set — a companion test enforces it).
  *
- * `--continue` completion is dynamic: the generated scripts call `omega completions __continue`,
+ * `--continue=<title>` completion is dynamic: the generated scripts call `omega completions __continue`,
  * the hidden helper here, which lists recent session TITLES for the current workspace from the
  * per-session store (session-store-v2 index) via the same `chatSessionSummaries` the `/resume`
  * picker uses. The helper prints one title per line and stays silent on any error (a completion
@@ -58,7 +58,7 @@ export function completionInstallInstructions(shell?: CompletionShell): string {
   };
   const chosen = shell !== undefined ? [blocks[shell]] : COMPLETION_SHELLS.map((s) => blocks[s]);
   return [
-    "Install omega shell completions (tab-complete commands, subcommands, flags, and --continue",
+    "Install omega shell completions (tab-complete commands, subcommands, flags, and --continue=",
     "session titles):",
     "",
     ...chosen.flatMap((block) => [block, ""]),

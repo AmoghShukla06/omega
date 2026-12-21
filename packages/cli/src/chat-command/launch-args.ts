@@ -23,7 +23,7 @@ export interface ChatPromptArgument {
 /**
  * The positional tokens of a chat launch, joined into one prompt, or `undefined` when there are none.
  * A value flag consumes the next token when that token is not itself a flag, as `unknownChatTuiFlags`
- * and `valueAfter` read it, so `--continue "release notes"` keeps its title and `--model gpt-5` its value.
+ * and `valueAfter` read it, so `--model gpt-5` keeps its value. `--continue` is a switch: its word is the prompt.
  * Tokens that start with `-` are never part of the prompt.
  */
 export function chatPromptArgument(args: readonly string[]): ChatPromptArgument | undefined {
