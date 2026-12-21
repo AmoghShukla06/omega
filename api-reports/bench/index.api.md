@@ -810,7 +810,7 @@ export interface CreateWorkerPatchCaptureFromRepairSnapshotsOptions {
     readonly worktreeLeaseId?: string;
 }
 
-// @public (undocumented)
+// @public
 export const DEFAULT_LIGHTSPEED_TURNS = 10;
 
 // @public (undocumented)
@@ -1079,13 +1079,13 @@ type JsonObject_2 = {
 // @public (undocumented)
 type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject_2;
 
-// @public (undocumented)
+// @public
 export const LIGHTSPEED_HARNESS_LABEL = "deterministic stub-provider session; no live model calls";
 
-// @public (undocumented)
+// @public
 export const LIGHTSPEED_WIRE_FORMATS: readonly ["anthropic-messages", "openai-responses", "openai-chat-completions", "bedrock-converse"];
 
-// @public (undocumented)
+// @public
 export interface LightspeedArmReport {
     // (undocumented)
     readonly calls: readonly LightspeedCallCapture[];
@@ -1101,7 +1101,7 @@ export interface LightspeedArmReport {
     readonly turns: readonly LightspeedTurnReport[];
 }
 
-// @public (undocumented)
+// @public
 export interface LightspeedCallCapture {
     // (undocumented)
     readonly purpose: "primary" | "tool-follow-up";
@@ -1113,7 +1113,7 @@ export interface LightspeedCallCapture {
     readonly wire: Readonly<Record<LightspeedWireFormat, WireCapture>>;
 }
 
-// @public (undocumented)
+// @public
 export interface LightspeedFormatReport {
     // (undocumented)
     readonly consecutive: readonly LightspeedPrefixPair[];
@@ -1127,7 +1127,7 @@ export interface LightspeedFormatReport {
     readonly toolDefinitionsBytesIdentical: boolean;
 }
 
-// @public (undocumented)
+// @public
 export interface LightspeedHarnessReport {
     // (undocumented)
     readonly arms: readonly LightspeedArmReport[];
@@ -1143,7 +1143,7 @@ export interface LightspeedHarnessReport {
     readonly turns: number;
 }
 
-// @public (undocumented)
+// @public
 export interface LightspeedPrefixPair {
     // (undocumented)
     readonly commonPrefixBytes: number;
@@ -1161,7 +1161,7 @@ export interface LightspeedPrefixPair {
     readonly toSequence: number;
 }
 
-// @public (undocumented)
+// @public
 export interface LightspeedTurnReport {
     // (undocumented)
     readonly modelCalls: number;
@@ -1173,7 +1173,7 @@ export interface LightspeedTurnReport {
     readonly turn: number;
 }
 
-// @public (undocumented)
+// @public
 export type LightspeedWireFormat = (typeof LIGHTSPEED_WIRE_FORMATS)[number];
 
 // @public (undocumented)
@@ -1522,7 +1522,7 @@ export function prepareTerminalBenchOfficialCampaignExecution(args: readonly str
 // @public (undocumented)
 export function previousTerminalBenchOfficialCampaignStage(stage: TerminalBenchOfficialCampaignScaleStage): TerminalBenchOfficialCampaignScaleStage | undefined;
 
-// @public (undocumented)
+// @public
 export function printLightspeedReport(report: LightspeedHarnessReport): void;
 
 // @public
@@ -1534,7 +1534,7 @@ export function providedTestHarnessObserved(commands: readonly TerminalBenchBrid
 // @public (undocumented)
 export function readTerminalBenchOfficialCampaignHarborJobState(jobPath: string): Promise<TerminalBenchOfficialCampaignHarborJobState>;
 
-// @public (undocumented)
+// @public
 export class RecordingStubProvider implements ModelProvider {
     constructor(turn: number);
     // (undocumented)
@@ -1631,7 +1631,7 @@ export function resolveTerminalBenchHtmlSanitizerVerificationProfile(taskInstruc
 // @public
 export function resolveTerminalBenchOfficialExecutable(executable: string, options?: TerminalBenchOfficialExecutableResolutionOptions): string;
 
-// @public (undocumented)
+// @public
 export function runLightspeedHarness(options?: {
     readonly turns?: number;
 }): Promise<LightspeedHarnessReport>;
