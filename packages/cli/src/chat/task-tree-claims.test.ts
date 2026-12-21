@@ -56,6 +56,33 @@ describe("task-tree claims", () => {
     }
   });
 
+  it("releases a lane's claim when it settles or never starts, so a dependent lane on the same files starts", async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-task-tree-claims-"));
+    try {
+      await mkdir(path.join(workspace, ".omega"), { recursive: true });
+      const running = new Set<string>();
+      const coordinator = createTaskTreeClaimCoordinator(workspace, { laneRunning: (taskId) => running.has(taskId) })!;
+      const dependent = { ...node, id: "verify", dependsOn: ["implement"] };
+
+      const first = await coordinator.admit(originForTaskPlanNode("ship", node));
+      expect(first.ok).toBe(true);
+      running.add("lane-a");
+      coordinator.hold!(first.claim!, "lane-a");
+      expect((await coordinator.admit(originForTaskPlanNode("ship", dependent))).ok).toBe(false);
+
+      running.delete("lane-a"); // the lane settled
+      const second = await coordinator.admit(originForTaskPlanNode("ship", dependent));
+      expect(second.ok).toBe(true);
+      expect((await loadTaskTreeClaims(workspace)).latest.find((lease) => lease.leaseId === first.claim!.leaseIds[0])?.status).toBe("released");
+
+      // A lane refused after admission (for example the runtime was not ready) gives the claim back at once.
+      await coordinator.release!(second.claim!, "task-tree lane did not start");
+      expect((await coordinator.admit(originForTaskPlanNode("ship", node))).ok).toBe(true);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   it("shows existing delegated-work leases in the same claims view", async () => {
     const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-task-tree-claims-"));
     try {

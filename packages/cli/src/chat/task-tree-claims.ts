@@ -13,6 +13,8 @@ import type { ChatTaskPlanNode } from "./task-tree-tool.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
 
 const CLAIM_TTL_MS = 30 * 60 * 1000;
+// A held lease is renewed once less than half its TTL is left, checked this often while lanes run.
+const CLAIM_REFRESH_MS = 5 * 60 * 1000;
 const CLAIM_SOURCE = "omega-chat:task-tree-claims";
 
 export interface TaskTreeClaimSummary {
@@ -36,6 +38,10 @@ export interface TaskTreeClaimAdmission {
 
 export interface TaskTreeClaimCoordinator {
   admit(origin: ChatBackgroundTaskOrigin | undefined): Promise<TaskTreeClaimAdmission>;
+  /** The lane `taskId` started under `claim`: its leases stay held (and renewed) while it runs. */
+  hold?(claim: TaskTreeClaimSummary, taskId: string): void;
+  /** Give the claim's leases back, for a lane that did not start after admission. */
+  release?(claim: TaskTreeClaimSummary, reason: string): Promise<void>;
 }
 
 export interface TaskTreeClaimsSnapshot {
@@ -54,19 +60,83 @@ export function taskTreeNodeClaims(node: Pick<ChatTaskPlanNode, "writeScope" | "
   };
 }
 
+/**
+ * Admits task-tree lanes against the workspace's path and resource leases. A lease is held while its lane
+ * runs (`laneRunning`), renewed before its TTL runs out, and released once the lane settles or is
+ * cancelled, so a dependent node that writes the same files can start right after.
+ */
 export function createTaskTreeClaimCoordinator(
   workspaceRoot: string | undefined,
+  options: { readonly laneRunning?: (taskId: string) => boolean } = {},
 ): TaskTreeClaimCoordinator | undefined {
   if (workspaceRoot === undefined || workspaceRoot.trim().length === 0) return undefined;
   const storePath = `${workspaceRoot}/.omega/delegated-work.json`;
   const store = new FileOmegaDelegatedWorkArtifactStore(storePath);
+  const held = new Map<string, string>(); // lease id -> lane task id
+  let refreshTimer: ReturnType<typeof setInterval> | undefined;
+
+  const latestActive = async (leaseId: string) => {
+    const records = latestOmegaWorktreeLeaseRecords(await store.list({ kind: "worktree_lease" }));
+    const record = records.find((candidate) => isOmegaWorktreeLease(candidate.artifact) && candidate.artifact.leaseId === leaseId);
+    return record !== undefined && isOmegaWorktreeLease(record.artifact) && record.artifact.status === "active"
+      ? { record, lease: record.artifact }
+      : undefined;
+  };
+  const releaseLease = async (leaseId: string, reason: string): Promise<void> => {
+    held.delete(leaseId);
+    const current = await latestActive(leaseId);
+    if (current === undefined) return;
+    await store.save(createOmegaDelegatedWorkArtifactRecord({
+      artifact: transitionOmegaWorktreeLease({ lease: current.lease, status: "released", reason }),
+      source: CLAIM_SOURCE,
+      metadata: { previousRecordId: current.record.id, reason },
+    }));
+  };
+  // Release the leases of lanes that ended; renew the ones still running before they expire.
+  const refreshHeld = async (now: number): Promise<void> => {
+    for (const [leaseId, taskId] of [...held]) {
+      if (options.laneRunning?.(taskId) !== true) {
+        await releaseLease(leaseId, "task-tree lane settled");
+        continue;
+      }
+      const current = await latestActive(leaseId);
+      if (current === undefined) {
+        held.delete(leaseId);
+        continue;
+      }
+      const expiresAt = current.lease.expiresAt === undefined ? Number.POSITIVE_INFINITY : Date.parse(current.lease.expiresAt);
+      if (expiresAt - now > CLAIM_TTL_MS / 2) continue;
+      const { protocol: _protocol, fingerprint: _fingerprint, ...lease } = current.lease;
+      await store.save(createOmegaDelegatedWorkArtifactRecord({
+        artifact: createOmegaWorktreeLease({ ...lease, createdAt: new Date(now).toISOString(), expiresAt: new Date(now + CLAIM_TTL_MS).toISOString() }),
+        source: CLAIM_SOURCE,
+        metadata: { previousRecordId: current.record.id, reason: "task-tree lane still running" },
+      }));
+    }
+    if (held.size === 0 && refreshTimer !== undefined) {
+      clearInterval(refreshTimer);
+      refreshTimer = undefined;
+    }
+  };
+
   return {
+    hold(claim, taskId) {
+      for (const leaseId of claim.leaseIds) held.set(leaseId, taskId);
+      if (refreshTimer === undefined && held.size > 0) {
+        refreshTimer = setInterval(() => { void refreshHeld(Date.now()).catch(() => undefined); }, CLAIM_REFRESH_MS);
+        refreshTimer.unref?.();
+      }
+    },
+    async release(claim, reason) {
+      for (const leaseId of claim.leaseIds) await releaseLease(leaseId, reason);
+    },
     async admit(origin) {
       if (origin === undefined) return { ok: true };
       const claims = taskTreeNodeClaims(origin.node);
       if (claims.paths.length === 0 && claims.resources.length === 0) return { ok: true };
 
       const now = Date.now();
+      await refreshHeld(now);
       const records = await store.list({ kind: "worktree_lease" });
       const latest = latestOmegaWorktreeLeaseRecords(records);
       const expiredLeaseIds: string[] = [];
