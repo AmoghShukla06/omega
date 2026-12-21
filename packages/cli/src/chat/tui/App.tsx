@@ -2023,24 +2023,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const refusal = scheduledLineRefusal(prompt);
       if (refusal !== undefined) {
         dispatch({ type: "system", text: refusal });
-        return;
+        return false;
       }
       if (busyRef.current) {
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
         // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
         // coalesced into it — silently, since the first fire already announced it.
-        if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return; }
+        if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return false; }
         // Tagged with its task, so `/schedule cancel` (or `k` in /processes) takes this copy back out.
         const queued = turnQueue.add(prompt, undefined, { scheduledTaskId: taskId });
         dispatch({ type: "system", text: queued.accepted
           ? `⏰ scheduled task queued — runs after the current turn: ${prompt}`
           : formatTuiTurnQueueAddRefusal(queued) });
-        return;
+        return queued.accepted;
       }
       dispatch({ type: "system", text: `⏰ scheduled task firing: ${prompt}` });
       dispatch({ type: "localEcho", text: prompt });
       controller.submit(prompt);
+      return true;
     });
   }, [controller, turnQueue]);
 

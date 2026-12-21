@@ -5094,7 +5094,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Phase V — scheduler: a deps-injected service (file-backed) + a wall-clock tick + the App-supplied fire handler
   // (which enqueues the prompt as a real turn). Lazily built so the controller's scheduler methods work pre-start.
   let schedulerService: SchedulerService | undefined;
-  let scheduledFireHandler: ((prompt: string, origin: "scheduled", taskId: string) => void) | undefined;
+  let scheduledFireHandler: ((prompt: string, origin: "scheduled", taskId: string) => unknown) | undefined;
   // GATE-CT-018 — prompts a scheduled task handed to the App to run as a turn (directly or through its
   // queue). Such a turn is the HOST speaking, not the operator: `submit` must not let it lift the
   // declined writes of earlier turns (a model can schedule a prompt). Consumed when the turn starts.
@@ -5164,7 +5164,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (scheduledFireHandler !== undefined) {
             const key = task.prompt.trim();
             scheduledTurnInputs.set(key, (scheduledTurnInputs.get(key) ?? 0) + 1);
-            scheduledFireHandler(task.prompt, "scheduled", task.id);
+            // `false`: the App ran nothing for this fire (refused, or coalesced into a copy already queued).
+            if (scheduledFireHandler(task.prompt, "scheduled", task.id) === false) {
+              const pending = scheduledTurnInputs.get(key) ?? 0;
+              if (pending > 1) scheduledTurnInputs.set(key, pending - 1);
+              else scheduledTurnInputs.delete(key);
+            }
           }
         },
         // Monitor evaluator: V.2a file existence (read-only); V.2b a command's success via the GOVERNED sandbox
@@ -14594,7 +14599,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     storeMcpSecret(envVarName: string, value: string) {
       setMcpSecret(envVarName, value, options.io.env ?? process.env);
     },
-    onScheduledFire(cb: (prompt: string, origin: "scheduled", taskId: string) => void) {
+    onScheduledFire(cb: (prompt: string, origin: "scheduled", taskId: string) => unknown) {
       scheduledFireHandler = cb;
     }
   };

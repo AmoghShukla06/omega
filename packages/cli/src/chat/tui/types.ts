@@ -603,7 +603,8 @@ export interface ChatTuiController {
   fireSchedulerEvent?(name: string): readonly ScheduledTask[];
   /** Phase V — register the handler that runs a fired task's prompt (the App enqueues it as a turn). */
   /** `origin` is "scheduled" for every fired prompt: the host fired it, and it is not the operator's turn. */
-  onScheduledFire?(cb: (prompt: string, origin: "scheduled", taskId: string) => void): void;
+  /** The handler returns `false` when it ran nothing for the fire (refused, or coalesced into a queued copy). */
+  onScheduledFire?(cb: (prompt: string, origin: "scheduled", taskId: string) => unknown): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
   /** the id of the session this controller runs now (local controllers), for the live session view. */
