@@ -244,7 +244,8 @@ describe("front runtime metrics over real HTTP", () => {
     const types = {
       [USER]: "counter", [SYSTEM]: "counter", [RSS]: "gauge", [HEAP_USED]: "gauge", [HEAP_TOTAL]: "gauge",
       omega_http_response_duration_seconds: "summary", [ABORTED]: "counter",
-      [SUCCESS]: "counter", [ERROR]: "counter", [OTHER]: "counter"
+      [SUCCESS]: "counter", [ERROR]: "counter", [OTHER]: "counter",
+      [LOGS_EXPORTED]: "counter", [LOGS_DROPPED]: "counter"
     };
     const legacyBody = reply.body.split("\n").filter((line) => !RESOURCE_NAMES.some((name) =>
       line.startsWith(`${name} `) || line.startsWith(`${name}{`) || line.startsWith(`# HELP ${name} `) || line.startsWith(`# TYPE ${name} `))).join("\n");

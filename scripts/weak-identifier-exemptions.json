@@ -13,6 +13,12 @@
   ],
   "sites": [
     {
+      "file": "packages/cli/src/chat/auto-compaction.ts",
+      "site": "`${filePath}.${process.pid}.${Date.now()}.tmp`",
+      "category": "temp-file",
+      "reason": "Written with writeFileSync and renamed with renameSync in one synchronous step, so two writes in one process cannot interleave, and the process id separates processes."
+    },
+    {
       "file": "packages/cli/src/chat/config-forensics.ts",
       "site": "`${file}.tmp-${process.pid}-${Date.now()}`",
       "category": "temp-file",
