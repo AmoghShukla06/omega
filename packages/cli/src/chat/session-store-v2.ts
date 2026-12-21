@@ -33,11 +33,12 @@ import {
   type Message
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
+import { chatSessionFirstMessage } from "./session-first-message.js";
 import { countTranscriptTurns, validCompactedTurns } from "./transcript-turns.js";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
-export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v1" as const;
+export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v2" as const;
 export const CHAT_SESSION_MIGRATION_PROTOCOL = "omega-chat-session-store-migration/v1" as const;
 const STORE_NAME = "chat session store v2";
 
@@ -59,6 +60,8 @@ export interface ChatSessionIndexEntry {
   readonly projectId?: string;
   readonly userId?: string;
   readonly title?: string;
+  /** The picker's label: the first question asked, one bounded line; `""` when there is none. */
+  readonly firstMessage: string;
 }
 
 interface ChatSessionIndexFile {
@@ -70,17 +73,23 @@ interface ChatSessionIndexFile {
 interface ChatSessionSearchIndexEntry {
   readonly file: string;
   readonly revision: string;
-  readonly grams: readonly string[];
+  /** The small number that stands for this record in the gram lists. */
+  readonly slot: number;
   readonly chatSessionId?: string;
   readonly projectId?: string;
   readonly userId?: string;
 }
 
+/**
+ * The inverted text index: each lowercased 3-character gram, as itself, maps to the slots of the
+ * records containing it. Grams are not hashed (a 3-character input hides nothing) and are stored once,
+ * so the file stays near the size of the text it indexes.
+ */
 interface ChatSessionSearchIndexFile {
   readonly protocol: typeof CHAT_SESSION_SEARCH_INDEX_PROTOCOL;
   readonly updatedAt: string;
   readonly entries: Readonly<Record<string, ChatSessionSearchIndexEntry>>;
-  readonly grams: Readonly<Record<string, readonly string[]>>;
+  readonly grams: Readonly<Record<string, readonly number[]>>;
 }
 
 export interface ChatSessionSearchCandidates {
@@ -128,6 +137,7 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
     ? meta["sessionTitle"].trim().slice(0, 120)
     : undefined;
   const turns = countTranscriptTurns(indexedTranscript(record));
+  const firstMessage = chatSessionFirstMessage(meta["transcript"]) ?? "";
   return {
     id: record.id,
     file: chatSessionRecordFileName(record.id),
@@ -135,6 +145,7 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
     updatedAt: record.updatedAt,
     revision: recordRevision(record),
     turns: turns.live + turns.summarized,
+    firstMessage,
     ...(chatSessionId !== undefined ? { chatSessionId } : {}),
     ...(projectId !== undefined ? { projectId } : {}),
     ...(userId !== undefined ? { userId } : {}),
@@ -224,28 +235,37 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     if (normalized.length < SEARCH_GRAM_LENGTH) {
       return { records: await this.list(), sessionsSearched: eligible.length, indexed: false };
     }
-    let search = await this.readSearchIndex();
-    if (!search.ok || searchIndexNeedsRefresh(search.index, index)) {
-      await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-        const current = await this.readIndex();
-        if (current.ok) await this.ensureSearchIndexLocked(current.index);
-      });
+    let search: { ok: true; index: ChatSessionSearchIndexFile } | { ok: false };
+    try {
       search = await this.readSearchIndex();
+      if (!search.ok || searchIndexNeedsRefresh(search.index, index)) {
+        await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+          const current = await this.readIndex();
+          if (current.ok) await this.ensureSearchIndexLocked(current.index);
+        });
+        search = await this.readSearchIndex();
+      }
+    } catch {
+      // An index that cannot be built or written (a full disk, a store past V8's string limit) must
+      // never turn a search into "0 sessions searched": the authoritative scan still finds the hits.
+      search = { ok: false };
     }
     if (!search.ok) {
       return { records: await this.list(), sessionsSearched: eligible.length, indexed: false };
     }
-    const grams = stringGrams(normalized);
-    let candidateIds: Set<string> | undefined;
-    for (const gram of grams) {
-      const ids = new Set(search.index.grams[gram] ?? []);
-      candidateIds = candidateIds === undefined ? ids : intersectIds(candidateIds, ids);
-      if (candidateIds.size === 0) break;
+    const idsBySlot = new Map<number, string>();
+    for (const [id, entry] of Object.entries(search.index.entries)) idsBySlot.set(entry.slot, id);
+    let candidateSlots: Set<number> | undefined;
+    for (const gram of stringGrams(normalized)) {
+      const slots = new Set(Object.hasOwn(search.index.grams, gram) ? search.index.grams[gram] : []);
+      candidateSlots = candidateSlots === undefined ? slots : intersectSlots(candidateSlots, slots);
+      if (candidateSlots.size === 0) break;
     }
     const eligibleIds = new Set(eligible.map((row) => row.id));
     const records: DurableRunRecord[] = [];
-    for (const id of candidateIds ?? []) {
-      if (!eligibleIds.has(id)) continue;
+    for (const slot of candidateSlots ?? []) {
+      const id = idsBySlot.get(slot);
+      if (id === undefined || !eligibleIds.has(id)) continue;
       const entry = search.index.entries[id];
       const record = entry === undefined ? undefined : await this.readRecordFile(entry.file);
       if (record !== undefined) records.push(record);
@@ -518,30 +538,49 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private async ensureSearchIndexLocked(index: ChatSessionIndexFile): Promise<void> {
     const current = await this.readSearchIndex();
     if (!current.ok || searchIndexNeedsRefresh(current.index, index.entries)) {
-      await this.rebuildSearchIndexLocked(index, current.ok ? current.index.entries : {});
+      await this.rebuildSearchIndexLocked(index, current.ok ? current.index : undefined);
     }
   }
 
-  /** Rows whose file and revision are unchanged keep their indexed grams; only changed records are read again. */
+  /**
+   * Rows whose file and revision are unchanged keep their grams; only changed records are read again,
+   * and a changed record's old slot is taken out of every gram list first. A removed record (erase,
+   * delete) rebuilds the index from the remaining records.
+   */
   private async rebuildSearchIndexLocked(
     index: ChatSessionIndexFile,
-    previous: Readonly<Record<string, ChatSessionSearchIndexEntry>> = {}
+    previous?: ChatSessionSearchIndexFile
   ): Promise<ChatSessionSearchIndexFile> {
-    const entries: Record<string, ChatSessionSearchIndexEntry> = {};
-    const grams: Record<string, string[]> = {};
+    const expected = new Set(index.entries.map((row) => row.id));
+    const base = previous !== undefined && Object.keys(previous.entries).every((id) => expected.has(id)) ? previous : undefined;
+    const entries: Record<string, ChatSessionSearchIndexEntry> = { ...(base?.entries ?? {}) };
+    const grams: Record<string, number[]> = {};
+    for (const [gram, slots] of Object.entries(base?.grams ?? {})) grams[gram] = [...slots];
+    let nextSlot = Object.values(entries).reduce((highest, entry) => Math.max(highest, entry.slot + 1), 0);
+    const staleSlots = new Set<number>();
+    const added: Array<{ readonly slot: number; readonly grams: readonly string[] }> = [];
     for (const row of index.entries) {
-      const kept = Object.hasOwn(previous, row.id) ? previous[row.id] : undefined;
-      let entry = kept?.file === row.file && kept.revision === row.revision ? kept : undefined;
-      if (entry === undefined) {
-        const record = await this.readRecordFile(row.file);
-        if (record === undefined) continue;
-        entry = searchIndexEntry(record, row.file);
+      const kept = Object.hasOwn(entries, row.id) ? entries[row.id] : undefined;
+      if (kept?.file === row.file && kept.revision === row.revision) continue;
+      if (kept !== undefined) staleSlots.add(kept.slot);
+      const record = await this.readRecordFile(row.file);
+      if (record === undefined) {
+        delete entries[row.id];
+        continue;
       }
-      entries[row.id] = entry;
-      for (const gram of entry.grams) {
-        const ids = grams[gram] ?? (grams[gram] = []);
-        if (!ids.includes(row.id)) ids.push(row.id);
+      const slot = kept?.slot ?? nextSlot++;
+      entries[row.id] = searchIndexEntry(record, row.file, slot);
+      added.push({ slot, grams: searchGrams(record) });
+    }
+    if (staleSlots.size > 0) {
+      for (const [gram, slots] of Object.entries(grams)) {
+        const remaining = slots.filter((slot) => !staleSlots.has(slot));
+        if (remaining.length > 0) grams[gram] = remaining;
+        else delete grams[gram];
       }
+    }
+    for (const record of added) {
+      for (const gram of record.grams) (grams[gram] ??= []).push(record.slot);
     }
     const next: ChatSessionSearchIndexFile = {
       protocol: CHAT_SESSION_SEARCH_INDEX_PROTOCOL,
@@ -593,7 +632,7 @@ function isIndexFile(value: unknown): value is ChatSessionIndexFile {
 function indexNeedsSummaryFields(entries: readonly ChatSessionIndexEntry[] | undefined): boolean {
   return entries === undefined || entries.some((row) =>
     typeof row.revision !== "string" || typeof row.size !== "number" || !Number.isFinite(row.size) ||
-    typeof row.turns !== "number" || !Number.isFinite(row.turns));
+    typeof row.turns !== "number" || !Number.isFinite(row.turns) || typeof row.firstMessage !== "string");
 }
 
 function isSearchIndexFile(value: unknown): value is ChatSessionSearchIndexFile {
@@ -602,6 +641,8 @@ function isSearchIndexFile(value: unknown): value is ChatSessionSearchIndexFile 
     : undefined;
   return obj !== undefined && obj.protocol === CHAT_SESSION_SEARCH_INDEX_PROTOCOL &&
     obj.entries !== null && typeof obj.entries === "object" && !Array.isArray(obj.entries) &&
+    Object.values(obj.entries).every((entry) =>
+      entry !== null && typeof entry === "object" && typeof (entry as Record<string, unknown>).slot === "number") &&
     obj.grams !== null && typeof obj.grams === "object" && !Array.isArray(obj.grams);
 }
 
@@ -623,26 +664,31 @@ function searchIndexNeedsRefresh(
     : Object.keys(search.entries).length > expected.length + 1;
 }
 
-function searchIndexEntry(record: DurableRunRecord, file: string): ChatSessionSearchIndexEntry {
+function searchIndexEntry(record: DurableRunRecord, file: string, slot: number): ChatSessionSearchIndexEntry {
   const meta = record.metadata ?? {};
   const chatSessionId = typeof meta["chatSessionId"] === "string" ? meta["chatSessionId"] : undefined;
   const projectId = typeof meta["projectId"] === "string" ? meta["projectId"] : undefined;
   const userId = typeof meta["userId"] === "string" && meta["userId"].length > 0 ? meta["userId"] : undefined;
-  const grams = stringGrams([
-    record.id,
-    chatSessionId,
-    projectId,
-    typeof meta["sessionTitle"] === "string" ? meta["sessionTitle"] : undefined,
-    ...stringValues(meta)
-  ].filter((value): value is string => value !== undefined).join("\n").toLowerCase());
   return {
     file,
     revision: recordRevision(record),
-    grams,
+    slot,
     ...(chatSessionId !== undefined ? { chatSessionId } : {}),
     ...(projectId !== undefined ? { projectId } : {}),
     ...(userId !== undefined ? { userId } : {})
   };
+}
+
+/** Every distinct gram of the text a search can match in this record. */
+function searchGrams(record: DurableRunRecord): string[] {
+  const meta = record.metadata ?? {};
+  return stringGrams([
+    record.id,
+    typeof meta["chatSessionId"] === "string" ? meta["chatSessionId"] : undefined,
+    typeof meta["projectId"] === "string" ? meta["projectId"] : undefined,
+    typeof meta["sessionTitle"] === "string" ? meta["sessionTitle"] : undefined,
+    ...stringValues(meta)
+  ].filter((value): value is string => value !== undefined).join("\n").toLowerCase());
 }
 
 function stringValues(value: unknown): string[] {
@@ -656,14 +702,14 @@ function stringGrams(value: string): string[] {
   if (value.length < SEARCH_GRAM_LENGTH) return [];
   const grams = new Set<string>();
   for (let index = 0; index <= value.length - SEARCH_GRAM_LENGTH; index += 1) {
-    grams.add(createHash("sha256").update(value.slice(index, index + SEARCH_GRAM_LENGTH)).digest("hex"));
+    grams.add(value.slice(index, index + SEARCH_GRAM_LENGTH));
   }
   return [...grams];
 }
 
-function intersectIds(left: Set<string>, right: Set<string>): Set<string> {
-  const result = new Set<string>();
-  for (const id of left) if (right.has(id)) result.add(id);
+function intersectSlots(left: Set<number>, right: Set<number>): Set<number> {
+  const result = new Set<number>();
+  for (const slot of left) if (right.has(slot)) result.add(slot);
   return result;
 }
 

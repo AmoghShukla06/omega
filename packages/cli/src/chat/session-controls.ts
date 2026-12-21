@@ -29,7 +29,7 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import { chatStyle, sectionRule } from "./theme.js";
-import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { chatSessionFirstMessage } from "./session-first-message.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import {
   ChatSessionStoreV2,
@@ -45,7 +45,6 @@ import {
   countTranscriptTurns,
   formatTranscriptTurnCount,
   isCompactionSummaryMessage,
-  opensTranscriptTurn,
   validCompactedTurns,
   type TranscriptTurnCount
 } from "./transcript-turns.js";
@@ -881,8 +880,7 @@ export interface ChatSessionSummary {
   readonly firstMessage?: string;
 }
 
-/** The longest first user message a session summary carries (the picker shows about 60 of it). */
-export const CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH = 120;
+export { CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH } from "./session-first-message.js";
 
 /**
  * Derive session summaries for this project from durable run records — the same id/turn-count/current
@@ -901,16 +899,9 @@ export function chatSessionSummaries(
       sessionRecordBelongsToUser(record, userId))
     .map((record) => {
       const id = metadataString(record.metadata, CHAT_SESSION_METADATA_KEY) ?? "";
-      const transcript = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
-      const userEntries = Array.isArray(transcript)
-        ? transcript.filter((entry): entry is JsonObject => entry !== null && typeof entry === "object" && !Array.isArray(entry) &&
-            (entry as Record<string, unknown>).role === "user")
-        : [];
       const turns = countTurns(restoreTranscript(record)); // the resume count: a /compact summary counts its turns
       const title = restoreSessionTitle(record);
-      // the label is the first question asked: a `/compact` summary row or a steering row is not one.
-      const questions = userEntries.filter((entry) => typeof entry["content"] === "string" && opensTranscriptTurn({ role: "user", content: entry["content"] }));
-      const firstMessage = firstUserMessageLine(questions);
+      const firstMessage = chatSessionFirstMessage(record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY]);
       return {
         id,
         turns,
@@ -960,27 +951,10 @@ function chatSessionSummariesFromIndex(
       createdAt: entry.createdAt,
       current: entry.chatSessionId === currentSessionId,
       ...(entry.title !== undefined ? { title: entry.title } : {}),
-      updatedAt: entry.updatedAt
+      updatedAt: entry.updatedAt,
+      ...(entry.firstMessage !== "" ? { firstMessage: entry.firstMessage } : {})
     }))
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
-}
-
-/**
- * The first user turn with text, as one display line: escape sequences and control characters
- * removed (the text is shown in the terminal), whitespace runs collapsed, bounded.
- */
-function firstUserMessageLine(userEntries: readonly JsonObject[]): string | undefined {
-  for (const entry of userEntries) {
-    const content = entry["content"];
-    if (typeof content !== "string") {
-      continue;
-    }
-    const line = replaceControlCharsWithSpaces(sanitizeExternalTerminalText(content)).replace(/\s+/gu, " ").trim();
-    if (line.length > 0) {
-      return Array.from(line).slice(0, CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH).join("");
-    }
-  }
-  return undefined;
 }
 
 export function formatSessionList(

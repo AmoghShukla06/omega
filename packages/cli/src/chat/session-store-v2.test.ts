@@ -11,6 +11,8 @@ import {
   chatSessionStoreV2Root
 } from "./session-store-v2.js";
 import {
+  chatSessionSummaries,
+  listChatSessionSummaries,
   loadSessionTranscript,
   openChatSessionStore,
   persistBackgroundArtifacts,
@@ -265,6 +267,79 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     const result = await store.searchCandidates("haystack", "proj-1");
     expect(result.indexed).toBe(true);
     expect(result.records.map((found) => found.id)).toEqual([record.id]);
+  });
+
+  it("gives the picker the same summaries from the index as from the full records", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-untitled", workspaceId: "proj-1" },
+      metadata: {
+        chatSessionId: "sess-untitled",
+        projectId: "proj-1",
+        transcript: [
+          { role: "user", content: "why does   the \u001b[31mdeploy\u001b[0m\nfail on Fridays?" },
+          { role: "assistant", content: "because" },
+          { role: "user", content: "and Mondays?" }
+        ]
+      }
+    });
+    await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-titled", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-titled", projectId: "proj-1", sessionTitle: "Named", transcript: [{ role: "user", content: "x".repeat(400) }] }
+    });
+    await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-empty", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-empty", projectId: "proj-1", transcript: [] }
+    });
+
+    const fromIndex = await listChatSessionSummaries(store, "proj-1", "sess-titled");
+    const fromRecords = chatSessionSummaries(await store.list(), "proj-1", "sess-titled");
+    expect(fromIndex).toEqual(fromRecords);
+    expect(fromIndex.find((row) => row.id === "sess-untitled")?.firstMessage).toBe("why does the deploy fail on Fridays?");
+  });
+
+  it("keeps the search index near the size of the text it indexes and follows edits", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    // About 100 KB of words with thousands of distinct 3-grams, like a long working session.
+    let seed = 7;
+    const letter = (): string => {
+      seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+      return String.fromCharCode(97 + ((seed >>> 16) % 26));
+    };
+    const words = Array.from({ length: 16_000 }, () => Array.from({ length: 5 }, letter).join("")).join(" ");
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-large", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-large", projectId: "proj-1", transcript: [{ role: "user", content: `${words} oldneedle` }] }
+    });
+    expect((await store.searchCandidates("oldneedle", "proj-1")).records.map((found) => found.id)).toEqual([record.id]);
+    const paths = v2Paths(legacyPath);
+    const recordBytes = (await readFile(path.join(paths.records, chatSessionRecordFileName(record.id)))).length;
+    const indexBytes = (await readFile(path.join(paths.root, "search-index.json"))).length;
+    expect(indexBytes).toBeLessThanOrEqual(recordBytes * 3);
+
+    await persistTranscript(store, record.id, [{ role: "user", content: `${words} newneedle` }]);
+    const fresh = await store.searchCandidates("newneedle", "proj-1");
+    expect(fresh.indexed).toBe(true);
+    expect(fresh.records.map((found) => found.id)).toEqual([record.id]);
+    expect((await store.searchCandidates("oldneedle", "proj-1")).records).toEqual([]);
+  });
+
+  it("falls back to the full scan when the search index cannot be written", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-fallback", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-fallback", projectId: "proj-1", transcript: [{ role: "user", content: "needle here" }] }
+    });
+    // A directory where the index file belongs: every write of it fails.
+    await mkdir(path.join(v2Paths(legacyPath).root, "search-index.json", "blocked"), { recursive: true });
+    const result = await store.searchCandidates("needle", "proj-1");
+    expect(result.indexed).toBe(false);
+    expect(result.records.map((found) => found.id)).toContain(record.id);
   });
 
   it("serializes concurrent updates through the advisory lock without losing writes and releases the lock", async () => {
