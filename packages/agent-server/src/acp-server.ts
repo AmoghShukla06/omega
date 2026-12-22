@@ -782,7 +782,7 @@ function filterAcpFileListContent(
 }
 
 interface StoredConnectCred {
-  readonly apiKey?: string;
+  readonly secret?: string; readonly apiKey?: string;
   readonly accessToken?: string;
   readonly token?: string;
   readonly baseUrl?: string;
@@ -835,7 +835,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   const storedKey = (vendor: string): string | undefined => {
     const entry = stored[vendor];
     if (!entry || typeof entry !== "object") return undefined;
-    return pickNonEmpty(entry.apiKey, entry.accessToken, entry.token);
+    return pickNonEmpty(entry.secret, entry.apiKey, entry.accessToken, entry.token);
   };
 
   const explicitBackendRaw = pickNonEmpty(env["OMEGA_ACP_BACKEND"], env["OMEGA_BACKEND"])?.toLowerCase();
@@ -901,7 +901,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       ? (explicitModel.includes(":") ? explicitModel : `${vendorPrefix}:${explicitModel}`)
       : `${vendorPrefix}:${defaultModelForBackend(vendorPrefix)}`;
     const vendor = spec.slice(0, spec.indexOf(":")).toLowerCase();
-    const keyFromStore = storedKey(vendor);
+    const keyFromStore = vendor === "gemini" ? pickNonEmpty(storedKey("gemini"), storedKey("google")) : storedKey(vendor);
     providerCandidates.push({
       spec,
       ...(keyFromStore !== undefined ? { apiKey: keyFromStore } : {})

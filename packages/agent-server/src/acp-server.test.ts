@@ -10,6 +10,7 @@ import {
   ACP_READ_ONLY_WORKSPACE_TOOL_NAMES,
   AcpServer,
   createOmegaAcpBackend,
+  resolveOmegaAcpProvider,
   type AcpAgentBackend,
   type AcpSessionRecord,
   type AcpSessionUpdate
@@ -1009,6 +1010,97 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       expect(run.result.stopReason).toBe("end_turn");
     } finally {
       cleanup();
+    }
+  });
+});
+
+describe("resolveOmegaAcpProvider connect.json credential reading", () => {
+  it("reads the secret field written by omega login in connect.json", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-secret-"));
+    try {
+      const omegaDir = path.join(dir, ".omega");
+      mkdirSync(omegaDir, { recursive: true });
+      const testCredential = ["test", "connect", "secret", "value"].join("-");
+      // Exact shape produced by serializeConfig in packages/cli/src/connect/store.ts
+      writeFileSync(
+        path.join(omegaDir, "connect.json"),
+        `${JSON.stringify({
+          version: 1,
+          tosAcknowledged: false,
+          credentials: {
+            groq: {
+              vendor: "groq",
+              authMode: "api-key",
+              secret: testCredential
+            }
+          }
+        }, null, 2)}\n`
+      );
+
+      let seenAuth: string | undefined;
+      const stubFetch: typeof fetch = async (_input, init) => {
+        const headers = new Headers(init?.headers);
+        seenAuth = headers.get("authorization") ?? undefined;
+        return new Response(
+          JSON.stringify({
+            id: "chatcmpl-test",
+            object: "chat.completion",
+            created: 0,
+            model: "test-model",
+            choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      };
+
+      const provider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir },
+        fetch: stubFetch
+      });
+      await provider.generate({ messages: [{ role: "user", content: "hi" }] });
+      expect(seenAuth).toBe(`Bearer ${testCredential}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("still reads legacy apiKey entries and resolves google connect.json entries for OMEGA_BACKEND=google", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-acp-connect-compat-"));
+    try {
+      const omegaDir = path.join(dir, ".omega");
+      mkdirSync(omegaDir, { recursive: true });
+      const googleSecret = ["test", "google", "secret", "value"].join("-");
+      const legacyKey = ["test", "legacy", "apikey", "value"].join("-");
+      writeFileSync(
+        path.join(omegaDir, "connect.json"),
+        `${JSON.stringify({
+          version: 1,
+          tosAcknowledged: false,
+          credentials: {
+            google: {
+              vendor: "google",
+              authMode: "api-key",
+              secret: googleSecret
+            },
+            openrouter: {
+              apiKey: legacyKey
+            }
+          }
+        }, null, 2)}\n`
+      );
+
+      const googleProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OMEGA_BACKEND: "google" }
+      });
+      expect(googleProvider.id).toContain("gemini");
+
+      const legacyProvider = resolveOmegaAcpProvider({
+        env: { OMEGA_HOME: dir, OMEGA_BACKEND: "openrouter" }
+      });
+      expect(legacyProvider.id).toContain("openrouter");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
