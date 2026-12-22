@@ -397,7 +397,7 @@ pinned_public_key() {
   openssl pkeyutl -help 2>&1 | grep -q -e -rawin || die "OMEGA_RELEASE_PUBLIC_KEY is set, but this openssl ($(openssl version 2>/dev/null)) cannot check an Ed25519 signature; install OpenSSL 3.0 or later"
   _wanted="it must be an Ed25519 public key in PEM form (-----BEGIN PUBLIC KEY-----), or the path of a file that holds one"
   _key="$(printf '%s\n' "${OMEGA_RELEASE_PUBLIC_KEY}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-  [ -n "${_key}" ] || die "OMEGA_RELEASE_PUBLIC_KEY is set but blank, so no signature can be checked; unset it to install without one, or ${_wanted}"
+  [ -n "${_key}" ] || die "OMEGA_RELEASE_PUBLIC_KEY is set but blank, so no signature can be checked; unset it to install without that check. Otherwise ${_wanted}"
   case "${_key}" in
     *-----BEGIN*) printf '%s\n' "${_key}" > "${TMP}/pinned.txt" ;;
     *)

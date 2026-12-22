@@ -34,7 +34,7 @@ export function pinnedReleaseKey(env: NodeJS.ProcessEnv): PinnedReleaseKey {
   if (value.length === 0) {
     // What a failed `$(cat key.pem)` leaves behind: the user asked for the check, so it must not be skipped.
     return unusable(
-      `is set but blank, so no signature can be checked; unset it to update without one, or ${WANTED}`,
+      `is set but blank, so no signature can be checked; unset it to update without that check. Otherwise ${WANTED}`,
     );
   }
   const text = value.includes("-----BEGIN") ? value : readKeyFile(value);
