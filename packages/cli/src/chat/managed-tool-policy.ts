@@ -5,7 +5,6 @@
  */
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   classifyOmegaCommandRisk,
   omegaShellCommandSegments,
@@ -47,7 +46,11 @@ export interface ManagedToolPolicyContext {
 /** Words that make an argument name a path one (`path`, `file_path`, `filePath`, `uris`, `targetDir`). */
 const PATH_KEY_WORD =
   /^(?:paths?|pathnames?|files?|filenames?|filepaths?|dirs?|directory|directories|folders?|uris?|urls?|src|sources?|dest|destinations?|targets?|locations?|from|to)$/u;
-const FILE_URL = /^file:/iu;
+/**
+ * What a reader peels off before a `file:` URL: Unicode spaces (Python strips U+0085, which `\s` leaves
+ * out), an opening `<`, and `URL:` or an outer scheme (`view-source:`, `git+`).
+ */
+const FILE_URL_LEAD = /^(?:[\s\u0085<]|url:(?=\s)|[a-z][a-z0-9.-]*[:+](?!\s))*?(?=file:)/iu;
 const OTHER_URL = /^[a-z][a-z0-9+.-]*:\/\//iu;
 /** A C0 control or DEL left in an argument after URL input normalisation: no path rule can read it. */
 const CONTROL = /[\u0000-\u001f\u007f]/u;
@@ -57,7 +60,10 @@ const CONTROL = /[\u0000-\u001f\u007f]/u;
  * tab, carriage return and line feed dropped, so ` file:…`, `fi\tle:…` and `.\t.` read as it does.
  */
 function urlInput(text: string): string {
-  return text.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/gu, "").replace(/[\t\n\r]/gu, "");
+  // The lookbehind tries each run of spaces once, so a long run inside a file's text costs no time.
+  return text
+    .replace(/^[\u0000-\u0020]+|(?<![\u0000-\u0020])[\u0000-\u0020]+$/gu, "")
+    .replace(/[\t\n\r]/gu, "");
 }
 
 /**
@@ -83,7 +89,7 @@ export function managedArgumentMentions(value: unknown): string[] {
   const found: string[] = [];
   eachArgumentText(value, (text) => {
     const input = urlInput(text);
-    if (!regExpTest(/\s/u, input) || regExpTest(CONTROL, input) || regExpTest(FILE_URL, input))
+    if (!regExpTest(/\s/u, input) || regExpTest(CONTROL, input) || regExpTest(FILE_URL_LEAD, input))
       found.push(...pathOfArgument(input));
   });
   return found;
@@ -127,57 +133,49 @@ function pathOfArgument(text: string): string[] {
   const value = urlInput(text);
   // Fail closed: a control left after normalisation is read as a path only a deny can match.
   if (regExpTest(CONTROL, value)) return [value];
-  if (regExpTest(FILE_URL, value)) return fileUrlPaths(value);
+  if (regExpTest(FILE_URL_LEAD, value)) return fileUrlPaths(value);
   return value.length === 0 || regExpTest(OTHER_URL, value) ? [] : [value];
 }
 
 /**
- * `file:///x` names `/x`; `file://build/x` names `build/x`, read against the workspace. The URL parser
- * drops `..` and `%2E%2E` by spelling, but a consumer that decodes the raw path keeps them for the
- * kernel to walk (`link/../x`), so the path is also read as spelled: a deny covers either reading, an
- * allow must cover both.
+ * Every path a reader may take from a `file:` URL; none for any other text. A deny covers any of them,
+ * an allow must cover them all, because readers disagree on three things:
+ * - the authority: `file://build/x` is `build/x` in the workspace to a reader that cuts `file://` off,
+ *   and `/x` to one that takes the host for this machine, as `127.0.0.1` or its own name is;
+ * - dot segments: the URL parser drops `..` and `%2E%2E` by spelling, a reader of the raw path leaves
+ *   them for the kernel to walk (`link/../x`);
+ * - the query: part of the name to a reader that cuts off only the last fragment, as Python's does.
  */
 function fileUrlPaths(text: string): string[] {
-  const value = urlInput(text);
-  try {
-    const url = new URL(value);
-    const parsed =
-      url.host === "" ? fileURLToPath(url) : `${url.host}${decodeURIComponent(url.pathname)}`;
-    const spelled = spelledFileUrlPath(value, url.host !== "");
-    return spelled === parsed ? [parsed] : [parsed, spelled];
-  } catch {
-    // An encoded `/` (`build%2Fsecrets`) or a malformed escape: decode what can be, with the authority
-    // read both as a first path segment and as a host (`file://localhost/x/build%2Fsecrets`).
-    const readings = [
-      decodeOrKeep(value.replace(/^file:(?:\/\/)?/iu, "")),
-      spelledFileUrlPath(value, false),
-    ].filter((reading) => reading.length > 0);
-    return [...new Set(readings)];
+  const input = urlInput(text);
+  const lead = FILE_URL_LEAD.exec(input)?.[0];
+  if (lead === undefined) return [];
+  const tail = lead.includes("<")
+    ? /(?<![\s\u0085>])[\s\u0085>]+$/u
+    : /(?<![\s\u0085])[\s\u0085]+$/u;
+  const url = input.slice(lead.length).replace(tail, "");
+  const rest = url.slice("file:".length);
+  const authority = /^\/\/[^/?#]*/u.exec(rest)?.[0] ?? "";
+  const readings = [rest.replace(/[?#].*$/su, ""), rest.replace(/#[^#]*$/u, "")].flatMap(
+    (spelled) => [spelled.slice(authority.length), spelled.replace(/^\/\//u, "")],
+  );
+  if (URL.canParse(url)) {
+    const { host, pathname } = new URL(url);
+    readings.push(pathname, `${host}${pathname}`);
   }
-}
-
-/** A `file:` URI's path with no dot-segment removal: its authority kept only when it names a host. */
-function spelledFileUrlPath(value: string, withHost: boolean): string {
-  const rest = value.replace(/^file:/iu, "").replace(/[?#].*$/su, "");
-  const authority = /^\/\/([^/]*)/u.exec(rest);
-  const spelledPath = decodeOrKeep(authority === null ? rest : rest.slice(authority[0].length));
-  const drive = process.platform === "win32" && /^\/[A-Za-z]:(?:[\\/]|$)/u.test(spelledPath);
-  return withHost && authority !== null
-    ? `${decodeOrKeep(authority[1] ?? "")}${spelledPath}`
-    : drive
-      ? spelledPath.slice(1)
-      : spelledPath;
+  const paths = readings.map((reading) => {
+    const decoded = decodeEscapes(reading);
+    const drive = process.platform === "win32" && /^\/[A-Za-z]:(?:[\\/]|$)/u.test(decoded);
+    return drive ? decoded.slice(1) : decoded;
+  });
+  return [...new Set(paths)].filter((reading) => reading.length > 0);
 }
 
 /** Decode every run of valid escapes, as a lenient decoder does: one bad `%` keeps only itself. */
-function decodeOrKeep(text: string): string {
-  return text.replace(/(?:%[0-9A-Fa-f]{2})+/gu, (run) => {
-    try {
-      return decodeURIComponent(run);
-    } catch {
-      return run;
-    }
-  });
+function decodeEscapes(text: string): string {
+  return text.replace(/(?:%[0-9A-Fa-f]{2})+/gu, (run) =>
+    Buffer.from(run.replaceAll("%", ""), "hex").toString("utf8"),
+  );
 }
 
 /** A name's lower-case words: `searchAndReplace`, `search_and_replace` and `search-and-replace` alike. */
@@ -459,18 +457,20 @@ function commandPaths(line: string, starts: readonly string[] | undefined): Path
     if (/^-[A-Za-z0-9]/u.test(word))
       for (let at = 2; at < word.length && /[A-Za-z0-9]/u.test(word[at - 1]!); at += 1)
         values.push(word.slice(at));
-    // A `file:` URL names its decoded path (`curl file:///x/%73ecrets`).
-    values.push(...values.filter((value) => regExpTest(FILE_URL, value)).flatMap(fileUrlPaths));
-    return values
-      .filter((value) => value.length > 0)
-      .map((value, valueIndex) => {
-        const expanded = expandHome(value);
-        const absolute = path.isAbsolute(expanded);
-        return {
-          at: !absolute && lostBase ? undefined : targetsFrom(absolute ? ["/"] : bases, expanded),
-          operand: valueIndex === 0 && index > 0 && !PLAIN_FLAG.test(value),
-        };
-      });
+    return values.flatMap((value, valueIndex) => {
+      const operand = valueIndex === 0 && index > 0 && !PLAIN_FLAG.test(value);
+      // A `file:` URL names its decoded path (`curl file:///x/%73ecrets`).
+      return [value, ...fileUrlPaths(value)]
+        .filter((reading) => reading.length > 0)
+        .map((reading) => {
+          const expanded = expandHome(reading);
+          const absolute = path.isAbsolute(expanded);
+          return {
+            at: !absolute && lostBase ? undefined : targetsFrom(absolute ? ["/"] : bases, expanded),
+            operand,
+          };
+        });
+    });
   });
 }
 

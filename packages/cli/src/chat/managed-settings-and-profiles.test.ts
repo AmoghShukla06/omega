@@ -691,9 +691,61 @@ describe("Managed settings layer and named permission profiles", () => {
           expect(viaArgs(fileTools, "fetch", args), JSON.stringify(args)).toBe("deny");
         }
       }
+      // A host may be this machine, whatever it is called: no reading of the authority escapes a deny.
+      const secretPath = `${root}/build/secrets/token.txt`;
+      const urls = (target: string) => [
+        ...["127.0.0.1", "127.1", "[::1]", "%31%32%37.1", "LOCALHOST", "me@127.0.0.1", "h:80", "my-host.example"].map(
+          (host) => `file://${host}${target}`,
+        ),
+        `file:\\\\127.0.0.1${target}`,
+        // What a reader peels off before it sees `file:`.
+        ...[`file://${target}`, `file://127.0.0.1${target}`].flatMap((url) => [
+          `<${url}>`,
+          `URL:${url}`,
+          `url:${url}`,
+          `< URL:\u3000${url} >`,
+          `\u00a0${url}`,
+          `\u3000${url}\u00a0`,
+          `\u0085${url}\u0085`,
+          `view-source:${url}`,
+          `git+${url}`,
+        ]),
+      ];
+      const oneFile = { allow: ["fetch"], deny: ["path:build/secrets/token.txt"] };
+      for (const url of urls(secretPath)) {
+        for (const args of [{ url }, { input: url }, { options: { body: [url] } }]) {
+          expect(viaArgs(oneFile, "fetch", args), JSON.stringify(args)).toBe("deny");
+        }
+        expect(decide("terminal_exec", `curl -s '${url}'`), url).toBe("deny");
+      }
+      for (const url of urls(`${root}/src/a.ts`)) {
+        for (const args of [{ url }, { input: url }]) {
+          expect(viaArgs(fileTools, "fetch", args), JSON.stringify(args)).toBe("allow");
+        }
+        // An allow of the workspace never covers a file outside it.
+        const outside = url.replace(`${root}/src/a.ts`, "/etc/passwd");
+        expect(viaArgs({ allow: ["path:**"] }, "fetch", { url: outside }), outside).toBe("defer");
+      }
+      expect(
+        evaluateManagedToolPolicy({ allow: ["path:**"] }, "terminal_exec", "cat file:/etc/passwd", context)
+          .decision,
+      ).toBe("defer");
+      // `file://build/x` is `build/x` or, where the host is `build`, `/x`: a deny covers it, an allow asks.
+      const hostOnly = { url: "file://build/x" };
+      expect(viaArgs({ deny: ["path:build/*"] }, "fetch", hostOnly)).toBe("deny");
+      expect(viaArgs({ allow: ["path:build/*"] }, "fetch", hostOnly)).toBe("defer");
+      expect(viaArgs({ allow: ["path:build/*"] }, "fetch", { url: "file:build/x" })).toBe("defer");
+      // A query is part of the name to some readers, so a link named with one is followed.
+      await symlink(path.join(root, "build", "secrets"), path.join(root, "q?"));
+      expect(viaArgs(fileTools, "fetch", { url: `file://${root}/q?/token.txt` })).toBe("deny");
+      expect(viaArgs(fileTools, "fetch", { url: `file://${root}/src/a.ts?x=1#L2` })).toBe("allow");
+      expect(viaArgs(fileTools, "fetch", { input: "profile:build/secrets" })).toBe("allow");
+      // A long run of prefixes is read once, not in every combination.
+      expect(managedArgumentMentions({ input: "url:".repeat(2_000) })).toHaveLength(1);
       // Prose with spaces is still not read as a path.
       const prose = { input: "summarise build/secrets/token.txt for me" };
       expect(managedArgumentMentions(prose)).toEqual([]);
+      expect(managedArgumentMentions({ text: `source: file://${secretPath}` })).toEqual([]);
       expect(viaArgs(fileTools, "fetch", prose)).toBe("allow");
       expect(managedArgumentMentions({ input: `fi\tle://${root}/src/a.ts` })).toEqual([
         `${root}/src/a.ts`,
@@ -841,11 +893,48 @@ describe("Managed settings layer and named permission profiles", () => {
         call("fetch", { input: ` file://${dir}/build/secrets/token.txt` }),
         call("read_file", { uri: `fi\tle://${dir}/build/secrets/token.txt` }),
         call("fetch", { url: `file://${dir}/deep/a/b/.\r./build/secrets/token.txt` }),
+        call("fetch", { url: `file://127.0.0.1${dir}/build/secrets/token.txt` }),
+        call("fetch", { input: `file://127.1${dir}/build/secrets/token.txt` }),
+        call("fetch", { url: `<file://${dir}/build/secrets/token.txt>` }),
+        call("fetch", { input: `\u00a0file://${dir}/build/secrets/token.txt` }),
       ]) {
         const decision = await approve(request);
         expect(decision.approved, JSON.stringify(request.arguments)).toBe(false);
         expect(decision.reason).toContain("Blocked by managed settings");
       }
+    },
+  );
+
+  it.each(["127.0.0.1", "127.1", "[::1]", os.hostname()])(
+    "a managed path deny holds in full-access for a file URL on host %s",
+    async (host) => {
+      const dir = await makeTempDir("omega-managed-path-host-");
+      await mkdir(path.join(dir, "build", "secrets"), { recursive: true });
+      const env = await writeManaged(dir, { tools: { deny: ["path:build/secrets/*"] } });
+      const approve = makeChatApproveTool(
+        { env, stdout: { write: () => true }, confirm: async () => false },
+        true,
+        new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env })),
+        false,
+        () => [],
+        undefined,
+        undefined,
+        () => "full-access",
+        undefined,
+        () => true,
+      );
+      const curl = (file: string) =>
+        approve({
+          id: "req-path-host",
+          callId: "call-path-host",
+          toolName: "terminal_exec",
+          arguments: { command: `curl -s 'file://${host}${dir}/${file}'` },
+          reason: "test",
+        });
+      const denied = await curl("build/secrets/token.txt");
+      expect(denied.approved).toBe(false);
+      expect(denied.reason).toContain("Blocked by managed settings");
+      expect((await curl("src/a.ts")).approved).toBe(true);
     },
   );
 
