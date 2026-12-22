@@ -774,7 +774,7 @@ export const SOCIETY_RUN_REMOTE_MAX_AGENTS = OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENC
 
 export interface SocietyRunIo {
   /** With `--swarm`: the hub whose workers run the members. Without one, `--swarm` is refused. */
-  readonly swarmHub?: { readonly client: SwarmDispatchHubClient; readonly swarmId?: string };
+  readonly swarmHub?: { readonly client: SwarmDispatchHubClient; readonly swarmId: string };
 }
 
 interface RouteLimits {

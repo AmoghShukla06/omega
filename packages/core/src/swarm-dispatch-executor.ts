@@ -12,6 +12,7 @@ import {
   OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY,
   resolveRemoteFanOutConcurrency,
 } from "./fan-out-limits.js";
+import { maskedEventErrorText } from "./known-value-error-text.js";
 import type { SocietyMemberAskReply } from "./society-member-ask.js";
 import type { SocietyWorkerExecutorContext } from "./society-runtime.js";
 import type { JsonObject } from "./types.js";
@@ -267,7 +268,7 @@ interface SwarmReader {
 
 function settle(entry: SwarmHubResult): SwarmDispatchResult {
   if (entry.status !== "done")
-    throw new Error(`The swarm subtask ${entry.status}: ${entry.error ?? "no reason given"}.`);
+    throw new Error(`The swarm subtask ${entry.status}: ${maskedEventErrorText(entry.error ?? "no reason given")}.`);
   const result = entry.result;
   if (typeof result?.["artifact"] === "string") return { artifact: result["artifact"] };
   if (typeof result?.["text"] === "string") return { artifact: result["text"] };

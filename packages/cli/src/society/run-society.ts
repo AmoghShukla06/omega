@@ -124,7 +124,7 @@ export interface SocietyRunOptions {
   /** Use the durable swarm dispatch path instead of the chat-only in-memory queue. */
   readonly swarm?: boolean;
   /** `--swarm`: members run on this hub's workers at the remote width (default 256, at most 10,000), not in this process. */
-  readonly swarmHub?: { readonly client: SwarmDispatchHubClient; readonly swarmId?: string; readonly maxInFlight?: number };
+  readonly swarmHub?: { readonly client: SwarmDispatchHubClient; readonly swarmId: string; readonly maxInFlight?: number };
   readonly durableDispatch?: SocietyRuntimeOptions["durableDispatch"];
 }
 
@@ -343,7 +343,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const seededCandidates = deriveCandidates(roles);
   const candidates = opts.budget?.maxAgents !== undefined ? seededCandidates.slice(0, cap.maxAgents) : seededCandidates;
   const hub = opts.swarmHub; const width = opts.maxConcurrentSubtasks ?? (hub !== undefined ? resolveRemoteSocietyFanOutConcurrency(process.env) : resolveSocietyFanOutConcurrency(process.env));
-  const swarmExecutor = hub === undefined ? undefined : createSwarmDispatchExecutor(hub.client, { ...(hub.swarmId !== undefined ? { swarmId: hub.swarmId } : {}), maxInFlight: hub.maxInFlight ?? width });
+  const swarmExecutor = hub === undefined ? undefined : createSwarmDispatchExecutor(hub.client, { swarmId: hub.swarmId, maxInFlight: hub.maxInFlight ?? width });
   const runtimeOptions: RunSocietyTreeOptions["runtimeOptions"] = {
     workerProvider: opts.provider,
     // DETERMINISTIC emergence by default (Phase L1, the real "stuck on forming" cure): chat previously fell back
