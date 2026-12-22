@@ -9421,9 +9421,10 @@ function swarmTargetFromArgs(args: string[], hubUrl: string): { readonly serverU
   if (swarmId === undefined || swarmId.trim() === "") {
     throw new Error("omega worker --swarm needs the swarm: --swarm-id <id>, or a hub URL ending in /swarm/v1/swarms/<id>.");
   }
-  const token = valueAfter(args, "--token");
+  // `--join-token` is the swarm token the hub issued (a pool starts workers with it); `--token` is its short alias.
+  const token = valueAfter(args, "--join-token") ?? valueAfter(args, "--token");
   if (token === undefined || token.trim() === "") {
-    throw new Error("omega worker --swarm needs --token <token>: the swarm token the hub issued for this swarm.");
+    throw new Error("omega worker --swarm needs --join-token <token>: the swarm token the hub issued for this swarm.");
   }
   return { serverUrl: normalizeServerUrl(`${url.origin}${named === null ? url.pathname : named[1]!}`), swarmId, token };
 }
@@ -10470,7 +10471,7 @@ ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
-  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --token <swarm-token> [--slots 1] [--labels k=v] [--spec omega.agent.json | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
+  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --join-token <swarm-token> [--slots 1] [--labels k=v] [--spec omega.agent.json | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
     Joins a swarm hub outbound-only (plain http only on loopback) and runs up to --slots members at once, heartbeating each lease, sending coalesced progress and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
   omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]
