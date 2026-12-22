@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
+import { commandPaletteRecords } from "./command-palette.js";
 import { createFailoverSlashCommand, type ChatFailoverRuntimeState } from "./failover-surface.js";
 
 function capture(): {
@@ -78,5 +79,17 @@ describe("/failover", () => {
     );
     expect(state).toEqual({ enabled: true, chain: "openrouter:openai/gpt-5.5" });
     expect(out.text()).toContain('"reason":"invalid-failover-setting"');
+  });
+
+  it("is listed with the other commands under its own summary, as /ingest is under memory", () => {
+    const command = createFailoverSlashCommand({
+      io: {},
+      json: true,
+      getState: () => ({ enabled: true, chain: "" }),
+      setState: () => undefined,
+    });
+    const listed = new Map(commandPaletteRecords([]).map((row) => [row.name, row]));
+    expect(listed.get("/failover")).toMatchObject({ category: "setup", summary: command.summary });
+    expect(listed.get("/ingest")).toMatchObject({ category: "memory" });
   });
 });

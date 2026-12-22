@@ -107,7 +107,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 149 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 162`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 151 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 166`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -261,6 +261,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/memory` | `/memories`, `/learned`, `/audit`, `/rollback`, `/remember`, `/recall`, `/forget` | what Omega remembers in this project — search and audit (scoped, fail-closed) | instant |
+| `/ingest` |  | ingest a document into this chat's memory — `/ingest <file>` | instant |
 | `/learned` |  | saved project conventions, with provenance | instant |
 | `/correct` | `/learn` | submit a convention to the model | asks the AI |
 | `/audit` |  | provenance + op-history for a record id (`/audit <id>`) | instant |
@@ -302,7 +303,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/channels` | `/channel`, `/messaging-status`, `/remotes` | ways to hand work off — terminal and manual channels | instant |
 | `/notifications` | `/notify-status`, `/presence` | notification and presence status for terminal, tasks, and messaging | instant |
 | `/login` | `/signin`, `/auth` | how to connect a provider — prints the omega login commands (the full-screen terminal opens the sign-in menu) | instant |
-| `/instructions` | `/project-instructions`, `/rules` | show or reload project instruction sources — `/instructions [reload]` | instant |
+| `/instructions` | `/project-instructions`, `/rules`, `/guidance` | show or reload project instruction sources — `/instructions [reload]` | instant |
 | `/sandbox-add-read-dir` | `/add-dir` | record an extra read directory request — `/sandbox-add-read-dir <path>` | instant |
 | `/approve` |  | approve a shell command prefix for this session — `/approve <command>` | instant |
 | `/logout` | `/signout` | how to log out of connected providers | instant |
