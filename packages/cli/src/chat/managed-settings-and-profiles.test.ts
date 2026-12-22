@@ -655,8 +655,41 @@ describe("Managed settings layer and named permission profiles", () => {
         expect(viaArgs(fileTools, "read_file", { uri }), uri).toBe("deny");
         expect(viaArgs(fileTools, "fetch", { input: uri }), uri).toBe("deny");
       }
+      // Read as a URL parser reads input: tabs and newlines dropped, controls and spaces trimmed.
+      const tokenUri = `file://${root}/build/secrets/token.txt`;
+      for (const [toolName, args] of [
+        ["read_file", { uri: `file://${linked}/.\t./build/secrets/token.txt` }],
+        ["read_file", { path: "deep/a/b/..\n/build/secrets/token.txt" }],
+        ["read_file", { path: `file://${linked}/..\n/build/secrets/token.txt` }],
+        ["fetch", { url: `file://${linked}/.\r./build/secrets/token.txt` }],
+        ["fetch", { input: `file://${linked}/.\t./build/secrets/token.txt` }],
+        ["read_file", { uri: ` ${tokenUri}` }],
+        ["read_file", { uri: `\t${tokenUri}` }],
+        ["read_file", { uri: `fi\tle://${root}/build/secrets/token.txt` }],
+        ["fetch", { input: `file://${root}/build/secrets/tok\ten.txt` }],
+        ["fetch", { input: ` ${tokenUri}` }],
+        // A control left after that fails closed under any path deny.
+        ["read_file", { path: "src/a\u0000.ts" }],
+        ["read_file", { path: "src/a\u007f.ts" }],
+        ["fetch", { input: `file://${root}/src/a\u0001 b.ts` }],
+      ] as const) {
+        expect(viaArgs(fileTools, toolName, args), JSON.stringify(args)).toBe("deny");
+      }
+      expect(viaArgs({ allow: ["fetch"] }, "fetch", { input: "src/a\u0000.ts" })).toBe("allow");
+      expect(managedArgumentMentions({ input: `fi\tle://${root}/src/a.ts` })).toEqual([
+        `${root}/src/a.ts`,
+      ]);
+      expect(managedPathArguments({ uri: ` file://${root}/src/a\n.ts ` })).toEqual([
+        `${root}/src/a.ts`,
+      ]);
       // A file URI inside an allowed path is still allowed.
       expect(viaArgs(fileTools, "read_file", { uri: `file://${root}/src/a.ts` })).toBe("allow");
+      expect(viaArgs(fileTools, "read_file", { path: "src/my file.ts" })).toBe("allow");
+      expect(
+        viaArgs({ allow: ["path:src/*"], deny: ["path:build/secrets/*"] }, "read_file", {
+          path: "src/my file.ts",
+        }),
+      ).toBe("allow");
       expect(viaArgs({ allow: ["path:src/*"] }, "read_file", { uri: `file://${root}/src/a.ts` })).toBe(
         "allow",
       );
@@ -786,6 +819,9 @@ describe("Managed settings layer and named permission profiles", () => {
         call("read_file", { uri: `file://${dir}/deep/a/b/%2E%2E/build/secrets/token.txt` }),
         call("fetch", { url: `file://${dir}/${secret}` }),
         call("fetch", { input: `file:${dir}/${secret}` }),
+        call("fetch", { input: ` file://${dir}/build/secrets/token.txt` }),
+        call("read_file", { uri: `fi\tle://${dir}/build/secrets/token.txt` }),
+        call("fetch", { url: `file://${dir}/deep/a/b/.\r./build/secrets/token.txt` }),
       ]) {
         const decision = await approve(request);
         expect(decision.approved, JSON.stringify(request.arguments)).toBe(false);

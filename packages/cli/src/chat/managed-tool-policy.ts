@@ -49,6 +49,16 @@ const PATH_KEY_WORD =
   /^(?:paths?|pathnames?|files?|filenames?|filepaths?|dirs?|directory|directories|folders?|uris?|urls?|src|sources?|dest|destinations?|targets?|locations?|from|to)$/u;
 const FILE_URL = /^file:/iu;
 const OTHER_URL = /^[a-z][a-z0-9+.-]*:\/\//iu;
+/** A C0 control or DEL left in an argument after URL input normalisation: no path rule can read it. */
+const CONTROL = /[\u0000-\u001f\u007f]/u;
+
+/**
+ * An argument as a URL parser reads it: C0 controls and spaces trimmed from both ends, then every
+ * tab, carriage return and line feed dropped, so ` file:…`, `fi\tle:…` and `.\t.` read as it does.
+ */
+function urlInput(text: string): string {
+  return text.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/gu, "").replace(/[\t\n\r]/gu, "");
+}
 
 /**
  * The paths a tool call's arguments name: every string, or list of strings, under a path-like key at
@@ -70,7 +80,9 @@ export function managedPathArguments(value: unknown): string[] {
 export function managedArgumentMentions(value: unknown): string[] {
   const found: string[] = [];
   eachArgumentText(value, (text) => {
-    if (!regExpTest(/\s/u, text)) found.push(...pathOfArgument(text));
+    const input = urlInput(text);
+    if (!regExpTest(/\s/u, input) || regExpTest(CONTROL, input))
+      found.push(...pathOfArgument(input));
   });
   return found;
 }
@@ -109,7 +121,10 @@ function eachArgumentText(value: unknown, visit: (text: string, isPath: boolean)
   }
 }
 
-function pathOfArgument(value: string): string[] {
+function pathOfArgument(text: string): string[] {
+  const value = urlInput(text);
+  // Fail closed: a control left after normalisation is read as a path only a deny can match.
+  if (regExpTest(CONTROL, value)) return [value];
   if (regExpTest(FILE_URL, value)) return fileUrlPaths(value);
   return value.length === 0 || regExpTest(OTHER_URL, value) ? [] : [value];
 }
@@ -120,7 +135,8 @@ function pathOfArgument(value: string): string[] {
  * kernel to walk (`link/../x`), so the path is also read as spelled: a deny covers either reading, an
  * allow must cover both.
  */
-function fileUrlPaths(value: string): string[] {
+function fileUrlPaths(text: string): string[] {
+  const value = urlInput(text);
   try {
     const url = new URL(value);
     const parsed =
@@ -375,8 +391,9 @@ function pathArguments(
   const root = path.resolve(context.workspaceRoot ?? process.cwd());
   // The command's directory as it is spelled and, through a symlink, where it really is.
   const starts = pathArgumentTargets(root, context.cwd ?? ".");
+  // A control character makes the path unknown: every path deny covers it, no allow does.
   const literal = (value: string, operand: boolean): PathArgument => ({
-    at: targetsFrom(starts, expandHome(value)),
+    at: regExpTest(CONTROL, value) ? undefined : targetsFrom(starts, expandHome(value)),
     operand,
   });
   const named = (context.paths ?? [])
