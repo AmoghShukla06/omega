@@ -378,7 +378,7 @@ export async function main(root: string) {
 Sandbox shell confinement is required but unavailable, so the command was refused: No supported OS confinement mechanism on platform "win32". Omega enforces kernel-level shell write confinement on macOS (seatbelt) and Linux (Landlock). Fix: use a Docker sandbox (`--sandbox docker`) or set `OMEGA_SHELL_CONFINEMENT=off` to allow unconfined execution.
 ```
 
-**Why.** `confineShell: "required"` means "confine the command or do not run it", and the host lacks macOS Seatbelt or Linux 5.13+ Landlock. The reason names what is missing.
+**Why.** `confineShell: "required"` means "confine the command or do not run it", and the host lacks macOS Seatbelt or Linux 5.13+ Landlock, or (on Linux) the mount namespace Landlock needs beside it. The reason names what is missing.
 
 **Fix.** Use `"auto"`, and read what is enforced before you rely on it; for isolation elsewhere, use a `docker` sandbox:
 
@@ -395,19 +395,39 @@ export async function main(root: string) {
   });
   const { shell } = sandbox.describeConfinement(); // (2)
   const result = await sandbox.run({ command: "node", args: ["--version"] });
-  return { writeConfinement: shell.writeConfinement, exitCode: result.exitCode };
+  return { writeConfinement: shell.writeConfinement, mountNamespace: shell.mountNamespace?.enforced, exitCode: result.exitCode };
 }
 ```
 
 <!-- annotations -->
-1. Confines where the host can, and runs unconfined elsewhere.
-2. `shell.writeConfinement` says whether writes are enforced on this host.
+1. Confines what the host can hold: on Linux without the mount namespace, Landlock alone, which `"required"` refuses.
+2. `shell.writeConfinement` says whether writes are enforced; on Linux, `shell.mountNamespace.enforced` whether the mount namespace is there too.
 
 **Related:** [`confineShell`](../../components/sandbox-options.md#confineshell-extrawritablepaths-and-kernelreadableprotectedpaths) · [Kernel rules](../../components/sandbox.md#kernel-rules-what-no-spawned-program-can-do)
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:926-928`).
+`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:924-927`).
+
+</details>
+
+## `listen EACCES` or `socket: permission denied` from a confined command on Linux
+
+**What you see** under `confineShell: "auto"` on Linux where unprivileged user namespaces are restricted (Ubuntu 23.10+ by default), from a command that opens a Unix socket (not re-run by CI: it depends on the host):
+
+```text
+Error: listen EACCES: permission denied /tmp/omega-tmp-<id>/tsx-1000/12345.pipe
+```
+
+The tsx CLI prints that. `multiprocessing.Manager()`, `logger`, `docker`, the ssh-agent, tmux and git credential-cache clients, and a Unix socket server the command starts fail too.
+
+**Why.** Without the mount namespace nothing hides the host's Unix sockets, and a host service behind one (the user's service manager, a container daemon) runs work outside the sandbox. So a confined command gets no Unix socket: `socket(AF_UNIX)` fails with EACCES. Stream socket pairs, `child_process.fork` and worker threads still work.
+
+**Fix.** Run tsx as `node --import tsx <file>`. For the rest, allow unprivileged user namespaces (`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`) or use a `docker` sandbox.
+
+<details><summary>Source</summary>
+
+The filter (`packages/core/src/sandbox-linux-landlock.ts:58-92`) and where the sandbox asks for it (`packages/core/src/sandbox.ts:1018`).
 
 </details>
 
@@ -474,13 +494,31 @@ The plan per host and the Linux probe (`packages/core/src/sandbox-network-confin
 SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mutation of protected path: tests (the command ran and exited 0; reverted to its contents before the command)
 ```
 
-**Why.** `antiLeak.readOnlyPaths` may be read and run but not written. Without shell confinement the sandbox cannot stop the write, so it copies the paths before each command and puts them back after it, then throws so the change cannot pass unnoticed. The error's `commandResult` holds what the command returned, and `reverted` is `true`.
+**Why.** `antiLeak.readOnlyPaths` may be read and run but not written. Without shell confinement the sandbox cannot stop the write, so it copies the paths before each command and puts them back after it, once everything the command started has ended, then throws so the change cannot pass unnoticed. The error's `commandResult` holds what the command returned, and `reverted` is `true`.
 
 **Fix.** Write somewhere else: the command's output, a file outside the read-only paths, or `$TMPDIR`. If the path must change, take it out of `readOnlyPaths`. To refuse the write before it happens, set `confineShell: "auto"` on macOS or use a `docker` sandbox. [commandMutationExemptPaths and commandMutationMetadataOnlyPaths](../../components/sandbox-options.md#commandmutationexemptpaths-and-commandmutationmetadataonlypaths) runs the case.
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6872-6917`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
+The comparison and the restore (`packages/core/src/sandbox.ts:6896-6941`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
+
+</details>
+
+## `Sandbox anti-leak policy cannot confirm that every process the command started has ended, …`
+
+**What you see** on Linux, from a command whose read-only paths are put back after it:
+
+```text
+SandboxProtectedPathMutationError: Sandbox anti-leak policy cannot confirm that every process the command started has ended, so one may still write protected path tests after its restore (the command ran and exited 0)
+```
+
+**Why.** Before the restore, a supervisor ends everything the command started. A process that kept forking outran it, or something killed the supervisor, so a process the command started may still write the path later. `reverted` is `false`.
+
+**Fix.** Do not leave processes running past the command. Use `confineShell: "auto"` on Linux 6.12 or later (Landlock ABI 6), where the supervisor kills everything the command started at once, or a `docker` sandbox.
+
+<details><summary>Source</summary>
+
+The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:7671-7690`).
 
 </details>
 
