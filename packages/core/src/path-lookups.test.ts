@@ -214,6 +214,7 @@ describe("the guard reads each path once for a command", () => {
   const into = deep.map((name) => `cd ${name}`).join(" && ");
   const rounds = Array.from({ length: 20 }, () => "cd src && npm test && cd ..").join(" && ");
   const files = `cd src && rm -f ${Array.from({ length: 400 }, (_, k) => `old/file${k}.ts`).join(" ")}`;
+  const inline = `cd d0 && cd d1 && cd d2 && python3 -c "${"ratio = 1/2 # see a/b/c\n".repeat(330)}"`; // 8 KB
   const unchecked =
     /unknown, because the line names more paths or directories than can be checked/u;
 
@@ -236,6 +237,8 @@ describe("the guard reads each path once for a command", () => {
     ["docker", "twenty visits to one directory", rounds, 300, undefined],
     ["local", "four hundred file names", files, 300, undefined],
     ["docker", "four hundred file names", files, 300, undefined],
+    ["local", "an inline script of 8,000 characters", inline, 300, undefined],
+    ["docker", "an inline script of 8,000 characters", inline, 300, undefined],
   ] as const)("%s, %s", async (kind, _name, line, most, refusal) => {
     const refused = await inspect(kind, line, ["keys", ".env", "src/secret.txt"]);
     if (refusal === undefined) expect(refused).toBeUndefined();

@@ -7368,8 +7368,8 @@ async function antiLeakResolvedPathCandidates(root: string, resolved: string, re
 async function realpathWithNearestExistingAncestor(root: string, resolved: string, realPath: PathLookup<string>): Promise<string | undefined> {
   let current = resolved;
   const suffix: string[] = [];
-  if (resolved.length > LONGEST_PATH && isPathInsideRoot(root, resolved)) {
-    // Too long to open: start from the first directory that is missing on the way down, not from the far end.
+  if (isPathInsideRoot(root, resolved) && resolved.slice(root.length).split(path.sep).length > 16) {
+    // Many directories, such as the slashes of an inline script: start from the first missing one, so not each of them is read.
     let end = root.length;
     do end = resolved.indexOf(path.sep, end + 1);
     while (end > 0 && (await realPath(resolved.slice(0, end))) !== undefined);
