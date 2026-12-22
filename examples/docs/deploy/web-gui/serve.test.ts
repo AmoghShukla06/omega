@@ -41,13 +41,15 @@ test("step 1: omega web --workspace scratch serves the page and answers with the
     assert.equal((JSON.parse(turn.text) as { reply: string }).reply, "Echo: Can I return a gift?");
     const posture = JSON.parse((await call(web, { path: "/api/posture" })).text) as { posture: { model: string } };
     assert.equal(posture.posture.model, "echo");
-    // The built-in agent's toolkit: file, shell, search and web tools, and browser tools when this machine
+    // The built-in agent's toolkit: file, shell and search tools, and browser tools when this machine
     // has a Playwright Chromium (or a supported system Chrome, Chromium or Edge); without one the notes say so.
+    // cleanEnv sets OMEGA_OFFLINE=1, so the web tools are left out.
     const tools = JSON.parse((await call(web, { path: "/api/tools" })).text) as { tools: { name: string }[]; notes: string[] };
     const names = tools.tools.map((tool) => tool.name);
-    for (const name of ["file_read", "file_write", "edit_file", "shell", "grep", "web_search", "fetch_url"]) {
+    for (const name of ["file_read", "file_write", "edit_file", "shell", "grep"]) {
       assert.ok(names.includes(name), name);
     }
+    for (const name of ["web_search", "fetch_url"]) assert.ok(!names.includes(name), `${name} is not offered offline`);
     const browserUnavailable = tools.notes.some((note) => note.startsWith("browser: unavailable"));
     if (browserUnavailable) assert.ok(!names.some((name) => name.startsWith("browser_")), "no browser tool while the notes say unavailable");
     else assert.ok(names.includes("browser_open"), "browser_open");

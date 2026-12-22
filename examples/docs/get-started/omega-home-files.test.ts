@@ -79,10 +79,14 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/tui/themes.ts")]: { writes: ["config.json", "tui-preferences.json"] },
   [cli("migrate/detect.ts")]: {
     writes: [],
-    other: ["settings.json", "opencode.json", "mcp.json", "langgraph.json", "mem0.json", "config.json", "composio.json"]
+    other: ["settings.json", "opencode.json", "mcp.json", "langgraph.json", "mem0.json", "config.json", "composio.json", "mcp_config.json"]
   },
   [cli("chat/mcp-token-store.ts")]: { writes: ["mcp-tokens.json", "mcp-oauth-receipts.json"] },
   [cli("chat/mcp-secrets.ts")]: { writes: ["mcp-secrets.json"] },
+  [cli("chat/mcp-log-store.ts")]: { writes: ["mcp-logs"], derived: ["<digest>.log"] },
+  [cli("chat/chat-mailbox.ts")]: { writes: ["agent-mailboxes.json"] },
+  // Reads the user's own agent files in `~/.omega/agents/` and writes nothing.
+  [cli("chat/remote-agent-files.ts")]: { writes: [] },
   [cli("plugin-store.ts")]: {
     writes: [],
     spelledIn: { file: "packages/core/src/plugin-registry.ts", names: ["plugins.json"] },

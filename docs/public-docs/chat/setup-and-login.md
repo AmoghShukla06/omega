@@ -427,7 +427,7 @@ export OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=qwen3 OMEGA_MOD
 omega chat --backend gateway
 ```
 
-The test runs a scripted model on a loopback port in place of your server, so the chat makes real HTTP requests. Asked to summarize the README, the model called `file_read`, then answered. The script prints the turn's tool results and reply, then what the endpoint received:
+The test runs a scripted model on a loopback port in place of your server, so the chat makes real HTTP requests. It runs with `OMEGA_OFFLINE=1`, so the chat leaves out the web tools. Asked to summarize the README, the model called `file_read`, then answered. The script prints the turn's tool results and reply, then what the endpoint received:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/local-model.ts timeout=90 -->
 ```text

@@ -24,7 +24,7 @@ test("trust, spend, full access and privacy, as the page prints them", async (t)
     "  full-access: FULL ACCESS — everything auto-approved (use with care)",
     "$ omega chat --backend echo --json    # then /privacy and /sandbox off",
     "  telemetry=false  phoneHome=false  uploaded=false",
-    "  network checks: updateCheck (opt out: OMEGA_NO_UPDATE_CHECK=1); modelCatalogRefresh (opt out: OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0); trajectDbAutodetect (opt out: OMEGA_TRAJECTDB_AUTODETECT=0 or OMEGA_OFFLINE=1)",
+    "  network checks: updateCheck (opt out: OMEGA_NO_UPDATE_CHECK=1 or OMEGA_LOCAL_ONLY=1); modelCatalogRefresh (opt out: OMEGA_OFFLINE=1, OMEGA_MODELS_DEV_REFRESH=0 or OMEGA_LOCAL_ONLY=1); trajectDbAutodetect (opt out: OMEGA_TRAJECTDB_AUTODETECT=0, OMEGA_OFFLINE=1 or OMEGA_LOCAL_ONLY=1)",
     "  /sandbox off: applied=false, A running governed chat cannot weaken or disable its sandbox from inside chat."
   ]);
 });

@@ -27,12 +27,12 @@ test("steps 1-3: list, get and evidence, in text and in JSON", (t) => {
 
   const get = omega(dir, ["workflow", "get", approved]);
   assert.match(get.stdout, /^Status: succeeded$/m);
-  assert.match(get.stdout, /^Checkpoints: 6$/m);
+  assert.match(get.stdout, /^Checkpoints: 7$/m);
   // --json adds the graph, the input, every checkpoint with its state, and the lineage.
   const { record } = JSON.parse(omega(dir, ["workflow", "get", approved, "--json"]).stdout);
   assert.equal(record.workflow.id, "release-notes");
   assert.equal(record.input.input, "Faster cold start");
-  assert.equal(record.run.checkpoints.length, 6);
+  assert.equal(record.run.checkpoints.length, 7);
   assert.ok(record.run.checkpoints.every((checkpoint: { state: unknown }) => checkpoint.state !== undefined));
   assert.equal(record.metadata[WORKFLOW_RUN_LINEAGE_METADATA_KEY].continuations.length, 1);
   assert.equal(record.metadata[WORKFLOW_RUN_LINEAGE_METADATA_KEY].originalRunId, approved);
@@ -42,7 +42,7 @@ test("steps 1-3: list, get and evidence, in text and in JSON", (t) => {
     ["input succeeded step=0", "draft succeeded step=1", "sign-off waiting step=2", "sign-off succeeded step=3", "final succeeded step=4"]);
   const json = JSON.parse(omega(dir, ["workflow", "evidence", approved, "--json"]).stdout).evidence;
   assert.deepEqual(json.checkpoints.map((c: { phase: string }) => c.phase),
-    ["after_superstep", "after_superstep", "waiting", "after_superstep", "after_superstep", "finished"]);
+    ["after_superstep", "after_superstep", "after_superstep", "waiting", "after_superstep", "after_superstep", "finished"]);
   assert.ok(json.steps.every((step: { checkpointIds: string[] }) => step.checkpointIds.length > 0));
 
   const missing = omega(dir, ["workflow", "get", "workflow_run_missing"]);
