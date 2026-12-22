@@ -5850,8 +5850,8 @@
         "packages/cli/src/auth-command.ts:877",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/claude-code-backend.ts:1255",
-        "packages/cli/src/chat/managed-launch-policy.ts:114",
-        "packages/cli/src/setup-command.ts:1296",
+        "packages/cli/src/chat/managed-launch-policy.ts:157",
+        "packages/cli/src/setup-command.ts:1301",
         "packages/sandbox-hosted-provider/src/omega.ts:527"
       ],
       "named": [
@@ -6204,7 +6204,7 @@
         "packages/cli/src/connect/providers.ts:577",
         "packages/cli/src/gateway-cli-commands.ts:389",
         "packages/cli/src/providers/provider-store.ts:69",
-        "packages/cli/src/setup-command.ts:564"
+        "packages/cli/src/setup-command.ts:569"
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:191",
