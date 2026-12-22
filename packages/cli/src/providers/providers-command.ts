@@ -24,9 +24,9 @@ import {
 } from "@omega/core";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaProviderStore } from "./provider-store.js";
-import { describeAccount, type ProviderSecretMaterial } from "./account.js";
+import { describeAccount, type ProviderAccount, type ProviderSecretMaterial } from "./account.js";
 import { boundApiKeyForLiveCheck, resolveModelSelection } from "./resolve-selection.js";
-import { isLiveCheckRoute, liveCheckCustomModelsUrl, liveCheckHostMismatch, liveKeyCheck, verifyVendorApiKey, type LiveCheckVendor } from "./live-key-check.js";
+import { isLiveCheckRoute, liveCheckCustomModelsUrl, liveCheckHostMismatch, liveKeyCheck, vendorApiKeyCheckEndpoint, verifyVendorApiKey, type LiveCheckVendor, type VendorApiKeyVerification } from "./live-key-check.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog.js";
 import { catalogBackedRegistry } from "./catalog-registry.js";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/backend.js";
@@ -67,7 +67,7 @@ const PROVIDERS_USAGE = [
   "  catalog       show the known provider/model catalog",
   "  add           add a provider account (add --openai-compatible <base-url> [--auth-env NAME] [--discover]: a custom endpoint)",
   "  edit          change an account label or endpoint in place",
-  "  rotate        verify and replace an account's stored API key",
+  "  rotate        check and replace an account's stored API key",
   "  remove        remove a provider account, or a custom provider by id (alias: rm)",
   "  default       set the default provider account",
   "  capabilities  show a provider's resolved capabilities (alias: caps)",
@@ -392,24 +392,56 @@ async function rotateAccount(input: {
     input.warn("No key supplied. Run interactively for a masked prompt or pipe it in: printf %s \"$KEY\" | omega provider rotate <accountId> --key-stdin");
     return 1;
   }
-  const vendor = CONNECT_VENDORS.find((candidate) => candidate === account.providerId);
-  if (vendor !== undefined) {
-    const verification = await verifyVendorApiKey(vendor, raw, {
-      ...(input.io.env !== undefined ? { env: input.io.env } : {}),
-      ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
-    });
-    if (verification.status !== "verified") {
-      input.warn(`New key was not accepted for ${maskEchoedSpan(account.providerId)} (${verification.status}: ${maskEchoedSpan(verification.reason ?? "verification failed")}). The old key is still active.`);
-      return 1;
-    }
+  const verification = await checkReplacementKey(account, raw, input);
+  if (verification.status === "rejected") {
+    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+    input.warn(`${maskEchoedSpan(account.providerId)} rejected the new key (HTTP ${verification.httpStatus}${detail}). The old key is still active.`);
+    return 1;
   }
   const updated = await input.store.replaceSecret(accountId, { kind: "api-key", secret: new RedactedSecret(raw, `${account.providerId}-api-key`) });
   if (updated === undefined) {
     input.warn(`Could not rotate account "${maskEchoedSpan(accountId)}".`);
     return 1;
   }
-  input.write(`Rotated ${describeAccount(updated)}. The old key was replaced after verification.`);
+  input.write(
+    `Rotated ${describeAccount(updated)}. The old key was replaced` +
+      (verification.status === "verified"
+        ? " after verification."
+        : `, and the new key was not checked (${maskEchoedSpan(verification.reason)}).`)
+  );
   return 0;
+}
+
+/**
+ * Checks a replacement key as `omega login` checks a new one: only a key the vendor rejects is refused, and a check that
+ * cannot run says why. An account on an endpoint of its own holds a key for that host, so nothing is sent to the vendor's.
+ */
+async function checkReplacementKey(
+  account: ProviderAccount,
+  key: string,
+  input: { readonly registry: ModelRegistry; readonly io: ProvidersCommandIo }
+): Promise<VendorApiKeyVerification> {
+  const vendor = CONNECT_VENDORS.find((candidate) => candidate === account.providerId);
+  if (vendor === undefined) return { status: "unsupported", reason: `Omega has no key check for ${account.providerId}` };
+  const checkUrl = vendorApiKeyCheckEndpoint(vendor)?.url;
+  const ownUrl = account.endpointId === undefined
+    ? undefined
+    : input.registry.endpoint(account.providerId, account.endpointId)?.baseUrl;
+  if (checkUrl !== undefined && ownUrl !== undefined && hostOf(ownUrl) !== hostOf(checkUrl)) {
+    return { status: "unsupported", reason: `the account uses ${hostOf(ownUrl) ?? "its own endpoint"}, not ${hostOf(checkUrl)}` };
+  }
+  return await verifyVendorApiKey(vendor, key, {
+    env: input.io.env ?? process.env,
+    ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
+  });
+}
+
+function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).host;
+  } catch {
+    return undefined;
+  }
 }
 
 async function removeAccount(input: {

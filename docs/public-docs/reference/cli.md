@@ -258,7 +258,7 @@ Aliases: `omega providers`.
 ```text
 omega provider <list|catalog|add|edit|rotate|remove|default|capabilities|check>
 omega provider edit <accountId> [--label <name>] [--endpoint <id>]   change an account label or endpoint in place
-omega provider rotate <accountId> [--key-stdin]   verify and replace an account's stored API key
+omega provider rotate <accountId> [--key-stdin]   check and replace an account's stored API key
 omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)
 omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover]
     [--project] [--json]  a custom endpoint in ~/.omega/models.json

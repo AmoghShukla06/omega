@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -286,6 +286,57 @@ describe("omega providers edit / rotate", () => {
       fetch: async () => new Response(null, { status: 200 }),
     }))).toBe(0);
     expect(await storedKey(account.id)).toBe("new-key");
+    expect(out.join("")).toContain("after verification");
+  });
+
+  // A check that cannot run saves the key, as `omega login` does, and says so.
+  const rotate = async (providerId: string, env: NodeJS.ProcessEnv, status: number, extra: readonly string[] = []) => {
+    await providersCommand(["add", providerId, "--key", "old-key", ...extra], io());
+    const account = (await store.list()).accounts[0]!;
+    const asked: string[] = [];
+    const code = await providersCommand(["rotate", account.id, "--key-stdin"], io({
+      env,
+      readStdin: async () => "new-key",
+      fetch: async (url) => {
+        asked.push(String(url));
+        return new Response("{}", { status });
+      },
+    }));
+    return { code, asked, key: await storedKey(account.id) };
+  };
+
+  it.each([
+    ["openai", { OPENAI_BASE_URL: "https://proxy.example/v1" }, "proxy.example"],
+    ["anthropic", { ANTHROPIC_BASE_URL: "https://proxy.example" }, "proxy.example"],
+    ["openrouter", { OMEGA_OFFLINE: "1" }, "OMEGA_OFFLINE=1"],
+  ])("sends nothing for %s when the environment says so, and saves the key as not checked", async (providerId, env, why) => {
+    expect(await rotate(providerId, env, 200)).toEqual({ code: 0, asked: [], key: "new-key" });
+    expect(out.join("")).toContain("the new key was not checked (");
+    expect(out.join("")).toContain(why);
+    expect(out.join("")).not.toContain("after verification");
+    expect(all()).not.toContain("new-key");
+  });
+
+  it("reads the process environment when the caller passes none", async () => {
+    vi.stubEnv("OPENAI_BASE_URL", "https://proxy.example/v1");
+    try {
+      expect(await rotate("openai", undefined as never, 200)).toEqual({ code: 0, asked: [], key: "new-key" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("sends nothing for an account on an endpoint of its own", async () => {
+    const run = await rotate("openai", {}, 200, ["--endpoint", "codex"]);
+    expect(run).toEqual({ code: 0, asked: [], key: "new-key" });
+    expect(out.join("")).toContain("the new key was not checked (the account uses ");
+  });
+
+  it("saves a key the vendor answers with a 403, and refuses one it answers with a 401", async () => {
+    expect(await rotate("openrouter", {}, 403)).toMatchObject({ code: 0, key: "new-key" });
+    expect(out.join("")).toContain("the new key was not checked (HTTP 403");
+    expect(await rotate("openrouter", {}, 401)).toMatchObject({ code: 1 });
+    expect(err.join("")).toContain("The old key is still active");
   });
 });
 
