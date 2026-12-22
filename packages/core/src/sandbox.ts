@@ -955,7 +955,7 @@ export class LocalSandbox implements Sandbox {
     const programApproval = await this.assertProgramApprovalRules(programs, notify, lineGrade, { command, cwd });
     // The literal token/path scan keeps its own (earlier) verdicts and messages; the guard's
     // expansion-aware verdict covers what that raw-text scan cannot see.
-    await this.assertCommandAntiLeakAllowed(command, cwd, notify, verdict?.unmentioned);
+    await this.assertCommandAntiLeakAllowed(command, cwd, notify, withoutSearchText(command, verdict?.unmentioned));
     if (verdict?.protectedPath !== undefined) {
       this.raiseAntiLeakViolation({
         operation: "exec",
@@ -7440,7 +7440,7 @@ void executedVerificationAttemptOptionFieldsComplete;
 // PPOLL-SANDBOX: the request, the policy and the host variables are read as their owners hold them (sandbox-request.ts).
 // Imports are hoisted; they sit here so the change leaves every earlier line where it was.
 import { ownCopy, ownField } from "./own-fields.js";
-import { childEnvironment, hostVariable, ownFieldOf, ownOptionCopy, ownRunCommand, type EveryField } from "./sandbox-request.js";
+import { childEnvironment, hostVariable, ownFieldOf, ownOptionCopy, ownRunCommand, withoutSearchText, type EveryField } from "./sandbox-request.js";
 import type { FileHandle } from "node:fs/promises";
 
 // Source-root lease parents. Another process that releases its last lease removes the shared parents once they are
