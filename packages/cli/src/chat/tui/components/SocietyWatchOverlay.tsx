@@ -384,6 +384,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
               const status = typeof outcome === "object" && outcome !== null && Object.hasOwn(outcome, "status")
                 ? (outcome as { readonly status?: unknown }).status : undefined;
               if (status === "delivered") setNotice(`steer delivered to ${target.label}`);
+              else if (status === "queued") setNotice(`steer queued for ${target.label}; it reaches the member's next input`);
               else if (status === "not_delivered") setNotice(`${target.label} finished before reading the steer; it was not delivered`);
               else if (status === "not_running") setNotice(`${target.label} is not running; the steer was not delivered`);
               else if (status === "unavailable") setNotice(NO_CONTROLS);
@@ -497,6 +498,15 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     if (ch === "r") {
       if (control?.reject === undefined) setNotice("approval controls are not available for this run");
       else { control.reject(selectedTaskId); setNotice("rejection sent"); }
+      return;
+    }
+    if (ch === "R") {
+      if (control?.retry === undefined) { setNotice(NO_CONTROLS); return; }
+      setNotice(`retry requested for ${target.label}`);
+      void control.retry(target.taskId).then(
+        (status) => setNotice(status === "delivered" ? `${target.label} is queued to run again` : `retry needs a remote swarm run; ${target.label} was not retried`),
+        () => setNotice(`retry for ${target.label} failed`),
+      );
     }
   });
 
@@ -521,7 +531,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
             : <BoardMemberRow key={row.key} theme={theme} member={row.member} selected={index === selectedIndex} expanded={expandedMember === (row.member.taskId ?? row.member.id)} />
         )}
       </Box>
-      <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · H hold · a/r approval · q close"}</Text>
+      <Text color={theme.dim}>{"↑/↓ select · / filter · g group · enter expand · p pause · x stop · s steer · R retry · H hold · a/r approval · q close"}</Text>
     </Box>
   );
 }
