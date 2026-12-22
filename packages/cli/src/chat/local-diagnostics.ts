@@ -153,7 +153,10 @@ function entryHash(key: Buffer, entry: Omit<DiagnosticEntry, "hash">): string {
     entry.latencyMs !== undefined ? String(entry.latencyMs) : ""
   ];
   // Only a timing sample adds a field, so entries recorded without one keep their original hash.
-  if (entry.perf !== undefined) fields.push(JSON.stringify(entry.perf));
+  if (entry.perf !== undefined) {
+    const { version, durationMs, toolCount, toolTimeMs, context, ttftMs } = entry.perf;
+    fields.push([durationMs, toolCount, toolTimeMs, context.used, context.max, context.pct, context.estimated, ttftMs ?? "", version].join(" "));
+  }
   fields.push(entry.createdAt, entry.sessionId ?? "", entry.prevHash);
   return createHmac("sha256", key).update(fields.join("\n")).digest("hex");
 }
@@ -452,11 +455,12 @@ export function buildDiagnosticPerfReport(
   const all = snapshot.entries.flatMap((entry): DiagnosticPerfReceipt[] => {
     const perf = pickPerfSample(entry.perf);
     if (perf === undefined) return [];
-    return [{ id: entry.id, createdAt: entry.createdAt, ...(entry.sessionId !== undefined ? { sessionId: entry.sessionId } : {}), ...perf }];
+    const sessionId = ownField(entry, "sessionId");
+    return [{ id: entry.id, createdAt: entry.createdAt, ...(sessionId !== undefined ? { sessionId } : {}), ...perf }];
   });
   const storedSessionId = redactSensitiveText(currentSessionId);
-  const current = all.filter((sample) => sample.sessionId === storedSessionId);
-  const baseline = all.filter((sample) => sample.sessionId !== storedSessionId);
+  const current = all.filter((sample) => ownField(sample, "sessionId") === storedSessionId);
+  const baseline = all.filter((sample) => ownField(sample, "sessionId") !== storedSessionId);
   const latestCurrent = current.at(-1);
   const contextHigh = latestCurrent !== undefined && latestCurrent.context.pct >= 80;
   const currentSession = perfStats(current);
@@ -537,4 +541,4 @@ function writeFileAtomic(file: string, content: string): void {
   renameSync(tmp, file);
 }
 // P-POLL B2 close-out (R57-1): the key check above calls the RegExp method own-fields.ts captured at load.
-import { regExpTest } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";

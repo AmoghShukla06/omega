@@ -9,7 +9,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
-import { loadLocalDiagnostics, localDiagnosticsPath, setLocalDiagnosticsConsent } from "../local-diagnostics.js";
+import {
+  loadLocalDiagnostics,
+  localDiagnosticsPath,
+  setLocalDiagnosticsConsent,
+} from "../local-diagnostics.js";
 import { createLiveTuiController } from "./live-controller.js";
 import {
   ContextPressureProvider,
@@ -17,7 +21,7 @@ import {
   createGitTestWorkspace,
   registerSettleCleanup,
   runSettleCleanups,
-  settleTurn
+  settleTurn,
 } from "./settle-fixture.test-helper.js";
 
 afterEach(runSettleCleanups);
@@ -34,9 +38,21 @@ async function startController(diagnostics: boolean) {
   const provider = new ContextPressureProvider();
   provider.replyText = ANSWER;
   const controller = createLiveTuiController({
-    io: { provider, memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore(), workspace: workspaceRoot },
-    args: ["--no-auto-compact", "--model", "gemini-3.5-flash", "--no-society-auto", "--max-retries", "0"],
-    workspaceRoot
+    io: {
+      provider,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      workspace: workspaceRoot,
+    },
+    args: [
+      "--no-auto-compact",
+      "--model",
+      "gemini-3.5-flash",
+      "--no-society-auto",
+      "--max-retries",
+      "0",
+    ],
+    workspaceRoot,
   });
   registerSettleCleanup(async () => {
     if (controller.shutdown !== undefined) await controller.shutdown();
@@ -56,14 +72,21 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
     await settleTurn(controller, c, PROMPT);
     expect(c.streamed.join("")).toContain(ANSWER);
 
-    await vi.waitFor(() => {
-      expect(loadLocalDiagnostics(workspaceRoot).entries.filter((entry) => entry.perf !== undefined)).toHaveLength(1);
-    }, { timeout: 5_000 });
+    await vi.waitFor(
+      () => {
+        expect(
+          loadLocalDiagnostics(workspaceRoot).entries.filter((entry) => entry.perf !== undefined),
+        ).toHaveLength(1);
+      },
+      { timeout: 5_000 },
+    );
     const snapshot = loadLocalDiagnostics(workspaceRoot);
     expect(snapshot.chainOk).toBe(true);
     const [entry] = snapshot.entries;
     expect(entry).toMatchObject({ kind: "latency", summary: "TUI turn settled" });
-    expect(["context", "durationMs", "toolCount", "toolTimeMs", "ttftMs", "version"]).toEqual(expect.arrayContaining(Object.keys(entry!.perf!)));
+    expect(["context", "durationMs", "toolCount", "toolTimeMs", "ttftMs", "version"]).toEqual(
+      expect.arrayContaining(Object.keys(entry!.perf!)),
+    );
     expect(entry!.perf!.ttftMs).toBeLessThanOrEqual(entry!.perf!.durationMs);
     const raw = readFileSync(localDiagnosticsPath(workspaceRoot), "utf8");
     expect(raw).not.toContain("4f1c");
@@ -73,11 +96,22 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
     const before = c.messages.length;
     controller.dispatchSlash!("/doctor perf --json");
     let line = "";
-    await vi.waitFor(() => {
-      line = c.messages.slice(before).map((message) => message.text).join("\n").split("\n").find((item) => item.includes("omega-chat-perf/v1")) ?? "";
-      expect(line).not.toBe("");
-    }, { timeout: 10_000 });
-    expect(JSON.parse(line)).toMatchObject({ perf: { enabled: true, chainOk: true, currentSession: { count: 1 }, baseline: { count: 0 } } });
+    await vi.waitFor(
+      () => {
+        line =
+          c.messages
+            .slice(before)
+            .map((message) => message.text)
+            .join("\n")
+            .split("\n")
+            .find((item) => item.includes("omega-chat-perf/v1")) ?? "";
+        expect(line).not.toBe("");
+      },
+      { timeout: 10_000 },
+    );
+    expect(JSON.parse(line)).toMatchObject({
+      perf: { enabled: true, chainOk: true, currentSession: { count: 1 }, baseline: { count: 0 } },
+    });
   }, 60_000);
 
   it("counts the turn's settled tools and never stores a tool name or its arguments", async () => {
@@ -87,11 +121,21 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
     let calls = 0;
     fixture.reply = async () => {
       calls += 1;
-      return calls === 1 ? { content: "", toolCalls: [{ id: "t1", name: "fixture_missing_tool", arguments: { q: "7d3a" } }] } : answer();
+      return calls === 1
+        ? {
+            content: "",
+            toolCalls: [{ id: "t1", name: "fixture_missing_tool", arguments: { q: "7d3a" } }],
+          }
+        : answer();
     };
     await settleTurn(controller, c, PROMPT);
 
-    await vi.waitFor(() => { expect(loadLocalDiagnostics(workspaceRoot).entries).toHaveLength(1); }, { timeout: 5_000 });
+    await vi.waitFor(
+      () => {
+        expect(loadLocalDiagnostics(workspaceRoot).entries).toHaveLength(1);
+      },
+      { timeout: 5_000 },
+    );
     expect(loadLocalDiagnostics(workspaceRoot).entries[0]!.perf).toMatchObject({ toolCount: 1 });
     const raw = readFileSync(localDiagnosticsPath(workspaceRoot), "utf8");
     expect(raw).not.toContain("fixture_missing_tool");
