@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:436-438`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7259-7264`, `packages/cli/src/chat/tui/live-controller.ts:7272-7280`, `packages/cli/src/chat/tui/live-controller.ts:7296-7304`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6875`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:433-435`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7259-7264`, `packages/cli/src/chat/tui/live-controller.ts:7272-7280`, `packages/cli/src/chat/tui/live-controller.ts:7296-7304`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6875`.
 
 </details>
 
@@ -294,7 +294,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:289-306`, `packages/cli/src/plugin-command.ts:644-649`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:122-124`.
+Plugin list and verify: `packages/cli/src/plugin-command.ts:288-297`, `packages/cli/src/plugin-command.ts:635-640`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:122-124`.
 
 </details>
 
