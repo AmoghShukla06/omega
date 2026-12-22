@@ -13,6 +13,7 @@ import {
   FLUSH_LOCK_STALE_MS,
   loadTelemetryQueue,
   releaseFlushLock,
+  removeFromTelemetryQueue,
   resetTelemetryClientForTests,
   runTelemetryFlushChild,
   setTelemetryEnabled,
@@ -282,13 +283,28 @@ describe("detached telemetry flush", () => {
     }
   });
 
+  it("tells queued events of one kind and millisecond apart by their uuid", async () => {
+    const env = await home();
+    const first = { ...event("first"), uuid: "00000000-0000-4000-8000-000000000001" };
+    const second = { ...first, uuid: "00000000-0000-4000-8000-000000000002" };
+    const ids = () => loadTelemetryQueue(env).map((e) => e.uuid);
+
+    appendToTelemetryQueue([first], env);
+    appendToTelemetryQueue([second], env);
+    appendToTelemetryQueue([first], env); // already queued: not added again
+    expect(ids()).toEqual([first.uuid, second.uuid]);
+
+    removeFromTelemetryQueue([first], env);
+    expect(ids()).toEqual([second.uuid]);
+  });
+
   it("sends an event again under the same uuid when PostHog stored the batch but its reply was lost", async () => {
     const env = await home({ OMEGA_POSTHOG_HOST: "http://127.0.0.1:9" });
     const at = Date.now();
     const client = createTelemetryClient({
       env,
       allowInTest: true,
-      now: () => at, // the same millisecond for every event: none may be taken for a copy of another
+      now: () => at, // the same millisecond for every event
       processIds: { pid: 4242, ppid: 4241 },
       spawnDetachedFlush: async () => false,
     });
