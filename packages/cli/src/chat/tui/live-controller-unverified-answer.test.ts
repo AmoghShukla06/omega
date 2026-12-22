@@ -13,7 +13,10 @@ import type { ChatTuiController, TuiApprovalDecision, TuiEventHandlers, TuiMessa
 
 const SKEPTIC_ID = "chat-model-skeptic-verifier";
 
-/** Runs the scripted calls in order, one per model call, then gives the answer. */
+/** One model call: a tool call, or the answer (the calls after it belong to a later pass of the same turn). */
+type Step = Omit<ToolCall, "id"> | "answer";
+
+/** Plays the scripted steps in order, one per model call, then keeps giving the answer. */
 class ScriptedProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
@@ -21,7 +24,7 @@ class ScriptedProvider implements ModelProvider {
   private next = 0;
 
   constructor(
-    private readonly calls: readonly Omit<ToolCall, "id">[],
+    private readonly calls: readonly Step[],
     private readonly answer: string,
     private readonly skeptic: () => ModelResponse
   ) {}
@@ -32,8 +35,8 @@ class ScriptedProvider implements ModelProvider {
       return this.skeptic();
     }
     const call = request.tools.length > 0 ? this.calls[this.next] : undefined;
-    if (call === undefined) return { content: this.answer };
-    this.next += 1;
+    if (call !== undefined) this.next += 1;
+    if (call === undefined || call === "answer") return { content: this.answer };
     return { content: "", toolCalls: [{ id: `call-${this.next}`, ...call }] };
   }
 
@@ -69,7 +72,7 @@ afterEach(async () => {
 });
 
 interface Turn {
-  readonly calls: readonly Omit<ToolCall, "id">[];
+  readonly calls: readonly Step[];
   readonly answer: string;
   readonly prompt?: string;
   readonly skeptic?: () => ModelResponse;
@@ -138,5 +141,35 @@ describe("an answer about changed code that no check backs", () => {
       answer: "Fixed. npm test exits 0, 0 failing."
     });
     expect(notes.filter((note) => note.includes("verif"))).toEqual([]);
+  }, 60_000);
+
+  it("keeps the failed test on the answer when a later edit was declined", async () => {
+    const { notes } = await visibleNotes({
+      calls: [write("cart.js", "export const total = 3;\n"), shell("npm test"), write("cart.js", "export const total = 2;\n")],
+      answer: "Fixed. npm test exits 0, 0 failing.",
+      decide: (() => { let edits = 0; return (command) => (command.startsWith("write") && ++edits === 2 ? "deny" : "once"); })()
+    });
+    expect(notes).toContain("Couldn't verify this answer: 1 of 4 checks failed (/verify status shows the checks).");
+  }, 60_000);
+
+  it("says the re-check was declined when the user declines the audit's test run", async () => {
+    let testRuns = 0;
+    const { notes } = await visibleNotes({
+      prompt: "fix the total in cart.js so the test passes, and also fix the discount handling",
+      calls: [write("cart.js", "export const total = 2;\n"), shell("npm test"), "answer", shell("npm test")],
+      answer: "Fixed and verified.",
+      decide: (command) => (command === "npm test" && ++testRuns === 2 ? "deny" : "once")
+    });
+    expect(testRuns).toBe(2);
+    expect(notes).toContain("Couldn't verify this answer: the final re-check was declined, so it did not run (/verify status shows the checks).");
+  }, 60_000);
+
+  it("says a test run was declined when none ran after the change", async () => {
+    const { notes } = await visibleNotes({
+      calls: [write("cart.js", "export const total = 2;\n"), shell("npm test")],
+      answer: "Changed the total.",
+      decide: (command) => (command === "npm test" ? "deny" : "once")
+    });
+    expect(notes).toContain("Couldn't verify this answer: a command was declined, and no test, lint or typecheck ran after the last change (/verify status shows the checks).");
   }, 60_000);
 });

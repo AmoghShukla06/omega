@@ -6,7 +6,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "../status-formatters.js";
-import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js"; import { stripDebugReceiptLinesUnless, verifyTreeReceiptMessage } from "../debug-receipt-lines.js";
+import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js"; import { checkWasDeclined } from "../verification-signal.js"; import { stripDebugReceiptLinesUnless, verifyTreeReceiptMessage } from "../debug-receipt-lines.js";
 import { withOutputTruncationNotice } from "../../output-truncation.js";
 import {
   compactGovernedProcessBaseline,
@@ -11024,7 +11024,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               text: formatRedGreenCompletionReceipt(redGreenEvidence),
             });
           }
+          let recheckDeclined = false;
           if (completionContinuation !== undefined) {
+            const resultsBefore = out?.toolResults.length ?? 0;
             await runAutomaticContinuation({
               id: "implementation-completion-continuation",
               statusLabel: "auditing completion evidence",
@@ -11033,6 +11035,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               failureLabel: "Completion audit could not continue",
               labelShownAnswerAsProgress: true,
             });
+            recheckDeclined = checkWasDeclined(out?.toolResults.slice(resultsBefore) ?? []);
           }
 
           const browserCompletionContinuation = out !== undefined && !providerRecoveryFailed && !suppressAutomaticContinuations
@@ -12053,7 +12056,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   assistantText: finalText,
                   filesChanged: turnFilesChanged,
                   toolResults: settledRun.toolResults,
-                  baselines: turnBaselines
+                  baselines: turnBaselines,
+                  recheckDeclined
                 }).catch(() => undefined)
               : undefined;
             // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted

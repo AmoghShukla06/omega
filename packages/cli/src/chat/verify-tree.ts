@@ -29,7 +29,7 @@ import { execGit } from "./git-exec.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import type { RewindCheckpointStore } from "./rewind-checkpoints.js";
-import { readVerificationSignal, type TurnVerificationSignal } from "./verification-signal.js";
+import { checkWasDeclined, readVerificationSignal } from "./verification-signal.js";
 
 export type VerifyTreeMode = ChatVerifyMode;
 
@@ -106,6 +106,7 @@ export type VerifyTreeFindingCode =
   | "single-file-diff-oversized"
   | "missing-changed-file"
   | "missing-verification-signal"
+  | "recheck-declined"
   | "verification-command-failed"
   | "acceptance-check-failed"
   | "repair-regression-rolled-back"
@@ -226,6 +227,8 @@ export interface RunFastVerifyGateInput {
   readonly baselines?: ReadonlyMap<string, string | null>;
   readonly budget?: VerifyTreeDiffBudget;
   readonly mode?: VerifyTreeMode;
+  /** The surface's own re-check of the finished answer was declined, so an earlier passing check is all there is. */
+  readonly recheckDeclined?: boolean;
 }
 
 export interface RunDeepVerifyTreeInput extends RunFastVerifyGateInput {
@@ -752,15 +755,18 @@ function summarizeDiffStats(stats: readonly VerifyTreeFileDiffStat[]): VerifyTre
   };
 }
 
-/** The turn's check results after its last file edit. */
-function inspectTurnVerificationSignal(toolResults: readonly ToolResult[]): TurnVerificationSignal {
+/** An edit that changed a file. A declined or failed one changed nothing, so the last check still speaks for the files. */
+function isAppliedEdit(result: ToolResult): boolean {
+  return MUTATING_TOOL_NAMES.has(result.name) && result.ok !== false && ownField(result.content, "ok") !== false;
+}
+
+/** The turn's results after its last applied file edit. */
+function resultsAfterLastEdit(toolResults: readonly ToolResult[]): readonly ToolResult[] {
   let lastMutationIdx = -1;
   for (let i = 0; i < toolResults.length; i += 1) {
-    if (MUTATING_TOOL_NAMES.has(toolResults[i]!.name)) {
-      lastMutationIdx = i;
-    }
+    if (isAppliedEdit(toolResults[i]!)) lastMutationIdx = i;
   }
-  return readVerificationSignal(toolResults.slice(lastMutationIdx + 1));
+  return toolResults.slice(lastMutationIdx + 1);
 }
 
 function isConfinedWithin(root: string, targetAbs: string): boolean {
@@ -932,7 +938,8 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   // Check 4: Workspace test/lint verification signal when code files changed.
   const codeFilesChanged = diff.files.some((file) => CODE_FILE_EXT_RE.test(file.path));
   if (codeFilesChanged && input.toolResults !== undefined) {
-    const signal = inspectTurnVerificationSignal(input.toolResults);
+    const afterLastEdit = resultsAfterLastEdit(input.toolResults);
+    const signal = readVerificationSignal(afterLastEdit);
     if (signal.state === "failed") {
       checks.push({
         id: "fast:test-signal",
@@ -950,9 +957,11 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
       const inconclusive = signal.state === "inconclusive";
       const notice = inconclusive
         ? `the last check (${safeTuiDetailText(signal.command ?? "test/lint")}) did not show a passing result`
-        : CLAIMS_CHECK_PASSED_RE.test(input.assistantText ?? "")
-          ? "no test, lint or typecheck ran after the last change"
-          : undefined;
+        : checkWasDeclined(afterLastEdit)
+          ? "a command was declined, and no test, lint or typecheck ran after the last change"
+          : CLAIMS_CHECK_PASSED_RE.test(input.assistantText ?? "")
+            ? "no test, lint or typecheck ran after the last change"
+            : undefined;
       checks.push({
         id: "fast:test-signal",
         description: "workspace test/lint/typecheck signal observed after last edit",
@@ -977,6 +986,21 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         passed: true,
         durationMs: 0
       });
+      if (input.recheckDeclined === true) {
+        checks.push({
+          id: "fast:recheck",
+          description: "final re-check of the answer ran",
+          passed: false,
+          detail: "its command was declined",
+          durationMs: 0
+        });
+        findings.push({
+          code: "recheck-declined",
+          severity: "warn",
+          message: "A check passed after the last edit, but the final re-check of the answer was declined and did not run.",
+          notice: "Couldn't verify this answer: the final re-check was declined, so it did not run (/verify status shows the checks)."
+        });
+      }
     }
   }
 

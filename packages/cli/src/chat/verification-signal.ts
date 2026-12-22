@@ -164,6 +164,19 @@ function readCheckRun(result: ToolResult): CheckRun | undefined {
   return { outcome, isTest, command };
 }
 
+/** A shell or test tool call the user, or the rule their earlier decline set, refused: it never ran. */
+function checkCallDeclined(result: ToolResult): boolean {
+  const tool = result.name.toLowerCase();
+  if (result.ok !== false || !(SHELL_TOOL.test(tool) || RED_GREEN_TEST_TOOL.test(toolLeaf(tool)))) return false;
+  const approval = ownField(result.metadata, "approval");
+  return isRecord(approval) && ownField(approval, "required") === true && ownField(approval, "approved") === false;
+}
+
+/** Was a shell or test call among these results declined, with no check passing beside it? */
+export function checkWasDeclined(results: readonly ToolResult[]): boolean {
+  return results.some(checkCallDeclined) && readVerificationSignal(results).state !== "passed";
+}
+
 /** How the checks among these results ended: the last one that said anything decides. */
 export function readVerificationSignal(results: readonly ToolResult[]): TurnVerificationSignal {
   let last: CheckRun | undefined;
