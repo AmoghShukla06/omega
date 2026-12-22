@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { CorruptStoreFileError, readJsonFileOrQuarantine, writeFileAtomicSync } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { InMemoryScheduledTaskStore, type ScheduledTask, type ScheduledTaskStore } from "./scheduler.js";
+import { InMemoryScheduledTaskStore, isUsableScheduledTask, type ScheduledTask, type ScheduledTaskStore } from "./scheduler.js";
 
 export function resolveScheduledTaskStorePath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "scheduled-tasks.json");
@@ -64,25 +64,34 @@ export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.
 export class FileScheduledTaskStore implements ScheduledTaskStore {
   /** Set when the last load() found and quarantined a corrupt file. */
   lastCorruption?: CorruptStoreFileError;
+  /** Entries the last load() left out because they are not usable tasks (`isUsableScheduledTask`). */
+  skipped = 0;
   constructor(private readonly file: string) {}
 
   load(): readonly ScheduledTask[] {
-        let parsed: unknown;
+    const { tasks, unusable } = this.read();
+    this.skipped = unusable.length;
+    return tasks;
+  }
+
+  private read(): { readonly tasks: readonly ScheduledTask[]; readonly unusable: readonly unknown[] } {
+    let parsed: unknown;
     try {
       parsed = readJsonFileOrQuarantine(this.file);
     } catch (e) {
       if (!(e instanceof CorruptStoreFileError)) throw e;
       this.lastCorruption = e; // moved aside, never overwritten; chat keeps running with an empty list
-      return [];
+      return { tasks: [], unusable: [] };
     }
-    return Array.isArray(parsed) ? (parsed as ScheduledTask[]) : [];
+    const entries: readonly unknown[] = Array.isArray(parsed) ? parsed : [];
+    return { tasks: entries.filter(isUsableScheduledTask), unusable: entries.filter((entry) => !isUsableScheduledTask(entry)) };
   }
 
   save(tasks: readonly ScheduledTask[]): void {
     try {
-      // A blind overwrite must never destroy a corrupt file: quarantine it first, then write atomically.
-      try { readJsonFileOrQuarantine(this.file); } catch (e) { if (!(e instanceof CorruptStoreFileError)) throw e; }
-      writeFileAtomicSync(this.file, JSON.stringify(tasks, null, 2));
+      // A blind overwrite must never destroy a corrupt file: read() quarantines it first, then this writes
+      // atomically. Entries load() leaves out stay in the file for whoever wrote them.
+      writeFileAtomicSync(this.file, JSON.stringify([...tasks, ...this.read().unusable], null, 2));
     } catch {
       // Persistence is best-effort — a write failure must not crash the live session.
     }

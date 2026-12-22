@@ -78,6 +78,32 @@ export type ScheduleCommand =
 const USAGE =
   "usage: /schedule in <dur> <prompt> | at <iso> <prompt> | every <dur> <prompt> | when-file <path> <prompt> | when <cmd…> then <prompt…> | when-url <url> <prompt> | on-event <name> <prompt> | fire-event <name> | list | cancel <id>   (dur = 30s/5m/2h/1d)";
 
+/** The last time (epoch ms) a `Date` can hold; formatting anything later throws. */
+const LAST_DATE_MS = 8.64e15;
+
+function isDateMs(value: unknown): value is number {
+  return typeof value === "number" && Math.abs(value) <= LAST_DATE_MS;
+}
+
+/**
+ * Whether an entry read from a stored schedule can be listed and fired. The file is plain JSON that a person, an
+ * older release or another tool may have written, and one time that is not a date used to crash the chat that read it.
+ */
+export function isUsableScheduledTask(value: unknown): value is ScheduledTask {
+  if (typeof value !== "object" || value === null) return false;
+  const task = value as { readonly id?: unknown; readonly prompt?: unknown; readonly trigger?: unknown };
+  if (typeof task.id !== "string" || typeof task.prompt !== "string") return false;
+  if (typeof task.trigger !== "object" || task.trigger === null) return false;
+  const trigger = task.trigger as Readonly<Record<string, unknown>>;
+  switch (trigger.kind) {
+    case "once": return isDateMs(trigger.at);
+    case "every": return isDateMs(trigger.nextAt) && isDateMs(trigger.intervalMs) && trigger.intervalMs > 0;
+    case "event": return typeof trigger.event === "string";
+    case "monitor": return typeof trigger.check === "object" && trigger.check !== null;
+    default: return false;
+  }
+}
+
 /** Parse a duration like `30s` `5m` `2h` `1d` → milliseconds, or undefined if malformed. */
 export function parseDurationMs(text: string): number | undefined {
   const m = /^(\d+)(s|m|h|d)$/.exec(text.trim());
@@ -100,7 +126,7 @@ export function parseScheduleCommand(argv: readonly string[], now: number): Sche
   }
   if (sub === "in" || sub === "every") {
     const dur = parseDurationMs(argv[1] ?? "");
-    if (dur === undefined) return { kind: "error", message: `bad duration "${argv[1] ?? ""}". ${USAGE}` };
+    if (dur === undefined || !isDateMs(now + dur)) return { kind: "error", message: `bad duration "${argv[1] ?? ""}". ${USAGE}` };
     const prompt = argv.slice(2).join(" ").trim();
     if (prompt.length === 0) return { kind: "error", message: `a prompt is required. ${USAGE}` };
     const trigger: ScheduleTrigger =
@@ -171,7 +197,7 @@ export function nextFireOf(task: ScheduledTask): number | undefined {
  */
 function everyTaskDue(trigger: { readonly intervalMs: number; readonly nextAt: number }, now: number): boolean {
   if (!Number.isFinite(trigger.nextAt) || !Number.isFinite(now) || !(trigger.intervalMs > 0)) return false;
-  if (Math.abs(trigger.nextAt) > 8.64e15 || Math.abs(now) > 8.64e15 || Math.abs(trigger.nextAt - trigger.intervalMs) > 8.64e15) return trigger.nextAt <= now; // beyond Date range
+  if (!isDateMs(trigger.nextAt) || !isDateMs(now) || !isDateMs(trigger.nextAt - trigger.intervalMs)) return trigger.nextAt <= now; // beyond Date range
   return omegaDurableTaskScheduleDueState(
     {
       protocol: OMEGA_DURABLE_TASK_SCHEDULE_PROTOCOL,
@@ -199,7 +225,7 @@ export function dueTasks(tasks: readonly ScheduledTask[], now: number): readonly
 export function afterFire(task: ScheduledTask, now: number): ScheduledTask {
   const base = { ...task, lastFiredAt: now, fireCount: task.fireCount + 1 };
   if (task.trigger.kind === "every") {
-    return { ...base, status: "recurring", trigger: { ...task.trigger, nextAt: now + task.trigger.intervalMs } };
+    return { ...base, status: "recurring", trigger: { ...task.trigger, nextAt: Math.min(now + task.trigger.intervalMs, LAST_DATE_MS) } };
   }
   // once + monitor are one-shot → fired (a monitor fires when its condition is first met).
   return { ...base, status: "fired" };

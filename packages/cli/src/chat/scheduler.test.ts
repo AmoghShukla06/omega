@@ -271,6 +271,20 @@ describe("dueTasks / nextFireOf / afterFire", () => {
   });
 });
 
+describe("schedule times stay valid dates", () => {
+  const LAST_DATE = 8.64e15;
+  it("refuses `in` and `every` durations that end past the last date", () => {
+    for (const sub of ["in", "every"]) {
+      expect(parseScheduleCommand([sub, "100000000d", "x"], T0)).toMatchObject({ kind: "error", message: expect.stringContaining("bad duration") });
+    }
+    expect(parseScheduleCommand(["in", "3650d", "x"], T0)).toMatchObject({ kind: "create" });
+  });
+  it("a repeating task that re-arms near the last date still has a valid next time", () => {
+    const far = task({ trigger: { kind: "every", intervalMs: 1_000, nextAt: LAST_DATE - 500 }, status: "recurring" });
+    expect(afterFire(far, LAST_DATE - 500).trigger).toMatchObject({ nextAt: LAST_DATE });
+  });
+});
+
 describe("SchedulerService (fake clock + fake runner)", () => {
   it("fires due tasks exactly once on tick and persists the advance", () => {
     let now = T0;

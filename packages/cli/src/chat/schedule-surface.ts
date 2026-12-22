@@ -11,7 +11,7 @@
 import { randomBytes } from "node:crypto";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
-import { workspaceScheduledTaskStore } from "./scheduler-store.js";
+import { FileScheduledTaskStore, workspaceScheduledTaskStore } from "./scheduler-store.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -58,7 +58,9 @@ export function runLineModeSchedule(workspaceRoot: string, line: string, json: b
   if (cmd.kind === "error") return reply({ error: cmd.message }, cmd.message);
   if (cmd.kind === "list") {
     const tasks = store.load();
-    return reply({ tasks }, tasks.length === 0 ? "no scheduled tasks" : tasks.map(describeTask).join("\n"));
+    const skipped = store instanceof FileScheduledTaskStore ? store.skipped : 0;
+    const note = skipped === 0 ? [] : [`${skipped} stored task${skipped === 1 ? " was" : "s were"} skipped: no usable time or trigger. Fix or remove ${skipped === 1 ? "it" : "them"} in .omega/scheduled-tasks.json.`];
+    return reply({ tasks, ...(skipped > 0 ? { skipped } : {}) }, [...(tasks.length === 0 ? ["no scheduled tasks"] : tasks.map(describeTask)), ...note].join("\n"));
   }
   if (cmd.kind === "cancel") {
     const tasks = store.load();
