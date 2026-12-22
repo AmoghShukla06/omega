@@ -128,6 +128,14 @@ describe("the indicator's lifecycle", () => {
     expect(stderr.writes.at(-1)).toBe(CLEAR_LINE);
   });
 
+  it("erases its line before another stderr line, so a launch notice is not glued to the figure", () => {
+    startStartupProgress(Date.now() - 700);
+    vi.advanceTimersByTime(100);
+    process.stderr.write("omega chat did not start: --learning takes on or off.\n");
+    vi.advanceTimersByTime(300);
+    expect(stderr.writes.slice(-2)).toEqual([CLEAR_LINE, "omega chat did not start: --learning takes on or off.\n"]);
+  });
+
   it("paints nothing when the indicator is not running, so callers need no guard", () => {
     paintStartupProgress();
     expect(stderr.writes).toEqual([]);

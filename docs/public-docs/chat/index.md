@@ -67,7 +67,7 @@ omega
   status: turn=1 | status=ready | model=echo | session=chat-<id> | project=project | ctx=2msg/0pin | tok=0 | cost=n/a | bg=0
 
 session chat-<id> ended (1 turn).
-session saved — resume: omega chat --continue (or --session chat-<id>)
+session saved — resume: omega chat --session chat-<id>
 ```
 
 The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: the command on the last line reopens it (it repeats the launch's workspace, store, project and user flags), and `omega chat --continue` reopens the session saved last. Typed into a terminal instead of piped, the same command opens the full-screen interface.
@@ -91,7 +91,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--model <name>` | model id, `provider/model` or `provider:model` | the backend's default | The model on that backend. `provider/model` and `provider:model` also name the backend |
 | `--continue [title]` | flag, or a title | off | Reopen the most recently active session that has a saved turn, or the one whose title matches |
 | `--session <id>` | session id | a new session | Reopen one saved session by id |
-| `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/` |
+| `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/`. The folder must exist |
 | `--memory-store <path>` | path | `.omega/chat-memory.json` | Where governed memory for this project is kept |
 | `--session-store <path>` | path | records in `.omega/chat-sessions.v2/` | Where session transcripts are kept; the records go in a directory beside the path, named `<path without .json>.v2/` |
 | `--orchestration-scripts`, `--no-orchestration-scripts` | flag | off | Enable or disable experimental JavaScript orchestration scripts. The off switch wins. [Turn it on and check it](orchestration-script-runs.md#turn-it-on-and-check-it) gives both launch commands, the `/scripts list --json` check and recovery steps |

@@ -479,6 +479,13 @@ export async function persistTranscriptToRecord(
   return { saved: false, warning: "not saved to session transcript: the session store is busy" };
 }
 
+/** Whether the record already holds a background task or artifact list (possibly empty). */
+export function recordHasBackgroundLists(record: DurableRunRecord): boolean {
+  const metadata = backgroundObjectField(record, "metadata");
+  return Array.isArray(backgroundArrayField(metadata, CHAT_BACKGROUND_TASKS_METADATA_KEY))
+    || Array.isArray(backgroundArrayField(metadata, CHAT_BACKGROUND_ARTIFACTS_METADATA_KEY));
+}
+
 export function restoreBackgroundArtifacts(record: DurableRunRecord): ChatSessionBackgroundArtifact[] {
   const raw = backgroundArrayField(backgroundObjectField(record, "metadata"), CHAT_BACKGROUND_ARTIFACTS_METADATA_KEY);
   if (!Array.isArray(raw)) {

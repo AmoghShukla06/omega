@@ -84,6 +84,7 @@ import { chatSandboxPolicy } from "./sandbox-policy.js";
 import {
   persistBackgroundArtifacts,
   persistBackgroundTaskRecords,
+  recordHasBackgroundLists,
   restoreBackgroundArtifacts,
   restoreBackgroundTaskRecords
 } from "./session-controls.js";
@@ -433,18 +434,25 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
   };
 
+  // An empty list is written only over one restored or written before: a session that never had a
+  // background task must not write its record (a not-yet-saved one stays unsaved).
+  let backgroundListsRecorded = backgroundTasks.length > 0 || recordHasBackgroundLists(input.sessionRecord);
+  const shouldCheckpoint = (count: number): boolean => {
+    if (count > 0) backgroundListsRecorded = true;
+    return backgroundListsRecorded;
+  };
+
   const checkpointBackgroundArtifacts = async (): Promise<void> => {
-    await persistBackgroundArtifacts(
-      input.sessionStore,
-      input.sessionRecord.id,
-      backgroundTasks.flatMap((task) => {
-        const artifact = backgroundObjectField(task, "artifact");
-        return artifact === undefined ? [] : [artifact];
-      })
-    );
+    const artifacts = backgroundTasks.flatMap((task) => {
+      const artifact = backgroundObjectField(task, "artifact");
+      return artifact === undefined ? [] : [artifact];
+    });
+    if (!shouldCheckpoint(artifacts.length)) return;
+    await persistBackgroundArtifacts(input.sessionStore, input.sessionRecord.id, artifacts);
   };
 
   const checkpointBackgroundTasks = async (): Promise<void> => {
+    if (!shouldCheckpoint(backgroundTasks.length)) return;
     await persistBackgroundTaskRecords(
       input.sessionStore,
       input.sessionRecord.id,
