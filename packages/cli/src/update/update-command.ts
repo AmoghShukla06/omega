@@ -473,14 +473,12 @@ async function runBundleUpdate(input: {
   // Automatic background self-update: runs for explicit `--auto` (when not opted out) AND for owned
   // standalone bundles during the detached `--check --background` launch refresh (unless opted out via
   // OMEGA_NO_AUTO_UPDATE=1 / OMEGA_AUTO_UPDATE=0 / OMEGA_NO_UPDATE_CHECK=1 / config autoUpdate:false).
-  const autoOnBackgroundCheck =
-    checkOnly &&
-    background &&
+  const updatesItself =
     method.kind === "npm-bundle" &&
     !isAutoUpdateDisabled(env, readAutoUpdateConfig(env)) &&
     resolvedInstallDir !== undefined &&
     (seams.bundleSeams?.checkInstallOwner ?? installOwnerVerdict)(resolvedInstallDir).ok;
-  if (autoUpdate || autoOnBackgroundCheck) {
+  if (autoUpdate || (checkOnly && background && updatesItself)) {
     return await runAutoBundleUpdate({
       currentVersion,
       installDir: resolvedInstallDir,
@@ -516,7 +514,12 @@ async function runBundleUpdate(input: {
       env
     );
     if (!background) {
-      writeOut(io, renderBundleCheckLine(result.plan, result.remoteVersion, currentVersion, source.baseUrl));
+      // What the next chat launch does (selectBackgroundUpdateArgs): it starts the refresh only for a server the user named, or on opt-in.
+      const installsLater =
+        updatesItself &&
+        (resolveReleaseSource(input.env).baseUrl.length > 0 || isAutoUpdateExplicitlyEnabled(env, readAutoUpdateConfig(env))) &&
+        readUpdateCheckState(env)?.skippedVersion !== result.remoteVersion;
+      writeOut(io, renderBundleCheckLine(result.plan, result.remoteVersion, currentVersion, source.baseUrl, installsLater));
       printReleaseProofVerdict(io);
     }
     return result.plan.kind === "node-too-old" ? (background ? 0 : 1) : 0;
@@ -561,9 +564,10 @@ function renderKeptLine(outcome: Extract<BundleUpdateOutcome, { kind: "swapped" 
 
 /**
  * The one-line `--check` status for a bundle install, from the version/Node plan. Pure so the exact copy
- * is testable. `remoteVersion` is the manifest's version (uniform across plan kinds).
+ * is testable. `remoteVersion` is the manifest's version (uniform across plan kinds). `installsLater`: the
+ * background update will install it without being asked.
  */
-export function renderBundleCheckLine(plan: BundleUpdatePlan, remoteVersion: string, currentVersion: string, baseUrl: string): string {
+export function renderBundleCheckLine(plan: BundleUpdatePlan, remoteVersion: string, currentVersion: string, baseUrl: string, installsLater = false): string {
   switch (plan.kind) {
     case "up-to-date":
       return `omega update — ✓ already up to date (omega ${currentVersion}). release source: ${baseUrl}\n`;
@@ -572,7 +576,8 @@ export function renderBundleCheckLine(plan: BundleUpdatePlan, remoteVersion: str
     case "update-available":
       return (
         `omega update — ↑ omega ${remoteVersion} is available (you have ${currentVersion}).\n` +
-        "  run `omega update --yes` to download + install (verified by sha256).\n"
+        "  run `omega update --yes` to download + install (verified by sha256).\n" +
+        (installsLater ? "  if you do nothing, omega installs it by itself after an `omega chat` session closes, within a day or so. OMEGA_NO_AUTO_UPDATE=1 turns that off.\n" : "")
       );
   }
 }

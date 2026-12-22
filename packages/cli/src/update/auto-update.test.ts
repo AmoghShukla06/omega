@@ -330,6 +330,38 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
     });
   });
 
+  it("`omega update --check` says the update installs by itself exactly when the background update would install it", async () => {
+    const bytes = bundleTarball(scratch("omega-auto-hint-"), "0.2.0");
+    const server = { OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    const cases: readonly [string, { readonly env: NodeJS.ProcessEnv; readonly recorded?: boolean; readonly skipped?: string; readonly owned?: false }, boolean][] = [
+      ["a server the user named", { env: server }, true],
+      ["updates turned off", { env: { ...server, OMEGA_NO_AUTO_UPDATE: "1" } }, false],
+      ["only the server the installer recorded", { env: {}, recorded: true }, false],
+      ["the recorded server and an opt-in", { env: { OMEGA_AUTO_UPDATE: "1" }, recorded: true }, true],
+      ["the version a rollback left", { env: server, skipped: "0.2.0" }, false],
+      ["a copy install.sh does not own", { env: server, owned: false }, false]
+    ];
+    for (const [label, options, promised] of cases) {
+      const bundle = installShBundle("0.1.0", options.recorded === true ? { base: "https://r.example" } : {});
+      if (options.owned === false) rmSync(path.join(bundle.installDir, ".omega-install-owner"));
+      const env = { OMEGA_HOME: scratch("omega-auto-hint-home-"), ...options.env };
+      if (options.skipped !== undefined) persistUpdateCheckState({ skippedVersion: options.skipped }, env);
+      vi.stubGlobal("fetch", serverFetch("0.2.0", bytes));
+      const method = { kind: "npm-bundle", version: "0.1.0" } as const;
+      await asEntry(bundle.entry, async () => {
+        const spawned: (readonly string[])[] = [];
+        maybeShowUpdateNotice(captureIo(env).io, tmpdir(), env, { spawn: (_command, args) => { spawned.push(args.slice(args.indexOf("update") + 1)); return { unref: () => undefined }; }, detectMethod: () => method });
+        const check = captureIo(env);
+        expect(await runUpdateCommand(["--check"], check.io, method), label).toBe(0);
+        expect(check.text(), label).toContain("omega 0.2.0 is available");
+        expect(check.text().includes("omega installs it by itself after an `omega chat` session closes"), label).toBe(promised);
+        // The promise is the truth: run what the launch started and see whether the install changed.
+        for (const args of spawned) await runUpdateCommand(args, captureIo(env).io, method, noRunningBundleSessions);
+        expect(versionOf(bundle.pkgDir), label).toBe(promised ? "0.2.0" : "0.1.0");
+      });
+    }
+  });
+
   it("after a rollback, a check in between (one that works or one that fails) does not let the background update bring the version back", async () => {
     const bundle = installShBundle("0.1.0");
     const env = { OMEGA_HOME: scratch("omega-auto-skip-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
