@@ -141,7 +141,7 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 ## How it behaves under failure
 
 - **Nobody to ask in a reduced directory.** A command, network tool or forge tool stops the run, and refusals are listed ([Directory trust](sandbox-and-safety-trust.md#directory-trust)). For other approval failures, see [Approvals and safety](approvals-and-safety.md#how-it-behaves-under-failure).
-- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through.
+- **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. A search over the project leaves it out and says so.
 - **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>` rather than deleting it.
 - **A full-screen card left open** waits for you, however long it takes. An unattended run sets an auto-deny timeout with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`, and a card that times out denies.
 

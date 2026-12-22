@@ -146,7 +146,7 @@
       "packages/core/src/sandbox.ts:2136-2144": [{ "text": "\"-v\",", "sha": "a1b25e62843c" }],
       "packages/core/src/sandbox.ts:2151-2157": [{ "text": "createResult = await local.run({", "sha": "13597d79f510" }],
       "packages/core/src/sandbox.ts:2476-2499": [{ "text": "/** Reads a UTF-8 file in the host workspace root, confined like `LocalSandbox.readFile`. */", "sha": "31407881b05f" }],
-      "packages/core/src/sandbox.ts:2497-2542": [{ "text": "async deleteFile(filePath: string): Promise<void> {", "sha": "c6aff0ed9383" }],
+      "packages/core/src/sandbox.ts:2497-2542": [{ "text": "async deleteFile(filePath: string): Promise<void> {", "sha": "2f25b8ae750a" }],
       "packages/core/src/sandbox.ts:2556-2559": [{ "text": "this.dockerExecutable.assertResolved();", "sha": "8dac2c9b2ec4" }],
       "packages/core/src/sandbox.ts:2722-2742": [{ "text": "private async withFileOperationLease<T>(operation: () => Promise<T>): Promise<T> {", "sha": "060c5d9cbfb9" }],
       "packages/core/src/sandbox.ts:2807-2899": [{ "text": "class ValidatedDockerExecutable {", "sha": "af3b6c72b085" }],

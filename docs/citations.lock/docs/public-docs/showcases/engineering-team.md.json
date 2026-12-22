@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/showcases/engineering-team.md": {
       "packages/core/src/agent-toolkit.ts:215-227": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "f7db85e4af83" }],
-      "packages/core/src/baseline-bash-tools.ts:228-241": [{ "text": "cwd: { type: \"string\", description: \"Working directory (default the sandbox root).\" },", "sha": "d79644b7fd98" }],
+      "packages/core/src/baseline-bash-tools.ts:230-243": [{ "text": "cwd: { type: \"string\", description: \"Working directory (default the sandbox root).\" },", "sha": "d79644b7fd98" }],
       "packages/core/src/elastic-society.ts:280-287": [{ "text": "let units: readonly ParallelUnit[] = [];", "sha": "fbfda648fd6b" }],
       "packages/core/src/elastic-society.ts:481-491": [{ "text": "report(\"elastic_collaborate_error\", { round, error: e instanceof Error ? e.message : String(e) });", "sha": "12023c75651d" }],
       "packages/core/src/harness-os/runtime/promotion-ledger.ts:11-30": [{ "text": "// SCHEMA v2 (Phase 2E.2/2E.4 - evidence-grade hash chain):", "sha": "22025c51d805" }],

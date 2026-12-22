@@ -181,6 +181,7 @@ The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide 
 | `deleteFile(path)` | No | Deletes one file |
 | `readFileBytes(path, maxBytes)` | No | Raw bytes, at most `maxBytes` of them, so a binary file survives |
 | `realPath(path)` | No | The canonical path, so edits of one file through two names queue |
+| `searchProtection(path)` | No | What `grep` and `find_files` leave out below `path`, and the read rule each result is checked against. Without it they filter nothing |
 | `listEntries(path, options)`, `listEntriesBounded(path, options)` | No | Entries with kind, size and modification time; the bounded form returns at most `maxEntries` entries (the lexical first N) and can stop enumerating at a deadline |
 | `moveFile(from, to, options)`, `copyFile(from, to, options)` | No | Moves or copies a file, keeping its bytes; `{ overwrite: true }` replaces an existing target |
 | `deleteDirectory(path, options)` | No | Removes a directory, a non-empty one only with `{ recursive: true }`, not the root |
@@ -413,7 +414,7 @@ The guard reads names. It cannot see a name that another program builds at run t
 
 <details><summary>Source</summary>
 
-What the guard walks, the wrappers it looks through and what it returns as unresolved (`packages/core/src/shell-line-guard.ts:1-35`). `LocalSandbox` runs it inside the same preflight as `run` (`packages/core/src/sandbox.ts:904-969`). The `shell` tool's `-lc` flag (`packages/core/src/baseline-bash-tools.ts:202`).
+What the guard walks, the wrappers it looks through and what it returns as unresolved (`packages/core/src/shell-line-guard.ts:1-35`). `LocalSandbox` runs it inside the same preflight as `run` (`packages/core/src/sandbox.ts:904-969`). The `shell` tool's `-lc` flag (`packages/core/src/baseline-bash-tools.ts:204`).
 
 </details>
 
