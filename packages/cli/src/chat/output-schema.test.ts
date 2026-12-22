@@ -154,7 +154,7 @@ describe("omega chat --output-schema", () => {
 
   it("exits 2 on an answer that breaks uniqueItems, and 0 on one that keeps it", async () => {
     const broken = await answerWith('{"failing":["a","a"]}', unique);
-    expect(broken).toMatchObject({ code: 2, calls: 1 });
+    expect(broken).toMatchObject({ code: 2, calls: 2 }); // the refused answer is asked for once more
     expect(broken.stdout).toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
     expect(await answerWith('{"failing":["a","b"]}', unique)).toMatchObject({ code: 0, calls: 1 });
   });
