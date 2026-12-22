@@ -63,6 +63,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // Read-only readers of foreign CLI credential files (~/.codex/auth.json, ~/.local/share/opencode/auth.json).
   [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json"] },
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
+  // Compares a config file's path with the home and the Omega home to name it by its variable, and writes nothing.
+  [cli("chat/config-model-choice.ts")]: { writes: [] },
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   // Reads connect.json (connectStorePath in connect/store.ts) to mask saved keys, and writes nothing.
   [cli("connect/stored-secret-values.ts")]: { writes: [] },
