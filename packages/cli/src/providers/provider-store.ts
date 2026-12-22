@@ -410,7 +410,7 @@ export class OmegaProviderStore {
       defaults: defaultsObj,
       secrets: secretsObj
     };
-    const bakTmp = `${bakPath}.tmp-${process.pid.toString(36)}-${Date.now().toString(36)}`;
+    const bakTmp = `${bakPath}.tmp-${process.pid.toString(36)}-${crypto.randomUUID()}`;
     const bakHandle = await open(bakTmp, "wx", FILE_MODE);
     try {
       await bakHandle.writeFile(`${JSON.stringify(serialized, null, 2)}\n`, "utf8");
