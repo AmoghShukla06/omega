@@ -1,4 +1,4 @@
-import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingModelProvider, withRefusedRetry, type ModelProvider } from "@omega/core";
+import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingModelProvider, modelRetryEnabled, withRefusedRetry, type ModelProvider } from "@omega/core";
 import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
@@ -6,7 +6,7 @@ import { valueAfter } from "./chat/utils.js";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import { NATIVE_VENDOR_MODEL_HINT, UNKNOWN_PROVIDER_EXIT_CODE, isChatBackendName, isCoreModelVendor, unknownBackendMessage } from "./backend-name-refusal.js";
 import { UnknownProviderNameError } from "./provider-name-refusal.js";
-
+import { resolveExplicitMaxRetries } from "./chat/retry-policy.js";
 /**
  * The provider a `--backend <vendor> [--model <id>]` pair names, or the reason there is none. `exitCode` is set (2, a usage
  * error) when the name is one no command knows or none follows `--backend`; else unset.
@@ -32,14 +32,14 @@ export async function resolveBackendProvider(
   env: NodeJS.ProcessEnv,
   options: BackendProviderOptions = {}
 ): Promise<BackendProviderResolution> {
-  const missing = missingBackendValue(args);
+  const missing = missingBackendValue(args) ?? badMaxRetries(args);
   if (missing !== undefined) return { ok: false, message: missing, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }; // 2: no name after --backend
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return { ok: false, message: cap.message };
   const resolution = await resolveUncapped(args, env, options);
   if (!resolution.ok) return resolution;
-  const capped = cap.tokens !== undefined ? withMaxOutputTokens(resolution.provider, cap.tokens) : resolution.provider;
-  return { ...resolution, provider: wrapCliModelRetry(capped, env) };
+  const retrying = wrapCliModelRetry(resolution.provider, env, resolveExplicitMaxRetries(args)); // under the cap, which hides that a provider retries
+  return { ...resolution, provider: cap.tokens !== undefined ? withMaxOutputTokens(retrying, cap.tokens) : retrying };
 }
 
 async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {
@@ -53,7 +53,7 @@ async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, 
       const message = unknownBackendMessage({ lead: options.unknownLead ?? "no backend", typed: backend, env, ...(hint !== undefined ? { hint } : {}) });
       return { ok: false, message, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
     }
-    const core = coreRouteProvider(backend, valueAfter(args, "--model"), env);
+    const core = coreRouteProvider(backend, valueAfter(args, "--model"), env, resolveExplicitMaxRetries(args));
     return "provider" in core ? { ok: true, provider: core.provider } : { ok: false, message: core.reason };
   }
   return { ok: false, message: resolved.message };
@@ -81,11 +81,17 @@ export function backendRefusalExitCode(error: unknown): 1 | 2 {
   return error instanceof UnknownProviderNameError ? UNKNOWN_PROVIDER_EXIT_CODE : 1;
 }
 
-/** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. */
-export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv): ModelProvider {
+/** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. `maxRetries` replaces the default of 6; 0 adds no layer. */
+export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv, maxRetries = 6): ModelProvider {
   if (provider.id === "echo" || isRetryingModelProvider(provider)) return provider;
-  if (/^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? "")) return provider;
-  const wrapped = createRetryingModelProvider(provider, withRefusedRetry({ maxRetries: 6, jitter: "full" }));
+  if (maxRetries === 0 || !modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return provider;
+  const wrapped = createRetryingModelProvider(provider, withRefusedRetry({ maxRetries, jitter: "full" }));
   carryModelProviderDefaults(provider, wrapped);
   return wrapped;
+}
+
+/** Why a given `--max-retries` is no retry count, or undefined when it is one (or is absent): it must not fall back to the default in silence. */
+function badMaxRetries(args: readonly string[]): string | undefined {
+  if (!args.includes("--max-retries") || resolveExplicitMaxRetries(args) !== undefined) return undefined;
+  return "--max-retries needs a whole number from 0 up (0 turns the retry off).";
 }
