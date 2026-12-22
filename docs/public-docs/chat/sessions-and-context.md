@@ -79,7 +79,7 @@ The first process saved two turns and a title. The second restored both, listed 
 
 The session options decide which transcript the model continues from. `--continue` and `--session` pick one at launch, and `/resume` switches inside a session. `/rewind`, `/fork` and `/new` change which turns the next message carries. `/export` and `/history` only read.
 
-`--continue` picks by last activity, not by when a session started: the session written to most recently that has a saved turn. A launch you closed before sending anything is skipped, and so is one you only gave a `/title`; `--continue "<title>"` reopens that one by name.
+`--continue` picks by last activity, not by when a session started: the session written to most recently that has a saved turn. A launch you closed before sending anything is skipped, and so is one you only gave a `/title`; `--continue="<title>"` reopens that one by name.
 
 The full-screen resume picker lists the sessions that have a saved turn or a `/title`, most recently active first.
 
@@ -182,7 +182,7 @@ For project instructions, adding files to context and what the model sees after 
 ## How it behaves under failure
 
 - **A title that matches nothing, or several sessions,** makes `--continue=<title>` list the candidates and exit without starting a session. Use `--session <id>` from the list.
-- **Nothing to continue** (no session in this project has a saved turn): `--continue` prints `no saved sessions in this project yet — starting a new session.` and starts one. When no session has a saved turn but one was given a `/title`, the line reads `no session in this project has a saved turn yet — starting a new session (--continue "<title>" reopens a titled one).`
+- **Nothing to continue** (no session in this project has a saved turn): `--continue` prints `no saved sessions in this project yet — starting a new session.` and starts one. When no session has a saved turn but one was given a `/title`, the line reads `no session in this project has a saved turn yet — starting a new session (--continue="<title>" reopens a titled one).`
 - **A corrupt session file** is moved aside to `*.corrupt-<time>` and kept, and a corrupt index is rebuilt from the record files.
 - **A killed process**: the transcript is saved at the end of every turn, so a turn still in flight is not saved.
 - **`/compact` without `--dry-run`** makes one model call if selected turns can usefully be folded. A refusal or a failed summary call preserves the transcript.
