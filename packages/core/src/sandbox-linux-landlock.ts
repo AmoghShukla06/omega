@@ -19,8 +19,8 @@
  *   `socket(AF_UNIX)` and a datagram `socketpair` fail with EACCES, so the command cannot reach any host
  *   Unix socket, with a path or abstract (a user service manager, a container daemon, an agent), and
  *   `io_uring_setup` fail with ENOSYS, since io_uring makes sockets past seccomp. A stream `socketpair`
- *   (a pipe between the command's own processes) still works. Clients of ssh-agent, docker, tmux and
- *   git's credential cache fail inside such a command.
+ *   (a pipe between the command's own processes) still works. Whatever opens a Unix socket fails: ssh-agent,
+ *   docker, tmux, git credential-cache, syslog, the tsx CLI, Python's multiprocessing.Manager, a local IPC server.
  *
  * Python always runs isolated (`-I -S`): no script directory, working directory, user site or
  * `PYTHON*` variable on the import path, so a `json.py`, `struct.py` or `ctypes.py` planted in the

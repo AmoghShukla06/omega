@@ -395,19 +395,39 @@ export async function main(root: string) {
   });
   const { shell } = sandbox.describeConfinement(); // (2)
   const result = await sandbox.run({ command: "node", args: ["--version"] });
-  return { writeConfinement: shell.writeConfinement, exitCode: result.exitCode };
+  return { writeConfinement: shell.writeConfinement, mountNamespace: shell.mountNamespace?.enforced, exitCode: result.exitCode };
 }
 ```
 
 <!-- annotations -->
-1. Confines where the host can, and runs unconfined elsewhere.
-2. `shell.writeConfinement` says whether writes are enforced on this host.
+1. Confines what the host can hold: on Linux without the mount namespace, Landlock alone, which `"required"` refuses.
+2. `shell.writeConfinement` says whether writes are enforced; on Linux, `shell.mountNamespace.enforced` whether the mount namespace is there too.
 
 **Related:** [`confineShell`](../../components/sandbox-options.md#confineshell-extrawritablepaths-and-kernelreadableprotectedpaths) · [Kernel rules](../../components/sandbox.md#kernel-rules-what-no-spawned-program-can-do)
 
 <details><summary>Source</summary>
 
 `packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:924-927`).
+
+</details>
+
+## `listen EACCES` or `socket: permission denied` from a confined command on Linux
+
+**What you see** under `confineShell: "auto"` on Linux where unprivileged user namespaces are restricted (Ubuntu 23.10+ by default), from a command that opens a Unix socket (not re-run by CI: it depends on the host):
+
+```text
+Error: listen EACCES: permission denied /tmp/omega-tmp-<id>/tsx-1000/12345.pipe
+```
+
+The tsx CLI prints that. `multiprocessing.Manager()`, `logger`, `docker`, the ssh-agent, tmux and git credential-cache clients, and a Unix socket server the command starts fail too.
+
+**Why.** Without the mount namespace nothing hides the host's Unix sockets, and a host service behind one (the user's service manager, a container daemon) runs work outside the sandbox. So a confined command gets no Unix socket: `socket(AF_UNIX)` fails with EACCES. Stream socket pairs, `child_process.fork` and worker threads still work.
+
+**Fix.** Run tsx as `node --import tsx <file>`. For the rest, allow unprivileged user namespaces (`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`) or use a `docker` sandbox.
+
+<details><summary>Source</summary>
+
+The filter (`packages/core/src/sandbox-linux-landlock.ts:58-92`) and where the sandbox asks for it (`packages/core/src/sandbox.ts:1018`).
 
 </details>
 

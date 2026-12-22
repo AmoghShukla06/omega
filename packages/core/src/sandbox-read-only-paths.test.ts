@@ -361,6 +361,24 @@ describe.runIf(process.platform === "linux" && probeLinuxLandlock().ok)("LocalSa
     }
   }, 30_000);
 
+  it("runs a command under confineShell auto, and the report says the mount namespace is missing and why", async () => {
+    setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });
+    const root = await fixture();
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", antiLeak: { readOnlyPaths: ["run-tests.sh"] } });
+    try {
+      const { shell } = sandbox.describeConfinement();
+      expect(shell.writeConfinement).toBe("enforced");
+      expect(shell.mountNamespace?.enforced).toBe(false);
+      expect(shell.mountNamespace?.reason).toContain("test: no user namespace here");
+      const { result, error } = await outcome(sandbox, "echo ran > ran.txt");
+      expect(error).toBeUndefined();
+      expect(result?.exitCode).toBe(0);
+      expect(await readFile(path.join(root, "ran.txt"), "utf8")).toBe("ran\n");
+    } finally {
+      await sandbox.dispose();
+    }
+  });
+
   it("refuses every command under confineShell required, and inspectCommand says so", async () => {
     setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });
     const root = await fixture();
