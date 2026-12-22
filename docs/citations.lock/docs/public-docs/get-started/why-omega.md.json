@@ -17,7 +17,7 @@
       "packages/core/src/framework.ts:8279-8335": [{ "text": "/** The approval request's id (the one `approveHandoff` saw, when it deferred). */", "sha": "40c2f12a9bf0" }],
       "packages/core/src/harness-os/promotion/engine.ts:155": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "b1c07c4f4270" }],
       "packages/core/src/model-list-prices.ts:112-260": [{ "text": "export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.freeze([", "sha": "c5fb52032506" }],
-      "packages/core/src/models.ts:6952-6962": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:6946-6956": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/runtime-tool-skill.ts:324": [{ "text": "export class RuntimeToolSkill {", "sha": "4384b830b035" }],
       "packages/core/src/runtime.ts:3987-3989": [{ "text": "if (hardBudgetEnabled) {", "sha": "d070326f1c98" }],
       "packages/core/src/runtime.ts:4016-4029": [{ "text": "for (const tool of (ownField(options, \"strictToolAllowlist\") === true && agent.tools?.length === 0 ? [] : this.tools.list(agent.tools)).filter((listed) => !deniedToolNames.has(listed.name))) {", "sha": "ca2681214647" }],

@@ -142,7 +142,7 @@ When the server is not running, the run fails with `fetch failed`. When it answe
 
 <details><summary>Source</summary>
 
-The request, its headers and errors: `packages/core/src/models.ts:1242-1288`. The body and `stream_options`: `packages/core/src/models.ts:1589-1701`. Tool names: `packages/core/src/models.ts:8196-8216`.
+The request, its headers and errors: `packages/core/src/models.ts:1242-1288`. The body and `stream_options`: `packages/core/src/models.ts:1589-1695`. Tool names: `packages/core/src/models.ts:8190-8210`.
 
 </details>
 
@@ -408,7 +408,7 @@ The tests on this page check three of them against the local server: no `apiKey`
 
 <details><summary>Source</summary>
 
-The Chat Completions provider's only output-token cap option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:949-954`; none in `packages/core/src/chat-completions-vendor-options.ts:15-30`), and a spend budget's default allowance comes from `limits` (`packages/core/src/models.ts:937-948`); `max_tokens` comes from the request's `maxOutputTokens`, else `defaultMaxOutputTokens`, at `packages/core/src/models.ts:1685-1688`, and the runtime sets that from its spend plan, `modelSettings.maxOutputTokens` or `pidBudgetController` at `packages/core/src/runtime.ts:5403-5410`. The provider defaults to text and images and additionally declares file support when `pdfAsImageUrl` or `pdfAsFilePart` is enabled (`packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`).
+The Chat Completions provider's only output-token cap option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:949-954`; none in `packages/core/src/chat-completions-vendor-options.ts:15-30`), and a spend budget's default allowance comes from `limits` (`packages/core/src/models.ts:937-948`); `max_tokens` comes from the request's `maxOutputTokens`, else `defaultMaxOutputTokens`, at `packages/core/src/models.ts:1679-1682`, and the runtime sets that from its spend plan, `modelSettings.maxOutputTokens` or `pidBudgetController` at `packages/core/src/runtime.ts:5403-5410`. The provider defaults to text and images and additionally declares file support when `pdfAsImageUrl` or `pdfAsFilePart` is enabled (`packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`).
 
 </details>
 

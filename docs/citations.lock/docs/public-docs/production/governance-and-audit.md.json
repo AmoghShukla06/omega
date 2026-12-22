@@ -27,8 +27,8 @@
       "packages/core/src/harness-os/syscall/table.ts:82-173": [{ "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "67a8e133e735" }],
       "packages/core/src/operation-authorization.ts:70-132": [{ "text": "export interface AuthorizeOmegaOperationOptions {", "sha": "ffb0107e2bd5" }],
       "packages/core/src/operation-authorization.ts:70-158": [{ "text": "export interface AuthorizeOmegaOperationOptions {", "sha": "325e7a71cdd5" }],
-      "packages/core/src/runtime.ts:7647-7896": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "a34458e4090a" }],
-      "packages/core/src/runtime.ts:7848-7858": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
+      "packages/core/src/runtime.ts:7649-7898": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "a34458e4090a" }],
+      "packages/core/src/runtime.ts:7850-7860": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
       "packages/core/src/skill-artifact-admission.ts:50-85": [{ "text": "function verifyCapturedArtifact(", "sha": "23bc244c3839" }],
       "packages/core/src/types.ts:1865-1896": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
     }
