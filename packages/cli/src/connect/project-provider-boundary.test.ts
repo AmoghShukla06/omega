@@ -10,6 +10,7 @@ import path from "node:path";
 import { createProviderFromModel } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveBackendProvider } from "../backend-provider.js";
+import { resolveChatBackend } from "../chat/backend-resolution.js";
 import { loadCustomProviders, resolveCustomProviderBackend } from "../chat/custom-providers.js";
 import { formatOneShotStartupFailure } from "../chat-command/startup.js";
 import {
@@ -1151,6 +1152,20 @@ describe("a project entry with the name of a built-in vendor", () => {
     const { resolved, said } = await backend();
     expect(resolved).toMatchObject({ ok: true, provider: { id: builtIn() } });
     expect(said).toBe("");
+  });
+
+  it("chat: an entry named bedrock that is not in use leaves the built-in route, and one line says so", async () => {
+    writeProject({ providers: { bedrock: cohere.cohere } });
+    const aws = { ...env, AWS_BEARER_TOKEN_BEDROCK: "placeholder", AWS_REGION: "us-east-1" };
+    const said: string[] = [];
+    const stderr = { write: (text: string) => (said.push(text), true) };
+    const args = ["--backend", "bedrock", "--model", "amazon.nova-lite-v1:0"];
+    expect(await resolveChatBackend({ env: aws, stderr }, args)).toMatchObject({
+      ok: true,
+      provider: { id: "bedrock:amazon.nova-lite-v1:0" },
+    });
+    expect(said).toEqual([expect.stringContaining("provider bedrock is not in use")]);
+    expect(said[0]).toContain("Using the built-in bedrock instead.");
   });
 
   it("a name no vendor has is still refused with its reason", async () => {
