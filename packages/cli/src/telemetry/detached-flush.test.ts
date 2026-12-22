@@ -25,6 +25,7 @@ import {
   type QueuedTelemetryEvent,
   type SpawnDetachedFlushOptions,
 } from "./index.js";
+import { removeFromTelemetryQueue } from "./queue.js";
 
 const cleanupDirs: string[] = [];
 
@@ -279,6 +280,54 @@ describe("detached telemetry flush", () => {
       }
     } finally {
       await failing.close();
+    }
+  });
+
+  it("tells queued events of one kind and millisecond apart by their uuid", async () => {
+    const env = await home();
+    const first = { ...event("first"), uuid: "00000000-0000-4000-8000-000000000001" };
+    const second = { ...first, uuid: "00000000-0000-4000-8000-000000000002" };
+    const ids = () => loadTelemetryQueue(env).map((e) => e.uuid);
+
+    appendToTelemetryQueue([first], env);
+    appendToTelemetryQueue([second], env);
+    appendToTelemetryQueue([first], env); // already queued: not added again
+    expect(ids()).toEqual([first.uuid, second.uuid]);
+
+    removeFromTelemetryQueue([first], env);
+    expect(ids()).toEqual([second.uuid]);
+  });
+
+  it("sends an event again under the same uuid when PostHog stored the batch but its reply was lost", async () => {
+    const env = await home({ OMEGA_POSTHOG_HOST: "http://127.0.0.1:9" });
+    const at = Date.now();
+    const client = createTelemetryClient({
+      env,
+      allowInTest: true,
+      now: () => at, // the same millisecond for every event
+      processIds: { pid: 4242, ppid: 4241 },
+      spawnDetachedFlush: async () => false,
+    });
+    client.capture("cli_invoked", { subcommand: "doctor", exit_code: 0 });
+    client.capture("cli_invoked", { subcommand: "models", exit_code: 0 });
+    client.captureCrash("cli_crash", new Error("placeholder crash"));
+    await client.flushDetached();
+    client.dispose();
+
+    const received: QueuedTelemetryEvent[][] = [];
+    const lostReply = (async (_url: string, init: RequestInit) => {
+      received.push((JSON.parse(String(init.body)) as { batch: QueuedTelemetryEvent[] }).batch);
+      if (received.length === 1) throw new DOMException("This operation was aborted", "AbortError");
+      return new Response("{}");
+    }) as unknown as typeof fetch;
+    expect(await runTelemetryFlushChild({ env, allowInTest: true, fetchImpl: lostReply })).toBe(0);
+    expect(await runTelemetryFlushChild({ env, allowInTest: true, fetchImpl: lostReply })).toBe(3);
+
+    const ids = received.map((batch) => batch.map((e) => e.uuid));
+    expect(ids[1]).toEqual(ids[0]);
+    expect(new Set(ids[0]).size).toBe(3);
+    for (const id of ids[0]!) {
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
     }
   });
 
