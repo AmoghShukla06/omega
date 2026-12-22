@@ -486,6 +486,7 @@ import { checkManagedModePolicy, loadManagedSettings, managedModelRefusal } from
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
+import { createRewindRedoHandler } from "../rewind-surface.js";
 import { createChatReasoningEffortProvider } from "../reasoning-effort-provider.js";
 import { checkHardBudgetRoutePricing, createChatHardBudgetController, parseMaxBudgetUsdFlag, type ChatHardBudgetController } from "../hard-budget.js";
 import {
@@ -5019,6 +5020,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let turnDiffs: string[] = [];
   const undoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
   const redoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
+  /** Set once a `/rewind` restored files: puts back what that restore replaced. */
+  let redoRewindRestore: ReturnType<typeof createRewindRedoHandler> | undefined;
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
   let structuredEditUndoTrimmed = 0;
@@ -8022,6 +8025,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             if (filesRestored) {
               redoStack.length = 0;
+              if (omega.rewindCheckpoints !== undefined) redoRewindRestore = createRewindRedoHandler(omega.rewindCheckpoints);
             }
           },
           backgroundRuntime: background, backgroundTasks: background.tasks, taskTreeReceipts, pinnedContexts,
@@ -13942,8 +13946,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return;
       }
       const entry = redoStack.pop();
-      // GATE-RW-205 — /redo's only source is a successful /undo, so the next step routes through it.
-      if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") }); return; }
+      if (entry === undefined) {
+        // GATE-RW-205 — an empty /redo's next step routes through /undo.
+        const nothing = (): void => handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") });
+        if (redoRewindRestore === undefined) { nothing(); return; }
+        // As in line chat: with no edit to redo, put back the files the last /rewind restored.
+        void redoRewindRestore().catch((error: unknown) => ({ restored: false, paths: [], error: error instanceof Error ? error.message : String(error) })).then((redone) => {
+          if (redone.error !== undefined) handlers?.onMessage({ id, role: "system", text: `couldn't redo what /rewind restored: ${redone.error}` });
+          else if (redone.restored) handlers?.onMessage({ id, role: "system", text: `↪ put back ${redone.paths?.join(", ") || "the files"} as before /rewind` });
+          else nothing();
+        });
+        return;
+      }
       const r = applyEditDiffs(entry.diffs, options.workspaceRoot, false);
       if (r.applied > 0) {
         undoStack.push(entry);

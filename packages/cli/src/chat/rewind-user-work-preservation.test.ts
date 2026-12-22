@@ -13,13 +13,14 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message, type ToolCall } from "@omega/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import { createRewindCheckpointStore, type RewindCheckpointStore } from "./rewind-checkpoints.js";
 import { createRewindRedoHandler, createRewindSlashCommand } from "./rewind-surface.js";
 import type { ChatConfirmRequest, ChatEditDelta } from "./types.js";
 import { chatCommand } from "../chat-command.js";
 import { gitWorkspace, LaneMergeProvider } from "./background-merge.test-helper.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
 
 const tempDirs: string[] = [];
 
@@ -407,6 +408,66 @@ describe("a restore that would also remove a change from outside this chat says 
     );
     expect(text).toBe("# FAQ\nOpen Settings.\n");
     expect(output).toContain(`This also removed ${NAMED}. /redo brings them back.`);
+  }, 60_000);
+
+  it.each([
+    ["brings the removed change back", false],
+    ["is refused when the file changed since, and says so", true],
+  ])("full-screen chat: /redo after the restore %s", async (_name, changedSince) => {
+    const workspace = gitWorkspace({ "faq.md": "# FAQ\nOpen Settings.\n" });
+    tempDirs.push(workspace);
+    const file = path.join(workspace, "faq.md");
+    const messages: string[] = [];
+    let busy: boolean | undefined;
+    const controller = createLiveTuiController({
+      io: { provider: new LaneMergeProvider({ lane: () => {}, other: () => [edit("Settings", "Preferences")] }), memory: new InMemoryMemoryStore(), workspace },
+      args: ["--model", "fixture", "--no-society-auto", "--lean"],
+      workspaceRoot: workspace
+    });
+    const idleWith = (text: string): Promise<void> => vi.waitFor(() => {
+      expect(messages.some((message) => message.includes(text))).toBe(true);
+      expect(busy).toBe(false);
+    }, { timeout: 15_000 });
+    try {
+      await controller.start({
+        onMessage: (message) => { messages.push(message.text); },
+        onStreamDelta: () => {},
+        onStreamEnd: () => {},
+        onTool: () => {},
+        onThinking: () => {},
+        onStatus: (status) => { busy = status.busy ?? busy; },
+        onApproval: (request) => {
+          // Another window adds a line while this chat's edit card is open.
+          if (!readFileSync(file, "utf8").includes("MY LINE")) appendFileSync(file, "MY LINE\n");
+          controller.resolveApproval(request.id, "once");
+        },
+        onModelOptions: () => {},
+        onSocietyTree: () => {},
+        onExit: () => {}
+      });
+      controller.setWorkflowMode?.("direct");
+      controller.submit("rename it");
+      await vi.waitFor(() => {
+        expect(readFileSync(file, "utf8")).toBe("# FAQ\nOpen Preferences.\nMY LINE\n");
+        expect(busy).toBe(false);
+      }, { timeout: 15_000 });
+      controller.dispatchSlash!("/rewind 1 --both");
+      await idleWith(`This also removed ${NAMED}. /redo brings them back.`);
+      expect(readFileSync(file, "utf8")).toBe("# FAQ\nOpen Settings.\n");
+      if (changedSince) appendFileSync(file, "LATER\n");
+      controller.redoEdits!();
+      if (changedSince) {
+        await idleWith("files changed since /rewind (faq.md)");
+        expect(readFileSync(file, "utf8")).toBe("# FAQ\nOpen Settings.\nLATER\n");
+        return;
+      }
+      await idleWith("put back faq.md as before /rewind");
+      expect(readFileSync(file, "utf8")).toBe("# FAQ\nOpen Preferences.\nMY LINE\n");
+      controller.redoEdits!();
+      await idleWith("nothing to redo");
+    } finally {
+      await controller.shutdown?.();
+    }
   }, 60_000);
 
   describe.each<WorkspaceKind>(["plain", "git"])("across several checkpoints (%s workspace)", (kind) => {
