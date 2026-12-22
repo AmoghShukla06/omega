@@ -119,4 +119,32 @@ describe("the TUI memory store follows chat.memory.backends", () => {
       { timeout: 20_000 },
     );
   }, 60_000);
+
+  it("refuses /ingest once the running chat turns incognito, and saves no copy of the file", async () => {
+    const document = path.join(workspaceRoot, "report.pdf");
+    await writeFile(document, "%PDF-1.4\n% private\n%%EOF\n");
+    const c = collector();
+    controller = createLiveTuiController({
+      io: {
+        env: { ...process.env, OMEGA_HOME: brainDir },
+        provider: new ScriptedProvider(),
+        sessionStore: new InMemoryDurableRunStore(),
+        workspace: workspaceRoot,
+      },
+      args: ["--model", "fixture", "--brain-dir", brainDir],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    controller.dispatchSlash?.("/incognito");
+    await vi.waitFor(
+      () => expect(c.messages.some((m) => m.text.includes("Incognito is on"))).toBe(true),
+      { timeout: 20_000 },
+    );
+    controller.dispatchSlash?.(`/ingest ${document}`);
+    await vi.waitFor(
+      () => expect(c.messages.some((m) => m.text.includes("Nothing was ingested"))).toBe(true),
+      { timeout: 20_000 },
+    );
+    expect(existsSync(path.join(workspaceRoot, ".omega", "media-vault"))).toBe(false);
+  }, 60_000);
 });

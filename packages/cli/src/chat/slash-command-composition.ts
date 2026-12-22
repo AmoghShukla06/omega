@@ -1223,7 +1223,7 @@ export function createChatSlashComposition(
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
   const memoryIngestSlashCommand = createMemoryIngestSlashCommand<ChatSlashContext>({
-    memory: input.memory,
+    memory: input.memory, isIncognito: input.isIncognito ?? (() => false),
     workspaceRoot: input.workspaceRoot,
     projectId: input.projectId,
     json: input.json,

@@ -11,6 +11,8 @@ export interface MemoryIngestSlashCommandInput {
   readonly projectId: string;
   readonly json: boolean;
   readonly io: ChatCommandIo;
+  /** Read before each ingest: an incognito chat refuses it, because an ingest saves a copy of the file. */
+  readonly isIncognito: () => boolean;
 }
 
 /** Ingest a document into the exact governed store that the current chat recalls. */
@@ -32,6 +34,18 @@ export function createMemoryIngestSlashCommand<Ctx>(
           asJson
             ? `${JSON.stringify({ ok: false, error: { code: "usage", message: "Usage: /ingest <file> [--json]" } })}\n`
             : "Usage: /ingest <file> [--json]\n",
+        );
+        return;
+      }
+
+      if (input.isIncognito()) {
+        const message =
+          "Nothing was ingested: this chat is incognito, and /ingest saves the document to memory. Start a chat without --incognito to ingest it.";
+        writeOut(
+          input.io,
+          asJson
+            ? `${JSON.stringify({ ok: false, error: { code: "incognito", message } })}\n`
+            : `${message}\n`,
         );
         return;
       }
