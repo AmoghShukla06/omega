@@ -192,3 +192,17 @@ import { maskCaughtErrorText } from "./environment-variable-name.js";
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
+
+/**
+ * Read a JSON file named on the command line of `command`. A leading UTF-8 BOM (Notepad, PowerShell) is dropped. Invalid
+ * JSON is reported by file name and position only: V8's own message quotes the start of the file. A missing file keeps
+ * its ENOENT error.
+ */
+export async function readJsonInput(filePath: string, command: string): Promise<unknown> {
+  const text = await readFile(filePath, "utf8");
+  try {
+    return JSON.parse(text.replace(/^\uFEFF/u, ""));
+  } catch (error) {
+    throw new Error(`${command}: invalid JSON in ${filePath}: ${sanitizeJsonParseError(error)}`);
+  }
+}
