@@ -263,6 +263,48 @@ describe("chat command turn runtime", () => {
     expect(result.toolResults).toEqual([expect.objectContaining({ id: "ran-1", ok: true })]);
   });
 
+  it.each([
+    { mode: "line mode", json: false },
+    { mode: "--json", json: true },
+  ])("returns only the text the run did not withdraw in $mode", async ({ json }) => {
+    const { io, text } = makeIo();
+    const controller = new AbortController();
+    const turn = async (after: (hooks: ChatCommandTurnRuntimeHooks) => void) =>
+      runChatCommandTurnRuntime({
+        io,
+        activity: makeActivity().activity,
+        controller,
+        json,
+        turnRich: false,
+        turnLiveStream: false,
+        verboseTools: false,
+        maxRetries: 0,
+        sleep: async () => undefined,
+        run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+          hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "first try" });
+          hooks.onModelStreamEvent({
+            kind: "model.stream.completed",
+            response: { content: "first try" },
+          });
+          hooks.onModelStreamEvent({ kind: "model.stream.retracted" });
+          after(hooks);
+          throw new Error("the turn ended early");
+        },
+      });
+
+    expect(await turn(() => undefined)).toMatchObject({
+      streamed: "",
+      completedContent: "",
+      shown: "first try",
+    });
+    const next = await turn((hooks) => {
+      hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "second try" });
+      controller.abort();
+    });
+    expect(next).toMatchObject({ streamed: "second try", shown: "first trysecond try" });
+    expect(text()).toBe(json ? "" : "first tryfirst trysecond try");
+  });
+
   it("does not reopen the window after a streamed tool call", async () => {
     const { io } = makeIo();
     const { activity } = makeActivity();

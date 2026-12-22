@@ -2785,7 +2785,7 @@ async function runChatCommand(
       signalTurnController = undefined;
       turnSignalOwned = false;
     }
-    let { output, attempt, events, toolCalls, toolResults, streamed, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; // a stop a nested run caught still ends the turn
+    let { output, attempt, events, toolCalls, toolResults, streamed, shown, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; // a stop a nested run caught still ends the turn
     const phase1ElapsedMs = Math.max(0, Date.now() - phase1StartedAtMs);
     let clthFusionTelemetry: ClthFusionTelemetry | undefined;
     if (
@@ -2825,7 +2825,7 @@ async function runChatCommand(
             output = fusionPhase2.output;
             if (fusionPhase2.content !== undefined && fusionPhase2.content.length > 0) {
               completedContent = fusionPhase2.content;
-              streamed = "";
+              streamed = shown = "";
             }
             runError = undefined;
           }
@@ -3250,7 +3250,7 @@ async function runChatCommand(
       isTty,
       turnRich,
       turnLiveStream,
-      streamed,
+      streamed: shown,
       turn,
       line,
       events,
@@ -3300,7 +3300,7 @@ async function runChatCommand(
         stop_reason: run.stopReason ?? "end_turn",
         interrupted: false,
         permission_mode: operatorState.permissionMode,
-        is_streamed: streamed,
+        is_streamed: shown,
         surface: chatTelemetrySurface
       });
       turnApprovalsAsked = 0;

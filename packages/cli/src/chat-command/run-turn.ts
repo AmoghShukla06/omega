@@ -83,7 +83,10 @@ export interface ChatCommandTurnRuntimeResult {
   readonly toolCalls: readonly ChatToolCallRecord[];
   /** Raw results observed at the tool boundary, retained for failed-turn recovery. */
   readonly toolResults: readonly ToolResult[];
+  /** Streamed text the run did not withdraw: what a record or a saved turn may repeat. */
   readonly streamed: string;
+  /** Every streamed delta, withdrawn text included: what line mode has already printed. */
+  readonly shown: string;
   readonly completedContent: string;
   readonly output?: RunOutput;
   readonly runError?: unknown;
@@ -96,6 +99,7 @@ export async function runChatCommandTurnRuntime(
   const toolCalls: ChatToolCallRecord[] = [];
   const toolResults: ToolResult[] = [];
   let streamed = "";
+  let shown = "";
   let completedContent = "";
   let output: RunOutput | undefined;
   let runError: unknown;
@@ -109,6 +113,7 @@ export async function runChatCommandTurnRuntime(
     events.length = 0;
     toolCalls.length = 0;
     streamed = "";
+    shown = "";
     completedContent = "";
     output = undefined;
   };
@@ -173,10 +178,11 @@ export async function runChatCommandTurnRuntime(
                 event.kind === "model.stream.completed" || event.kind === "model.stream.retracted") {
               input.eventStream.model(event);
             }
-            if (event.kind === "model.stream.retracted") {
-              streamed = "";
-              completedContent = "";
-            }
+            if (event.kind === "model.stream.retracted") shown = "";
+          }
+          if (event.kind === "model.stream.retracted") {
+            streamed = "";
+            completedContent = "";
           }
           if (event.kind === "model.stream.completed") {
             const completedText = contentToText(event.response?.content);
@@ -218,12 +224,15 @@ export async function runChatCommandTurnRuntime(
           if (input.json) {
             if (input.eventStream === undefined) events.push(modelStreamEventToJson(event));
             if (event.kind === "model.stream.delta" && event.content !== undefined) {
-              streamed += contentToText(event.content);
+              const text = contentToText(event.content);
+              streamed += text;
+              shown += text;
             }
             return;
           }
           handleStreamRender(event, input.io, (text) => {
             streamed += text;
+            shown += text;
           }, input.turnRich, input.turnLiveStream);
           if (event.kind === "model.stream.retracted") {
             // A held rejection retracts before the repair request is assembled. Keep a neutral
@@ -274,7 +283,7 @@ export async function runChatCommandTurnRuntime(
     }
     const transientFailure = runError !== undefined && isTransientChatError(runError);
     const retryWindowFailure = runError !== undefined && isTransientChatErrorForRetryWindow(runError);
-    const traceFreeFailure = streamed.length === 0 && completedContent.length === 0 && toolCalls.length === 0;
+    const traceFreeFailure = shown.length === 0 && completedContent.length === 0 && toolCalls.length === 0;
     const withinNormalBudget = transientFailure && attempt <= input.maxRetries;
     const withinRetryWindow = retryWindowFailure
       && traceFreeFailure
@@ -335,6 +344,7 @@ export async function runChatCommandTurnRuntime(
     toolCalls,
     toolResults,
     streamed,
+    shown,
     completedContent,
     ...(output !== undefined ? { output } : {}),
     ...(runError !== undefined ? { runError } : {}),

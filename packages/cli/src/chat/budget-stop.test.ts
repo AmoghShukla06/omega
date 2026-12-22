@@ -17,6 +17,15 @@ const readFirst: ModelResponse = {
   toolCalls: [{ id: "read-1", name: "file_read", arguments: { path: "notes.txt" } }],
   usage,
 };
+// A finish with no check after the write: the run withdraws it and sends the model back.
+const uncheckedWrite: readonly ModelResponse[] = [
+  {
+    content: "Writing the file. ",
+    toolCalls: [{ id: "write-1", name: "file_write", arguments: { path: "a.txt", content: "hi" } }],
+    usage,
+  },
+  { content: "The file is written and checked.", usage },
+];
 
 describe("a chat --max-budget-usd stopped", () => {
   let workspace: string;
@@ -33,14 +42,19 @@ describe("a chat --max-budget-usd stopped", () => {
     rmSync(workspace, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   });
 
-  async function run(reply: ModelResponse, flags: readonly string[] = []) {
+  /** One reply answers a chat fed on stdin; more answer one prompt argument, in that order. */
+  async function run(
+    replies: readonly ModelResponse[],
+    flags: readonly string[] = ["--json"],
+    budgetUsd = "0.01",
+  ) {
     let calls = 0;
     const provider: ModelProvider = {
       id: "gpt-4o",
       supports: ["text"],
       async generate() {
         calls += 1;
-        return reply;
+        return replies[calls - 1]!;
       },
     };
     let stdout = "";
@@ -52,8 +66,9 @@ describe("a chat --max-budget-usd stopped", () => {
     const sessionStore = new InMemoryDurableRunStore();
     const code = await chatCommand(
       [
-        ...["--json", "--model", "gpt-4o", "--lean", "--no-learning", "--max-budget-usd", "0.01"],
+        ...["--model", "gpt-4o", "--lean", "--no-learning", "--max-budget-usd", budgetUsd],
         ...["--trust-directory", "trusted", ...flags],
+        ...(replies.length > 1 ? ["--yolo", "write a.txt and check it"] : []),
       ],
       {
         workspace,
@@ -74,7 +89,7 @@ describe("a chat --max-budget-usd stopped", () => {
       },
     );
     expect(code).toBe(CHAT_HARD_BUDGET_EXIT_CODE);
-    expect(calls).toBe(1);
+    expect(calls).toBe(replies.length);
     const lines = (text: string) =>
       text
         .split("\n")
@@ -84,7 +99,7 @@ describe("a chat --max-budget-usd stopped", () => {
   }
 
   it("records the turn the cap cut off, saves it, and names how to go on", async () => {
-    const { records, sessions } = await run(readFirst);
+    const { records, sessions } = await run([readFirst]);
     expect(records).toHaveLength(2);
     expect(records[0]).toMatchObject({
       turn: 1,
@@ -108,14 +123,53 @@ describe("a chat --max-budget-usd stopped", () => {
   });
 
   it("keeps one record for a turn that finished, and says after which turn it stopped", async () => {
-    const { records } = await run({ content: "two lines", usage });
+    const { records } = await run([{ content: "two lines", usage }]);
     expect(records).toHaveLength(2);
     expect(records[0]).toMatchObject({ turn: 1, content: "two lines" });
     expect(records[1]).toMatchObject({ code: "OMEGA_CHAT_BUDGET_EXCEEDED", turn: 1 });
   });
 
+  it.each([
+    { cut: "right after the withdrawn text", more: [], budgetUsd: "0.13", content: "" },
+    {
+      cut: "one call later",
+      more: [{ ...readFirst, content: "Checking the file. " }],
+      budgetUsd: "0.25",
+      content: "Checking the file. ",
+    },
+  ])("leaves withdrawn text out of the record and the session, cut $cut", async (scene) => {
+    const script = [...uncheckedWrite, ...scene.more];
+    const { records, sessions } = await run(script, ["--json"], scene.budgetUsd);
+    expect(records[0].events).toContainEqual(
+      expect.objectContaining({ kind: "model.stream.retracted" }),
+    );
+    expect(records[0]).toMatchObject({
+      content: scene.content,
+      toolCalls: [{ id: "write-1" }, ...scene.more.map(() => ({ id: "read-1" }))],
+      stopReason: "budget_limit",
+    });
+    expect(JSON.stringify(sessions)).toContain("write a.txt and check it");
+    expect(JSON.stringify(sessions)).not.toContain("written and checked");
+  });
+
+  it("leaves withdrawn text out of the session a line-mode chat saves", async () => {
+    const { sessions } = await run(uncheckedWrite, [], "0.13");
+    expect(JSON.stringify(sessions)).toContain("write a.txt and check it");
+    expect(JSON.stringify(sessions)).not.toContain("written and checked");
+  });
+
+  it("leaves withdrawn text out of the end of the event stream", async () => {
+    const { records } = await run(uncheckedWrite, ["--json", "--events"], "0.13");
+    expect(records).toContainEqual(expect.objectContaining({ type: "model.retracted" }));
+    expect(records.at(-1)).toMatchObject({ type: "run.finished", stop_reason: "budget_limit" });
+    expect(records.at(-1)).not.toHaveProperty("output");
+  });
+
   it("ends the event stream of a turn that finished over the cap", async () => {
-    const { records, errors } = await run({ content: "two lines", usage }, ["--events"]);
+    const { records, errors } = await run(
+      [{ content: "two lines", usage }],
+      ["--json", "--events"],
+    );
     expect(records.slice(-2)).toMatchObject([
       { type: "turn.completed", usage: { inputTokens: 40_000 } },
       {
@@ -129,7 +183,7 @@ describe("a chat --max-budget-usd stopped", () => {
   });
 
   it("ends the event stream of a turn the cap cut off", async () => {
-    const { records } = await run(readFirst, ["--events"]);
+    const { records } = await run([readFirst], ["--json", "--events"]);
     expect(records.at(-1)).toMatchObject({
       type: "run.finished",
       status: "failed",
