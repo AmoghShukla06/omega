@@ -286,9 +286,11 @@ TRACKER_FILE=$PWD/tracker.json omega chat
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/plugin.ts timeout=120 -->
 ```text
 $ omega plugins add ./tracker --yes
-exit 0; Status: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)
+exit 0; Status: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat, or run omega plugins enable <id> to save them)
+$ omega plugins enable docs.tracker --unconfined
+exit 0
 $ omega chat
-  startup note: plugin docs.tracker: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)
+  startup note: plugin docs.tracker: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat, or run omega plugins enable <id> to save them)
   bridged tools: 0
 $ TRACKER_FILE=$PWD/tracker.json omega chat
   server docs.tracker.tracker, trusted false

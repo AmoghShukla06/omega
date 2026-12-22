@@ -73,7 +73,7 @@ The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/sr
 | Command | What it does |
 | --- | --- |
 | `/background [researcher\|coder] <task>` | Start a lane (default: read-only researcher). |
-| `/tasks`, `/task <id>` | List statuses, attempts, tool counts and results; inspect a lane's artifact and worktree or a saved workflow's steps and run ID. |
+| `/tasks`, `/task <id>` | List the lanes, those that need you first, with statuses, attempts, tool counts and results; inspect a lane's artifact and worktree or a saved workflow's steps and run ID. |
 | `/merge-task <id>` | Merge a lane's artifact through a governed turn. See [Dependent lanes](#dependent-lanes) for the `outside` and `continue` lines from a repository subfolder. |
 | `/resume-task <id>` | Resume a stalled lane. This command refuses script lanes with `script_lane`; [resume the orchestration run](orchestration-script-run-checks.md#resume-a-failed-or-paused-orchestration-script) instead. |
 | `/cancel-task <id>` | Stop one lane. To stop the orchestration run and its active lanes, use [`/scripts cancel <runId>`](orchestration-script-runs.md#cancel-a-run). |
@@ -347,8 +347,8 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat
   draft  coder      coder lane      merge_pending bg-2
   check  reviewer   researcher lane done          bg-3
   stopped: drive_merge_pending; verified: false
-/tasks: bg-1 researcher done (read-only): file_read ok
 /tasks: bg-2 coder done (worktree omega/chat/<session>/bg-2-<uuid>): file_write ok
+/tasks: bg-1 researcher done (read-only): file_read ok
 /tasks: bg-3 researcher done (read-only): file_read ok, inspect_background_tasks ok
   said: bg-2 names `npm test`, which matches package.json. It is not merged yet: run /merge-task bg-2.
 /merge-task bg-2: main agent ran file_write ok

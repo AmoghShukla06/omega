@@ -110,7 +110,9 @@ describe("a plugin server that would run without limits", () => {
     expect(first.started).toEqual([]);
     if (process.platform === "linux") expect(first.notes).toContain("sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0");
     const second = answering(true);
-    expect((await start(second)).notes).toContain("omega plugins enable acme.notes --unconfined");
+    const short = "  · acme.notes: server not started, you said No. To change it: omega plugins enable acme.notes --unconfined";
+    expect((await start(second)).notes).toBe(short);
+    expect((await start()).notes, "the same line where nobody can be asked").toBe(short);
     expect(second).not.toHaveBeenCalled();
     expect(recorded()).toMatchObject({ enabled: true, unconfined: { allowed: false } });
     // The computer gets a sandbox: the server starts in it, with the no still in place.
@@ -126,20 +128,26 @@ describe("a plugin server that would run without limits", () => {
     expect((await start()).started).toEqual([{ name: "acme.notes.notes", withoutLimits: false }]);
   });
 
-  it("asks again after an update, and not after the same files are added again", async () => {
+  it.each([["yes", true], ["no", false]] as const)("asks again after an update, and not after the same files are added again, when the answer was %s", async (_word, answer) => {
     hostSandbox(true);
     await install({ confine: false });
-    await start(answering(true));
+    await start(answering(answer));
     await install({ confine: false });
     const same = answering(true);
-    expect((await start(same)).started).toHaveLength(1);
+    expect((await start(same)).started).toHaveLength(answer ? 1 : 0);
     expect(same).not.toHaveBeenCalled();
     await install({ confine: false, description: "Keeps notes, and more." });
     expect(recorded().unconfined).toBeUndefined();
     expect((await start()).started).toEqual([]);
-    const updated = answering(true);
-    await start(updated);
+    const updated = answering(answer);
+    expect((await start(updated)).started).toHaveLength(answer ? 1 : 0);
     expect(updated).toHaveBeenCalledTimes(1);
+    // The manifest stays the same and only the program it runs changes.
+    writeFileSync(path.join(dir, "server.mjs"), `${SERVER}// changed\n`);
+    expect(await pluginCommand(["add", dir, "--yes"], { env, stdout: () => undefined })).toBe(0);
+    const files = answering(false);
+    expect((await start(files)).started).toEqual([]);
+    expect(files).toHaveBeenCalledTimes(1);
   });
 
   it("ignores an answer recorded for another manifest or other files", async () => {

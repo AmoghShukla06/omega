@@ -84,11 +84,11 @@ omega plugins verify acme.notes
 
 <!-- verified-by: examples/docs/how-to/tools/ht1/install-a-plugin.test.ts -->
 ```bash
-omega plugins enable acme.notes --unconfined
+NOTES_FILE=$PWD/notes.json omega plugins enable acme.notes --unconfined
 NOTES_FILE=$PWD/notes.json omega plugins list
 ```
 
-`--unconfined` is your yes to the manifest's `"confine": false`; leave it out, and chat asks you before it starts the server. Enabled, the plugin is `available` once its variables are set, `needs-config` before then. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
+`--unconfined` is your yes to the manifest's `"confine": false`; leave it out, and chat asks you before it starts the server. `enable` asks for a required variable that is not set and saves your answer; off a terminal it refuses instead. Enabled, the plugin is `available` once its variables are set, `needs-config` before then. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -124,6 +124,7 @@ Notes (acme.notes@1.0.0)
 
   Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:
     acme.notes.notes:  node ${pluginRoot}/notes-server.mjs
+      sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts
       tools bridge as acme.notes.notes_<tool>
 
   Reads configuration from the environment (values are never stored here):
@@ -135,13 +136,14 @@ Status: disabled (omega plugins enable <id>)
 $ omega plugins verify acme.notes
   ok       acme.notes  sha256:<fingerprint>
 (exit 0)
-$ omega plugins enable acme.notes
+$ NOTES_FILE=$PWD/notes.json omega plugins enable acme.notes --unconfined
 Enabled acme.notes.
+Its servers may now run without limits, with your full access, where the plugin asks for that or this computer cannot limit them. A changed plugin is asked about again.
 (exit 0)
 $ omega plugins list
 Installed plugins (1) — <dir>/home/.omega/plugins.json
 
-  acme.notes@1.0.0  needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)
+  acme.notes@1.0.0  needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat, or run omega plugins enable <id> to save them)
     Notes — <dir>/notes-plugin
     servers: acme.notes.notes
 (exit 0)
@@ -190,7 +192,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 ## If something goes wrong
 
 - **`drifted — NOT started: the files changed since you approved them`.** Read what changed in the plugin's directory, then run `omega plugins add <dir>` again to re-record it, or `omega plugins remove <id>`.
-- **`needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)`.**
+- **`needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat, or run omega plugins enable <id> to save them)`.**
 - **`Nothing was installed — omega.plugin.json is not valid:`** Each line after it names the problem: a manifest rule it breaks, a command file missing from the plugin, or a directory over 512 files or 16 MiB. The rules are in [The plugin manifest](../../integrations/plugins-and-packs.md#the-plugin-manifest-omegapluginjson).
 - **`Did you mean: omega plugins add <dir>/plugin`.** A Hub plugin's manifest sits one level down: run the suggested command, or `omega hub add <name> --install`.
 - **`No plugin named '<id>' is installed.`** Use the `id` from the manifest, as `omega plugins list` prints it.

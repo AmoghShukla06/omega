@@ -53,7 +53,7 @@ export interface ChatMcpServerConfig {
     /** From `--plugin-dir`: an answer holds for this session only. */
     readonly sessionOnly?: boolean;
     /** Set just before the start (`settlePluginConfinement`) for a server that has no sandbox to run in, or asks for none. */
-    readonly unconfined?: { readonly reason: "manifest" | "host"; readonly allowed: boolean };
+    readonly unconfined?: { readonly reason: "manifest" | "host"; readonly allowed: boolean; /** A No given before this start. */ readonly remembered?: boolean };
   };
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];

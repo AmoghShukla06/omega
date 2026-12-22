@@ -99,9 +99,10 @@ export function pluginUnconfinedQuestion(server: ChatMcpServerConfig, reason: Pl
   return `${what} Without limits it can read and change every file you can, start programs and use the network.\nStart it without limits? [y/N] `;
 }
 
-/** Why a server was not started, how to give this computer the limits, and the setting that allows it without them. */
+/** Why a server was not started, how to give this computer the limits, and the setting that allows it without them. One short line after a remembered No. */
 export function pluginNotStartedLine(server: ChatMcpServerConfig, reason: PluginUnconfinedReason, managed = false): string {
   const plugin = shownPlugin(server);
+  if (!managed && server.pluginSandbox?.unconfined?.remembered === true) return `${plugin}: server not started, you said No. To change it: omega plugins enable ${plugin} --unconfined`;
   const network = server.pluginSandbox?.network.length ?? 0;
   const limits = reason === "manifest" ? ""
     : process.platform === "linux"
@@ -166,7 +167,8 @@ export async function settlePluginConfinement<T extends ChatMcpServerConfig>(
       }
     }
     answers.set(key, answer);
-    settled.push({ ...server, pluginSandbox: { ...config, unconfined: { reason, allowed: answer === "allowed" } } });
+    const remembered = !managed && config.answer === "refused" && config.sessionOnly !== true;
+    settled.push({ ...server, pluginSandbox: { ...config, unconfined: { reason, allowed: answer === "allowed", ...(remembered ? { remembered } : {}) } } });
   }
   return settled;
 }
