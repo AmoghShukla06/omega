@@ -20,11 +20,16 @@ async function scratch(): Promise<string> {
   return dir;
 }
 
-async function run(args: string[]): Promise<{ code: number; text: string }> {
-  let text = "";
-  const io: MemoryCommandIo = { stdout: { write: (chunk: string) => (text += chunk) }, stdin: (async function* () {})() };
+async function run(args: string[]): Promise<{ code: number; text: string; err: string }> {
+  const chunks: string[] = [];
+  const errChunks: string[] = [];
+  const io: MemoryCommandIo = {
+    stdout: { write: (chunk: string) => { chunks.push(chunk); return true; } },
+    stderr: { write: (chunk: string) => { errChunks.push(chunk); return true; } },
+    stdin: (async function* () {})()
+  };
   const code = await memoryCommand(args, io);
-  return { code, text };
+  return { code, text: chunks.join(""), err: errChunks.join("") };
 }
 
 async function seededStore(dir: string): Promise<string> {
@@ -161,14 +166,21 @@ describe("omega memory export / import", () => {
     const bundle = path.join(dir, "bundle.json");
     await expect(run(["export", "--store", source, "--out", bundle, "--seal-key-id", "k1"]))
       .rejects.toThrow(/--seal-key-id needs --seal-key-env/u);
-    await expect(run(["export", "--store", source, "--out", bundle, "--seal-key-env"]))
-      .rejects.toThrow("--seal-key-env requires a value.");
-    await expect(run(["export", "--store", source, "--out", bundle, "--seal-key-env", "--json"]))
-      .rejects.toThrow("--seal-key-env requires a value.");
-    await expect(run(["export", "--store", source, "--out"])).rejects.toThrow("--out requires a value.");
-    await expect(run(["export", "--store", source, "--out", bundle, "--probe"])).rejects.toThrow("--probe requires a value.");
-    await expect(run(["import", "--store", path.join(dir, "t.json"), "--bundle", bundle, "--seal-key-env"]))
-      .rejects.toThrow("--seal-key-env requires a value.");
+    // A flag with no value exits 2 with the reason on stderr, or in the --json error on stdout.
+    for (const [cmdArgs, reason] of [
+      [["export", "--store", source, "--out", bundle, "--seal-key-env"], "omega memory export: --seal-key-env needs a value."],
+      [["export", "--store", source, "--out"], "omega memory export: --out needs a value."],
+      [["export", "--store", source, "--out", bundle, "--probe"], "omega memory export: --probe needs a value."],
+      [["import", "--store", path.join(dir, "t.json"), "--bundle", bundle, "--seal-key-env"], "omega memory import: --seal-key-env needs a value."]
+    ] as [string[], string][]) {
+      const res = await run(cmdArgs);
+      expect(res.code, cmdArgs.join(" ")).toBe(2);
+      expect(res.err, cmdArgs.join(" ")).toContain(reason);
+      expect(res.text, cmdArgs.join(" ")).toBe("");
+    }
+    const json = await run(["export", "--store", source, "--out", bundle, "--seal-key-env", "--json"]);
+    expect(json.code).toBe(2);
+    expect(JSON.parse(json.text)).toMatchObject({ ok: false, error: { code: "unknown-flag", problems: [{ flag: "--seal-key-env", kind: "missing-value" }] } });
     // Nothing was exported by any of the refused calls.
     await expect(readFile(bundle, "utf8")).rejects.toThrow(/ENOENT/u);
   });

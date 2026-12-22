@@ -12,6 +12,15 @@
  *   `egress` allows only `CONNECT_TCP` to the proxy port. Landlock filters TCP by port alone (any
  *   host, and UDP stays open), so a sandbox network policy never relies on it: without a network
  *   namespace, network `none` / `egress` are refused (see sandbox-network-confinement.ts).
+ * - Scopes (ABI >= 6), always: the command cannot connect to an abstract Unix socket or signal a
+ *   process outside its own Landlock domain, so it cannot hand work to a host process through either.
+ *   Landlock does not govern a Unix socket with a path; on Linux the mount namespace hides those.
+ * - Unix sockets (`denyUnixSockets`, when no mount namespace hides the host's): a seccomp filter makes
+ *   `socket(AF_UNIX)` and a datagram `socketpair` fail with EACCES, so the command cannot reach any host
+ *   Unix socket, with a path or abstract (a user service manager, a container daemon, an agent), and
+ *   `io_uring_setup` fail with ENOSYS, since io_uring makes sockets past seccomp. A stream `socketpair`
+ *   (a pipe between the command's own processes) still works. Whatever opens a Unix socket fails: ssh-agent,
+ *   docker, tmux, git credential-cache, syslog, the tsx CLI, Python's multiprocessing.Manager, a local IPC server.
  *
  * Python always runs isolated (`-I -S`): no script directory, working directory, user site or
  * `PYTHON*` variable on the import path, so a `json.py`, `struct.py` or `ctypes.py` planted in the
@@ -40,6 +49,49 @@ const PROBE_SCRIPT = [
 ].join("\n");
 
 /**
+ * The seccomp filter behind `denyUnixSockets`, as lines of the activator: per audit architecture (the host's own and the
+ * 32-bit or x32 one it also runs), each `(syscall, rule)` returns EACCES (`socket` of AF_UNIX, a `socketpair` of
+ * SOCK_DGRAM or SOCK_RAW, i386 `socketcall` SOCKET/SOCKETPAIR, whose arguments seccomp cannot read) or ENOSYS (`io_uring_setup`);
+ * everything else is allowed, and a syscall of any other architecture kills the process. A machine with no table
+ * here fails closed (exit 126). AF_UNIX makes a SOCK_RAW pair a datagram pair, so that type is refused too.
+ */
+const UNIX_SOCKET_FILTER_LINES = [
+  "if deny_unix:",
+  "    X32 = 0x40000000",
+  "    S, P, C, U = 'socket', 'pair', 'call', 'uring'",
+  "    tables = {",
+  "        'x86_64': {0xC000003E: [(41, S), (53, P), (425, U), (X32 | 41, S), (X32 | 53, P), (X32 | 425, U)], 0x40000003: [(359, S), (360, P), (102, C), (425, U)]},",
+  "        'aarch64': {0xC00000B7: [(198, S), (199, P), (425, U)], 0x40000028: [(281, S), (288, P), (425, U)]},",
+  "        'riscv64': {0xC00000F3: [(198, S), (199, P), (425, U)]},",
+  "    }",
+  "    table = tables.get(os.uname().machine)",
+  "    if table is None:",
+  "        sys.stderr.write(f'omega-landlock: no Unix socket filter for {os.uname().machine}\\n')",
+  "        sys.exit(126)",
+  "    # (argument offset in seccomp_data, mask, value): args[0] is at 16, args[1] at 24 (low 32 bits, little-endian).",
+  "    checks = {S: [(16, 0, 1)], P: [(24, 0xF, 2), (24, 0xF, 3)], C: [(16, 0, 1), (16, 0, 8)], U: []}",
+  "    def syscall_rule(nr, kind):",
+  "        ret = 0x00050000 | (38 if kind == U else 13)",
+  "        body = []",
+  "        for offset, mask, value in checks[kind]:",
+  "            body += [(0x20, 0, 0, offset)] + ([(0x54, 0, 0, mask)] if mask else []) + [(0x15, 0, 1, value), (0x06, 0, 0, ret)]",
+  "        body = body or [(0x06, 0, 0, ret)]",
+  "        return [(0x20, 0, 0, 0), (0x15, 0, len(body), nr)] + body",
+  "    prog = []",
+  "    for arch, rules in table.items():",
+  "        block = [op for nr, kind in rules for op in syscall_rule(nr, kind)] + [(0x06, 0, 0, 0x7FFF0000)]",
+  "        prog += [(0x20, 0, 0, 4), (0x15, 0, len(block), arch)] + block",
+  "    prog.append((0x06, 0, 0, 0x80000000))",
+  "    code = ctypes.create_string_buffer(b''.join(struct.pack('<HBBI', *op) for op in prog))",
+  "    class Prog(ctypes.Structure):",
+  "        _fields_ = [('len', ctypes.c_ushort), ('filter', ctypes.c_void_p)]",
+  "    fprog = Prog(len(prog), ctypes.addressof(code))",
+  "    if libc.prctl(22, 2, ctypes.byref(fprog), 0, 0) != 0:",
+  "        sys.stderr.write(f'omega-landlock: seccomp filter failed errno={ctypes.get_errno()}\\n')",
+  "        sys.exit(126)",
+] as const;
+
+/**
  * Self-contained Python Landlock activator. Fails closed (exit 126) on any syscall error
  * before executing the target command via os.execvp.
  */
@@ -48,7 +100,8 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "roots = json.loads(sys.argv[1])",
   "net_mode = sys.argv[2]",
   "proxy_port = int(sys.argv[3])",
-  "cmd = sys.argv[4:]",
+  "deny_unix = sys.argv[4] == 'deny-unix'",
+  "cmd = sys.argv[5:]",
   "if not cmd:",
   "    sys.exit(126)",
   "libc = ctypes.CDLL(None, use_errno=True)",
@@ -58,6 +111,8 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "PR_SET_NO_NEW_PRIVS = 38",
   "RULE_PATH_BENEATH = 1",
   "RULE_NET_PORT = 2",
+  "SCOPE_ABSTRACT_UNIX_SOCKET = 1",
+  "SCOPE_SIGNAL = 2",
   "abi = libc.syscall(SYS_CREATE, 0, 0, 1)",
   "if abi <= 0:",
   "    sys.stderr.write(f'omega-landlock: unavailable abi={abi} errno={ctypes.get_errno()}\\n')",
@@ -73,7 +128,9 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "if net_mode in ('none', 'egress') and abi < 4:",
   "    sys.stderr.write(f'omega-landlock: network confinement requires Landlock ABI >= 4 (got {abi})\\n')",
   "    sys.exit(126)",
-  "if abi >= 4:",
+  "if abi >= 6:",
+  "    attr = struct.pack('<QQQ', handled_fs, handled_net, SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL)",
+  "elif abi >= 4:",
   "    attr = struct.pack('<QQ', handled_fs, handled_net)",
   "else:",
   "    attr = struct.pack('<Q', handled_fs)",
@@ -115,8 +172,10 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "    sys.stderr.write(f'omega-landlock: restrict_self failed errno={ctypes.get_errno()}\\n')",
   "    sys.exit(126)",
   "os.close(rfd)",
+  ...UNIX_SOCKET_FILTER_LINES,
   "os.execvp(cmd[0], cmd)",
 ].join("\n");
+
 
 let cachedLandlockProbe: LinuxLandlockProbe | undefined;
 
@@ -174,6 +233,11 @@ export function probeLinuxLandlock(
   return result;
 }
 
+/** The first `python3` found at the usual absolute paths, or `undefined`. */
+export function linuxPython3Path(): string | undefined {
+  return firstExecutable(PYTHON3_CANDIDATES);
+}
+
 export function resetLinuxLandlockProbeForTests(): void {
   cachedLandlockProbe = undefined;
 }
@@ -189,6 +253,8 @@ export interface BuildLinuxLandlockCommandInput {
   readonly writableRoots?: readonly string[];
   readonly networkMode?: "full" | "none" | "egress";
   readonly egressProxyPort?: number;
+  /** No `socket(AF_UNIX)` for the command (see the module notes): for a command no mount namespace hides the host's Unix sockets from. */
+  readonly denyUnixSockets?: boolean;
   readonly pythonPath?: string;
   readonly command: string;
   readonly args: readonly string[];
@@ -212,6 +278,7 @@ export function buildLinuxLandlockCommand(input: BuildLinuxLandlockCommandInput)
       rootsJson,
       netMode,
       proxyPort,
+      input.denyUnixSockets === true ? "deny-unix" : "-",
       input.command,
       ...input.args,
     ],

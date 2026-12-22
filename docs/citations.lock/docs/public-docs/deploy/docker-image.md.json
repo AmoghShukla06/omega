@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/docker-image.md": {
       "packages/agent-server/src/serve/agent-server.ts:490-505": [{ "text": "front = await startFrontServer({", "sha": "2e771ed3ca8b" }],
-      "packages/cli/src/cli-main.ts:859-867": [{ "text": "}", "sha": "ff206b00e466" }],
+      "packages/cli/src/cli-main.ts:869-877": [{ "text": "}", "sha": "ff206b00e466" }],
       "packages/cli/src/dev/dev-command.ts:308-317": [{ "text": "const print = (line: string) => { process.stdout.write(`${line}\\n`); };", "sha": "418a0fa08cb0" }],
       "packages/cli/src/dev/dev-start.ts:205-216": [{ "text": "// A run that names an https webhook has its callback sent straight there (no setup, unsigned).", "sha": "e8b6858ad4c8" }],
       "packages/cli/src/quiet-sqlite-warning.ts:12-22": [{ "text": "export function installQuietSqliteWarning(proc: NodeJS.Process = process): void {", "sha": "ea34cf436cba" }],
@@ -16,8 +16,8 @@
       "packages/cli/src/update/update-command.ts:356-357": [{ "text": "const NO_RELEASE_SERVER_MESSAGE =", "sha": "80881dfc67da" }],
       "packages/cli/src/update/update-command.ts:438-444": [{ "text": "if (source.baseUrl.length === 0) {", "sha": "1557afd14b09" }],
       "packages/cli/src/update/update-command.ts:84-110": [{ "text": "}", "sha": "f5dacdcd60cc" }],
-      "packages/cli/src/web-command.ts:1645-1655": [{ "text": "process.stderr.write(\"\\n  --token-file requires a path.\\n\");", "sha": "389065e98cb3" }],
-      "packages/cli/src/web-command.ts:581-583": [{ "text": "await new Promise<void>((resolve, reject) => {", "sha": "750f50fd4109" }]
+      "packages/cli/src/web-command.ts:1859-1881": [{ "text": "process.stderr.write(\"\\n  --token-file requires a path.\\n\");", "sha": "97fc611c9436" }],
+      "packages/cli/src/web-command.ts:624-626": [{ "text": "await new Promise<void>((resolve, reject) => {", "sha": "750f50fd4109" }]
     }
   }
 }

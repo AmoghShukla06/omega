@@ -228,7 +228,7 @@ describe("catalog and registry agree (GATE-TUI-001..004)", () => {
     const runtime = createChatSlashComposition(fixtureInput({ out }));
     const paletteNames = new Set(runtime.registry.palette().map((entry) => entry.name));
     const completion = new Set(runtime.registry.completionNames());
-    for (const command of ["/yolo", "/stickers", "/tui", "/experimental", "/claude-api", "/setup-bedrock", "/upgrade", "/heapdump", "/voice"]) {
+    for (const command of ["/yolo", "/stickers", "/tui", "/experimental", "/claude-api", "/setup-bedrock", "/upgrade", "/heapdump"]) {
       expect(paletteNames.has(command), `${command} in the registry palette`).toBe(false);
       expect(completion.has(command), `${command} completes`).toBe(false);
       const before = out.text().length;

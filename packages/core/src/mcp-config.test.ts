@@ -56,14 +56,14 @@ describe("loadOmegaMcpServers", () => {
     await writeFile(path.join(dir, "config.json"), JSON.stringify({
       backend: "echo",
       mcpServers: [
-        { name: "notes", command: "node", args: ["server.mjs", 3], env: { TOKEN: "" }, trusted: true, disabledTools: ["drop"] },
+        { name: "notes", command: "node", args: ["server.mjs", 3], cwd: dir, env: { TOKEN: "" }, trusted: true, disabledTools: ["drop"] },
         { name: "remote", url: "https://mcp.example.test/mcp", authTokenEnv: "REMOTE_TOKEN", enabled: false },
         { name: "no-command" },
         "not an object"
       ]
     }), "utf8");
     expect(await loadOmegaMcpServers({ env: { OMEGA_HOME: dir } })).toEqual([
-      { name: "notes", command: "node", args: ["server.mjs"], env: { TOKEN: "" }, trusted: true, disabledTools: ["drop"] },
+      { name: "notes", command: "node", args: ["server.mjs"], cwd: dir, env: { TOKEN: "" }, trusted: true, disabledTools: ["drop"] },
       { name: "remote", url: "https://mcp.example.test/mcp", authTokenEnv: "REMOTE_TOKEN", enabled: false }
     ]);
   });
@@ -83,7 +83,7 @@ describe("connectOmegaMcpServers", () => {
     await mkdir(dir, { recursive: true });
     await writeFile(server, FIXTURE_SERVER, "utf8");
     const connection = await connectOmegaMcpServers([
-      { name: "notes", command: process.execPath, args: [server], env: { GREETING: "" }, trusted: true, disabledTools: ["shout"] },
+      { name: "notes", command: process.execPath, args: ["server.mjs"], cwd: dir, env: { GREETING: "" }, trusted: true, disabledTools: ["shout"] },
       { name: "off", command: process.execPath, args: [server], enabled: false },
       { name: "broken", command: path.join(dir, "no-such-binary") }
     ], { env: { GREETING: "from-the-shell" } });

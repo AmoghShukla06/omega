@@ -685,7 +685,7 @@ runTimeoutMs 300     committed retry.txt; dropped note, slow
 
 <details><summary>Source</summary>
 
-`packages/core/src/git-branch-store.ts:46-81` (types), `packages/core/src/git-branch-store.ts:102-163` (fork and cleanup).
+`packages/core/src/git-branch-store.ts:46-81` (types), `packages/core/src/git-branch-store.ts:102-165` (fork and cleanup).
 
 </details>
 

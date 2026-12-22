@@ -21,6 +21,7 @@ import {
   restoreSessionTitle,
   restoreTranscript,
   restoreChatUsageAccounting,
+  restoreTuiTurnQueue,
   type ChatUsageAccounting
 } from "./session-controls.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
@@ -91,6 +92,8 @@ export interface ChatSessionRuntime {
   readonly restoredTitle?: string;
   /** Additive cumulative spend restored from the session record, when valid. */
   readonly restoredUsage?: ChatUsageAccounting;
+  /** TUI follow-ups held at shutdown, restored as a visible queue. */
+  readonly restoredTuiTurnQueue?: unknown;
 }
 
 export interface RenderChatSessionStartOptions {
@@ -144,7 +147,8 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     lastAssistantMessage: latestAssistantMessageText(history),
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
     ...(restoredTitle !== undefined ? { restoredTitle } : {}),
-    ...(restoredUsage !== undefined ? { restoredUsage } : {})
+    ...(restoredUsage !== undefined ? { restoredUsage } : {}),
+    restoredTuiTurnQueue: restoreTuiTurnQueue(sessionRecord)
   };
 }
 

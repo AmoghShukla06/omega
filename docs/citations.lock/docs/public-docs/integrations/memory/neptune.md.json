@@ -28,8 +28,8 @@
       "packages/memory/src/backends/memory-neptune.ts:467-469": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-neptune.ts:88-106": [{ "text": "export interface NeptuneFetchClientOptions {", "sha": "4e89ec3ddd14" }],
       "packages/memory/src/backends/memory-s3-vectors.ts:138-147": [{ "text": "const signed = signAwsRequestV4({", "sha": "5ad787d32d78" }],
-      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

@@ -113,8 +113,17 @@ interface LanguagePlan {
   readonly scriptExt: string;
   /** Build the install command for one batch of deps (returns null when no install is needed). */
   installCommand(deps: readonly string[]): { command: string; args: string[] } | null;
-  /** Wrap a raw author body into a runnable script that reads OMEGA_FORGE_INPUT and prints JSON. */
-  wrap(body: string): string;
+  /** Wrap a raw author body (whose declared deps are `deps`) into a runnable script that reads OMEGA_FORGE_INPUT and prints JSON. */
+  wrap(body: string, deps: readonly string[]): string;
+}
+
+/**
+ * Where a python body's declared deps are installed, inside the sandbox root; the wrapper puts it first on sys.path.
+ * One folder per dependency list: the sandbox root is shared by every forged tool, and pip `--target` keeps a package
+ * already there, so a shared folder would hand a tool that pins another version the first tool's copy.
+ */
+function pythonDepsDir(deps: readonly string[]): string {
+  return `__omega_forge_pydeps-${createHash("sha256").update(JSON.stringify(deps)).digest("hex").slice(0, 16)}`;
 }
 
 const PYTHON_PLAN: LanguagePlan = {
@@ -123,13 +132,16 @@ const PYTHON_PLAN: LanguagePlan = {
   scriptExt: "py",
   installCommand(deps) {
     if (deps.length === 0) return null;
-    return { command: "python3", args: ["-m", "pip", "install", "--quiet", ...deps] };
+    // `--target`: into the sandbox root the script runs from (which shell confinement lets it write), never the
+    // interpreter's own site-packages or a venv outside it; no cache, which would be written under HOME.
+    return { command: "python3", args: ["-m", "pip", "install", "--quiet", "--no-cache-dir", "--target", pythonDepsDir(deps), ...deps] };
   },
-  wrap(body) {
+  wrap(body, deps) {
     // The author body defines `def tool(input):` (single dict arg → return value). The wrapper reads
     // the input JSON, calls tool(), and prints json.dumps(result) on its own final line.
     return [
       "import json, os, sys",
+      ...(deps.length > 0 ? [`sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '${pythonDepsDir(deps)}'))`] : []),
       body,
       "",
       "_omega_raw = os.environ.get('OMEGA_FORGE_INPUT', '{}')",
@@ -146,7 +158,8 @@ const NODE_PLAN: LanguagePlan = {
   scriptExt: "mjs",
   installCommand(deps) {
     if (deps.length === 0) return null;
-    return { command: "npm", args: ["install", "--no-save", "--silent", ...deps] };
+    // `--prefix .`: into the sandbox root the script runs from, never a node_modules npm finds in a folder above it.
+    return { command: "npm", args: ["install", "--no-save", "--silent", "--prefix", ".", ...deps] };
   },
   wrap(body) {
     // The author body defines `function tool(input) { ... }` (or `const tool = (input) => ...`), or, for a
@@ -221,12 +234,12 @@ async function runScriptInSandbox(
   // Write the wrapped script into the sandbox root (path-confined by the sandbox). The filename is
   // CONTENT-ADDRESSED so concurrent calls (society members sharing one forge's sandbox via Promise.all)
   // never clobber each other's body before its run.
-  const wrapped = plan.wrap(body);
+  const deps = spec.deps ?? [];
+  const wrapped = plan.wrap(body, deps);
   const scriptFile = scriptFileName(plan.scriptPrefix, plan.scriptExt, wrapped);
   await sandbox.writeFile(scriptFile, wrapped);
 
   // Install declared deps (each is a gated command; the sandbox enforces allow/deny + approval + network).
-  const deps = spec.deps ?? [];
   if (deps.length > 0) {
     const install = plan.installCommand(deps);
     if (install !== null) {

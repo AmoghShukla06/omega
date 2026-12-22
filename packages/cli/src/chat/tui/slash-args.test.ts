@@ -185,6 +185,8 @@ describe("slash-args (S3 — pure)", () => {
         "/motion",
         "/animation",
         "/vim",
+        "/ime",
+        "/hardware-cursor",
         "/access",
         "/accessibility",
         "/clear",

@@ -122,7 +122,7 @@ A `Host` header cannot be set from `fetch`, so the example's test sends the rebi
 
 <details><summary>Source</summary>
 
-The checks and the token (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the codes (`packages/workflow-local-provider/src/request-boundary.ts:32-58`, `packages/workflow-local-provider/src/index.ts:473-483`, `packages/workflow-local-provider/src/index.ts:602-613`); the order they run in, before any route (`packages/workflow-local-provider/src/index.ts:397-451`).
+The checks and the token (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the codes (`packages/workflow-local-provider/src/request-boundary.ts:32-58`, `packages/workflow-local-provider/src/index.ts:488-498`, `packages/workflow-local-provider/src/index.ts:617-628`); the order they run in, before any route (`packages/workflow-local-provider/src/index.ts:412-466`).
 
 </details>
 
@@ -199,7 +199,7 @@ manifest: invoice-batch 1.4.0, family acme-billing
 
 <details><summary>Source</summary>
 
-The defaults (`packages/workflow-local-provider/src/index.ts:162-165`, `packages/workflow-local-provider/src/index.ts:242-268`); the default handler and the filled-in answer (`packages/workflow-local-provider/src/index.ts:539-579`); the `400` and the manifest route (`packages/workflow-local-provider/src/index.ts:414-417`, `packages/workflow-local-provider/src/index.ts:467-470`); a thrown handler becomes a stored `failed` job and a `500` (`packages/workflow-local-provider/src/index.ts:500-513`).
+The defaults (`packages/workflow-local-provider/src/index.ts:177-180`, `packages/workflow-local-provider/src/index.ts:257-283`); the default handler and the filled-in answer (`packages/workflow-local-provider/src/index.ts:554-594`); the `400` and the manifest route (`packages/workflow-local-provider/src/index.ts:429-432`, `packages/workflow-local-provider/src/index.ts:482-485`); a thrown handler becomes a stored `failed` job and a `500` (`packages/workflow-local-provider/src/index.ts:515-528`).
 
 </details>
 
@@ -872,7 +872,7 @@ checked 2026-09-27T09:00:00.000Z: blocked, age 48 h, failed
 
 <details><summary>Source</summary>
 
-Readiness from the helper options (`packages/workflow-runtime-adapter/src/index.ts:1126-1150`); resolving credentials with the two times (`packages/workflow-runtime-adapter/src/index.ts:1049-1103`); the age check (`packages/core/src/secrets.ts:296-314`, `packages/core/src/secrets.ts:387-389`, `packages/core/src/secrets.ts:406-427`).
+Readiness from the helper options (`packages/workflow-runtime-adapter/src/index.ts:1126-1150`); resolving credentials with the two times (`packages/workflow-runtime-adapter/src/index.ts:1049-1103`); the age check (`packages/core/src/secrets.ts:316-334`, `packages/core/src/secrets.ts:407-409`, `packages/core/src/secrets.ts:426-447`).
 
 </details>
 
@@ -1633,7 +1633,7 @@ session smoke: eval passed true
 
 <details><summary>Source</summary>
 
-The package kits (`packages/workflow-local-provider/src/index.ts:333-385`, `packages/workflow-graph-provider/src/index.ts:789-883`); the smokes (`packages/workflow-local-provider/src/index.ts:277-331`, `packages/workflow-graph-provider/src/index.ts:553-787`); what each kit and smoke adds (`packages/workflow-graph-provider/src/index.ts:998-1034`); the eval's default pass score (`packages/core/src/runtime-session-communication-evals.ts:159`).
+The package kits (`packages/workflow-local-provider/src/index.ts:348-400`, `packages/workflow-graph-provider/src/index.ts:789-883`); the smokes (`packages/workflow-local-provider/src/index.ts:292-346`, `packages/workflow-graph-provider/src/index.ts:553-787`); what each kit and smoke adds (`packages/workflow-graph-provider/src/index.ts:998-1034`); the eval's default pass score (`packages/core/src/runtime-session-communication-evals.ts:159`).
 
 </details>
 

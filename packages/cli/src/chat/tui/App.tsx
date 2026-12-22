@@ -26,6 +26,7 @@ import { InsufficientCreditsCard, type InsufficientCreditsInfo } from "./compone
 const GatewayCreditsCard = lazy(() => import("./components/GatewayCreditsCard.js").then((m) => ({ default: m.GatewayCreditsCard })));
 const GatewayModelPicker = lazy(() => import("./components/GatewayModelPicker.js").then((m) => ({ default: m.GatewayModelPicker })));
 const ToolsExplorerOverlay = lazy(() => import("./components/ToolsExplorerOverlay.js").then((m) => ({ default: m.ToolsExplorerOverlay })));
+const McpToolsChecklistOverlay = lazy(() => import("./components/McpToolsChecklistOverlay.js").then((m) => ({ default: m.McpToolsChecklistOverlay })));
 const MigrateWizardOverlay = lazy(() => import("./components/MigrateWizardOverlay.js").then((m) => ({ default: m.MigrateWizardOverlay })));
 const SubscribeCardOverlay = lazy(() => import("./components/SubscribeCardOverlay.js").then((m) => ({ default: m.SubscribeCardOverlay })));
 const AuthProvidersOverlay = lazy(() => import("./components/AuthProvidersOverlay.js").then((m) => ({ default: m.AuthProvidersOverlay })));
@@ -88,6 +89,7 @@ import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-logi
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
+import { sameMcpToolSelection, selectionFromMcpChecklist, toggleMcpChecklistItem, type McpToolChecklistItem, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
 import { ElicitationForm } from "./components/ElicitationForm.js";
 import { tuiElicitationOf, acceptElicitation, declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "../elicitation.js";
@@ -123,6 +125,7 @@ import {
   applyKeymapCommand,
   bindingMatches,
   describeTuiKeymap,
+  effortDirectionForKeymap,
   fileTuiKeymapStore,
   metaChordActs,
   resolveTuiKeymap,
@@ -260,6 +263,7 @@ import {
   resolveCodeBlockCopyTarget,
   resolveCopyTarget,
   type CopyDelivery,
+  type TranscriptEntry,
   type TranscriptSource,
 } from "./transcript-source.js";
 
@@ -571,7 +575,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -615,7 +619,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // threaded to the animated components below so `/access on` (and a saved `motion`) yields a still surface.
   const [motionLevel, setMotionLevel] = useState<MotionLevel>(motionOverride ?? seeded.motionLevel);
   // The hardware cursor option (durable): the terminal's own cursor stays at the composer's insertion
-  // point for screen magnifiers. `/access on` turns it on; `/access off` restores the earlier value.
+  // point so IME candidate windows follow the caret. It is on by default; `/ime` controls it independently,
+  // while `/access` still snapshots and restores it with the accessibility profile.
   const [hardwareCursor, setHardwareCursor] = useState<boolean>(seeded.hardwareCursor);
   // W2-12 — the notify-settings store `/access` narrows to "focus-only". Same file the live controller's
   // notify router reads per event (so the mute is immediate); file store on real launches, memory on bare
@@ -910,6 +915,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly loading: boolean;
     readonly initialQuery?: string;
   } | undefined>(undefined);
+  const [mcpToolsChecklist, setMcpToolsChecklist] = useState<{
+    /** Distinct per open: a second probe's result mounts a new checklist, never one already armed. */
+    readonly opened: number;
+    readonly server: string;
+    readonly items: readonly McpToolChecklistItem[];
+    /** The configured selection the checklist opened with: its mode (allowlist or blocklist) is kept. */
+    readonly selection?: McpToolSelectionConfig;
+  } | undefined>(undefined);
+  const mcpToolsChecklistOpens = useRef(0);
   const [insufficientCredits, setInsufficientCredits] = useState<InsufficientCreditsInfo | undefined>(undefined);
   const [migrateOverlay, setMigrateOverlay] = useState<{
     readonly plan: MigrationPlan;
@@ -1226,13 +1240,43 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         pagerLoadingRef.current = false;
       });
   };
+  const editTranscriptEntry = (entry: TranscriptEntry): void => {
+    if (state.status.busy) {
+      dispatch({ type: "system", text: "a turn is running — stop it first, then edit a prior message." });
+      return;
+    }
+    setPagerSource(undefined);
+    if (entry.turn === undefined) {
+      return;
+    }
+    const editTurn = controller.editTranscriptTurn;
+    if (editTurn === undefined) {
+      restoreRecalledPastes(entry.rawText);
+      setMessageDraft(undefined);
+      setInput(entry.rawText);
+      dispatch({ type: "system", text: `loaded turn ${entry.turn} into the composer; fork first if you need to keep the old branch.` });
+      return;
+    }
+    void editTurn(entry.turn)
+      .then((result) => {
+        if (!result.ok || result.text === undefined) {
+          dispatch({ type: "system", text: result.reason ?? "couldn't edit that turn — the conversation was unchanged." });
+          return;
+        }
+        restoreRecalledPastes(result.text);
+        setMessageDraft(undefined);
+        setInput(result.text);
+        dispatch({ type: "system", text: `forked before turn ${entry.turn}; edit it and press Enter to continue.` });
+      })
+      .catch(() => dispatch({ type: "system", text: "couldn't edit that turn — the conversation was unchanged." }));
+  };
   // Raw source → the terminal: the OSC-52 escape first (SSH/tmux-safe; skipped over its size cap),
   // then the OS clipboard bridges (pbcopy/xclip/…). Returns which delivery actually LANDED — the
   // receipt claims exactly that. Tests inject `copyToClipboard` so they never touch a real clipboard.
   // OMEGA-QA-043 — the same probe `/copy-context` uses, so the two copy paths cannot report
   // different clipboards in one terminal.
   const deliverCopy = copyToClipboard ?? ((text: string): CopyDelivery =>
-    deliverClipboardText(text, { writeEscape: (sequence: string) => { stdout?.write(sequence); } }));
+    deliverClipboardText(text, { env: env ?? process.env, writeEscape: (sequence: string) => { stdout?.write(sequence); } }));
 
   // I3 — Ctrl-G: hand the draft to $VISUAL/$EDITOR, then reload the edited text into the composer.
   // Ink's raw mode is suspended while the editor owns the TTY; afterwards the screen is cleared and
@@ -1683,6 +1727,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         approvalSubmission.clear(id);
       },
       onModelOptions: (options) => { flushStream(); dispatch({ type: "modelOptions", options }); },
+      onTranscriptLoad: (messages) => {
+        flushStream();
+        setTranscriptKey((key) => key + 1);
+        dispatch({ type: "loadTranscript", messages: messages.map(reserveMessageId) });
+      },
       onSocietyTree: (tree) => {
         flushStream();
         dispatch({ type: "societyTree", tree });
@@ -2050,7 +2099,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2404,7 +2453,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         ? sanitizePastedText(content.text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"))
         : "";
       if (text.length === 0) {
-        dispatch({ type: "system", text: "/paste — the clipboard is empty or unreadable here; nothing to paste" });
+        dispatch({ type: "system", text: content.kind === "empty" && content.reason === "ssh_remote_clipboard"
+          ? "/paste — remote clipboard is unavailable; use your terminal's paste"
+          : "/paste — the clipboard is empty or unreadable here; nothing to paste" });
         return;
       }
       const collapsed = collapsePaste(text, liveInput());
@@ -2578,17 +2629,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       return;
     }
-    // W2-18 — alt+, / alt+. step the reasoning effort down/up one rung. It routes through the same
-    // `/effort` path so the operator state, its receipt, and the HUD chip all update live; at a ladder
-    // boundary it prints an honest "already at the … effort" notice instead of a silent no-op.
-    if (key.meta && (_input === "," || _input === ".")) {
+    // W2-18 — step reasoning effort with the active keymap. Ctrl punctuation is the portable default:
+    // it works when macOS Option produces characters instead of sending Meta. Keep the original Alt
+    // chords as backwards-compatible aliases for existing muscle memory.
+    const effortDirection = effortDirectionForKeymap(resolvedKeymap, _input, key);
+    if (effortDirection !== undefined) {
       // Model-aware: step through the levels THIS model takes; a model with none says so.
       const levels = state.status.effortLevels?.filter(isChatNativeEffortLevel);
       if (levels !== undefined && levels.length === 0) {
         dispatch({ type: "system", text: `${state.status.model ?? "this model"} takes no effort setting, so there is no level to step. /effort says more.` });
         return;
       }
-      const outcome = stepChatEffort(state.status.effort, _input === "." ? "up" : "down", levels);
+      const outcome = stepChatEffort(state.status.effort, effortDirection, levels);
       if (outcome.changed && controller.dispatchSlash !== undefined) {
         controller.dispatchSlash(`/effort ${outcome.to}`);
       } else {
@@ -2918,7 +2970,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (liveSlashAnswer() !== undefined) return;
     // Restore the held part before any command (including synchronous /paste and exit) runs.
     const submittedDraft = composerDraft.take(text);
-    const line = submittedDraft.trim();
+    const sanitizedDraft = sanitizeUserMessageText(submittedDraft);
+    const line = sanitizedDraft.text.trim();
+    if (sanitizedDraft.changed) {
+      const notice = formatUserMessageSanitizationNotice(sanitizedDraft);
+      if (notice !== undefined) dispatch({ type: "system", text: notice });
+    }
     if (messageDraft === undefined) {
       unknownSlashRestoreConsumedRef.current = false;
     }
@@ -3496,6 +3553,21 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: next
           ? `vim mode ON — Esc = NORMAL (h l w b 0 $ · x D dd dw · i a A I o O), i = INSERT, /vim off to turn off${savedSuffix(saveOk)}`
           : `vim mode off${savedSuffix(saveOk)}` });
+      },
+      hardwareCursor: (mode) => {
+        dispatch({ type: "localEcho", text: line });
+        if (mode === "status") {
+          dispatch({ type: "system", text: `IME cursor ${hardwareCursor ? "on" : "off"} — /ime on · /ime off` });
+          return;
+        }
+        const next = mode === "toggle" ? !hardwareCursor : mode === "on";
+        if (next === hardwareCursor && mode !== "toggle") {
+          dispatch({ type: "system", text: `IME cursor is already ${next ? "on" : "off"}.` });
+          return;
+        }
+        setHardwareCursor(next);
+        const saveOk = persistPreference({ hardwareCursor: next });
+        dispatch({ type: "system", text: `✓ IME cursor ${next ? "on — candidate windows follow the input caret" : "off"}${savedSuffix(saveOk)}` });
       },
       motion: (level) => {
         // W2-12 / SC-015 — set the animation motion level (durable, like /indicator). No arg → show current + options.
@@ -4217,6 +4289,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: offlineSlashRefusal("/mode") ?? "permission mode requires an active session." });
           return;
         }
+        if (resolved.kind === "set-for-task") {
+          const result = controller.setTaskPermissionMode?.(resolved.mode) ?? { ok: false, reason: "task-only full access is unavailable in this controller." };
+          if (!result.ok) dispatch({ type: "system", text: result.reason });
+          return;
+        }
         controller.setPermissionMode?.(resolved.mode);
         dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
       },
@@ -4277,6 +4354,24 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         const res = controller.addMcpServer(parsed.entry);
         dispatch({ type: "system", text: safeTuiText(res.note ?? (res.ok ? "MCP server added." : "could not add MCP server.")) });
+      },
+      mcpTools: (target) => {
+        dispatch({ type: "localEcho", text: `/mcp tools ${target}` });
+        if (controller.mcpToolSelection === undefined) {
+          dispatch({ type: "system", text: "MCP tool selection isn't available yet (still starting up)." });
+          return;
+        }
+        dispatch({ type: "system", text: `loading tools for "${target}"…` });
+        void controller.mcpToolSelection(target)
+          .then((result) => {
+            if (!result.ok || result.server === undefined || result.items === undefined) {
+              dispatch({ type: "system", text: safeTuiText(result.note) });
+              return;
+            }
+            mcpToolsChecklistOpens.current += 1;
+            setMcpToolsChecklist({ opened: mcpToolsChecklistOpens.current, server: result.server, items: result.items, ...(result.selection !== undefined ? { selection: result.selection } : {}) });
+          })
+          .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-007", "MCP tool selection") }); });
       },
       mcpReconnect: (target) => {
         // MCP.4 — `/mcp reconnect [name]`: a REAL in-session re-bridge via the controller (no restart). Async
@@ -5085,6 +5180,34 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           }}
           onClose={() => setAuthProvidersOverlay(undefined)}
         /></Suspense>
+      ) : mcpToolsChecklist !== undefined ? (
+        <Suspense fallback={null}><McpToolsChecklistOverlay
+          key={mcpToolsChecklist.opened}
+          theme={theme}
+          server={mcpToolsChecklist.server}
+          items={mcpToolsChecklist.items}
+          columns={cols}
+          onToggle={(index) => setMcpToolsChecklist((current) => current === undefined ? current : { ...current, items: toggleMcpChecklistItem(current.items, index) })}
+          onSave={() => {
+            const current = mcpToolsChecklist;
+            if (current === undefined) return;
+            setMcpToolsChecklist(undefined);
+            const selection: McpToolSelectionConfig = selectionFromMcpChecklist(current.items, current.selection);
+            if (sameMcpToolSelection(selection, current.selection ?? {})) {
+              dispatch({ type: "system", text: `"${current.server}" tool selection unchanged.` });
+              return;
+            }
+            if (controller.setMcpToolSelection === undefined) {
+              dispatch({ type: "system", text: "MCP tool selection cannot be saved in this session." });
+              return;
+            }
+            dispatch({ type: "system", text: `saving "${current.server}" tool selection…` });
+            void controller.setMcpToolSelection(current.server, selection)
+              .then((result) => { dispatch({ type: "system", text: safeTuiText(result.note) }); })
+              .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-008", "MCP tool selection save") }); });
+          }}
+          onClose={() => setMcpToolsChecklist(undefined)}
+        /></Suspense>
       ) : toolsExplorer !== undefined ? (
         <Suspense fallback={null}><ToolsExplorerOverlay
           theme={theme}
@@ -5634,6 +5757,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           rows={Math.max(6, rows - 8)}
           onClose={() => setPagerSource(undefined)}
           onToggleRaw={() => setRawSourceMode((v) => !v)}
+          onEdit={editTranscriptEntry}
         />
       ) : quickHelpOpen ? (
         // W2-13 — the `?`-on-empty-composer sheet: state-aware keys (busy vs idle) + the commands
@@ -5690,8 +5814,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
+            skillMentionNames: controller.listSkillMentionNames?.() ?? [],
             onQuickHelp: stableQuickHelp,
-            onPasteCollapsed: stablePasteCollapsed
+            onPasteCollapsed: stablePasteCollapsed,
+            pasteLedger: composerDraft.pastes
           } : {})}
           readClipboard={readClipboard}
           slashArgChoiceOverrides={modelAwareSlashArgChoices(state.status)}
@@ -5769,7 +5895,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
 // NT03: render a value-free command outcome plus the registry-owned refusal, never its cause.
 // Kept below the component so the unrelated model-picker hunk keeps its citation lines.
-import { isMcpCredentialAdmissionError } from "@omega/core";
+import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, sanitizeUserMessageText } from "@omega/core";
 import { assertHeldSecretAdmission } from "../../connect/known-secret-values.js";
 
 function mcpCommandFailureText(error: unknown, code: string, action: string): string {

@@ -888,11 +888,11 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
   },
   {
     name: "/voice",
-    summary: "voice dictation posture - /voice [hold|tap|off]",
+    summary: "voice input setup - /voice [hold|tap|off]",
     category: "terminal",
     argumentMode: { kind: "optional-enum", values: ["hold", "tap", "off"] },
-    purpose: "Record voice-mode intent while keeping microphone/browser permissions outside terminal chat.",
-    external: ["enable voice dictation in the host app or OS"],
+    purpose: "Record voice-mode intent and point terminal users to OS dictation; the web composer records when a speech provider is configured.",
+    external: ["use system dictation in the terminal, or open omega web with OMEGA_SPEECH_BASE_URL for its microphone button"],
     local: ["/terminal-setup --json", "/keymap --json", "/statusline --json"],
     next: ["/terminal-setup --json", "/keymap --json", "/statusline --json"]
   },
@@ -1408,7 +1408,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/usage-credits", omegaCommand: "/usage-credits", coverage: "posture", note: "usage-credit changes stay external account work" },
   { externalCommand: "/verify", omegaCommand: "/verify <target>", coverage: "native", note: "verification intent has a native command-only plan receipt for setup, tests, lint, release proof, and handoff" },
   { externalCommand: "/vim", omegaCommand: "/vim [on|off]", coverage: "native", note: "the full-screen terminal's /vim on|off turns vim keys on or off; line mode has no vim editing, shows the preference and refuses to set it" },
-  { externalCommand: "/voice", omegaCommand: "/voice [hold|tap|off]", coverage: "posture", note: "voice/microphone permission remains outside terminal chat" },
+  { externalCommand: "/voice", omegaCommand: "/voice [hold|tap|off]", coverage: "posture", note: "terminal uses system dictation; omega web records and transcribes with OMEGA_SPEECH_BASE_URL" },
   { externalCommand: "/web-setup", omegaCommand: "/web-setup", coverage: "posture", note: "hosted web setup maps to login, app, plugin, and doctor receipts" },
   { externalCommand: "/workflows", omegaCommand: "/workflows --json", coverage: "native", note: "local workflow inventory is native" }
 ];
