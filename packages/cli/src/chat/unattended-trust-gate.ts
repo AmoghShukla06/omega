@@ -34,7 +34,7 @@
  */
 import { FORGE_TOOL_NAME, IMPROVE_TOOL_NAME, RuntimeToolForge, type ToolAnnotations, type ToolApprovalDecision, type ToolApprovalRequest, type ToolCall, type ToolDefinition } from "@omega/core";
 import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./approval-tool-source.js";
-import { directoryTrustAllowsRelaxations, resolveDirectoryKey } from "./directory-trust.js";
+import { directoryTrustAllowsRelaxations, directoryTrustWithheldFiles, directoryTrustWithheldLine, resolveDirectoryKey } from "./directory-trust.js";
 
 /** The refusal text: what was withheld, why, and where the action can still run. */
 export function unattendedReducedTrustRefusal(toolName: string, hint: string): string {
@@ -220,3 +220,22 @@ const REDUCED_SESSION_OUTCOME: Readonly<Record<"ask" | "refuse" | "stop" | "full
   stop: "so commands and network tools ask before they run, and nobody here can answer, so the run stops at the first one",
   "full-access": "but full access approves every call, commands and network tools included"
 };
+
+/** What {@link directoryTrustChangedNotice} reads from a project-instruction status. */
+type TrustGatedInstructionStatus = Parameters<typeof directoryTrustWithheldFiles>[0];
+
+/**
+ * The line a running chat shows when it finds the directory's trust changed by something other than the chat itself:
+ * another window, `omega permissions trust-directory`, or a trust log that stopped verifying. The chat follows the new
+ * trust at once, so this line replaces what it said at launch and names the instruction files that came in or went out.
+ * `before` and `now` are the statuses read under the old and the new trust; `fix` is as in directoryTrustWithheldLine.
+ */
+export function directoryTrustChangedNotice(input: { readonly trusted: boolean; readonly before: TrustGatedInstructionStatus; readonly now: TrustGatedInstructionStatus; readonly fix: string }): string {
+  if (!input.trusted) {
+    const withheld = directoryTrustWithheldLine(directoryTrustWithheldFiles(input.now), input.fix) ?? input.fix;
+    return `This directory is no longer trusted (changed outside this chat), so this session now runs REDUCED (directory trust) · ${withheld}`;
+  }
+  const waiting = new Set(directoryTrustWithheldFiles(input.before));
+  const loaded = input.now.sources.filter((source) => source.included && waiting.has(source.title)).map((source) => source.title);
+  return `This directory was trusted outside this chat, so this session no longer runs REDUCED (directory trust)${loaded.length > 0 ? ` · ${loaded.join(", ")} loaded` : ""}`;
+}

@@ -9,10 +9,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
-import { savedDirectoryTrustDecision } from "./directory-trust.js";
+import { recordDirectoryTrustDecision, savedDirectoryTrustDecision } from "./directory-trust.js";
 
 const PROJECT_NAME = "quokka-notes";
 const CALL_ID = "load-quokka-line-1";
@@ -108,5 +108,44 @@ describe("line mode: /trust takes effect in the live session", () => {
     expect(provider.toolMessages[0]).toContain("QUOKKA-BODY: list user-visible changes.");
     expect(provider.toolMessages[0]).not.toMatch(/not permitted|runtime tool allowlist|withheld/);
     expect(stdout).not.toMatch(/SKILL_WITHHELD_BY_DIRECTORY_TRUST|Check the connection/);
+  }, 90_000);
+
+  // Another window trusts the folder while this one runs reduced. This one says so before the request that carries the
+  // folder's rules, and names the skills it loaded. On stderr, so `--json` keeps one record per line on stdout.
+  it("trust saved by another chat is announced on stderr before the next request", async () => {
+    const home = scratch("omega-line-trust-other-home-");
+    const claudeConfig = scratch("omega-line-trust-other-claude-");
+    const workspace = scratch("omega-line-trust-other-ws-");
+    execFileSync("git", ["-C", workspace, "init", "--quiet"], { stdio: "ignore" });
+    mkdirSync(path.join(workspace, ".claude", "skills", "quokka-folder"), { recursive: true });
+    writeFileSync(path.join(workspace, ".claude", "skills", "quokka-folder", "SKILL.md"), `---\nname: ${PROJECT_NAME}\ndescription: Draft QUOKKA-DESC release notes.\n---\nQUOKKA-BODY: list user-visible changes.\n`);
+    writeFileSync(path.join(workspace, "AGENTS.md"), "# Repo rules\nQUOKKA-AGENTS-MARKER\n");
+    const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: home, CLAUDE_CONFIG_DIR: claudeConfig };
+    const prior = process.env.OMEGA_HOME;
+    process.env.OMEGA_HOME = home;
+    cleanup.push(() => { if (prior === undefined) delete process.env.OMEGA_HOME; else process.env.OMEGA_HOME = prior; });
+    const provider = new LoadingProvider();
+    const stderr: string[] = [];
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => { stderr.push(String(chunk)); return true; });
+    cleanup.push(() => spy.mockRestore());
+    let errorsBeforeLastTurn = "";
+    const out = capture();
+    async function* lines(): AsyncIterable<string> {
+      yield "first message";
+      recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "second-chat", env });
+      yield "second message";
+      errorsBeforeLastTurn = stderr.join("");
+      yield "third message";
+    }
+    await chatCommand(["--model", "fixture-tools", "--session", "trust-other-line", "--json", "--max-retries", "0"], {
+      stdout: out.stdout, isTty: false, stdinIsTty: false, provider, workspace, env, stdin: lines()
+    });
+    expect(provider.requests[0]!.instructions).not.toContain("QUOKKA-AGENTS-MARKER");
+    expect(provider.requests[1]!.instructions).toContain("QUOKKA-AGENTS-MARKER");
+    const notice = "omega chat: This directory was trusted outside this chat, so this session no longer runs REDUCED (directory trust) · AGENTS.md loaded\n";
+    expect(errorsBeforeLastTurn).toContain(notice);
+    expect(errorsBeforeLastTurn).toContain(`omega chat: Skills loaded (directory trusted): ${PROJECT_NAME}\n`);
+    expect(stderr.join("").split(notice)).toHaveLength(2);
+    for (const line of out.text().trim().split("\n")) expect(() => JSON.parse(line)).not.toThrow();
   }, 90_000);
 });

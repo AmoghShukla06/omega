@@ -245,7 +245,7 @@ import {
   resolveGitRoot
 } from "./chat/directory-trust.js";
 import { budgetStopLine, budgetStoppedTurnLine } from "./chat/budget-stop.js"; import { applyDirectoryTrustArgv, readDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
-import { sanitizeSkillToken } from "./chat/skills-registry.js";
+import { sanitizeSkillToken } from "./chat/skills-registry.js"; import { directoryTrustChangedNotice } from "./chat/unattended-trust-gate.js";
 import {
   shouldEmitSentinel,
   toChatSentinelRecord,
@@ -1457,7 +1457,7 @@ async function runChatCommand(
   let projectInstructionText = projectInstructionSystemText(projectInstructionStatus);
   // TUI-B08 (X15) — one launch line when trust keeps the instruction files out (it used to be silent). Line mode
   // has no /trust, so it names the flag that re-decides; on stderr, so a --json stream stays one record per line.
-  const withheldLine = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), "omega chat --trust-directory trusted (at a terminal)");
+  const lineTrustFix = "omega chat --trust-directory trusted (at a terminal)"; const withheldLine = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), lineTrustFix);
   if (withheldLine !== undefined) process.stderr.write(`omega chat: ${withheldLine}\n`);
   const {
     app,
@@ -1658,8 +1658,8 @@ async function runChatCommand(
   let agent = composeChatAgent(initialChatAgent);
   app.registerAgent(agent);
   const renderProjectPrompt = (text: string | undefined) => chatAgent(activeProviderId, tools, text, lineChatEnvironment()).spec.instructions; const instructionTrustChanged = () => instructionTrust !== directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env });
-  const reloadProjectInstructions = (): typeof projectInstructionStatus => {
-    projectInstructionStatus = readProjectInstructions(true);
+  const reloadProjectInstructions = (decidedHere = false): typeof projectInstructionStatus => { // decidedHere: this chat's own `/trust`; any other trust change is announced
+    const trustBefore = instructionTrust, statusBefore = projectInstructionStatus; projectInstructionStatus = readProjectInstructions(true); if (!decidedHere && instructionTrust !== trustBefore) process.stderr.write(`omega chat: ${directoryTrustChangedNotice({ trusted: instructionTrust, before: statusBefore, now: projectInstructionStatus, fix: lineTrustFix })}\n`);
     const previous = projectInstructionText;
     projectInstructionText = projectInstructionSystemText(projectInstructionStatus);
     const wasDefaultBase = memberBaseAgentSpec.instructions === lastLineBaseInstructions;
@@ -1997,10 +1997,10 @@ async function runChatCommand(
     getProjectInstructionText: () => projectInstructionText,
     getToolSurface: () => toolSurface,
     getProjectInstructionStatus: () => (instructionTrustChanged() ? reloadProjectInstructions() : projectInstructionStatus), // a decision saved by another chat
-    reloadProjectInstructions,
+    reloadProjectInstructions: () => reloadProjectInstructions(),
     applyDirectoryTrust: async () => {
       // `/trust` decided: the instruction files the preview lists, the skill index and load_skill follow the decision.
-      const status = reloadProjectInstructions();
+      const status = reloadProjectInstructions(true);
       const loaded = status.sources.filter((source) => source.kind === "file" && source.included).map((source) => source.title);
       const withheld = directoryTrustWithheldLine(directoryTrustWithheldFiles(status), "/trust");
       const skills = await refreshLearnedSkills().catch(() => []);
@@ -2436,7 +2436,7 @@ async function runChatCommand(
     turn += 1;
     // A trust decision recorded since the instructions were read (another process, `omega permissions
     // trust-directory`, or a trust log that stopped verifying) applies to this turn's prompt: read them again.
-    if (instructionTrustChanged()) reloadProjectInstructions(); await refreshLearnedSkills().catch(() => []); await refreshChatMemoryBlockSection(); // this turn sends the blocks as stored at its start
+    if (instructionTrustChanged()) reloadProjectInstructions(); const skillsTrustedElsewhere = await refreshLearnedSkills().catch(() => []); if (skillsTrustedElsewhere.length > 0) process.stderr.write(`omega chat: Skills loaded (directory trusted): ${skillsTrustedElsewhere.join(", ")}\n`); await refreshChatMemoryBlockSection(); // this turn sends the blocks as stored at its start
 
     // W1-12: after a `/resume`/`/fork` switch, THIS turn belongs to the LIVE session — display,
     // memory scoping, and checkpoints all use the switched id (record writes are redirected by the

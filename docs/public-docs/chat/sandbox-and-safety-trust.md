@@ -86,7 +86,7 @@ If the trust log fails verification, every directory runs reduced. The command t
 
 It opens on **run reduced** whenever the session runs reduced or the directory is saved reduced. This includes a directory with no decision, Esc on the launch card, Enter on **run reduced**, or a trust log that fails verification. Thus a second Enter after `/trust` keeps the session reduced; ↑ then Enter trusts it for this session.
 
-A choice applies from your next message, in the session that made it. A decision recorded elsewhere, by another session or `omega permissions trust-directory`, applies to a running session's instruction files and project setup text from its next message.
+A choice applies from your next message, in the session that made it. A decision recorded elsewhere, by another session or `omega permissions trust-directory`, applies to a running session's instruction files and project setup text from its next message. The session says so before it sends that message: whether it still runs reduced, and which instruction files came in or went out. Line mode prints this on stderr.
 
 `/trust reset` forgets a saved **trust** for this directory, so the next launch asks again; the running session keeps what it has.
 

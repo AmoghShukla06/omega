@@ -377,7 +377,7 @@ import {
   formatImportApplyResult,
   type ImportApplySinks,
 } from "../../import/index.js";
-import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js";
+import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js"; import { directoryTrustChangedNotice } from "../unattended-trust-gate.js";
 import { createScheduleSurfaceBeaconWriter } from "../../schedule-daemon.js";
 import {
   closeSync,
@@ -5183,7 +5183,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // TUI-B08 (X15) — rebuild the chat agent's instructions from a FRESH trust read, so a decision on the trust card
   // or `/trust` applies to the very next turn. Set once the runtime has assembled them; until then the startup
   // assembly below reads the decision itself.
-  let reloadLiveProjectInstructions: (() => ReturnType<typeof collectProjectInstructions>) | undefined; let liveInstructionTrust: boolean | undefined;
+  let reloadLiveProjectInstructions: ((decidedHere?: boolean) => ReturnType<typeof collectProjectInstructions>) | undefined; let liveInstructionTrust: boolean | undefined;
   let registerLiveProvider: ((provider: ModelProvider) => void) | undefined; let liveMemoryBlockSection = ""; let liveMemoryBlockSend: ChatMemoryBlockSendSetting | undefined; let refreshLiveMemoryBlockSection: (() => Promise<void>) | undefined; let refreshLiveLearnedSkills: (() => Promise<void>) | undefined; let liveLearnedSkillsReload: Promise<void> | undefined; /* a trust decision in the session reads the learned skills again before the next model turn */ /* the project memory-block section the composed prompt ends with ("" sends none) */ const liveInstructionTrustChanged = () => liveInstructionTrust !== undefined && liveInstructionTrust !== directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
   let registerLiveAgent: ((nextAgent: OmegaAgent) => void) | undefined;
   let registerExactLiveAgent: ((nextAgent: OmegaAgent) => void) | undefined;
@@ -7237,8 +7237,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (launchWithheld !== undefined) h.onMessage({ id: `trust-withheld-${createIdentifierSuffix()}`, role: "system", text: launchWithheld });
         // GATE-CMP-019 — every re-read applies the trust gate the first read applies, from a FRESH posture read (it may
         // have changed): `/instructions reload` and, TUI-B08, a decision on the trust card or `/trust`.
-        const rebuildProjectInstructions = (): ReturnType<typeof collectProjectInstructions> => {
-          projectInstructionStatus = readProjectInstructions(true);
+        const rebuildProjectInstructions = (decidedHere = false): ReturnType<typeof collectProjectInstructions> => { // decidedHere: this chat's own card or `/trust`; any other trust change is announced
+          const trustBefore = liveInstructionTrust, statusBefore = projectInstructionStatus; projectInstructionStatus = readProjectInstructions(true); if (!decidedHere && liveInstructionTrust !== trustBefore) h.onMessage({ id: `trust-changed-${createIdentifierSuffix()}`, role: "system", text: directoryTrustChangedNotice({ trusted: liveInstructionTrust === true, before: statusBefore, now: projectInstructionStatus, fix: "/trust" }) });
           const previous = projectInstructionText;
           projectInstructionText = withTuiSimFixtureInstructions(projectInstructionSystemText(projectInstructionStatus));
           if (!agent || !liveMemberBaseAgentSpec) return projectInstructionStatus;
@@ -8091,7 +8091,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // GATE-CMP-019 — the RELOAD path dropped the trust gate the first read applies, so `/instructions reload` in a
           // reduced directory folded the untrusted repo files straight back into the system prompt. It shares the
           // trust-gated rebuild (fresh posture read) with the trust card.
-          reloadProjectInstructions: rebuildProjectInstructions,
+          reloadProjectInstructions: () => rebuildProjectInstructions(),
           getTurn: () => turn, setTurn: (next) => { turn = next; },
           getLastAssistantMessage: () => lastAssistantMessage, setLastAssistantMessage: (next) => { lastAssistantMessage = next; },
           getLastRunOutput: () => lastRunOutput, setLastRunOutput: (next) => { lastRunOutput = next; },
@@ -13418,7 +13418,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // decision itself then).
     applyDirectoryTrust(): readonly string[] | undefined {
       if (reloadLiveProjectInstructions === undefined) { return undefined; }
-      const status = reloadLiveProjectInstructions();
+      const status = reloadLiveProjectInstructions(true);
       if (refreshLiveLearnedSkills !== undefined) liveLearnedSkillsReload = refreshLiveLearnedSkills().catch(() => undefined); // the skill index and load_skill follow the decision
       const withheld = directoryTrustWithheldFiles(status);
       const loaded = status.sources.filter((source) => source.kind === "file" && source.included).map((source) => source.title);
