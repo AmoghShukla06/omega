@@ -309,7 +309,7 @@ export class DreamScheduler {
     const updatedAt = this.clock();
     await this.publishConfig((onDisk) => {
       const base = onDisk ?? this.config;
-      const dryRun = patch.dryRun ?? base.dryRun;
+      const dryRun = ownDryRun(patch) ?? ownDryRun(base);
       return {
         protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
         enabled: patch.enabled ?? base.enabled,
@@ -348,6 +348,7 @@ export class DreamScheduler {
   private configFrom(parsed: Partial<DreamScheduleConfig>): DreamScheduleConfig {
     const amount = (value: unknown, current: number): number =>
       typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : current;
+    const dryRun = ownDryRun(parsed);
     return {
       protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
       enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : this.config.enabled,
@@ -355,7 +356,7 @@ export class DreamScheduler {
       idleAfterMs: amount(parsed.idleAfterMs, this.config.idleAfterMs),
       maxCostUsd: amount(parsed.maxCostUsd, this.config.maxCostUsd),
       maxTokens: amount(parsed.maxTokens, this.config.maxTokens),
-      ...(typeof parsed.dryRun === "boolean" ? { dryRun: parsed.dryRun } : {}),
+      ...(dryRun !== undefined ? { dryRun } : {}),
       updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : this.clock()
     };
   }
@@ -598,4 +599,10 @@ export class DreamScheduler {
 
 function statKeyOf(info: { readonly mtimeMs: number; readonly size: number; readonly ino: number }): string {
   return `${info.mtimeMs}:${info.size}:${info.ino}`;
+}
+
+/** The dry-run switch when `config` itself holds a usable one; an inherited one does not count. */
+function ownDryRun(config: { readonly dryRun?: boolean }): boolean | undefined {
+  const value: unknown = Object.hasOwn(config, "dryRun") ? config.dryRun : undefined;
+  return typeof value === "boolean" ? value : undefined;
 }
