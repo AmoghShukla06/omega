@@ -185,6 +185,59 @@ describe("what counts as a passing check after the last edit", () => {
     }
   });
 
+  it("never passes a command line that exited non-zero, whatever was printed", async () => {
+    const jest =
+      'Tests:       5 passed, 5 total\nJest: "global" coverage threshold for lines (80%) not met: 50%\n';
+    const crash = "All checks passed!\nERROR: usage: pytest [options]\n";
+    for (const [command, exitCode, output] of [
+      ["npm run lint 2>&1 | tail -5; npm test", 1, jest],
+      ["npm test 2>&1 | tail -20; exit ${PIPESTATUS[0]}", 1, jest],
+      ["npm test > out.log 2>&1; rc=$?; tail -20 out.log; exit $rc", 1, jest],
+      ["npm test 2>&1 | tail -20; test ${PIPESTATUS[0]} -eq 0", 1, jest],
+      ["ruff check . | tail -3; pytest -q", 4, crash],
+      ["ruff check . | tail -3; pytest --cov-fail-under=80", 1, "All checks passed!\n5 passed\n"],
+    ] as const) {
+      expect([command, await verdictAfterEdit(shell(command, exitCode, output))]).toEqual([
+        command,
+        FAIL,
+      ]);
+    }
+    for (const command of [
+      "npm test 2>&1 | tail -20; grep -q TODO cart.py",
+      "npm test 2>&1 | tail -20 | grep passed; git diff --exit-code",
+      "npm test || true; false",
+    ]) {
+      expect([command, await verdictAfterEdit(shell(command, 1, "5 passed\n"))]).toEqual([
+        command,
+        WARN,
+      ]);
+    }
+  });
+
+  it("still passes those lines when they exit 0", async () => {
+    for (const [command, output] of [
+      ["npm run lint 2>&1 | tail -5; npm test", "clean\nTests: 5 passed, 5 total\n"],
+      ["npm test 2>&1 | tail -20; exit ${PIPESTATUS[0]}", "Tests: 5 passed, 5 total\n"],
+      ["ruff check . | tail -3; pytest -q", "All checks passed!\n5 passed in 0.02s\n"],
+      ["ruff check . | tail -3; ./tests/run.sh", "All checks passed!\nok\n"],
+      ["pytest a | tail -3; pytest b | tail -3", "2 passed in 0.1s\n3 passed in 0.1s\n"],
+    ] as const) {
+      expect([command, await verdictAfterEdit(shell(command, 0, output))]).toEqual([
+        command,
+        "pass",
+      ]);
+    }
+  });
+
+  it("does not take another check's clean line for a test run whose exit code was hidden", async () => {
+    for (const [command, output] of [
+      ["pytest -q | tail -3; ruff check .", "ERROR: usage: pytest [options]\nAll checks passed!\n"],
+      ["pytest a | tail -3; pytest b | tail -3", "ERROR: usage: pytest [options]\n3 passed\n"],
+    ] as const) {
+      expect([command, await verdictAfterEdit(shell(command, 0, output))]).toEqual([command, WARN]);
+    }
+  });
+
   it("knows node --test and a script in a test folder", async () => {
     for (const command of [
       "node --test test/*.test.js",
@@ -245,6 +298,11 @@ describe("which warnings everyone sees", () => {
       expect([claim, await notices(claim)]).toEqual([claim, [missing]]);
     }
     expect(await notices("Renamed the variable.")).toEqual([undefined]);
+    expect(await notices("Done.", shell("npm test | tail -5; grep -q x f", 1, "5 passed"))).toEqual(
+      [
+        "Couldn't verify this answer: the last check (npm test | tail -5; grep -q x f) was part of a command line that exited with an error (/verify status shows the checks).",
+      ],
+    );
     expect(await notices("Done.", shell("pytest -q || true", 0, NO_TESTS))).toEqual([
       "Couldn't verify this answer: the last check (pytest -q || true) did not show a passing result (/verify status shows the checks).",
     ]);

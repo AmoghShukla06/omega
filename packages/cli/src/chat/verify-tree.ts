@@ -973,7 +973,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
     } else if (signal.state !== "passed") {
       const inconclusive = signal.state === "inconclusive";
       const notice = inconclusive
-        ? `the last check (${safeTuiDetailText(signal.command ?? "test/lint")}) ${signal.countsFailure === true ? "exited 0, but its output counts a failed test" : "did not show a passing result"}`
+        ? `the last check (${safeTuiDetailText(signal.command ?? "test/lint")}) ${signal.countsFailure === true ? "exited 0, but its output counts a failed test" : signal.lineFailed === true ? "was part of a command line that exited with an error" : "did not show a passing result"}`
         : checkWasDeclined(afterLastEdit)
           ? "a command was declined, and no test, lint or typecheck ran after the last change"
           : CLAIMS_CHECK_PASSED_RE.test(input.assistantText ?? "")
@@ -992,7 +992,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         code: signal.countsFailure === true ? "check-output-counts-failure" : "missing-verification-signal",
         severity: "warn",
         message: inconclusive
-          ? signal.countsFailure === true ? `The last check (${signal.command}) exited 0, but its output counts a failed test.` : `The last check (${signal.command}) did not show a result: no test ran, or its exit code was hidden.`
+          ? signal.countsFailure === true ? `The last check (${signal.command}) exited 0, but its output counts a failed test.` : signal.lineFailed === true ? `The last check (${signal.command}) was part of a command line that exited with an error, which may not be its own.` : `The last check (${signal.command}) did not show a result: no test ran, or its exit code was hidden.`
           : "Code files were modified with no passing test, lint, or typecheck command observed after the last edit.",
         ...(notice !== undefined ? { notice: `Couldn't verify this answer: ${notice} (/verify status shows the checks).` } : {})
       });

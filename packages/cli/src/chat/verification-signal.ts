@@ -6,7 +6,7 @@
  * starts no check (`pytest --version`, `--collect-only`, `cat jest.config.js`) says nothing, so it cannot clear an earlier
  * failure either. The exit code is the check's own only when nothing after it can hide it; behind `|| true`, a pipe or
  * `; echo done` the check's own summary has to show how it ended, and without one the run is `inconclusive`. So is a run
- * that reports it had no tests.
+ * that reports it had no tests. A command line that exited non-zero never counts as passed, whatever it printed.
  */
 import type { ToolResult } from "@omega/core";
 import { ownField } from "../own-fields.js";
@@ -42,6 +42,8 @@ export interface TurnVerificationSignal {
   readonly command?: string;
   /** The test run exited 0 although its own summary counts a failure. */
   readonly countsFailure?: true;
+  /** The command line exited non-zero, and the exit code may not be the check's own. */
+  readonly lineFailed?: true;
 }
 
 interface CheckRun {
@@ -49,6 +51,7 @@ interface CheckRun {
   readonly isTest: boolean;
   readonly command: string;
   readonly countsFailure: boolean;
+  readonly lineFailed: boolean;
 }
 
 /** A check tool named as a whole word (`npx vitest`, `uv run mypy`), not part of a file name (`jest.config.js`). */
@@ -65,9 +68,11 @@ const NESTED_SHELL = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z|da)?sh$/u;
 /** A check's summary that counts a failure, whichever runner wrote it. */
 const REPORTS_FAILURE =
   /(?<![\d.])[1-9]\d*\s+(?:failed|failing|failures?|errors?|problems?)\b|^\s*(?:#|\u2139)\s*fail\s+[1-9]|^\s*not ok\s+\d|^\s*(?:FAIL|FAILED)\b|\berror(?:\s+TS\d+|\[E\d+\]):/mu;
-/** A check's summary that counts at least one pass, or a linter's or type checker's clean line. */
-const REPORTS_PASS =
-  /(?<![\d.])[1-9]\d*\s+(?:passed|passing)\b|^\s*(?:#|\u2139)\s*pass\s+[1-9]|^\s*ok\s+\S|^\s*(?:OK|PASS)\b|^test result: ok\.\s+[1-9]|\bAll checks passed\b|\bSuccess: no issues found\b/mu;
+/** A test run's summary that counts at least one pass. */
+const REPORTS_TEST_PASS =
+  /(?<![\d.])[1-9]\d*\s+(?:passed|passing)\b|^\s*(?:#|\u2139)\s*pass\s+[1-9]|^\s*ok\s+\S|^\s*(?:OK|PASS)\b|^test result: ok\.\s+[1-9]/gmu;
+/** A linter's or type checker's clean line. */
+const REPORTS_CLEAN = /\bAll checks passed\b|\bSuccess: no issues found\b/gu;
 /** A test runner's own closing line that counts a failed test, strict enough to doubt an exit code of 0. */
 const SUMMARY_COUNTS_FAILURE =
   /^(?:#|\u2139)\s*fail\s+[1-9]|^\s*Tests:?\s+(?:.*\s)?[1-9]\d*\s+failed\b|^=*\s*(?:.*\s)?[1-9]\d*\s+(?:failed|errors?)\b.*\sin\s+[\d.]+m?s|^\s*[1-9]\d*\s+failing\s*$|^FAILED \((?:failures|errors)=|^test result: FAILED|^(?:--- FAIL:|FAIL(?:\t|$))|^\d+ examples?, [1-9]\d* failures?|^Tests: \d+.*(?:Failures|Errors): [1-9]/mu;
@@ -146,6 +151,22 @@ function exitIsHidden(pieces: readonly ShellPiece[], index: number): boolean {
   });
 }
 
+/** After the check, the line reads that check's exit code and ends with it: `…; exit ${PIPESTATUS[0]}`, `[ $? -eq 0 ]`. */
+function handsOnExitCode(after: readonly ShellPiece[]): boolean {
+  return (
+    after.some((piece) => /(?:^|\s)exit\s+"?\$/u.test(piece.text)) ||
+    /\$\?|\bPIPESTATUS\b/iu.test(after.at(-1)?.text ?? "")
+  );
+}
+
+/** How many times these streams report a pass, not counting a summary the command itself spells out. */
+function reportedPasses(text: string, line: string, tests: boolean): number {
+  const spelledOut = line.replace(/["']/gu, "\n");
+  const patterns = tests ? [REPORTS_TEST_PASS] : [REPORTS_TEST_PASS, REPORTS_CLEAN];
+  if (patterns.some((pattern) => spelledOut.match(pattern) !== null)) return 0;
+  return patterns.reduce((count, pattern) => count + (text.match(pattern)?.length ?? 0), 0);
+}
+
 function outputStreams(content: unknown): string[] {
   if (!isRecord(content)) return [];
   return [ownField(content, "stdout"), ownField(content, "stderr")].filter(
@@ -183,48 +204,52 @@ function readCheckRun(result: ToolResult): CheckRun | undefined {
   const line = ranCommand(result);
   const command = (line.length > 0 ? line : tool).slice(0, MAX_COMMAND_CHARS);
   const pieces = isShell ? flattenPieces(line) : [];
-  let hidden = false;
-  let isTest = !isShell;
-  if (isShell) {
-    // The last check in the line is the one whose exit code the line can still carry.
-    let last = -1;
-    for (let index = 0; index < pieces.length; index += 1) {
-      const check = checkPiece(pieces[index]!.text);
-      if (check === undefined) continue;
-      last = index;
-      isTest ||= check.isTest;
-    }
-    if (last === -1) return undefined;
-    hidden = pieces.some(
-      (piece, index) =>
-        index <= last && checkPiece(piece.text) !== undefined && exitIsHidden(pieces, index),
-    );
-  }
+  const checks = pieces.flatMap((piece, index) => {
+    const check = checkPiece(piece.text);
+    return check === undefined
+      ? []
+      : [{ index, isTest: check.isTest, hidden: exitIsHidden(pieces, index) }];
+  });
+  const lastCheck = checks.at(-1);
+  if (isShell && lastCheck === undefined) return undefined;
+  const isTest = !isShell || checks.some((check) => check.isTest);
   const streams = outputStreams(result.content);
   const text = streams.join("\n");
-  // A summary the command itself spells out (`; echo "3 passed"`) is not the check's.
-  const reportsPass = REPORTS_PASS.test(text) && !REPORTS_PASS.test(line.replace(/["']/gu, "\n"));
   const record = isRecord(result.content) ? result.content : undefined;
   // No exit code yet: a check started in the background.
-  if (isShell && (record === undefined || typeof ownField(record, "exitCode") !== "number"))
-    hidden = true;
+  const hasExit =
+    !isShell || (record !== undefined && typeof ownField(record, "exitCode") === "number");
+  const hidden = !hasExit || checks.some((check) => check.hidden);
+  // The last check in the line is the one whose exit code the line can still carry.
+  const exitIsTheChecks =
+    hasExit && (lastCheck?.hidden !== true || handsOnExitCode(pieces.slice(lastCheck.index + 1)));
+  // A clean lint, or one of two test runs, says nothing about a test run whose exit code was hidden.
+  const hidesTest = checks.some((check) => check.hidden && check.isTest);
+  const passesNeeded = hidesTest ? checks.filter((check) => check.isTest).length : 1;
+  const reportsPass = reportedPasses(text, line, hidesTest) >= passesNeeded;
   const exitFailed =
     deriveToolResultState({ name: result.name, ok: result.ok, content: result.content }) ===
     "failed";
   const countsFailure = isTest && !hidden && !exitFailed && summaryCountsFailure(streams);
   const outcome = ((): CheckRun["outcome"] => {
-    if (!hidden && exitFailed) return "failed";
+    if (exitFailed && exitIsTheChecks) return "failed";
     if (record !== undefined && ownField(record, "timedOut") === true) return "inconclusive";
     if (LAUNCHER_ERROR.test(text) || (NOTHING_RAN.test(text) && !reportsPass))
       return "inconclusive";
     if (countsFailure) return "inconclusive";
-    if (!hidden) return "passed";
-    if (REPORTS_FAILURE.test(text)) return "failed";
-    if (reportsPass) return "passed";
+    if (hidden && REPORTS_FAILURE.test(text)) return "failed";
+    if (exitFailed) return "inconclusive";
+    if (!hidden || reportsPass) return "passed";
     // A linter or type checker with nothing to say prints nothing.
-    return !isTest && !exitFailed && text.trim().length === 0 ? "passed" : "inconclusive";
+    return !isTest && text.trim().length === 0 ? "passed" : "inconclusive";
   })();
-  return { outcome, isTest, command, countsFailure: countsFailure && outcome === "inconclusive" };
+  return {
+    outcome,
+    isTest,
+    command,
+    countsFailure: countsFailure && outcome === "inconclusive",
+    lineFailed: hasExit && exitFailed && outcome === "inconclusive",
+  };
 }
 
 /** A shell or test tool call the user, or the rule their earlier decline set, refused: it never ran. */
@@ -264,5 +289,6 @@ export function readVerificationSignal(results: readonly ToolResult[]): TurnVeri
     state: last.outcome,
     command: last.command,
     ...(last.countsFailure ? { countsFailure: true as const } : {}),
+    ...(last.lineFailed ? { lineFailed: true as const } : {}),
   };
 }
