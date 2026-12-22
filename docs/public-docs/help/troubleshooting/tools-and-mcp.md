@@ -220,6 +220,18 @@ Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list an
 
 </details>
 
+## MCP server is still connecting
+
+Full-screen chat opens without a server that has not answered within 5 seconds, and `/mcp` lists it as `still connecting`. Its tools join the session when it answers. If it never does, chat reports the server as failed after 30 seconds; [probe it](#probe-and-reconnect-an-mcp-server) to see why. Line mode waits up to 30 seconds for each server before its first prompt.
+
+Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-STARTUP-003`). That message names the step that was stuck, such as the provider or the session store. Set `OMEGA_TUI_STARTUP_TIMEOUT_MS` to allow a slow machine more milliseconds. Messages you typed while chat was starting go back to the input box.
+
+<details><summary>Source</summary>
+
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3221`, `packages/cli/src/chat/tui/live-controller.ts:6151-6162`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:651-663`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:364`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3219`, `packages/cli/src/chat/tui/live-controller.ts:3223-3234`, `packages/cli/src/chat/tui/live-controller.ts:6126-6142`. Returned messages: `packages/cli/src/chat/tui/App.tsx:1753`.
+
+</details>
+
 ## MCP server disabled in full-screen chat
 
 For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name>" — <n> tools unloaded from this session; config kept. /mcp enable <name> re-loads them.` when it unloads more than one tool. A stale call to a tool removed from the current offer is refused with `tool withdrawn` and reason `removed`. Run `/mcp enable <name>`, not `/mcp reconnect <name>`, to load the disabled server. Check `/tools --mcp` afterward; if the enable reports a config update without tools, [probe the server](#probe-and-reconnect-an-mcp-server).

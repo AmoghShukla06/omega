@@ -32,6 +32,8 @@ node examples/cookbook/64-telegram-dm-bot/index.mjs
 <!-- output-of: node examples/cookbook/64-telegram-dm-bot/index.mjs -->
 ```text
 omega gateway — starting Omega on telegram (governed; approvals auto-denied in DMs)…
+  · connecting to Telegram (attempt 1)…
+  ✓ connected to Telegram
   ✓ live on telegram as echo · allowlist: 42
   DM your bot. Ctrl-C to stop.
 
@@ -58,7 +60,7 @@ exit 0. Bot API calls:
   -1001: I was shown 2 message(s) from you. Latest: and mine?
   42: I was shown 1 message(s) from you. Latest: hello in private
   -1001: Slash commands are turned off on this bot because it answers more than one user. Send your request as a plain message.
-rejected token -> exit 1: ✗ couldn't connect — check TELEGRAM_BOT_TOKEN (is it the real @BotFather token?).
+rejected token -> exit 1: ✗ Telegram connection failed: telegram getMe failed (401): Unauthorized
 ```
 
 The poller dispatches messages concurrently. The transcript groups the two DM outcomes by status, and lists group replies in incoming message order within each run. This is not a delivery-order guarantee.

@@ -2078,7 +2078,7 @@ The type (`packages/core/src/harness-os/sandbox/types.ts:159-189`) and the scrub
 
 `apparmorProfile` (default unset (`undefined`)): Explicit `--security-opt apparmor=<profile>` name. `"unconfined"` is always refused. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
-- `runtime` is the container CLI binary to run, `docker` by default. `defineHarness` passes it to the provider as `binaryPath`.
+- `runtime` is the container CLI binary to run. Unset, it is the Docker CLI found on `PATH`, or Podman where no Docker CLI is installed. `defineHarness` passes it to the provider as `binaryPath`.
 - `image` is the image every workspace runs, `alpine:latest` by default.
 - `network` is `none` by default; `bridge` and `host` open the network.
 - `memory` (`512m`), `cpus` (`1`) and `pidsLimit` (256) cap the container. Swap is pinned to `memory`, so swap is off.
@@ -2139,11 +2139,12 @@ Provider callback types: `packages/core/src/harness-os/sandbox-docker/types.ts:2
 
 </details>
 
-<!-- include: examples/docs/components/sandbox/options/container-sandbox-options/container.ts#L5-L21 -->
+<!-- include: examples/docs/components/sandbox/options/container-sandbox-options/container.ts#L5-L22 -->
 ```ts
 export async function main() {
-  const defaults = createContainerSandboxProvider({ user: null }).isolationPolicy; // (1)
+  const defaults = createContainerSandboxProvider({ binaryPath: "docker", user: null }).isolationPolicy; // (1)
   const custom = createContainerSandboxProvider({
+    binaryPath: "docker",
     image: "node:22-slim",
     network: "bridge", // (2)
     memory: "1g",
@@ -2161,20 +2162,20 @@ export async function main() {
 ```
 
 <!-- annotations -->
-1. The defaults, with `user: null` so the result is the same on every host.
+1. The defaults, with `binaryPath` and `user: null` set so the result is the same on every host.
 2. Each value becomes a flag of every container this provider starts. [ContainerSandboxExecInput](#containersandboxexecinput) shows the `docker run` line.
 3. `container: { runtime: "podman" }` on `defineHarness` builds the provider with this.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/options/container-sandbox-options/container.ts -->
 ```text
-defaults: {"binaryPath":"docker","image":"alpine:latest","network":"none","memory":"512m","cpus":"1","pidsLimit":256,"readOnlyRootfs":true,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true}
-custom:   {"binaryPath":"docker","image":"node:22-slim","network":"bridge","memory":"1g","cpus":"2","pidsLimit":128,"readOnlyRootfs":false,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true,"user":"1000:1000"}
+defaults: {"binaryPath":"docker","runtime":"docker","image":"alpine:latest","network":"none","memory":"512m","cpus":"1","pidsLimit":256,"readOnlyRootfs":true,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true}
+custom:   {"binaryPath":"docker","runtime":"docker","image":"node:22-slim","network":"bridge","memory":"1g","cpus":"2","pidsLimit":128,"readOnlyRootfs":false,"tmpfsSize":"64m","capDropAll":true,"noNewPrivileges":true,"user":"1000:1000"}
 runtime:  podman
 ```
 
 An option you leave unset keeps its hardened default: `custom` still drops every capability and blocks privilege escalation.
 
-The provider reads each field as the config holds it, itself or through its own class or base object. A field only `Object.prototype` holds (a prototype-pollution bug put it there) is absent, so its default applies and it changes none of a container's flags. The defaults are a read-only root filesystem with a `64m` `/tmp`, every capability dropped, `no-new-privileges`, image `alpine:latest`, `--memory 512m` with swap pinned to it, `--cpus 1`, `--pids-limit 256`, network `none` and binary `docker`. An unset `user` is chosen as described above.
+The provider reads each field as the config holds it, itself or through its own class or base object. A field only `Object.prototype` holds (a prototype-pollution bug put it there) is absent, so its default applies and it changes none of a container's flags. The defaults are a read-only root filesystem with a `64m` `/tmp`, every capability dropped, `no-new-privileges`, image `alpine:latest`, `--memory 512m` with swap pinned to it, `--cpus 1`, `--pids-limit 256`, and network `none`. An unset `binaryPath` uses the Docker CLI found on `PATH`, or Podman where no Docker CLI is installed. An unset `user` is chosen as described above.
 
 `createContainerSandboxProvider` refuses a config whose Proxy get trap answers a field with no property descriptor, or a different primitive from the descriptor. This includes an ordinary config with a Proxy on its prototype chain and a Proxy whose disagreeing descriptor is on its target's `Object.create` base. An accessor or an object value is not compared.
 

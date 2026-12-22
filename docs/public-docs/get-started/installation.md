@@ -107,11 +107,12 @@ omega doctor
 
 `omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none. Some Linux hosts also warn about the [shell sandbox](#before-you-start):
 
-```text title="Excerpt of the output, about 19 lines in full (your Node version and paths differ)"
+```text title="Excerpt of the output, about 20 lines in full (your Node version and paths differ)"
 omega doctor — checking your setup
 
   core
     ✓ Node.js · Node v22.23.5
+    ✓ Windows shell prerequisites · not applicable
     ✓ update cache · none yet
     ✓ browser tools · not ready: … Run npx -y playwright@1.65.1 install chromium
   model

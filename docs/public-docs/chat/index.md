@@ -317,14 +317,14 @@ echo "/forge" | omega chat --backend echo --json --forge-tools
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/toolbox.ts timeout=90 -->
 ```text
 $ echo "/tools" | omega chat --backend echo --json
-  51 built-in tools, 28 of them read-only, plus the browser tools when a browser is installed
+  52 built-in tools, 29 of them read-only, plus the browser tools when a browser is installed
   memory      4  remember, recall, forget, memory_status
   status      9  tooling_status, society_status, workflow_status, framework_status, harness_status, organism_status, realtime_status, safety_status, component_status
   teams      17  plan_task_tree, wide_research, delegate_to_society, start_background_task, request_background_merge, dispatch_task_tree, run_task_tree, task_tree_receipts, inspect_task_tree, drive_task_tree, continue_task_tree, advance_task_tree, run_task_tree_society, run_task_tree_direct, run_task_tree_elastic, inspect_background_tasks, continue_background_task
   web         4  fetch_url, web_search, web_fetch, web_fetch_many
   shell       2  terminal_exec, shell
   discovery   1  tool_search
-  files      14  file_list, file_read, extract_pdf, extract_spreadsheet, file_write, file_delete, file_move, grep, find_files, edit_file, shell_output, shell_kill, file_search, search_connectors
+  files      15  file_list, file_read, extract_pdf, extract_spreadsheet, file_write, file_delete, file_move, grep, find_files, edit_file, shell_output, shell_kill, file_search, workspace_search, search_connectors
 $ echo "/forge" | omega chat --backend echo --json --forge-tools
   enabled=true  tools: forge_tool, improve_tool
   adoption: test-gated: a forged tool is adopted only if its self-tests pass, then it is callable the same session

@@ -3,8 +3,9 @@
 import { createContainerSandboxProvider } from "@omega/core";
 
 export async function main() {
-  const defaults = createContainerSandboxProvider({ user: null }).isolationPolicy; // (1)
+  const defaults = createContainerSandboxProvider({ binaryPath: "docker", user: null }).isolationPolicy; // (1)
   const custom = createContainerSandboxProvider({
+    binaryPath: "docker",
     image: "node:22-slim",
     network: "bridge", // (2)
     memory: "1g",

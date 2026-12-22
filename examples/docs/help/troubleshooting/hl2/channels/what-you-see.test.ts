@@ -53,6 +53,7 @@ test("the live bot ignores a sender who is not on the allowlist and sends nothin
 test("the bot stops with exit 1 when Telegram refuses the token", async () => {
   assert.deepEqual(await bot("rejected"), [
     "$ omega gateway --platform telegram --allow 42 --backend echo",
+    "✗ Telegram connection failed: telegram getMe failed (401): Unauthorized",
     "✗ couldn't connect — check TELEGRAM_BOT_TOKEN (is it the real @BotFather token?).",
     "(exit status 1)"
   ]);
