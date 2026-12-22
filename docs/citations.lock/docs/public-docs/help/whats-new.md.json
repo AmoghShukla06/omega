@@ -33,7 +33,7 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:126-148": [{ "text": "export function gatewayStoreRootInside(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): string | undefined {", "sha": "068e7cbe675e" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:67-82": [{ "text": "export function gatewaySenderArgs(", "sha": "2a4ff0c06c3b" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:91-107": [{ "text": "/** The memory project of one sender when the bot admits more than one user: `<project>-<platform>-user-<id>`. */", "sha": "e336e66589d3" }],
-      "packages/cli/src/serve-token-command.ts:110-139": [{ "text": "/** Prints the token file's digest (0), or why it could not (1, on standard error); the token itself is not printed. */", "sha": "c4d88aeaa662" }],
+      "packages/cli/src/serve-token-command.ts:110-139": [{ "text": "/** Prints the token file's digest (0), or why it could not (1, on standard error); the token itself is not printed. */", "sha": "fd0e009a5518" }],
       "packages/cli/src/serve-token-command.ts:13-45": [{ "text": "/** Where `omega serve token` keeps the bearer token, relative to the current directory, unless --file names another. */", "sha": "8e1c638b79f9" }],
       "packages/cli/src/society-run-command.ts:1-24": [{ "text": "/**", "sha": "f518bbd3bb14" }],
       "packages/cli/src/society-run-command.ts:239-368": [{ "text": "export async function runSocietyRunSubcommand(args: readonly string[], io: SocietyRunIo): Promise<number> {", "sha": "b9162a2bda66" }],

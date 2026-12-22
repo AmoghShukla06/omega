@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/upgrading.md": {
       "install.sh:1-12": [{ "text": "#!/usr/bin/env bash", "sha": "3180f9d2c960" }],
-      "packages/agent-server/src/serve/agent-server.ts:319": [{ "text": "const studioPage = !uiDisabled && (studioOption ?? (!noStudioEnv && !openAddress));", "sha": "d9e833e9af58" }],
+      "packages/agent-server/src/serve/agent-server.ts:320": [{ "text": "const studioPage = !uiDisabled && (studioOption ?? (!noStudioEnv && !openAddress));", "sha": "d9e833e9af58" }],
       "packages/agent-server/src/serve/mounts/channels-telegram.ts:642-645": [{ "text": "// One conversation per DM chat (and topic), and per member in a group or channel. A DM keeps its pre-member key.", "sha": "d7a43e7abffc" }],
       "packages/cli/scripts/apply-bundle-swap.sh:169-196": [{ "text": "KEEP_FAILURE=\"\"", "sha": "53fd907be770" }],
       "packages/cli/src/auth-claude-routes.ts:294-342": [{ "text": "/**", "sha": "253e4c991521" }],
@@ -103,7 +103,7 @@
       "packages/cli/src/update/update-command.ts:576-590": [{ "text": "return [`  ↑ omega ${outcome.manifest.version} available — re-run with --yes to install.\\n`, 0];", "sha": "19ee43f1bafa" }],
       "packages/cli/src/update/update-command.ts:626-692": [{ "text": "* checkout undo the last update themselves (bundle-rollback.ts, checkout-rollback.ts). npm owns a registry", "sha": "96837517f564" }],
       "packages/cli/src/update/update-command.ts:97-117": [{ "text": "export function classifyInstall(facts: InstallFacts): InstallMethod {", "sha": "a4f066cba1f6" }],
-      "packages/cli/src/web-approval-gate.ts:185-201": [{ "text": "/**", "sha": "57665bf1b02d" }],
+      "packages/cli/src/web-approval-gate.ts:207-223": [{ "text": "/**", "sha": "57665bf1b02d" }],
       "packages/core/src/a2a-client.ts:1012-1094": [{ "text": "async fetchAgentCard(options: A2AClientRequestOptions = {}): Promise<A2AAgentCardDiscoveryResult> {", "sha": "294e4127a343" }],
       "packages/core/src/a2a-client.ts:1956-1963": [{ "text": "private async exchangeContext(options: A2AClientRequestOptions): Promise<A2AExchangeContext> {", "sha": "fda4ac4df9d6" }],
       "packages/core/src/a2a-client.ts:2098-2113": [{ "text": "/**", "sha": "0c819d8bef7f" }],
@@ -191,7 +191,7 @@
       "packages/core/src/model-call-deadline.ts:1-39": [{ "text": "/**", "sha": "16ed6e1d5f98" }],
       "packages/core/src/model-http-fetch.ts:277-293": [{ "text": "get(target, prop) {", "sha": "8c810fba8a92" }],
       "packages/core/src/model-http-fetch.ts:42-275": [{ "text": "/** The default idle limit: far above a long silent model call, low enough that a dead connection still ends. */", "sha": "a2994cc30ccc" }],
-      "packages/core/src/model-retry.ts:270-347": [{ "text": "return (provider as { [RETRY_INNER]?: unknown })[RETRY_INNER] !== undefined;", "sha": "557a0a7ddab4" }],
+      "packages/core/src/model-retry.ts:270-347": [{ "text": "return (provider as { [RETRY_INNER]?: unknown })[RETRY_INNER] !== undefined;", "sha": "63105dc2a12e" }],
       "packages/core/src/model-stream-integrity.ts:22-87": [{ "text": "/** The `code` of {@link ModelStreamInterruptedError}. */", "sha": "cf9c7a010fed" }],
       "packages/core/src/models.ts:3469-3474": [{ "text": "/**", "sha": "d9fc5c3218c5" }],
       "packages/core/src/models.ts:4829-4832": [{ "text": "/** Always `false`. @deprecated The provider adds no system text in any auth mode. */", "sha": "69b7f26ad81b" }],

@@ -238,7 +238,7 @@ data: {"kind":"studio.end","runId":"workflow_run_e744e5d4-86e1-4ad0-a20e-146a7ba
 
 <details><summary>Source</summary>
 
-The route, its resume and its two markers: `packages/studio/src/stream/run-stream.ts:28-61`; the route table: `packages/studio/src/routes/stream.ts:12-16`; the content type: `packages/studio/src/stream/sse-writer.ts:58-61`; heartbeat comments: `packages/studio/src/stream/sse-writer.ts:83`. `omega runs stream` prints `-` as the id of both markers: `packages/cli/src/runs-remote.ts:866`.
+The route, its resume and its two markers: `packages/studio/src/stream/run-stream.ts:28-61`; the route table: `packages/studio/src/routes/stream.ts:12-16`; the content type: `packages/studio/src/stream/sse-writer.ts:58-61`; heartbeat comments: `packages/studio/src/stream/sse-writer.ts:83`. `omega runs stream` prints `-` as the id of both markers: `packages/cli/src/runs-remote.ts:869`.
 
 </details>
 

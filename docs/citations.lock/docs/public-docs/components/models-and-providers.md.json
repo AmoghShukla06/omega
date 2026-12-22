@@ -46,7 +46,7 @@
       "packages/core/src/model-retry.ts:376-382": [{ "text": "", "sha": "b9db17d2befb" }],
       "packages/core/src/model-retry.ts:390-394": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "8d81428d96d2" }],
       "packages/core/src/model-retry.ts:390-422": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "c19d29f27fa3" }],
-      "packages/core/src/model-retry.ts:390-532": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "1b030c3974f4" }],
+      "packages/core/src/model-retry.ts:390-532": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "365b8fb09198" }],
       "packages/core/src/model-retry.ts:40-46": [{ "text": "/** Finite, bounded defaults shared by all model-provider transport wrappers. */", "sha": "cbf733ec90eb" }],
       "packages/core/src/model-retry.ts:534-589": [{ "text": "if (inner.stream !== undefined) {", "sha": "441f56e0973f" }],
       "packages/core/src/model-retry.ts:707-709": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],

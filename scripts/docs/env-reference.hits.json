@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5090,
+    "filesScanned": 5097,
     "variables": 651,
     "documented": 521,
     "undocumented": 130,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 139,
-    "readSites": 680,
+    "readSites": 681,
     "namedSites": 847
   },
   "describedButNotFound": [
@@ -3256,7 +3256,8 @@
       ],
       "reads": [
         "packages/cli/src/chat/backend-resolution.ts:609",
-        "packages/cli/src/web-command.ts:190"
+        "packages/cli/src/web-command.ts:194",
+        "packages/cli/src/web-command.ts:509"
       ],
       "named": [],
       "literals": []
@@ -3491,7 +3492,7 @@
       ],
       "reads": [
         "packages/cli/src/code-worker-chat-runtime.ts:317",
-        "packages/cli/src/web-command.ts:1857"
+        "packages/cli/src/web-command.ts:1893"
       ],
       "named": [],
       "literals": []
@@ -3872,7 +3873,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/serve/agent-server.ts:237"
+        "packages/agent-server/src/serve/agent-server.ts:238"
       ],
       "literals": []
     },
@@ -5262,7 +5263,7 @@
         "packages/cli/src/cli-main.ts:7964",
         "packages/cli/src/model-command.ts:979",
         "packages/cli/src/model-command.ts:1006",
-        "packages/cli/src/web-command.ts:192",
+        "packages/cli/src/web-command.ts:196",
         "packages/core/src/clth-fusion.ts:157",
         "packages/model-chat-provider/src/index.ts:124",
         "packages/model-chat-provider/src/index.ts:227",
@@ -6436,7 +6437,7 @@
         "packages/cli/src/runs-evaluate.ts:252",
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
-        "packages/cli/src/runs-remote.ts:581",
+        "packages/cli/src/runs-remote.ts:584",
         "packages/cli/src/runs-search-remote.ts:269",
         "packages/cli/src/runs-state.ts:150",
         "packages/cli/src/runs-watch.ts:152",
@@ -6463,7 +6464,7 @@
         "packages/cli/src/runs-evaluate.ts:252",
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
-        "packages/cli/src/runs-remote.ts:581",
+        "packages/cli/src/runs-remote.ts:584",
         "packages/cli/src/runs-search-remote.ts:269",
         "packages/cli/src/runs-state.ts:150",
         "packages/cli/src/runs-watch.ts:152",
@@ -6477,7 +6478,7 @@
         "packages/cli/src/runs-evaluate.ts:271",
         "packages/cli/src/runs-feedback.ts:210",
         "packages/cli/src/runs-memory.ts:163",
-        "packages/cli/src/runs-remote.ts:650",
+        "packages/cli/src/runs-remote.ts:653",
         "packages/cli/src/runs-search-remote.ts:285",
         "packages/cli/src/runs-state.ts:169",
         "packages/cli/src/runs-watch.ts:166",
@@ -6849,7 +6850,7 @@
         "@omega/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/agent-server.ts:223"
+        "packages/agent-server/src/serve/agent-server.ts:224"
       ],
       "named": [],
       "literals": []
@@ -6876,7 +6877,7 @@
         "packages/agent-server/src/deploy/local-docker.ts:2528"
       ],
       "named": [
-        "packages/agent-server/src/serve/agent-server.ts:239"
+        "packages/agent-server/src/serve/agent-server.ts:240"
       ],
       "literals": []
     },

@@ -186,7 +186,7 @@ Each card URL serves JSON-RPC 1.0 and 0.3, with HTTP+JSON under `/v1`. At startu
 - `packages/agent-server/src/serve/front-server.ts:221-226`
 - `packages/cli/src/serve-command.ts:328-341`
 - `packages/cli/src/serve-command.ts:483-497`
-- `packages/agent-server/src/serve/agent-server.ts:631-636`
+- `packages/agent-server/src/serve/agent-server.ts:633-638`
 - `packages/agent-server/src/serve/mounts/a2a.test.ts:1409-1422`
 
 </details>

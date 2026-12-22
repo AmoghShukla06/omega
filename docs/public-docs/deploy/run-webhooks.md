@@ -5,7 +5,7 @@ A run request can name a webhook destination. The server records the end of each
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/agent-server.ts:289`, `packages/agent-server/src/serve/agent-server.ts:398-404` and `packages/agent-server/src/serve/agent-server.ts:558-559`: Startup loads delivery configuration, opens the persistent notice store and starts the configured sender.
+- `packages/agent-server/src/serve/agent-server.ts:290`, `packages/agent-server/src/serve/agent-server.ts:400-406` and `packages/agent-server/src/serve/agent-server.ts:560-561`: Startup loads delivery configuration, opens the persistent notice store and starts the configured sender.
 - `packages/studio/src/runs/run-index.ts`: `StudioRunIndex.settle` and `inOneWrite`: Terminal state changes and notice queueing share one transaction.
 
 </details>
@@ -30,7 +30,7 @@ Do not also configure `OMEGA_RUN_EVENTS_URL`, `OMEGA_RUN_EVENTS_KEY_ID`, `OMEGA_
 - `packages/agent-server/src/serve/run-events/config.ts:27-34`: Direct mode accepts 1-32 canonical HTTPS origins with bounded lengths.
 - `packages/agent-server/src/serve/run-events/config.ts:74-126`: Exclusive delivery modes, one-shot credential consumption, stamp validation and worker-environment stripping.
 - `packages/agent-server/src/serve/run-events/config.ts:131-144`: A single final newline is removed; absent, empty or unremovable signing files are unusable.
-- `packages/agent-server/src/serve/agent-server.ts:288-296`, `packages/agent-server/src/serve/agent-server.ts:354-357`: Credential loading and environment filtering occur before worker startup.
+- `packages/agent-server/src/serve/agent-server.ts:289-297`, `packages/agent-server/src/serve/agent-server.ts:355-358`: Credential loading and environment filtering occur before worker startup.
 
 </details>
 
@@ -96,7 +96,7 @@ The stored protocol prevents changing modes from reinterpreting an old central o
 - `packages/agent-server/src/serve/run-events/sender.ts:260-301`: Direct 2xx versus central 202 acknowledgement, permanent rejection, transport-derived codes, jittered backoff and housekeeping.
 - `packages/agent-server/src/serve/run-events/sender.ts:361-368`: Retry-After accepts seconds or dates, capped at 15 minutes.
 - `packages/studio/src/runs/run-index.ts`: `StudioRunNotices.due`, `sent`, `rejected`, `retryLater`, `expire`, `capPending` and `purge`: Environment-scoped delivery, saved acknowledgement status, insertion-age expiry, pending-cap eviction and settled-notice purge.
-- `packages/agent-server/src/serve/agent-server.ts:612-626`: Shutdown attempts a bounded flush before closing the store.
+- `packages/agent-server/src/serve/agent-server.ts:614-628`: Shutdown attempts a bounded flush before closing the store.
 
 </details>
 

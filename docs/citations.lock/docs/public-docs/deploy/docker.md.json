@@ -27,11 +27,11 @@
       "packages/cli/src/update/release-source.ts:371-379": [{ "text": "export function resolveReleaseSource(env: NodeJS.ProcessEnv = process.env): {", "sha": "9b241a99d40e" }],
       "packages/cli/src/update/update-command.ts:408-415": [{ "text": "async function runBundleUpdate(input: {", "sha": "991a4d9a0ab6" }],
       "packages/cli/src/update/update-command.ts:621-623": [{ "text": "", "sha": "bf897b89b0aa" }],
-      "packages/cli/src/web-command.ts:154-169": [{ "text": "/**", "sha": "754dabe76440" }],
-      "packages/cli/src/web-command.ts:1835-1850": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2a8ba4ac8276" }],
-      "packages/cli/src/web-command.ts:1891-1905": [{ "text": "} catch (error) {", "sha": "90d0126e4f75" }],
-      "packages/cli/src/web-command.ts:387": [{ "text": "const host = options.host ?? \"127.0.0.1\";", "sha": "18aa882bbe65" }],
-      "packages/cli/src/web-command.ts:637-639": [{ "text": "close: () =>", "sha": "746cc67c8db9" }],
+      "packages/cli/src/web-command.ts:158-173": [{ "text": "/**", "sha": "754dabe76440" }],
+      "packages/cli/src/web-command.ts:1871-1886": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2a8ba4ac8276" }],
+      "packages/cli/src/web-command.ts:1937-1951": [{ "text": "const stopped = new Promise<void>((resolve) => {", "sha": "c6d8ca98232b" }],
+      "packages/cli/src/web-command.ts:408": [{ "text": "const host = webBindHost(options.host ?? \"127.0.0.1\");", "sha": "ed8964756095" }],
+      "packages/cli/src/web-command.ts:671": [{ "text": "close: (graceMs) => turns.stop(server, graceMs)", "sha": "4fb9f06e04cf" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }]
     }
   }

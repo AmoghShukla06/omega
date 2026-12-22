@@ -6,8 +6,8 @@
       "packages/cli/src/runs-cost.ts:211": [{ "text": "function runsCell(stats: Stats): string { return stats.unreadable > 0 ? `${stats.runs} (${stats.unreadable} unreadable)` : String(stats.runs); }", "sha": "63ff90f3f92c" }],
       "packages/cli/src/runs-cost.ts:413-421": [{ "text": "export interface RunsReportRefusal { readonly code: \"RUNS_REPORT_UNREADABLE\"; readonly cause: string; readonly next: string }", "sha": "d3fce4fcb691" }],
       "packages/cli/src/runs-cost.ts:529-530": [{ "text": "unreadable: unreadable.length, incomplete: total.costIncomplete, unconfirmed: shrank !== undefined, ...(refusedCount > 0 ? { refused: refusedCount } : {}),", "sha": "c8ec0e8db40b" }],
-      "packages/cli/src/runs-remote.ts:566-877": [{ "text": "export async function runsRemoteCommand(args: readonly string[], stdout: (text: string) => void, stderr: (text: string) => void = stdout,", "sha": "9bdc82acdd76" }],
-      "packages/cli/src/runs-remote.ts:878-1043": [{ "text": "/**", "sha": "3144a8956229" }],
+      "packages/cli/src/runs-remote.ts:569-880": [{ "text": "export async function runsRemoteCommand(args: readonly string[], stdout: (text: string) => void, stderr: (text: string) => void = stdout,", "sha": "9bdc82acdd76" }],
+      "packages/cli/src/runs-remote.ts:881-1046": [{ "text": "/**", "sha": "3144a8956229" }],
       "packages/cli/src/runs-stats.ts:274-275": [{ "text": "noTiming: { count: noTiming.length, runs: first(noTiming.map((run) => run.id), NO_NAME_LIMIT) }, unconfirmed: shrank !== undefined, gates: verdicts,", "sha": "9e4cb750b7e6" }],
       "packages/cli/src/runs-stats.ts:302": [{ "text": "const cells = (label: string, g: Group) => [label, g.unreadable > 0 ? `${g.runs} (${g.unreadable} unreadable)` : String(g.runs), String(g.finished), ...present.map((s) => String(g.statuses.get(s) ?? 0)), percent(g.errorRate), duration(g.p50Ms),", "sha": "4475d8c1861c" }],
       "packages/cli/src/runs-stats.ts:324": [{ "text": "if (reportRefusal !== undefined) { stderr(runsReportRefusalText(reportRefusal)); return 1; }", "sha": "28dfb95011dd" }]

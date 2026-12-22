@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/run-webhooks.md": {
-      "packages/agent-server/src/serve/agent-server.ts:288-296": [{ "text": "// Read once, before anything starts: the secret file is removed and every channel's credentials are held/registered.", "sha": "01f591a0dd17" }],
-      "packages/agent-server/src/serve/agent-server.ts:289": [{ "text": "const runEvents = readServeRunEvents(options.env ?? process.env, { warn: (line) => { process.stderr.write(`${line}\\n`); } });", "sha": "4fdb2c1d9ca8" }],
-      "packages/agent-server/src/serve/agent-server.ts:354-357": [{ "text": "const worker = await StudioWorkerHost.start({", "sha": "d9efc8fbfd5d" }],
-      "packages/agent-server/src/serve/agent-server.ts:398-404": [{ "text": "devStore = await StudioDevStore.open({", "sha": "ae7b65d84cbb" }],
-      "packages/agent-server/src/serve/agent-server.ts:558-559": [{ "text": "const sender = runEvents.credential === undefined ? undefined : new ServeRunEventsSender({ notices: serveRunEventsNotices(store), credential: runEvents.credential });", "sha": "4c32ae74ee7f" }],
-      "packages/agent-server/src/serve/agent-server.ts:612-626": [{ "text": "pendingNotices = await sender?.flush(options.runEventsFlushMs ?? DEFAULT_RUN_EVENTS_FLUSH_MS);", "sha": "00c7b7b6729d" }],
+      "packages/agent-server/src/serve/agent-server.ts:289-297": [{ "text": "// Read once, before anything starts: the secret file is removed and every channel's credentials are held/registered.", "sha": "01f591a0dd17" }],
+      "packages/agent-server/src/serve/agent-server.ts:290": [{ "text": "const runEvents = readServeRunEvents(options.env ?? process.env, { warn: (line) => { process.stderr.write(`${line}\\n`); } });", "sha": "4fdb2c1d9ca8" }],
+      "packages/agent-server/src/serve/agent-server.ts:355-358": [{ "text": "const worker = await StudioWorkerHost.start({", "sha": "d9efc8fbfd5d" }],
+      "packages/agent-server/src/serve/agent-server.ts:400-406": [{ "text": "devStore = await StudioDevStore.open({", "sha": "ae7b65d84cbb" }],
+      "packages/agent-server/src/serve/agent-server.ts:560-561": [{ "text": "const sender = runEvents.credential === undefined ? undefined : new ServeRunEventsSender({ notices: serveRunEventsNotices(store), credential: runEvents.credential });", "sha": "4c32ae74ee7f" }],
+      "packages/agent-server/src/serve/agent-server.ts:614-628": [{ "text": "pendingNotices = await sender?.flush(options.runEventsFlushMs ?? DEFAULT_RUN_EVENTS_FLUSH_MS);", "sha": "00c7b7b6729d" }],
       "packages/agent-server/src/serve/run-events/config.ts:105-118": [{ "text": "const notices: StudioRunEventsOptions = { environment, revision, ...(directOrigins === undefined ? {} : { directOrigins }) };", "sha": "901a8b7711cd" }],
       "packages/agent-server/src/serve/run-events/config.ts:131-144": [{ "text": "function consumeSecretFile(file: string, unlink: (file: string) => void): SecretRead {", "sha": "ea173003565a" }],
       "packages/agent-server/src/serve/run-events/config.ts:146-195": [{ "text": "/** Validate only after consumption and environment stripping; never expose parse errors or header values. */", "sha": "7e025c8342d8" }],
