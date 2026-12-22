@@ -162,9 +162,7 @@ export interface SwarmHub {
   }): { readonly accepted: boolean };
   results(swarmId: string, after?: number): readonly SwarmResult[];
   appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
-  createEvent(
-    input: Parameters<SwarmBoardStore["createEvent"]>[0],
-  ): SocietyTreeStreamEvent;
+  createEvent(input: Parameters<SwarmBoardStore["createEvent"]>[0]): SocietyTreeStreamEvent;
   subscribeEvents(swarmId: string, view: SwarmBoardView, after?: string): SwarmBoardSubscription;
   queryMembers(swarmId: string, query?: SwarmBoardMemberQuery): SwarmBoardMemberPage;
   authorize(swarmId: string, token: string | undefined): boolean;
@@ -449,7 +447,9 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     }
   };
   const leasedItem = (swarm: string, leaseId: string, fence: number | undefined) => {
-    const leased = queue.list({ state: "leased" }).find((candidate) => candidate.leaseId === leaseId);
+    const leased = queue
+      .list({ state: "leased" })
+      .find((candidate) => candidate.leaseId === leaseId);
     if (leased === undefined) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
     const { meta } = decodeItem(leased);
     if (meta.swarmId !== swarm)

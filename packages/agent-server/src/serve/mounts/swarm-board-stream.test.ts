@@ -187,14 +187,10 @@ describe("swarm board stream", () => {
     response.emit("close");
     await serving;
     expect(response.status).toBe(200);
-    expect(response.frames().map((frame) => frame.id)).toEqual([
-      "run-1:2",
-      "run-1:3",
-      "run-1:4",
-    ]);
-    expect(response.frames().map((frame) => (frame.data as SocietyTreeStreamEvent).sequence)).toEqual(
-      sent.slice(2).map((event) => event.sequence),
-    );
+    expect(response.frames().map((frame) => frame.id)).toEqual(["run-1:2", "run-1:3", "run-1:4"]);
+    expect(
+      response.frames().map((frame) => (frame.data as SocietyTreeStreamEvent).sequence),
+    ).toEqual(sent.slice(2).map((event) => event.sequence));
     close();
   });
 
@@ -272,15 +268,21 @@ describe("swarm board stream", () => {
       hub.queryMembers("alpha", { q: id }).members.find((member) => member.id === id);
     const a = (await hub.lease({ swarmId: "alpha", workerId: "worker-1", waitMs: 0 }))!;
     expect(status("task-a")).toMatchObject({ status: "running", placement: "remote" });
-    expect(hub.progress({ swarmId: "alpha", leaseId: a.leaseId, lastLine: "x", tokens: 10 })).toEqual({
+    expect(
+      hub.progress({ swarmId: "alpha", leaseId: a.leaseId, lastLine: "x", tokens: 10 }),
+    ).toEqual({
       accepted: true,
     });
     now += 200;
-    expect(hub.progress({ swarmId: "alpha", leaseId: a.leaseId, lastLine: "y", tokens: 25 })).toEqual({
+    expect(
+      hub.progress({ swarmId: "alpha", leaseId: a.leaseId, lastLine: "y", tokens: 25 }),
+    ).toEqual({
       accepted: false,
     });
     now += 1_000;
-    expect(hub.progress({ swarmId: "alpha", leaseId: a.leaseId, lastLine: "z", tokens: 40 })).toEqual({
+    expect(
+      hub.progress({ swarmId: "alpha", leaseId: a.leaseId, lastLine: "z", tokens: 40 }),
+    ).toEqual({
       accepted: true,
     });
     expect(status("task-a")?.spend.tokens).toBe(40);

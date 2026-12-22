@@ -506,7 +506,8 @@ export function createSwarmBoardStore(options: SwarmBoardStoreOptions = {}): Swa
       const state = stateFor(swarmId);
       const limit = Math.min(200, Math.max(1, Math.floor(query.limit ?? 50)));
       const offset = query.cursor === undefined || query.cursor === "" ? 0 : Number(query.cursor);
-      if (!Number.isSafeInteger(offset) || offset < 0) throw new RangeError("Invalid member cursor.");
+      if (!Number.isSafeInteger(offset) || offset < 0)
+        throw new RangeError("Invalid member cursor.");
       const view = state.model.view({
         filter: {
           ...(query.status === undefined ? {} : { status: query.status }),
