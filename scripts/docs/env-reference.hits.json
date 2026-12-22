@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5090,
+    "filesScanned": 5092,
     "variables": 651,
     "documented": 521,
     "undocumented": 130,
@@ -127,7 +127,7 @@
       "packages/cli/src/cli-strict-flags.ts:17",
       "packages/cli/src/cli-strict-flags.ts:26",
       "packages/cli/src/deploy-build-overrides.ts:17",
-      "packages/cli/src/telemetry/schema.ts:407"
+      "packages/cli/src/telemetry/schema.ts:411"
     ],
     "OMEGA_COMPACTION_REFUSED": [
       "packages/agent-harness/src/agents/compaction-budget.ts:6",

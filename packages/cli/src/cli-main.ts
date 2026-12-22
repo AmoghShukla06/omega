@@ -12145,7 +12145,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     await fn();
   } catch (error) {
     threw = true;
-    if (telemetry.isEnabled() && !telemetryMod.isExpectedCliUserError(error)) {
+    if (telemetry.isEnabled() && !telemetryMod.isExpectedCliUserError(error, command)) {
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
         surface,

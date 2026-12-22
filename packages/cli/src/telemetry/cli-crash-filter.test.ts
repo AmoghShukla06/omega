@@ -1,9 +1,27 @@
-import { type AgentContract, assertAgentContractReady, assertAgentSpec } from "@omega/core";
+import { type AgentSpec, ToolRegistry, assertAgentContractReady, assertAgentSpec, createAgentContract } from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
 import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
 import { claimRemoteRun } from "../omega-server-client.js";
 import { isExpectedCliUserError, sanitizeCliSubcommand } from "./schema.js";
+
+const thrownBy = (run: () => void): Error => {
+  try {
+    run();
+  } catch (error) {
+    return error as Error;
+  }
+  throw new Error("expected a refusal");
+};
+const invalidSpec = (spec: unknown = { id: "demo", name: "Demo" }): Error => thrownBy(() => assertAgentSpec(spec));
+const blockedContract = (tool = "search_docs"): Error =>
+  thrownBy(() =>
+    assertAgentContractReady(
+      createAgentContract({ id: "demo", name: "Demo", model: "echo", instructions: "Help.", tools: [tool] } as AgentSpec, {
+        tools: new ToolRegistry(),
+      }),
+    ),
+  );
 
 describe("isExpectedCliUserError", () => {
   it("classifies unknown commands and usage errors as expected user errors", () => {
@@ -39,42 +57,45 @@ describe("isExpectedCliUserError", () => {
     expect(isExpectedCliUserError(new TypeError(codeWorkerMissingKeyEnvMessage("OPENAI_API_KEY")))).toBe(false);
   });
 
-  it("classifies core's refusals of an agent spec as expected user errors, not crashes", () => {
-    const thrownBy = (run: () => void): Error => {
-      try {
-        run();
-      } catch (error) {
-        return error as Error;
+  describe("core's refusal of an agent spec", () => {
+    it("is an expected user error in a command that takes the user's spec", () => {
+      expect(invalidSpec().message).toMatch(/^Invalid AgentSpec:\n/u);
+      expect(blockedContract().message).toMatch(/^Agent contract blocked:\n/u);
+      for (const command of ["run", "contract", "eval", "simulate", "optimize", "release"]) {
+        expect(isExpectedCliUserError(invalidSpec(), command)).toBe(true);
+        expect(isExpectedCliUserError(blockedContract(), command)).toBe(true);
       }
-      throw new Error("expected a refusal");
-    };
-    const invalidSpec = thrownBy(() => assertAgentSpec({ id: "demo", name: "Demo" }));
-    const blockedContract = thrownBy(() =>
-      assertAgentContractReady({
-        status: "blocked",
-        issues: [
-          {
-            severity: "error",
-            path: "$.tools[0]",
-            message: "No tool is registered for 'search_docs'.",
-          },
-        ],
-      } as unknown as AgentContract),
-    );
-    expect(invalidSpec.message).toMatch(/^Invalid AgentSpec:\n/u);
-    expect(blockedContract.message).toMatch(/^Agent contract blocked:\n/u);
-    expect(isExpectedCliUserError(invalidSpec)).toBe(true);
-    expect(isExpectedCliUserError(blockedContract)).toBe(true);
-    // The same text on a runtime bug, or quoted inside another failure, is still a crash.
-    expect(isExpectedCliUserError(new TypeError(blockedContract.message))).toBe(false);
-    expect(isExpectedCliUserError(new Error(`Worker died: ${blockedContract.message}`))).toBe(false);
+    });
+
+    it("is a crash in a command whose agent Omega builds", () => {
+      for (const command of ["bench", "chat", "code-worker", "society", "worker", "unlisted", undefined]) {
+        expect(isExpectedCliUserError(invalidSpec(), command)).toBe(false);
+        for (const tool of ["search_docs", "network_probe", "cancel_order", "wait_timeout"]) {
+          expect(isExpectedCliUserError(blockedContract(tool), command)).toBe(false);
+        }
+      }
+    });
+
+    it("is a crash when the same text is on a runtime bug, a wrapper or another failure", () => {
+      const { message } = blockedContract();
+      class WrappedError extends Error {
+        override readonly name = "WrappedError";
+      }
+      expect(isExpectedCliUserError(new TypeError(message), "run")).toBe(false);
+      expect(isExpectedCliUserError(new WrappedError(message), "run")).toBe(false);
+      expect(isExpectedCliUserError(new Error(`Worker died: ${message}`), "run")).toBe(false);
+    });
   });
 
-  it("keeps an invalid agent spec that a server returned as a crash, and names the server", async () => {
-    vi.stubGlobal(
-      "fetch",
-      async () => new Response(JSON.stringify({ record: { id: "run_demo", agent: { id: "demo" } } })),
-    );
+  it("keeps an invalid agent spec in a server's run record as a crash that names the server", async () => {
+    const agent = {
+      id: "demo",
+      name: "Demo",
+      model: "echo",
+      instructions: "Help.",
+      sandbox: { mode: "local", network: 1, timeoutMs: "x" },
+    };
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ record: { id: "run_demo", agent } })));
     try {
       const error = await claimRemoteRun("http://127.0.0.1:8787", { headers: {} } as never, {}).then(
         () => undefined,
@@ -84,7 +105,7 @@ describe("isExpectedCliUserError", () => {
       expect((error as Error).message).toMatch(
         /^Omega server returned a run record with an invalid agent spec: Invalid AgentSpec:\n/u,
       );
-      expect(isExpectedCliUserError(error)).toBe(false);
+      for (const command of ["worker", "run", undefined]) expect(isExpectedCliUserError(error, command)).toBe(false);
     } finally {
       vi.unstubAllGlobals();
     }
