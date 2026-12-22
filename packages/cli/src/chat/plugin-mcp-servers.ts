@@ -11,13 +11,15 @@
 import { createHash } from "node:crypto";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
-import { resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type OmegaPluginSkip } from "@omega/core";
+import { resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type InstalledOmegaPlugin, type OmegaPluginSkip } from "@omega/core";
 import { connectBaseHomeDir, connectHomeDir } from "../connect/store.js";
 import { installedPluginRecord, loadPluginFromDirectory, omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
 import { resolvePluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import { pluginUnconfinedAnswer } from "./plugin-confinement.js";
 import { ownField } from "../own-fields.js";
+import { maskForDisplay } from "../environment-variable-name.js";
+import { printableName } from "./directory-trust-preview.js";
 
 export interface PluginMcpServersResult {
   readonly servers: readonly ChatMcpServerConfig[];
@@ -92,6 +94,9 @@ export interface PluginMcpServersOptions {
   readonly integrityOf?: typeof pluginIntegrityCheck;
 }
 
+/** A folder the user named, for one line of terminal text: masked, and with control characters escaped. */
+const displayPath = (value: string): string => printableName(maskForDisplay(value));
+
 /** Extension failures are reported without exposing registry contents or thrown error text. */
 function pluginFailureSkip(note: string, detail: string): OmegaPluginSkip {
   return {
@@ -119,13 +124,21 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
   try {
     const registry = (options.readRegistry ?? readPluginRegistry)(env, reportRegistryFailure);
     const skipped = registryFailure === undefined ? [] : [registryFailure];
-    const devPlugins = (options.pluginDirectories ?? []).flatMap((root) => {
+    const devPlugins: InstalledOmegaPlugin[] = [];
+    for (const root of options.pluginDirectories ?? []) {
       const loaded = loadPluginFromDirectory(root);
-      if (!loaded.ok) return [];
-      return [installedPluginRecord({ root, manifest: loaded.manifest, integrity: loaded.integrity, enabled: true, now: new Date().toISOString() })];
-    });
-    // An explicit dev directory wins over an installed copy for this session only.
-    const plugins = [...devPlugins, ...registry.plugins];
+      if (!loaded.ok) continue;
+      const first = devPlugins.find((plugin) => plugin.id === loaded.manifest.id);
+      if (first !== undefined) {
+        const detail = `${displayPath(root)} has the same plugin id as ${displayPath(first.root)}, which is used`;
+        skipped.push({ pluginId: first.id, reason: { kind: "unavailable", availability: { status: "unreadable", detail } }, note: `${first.id}: NOT started: ${detail}` });
+        continue;
+      }
+      devPlugins.push(installedPluginRecord({ root, manifest: loaded.manifest, integrity: loaded.integrity, enabled: true, now: new Date().toISOString() }));
+    }
+    // One copy of a plugin runs in a session, and an explicit dev directory takes the place of the installed one. So an
+    // answer about how a plugin may run is only ever used for the copy it was given for.
+    const plugins = [...devPlugins, ...registry.plugins.filter((plugin) => !devPlugins.some((entry) => entry.id === plugin.id))];
     if (plugins.length === 0) {
       return skipped.length === 0 ? EMPTY_PLUGIN_MCP_SERVERS : { servers: [], skipped, contributed: [] };
     }

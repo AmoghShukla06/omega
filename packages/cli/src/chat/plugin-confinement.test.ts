@@ -1,7 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LINUX_MOUNT_GROUP_REFUSAL, LocalSandbox, OMEGA_PLUGIN_MANIFEST_PROTOCOL, type McpClient } from "@omega/core";
+import {
+  LINUX_MOUNT_GROUP_REFUSAL,
+  LocalSandbox,
+  OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+  type McpClient,
+} from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pluginCommand } from "../plugin-command.js";
 import { pluginRegistryPath, readPluginRegistry } from "../plugin-store.js";
@@ -314,6 +319,35 @@ describe("a plugin server that would run without limits", () => {
     expect(readPluginRegistry(env).plugins).toEqual([]);
   });
 
+  it("uses an answer only for the copy it was given for, and starts one copy of a plugin", async () => {
+    hostSandbox(false);
+    const installed = dir;
+    const second = path.join(box, "second");
+    mkdirSync(second);
+    dir = second;
+    await install({ servers: ["other"] });
+    await pluginCommand(["remove", "acme.notes"], { env, stdout: () => undefined });
+    dir = installed;
+    await install({ servers: ["notes"] });
+    await start(answering(false));
+    expect(recorded().unconfined).toMatchObject({ allowed: false });
+    const session = pluginMcpServers({ env, pluginDirectories: [second, installed] });
+    expect(session.servers.map((server) => server.name)).toEqual(["acme.notes.other"]);
+    expect(session.skipped.map((skip) => skip.note)).toEqual([
+      expect.stringContaining("has the same plugin id as"),
+    ]);
+    const [allowed] = await settlePluginConfinement(session.servers, env, answering(true));
+    expect(allowed!.pluginSandbox!.unconfined!.allowed).toBe(true);
+    expect(recorded().unconfined).toMatchObject({ allowed: false });
+    expect((await start()).started).toEqual([]);
+  });
+  it("does not record an answer about a --plugin-dir folder for an installed copy of the same files", async () => {
+    hostSandbox(true);
+    await install({ confine: false });
+    const session = pluginMcpServers({ env, pluginDirectories: [dir] }).servers;
+    await settlePluginConfinement(session, env, answering(true));
+    expect(recorded().unconfined).toBeUndefined();
+  });
   it("starts the real server only after a yes, and its receipt says it ran without limits", async () => {
     await install({ confine: false });
     const [server] = pluginMcpServers({ env }).servers;
@@ -432,8 +466,9 @@ writeFileSync("own.txt", seen);
 for await`,
       );
       await install({ program });
-      const servers = pluginMcpServers({ env: { ...env, OMEGA_HOME: path.join(place, ".omega") } })
-        .servers;
+      const servers = pluginMcpServers({
+        env: { ...env, OMEGA_HOME: path.join(place, ".omega") },
+      }).servers;
       const [settled] = await settlePluginConfinement(servers, env);
       test.skip(settled!.pluginSandbox!.unconfined !== undefined, "no user namespaces here");
       const probed = await probeMcpServer(servers[0]!, { env });

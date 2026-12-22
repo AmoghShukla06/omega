@@ -75,9 +75,11 @@ async function rememberAnswer(
   pluginId: string,
   fingerprint: string,
   allowed: boolean,
+  sessionOnly: boolean,
   env: NodeJS.ProcessEnv,
 ): Promise<void> {
   sessionAnswers.set(answerKey(pluginId, fingerprint, env), allowed ? "allowed" : "refused");
+  if (sessionOnly) return;
   try {
     await updatePluginRegistry(env, (registry) => {
       const plugin = registry.plugins.find(
@@ -293,7 +295,13 @@ export async function settlePluginConfinement<T extends ChatMcpServerConfig>(
         server.pluginId !== undefined &&
         config.fingerprint !== undefined
       ) {
-        await rememberAnswer(server.pluginId, config.fingerprint, allowed, env);
+        await rememberAnswer(
+          server.pluginId,
+          config.fingerprint,
+          allowed,
+          config.sessionOnly === true,
+          env,
+        );
       }
     }
     answers.set(key, answer);
