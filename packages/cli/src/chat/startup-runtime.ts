@@ -42,7 +42,7 @@ import { chatLaunchWorkspaceRoot } from "./workspace-root.js";
 
 // The startup runtime names the session's model and the name typed for it; its consumers read the label helpers here.
 export { chatRequestedModel, formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
-import type { ChatCommandIo } from "./types.js";
+import type { ChatProfileSelection, ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
 export const CHAT_STARTUP_LIVE_TERMINAL_UX_PROTOCOL = "omega-chat-startup-live-terminal-ux/v0";
@@ -326,7 +326,7 @@ export function buildChatStartupActionableFailure(input: {
   readonly backend: string;
   readonly model: string;
   readonly detail: string;
-}): ChatStartupActionableFailure {
+}, profile?: ChatProfileSelection): ChatStartupActionableFailure {
   const detail = input.detail.trim().split("\n")[0]?.trim() ?? "";
   if (UNKNOWN_BACKEND_DETAIL.test(detail)) {
     const suggestion = closestBackendName(input.backend);
@@ -342,7 +342,7 @@ export function buildChatStartupActionableFailure(input: {
     };
   }
   // A models.json provider that is not in use: the detail says why and what to change, and signing in would not help.
-  if (/^provider \S+ is not in use: /u.test(detail)) return { summary: detail, fixes: [...(/\/trust\b/u.test(detail) ? [{ label: "next", text: CONFIRM_PROVIDER_FIX }] : []), { label: detail.includes("/trust") ? "list" : "next", text: "omega providers list" }] };
+  if (/^provider \S+ is not in use: /u.test(detail)) return { summary: detail, fixes: [...(/\/trust\b/u.test(detail) ? [{ label: "next", text: withProjectProfile(CONFIRM_PROVIDER_FIX, profile) }] : []), { label: detail.includes("/trust") ? "list" : "next", text: "omega providers list" }] };
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
@@ -482,7 +482,7 @@ export async function resolveChatStartupRuntime(
       hasMcpServers: (config.mcpServers?.length ?? 0) > 0,
       preactionDeny: config.preactionDeny === true,
       cause: startupFailureKind,
-      detail: backend.message,
+      detail: withProjectProfile(backend.message, sessionIo.profile),
       providerReady: false
     });
     const liveTerminalUx = buildChatStartupLiveTerminalUx({
@@ -497,8 +497,8 @@ export async function resolveChatStartupRuntime(
     const actionable = buildChatStartupActionableFailure({
       backend: setupBackend,
       model: setupModel,
-      detail: backend.message
-    });
+      detail: withProjectProfile(backend.message, sessionIo.profile)
+    }, sessionIo.profile);
     const formatted = formatChatStartupFailureMessage(guidance, json, liveTerminalUx, actionable).trim();
     const unknown = extractUnknownModelLine(backend.message);
     return {
@@ -777,3 +777,12 @@ import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; 
 /** What puts a project's models.json provider in use, for a start refused because it waits for the person's answer. */
 export const CONFIRM_PROVIDER_FIX = "omega permissions trust-directory trusted   (run it in this folder, at a terminal; it shows the address and asks)";
 import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js"; // appended so no line above moves
+
+/**
+ * A profile the project chose is set for this chat only, not in another terminal, and an answer is saved per profile: a
+ * trust command meant for another terminal has to name it.
+ */
+export function withProjectProfile(text: string, profile: ChatProfileSelection | undefined): string {
+  if (profile?.source !== "project") return text;
+  return text.replaceAll("omega permissions trust-directory", `OMEGA_PROFILE=${profile.name} omega permissions trust-directory`);
+}

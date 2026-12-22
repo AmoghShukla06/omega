@@ -1568,7 +1568,7 @@ function startupCredentialFixCommands(context: ChatStartupFailureContext): reado
  */
 function startupFixLine(actionable: ChatStartupActionableFailure | undefined): string {
   const fixes = actionable?.fixes ?? [];
-  if (fixes.some((fix) => fix.text === CONFIRM_PROVIDER_FIX)) return "  Fix: run `omega permissions trust-directory trusted` in this folder in another terminal, then type /retry-start here.";
+  const confirm = fixes.find((fix) => fix.text.endsWith(CONFIRM_PROVIDER_FIX)); if (confirm !== undefined) return `  Fix: run \`${confirm.text.split("   ")[0]!}\` in this folder in another terminal, then type /retry-start here.`;
   if (fixes[0]?.label === "next") return `  Fix: /exit, then ${fixes[0].text}`;
   return fixes.some((fix) => fix.text === GATEWAY_ENDPOINT_FIX)
     ? `  Fix: /exit, then ${GATEWAY_ENDPOINT_FIX} and start omega chat again.`
@@ -1577,7 +1577,7 @@ function startupFixLine(actionable: ChatStartupActionableFailure | undefined): s
 
 /** `/trust` is not available in this shell, so a reason that offers it names only the command, as the fix below it does. */
 function withoutTrustCommand(reason: string): string {
-  return `${reason}`.replace("confirm with /trust, or omega", "confirm with omega").replace("is not trusted (/trust)", "is not trusted");
+  return `${reason}`.replace("confirm with /trust, or ", "confirm with ").replace("is not trusted (/trust)", "is not trusted");
 }
 
 import { CONFIRM_PROVIDER_FIX, GATEWAY_ENDPOINT_FIX } from "./startup-runtime.js";

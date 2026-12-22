@@ -16,7 +16,9 @@ import { formatOneShotStartupFailure } from "../chat-command/startup.js";
 import {
   buildChatStartupActionableFailure,
   CONFIRM_PROVIDER_FIX,
+  resolveChatStartupRuntime,
 } from "../chat/startup-runtime.js";
+import { createProfile } from "../chat/profiles.js";
 import { applyDirectoryTrustArgv } from "../chat/directory-trust-argv.js";
 import { trustDirectoryCommand } from "../chat/directory-trust-command.js";
 import { buildDirectoryTrustInventory } from "../chat/directory-trust-inventory.js";
@@ -1231,4 +1233,45 @@ it("a start refused because the provider waits for an answer names the command t
     ),
   ).toEqual([CONFIRM_PROVIDER_FIX, "omega providers list"]);
   expect(card("provider team is not in use: no models yet")).toEqual(["omega providers list"]);
+});
+
+it("under a profile the project chose, the advice names the profile, and answering there starts the chat", async () => {
+  createProfile({ name: "work", env });
+  writeFileSync(
+    path.join(project, ".omega", "config.json"),
+    JSON.stringify({ profile: "work" }),
+  );
+  recordDirectoryTrustDecision({ workspaceRoot: project, decision: "trusted", sessionId: "t", env });
+  writeProject({
+    providers: { team: { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" } },
+  });
+  const args = ["--workspace", project, "--backend", "team", "--model", "m1"];
+  const start = (io: { readonly env: NodeJS.ProcessEnv }) => resolveChatStartupRuntime(args, io);
+  const asked = await start({ env });
+  if (asked.ok) throw new Error("the chat started before the provider was confirmed");
+  expect(asked.actionable.fixes.map((fix) => fix.text)).toEqual([
+    `OMEGA_PROFILE=work ${CONFIRM_PROVIDER_FIX}`,
+    "omega providers list",
+  ]);
+  expect(asked.message).not.toMatch(/(?<!OMEGA_PROFILE=work )omega permissions trust-directory/u);
+  // The person who chose the profile in the environment has it in the other terminal too.
+  const own = await start({ env: { ...env, OMEGA_PROFILE: "work" } });
+  if (own.ok) throw new Error("the chat started before the provider was confirmed");
+  expect(own.actionable.fixes[0]?.text).toBe(CONFIRM_PROVIDER_FIX);
+
+  const answer = async (answered: NodeJS.ProcessEnv): Promise<void> => {
+    const entries = projectProviderEntries(project, answered);
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env: answered,
+    });
+    confirmProjectProviders({ workspaceRoot: project, entries, save: true, env: answered });
+    resetModelRegistryCache();
+  };
+  await answer(env);
+  expect((await start({ env })).ok).toBe(false);
+  await answer({ ...env, OMEGA_PROFILE: "work" });
+  expect((await start({ env })).ok).toBe(true);
 });
