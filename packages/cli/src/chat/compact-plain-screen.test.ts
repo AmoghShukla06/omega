@@ -47,7 +47,7 @@ describe("human screens speak in user terms and /history shows plain text (S5)",
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-plain-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-plain-"));
     workspace = path.join(parent, "porto-ws");
     mkdirSync(workspace);
   });

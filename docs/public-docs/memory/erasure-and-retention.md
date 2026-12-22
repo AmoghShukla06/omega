@@ -266,7 +266,7 @@ memory <id> erased · links cascaded=0 · audit redacted=1 · verified ✓
 
 <details><summary>Source</summary>
 
-Defaults and the order of the steps: `packages/memory/src/memory-deletion.ts:125-198`. How `auditContentResidual` is set: `packages/memory/src/memory-deletion.ts:169-178`. The fields copied onto the report: `packages/memory/src/memory-deletion.ts:200-217`. Which stores can redact their operation log: `packages/memory/src/stores/memory.ts:3049-3059`.
+Defaults and the order of the steps: `packages/memory/src/memory-deletion.ts:125-198`. How `auditContentResidual` is set: `packages/memory/src/memory-deletion.ts:169-178`. The fields copied onto the report: `packages/memory/src/memory-deletion.ts:200-217`. Which stores can redact their operation log: `packages/memory/src/stores/memory.ts:3068-3078`.
 
 </details>
 
@@ -597,7 +597,7 @@ From the command line, `omega memory delete <id> --erase` (or `--verify`) runs t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-deletion.ts:120-218`, `packages/memory/src/memory-deletion.ts:73-110`. The command: `packages/cli/src/memory-command.ts:722-766`.
+`packages/memory/src/memory-deletion.ts:120-218`, `packages/memory/src/memory-deletion.ts:73-110`. The command: `packages/cli/src/memory-command.ts:737-781`.
 
 </details>
 
@@ -650,7 +650,7 @@ after:  ["Alice prefers phone calls after 6pm."]
 
 <details><summary>Source</summary>
 
-Embedding vectors: `packages/memory/src/stores/memory.ts:3595-3601`, `packages/memory/src/stores/memory.ts:4955-4961`. BM25 postings: `packages/memory/src/memory-lexical-recall.ts:262-271`. The graph walk: `packages/memory/src/memory-graph-recall.ts:43-53`. The event log's packer and graph gate: `packages/memory/src/read/packer.ts:78-87`, `packages/memory/src/read/recall.ts:260-270`.
+Embedding vectors: `packages/memory/src/stores/memory.ts:3708-3714`, `packages/memory/src/stores/memory.ts:5104-5110`. BM25 postings: `packages/memory/src/memory-lexical-recall.ts:262-271`. The graph walk: `packages/memory/src/memory-graph-recall.ts:43-53`. The event log's packer and graph gate: `packages/memory/src/read/packer.ts:78-87`, `packages/memory/src/read/recall.ts:260-270`.
 
 </details>
 

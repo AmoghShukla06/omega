@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { claimedFileReferences } from "./completion-claimed-files.js";
 import {
@@ -326,6 +326,33 @@ describe("every listing is bounded", () => {
     expect(evaluation.missingOutputs).toEqual(["missing.md"]);
     expect(evaluation.missingClaimedFiles).toEqual([]);
     expect(evaluation.uncheckedPaths).toEqual(["a/x.md", "b/y.md", "report.md", "summary.pdf"]);
+  });
+
+  it("asks nothing more once the deadline timer fires, even while the clock reads a little short of the deadline", async () => {
+    put("a/x.md");
+    put("b/y.md");
+    const local = createSandbox({ mode: "local", root });
+    const listed: string[] = [];
+    const realNow = Date.now.bind(Date);
+    let lagMs = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => realNow() - lagMs);
+    try {
+      const slow = namesOnly(local, async (path) => {
+        listed.push(path);
+        if (path === "a") {
+          // Node fires a timer on the event loop's own millisecond clock, so the deadline timer can fire while
+          // Date.now() still reads short of the deadline. Open that gap once the timer is set.
+          setTimeout(() => { lagMs = 50; }, 0);
+          await delay(1_500);
+        }
+        return local.listFiles(path);
+      });
+      const evaluation = await gate({ requiredOutputs: ["a/x.md", "b/y.md"] }, slow, 300).evaluate();
+      expect(listed).toEqual([".", "a"]);
+      expect(evaluation.uncheckedPaths).toEqual(["a/x.md", "b/y.md"]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("stops waiting for the sandbox when the run aborts", async () => {

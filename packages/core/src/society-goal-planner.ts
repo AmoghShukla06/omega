@@ -91,6 +91,8 @@ export interface DecomposeSocietyGoalInput extends DecomposeTbTaskInput {
    * either.
    */
   readonly fixedPlan?: boolean;
+  /** True when a dedicated integrating step runs after the subtasks so the planner avoids a redundant package-only tail subtask. */
+  readonly hasIntegrator?: boolean;
 }
 
 /**
@@ -123,6 +125,8 @@ export interface SocietyPlannerPromptOptions {
    * it is without it, byte for byte.
    */
   readonly maxConcurrentSubtasks?: number;
+  /** True when a dedicated integrating step synthesizes the subtasks into the final answer. */
+  readonly hasIntegrator?: boolean;
 }
 
 const CAPABILITY_TEXT: Readonly<Record<SocietyMemberExecution, string>> = {
@@ -259,6 +263,9 @@ export function societyPlannerSystemPrompt(
     "- Give every subtask a concrete success criterion that the member's own written answer can meet.", ...GOAL_SIZE_RULES,
     "- id must be \"subtask-N\" (N from 1); dependsOn lists the ids that must finish first; list subtasks so that",
     "  dependencies come first; the first subtask(s) have an empty dependsOn; at most 6 subtasks.",
+    ...(options.hasIntegrator === true
+      ? ["- A dedicated integrating step will synthesize the final answer from the subtasks' outputs, so do not add a final package-only subtask that merely summarizes prior outputs; assign members directly to the core substantive deliverables."]
+      : []),
     ...partsRuleLines(options.maxConcurrentSubtasks, canExecute),
     "",
     "Respond with JSON only:",
@@ -405,11 +412,14 @@ function plannerModel(model: ModelProvider, system: string, replies: string[]): 
  */
 export async function decomposeSocietyGoal(input: DecomposeSocietyGoalInput): Promise<TbTaskDecomposition> {
   const {
-    members = [], memberExecution = "model", plannedOwners, maxConcurrentSubtasks, onPlanShape, fixedPlan, requireChainReason, model, ...tbInput
+    members = [], memberExecution = "model", plannedOwners, maxConcurrentSubtasks, onPlanShape, fixedPlan, hasIntegrator, requireChainReason, model, ...tbInput
   } = input;
   const replies: string[] = [];
-  const system = societyPlannerSystemPrompt(members, memberExecution,
-    maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks } : {});
+  const promptOptions: SocietyPlannerPromptOptions = {
+    ...(maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks } : {}),
+    ...(hasIntegrator === true ? { hasIntegrator: true } : {}),
+  };
+  const system = societyPlannerSystemPrompt(members, memberExecution, promptOptions);
   const decomposition = await decomposeTbTask({
     ...tbInput,
     ...(model !== undefined ? { model: plannerModel(model, system, replies) } : {}),
@@ -550,5 +560,8 @@ const GOAL_SIZE_RULES: readonly string[] = [
   "- Size each subtask to the goal. When the goal asks for a short answer (a few bullets, a short list, a",
   "  paragraph), each subtask's deliverable is its small piece of that answer, such as one bullet, not a guide or",
   "  a document.",
+  "- Prefer the fewest distinct, substantive subtasks needed to cover the goal (typically 2-4 subtasks unless",
+  "  more clearly independent deliverables are required); never spend a subtask purely on meta-planning or",
+  "  restating what later subtasks will do.",
   "- Every item the goal names belongs to one subtask's objective, so none is left out of the answer.",
 ];

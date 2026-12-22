@@ -14,7 +14,7 @@ import { sandboxExecFromProvider } from "./sandbox-provider-exec.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const read = (relative: string) => readFileSync(path.join(root, relative), "utf8");
 const BANNED = /\b(never|until|yet|always|hosted)\b|coming soon/iu;
-const docs = read("docs/public-docs/integrations/tools/computer-use.md");
+const docs = read("docs/public-docs/integrations/tools/computer-use-options.md");
 
 describe("desktop UX round 10 item 1: example headers name build.sh and the reason table", () => {
   it.each(["machine-desktop.ts", "machine-desktop-wait.ts", "machine-desktop-advanced.ts"])("%s line 1", (name) => {

@@ -38,12 +38,22 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "google",
     label: "Google (Gemini)",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     apiKeyEnv: "GEMINI_API_KEY",
     modelEnv: "OMEGA_GOOGLE_MODEL",
     aliases: ["gemini"],
     catalogProviderId: "google",
     oauthLabel: "Google Gemini AI Ultra (pilot)"
+  },
+  {
+    id: "azure",
+    label: "Azure OpenAI / AI Services",
+    baseUrl: "https://{resource}.openai.azure.com",
+    defaultModel: "azure-deployment",
+    apiKeyEnv: "AZURE_OPENAI_API_KEY",
+    modelEnv: "AZURE_OPENAI_MODEL",
+    aliases: ["azure-openai", "azure-ai"],
+    oauthLabel: "Azure OpenAI / AI Services (Azure CLI)"
   },
   {
     id: "groq",
@@ -63,6 +73,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     modelEnv: "OMEGA_OPENROUTER_MODEL",
     catalogProviderId: "openrouter",
     oauthLabel: "OpenRouter (OAuth PKCE)"
+  },
+  {
+    id: "poe",
+    label: "Poe",
+    baseUrl: "https://api.poe.com/v1",
+    defaultModel: "Claude-Sonnet-4.5",
+    apiKeyEnv: "POE_API_KEY",
+    modelEnv: "OMEGA_POE_MODEL",
+    catalogProviderId: "poe",
+    oauthLabel: "Poe (OAuth PKCE)"
   },
   {
     id: "xai",
@@ -101,7 +121,8 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     apiKeyEnv: "DASHSCOPE_API_KEY",
     modelEnv: "OMEGA_QWEN_MODEL",
     aliases: ["dashscope", "alibaba", "tongyi"],
-    catalogProviderId: "alibaba"
+    catalogProviderId: "alibaba",
+    oauthLabel: "Qwen Code subscription (Device OAuth)"
   },
   {
     id: "moonshot",
@@ -336,6 +357,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     oauthLabel: "GitHub Copilot (Device OAuth)"
   },
   {
+    id: "snowflake-cortex",
+    label: "Snowflake Cortex",
+    baseUrl: "https://${SNOWFLAKE_ACCOUNT}.snowflakecomputing.com/api/v2/cortex/v1",
+    defaultModel: "llama3.1-70b",
+    apiKeyEnv: "SNOWFLAKE_CORTEX_PAT",
+    modelEnv: "OMEGA_SNOWFLAKE_CORTEX_MODEL",
+    catalogProviderId: "snowflake-cortex",
+    oauthLabel: "Snowflake Cortex (OAuth)"
+  },
+  {
     id: "opencode",
     label: "OpenCode",
     baseUrl: "https://opencode.ai/zen/v1",
@@ -344,6 +375,26 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     modelEnv: "OMEGA_OPENCODE_MODEL",
     catalogProviderId: "opencode",
     oauthLabel: "OpenCode Console (Device OAuth)"
+  },
+  {
+    id: "digitalocean",
+    label: "DigitalOcean GenAI",
+    baseUrl: "https://inference.do-ai.run/v1",
+    defaultModel: "openai-gpt-oss-120b",
+    apiKeyEnv: "DIGITALOCEAN_ACCESS_TOKEN",
+    modelEnv: "OMEGA_DIGITALOCEAN_MODEL",
+    aliases: ["do-genai", "do-ai"],
+    oauthLabel: "DigitalOcean GenAI (OAuth)"
+  },
+  {
+    id: "gitlab",
+    label: "GitLab Duo / Agent Platform",
+    baseUrl: "https://cloud.gitlab.com/ai/v1/proxy/openai/v1",
+    defaultModel: "duo-chat",
+    apiKeyEnv: "GITLAB_TOKEN",
+    modelEnv: "OMEGA_GITLAB_MODEL",
+    catalogProviderId: "gitlab",
+    oauthLabel: "GitLab Duo / Agent Platform (OAuth)"
   },
   {
     id: "ollama",
@@ -386,7 +437,7 @@ const NATIVE_PROVIDERS: readonly ProviderDescriptor[] = [
     id: "anthropic",
     label: "Anthropic (Claude)",
     aliases: ["claude"],
-    authMethods: [apiKeyMethod("ANTHROPIC_API_KEY")],
+    authMethods: [apiKeyMethod("ANTHROPIC_API_KEY"), { id: "oauth", label: "Claude Pro / Max subscription", requiresTosAcknowledgment: true }],
     defaultEndpointId: "api",
     catalogProviderId: "anthropic"
   },
@@ -407,7 +458,7 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     label: "Anthropic API",
     transport: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
-    authMethods: ["api-key"],
+    authMethods: ["api-key", "oauth"],
     defaultModel: "claude-opus-5-5",
     modelEnv: "OMEGA_ANTHROPIC_MODEL"
   },
@@ -509,7 +560,7 @@ function compatibleEndpoint(vendor: CompatibleVendor): EndpointDescriptor {
   };
 }
 
-/** All 19 in-repo providers: 18 Connect vendors + Vertex as a second `google` endpoint. */
+/** All 20 in-repo providers: 19 Connect vendors + Vertex as a second `google` endpoint. */
 export const BUILTIN_PROVIDERS: readonly ProviderDescriptor[] = Object.freeze([
   ...NATIVE_PROVIDERS,
   ...COMPATIBLE_VENDORS.map(compatibleProvider)

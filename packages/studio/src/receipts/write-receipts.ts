@@ -386,7 +386,7 @@ const OTHER_WRITES: Readonly<Record<string, string>> = {
   addTeamMember: "Added an agent to the team",
   createPreset: "Saved a setting", setDefaultPreset: "Chose the default setting", deletePreset: "Deleted a setting",
   createPresetVersion: "Saved a new version of a setting", updatePreset: "Updated a setting", activatePresetVersion: "Chose a version of a setting",
-  startExperiment: "Ran the tests", cancelExperiment: "Cancelled the tests", deleteExperiment: "Deleted the tests",
+  startExperiment: "Ran the tests", importExperiment: "Imported local experiment results", cancelExperiment: "Cancelled the tests", deleteExperiment: "Deleted the tests",
   createPromptVersion: "Saved a version of a prompt", setPromptTag: "Pointed a prompt tag at a version", deletePromptTag: "Removed a prompt tag",
   addRunFeedback: "Left feedback on the turn",
   deleteRunFeedback: "Removed feedback from the turn",

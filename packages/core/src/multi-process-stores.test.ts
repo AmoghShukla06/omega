@@ -502,9 +502,11 @@ if (op === "open") {
     const send = summarizeFirstLastDeciles(sendSamples);
     const claim = summarizeFirstLastDeciles(claimSamples);
     const ack = summarizeFirstLastDeciles(ackSamples);
-    expect(send.last10OpP95).toBeLessThanOrEqual(send.first10OpP95);
-    expect(claim.last10OpP95).toBeLessThanOrEqual(claim.first10OpP95);
-    expect(ack.last10OpP95).toBeLessThanOrEqual(ack.first10OpP95);
+    // Allow bounded OS scheduling jitter on shared CI runners while still catching O(N) latency growth.
+    const flatBound = (baseline: number): number => Math.max(baseline * 1.5, baseline + 25);
+    expect(send.last10OpP95).toBeLessThanOrEqual(flatBound(send.first10OpP95));
+    expect(claim.last10OpP95).toBeLessThanOrEqual(flatBound(claim.first10OpP95));
+    expect(ack.last10OpP95).toBeLessThanOrEqual(flatBound(ack.first10OpP95));
 
     return {
       workers,

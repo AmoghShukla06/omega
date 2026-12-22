@@ -59,7 +59,7 @@ describe("/compact does not grow the transcript (S5)", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-grow-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-grow-"));
     workspace = path.join(parent, "cobalt-ws");
     mkdirSync(workspace);
   });

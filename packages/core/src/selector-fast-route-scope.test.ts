@@ -29,7 +29,7 @@ describe("selector cap scope", () => {
       async generate() { calls += 1; return { content: "[m1]" }; } };
     const { caps, seen } = await run(provider);
     expect(seen[0]!.reasoningEffort).toBe("none");
-    expect(caps).toEqual([2048]);
+    expect(caps).toEqual([4096]);
     expect(calls).toBe(1);
   });
 
@@ -60,7 +60,7 @@ describe("a capped call cut at the limit on a gateway-evidenced route", () => {
 
   it("the next selection from the same provider is sent without the cap and gives a selection", async () => {
     const { caps, events } = await run(gateway(), 2);
-    expect(caps).toEqual([256, 2048]);
+    expect(caps).toEqual([256, 4096]);
     expect(events).toHaveLength(1);
   });
 });

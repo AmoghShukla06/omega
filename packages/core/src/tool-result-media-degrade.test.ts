@@ -104,8 +104,8 @@ beforeEach(async () => {
 });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
-function runtimeFor(provider: ModelProvider): OmegaRuntime {
-  return new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools: registry, sandboxFactory: () => sandbox, trace });
+function runtimeFor(provider: ModelProvider, extra: { modelRetry?: boolean } = {}): OmegaRuntime {
+  return new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools: registry, sandboxFactory: () => sandbox, trace, ...extra });
 }
 
 function degraded(): Array<Record<string, unknown>> {
@@ -294,7 +294,7 @@ describe("a streaming provider that refuses media inside a tool_result", () => {
           { cause: new ModelProviderHttpError(`Model provider ${MODEL} failed: 400 {"error":{"message":"request refused"}}`, 400) })
         : undefined
     );
-    await expect(runtimeFor(provider).run(agent, { input: "Read pixel.png." })).rejects.toThrow(/stream ended before completed/);
+    await expect(runtimeFor(provider, { modelRetry: false }).run(agent, { input: "Read pixel.png." })).rejects.toThrow(/stream ended before completed/);
     expect(provider.requests).toHaveLength(2);
     expect(degraded()).toEqual([]);
   });
@@ -374,7 +374,7 @@ describe("a media refusal after the context-overflow guard cut the run", () => {
   // img-c (refused), then after the degrade one small write and the answer.
   const script: Array<() => ModelResponse> = [
     () => snapCall("img-a"), () => writeCall("w0"), () => writeCall("w1"), () => writeCall("w2"), () => writeCall("w3"),
-    () => snapCall("img-b"), () => writeCall("w4"), () => snapCall("img-c"), () => writeCall("w5", "done"), finished
+    () => snapCall("img-b"), () => writeCall("w4"), () => snapCall("img-c"), () => writeCall("w5", "done"), finished, finished
   ];
   const carriesImageOf = (request: ModelRequest, id: string): boolean =>
     toolMessages(request).some((message) => message.toolCallId === id && Array.isArray(message.content) && message.content.some((part) => part.type === "image"));
@@ -418,7 +418,7 @@ describe("a media refusal after the context-overflow guard cut the run", () => {
 
     // The retry and the turn after it: the same cut, no orphaned tool result, img-b still a receipt, no image sent.
     const after = provider.requests.slice(refusedAt + 1);
-    expect(after).toHaveLength(2);
+    expect(after).toHaveLength(3);
     for (const request of after) {
       expect(orphans(request)).toEqual([]);
       expect(toolMessages(request).map((message) => message.toolCallId)).not.toContain("img-a");

@@ -173,7 +173,7 @@ describe("omega society run at scale in one process", () => {
       apiKey: "standin-local-key-value",
     });
     const previousCwd = process.cwd();
-    const cwd = mkdtempSync(path.join(tmpdir(), "omega-ome2437-scale-"));
+    const cwd = mkdtempSync(path.join(tmpdir(), "omega-ref2437-scale-"));
     process.chdir(cwd);
     const lag = monitorEventLoopDelay({ resolution: 10 });
     try {

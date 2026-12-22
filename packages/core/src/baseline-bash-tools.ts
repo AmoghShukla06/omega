@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { assertFileEditText, readFileEditText } from "./file-edit-text.js";
 import { defineTool, ToolRegistry } from "./tools.js";
 import { createCorePersonalTools, FILE_READ_MAX_BYTES, type CorePersonalToolOptions } from "./personal-tools.js";
-import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, spillCommandOutput } from "./command-output-spill.js";
+import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
@@ -36,7 +36,7 @@ import type { JsonObject, JsonValue, SandboxRunCommand, ToolApprovalPolicy, Tool
 export interface BaselineBashToolOptions {
   /**
    * Cap on returned characters: grep matches and fetch_url bodies (default 20000), and each shell stream (default
-   * 25000, shown as a 20,000-character head and a 5,000-character tail). A shell stream over its cap comes back as its
+   * 10000, shown as a 6,000-character head and a 4,000-character tail). A shell stream over its cap comes back as its
    * head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/`
    * at the root) for the model to read.
    */
@@ -278,12 +278,13 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         });
         const stderr = await spillCommandOutput(context.sandbox, r.stderr, {
           ...saving,
+          budget: options.maxOutputChars ?? COMMAND_STDERR_DEFAULT_CHARS,
           stream: "stderr",
           ...(r.stderrTotalBytes !== undefined ? { writtenBytes: r.stderrTotalBytes } : {})
         });
         return {
           exitCode: r.exitCode,
-          timedOut: r.timedOut,
+          timedOut: r.timedOut, ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms. For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000) or background: true.` } : {}),
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),

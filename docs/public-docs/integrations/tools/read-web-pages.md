@@ -11,7 +11,7 @@ This page holds `web_fetch`, `web_fetch_many` and custom tool pointers for [Tool
 
 <details><summary>Source</summary>
 
-`createWebFetchTool` (`packages/core/src/web-research.ts:1346-1387`); `createWebFetchManyTool`, its limit and its concurrency (`packages/core/src/web-research.ts:1394-1475`, `packages/core/src/web-research.ts:57-59`); the page reader's address check (`packages/core/src/web-research.ts:472-478`).
+`createWebFetchTool` (`packages/core/src/web-research.ts:1385-1433`); `createWebFetchManyTool`, its limit and its concurrency (`packages/core/src/web-research.ts:1435-1522`, `packages/core/src/web-research.ts:57-59`); the page reader's address check (`packages/core/src/web-research.ts:472-478`).
 
 </details>
 

@@ -33,7 +33,7 @@ const setErase = (memory as unknown as { readonly verifiablyDeleteMemories?: Set
   .verifiablyDeleteMemories;
 
 async function sealedStore(): Promise<FileMemoryStore> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1134-set-erase-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1134-set-erase-"));
   dirs.push(dir);
   return new FileMemoryStore(path.join(dir, "memory.json"));
 }

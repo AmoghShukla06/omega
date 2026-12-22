@@ -1,12 +1,13 @@
 import { redactFindings, scanSecretsAndPii } from "@omega/memory";
-import { regExpReplace } from "./own-fields.js";
+import { builtInToolCallName } from "./built-in-tool-identity.js";
+import { ownField, regExpReplace } from "./own-fields.js";
 import { redactSecretsInJsonValue } from "./secret-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
 import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } from "./tool-result-failure.js"; import type { JsonValue, ToolCall, ToolDefinition, ToolResult, TraceSink } from "./types.js"; import { traceEvent } from "./tracing.js";
 import { isUntrustedResultScreenOptedOut, notePreRedactedStrings, preRedactedStrings, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope } from "./untrusted-tool-result-screen.js";
 /**
  * What the runtime does with a tool's result on its way to the model and the trace: the tool's own
- * projection (failing closed when it throws), the secret screen (on by default), and the bounded, redacted
- * error text a failed call leaves on its `tool.finished` trace event.
+ * projection (failing closed when it throws), the untrusted-result screen (on by default), the secret screen (on by
+ * default), and the bounded, redacted error text a failed call leaves on its `tool.finished` trace event.
  */
 
 /** The longest tool error text a `tool.finished` trace event keeps. Longer text is cut and marked. */
@@ -70,13 +71,34 @@ export interface ToolResultProjection {
 /**
  * Applies the tool's `projectResultForModel`. A projection that throws fails closed: the model gets
  * `{ projectionFailed: true, error }` instead of the full result, because a projection often exists
- * to keep data away from the model. The `ToolResult` itself always keeps the full output. The projected value of `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many` (by built-in identity) and MCP tools is then screened for prompt injection ({@link screenUntrustedToolResult}) unless the tool opted out; a withheld projection is not.
+ * to keep data away from the model. The `ToolResult` itself always keeps the full output. The projected value of every
+ * non-opted-out tool, including a projection-failure stub, is screened for prompt injection ({@link screenUntrustedToolResult});
+ * recognised web and MCP tools retain their source, while other tools use `undetermined`.
  */
+/** Compact plain-text shell projection used only when `rawStringToolResults` is enabled (e.g. chat). */
+function formatShellResultForModel(output: JsonValue): JsonValue {
+  if (typeof output !== "object" || output === null || Array.isArray(output)) return output;
+  const record = output as Record<string, JsonValue>;
+  const exitCode = ownField(record, "exitCode");
+  if (typeof exitCode !== "number") return output;
+  const header = ownField(record, "timedOut") === true ? `exitCode=${exitCode} timedOut=true` : `exitCode=${exitCode}`;
+  const parts: string[] = [header];
+  const stdout = ownField(record, "stdout");
+  const stderr = ownField(record, "stderr");
+  const timeoutHint = ownField(record, "timeoutHint");
+  const networkIsolation = ownField(record, "networkIsolation");
+  if (typeof stdout === "string" && stdout.length > 0) parts.push(stdout);
+  if (typeof stderr === "string" && stderr.length > 0) parts.push(`[stderr]\n${stderr}`);
+  if (typeof timeoutHint === "string" && timeoutHint.length > 0) parts.push(`[timeout]\n${timeoutHint}`);
+  if (typeof networkIsolation === "string" && networkIsolation.length > 0) parts.push(`[network]\n${networkIsolation}`);
+  return parts.join("\n");
+}
+
 export function projectToolResultForModel(
   tool: ToolDefinition | undefined,
   output: JsonValue,
-  /** `screenUntrusted: false` skips the untrusted-result screen (the runtime option `screenUntrustedToolResults: false`). */
-  options?: { readonly screenUntrusted?: boolean }
+  /** `screenUntrusted: false` skips the untrusted-result screen; `rawStringToolResults: true` projects built-in `shell` results to plain text. */
+  options?: { readonly screenUntrusted?: boolean; readonly rawStringToolResults?: boolean }
 ): ToolResultProjection {
   // The tool's own projection first; the untrusted-result screen then reads what it returns, outside the try, so a cycle is not a projection failure.
   let value = output;
@@ -84,13 +106,19 @@ export function projectToolResultForModel(
     value = tool.projectResultForModel(output);
   } catch (error) {
     const message = bound(redactSecretSpans(error instanceof Error ? error.message : String(error)), PROJECTION_ERROR_MAX_CHARS);
-    return {
-      value: {
-        projectionFailed: true,
-        error: `The tool's result projection failed, so the result is withheld: ${message}`
-      },
-      projectionError: message
+    const withheld: JsonValue = {
+      projectionFailed: true,
+      error: `The tool's result projection failed, so the result is withheld: ${message}`
     };
+    const screened = options?.screenUntrusted === false ? { value: withheld } : screenUntrustedProjection(tool, withheld);
+    return { ...screened, projectionError: message };
+  }
+  if (
+    options?.rawStringToolResults === true &&
+    tool !== undefined &&
+    builtInToolCallName({ toolName: tool.name, annotations: ownField(tool, "annotations") }) === "shell"
+  ) {
+    value = formatShellResultForModel(value);
   }
   return options?.screenUntrusted === false ? { value } : screenUntrustedProjection(tool, value);
 }
@@ -310,14 +338,13 @@ export function toolResultScreenOption(value: unknown, name = "redactToolResultS
 }
 
 /**
- * The untrusted-result screen over a projected value: run when the tool's results are screened
- * ({@link untrustedResultSource}) and the tool did not opt out ({@link isUntrustedResultScreenOptedOut}). A circular
- * value throws the screen's `TypeError`, which is not a projection failure.
+ * The untrusted-result screen over a projected value: run for every non-opted-out tool, using recognised web/MCP
+ * provenance or `undetermined` when provenance is absent. A circular value throws the screen's `TypeError`, which is not
+ * a projection failure.
  */
 function screenUntrustedProjection(tool: ToolDefinition | undefined, value: JsonValue): ToolResultProjection {
-  if (tool === undefined || isUntrustedResultScreenOptedOut(tool)) return { value };
-  const source = untrustedResultSource(tool);
-  if (source === undefined) return { value };
+  if (tool !== undefined && isUntrustedResultScreenOptedOut(tool)) return { value };
+  const source = untrustedResultSource(tool) ?? "undetermined";
   const screened = screenUntrustedToolResult(source, value);
   return screened.untrustedContent === undefined ? { value: screened.value } : { value: screened.value, untrustedContent: screened.untrustedContent };
 }
@@ -338,12 +365,12 @@ interface SourceScreenedError {
 const SOURCE_SCREENED_ERRORS = new WeakMap<object, SourceScreenedError>();
 
 /**
- * Screens the message of an error a tool is about to throw with the untrusted-result screen, by the policy its results
- * are screened by ({@link untrustedResultSource}, {@link isUntrustedResultScreenOptedOut}): the MCP adapter calls it
- * on the text of an `isError` result and `fetch_url` on a refusal, whose text a server chose (a redirect target).
- * Returns `error` itself: its `message` replaced by the screened text when the screen neutralised anything, its other
- * fields as they were. The error is then remembered as screened, so the runtime's failure path does not screen its
- * text a second time. A tool whose results are not screened, or that opted out, gets `error` back as it was.
+ * Screens the message of an error a source-aware adapter is about to throw with the untrusted-result screen. The MCP
+ * adapter calls it on the text of an `isError` result and `fetch_url` on a refusal, whose text a server chose (a redirect
+ * target). Returns `error` itself: its `message` replaced by the screened text when the screen neutralised anything,
+ * its other fields as they were. The error is then remembered as screened, so the runtime's failure path does not screen
+ * its text a second time. Ordinary tool errors are screened by {@link projectToolErrorForModel}; an opted-out tool gets
+ * `error` back as it was.
  */
 export function screenToolErrorAtSource<E extends Error>(tool: ToolDefinition | undefined, error: E): E {
   if (tool === undefined || isUntrustedResultScreenOptedOut(tool)) return error;
@@ -365,16 +392,23 @@ export function screenToolErrorAtSource<E extends Error>(tool: ToolDefinition | 
 
 /**
  * The model-bound value of a failed tool call, `{ ok: false, error }`, screened for prompt injection as the tool's
- * successful results are (a screened source that did not opt out): the error text a screened tool threw reaches the
- * model with each neutralised span a marker and the envelope as `untrustedContent`, the `ok: false` shape kept. An
- * error the tool screened itself ({@link screenToolErrorAtSource}) whose message is the text the screen left is not
+ * successful results are for every non-opted-out tool: the error text a tool threw reaches the model with each
+ * neutralised span a marker and the envelope as `untrustedContent`, the `ok: false` shape kept. An ordinary tool or a
+ * missing tool definition uses source `undetermined`. An error the tool screened itself ({@link screenToolErrorAtSource})
+ * whose message is the text the screen left is not
  * screened again: its envelope, when the screen found anything, is attached, and the secrets that screen redacted are
  * counted by the secret screen. An error whose message changed after that screen (a `toolErrors` callback that edits
  * it) is screened here. The trace keeps its own redaction ({@link toolErrorForTrace}).
  */
-export function projectToolErrorForModel(tool: ToolDefinition | undefined, result: ToolResult): ToolResultProjection {
+export function projectToolErrorForModel(
+  tool: ToolDefinition | undefined,
+  result: ToolResult,
+  /** `screenUntrusted: false` skips the untrusted-result screen for failed calls too. */
+  options?: { readonly screenUntrusted?: boolean }
+): ToolResultProjection {
   // A result the run keeps with the raised text (`toolResultAsRaised`): the model reads the text the screen left.
   const value: JsonValue = { ok: false, error: toolResultModelError(result) ?? result.error ?? "tool returned an error result" };
+  if (options?.screenUntrusted === false) return { value };
   const source = sourceScreened(toolResultFailure(result));
   if (source === undefined) return screenUntrustedProjection(tool, value);
   if (source.envelope === null) return { value };

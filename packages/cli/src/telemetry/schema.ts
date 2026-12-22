@@ -206,6 +206,43 @@ export const KNOWN_CLI_SUBCOMMANDS: ReadonlySet<string> = new Set([
   "schedule",
   "schedules",
   "trajectories",
+  "orchestrate",
+  "orchestration",
+  "audit",
+  "living-agents",
+  "skill",
+  "attribute",
+  "gaia",
+  "threads",
+  "crons",
+  "assistants",
+  "team",
+  "prices",
+  "store",
+  "interrupts",
+  "approvals",
+  "datasets",
+  "evaluators",
+  "durable-task",
+  "durable-tasks",
+  "simulate",
+  "optimize",
+  "completion",
+  "profiles",
+  "release",
+  "connect",
+  "whoami",
+  "credits",
+  "theme",
+  "migrate",
+  "features",
+  "feature",
+  "model",
+  "validate",
+  "delegated-work",
+  "personal",
+  "subagent",
+  "mailbox",
 ]);
 
 export function sanitizeCliSubcommand(raw: string | undefined): string {
@@ -213,6 +250,26 @@ export function sanitizeCliSubcommand(raw: string | undefined): string {
   const normalized = raw.trim().toLowerCase();
   if (KNOWN_CLI_SUBCOMMANDS.has(normalized)) return normalized;
   return "unknown";
+}
+
+function ownHttpStatus(value: unknown): number | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  for (const key of ["status", "statusCode", "httpStatus"]) {
+    const raw = ownField(value, key);
+    if (typeof raw === "number" && Number.isInteger(raw) && raw >= 100 && raw <= 599) return raw;
+  }
+  return undefined;
+}
+
+/**
+ * The HTTP status a provider error carries, for the `http_status` telemetry property: the error's own numeric
+ * `status`, `statusCode` or `httpStatus` (100-599), else its direct `cause`'s. Never parsed from the message.
+ */
+export function telemetryHttpStatus(error: unknown): number | undefined {
+  const own = ownHttpStatus(error);
+  if (own !== undefined) return own;
+  if (error === null || typeof error !== "object") return undefined;
+  return ownHttpStatus(ownField(error, "cause"));
 }
 
 export function classifyTelemetryErrorClass(error: unknown): string {
@@ -234,7 +291,13 @@ export function classifyTelemetryErrorClass(error: unknown): string {
     msg.includes("invalid api key") ||
     msg.includes("authentication") ||
     msg.includes("unauthenticated") ||
-    msg.includes("permission_denied")
+    msg.includes("permission_denied") ||
+    // Google answers a bad or expired key with HTTP 400 INVALID_ARGUMENT, not 401/403: natively "API key not valid" / "API key
+    // expired" (API_KEY_INVALID / API_KEY_EXPIRED); its OpenAI-compatible endpoint (Omega's route) "Please pass a valid API key" or, with no key, "Missing or invalid Authorization header.".
+    msg.includes("api key not valid") || msg.includes("pass a valid api key") || msg.includes("invalid authorization header") ||
+    msg.includes("api key expired") ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("api_key_expired")
   ) {
     return "auth";
   }
@@ -272,6 +335,94 @@ export function classifyTelemetryErrorClass(error: unknown): string {
     return "network";
   }
   return "other";
+}
+
+const RUNTIME_CRASH_ERROR_NAMES: ReadonlySet<string> = new Set([
+  "TypeError",
+  "ReferenceError",
+  "RangeError",
+  "URIError",
+  "EvalError",
+  "AssertionError",
+  "InternalError",
+]);
+
+const EXPECTED_CLI_ERRNO_CODES: ReadonlySet<string> = new Set([
+  "ENOENT",
+  "EACCES",
+  "EPERM",
+  "EISDIR",
+  "ENOTDIR",
+  "EEXIST",
+  "ENOSPC",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "EPIPE",
+  "EADDRINUSE",
+]);
+
+const EXPECTED_CLI_ERROR_CLASSES: ReadonlySet<string> = new Set([
+  "auth",
+  "rate_limit",
+  "timeout",
+  "cancelled",
+  "network",
+]);
+
+const EXPECTED_CLI_USER_ERROR_PATTERNS: readonly RegExp[] = [
+  /^Unknown (?:\S+(?: \S+)* )?command:/iu,
+  /^Usage:\s+omega\b/iu,
+  /^omega [a-z0-9-]+:\s+(?:cannot read|the agent spec .* is not valid JSON|missing |invalid |unknown )/iu,
+  /\brequires\s+--[a-z0-9-]+/iu,
+  /\b(?:file|spec|suite|plan|store|config)\s+not\s+found\b/iu,
+  /\b(?:Invalid|Missing|Unknown)\s+(?:flag|option|argument|subcommand|provider|model|backend)\b/iu,
+  // code-worker's missing provider key refusal (code-worker-refusal-names.ts): "Missing NAME. Set it, pass --api-key-env, ..."
+  /^Missing (?:[A-Z_][A-Z0-9_]*|the environment variable --api-key-env names\b[^.]*)\. Set it, pass --api-key-env\b/u,
+];
+
+/**
+ * Returns true when a thrown CLI error is an expected user, usage, filesystem,
+ * or operational/provider refusal rather than an unhandled software crash.
+ * Genuine runtime bugs (TypeError, ReferenceError, RangeError, etc.) always
+ * return false so they continue to emit `cli_crash` telemetry.
+ */
+export function isExpectedCliUserError(error: unknown): boolean {
+  if (error === null || error === undefined) return false;
+  const errObj = typeof error === "object" ? (error as Record<string, unknown>) : undefined;
+  const rawName =
+    error instanceof Error
+      ? error.name
+      : errObj !== undefined && typeof ownField(errObj, "name") === "string"
+        ? (ownField(errObj, "name") as string)
+        : undefined;
+  if (rawName !== undefined && RUNTIME_CRASH_ERROR_NAMES.has(rawName)) {
+    return false;
+  }
+
+  const rawCode = errObj !== undefined ? ownField(errObj, "code") : undefined;
+  if (typeof rawCode === "string") {
+    if (rawCode === "OMEGA_CLI_USAGE" || EXPECTED_CLI_ERRNO_CODES.has(rawCode)) {
+      return true;
+    }
+  }
+  if (rawName === "OmegaCliUsageError" || rawName === "UnknownProviderNameError") {
+    return true;
+  }
+
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const trimmed = message.trim();
+  if (trimmed.length > 0) {
+    for (const pattern of EXPECTED_CLI_USER_ERROR_PATTERNS) {
+      if (regExpTest(pattern, trimmed)) {
+        return true;
+      }
+    }
+  }
+
+  return EXPECTED_CLI_ERROR_CLASSES.has(classifyTelemetryErrorClass(error));
 }
 
 const MAX_STRING_LEN = 200;

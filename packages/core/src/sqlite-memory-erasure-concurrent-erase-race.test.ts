@@ -36,7 +36,7 @@ afterAll(async () => {
 });
 
 async function openStore(): Promise<SqliteMemoryStore> {
-  const dir = await mkdtemp(join(tmpdir(), "omega-ome1044-race-sqlite-"));
+  const dir = await mkdtemp(join(tmpdir(), "omega-ref1044-race-sqlite-"));
   dirs.push(dir);
   const store = await SqliteMemoryStore.open(join(dir, "mem.db"));
   stores.push(store);

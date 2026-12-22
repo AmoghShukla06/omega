@@ -13,6 +13,8 @@ import {
   persistSessionTitle,
   persistTranscript,
   updateSessionMetadata,
+  chatFailedTurnOf,
+  type ChatFailedTurnRecord,
   type ChatSessionSummary
 } from "./session-controls.js";
 import {
@@ -54,6 +56,9 @@ export interface SessionLifecycleSlashCommandInput {
   readonly projectId: string; /** The chat's user: sessions listed, searched and resumed are that user's. */ readonly userId?: string;
   readonly workspaceRoot: string;
   readonly sessionRecordId: string;
+  readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
+  readonly resetChatUsageAccounting?: (() => void) | undefined;
+  readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
   readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -123,7 +128,7 @@ function createForkSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): 
         base.sessionId,
         input.projectId,
         input.history,
-        parsed.values[0] ?? "", input.userId
+        parsed.values[0] ?? "", input.userId, input.getChatUsageAccounting?.()
       );
       // W1-12: a successful fork SWITCHES the live session into the fork — new turns save there,
       // with `forkedFrom` lineage recorded on the new record's metadata.
@@ -202,7 +207,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const removedMessages = input.history.length;
       input.history.length = 0;
       await input.afterDelete();
-      await persistTranscript(input.sessionStore, targetRecordId, input.history);
+      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.());
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
       writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
@@ -297,8 +302,9 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       input.history.length = 0;
       input.history.push(...loaded.history);
       const turnCount = countTranscriptTurns(input.history); const turns = turnCount.live; // a `/compact` summary row is not a turn
+      input.restoreChatUsageAccounting?.(loaded.usage);
       await input.afterResume(turnCount.live + turnCount.summarized);
-      await persistTranscript(input.sessionStore, loaded.recordId, input.history);
+      await persistTranscript(input.sessionStore, loaded.recordId, input.history, input.getChatUsageAccounting?.());
       // QA #9: adopt the resumed session's persisted /title (or clear it, when it has none) so the
       // live operator state matches the session new turns now save to.
       await input.applySessionTitle?.(loaded.title);
@@ -1213,6 +1219,7 @@ interface HistoryEntry {
   readonly role: Message["role"];
   readonly chars: number;
   readonly excerpt: string;
+  readonly failedTurn?: ChatFailedTurnRecord;
 }
 
 function formatHistoryReceipt(input: {
@@ -1305,6 +1312,7 @@ function formatHistoryReceipt(input: {
 
 function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTurn, query: string | undefined): HistoryEntry {
   const text = historyRowText(message);
+  const failedTurn = chatFailedTurnOf(message);
   return {
     index: index + 1,
     kind: rowTurn.kind,
@@ -1312,7 +1320,8 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
     ...(rowTurn.fromTurn !== undefined && rowTurn.toTurn !== undefined ? { summarizes: { fromTurn: rowTurn.fromTurn, toTurn: rowTurn.toTurn } } : {}),
     role: message.role,
     chars: text.length,
-    excerpt: query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, query)
+    excerpt: query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, query),
+    ...(failedTurn !== undefined ? { failedTurn } : {})
   };
 }
 
@@ -1355,6 +1364,7 @@ function plainMarkdownText(text: string): string {
 }
 
 function historyRowLabel(entry: HistoryEntry): string {
+  if (entry.failedTurn !== undefined) return `failure (turn ${entry.turn ?? 1})`;
   if (entry.kind === "summary") {
     return entry.summarizes === undefined
       ? "summary"

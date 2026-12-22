@@ -12,7 +12,7 @@ import { ASK_PRINCIPAL_HEADER, serveAskPrincipals } from "../ask-principal.js";
 import { ranWithPreset, resolvePresetTarget } from "./assistant-target.js";
 import { taskHistory } from "./a2a-history.js";
 import { a2aRunMetadata, taskMetadata } from "./a2a-task-metadata.js";
-import { FilePushConfigStore, handlePushConfig, MemoryPushConfigStore, PushConfigError, pushConfigMethods, type PushConfigInput, type PushConfigStore } from "./a2a-push.js";
+import { FilePushConfigStore, handlePushConfig, listPersistedPushScopeFiles, MemoryPushConfigStore, PushConfigError, pushConfigMethods, type PersistedPushScopeMeta, type PushConfigInput, type PushConfigStore } from "./a2a-push.js";
 import { createPushDispatcher } from "./a2a-push-delivery.js";
 import { a2aErrorInfo, ERROR_INFO_TYPE, OMEGA_ERROR_DOMAIN, restRequest, restResponse, restStreamFrame } from "./a2a-rest.js";
 import { cardSigningKey, extendedCard, requestedExtensions, signCard, warnIfEphemeralCardSigningKey } from "./a2a-card.js";
@@ -376,10 +376,10 @@ function pushScope(c: ServeMountContext, entryId: string, tenant: unknown = "") 
     server?.once("close", () => { for (const scope of owned.values()) scope.close(); owned.clear(); });
   }
   // Own fields only (P-POLL): never Object.prototype's principal.
-  const key = digest([(Object.hasOwn(c, "principal") ? c.principal : undefined) ?? null, tenant, entryId]);
+  const principal = (Object.hasOwn(c, "principal") ? c.principal : undefined) ?? null, key = digest([principal, tenant, entryId]);
   let scope = scopes.get(key);
   if (!scope) {
-    scope = createPushScope(c, entryId, key, () => { if (scopes!.get(key) === scope) scopes!.delete(key); });
+    scope = createPushScope(c, entryId, key, () => { if (scopes!.get(key) === scope) scopes!.delete(key); }, pushStoreDirs.get(lifetime), buildScopeMeta(key, entryId, tenant, principal));
     scopes.set(key, scope);
   }
   return scope;
@@ -489,10 +489,10 @@ function noticeOrder(notice: StudioChangeRun, delivered: { readonly run: StudioR
   // first delivery is still owed (`initial`, a send-time config on a finished run) has delivered nothing yet.
   return notice.status === fresh.status && (delivered.initial || notice.status !== delivered.run.status) ? "newer" : "stale";
 }
-function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string, onEmpty: () => void) {
-  const storeDir = process.env.OMEGA_A2A_PUSH_STORE_DIR?.trim();
+function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string, onEmpty: () => void, configuredStoreDir?: string, scopeMeta?: PersistedPushScopeMeta, restoredScope = false) {
+  const storeDir = configuredStoreDir?.trim() || process.env.OMEGA_A2A_PUSH_STORE_DIR?.trim();
   const store: PushConfigStore = storeDir
-    ? new FilePushConfigStore(`${storeDir}/scope-${createHash("sha256").update(scopeKey).digest("hex").slice(0, 24)}.json`)
+    ? new FilePushConfigStore(`${storeDir}/scope-${createHash("sha256").update(scopeKey).digest("hex").slice(0, 24)}.json`, scopeMeta)
     : new MemoryPushConfigStore();
   const closed = new AbortController();
   // Configs outlive terminal watchers; delivery needs only their context binding, never the full run snapshot.
@@ -515,9 +515,9 @@ function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string
           onAbort = () => reject(signal.reason);
           signal.addEventListener("abort", onAbort, { once: true });
           const pathname = new URL(String(url)).pathname;
-          (c.authorizeScoped === undefined ? c.authorize("GET", pathname).then((refused) => ({ refused })) : c.authorizeScoped("GET", pathname).then((decision) =>
-            Object.hasOwn(decision, "scope") && decision.scope !== undefined ? { refused: 403 as const }
-              : { refused: Object.hasOwn(decision, "refused") ? decision.refused : undefined })).then(resolve, reject);
+          authorizePushScopeFetch(c, pathname, restoredScope).then(resolve, reject);
+          // Restored scopes also re-check scopedCaller before every Studio read or change-feed subscribe.
+          // Live scopes preserve their existing per-operation authorizeScoped / authorize behavior.
         });
         signal.throwIfAborted();
         if (decided.refused !== undefined) throw missing();
@@ -566,7 +566,7 @@ function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string
       if (terminalTasks.size <= MAX_RETAINED_TERMINAL_TASKS && now - finishedAt <= TERMINAL_RETENTION_TTL_MS) break;
       terminalTasks.delete(oldId);
       if (!watched.has(oldId)) {
-        store.pruneTask?.(oldId);
+        try { store.pruneTask?.(oldId); } catch { /* The next write retries; delivery never fails on a checkpoint write. */ }
         contexts.delete(oldId);
       }
     }
@@ -581,7 +581,7 @@ function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string
     store.setTaskState?.(next.id, { checkpoint: row.checkpoint });
     if (terminal(next)) {
       stopWatching(next.id, row);
-      void Promise.allSettled(deliveries).then(() => { pruneTerminalTask(next.id); });
+      void Promise.allSettled(deliveries).then(() => { try { store.setTaskState?.(next.id, { terminal: true }); } catch { /* The next write retries; delivery never fails on a checkpoint write. */ } pruneTerminalTask(next.id); });
     } else {
       row.run = next;
     }
@@ -662,7 +662,7 @@ function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string
   // Rebuild watchers for any tasks restored from a durable PushConfigStore across restarts.
   for (const persistedTaskId of store.allTaskIds?.() ?? []) {
     const savedState = store.getTaskState?.(persistedTaskId);
-    if (savedState?.contextId) contexts.set(persistedTaskId, savedState.contextId);
+    if (savedState?.contextId) contexts.set(persistedTaskId, savedState.contextId); if (savedState?.terminal === true) continue;
     const placeholderRun = { id: persistedTaskId, entryId, status: "running", ...(savedState?.contextId ? { threadId: savedState.contextId } : {}) } as StudioRunView;
     const restoredRow: Watched = {
       run: placeholderRun,
@@ -1604,4 +1604,98 @@ async function scopedCaller(c: ServeMountContext, run: <T>(work: () => Promise<T
     if (Object.hasOwn(decision, "scope") && decision.scope !== undefined) return true;
   }
   return false;
+}
+
+type PushScopePrincipal = NonNullable<ServeMountContext["principal"]>;
+
+// Front-configured OMEGA_A2A_PUSH_STORE_DIR (set when startFrontServer initializes startup restore).
+const pushStoreDirs = new WeakMap<object, string>();
+
+function buildScopeMeta(scopeKey: string, entryId: string, tenant: unknown, principal: PushScopePrincipal | null): PersistedPushScopeMeta | undefined {
+  return principal !== null && typeof tenant === "string" ? { scopeKey, entryId, tenant, principal } : undefined;
+}
+
+async function authorizePushScopeFetch(
+  c: ServeMountContext,
+  pathname: string,
+  restoredScope: boolean
+): Promise<{ readonly refused?: 403 | 404 | undefined; readonly scope?: Readonly<Record<string, string>> | undefined }> {
+  if (restoredScope && await scopedCaller(c, (work) => work())) return { refused: 403 as const };
+  if (c.authorizeScoped === undefined) return { refused: await c.authorize("GET", pathname) };
+  const decision = await c.authorizeScoped("GET", pathname);
+  return Object.hasOwn(decision, "scope") && decision.scope !== undefined
+    ? { refused: 403 as const }
+    : { refused: Object.hasOwn(decision, "refused") ? decision.refused : undefined };
+}
+
+export interface RestorePersistedA2aPushScopesOptions {
+  readonly lifetime: object;
+  readonly upstream: ServeMountContext["upstream"];
+  /**
+   * Required per-principal authorization factory. Every restored scope re-runs authorization
+   * for its persisted principal on every Studio read, change-feed subscription, and delivery.
+   * Returning `undefined` refuses restoration for that principal (fail-closed).
+   */
+  readonly authorizeFor: (principal: PushScopePrincipal) => {
+    readonly authorize: ServeMountContext["authorize"];
+    readonly authorizeScoped?: ServeMountContext["authorizeScoped"];
+    readonly decisionFilter?: ServeMountContext["decisionFilter"];
+  } | undefined;
+  readonly storeDir?: string | undefined;
+  readonly server?: Server | undefined;
+}
+
+/**
+ * Restores persisted A2A push scopes from `OMEGA_A2A_PUSH_STORE_DIR` at server startup so
+ * in-flight tasks deliver their notifications across restarts without waiting for a new request.
+ * Fails closed: scopes without a valid persisted principal, with a mismatched scope key, without
+ * an `authorizeFor` factory, or refused by `authorizeFor` are never restored.
+ */
+export function restorePersistedA2aPushScopes(options: RestorePersistedA2aPushScopesOptions): number {
+  const dir = (Object.hasOwn(options, "storeDir") ? options.storeDir : undefined)?.trim() || process.env.OMEGA_A2A_PUSH_STORE_DIR?.trim();
+  if (!dir) return 0;
+  pushStoreDirs.set(options.lifetime, dir);
+  const authorizeFor = Object.hasOwn(options, "authorizeFor") ? options.authorizeFor : undefined;
+  if (typeof authorizeFor !== "function") return 0;
+  const entries = listPersistedPushScopeFiles(dir);
+  if (entries.length === 0) return 0;
+  let restored = 0;
+  for (const { meta } of entries) {
+    if (digest([meta.principal, meta.tenant, meta.entryId]) !== meta.scopeKey) continue;
+    let auth: ReturnType<RestorePersistedA2aPushScopesOptions["authorizeFor"]>;
+    try { auth = authorizeFor(meta.principal); } catch { continue; }
+    if (!auth || typeof auth.authorize !== "function") continue;
+    let scopes = pushScopes.get(options.lifetime);
+    if (!scopes) {
+      scopes = new Map();
+      pushScopes.set(options.lifetime, scopes);
+      const owned = scopes;
+      options.server?.once("close", () => { for (const scope of owned.values()) scope.close(); owned.clear(); });
+    }
+    if (scopes.has(meta.scopeKey)) continue;
+    const syntheticCtx = {
+      req: { socket: options.server ? { server: options.server } : {} },
+      upstream: options.upstream,
+      principal: meta.principal,
+      authorize: auth.authorize,
+      ...(auth.authorizeScoped !== undefined ? { authorizeScoped: auth.authorizeScoped } : {}),
+      ...(auth.decisionFilter !== undefined ? { decisionFilter: auth.decisionFilter } : {})
+    } as unknown as ServeMountContext;
+    const scope = createPushScope(
+      syntheticCtx,
+      meta.entryId,
+      meta.scopeKey,
+      () => { if (scopes!.get(meta.scopeKey) === scope) scopes!.delete(meta.scopeKey); },
+      dir,
+      meta,
+      true
+    );
+    if (scope.watcherCount === 0) {
+      scope.close();
+      continue;
+    }
+    scopes.set(meta.scopeKey, scope);
+    restored += 1;
+  }
+  return restored;
 }

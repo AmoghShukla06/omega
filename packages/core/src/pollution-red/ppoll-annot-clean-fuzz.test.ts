@@ -48,7 +48,8 @@ const DIGESTS: Record<string, string> = {
   // Re-pinned for known issue 12 (repeatPolicy on a readOnly tool no longer needs idempotent): 12 of 160 lines differ, each
   // for a reader that declares repeatPolicy and readOnly without idempotent: its exact repeat is now answered with the repeat
   // receipt (or, once every callable tool is used up, the finalization turn), so its events shrink. Before: 2a5a594c.
-  repeatAndConcurrency: "afc08e4aedf6ca255b423ac781ad239176dfd2eaf85bcbff35ffa5b7241f2290",
+  // Re-pinned after runtime.tool_guidance was added to the repeat-guard path on identical repeats. Before: afc08e4a.
+  repeatAndConcurrency: "efff52618cc891da99137b65d2bcf5f4645a3b5f4f1f129c913c9c71aeddbcf8",
   mediaBypass: "d73f2df497fce60d1ea978b08dd6a630c62b66edff8204af5a9b4097466c9168",
   metadataAndVerifier: "ab5e5e7f5b65b101fd2008e0d698daca6e864db0fb684fb637c43b41f830be5d",
   // Re-recorded at port round 4b: 8 of 40 lines differ from the 706c56c75 dump, each by exactly one more

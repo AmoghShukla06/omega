@@ -205,3 +205,20 @@ test("a shipped shell script is read: the swap helper's two node commands pass, 
     assert.deepEqual(scan(`${prelude}${ok}\n`).problems, [], ok);
   }
 });
+
+test("shipped JS files require #!/usr/bin/env node and reject #!/bin/sh or #!/usr/bin/env -S", () => {
+  const scan = (launcher) => checkLoadSites(
+    { "chunks/r.mjs": RESOLVER, "omega-launch.cjs": launcher },
+    { shipped: ["chunks/r.mjs", "omega-launch.cjs"] },
+  );
+  assert.deepEqual(scan("#!/usr/bin/env node\nconsole.log(1);\n").problems, []);
+  const posixPolyglot = scan("#!/bin/sh\n':' //; exec node -- \"$0\" \"$@\"\n'use strict';\nconsole.log(1);\n");
+  assert.equal(posixPolyglot.problems.length, 1);
+  assert.match(posixPolyglot.problems[0], /must start with #!\/usr\/bin\/env node/);
+  const badShell = scan("#!/bin/sh\necho bad\n");
+  assert.equal(badShell.problems.length, 1);
+  assert.match(badShell.problems[0], /must start with #!\/usr\/bin\/env node/);
+  const envS = scan("#!/usr/bin/env -S node --\nconsole.log(1);\n");
+  assert.equal(envS.problems.length, 1);
+  assert.match(envS.problems[0], /must start with #!\/usr\/bin\/env node/);
+});

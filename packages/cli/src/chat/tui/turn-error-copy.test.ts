@@ -49,6 +49,29 @@ describe("formatTuiTurnError", () => {
     expect(text).toContain("[TUI-TURN-001]");
   });
 
+  it("a deterministic certificate failure names trust-store setup without exposing the endpoint", () => {
+    const text = formatTuiTurnError(new Error("fetch failed: SELF_SIGNED_CERT_IN_CHAIN at https://secret.example.test"));
+    expect(text).toContain("could not verify the selected provider endpoint's TLS certificate");
+    expect(text).toContain("system trust store");
+    expect(text).toContain("NODE_EXTRA_CA_CERTS");
+    expect(text).toContain("resend");
+    expect(text).toContain("[TUI-TURN-001]");
+    expect(text).not.toContain("secret.example.test");
+  });
+
+  it("classifies Node fetch certificate failures from the nested cause for turn and startup copy", () => {
+    const cause = Object.assign(new Error("self-signed certificate"), {
+      code: "DEPTH_ZERO_SELF_SIGNED_CERT",
+    });
+    const error = new TypeError("fetch failed", { cause });
+    const turn = formatTuiTurnError(error);
+    const startup = formatTuiStartupException(error);
+    expect(turn).toContain("could not verify the selected provider endpoint's TLS certificate");
+    expect(startup).toContain("could not verify the selected provider endpoint's TLS certificate");
+    expect(turn).toContain("NODE_EXTRA_CA_CERTS");
+    expect(startup).toContain("NODE_EXTRA_CA_CERTS");
+  });
+
   it("withholds raw turn details, including credentials and local paths", () => {
     const text = formatTuiTurnError(new Error(
       `upstream refused: Bearer ${SECRET} at /Users/alice/.omega/connect.json`
@@ -107,6 +130,8 @@ describe("formatTuiStartupException", () => {
     ["a busy port", "listen EADDRINUSE: address already in use :::8796", "already taken by another process", "close the other omega process"],
     ["a broken config", "Unexpected end of JSON input", "configuration could not be read", "config.json"],
     ["a network failure", "fetch failed: connect ECONNREFUSED 1.2.3.4:443", "couldn't reach the network", "check your internet connection"],
+    ["a certificate verification failure", "unable to get local issuer certificate", "could not verify the selected provider endpoint's TLS certificate", "NODE_EXTRA_CA_CERTS"],
+    ["a missing selected endpoint", "The gateway backend needs an OpenAI-compatible endpoint", "no endpoint is selected", "OMEGA_MODEL_BASE_URL"],
     ["an unknown model", "unknown model provider: gpt-9", "that model isn't available", "/model"],
   ];
 

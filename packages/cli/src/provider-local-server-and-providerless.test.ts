@@ -126,7 +126,8 @@ async function omega(argv: readonly string[]): Promise<Ran> {
     for (const spy of spies) spy.mockRestore();
     process.exitCode = undefined;
   }
-  return { exit, stdout: out.join(""), stderr: err.join(""), network: [...attempts] };
+  const stderr = err.join("").replace(/^\[omega\] Upgraded local user data to v[^\n]*\n/gm, "");
+  return { exit, stdout: out.join(""), stderr, network: [...attempts] };
 }
 
 /** `omega setup <argv>` in a terminal: each question it asks is recorded and answered from `answers`. */

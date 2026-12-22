@@ -2484,7 +2484,7 @@ function briefInstructions(
 ): string {
   const clauses = [
     `Operate as ${title}.`,
-    `User goal: ${brief}.`,
+    `User goal: ${brief.trim().replace(/\.+$/, "")}.`,
     "Convert each request into an explicit plan before using tools.",
     "Assemble cited context from memory and attached files before making decisions.",
     "Prefer deterministic workflow steps for routing, checks, approvals, and finalization.",
@@ -2506,9 +2506,9 @@ function briefInstructions(
   return clauses.join(" ");
 }
 
-function briefSummary(brief: string, category: AgentBuilderBriefCategory, signals: readonly string[]): string {
-  const signalText = signals.length > 0 ? ` Signals: ${signals.join(", ")}.` : "";
-  return `${titleWord(category)} agent generated from builder brief.${signalText} Brief: ${brief}`;
+function briefSummary(brief: string, category: AgentBuilderBriefCategory, _signals: readonly string[]): string {
+  const trimmed = brief.trim().replace(/\.+$/, "");
+  return trimmed.length > 0 ? `${trimmed}.` : `${titleWord(category)} agent.`;
 }
 
 function createWorkflowFromBuilderBrief(

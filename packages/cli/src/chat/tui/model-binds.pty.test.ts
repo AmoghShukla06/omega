@@ -321,7 +321,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       await session.type("hello there");
       await session.send(ENTER);
       const answered = await session.until(LOCAL_REPLY, 120_000);
-      expect(answered).not.toContain("No AI model is connected");
+      expect(answered).not.toContain("Offline echo only");
       expect(seen).toContain(`model=${LOCAL_MODEL}`);
     } finally {
       await session.close();
@@ -420,7 +420,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       await session.type("hi");
       await session.send(ENTER);
       const reply = await session.until("Found OPENAI_API_KEY in the environment", 60_000);
-      expect(reply).not.toContain("No AI model is connected yet");
+      expect(reply).toContain("omega chat --backend openai");
       expect(reply).not.toContain(value);
     } finally {
       await session.close();

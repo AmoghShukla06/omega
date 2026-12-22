@@ -96,6 +96,9 @@ describe("chat command turn runtime", () => {
     expect(result.toolCalls).toEqual([
       expect.objectContaining({ id: "call-1", name: "file_read" }),
     ]);
+    expect(result.toolResults).toEqual([
+      expect.objectContaining({ id: "result-1", name: "file_read", ok: true }),
+    ]);
     expect(text()).toContain("hello");
     expect(text()).toContain("read README.md");
     expect(text()).toContain("2 lines");

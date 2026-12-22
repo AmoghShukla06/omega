@@ -1,3 +1,4 @@
+import type { JsonObject } from "@omega/core";
 // Loads a project: applies its env, imports each entry's module, and lets the entry's kind turn the
 // export into an entry body. Every failure is that entry's own named load error, so one broken entry never
 // stops the others from serving. This public loader serves the omega CLI and host processes; inside the protected
@@ -171,10 +172,13 @@ async function loadEntry(
   const id = source.source === "workflow" ? workflowEntryId(body) : declaration.id;
   modules.set(id, module);
   const label = declaration.type === "module" && declaration.label !== undefined ? declaration.label : defaultLabel(body, id);
+  const inputSchema = declaration.type === "module" && declaration.inputSchema !== undefined
+    ? declaration.inputSchema
+    : workflowDeclaredInputSchema(body);
   return {
     id, kind: kind.kind, label,
     source: { module: declaration.module, export: declaration.type === "json" ? null : exportName },
-    ...(declaration.type === "module" && declaration.inputSchema !== undefined ? { inputSchema: declaration.inputSchema } : {}),
+    ...(inputSchema !== undefined ? { inputSchema } : {}),
     ...(declaration.type === "module" && declaration.presetDeclarations !== undefined ? { presetDeclarations: declaration.presetDeclarations } : {}),
     body
   };
@@ -204,4 +208,23 @@ function defaultLabel(body: StudioEntryBody, id: string): string {
 function workflowEntryId(body: StudioEntryBody): string {
   const id = body.workflow?.id ?? "";
   return STUDIO_ENTRY_ID_PATTERN.test(id) ? id : "workflow";
+}
+
+function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefined {
+  const workflow = body.workflow;
+  if (workflow === undefined) return undefined;
+  const fromMeta = workflow.metadata !== undefined && Object.hasOwn(workflow.metadata, "inputSchema")
+    ? workflow.metadata.inputSchema
+    : undefined;
+  if (fromMeta !== null && typeof fromMeta === "object" && !Array.isArray(fromMeta)) {
+    return fromMeta as JsonObject;
+  }
+  const inputNode = workflow.nodes.find((node) => node.kind === "input");
+  const fromNode = inputNode?.config !== undefined && Object.hasOwn(inputNode.config, "inputSchema")
+    ? inputNode.config.inputSchema
+    : undefined;
+  if (fromNode !== null && typeof fromNode === "object" && !Array.isArray(fromNode)) {
+    return fromNode as JsonObject;
+  }
+  return undefined;
 }

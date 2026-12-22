@@ -29,7 +29,7 @@ const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 
 async function scratch(): Promise<{ readonly dir: string; readonly file: string; readonly receipts: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1123-erase-")); dirs.push(dir);
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1123-erase-")); dirs.push(dir);
   return { dir, file: path.join(dir, "memory.json"), receipts: path.join(dir, "receipts") };
 }
 
@@ -68,7 +68,7 @@ const approveTool: ToolApprovalHandler = () => ({ approved: true });
 /** A scripted model: the chat agent's first request of a run calls `remember` with the user's sentence; its next request answers. */
 function scriptedRemember(): ModelProvider {
   return {
-    id: "ome1123-scripted",
+    id: "ref1123-scripted",
     supports: ["text"],
     async generate(request: ModelRequest): Promise<ModelResponse> {
       if (request.agent.id !== CHAT_AGENT_ID) return { content: "Saved." };

@@ -109,6 +109,12 @@ interface AgentWorkflowNode {
 }
 
 // @public (undocumented)
+interface AgentWorkflowNode {
+    readonly history?: readonly Message[];
+    readonly maxToolCalls?: number;
+}
+
+// @public (undocumented)
 type AgentWorkflowNodeKind = "input" | "agent" | "tool" | "decision" | "wait" | "approval" | "output" | "workflow" | "map";
 
 // @public
@@ -182,6 +188,21 @@ type JsonValue = JsonPrimitive | JsonValue[] | {
     [key: string]: JsonValue;
 };
 
+// @public
+interface Message {
+    readonly content: string | ContentPart[];
+    readonly createdAt?: string;
+    readonly id?: string;
+    readonly metadata?: JsonObject;
+    readonly name?: string;
+    readonly role: MessageRole;
+    readonly toolCallId?: string;
+    readonly toolCalls?: ToolCall[];
+}
+
+// @public (undocumented)
+type MessageRole = "system" | "user" | "assistant" | "tool" | "developer";
+
 // @public (undocumented)
 type Modality = "text" | "image" | "audio" | "video" | "file" | "event" | "search_result";
 
@@ -214,6 +235,18 @@ interface TextPart extends ContentPartBase {
     readonly text: string;
     readonly type: "text";
 }
+
+// @public
+interface ToolCall {
+    readonly arguments: JsonObject;
+    readonly argumentsError?: string;
+    readonly id: string;
+    readonly name: ToolName;
+    readonly providerMetadata?: JsonValue;
+}
+
+// @public (undocumented)
+type ToolName = string;
 
 // @public (undocumented)
 export function validateAgentWorkflow(workflow: AgentWorkflow): readonly AgentWorkflowIssue[];

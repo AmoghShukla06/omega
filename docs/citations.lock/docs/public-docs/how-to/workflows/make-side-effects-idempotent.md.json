@@ -16,7 +16,7 @@
       "packages/core/src/durable-task.ts:890-896": [{ "text": "if (existing?.status === \"succeeded\" && (stepKind === \"activity\" || stepKind === \"memory_write\")) {", "sha": "9c0a0a45c6b3" }],
       "packages/core/src/runs.ts:1633-1677": [{ "text": "this.resolveRun = options.resolveRun;", "sha": "9e946179251a" }],
       "packages/core/src/runs.ts:2203-2205": [{ "text": "durableTaskScheduleId: plan.scheduleId,", "sha": "9958cf72a9bb" }],
-      "packages/core/src/sqlite.ts:1646-1654": [{ "text": "}", "sha": "8385562772c3" }]
+      "packages/core/src/sqlite.ts:1739-1747": [{ "text": "}", "sha": "8385562772c3" }]
     }
   }
 }

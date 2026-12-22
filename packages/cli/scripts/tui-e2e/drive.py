@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -21,10 +22,10 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Iterable, Literal
+from typing import Callable, Iterable, Literal
 
 from fixture_daemon import DUMMY_BEARER, FixtureDaemon, FixtureReceipt, receipt_json
-from validate import MILESTONE_COUNT, Result, clean_stream, redact, receipt, validate_stream
+from validate import MILESTONE_COUNT, TRANSCRIPT_MILESTONES, Result, clean_stream, redact, receipt, validate_stream
 
 Platform = Literal["darwin", "linux"]
 REAL_PROVIDER_EXPECTED_RESPONSE = "OMEGA_OAUTH_TUI_OK"
@@ -170,7 +171,14 @@ def process_group_is_empty(process_group: int, timeout: float = 2.0) -> bool:
         time.sleep(0.02)
 
 
-def committed_terminal_contains(captured: bytearray, marker: bytes, rows: int, columns: int) -> bool:
+def marker_in(text: str, marker: str, compact: bool = False) -> bool:
+    """Match a marker; compact ignores whitespace so a token the terminal hard-wrapped still counts."""
+    if compact:
+        return "".join(marker.split()) in "".join(text.split())
+    return marker in text
+
+
+def committed_terminal_contains(captured: bytearray, marker: bytes, rows: int, columns: int, compact: bool = False) -> bool:
     """Search reconstructed, committed Ink frames rather than unstable differential-render bytes."""
     if b"\x1b[?2026l" not in captured:
         return False
@@ -179,17 +187,21 @@ def committed_terminal_contains(captured: bytearray, marker: bytes, rows: int, c
     except UnicodeDecodeError:
         return False
     frames = terminal_frames(bytes(captured).decode("utf-8", "replace"), rows, columns)
-    return any(visible_marker in "\n".join(frame) for frame in frames)
+    return any(marker_in("\n".join(frame), visible_marker, compact) for frame in frames)
 
 
-def committed_terminal_latest_contains(captured: bytearray, marker: bytes, rows: int, columns: int) -> bool:
-    """Search only the newest committed frame so stale redraws cannot satisfy stateful waits."""
+TERMINAL_PARSE_TAIL_BYTES = 256 * 1024
+
+
+def committed_terminal_latest_contains(captured: bytearray, marker: bytes, rows: int, columns: int, compact: bool = False) -> bool:
+    """Search only the newest committed frame without reparsing an unbounded capture history."""
     try:
         visible_marker = marker.decode("utf-8")
     except UnicodeDecodeError:
         return False
-    frames = terminal_frames(bytes(captured).decode("utf-8", "replace"), rows, columns)
-    return bool(frames) and visible_marker in "\n".join(frames[-1])
+    raw = bytes(captured[-TERMINAL_PARSE_TAIL_BYTES:])
+    frames = terminal_frames(raw.decode("utf-8", "replace"), rows, columns)
+    return bool(frames) and marker_in("\n".join(frames[-1]), visible_marker, compact)
 
 
 @dataclass(frozen=True)
@@ -201,6 +213,8 @@ class InputAction:
     columns: int = 0
     timeout: float = 5.0
     latest: bool = False
+    metric: str | None = None
+    compact: bool = False
 
 
 @dataclass(frozen=True)
@@ -210,6 +224,26 @@ class PtyRun:
     terminal_output: str
     resized: bool
     process_group_empty: bool
+
+
+class PtyMilestoneTimeout(RuntimeError):
+    """Raised only when a PTY milestone deadline expires while the child is alive."""
+
+
+class PtyProcessExited(RuntimeError):
+    """Raised when the child exits before a requested milestone is observed."""
+
+    def __init__(self, message: str, exit_code: int | None) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
+
+
+class PtyProcessTimeout(RuntimeError):
+    """Raised when the child remains alive past the overall PTY deadline."""
+
+    def __init__(self, message: str, exit_code: int | None) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
 
 
 @dataclass(frozen=True)
@@ -300,8 +334,13 @@ def run_under_script(
     timeout: float = 45.0,
     rows: int = 30,
     columns: int = 110,
+    timing: dict[str, object] | None = None,
+    before_exit: Callable[[], object] | None = None,
 ) -> PtyRun:
-    """Run script with a real parent terminal, isolated process group, and deterministic input."""
+    """Run script with a real parent terminal, isolated process group, and deterministic input.
+
+    ``before_exit`` runs immediately before a literal ``/exit`` write, while the child is still alive.
+    """
     recording.parent.mkdir(parents=True, exist_ok=True)
     master, slave = pty.openpty()
     set_winsize(master, rows, columns)
@@ -334,13 +373,19 @@ def run_under_script(
     active_rows = rows
     active_columns = columns
     stderr_bytes = b""
+    started_at = time.monotonic()
+    last_submit_at: float | None = None
     try:
         for action in actions:
             time.sleep(action.delay)
             if process.poll() is not None:
                 break
             if action.kind == "write":
+                if before_exit is not None and action.data == b"/exit":
+                    before_exit()
                 os.write(master, action.data)
+                if action.data == b"\r":
+                    last_submit_at = time.monotonic()
             elif action.kind == "resize":
                 set_winsize(master, action.rows, action.columns)
                 os.killpg(process.pid, signal.SIGWINCH)
@@ -349,6 +394,8 @@ def run_under_script(
                 active_columns = action.columns
             else:
                 contains = committed_terminal_latest_contains if action.latest else committed_terminal_contains
+                if action.compact:
+                    contains = functools.partial(contains, compact=True)
                 deadline = time.monotonic() + max(0.0, action.timeout)
                 while (
                     not contains(captured, action.data, active_rows, active_columns)
@@ -356,13 +403,20 @@ def run_under_script(
                     and time.monotonic() < deadline
                 ):
                     time.sleep(0.02)
+                if contains(captured, action.data, active_rows, active_columns) and timing is not None and action.metric is not None:
+                    timing[action.metric] = round((time.monotonic() - (last_submit_at or started_at)) * 1000)
                 if not contains(captured, action.data, active_rows, active_columns):
-                    raise RuntimeError("PTY TUI did not reach the requested output milestone")
+                    if process.poll() is not None:
+                        raise PtyProcessExited(
+                            "PTY TUI exited before reaching the requested output milestone",
+                            process.returncode,
+                        )
+                    raise PtyMilestoneTimeout("PTY TUI did not reach the requested output milestone before the deadline")
         try:
             process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             terminate_process_group(process)
-            raise RuntimeError(f"PTY TUI did not exit within {timeout:.0f}s")
+            raise PtyProcessTimeout(f"PTY TUI did not exit within {timeout:.0f}s", process.returncode)
     finally:
         terminate_process_group(process)
         stop_reader.set()
@@ -1243,6 +1297,11 @@ def managed_session_resume_result(run: PtyRun, raw: str, receipt: FixtureReceipt
     return Result("session.resume", "pass" if passed else "fail", "second-process /sessions selection")
 
 
+def journey_transcript_results(primary_raw: str) -> list[Result]:
+    """Validate primary journey transcript milestones only in the primary recording."""
+    return validate_stream(primary_raw, TRANSCRIPT_MILESTONES)
+
+
 def isolated_journey_environment(omega_home: Path) -> dict[str, str]:
     """Isolate durable TUI state while retaining the invoking process's normal runtime environment."""
     environment = dict(os.environ)
@@ -1326,7 +1385,7 @@ def journey_results(root: Path, output_dir: Path, skip_build: bool, node: str) -
             "all managed and local parent-PTY process groups are empty",
         ),
         Result("resize", "pass" if run.resized else "fail", "24x88"),
-        *validate_stream(raw),
+        *journey_transcript_results(primary_raw),
         narrow_result(
             "narrow.managed-40",
             managed_narrow,
@@ -1352,8 +1411,8 @@ def journey_results(root: Path, output_dir: Path, skip_build: bool, node: str) -
         fixture_result("local-daemon.cursor-resume", daemon_receipt, "cursor-resume"),
         fixture_result("local-daemon.no-duplicates", daemon_receipt, "no-duplicates"),
         fixture_result("managed.wire", daemon_receipt, "managed-wire"),
-        managed_feedback_result("task-tree.feedback", raw, daemon_receipt, "task tree", "evidence"),
-        managed_feedback_result("browser.artifact-links", raw, daemon_receipt, "browser", "fixture-report.txt"),
+        managed_feedback_result("task-tree.feedback", primary_raw, daemon_receipt, "task tree", "evidence"),
+        managed_feedback_result("browser.artifact-links", primary_raw, daemon_receipt, "browser", "fixture-report.txt"),
         Result("auth.masked", "pass" if daemon_receipt.milestones()["authenticated"] and DUMMY_BEARER not in raw else "fail", "credential is inherited only"),
         Result("error.redaction", "pass" if DUMMY_BEARER not in redact(raw, (DUMMY_BEARER,)) else "fail", "receipt redacts credential-shaped values"),
         signal_probe(root, platform, output_dir / "sigterm.raw", node, signal.SIGTERM, "sigterm.alt-screen"),

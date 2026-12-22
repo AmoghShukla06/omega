@@ -1,19 +1,27 @@
-// Opens (or brings up to date) the pull request that moves future-agi/homebrew-tap's Formula/omega.rb to a release.
+// Opens (or brings up to date) the pull request or bump branch that moves future-agi/homebrew-tap's Formula/omega.rb to a release.
 //
 //   GH_TOKEN=<a token for the tap> node scripts/ci/publish/homebrew-tap.mjs --version <x.y.z> --formula <path to omega.rb>
+//   HOMEBREW_TAP_DEPLOY_KEY=<ssh key> node scripts/ci/publish/homebrew-tap.mjs --mode deploy-key --version <x.y.z> --formula <path to omega.rb>
 //
 // publish.yml's publish-homebrew-tap job runs it after publish-github-release, with the release's own omega.rb asset,
 // already checked against the release's SHA256SUMS.txt. The formula is copied byte for byte; nothing here writes one.
-// The tap's main branch takes changes only through a pull request (its ruleset), so the script opens one on the
-// branch bump-omega-<version>. A rerun finds that branch and pull request and changes nothing it does not need to.
+// The tap's main branch takes changes only through a pull request (its ruleset), so app mode opens a pull request on
+// bump-omega-<version> and deploy-key mode pushes the formula commit to bump-omega-<version> over SSH with a pinned
+// GitHub host key, ready for PR creation/merge. A rerun finds that branch and changes nothing it does not need to.
 // It never moves the tap backwards: a tap formula at this version or a newer one is left as it is, and a
 // prerelease is never offered to Homebrew users.
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseFlags } from "./lib.mjs";
 
 export const TAP_REPOSITORY = "future-agi/homebrew-tap";
+export const TAP_SSH_REMOTE = `git@github.com:${TAP_REPOSITORY}.git`;
 export const FORMULA_PATH = "Formula/omega.rb";
+export const GITHUB_SSH_KNOWN_HOSTS =
+  "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 const API = "https://api.github.com";
 
 /** The release version a formula installs, read from its tarball URL; null when it names none. Pure. */
@@ -120,14 +128,160 @@ export async function bumpTap({ version, formula, token, fetchImpl = fetch }) {
   return `opened ${pr.json.html_url}`;
 }
 
+function shellQuote(value) {
+  return `'${String(value).replace(/'/g, "'\\''")}'`;
+}
+
+function readOptionalFile(filePath) {
+  try {
+    return readFileSync(filePath, "utf8");
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function defaultRunGit(args, { cwd, env }) {
+  return execFileSync("git", args, {
+    cwd,
+    env,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+/**
+ * Push `formula` to branch `bump-omega-<version>` on future-agi/homebrew-tap over SSH using a write deploy key.
+ * Uses a pinned GitHub ed25519 host key, StrictHostKeyChecking=yes, chmod 600 temp key in RUNNER_TEMP, and always cleans up.
+ */
+export function bumpTapWithDeployKey({
+  version,
+  formula,
+  deployKey,
+  runnerTemp = process.env.RUNNER_TEMP,
+  runGit = defaultRunGit,
+  env = process.env,
+}) {
+  const prereleaseReason = skipReason({ version, current: null, sameContent: false });
+  if (prereleaseReason !== null) return `left ${TAP_REPOSITORY} as it is: ${prereleaseReason}`;
+
+  const normalizedKey = typeof deployKey === "string" ? deployKey.trim() : "";
+  if (!normalizedKey) {
+    throw new Error(
+      `HOMEBREW_TAP_DEPLOY_KEY must hold an SSH private key that can write to ${TAP_REPOSITORY}`,
+    );
+  }
+
+  const tempRoot = runnerTemp || tmpdir();
+  mkdirSync(tempRoot, { recursive: true });
+  const workDir = mkdtempSync(join(tempRoot, "omega-homebrew-tap-"));
+  chmodSync(workDir, 0o700);
+
+  try {
+    const keyPath = join(workDir, "deploy_key");
+    const knownHostsPath = join(workDir, "known_hosts");
+    writeFileSync(keyPath, `${normalizedKey}\n`, { mode: 0o600 });
+    chmodSync(keyPath, 0o600);
+    writeFileSync(knownHostsPath, `${GITHUB_SSH_KNOWN_HOSTS}\n`, { mode: 0o600 });
+    chmodSync(knownHostsPath, 0o600);
+
+    const gitSshCommand = [
+      "ssh",
+      "-i",
+      shellQuote(keyPath),
+      "-o",
+      "IdentitiesOnly=yes",
+      "-o",
+      "StrictHostKeyChecking=yes",
+      "-o",
+      `UserKnownHostsFile=${shellQuote(knownHostsPath)}`,
+      "-o",
+      "BatchMode=yes",
+    ].join(" ");
+
+    const gitEnv = {
+      ...env,
+      GIT_SSH_COMMAND: gitSshCommand,
+      GIT_TERMINAL_PROMPT: "0",
+    };
+
+    const repoDir = join(workDir, "repo");
+    runGit(["clone", "--depth=1", "--branch", "main", "--single-branch", TAP_SSH_REMOTE, repoDir], {
+      cwd: workDir,
+      env: gitEnv,
+    });
+
+    const formulaDest = join(repoDir, FORMULA_PATH);
+    const onMain = readOptionalFile(formulaDest);
+    const reason = skipReason({
+      version,
+      current: onMain === null ? null : formulaVersion(onMain),
+      sameContent: onMain === formula,
+    });
+    if (reason !== null) return `left ${TAP_REPOSITORY} as it is: ${reason}`;
+
+    const branch = `bump-omega-${version}`;
+    const remoteHeads = String(
+      runGit(["ls-remote", "--heads", "origin", `refs/heads/${branch}`], {
+        cwd: repoDir,
+        env: gitEnv,
+      }) ?? "",
+    ).trim();
+
+    if (remoteHeads.length > 0) {
+      runGit(
+        ["fetch", "--depth=1", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`],
+        { cwd: repoDir, env: gitEnv },
+      );
+      runGit(["checkout", "-B", branch, `origin/${branch}`], { cwd: repoDir, env: gitEnv });
+      const onBranch = readOptionalFile(formulaDest);
+      if (onBranch === formula) {
+        return `branch ${branch} on ${TAP_REPOSITORY} is already up to date with omega ${version} (open/merge PR: https://github.com/${TAP_REPOSITORY}/compare/main...${branch}?expand=1)`;
+      }
+    } else {
+      runGit(["checkout", "-b", branch], { cwd: repoDir, env: gitEnv });
+    }
+
+    mkdirSync(dirname(formulaDest), { recursive: true });
+    writeFileSync(formulaDest, formula, "utf8");
+    runGit(["config", "user.name", "omega-release-bot"], { cwd: repoDir, env: gitEnv });
+    runGit(["config", "user.email", "noreply@futureagi.com"], { cwd: repoDir, env: gitEnv });
+    runGit(["add", FORMULA_PATH], { cwd: repoDir, env: gitEnv });
+    runGit(["commit", "-m", `omega ${version}`], { cwd: repoDir, env: gitEnv });
+    runGit(["push", "origin", `HEAD:refs/heads/${branch}`], { cwd: repoDir, env: gitEnv });
+    return `pushed branch ${branch} to ${TAP_REPOSITORY} for omega ${version} (open PR: https://github.com/${TAP_REPOSITORY}/compare/main...${branch}?expand=1)`;
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
-  const flags = parseFlags(process.argv.slice(2), ["version", "formula"]);
-  const token = process.env.GH_TOKEN;
-  if (!token) throw new Error("GH_TOKEN must hold a token that can write to the tap");
+  const flags = parseFlags(process.argv.slice(2), ["version", "formula"], ["mode"]);
+  const mode = flags.mode ?? "app";
   const formula = readFileSync(flags.formula, "utf8");
   if (formulaVersion(formula) !== flags.version)
     throw new Error(`${flags.formula} does not install omega ${flags.version}`);
-  console.log(await bumpTap({ version: flags.version, formula, token }));
+
+  if (mode === "app") {
+    const token = process.env.GH_TOKEN;
+    if (!token) throw new Error("GH_TOKEN must hold a token that can write to the tap");
+    console.log(await bumpTap({ version: flags.version, formula, token }));
+    return;
+  }
+
+  if (mode === "deploy-key") {
+    console.log(
+      bumpTapWithDeployKey({
+        version: flags.version,
+        formula,
+        deployKey: process.env.HOMEBREW_TAP_DEPLOY_KEY,
+        runnerTemp: process.env.RUNNER_TEMP,
+      }),
+    );
+    return;
+  }
+
+  throw new Error(`unknown --mode ${mode}; expected "app" or "deploy-key"`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

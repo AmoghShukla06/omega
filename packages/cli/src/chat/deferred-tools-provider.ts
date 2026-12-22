@@ -7,6 +7,7 @@ import {
   type ModelProvider,
   type ModelRequest,
 } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { loadedCapabilityInstructionLines } from "./capability-operating-instructions/index.js";
 import {
   CHAT_CORE_TOOL_NAMES,
@@ -167,6 +168,15 @@ export function chatToolSurfaceLoad(request: ModelRequest, surface: ChatToolSurf
     const used = message.role === "assistant"
       ? (message.toolCalls ?? []).map((call) => call.name)
       : message.role === "tool" && message.name !== undefined ? [message.name] : [];
+    if (message.role === "assistant") {
+      for (const call of message.toolCalls ?? []) {
+        const callArgs = ownField(call, "arguments");
+        if (call.name === "shell" && callArgs !== null && typeof callArgs === "object" && !Array.isArray(callArgs) && ownField(callArgs, "background") === true) {
+          wanted.add("shell_output");
+          wanted.add("shell_kill");
+        }
+      }
+    }
     for (const name of used) {
       wanted.add(name);
       usedBrowser ||= recent && isChatBrowserFamilyTool(name);
@@ -257,8 +267,8 @@ export function compactConversationalSystemPrompt(text: string): string {
       "\n# Tools\nWorkspace, web, memory, browser, and agent tools load on demand via `tool_search` if needed." +
       next.slice(envIdx);
   }
-  next = stripLeadingSectionBlock(next, ALPHA_PARITY_BLOCK_START, /\n{1,2}(?:# |Memory context:|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
-  next = stripLeadingSectionBlock(next, INTERACTIVE_TURNS_HEADING, /\n{1,2}(?:# |Memory context:|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
+  next = stripLeadingSectionBlock(next, ALPHA_PARITY_BLOCK_START, /\n{1,2}(?:# |Memory context:|Project memory blocks|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
+  next = stripLeadingSectionBlock(next, INTERACTIVE_TURNS_HEADING, /\n{1,2}(?:# |Memory context:|Project memory blocks|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
   return next;
 }
 

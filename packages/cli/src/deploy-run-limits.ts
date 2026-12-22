@@ -92,7 +92,7 @@ async function runLimitsCommand(args: readonly string[], io: DeployCommandIo, ou
   const connection = await resolveDeployProfileConnection((fallback, scopedEnv) => {
     let draft: DeployArgs;
     try { draft = parseDeployArgsWithConnection(["list", ...remote], process.cwd(), scopedEnv, fallback); managementName(draft); }
-    catch (error) { throw error instanceof ProfileTokenFileError ? error : usageError(error instanceof Error ? error.message : "The connection options are not valid."); }
+    catch (error) { throw error instanceof ProfileTokenFileError ? error : runLimitsConnectionError(verb, error); }
     if (confirmation !== undefined) throw confirmation;
     return draft;
   }, io.env, `run-limits ${verb}`);
@@ -181,4 +181,10 @@ function setFailure(error: unknown, name: string, key: string, limits: Deploymen
 
 function limitLines(heading: string, limits: DeploymentRunLimits | null): string[] {
   return [heading, `  per-replica  ${limits === null ? "unset" : String(limits.perReplica)}`, `  queue-depth  ${limits === null ? "unset" : String(limits.queueDepth)}`];
+}
+
+function runLimitsConnectionError(verb: RunLimitsVerb, error: unknown): RunLimitsUsageError {
+  const message = error instanceof Error ? error.message : "The connection options are not valid.";
+  const usage = DEPLOY_RUN_LIMITS_USAGE[VERBS.indexOf(verb)]!;
+  return message.startsWith("omega deploy list") ? new RunLimitsUsageError(`omega deploy run-limits ${verb} needs a control plane: ${usage}`) : usageError(message);
 }

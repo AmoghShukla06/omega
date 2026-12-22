@@ -103,7 +103,7 @@ const DEEPSEEK_ROW = "Standard: Input (Cache Miss), Output, Input (Cache Hit)";
 const OPENROUTER_ROW = "OpenRouter Models: Input, Output, Cached input";
 
 /**
- * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15).
+ * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15; Gemini 3.5 Flash-Lite: 2026-12-18).
  * All mainstream entries are marked `builtIn: true` so both `OMEGA_KNOWN_MODEL_PRICES` / `knownModelPrice`
  * (SDK spend budgets) and `modelListPrice` (`omega chat` `/cost`, `omega society run --cost-budget-usd`,
  * and OTel run cost readouts) work out of the box across Vertex, OpenAI, Anthropic, Google Gemini,
@@ -192,6 +192,10 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry(["google:gemini-4", "gemini:gemini-4", "google:gemini-4-pro", "gemini:gemini-4-pro"],
     { inputPerMillionUsd: 2, outputPerMillionUsd: 12, cacheReadPerMillionUsd: 0.2 },
     GEMINI_API, "Gemini 4, Standard, Paid Tier (<= 200K input tokens; output)"),
+  entry(["google:gemini-3.5-flash-lite", "gemini:gemini-3.5-flash-lite"],
+    { inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.03 },
+    { vendor: "Google AI for Developers", url: "https://aistudio.google.com/docs/pricing.md", accessed: "2026-12-18" },
+    "Gemini 3.5 Flash-Lite, Standard, Paid Tier (input: text / image / video / audio; output; context caching)"),
   // DeepSeek
   // deepseek-flash bills half these rates off-peak; the list carries the peak (weekday) rates, the higher of the two.
   entry(["deepseek:deepseek-flash"], openaiPrice(0.3, 1.2, 0.006),

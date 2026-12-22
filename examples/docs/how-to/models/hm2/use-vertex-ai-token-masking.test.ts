@@ -42,21 +42,21 @@ async function runVariation(gcloudScript: string): Promise<{ code: number | null
   }
 }
 
-test("OME1012-DOC-RED-1: gcloud prints the token and then fails: the crash names the fix and holds no token", async () => {
+test("DOC-RED-1: gcloud prints the token and then fails: the crash names the fix and holds no token", async () => {
   const run = await runVariation(`echo ${TOKEN}\necho "Reauthentication required." >&2\nexit 1`);
   assert.equal(run.code, 1);
   assert.match(run.stderr, /gcloud auth application-default print-access-token failed \(exit code 1\), so no access token was printed\. Run `gcloud auth application-default login`, then run this again\./);
   assert.equal(run.printed.includes(TOKEN), false, run.printed);
 });
 
-test("OME1012-DOC-RED-2: gcloud prints a second line after the token: the run stops before any request and holds no token", async () => {
+test("DOC-RED-2: gcloud prints a second line after the token: the run stops before any request and holds no token", async () => {
   const run = await runVariation(`echo ${TOKEN}\necho "Updates are available for some Google Cloud CLI components."`);
   assert.equal(run.code, 1);
   assert.match(run.stderr, /The tokenSource passed to createVertexGeminiProvider returned a value with a line break in it, so no request was sent to Vertex AI\./);
   assert.equal(run.printed.includes(TOKEN), false, run.printed);
 });
 
-test("OME1012-DOC-RED-3: Vertex AI refuses the call and quotes the bearer: the crash shows it masked", async () => {
+test("DOC-RED-3: Vertex AI refuses the call and quotes the bearer: the crash shows it masked", async () => {
   const run = await runVariation(`echo ${TOKEN}`);
   assert.equal(run.code, 1);
   assert.match(run.stderr, /Model provider vertex:gemini-3\.5-flash failed: 401 .*Bad credential: Bearer \[redacted\]/);

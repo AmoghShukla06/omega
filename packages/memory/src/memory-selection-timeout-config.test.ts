@@ -43,12 +43,12 @@ afterEach(() => {
 });
 
 describe("configurable selection deadline", () => {
-  it("exports the unchanged 5000 ms helper default", () => {
-    expect(Reflect.get(selectionExports, "DEFAULT_MEMORY_SELECTION_TIMEOUT_MS")).toBe(5000);
+  it("exports the 20000 ms helper default", () => {
+    expect(Reflect.get(selectionExports, "DEFAULT_MEMORY_SELECTION_TIMEOUT_MS")).toBe(20000);
   });
 
   it.each([
-    [undefined, 5000], [NaN, 5000], [Infinity, 5000], [-Infinity, 5000],
+    [undefined, 20000], [NaN, 20000], [Infinity, 20000], [-Infinity, 20000],
     [-10, 250], [0, 250], [249, 250], [250, 250], [15000, 15000],
     [120000, 120000], [120001, 120000], [Number.MAX_VALUE, 120000]
   ] as const)("normalizes helper timeout %s to %s ms", async (timeoutMs, expected) => {
@@ -73,18 +73,18 @@ describe("configurable selection deadline", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it.each([undefined, 15000])("honors selector timeout %s at the generic seam with a 6000 ms reply", async (timeoutMs) => {
+  it.each([undefined, 30000])("honors selector timeout %s at the generic seam with a 21000 ms reply", async (timeoutMs) => {
     vi.useFakeTimers();
     let calls = 0;
     let signal: AbortSignal | undefined;
     const selector: ConfiguredSelector = { ...timeoutOption(timeoutMs), select(input) {
       calls += 1;
       signal = input.signal;
-      return new Promise<MemorySelectionReply>((resolve) => setTimeout(() => resolve({ text: "[m6] [m1]" }), 6000));
+      return new Promise<MemorySelectionReply>((resolve) => setTimeout(() => resolve({ text: "[m6] [m1]" }), 21000));
     } };
     const state = observe(selectMemoryCandidates(selector, request, rows, attach));
     expect(calls).toBe(1);
-    await vi.advanceTimersByTimeAsync(5001);
+    await vi.advanceTimersByTimeAsync(20001);
     expect(state.status).toBe(timeoutMs === undefined ? "fulfilled" : "pending");
     const earlier = JSON.stringify(state.value);
     await vi.advanceTimersByTimeAsync(999);
@@ -102,18 +102,18 @@ describe("configurable selection deadline", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it.each([undefined, 15000])("honors factory timeout %s on direct adapter calls", async (timeoutMs) => {
+  it.each([undefined, 30000])("honors factory timeout %s on direct adapter calls", async (timeoutMs) => {
     vi.useFakeTimers();
     const seen: MemorySelectionModelRequest[] = [];
     const onEvent = vi.fn();
     const options = { ...timeoutOption(timeoutMs), onEvent, provider: { generate(input: MemorySelectionModelRequest) {
       seen.push(input);
-      return new Promise<MemorySelectionModelResponse>((resolve) => setTimeout(() => resolve({ content: "[m6] [m1]" }), 6000));
+      return new Promise<MemorySelectionModelResponse>((resolve) => setTimeout(() => resolve({ content: "[m6] [m1]" }), 21000));
     } } };
     const selector = createModelMemorySelector(options);
     const state = observe(selector.select(request));
     expect(seen).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(5001);
+    await vi.advanceTimersByTimeAsync(20001);
     expect(state.status).toBe(timeoutMs === undefined ? "fulfilled" : "pending");
     const earlier = JSON.stringify(state.value);
     await vi.advanceTimersByTimeAsync(999);
@@ -127,14 +127,14 @@ describe("configurable selection deadline", () => {
       expect(state.value?.text).toBe("[m6] [m1]");
       expect(state.value?.error).toBeUndefined();
       expect(onEvent).not.toHaveBeenCalled();
-      expect((selector as ConfiguredSelector).timeoutMs).toBe(15000);
+      expect((selector as ConfiguredSelector).timeoutMs).toBe(30000);
     }
     expect(seen[0]?.signal?.aborted).toBe(timeoutMs === undefined);
     expect(seen).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it.each([[0, 250], [150000, 120000], [NaN, 5000]] as const)(
+  it.each([[0, 250], [150000, 120000], [NaN, 20000]] as const)(
     "normalizes factory timeout %s consistently across both selection layers", async (timeoutMs, expected) => {
       vi.useFakeTimers();
       const seen: MemorySelectionModelRequest[] = [];
@@ -246,14 +246,14 @@ describe("configurable selection deadline", () => {
 describe("protected default-ON policy and explicit host timeout", () => {
   it.each([
     { source: "store", timeoutMs: undefined },
-    { source: "store", timeoutMs: 15000 },
-    { source: "installed", timeoutMs: 15000 }
+    { source: "store", timeoutMs: 30000 },
+    { source: "installed", timeoutMs: 30000 }
   ] as const)("uses $source selector timeout $timeoutMs without changing retrieval policy", async ({ source, timeoutMs }) => {
     const seen: MemorySelectionModelRequest[] = [];
     const onEvent = vi.fn();
     const options = { ...timeoutOption(timeoutMs), onEvent, provider: { generate(input: MemorySelectionModelRequest) {
       seen.push(input);
-      return new Promise<MemorySelectionModelResponse>((resolve) => setTimeout(() => resolve({ content: "[m6] [m1]" }), 6000));
+      return new Promise<MemorySelectionModelResponse>((resolve) => setTimeout(() => resolve({ content: "[m6] [m1]" }), 21000));
     } } };
     const selector = createModelMemorySelector(options);
     if (source === "installed") {
@@ -272,7 +272,7 @@ describe("protected default-ON policy and explicit host timeout", () => {
     const state = observe(store.search(query));
     await vi.advanceTimersByTimeAsync(0);
     expect(seen).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(5001);
+    await vi.advanceTimersByTimeAsync(20001);
     expect(state.status).toBe(timeoutMs === undefined ? "fulfilled" : "pending");
     await vi.advanceTimersByTimeAsync(999);
     expect(state.status).toBe("fulfilled");

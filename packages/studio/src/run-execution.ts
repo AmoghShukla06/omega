@@ -34,7 +34,7 @@ import { StudioReviewerNotes, type ReviewerNotesTarget } from "./content-lane/re
 import { withRunNoticeRedaction } from "./runs/run-notice-body.js";
 import type { StudioPriceLookup } from "./prices/price-book.js";
 import { pricedCallEvent } from "./prices/priced-event.js";
-import { STUDIO_SUBGRAPH_EVENT_KIND, refuseProviderFileId, type StudioContentLane } from "@omega/studio-protocol";
+import { STUDIO_SUBGRAPH_EVENT_KIND, isJsonObject, refuseProviderFileId, type StudioContentLane } from "@omega/studio-protocol";
 import { isStudioWorkerExit } from "./worker/dev-control.js";
 import { redactStudioValue, type StudioSecretSet } from "./http/redaction.js";
 import { createLaneRedaction } from "./stream/modes/lane-redaction.js";
@@ -517,12 +517,12 @@ async function executeFork(
   // A fork or replay answers nothing: it never carries the answers its parent's resume recorded.
   input = resumeApprovalInput(withoutLangGraphAnswers(input));
   const pause = breakpoints === undefined ? {} : { breakpoints: { ...breakpoints } };
-  // Core's resume() skips `before` breakpoint checks on the initial resumed frontier (because Continue must advance past
-  // a pause at that frontier). A fork/replay starts a new run at `from.checkpoint`, so if a `before` breakpoint targets
-  // any node in `from.checkpoint.nextNodeIds`, pause before that frontier runs.
-  const beforeFrontier = !from.pauseAtStart && !isBridgeWorkflow(ctx.fixture.workflow)
-    && Array.isArray(breakpoints?.before)
-    && from.checkpoint.nextNodeIds.some((nodeId) => breakpoints.before!.includes(nodeId));
+  // Core's resume() skips `before` breakpoint checks on the initial resumed frontier (Continue must advance past a pause
+  // there), so a fork/replay whose `before` breakpoint targets a node in `from.checkpoint.nextNodeIds` pauses first. A
+  // bridge fork does so only as a plain replay: Continue refuses an edited fork's edit marker, so that one runs through.
+  const bridgeFork = from.checkpoint.state.bridge;
+  const beforeFrontier = !from.pauseAtStart && (!isBridgeWorkflow(ctx.fixture.workflow) || (isJsonObject(bridgeFork) && bridgeFork.studioFork === "replay"))
+    && Array.isArray(breakpoints?.before) && from.checkpoint.nextNodeIds.some((nodeId) => breakpoints.before!.includes(nodeId));
   const resumePoint: StudioResumePoint = beforeFrontier ? { ...from, pauseAtStart: true } : from;
   let run: AgentWorkflowRunOutput;
   try {

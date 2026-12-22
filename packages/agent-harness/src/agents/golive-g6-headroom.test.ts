@@ -30,7 +30,8 @@ describe("G6 AS-14 stored-message headroom", () => {
         // Preserve every previously committed question identifier, not a fixture-only unseen fact.
         return [...new Set(older.match(/Q\d+/g) ?? [])].join(",") || ".";
       }
-      const question = String(request.messages.at(-1)?.content).match(/^Q\d+/)?.[0];
+      const lastUser = [...request.messages].reverse().find((message) => message.role === "user");
+      const question = String(lastUser?.content).match(/^Q\d+/)?.[0];
       return `answer ${question} committed.`;
     } });
     let before: StoredMessage[] = [];

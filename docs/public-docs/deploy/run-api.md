@@ -78,8 +78,8 @@ The `Location` header names the run's URL. `studio-receipt-id` names the receipt
 
 <details><summary>Source</summary>
 
-- Wait or not: `packages/studio/src/threads/run-start.ts:53-65` (`Prefer` is matched case-insensitively as one comma-separated token).
-- 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:548-559`.
+- Wait or not: `packages/studio/src/threads/run-start.ts:54-66` (`Prefer` is matched case-insensitively as one comma-separated token).
+- 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:551-562`.
 - Receipt header: `packages/studio/src/receipts/write-receipts.ts:204` and `packages/studio/src/receipts/write-receipts.ts:274`; header name `packages/studio-protocol/src/receipt.ts:21`.
 - Record fields: `packages/studio-protocol/src/run.ts:122-151` and `packages/studio-protocol/src/thread.ts:305-337`.
 
@@ -129,10 +129,10 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 
 - Invalid JSON: `packages/studio/src/http/body.ts:95`.
 - `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:511` and `packages/studio-protocol/src/thread.ts:516-521`; `packages/studio-protocol/src/run.ts:233`.
-- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:511-515`.
-- 403 origin: `packages/agent-server/src/serve/front-server.ts:492-494`.
-- `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:596-607`; no default entry: `packages/studio/src/threads/run-start.ts:225`.
-- `project_not_found`: `packages/studio/src/threads/run-start.ts:225`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:522-533`.
+- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:513-517`.
+- 403 origin: `packages/agent-server/src/serve/front-server.ts:494-496`.
+- `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:599-610`; no default entry: `packages/studio/src/threads/run-start.ts:226`.
+- `project_not_found`: `packages/studio/src/threads/run-start.ts:226`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:525-536`.
 
 </details>
 
@@ -362,7 +362,7 @@ The document had 119 paths and 284 schemas on the server of this capture. The ch
 <details><summary>Source</summary>
 
 - Route and document: `packages/studio/src/routes/docs.ts:9-12`.
-- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:491-496`.
+- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:493-498`.
 
 </details>
 

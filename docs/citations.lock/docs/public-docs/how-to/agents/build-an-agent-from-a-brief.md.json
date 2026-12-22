@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/agents/build-an-agent-from-a-brief.md": {
-      "packages/cli/src/cli-main.ts:994": [{ "text": "return;", "sha": "8beaabe25ab7" }],
+      "packages/cli/src/cli-main.ts:996": [{ "text": "return;", "sha": "8beaabe25ab7" }],
       "packages/core/src/builder-brief-signals.ts:48-58": [{ "text": "export const BRIEF_SIGNAL_KEYWORDS: Readonly<Record<BriefSignal, readonly string[]>> = Object.freeze({", "sha": "7e7b15793489" }],
       "packages/core/src/builder.ts:183-186": [{ "text": "function sandboxForNetworkNoneHost(sandbox: SandboxPolicy, host: SandboxNetworkNoneHostReport | undefined): SandboxPolicy {", "sha": "df80b783791c" }],
       "packages/core/src/builder.ts:2454-2477": [{ "text": "function briefGuardrails(category: AgentBuilderBriefCategory, signals: readonly string[]): GuardrailPolicy[] {", "sha": "8e570e0698e0" }],
@@ -14,9 +14,9 @@
       "packages/core/src/connectors.ts:1179-1227": [{ "text": "export function listOmegaConnectors(filter: OmegaConnectorFilter = {}): readonly OmegaConnectorDefinition[] {", "sha": "812b054874a4" }],
       "packages/core/src/connectors.ts:1229-1233": [{ "text": "/** The kit's local sandbox with no network, moved to the docker sandbox that holds it where the host says Docker can. */", "sha": "d2bf3a306354" }],
       "packages/core/src/connectors.ts:1310": [{ "text": "sandbox: personalKitSandbox(workspaceRoot, options.networkNoneHost),", "sha": "5c32d01a8446" }],
-      "packages/core/src/framework.ts:2981-3083": [{ "text": "const providers = built !== undefined ? [built] : appOptions.providers;", "sha": "b6b1d39f2e03" }],
-      "packages/core/src/framework.ts:3085-3107": [{ "text": "app,", "sha": "4a79d0837e30" }],
-      "packages/core/src/framework.ts:5544-5557": [{ "text": "source: \"createOmegaAppFromBrief\",", "sha": "3c45bfa47ce6" }],
+      "packages/core/src/framework.ts:3009-3111": [{ "text": "const providers = built !== undefined ? [built] : appOptions.providers;", "sha": "b6b1d39f2e03" }],
+      "packages/core/src/framework.ts:3113-3135": [{ "text": "app,", "sha": "4a79d0837e30" }],
+      "packages/core/src/framework.ts:5572-5585": [{ "text": "source: \"createOmegaAppFromBrief\",", "sha": "3c45bfa47ce6" }],
       "packages/core/src/prototype-readiness.ts:166-228": [{ "text": "export function createOmegaNoUiPrototypeReadiness(", "sha": "21f7a3041bb8" }],
       "packages/core/src/sandbox-network-host.ts:155-209": [{ "text": "function dockerSecurityOptions(executable: string): readonly string[] | undefined {", "sha": "b3dd0a7bd832" }],
       "packages/core/src/sandbox-network-host.ts:234-304": [{ "text": "export function describeSandboxNetworkNoneHost(input: SandboxNetworkNoneHostInput = {}): SandboxNetworkNoneHostReport {", "sha": "17bc9003dc66" }]

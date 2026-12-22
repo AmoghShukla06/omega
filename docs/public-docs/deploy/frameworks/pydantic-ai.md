@@ -26,7 +26,7 @@ Configured command: `packages/studio-adapter-bridge/fixtures/pydantic-ai/omega.s
 Replay entry and messages: `packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:20-22`,
 `packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:35-47`.
 Caller state handling: `packages/studio-adapter-bridge/src/events.ts:355-358`,
-`packages/studio-adapter-bridge/src/events.ts:618-633`.
+`packages/studio-adapter-bridge/src/events.ts:671-686`.
 
 </details>
 
@@ -140,7 +140,7 @@ Advertised state and replay conversion:
 `packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:20-22`,
 `packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:35-47`.
 Successful input/output replay retention:
-`packages/studio-adapter-bridge/src/events.ts:618-633`.
+`packages/studio-adapter-bridge/src/events.ts:671-686`.
 
 </details>
 
@@ -191,7 +191,7 @@ Native fixture's verification boundary and caller responsibility:
 Separate configured replay implementation:
 `packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:20-22`,
 `packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:35-47`.
-Caller thread-state handling: `packages/studio-adapter-bridge/src/events.ts:618-633`.
+Caller thread-state handling: `packages/studio-adapter-bridge/src/events.ts:671-686`.
 These references describe source, not a new runtime proof.
 
 </details>
