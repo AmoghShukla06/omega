@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import React from "react";
@@ -771,7 +771,7 @@ describe("re-review fixes: fd prefixes, globbed paths, argv evidence, shell rewi
     expect(files).toEqual(["out.txt", "todo.py"]);
   });
 
-  it("restores shell-written files on a file rewind once a path-less mutating call ran", async () => {
+  it("reports shell-written files on a file rewind, and removes them with includeUnscoped, once a path-less mutating call ran", async () => {
     const dir = makeTempDir("omega-rewind-shell-");
     writeFileSync(path.join(dir, "palette.txt"), "teal\n");
     const store = createRewindCheckpointStore({ workspaceRoot: dir });
@@ -786,7 +786,12 @@ describe("re-review fixes: fd prefixes, globbed paths, argv evidence, shell rewi
     const restored = await store.restoreRewind(1, { dryRun: false, trimTurns: false });
     expect(restored.applied).toBe(true);
     expect(readFileSync(path.join(dir, "palette.txt"), "utf8")).toBe("teal\n");
-    expect(() => readFileSync(path.join(dir, "gen.txt"), "utf8")).toThrow();
+    expect(restored.diff?.notRestoredByDefault).toEqual(["gen.txt"]);
+    expect(readFileSync(path.join(dir, "gen.txt"), "utf8")).toBe("made\n");
+
+    const full = await store.restoreRewind(1, { includeUnscoped: true });
+    expect(full.diff?.deleted).toEqual(["gen.txt"]);
+    expect(existsSync(path.join(dir, "gen.txt"))).toBe(false);
   });
 
   it("shows one final verdict that never hides a refuted or failed independent check behind a fast PASS", () => {

@@ -4,8 +4,8 @@
  * npm owns those files, so `omega update` never replaces them; it prints the npm command. Before it does, it
  * records the package, the version that is installed and the npm prefix that owns it, in
  * `<omega home>/registry-install-history.json` (the last five, newest last). `omega update rollback` reads that
- * record and, with `--yes`, runs `npm i -g --prefix <prefix> <package>@<version>` as an argument list with no
- * shell, then asks the restored install for its version.
+ * record and, with `--yes`, runs npm for that version as an argument list with no shell. Like `omega update`, npm
+ * fills a new copy beside the installed one, which takes its place only once it starts (staged-install.ts).
  *
  * Only a global install, laid out as `<prefix>/lib/node_modules/<package>` (or `<prefix>/node_modules/<package>`
  * on Windows), has a prefix; a copy inside a project's own node_modules is not recorded and not rolled back here.
@@ -15,12 +15,12 @@
  * point (`runRegistryRollbackNpm`) makes. One entry that fails refuses the whole file, and nothing from it is
  * printed as a command. Every command line that is printed is shell-quoted, with control characters escaped.
  */
-import { spawnSync } from "node:child_process";
 import { runRegistryRollbackNpm } from "@omega/studio";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { regExpTest } from "../own-fields.js";
+import { installStagedNpm, type StagedInstallSeams } from "./staged-install.js";
 
 const HISTORY_FILE = "registry-install-history.json";
 const MAX_ENTRIES = 5;
@@ -166,7 +166,8 @@ export type RegistryRollbackOutcome =
   | { readonly kind: "dry-run"; readonly entry: RegistryInstallEntry }
   | { readonly kind: "unsupported-platform"; readonly entry: RegistryInstallEntry }
   | { readonly kind: "npm-failed"; readonly entry: RegistryInstallEntry; readonly line: string }
-  | { readonly kind: "version-mismatch"; readonly entry: RegistryInstallEntry; readonly found: string }
+  /** The new copy was not put in place; `line` says why. */
+  | { readonly kind: "refused"; readonly entry: RegistryInstallEntry; readonly line: string; readonly oldCopyKept: boolean }
   | { readonly kind: "rolled-back"; readonly entry: RegistryInstallEntry };
 
 /** The version a rollback goes back to: the newest recorded one for this package that is not the running version. */
@@ -190,13 +191,14 @@ function lastErrorLine(stderr: string): string {
 }
 
 /** Run (or, without `yes`, only describe) the rollback. `prefix` is the prefix that owns the running install. */
-export function rollbackRegistryInstall(input: {
+export async function rollbackRegistryInstall(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly packageName: string;
   readonly runningVersion: string | undefined;
   readonly prefix: string;
   readonly yes: boolean;
-}): RegistryRollbackOutcome {
+  readonly seams?: StagedInstallSeams;
+}): Promise<RegistryRollbackOutcome> {
   const { env, packageName, runningVersion, prefix, yes } = input;
   const entries = readRegistryHistory(env);
   for (const recorded of entries) {
@@ -210,20 +212,23 @@ export function rollbackRegistryInstall(input: {
   const entry = target.entry;
   if (!yes) return { kind: "dry-run", entry };
   if (process.platform === "win32") return { kind: "unsupported-platform", entry };
-  let result: ReturnType<typeof runRegistryRollbackNpm>;
-  try {
-    result = runRegistryRollbackNpm(entry.prefix, entry.packageName, entry.version, { env: { ...env }, timeout: NPM_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
-  } catch (error) {
-    return { kind: "npm-failed", entry, line: error instanceof Error ? error.message : "npm was not run" };
-  }
-  if (result.errorCode !== undefined || result.status !== 0) {
-    return { kind: "npm-failed", entry, line: result.errorCode !== undefined ? `could not run npm: ${result.errorCode}` : lastErrorLine(result.stderr) };
-  }
-  const omega = path.join(entry.prefix, "bin", "omega");
-  const probe = existsSync(omega) ? spawnSync(omega, ["--version"], { env: { ...env }, encoding: "utf8", shell: false, timeout: 30_000 }) : undefined;
-  const found = probe?.status === 0 ? (probe.stdout ?? "").trim() : "";
-  // An exact token, so 1.0.0 is not confirmed by 11.0.0 or 1.0.0-rc.1.
-  if (!found.split(/\s+/u).includes(entry.version)) return { kind: "version-mismatch", entry, found: found.length > 0 ? found : "no version" };
+  const result = await installStagedNpm({
+    prefix: entry.prefix,
+    packageName: entry.packageName,
+    env,
+    ...(input.seams === undefined ? {} : { seams: input.seams }),
+    runNpm: (stagingPrefix, npmEnv) => {
+      try {
+        const npm = runRegistryRollbackNpm(stagingPrefix, entry.packageName, entry.version, { env: { ...npmEnv }, timeout: NPM_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
+        if (npm.errorCode !== undefined) return `could not run npm: ${npm.errorCode}`;
+        return npm.status === 0 ? undefined : lastErrorLine(npm.stderr);
+      } catch (error) {
+        return error instanceof Error ? error.message : "npm was not run";
+      }
+    }
+  });
+  if (!result.ok) return { kind: result.npmFailed ? "npm-failed" : "refused", entry, line: result.reason, oldCopyKept: result.oldCopyKept };
+  if (result.version !== entry.version) return { kind: "refused", entry, line: `npm installed ${result.version}, not ${entry.version}`, oldCopyKept: true };
   return { kind: "rolled-back", entry };
 }
 
@@ -241,13 +246,13 @@ export function renderRegistryRollback(outcome: RegistryRollbackOutcome, package
     case "prefix-mismatch":
       return [`omega update rollback — the earlier version was recorded for the npm prefix ${visibleText(outcome.recordedPrefix)}, not the prefix that owns this install, so nothing was run.\n`, 1];
     case "dry-run":
-      return [`omega update rollback — roll back to ${outcome.entry.version}.\n  will run: ${npmRollbackLine(outcome.entry)}\n  dry run: add --yes to run it.\n`, 0];
+      return [`omega update rollback — roll back to ${outcome.entry.version}.\n  will run: ${npmRollbackLine(outcome.entry)}\n  npm fills a new copy beside the installed one, which it replaces once it starts.\n  dry run: add --yes to run it.\n`, 0];
     case "unsupported-platform":
       return [`omega update rollback — running npm from here is not supported on Windows. Run it yourself:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
     case "npm-failed":
-      return [`omega update rollback — npm failed: ${visibleText(outcome.line)}\n  nothing was confirmed; run it by hand:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
-    case "version-mismatch":
-      return [`omega update rollback — npm finished but omega --version reported ${visibleText(outcome.found)}, not ${outcome.entry.version}.\n  check the install, or run it by hand:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
+      return [`omega update rollback — npm failed: ${visibleText(outcome.line)}\n  the installed version is unchanged; to run npm by hand:\n  ${npmRollbackLine(outcome.entry)}\n`, 1];
+    case "refused":
+      return [`omega update rollback — not rolled back to ${outcome.entry.version}: ${visibleText(outcome.line)}.\n${outcome.oldCopyKept ? "  the installed version is unchanged.\n" : ""}`, 1];
     case "rolled-back":
       return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n`, 0];
   }

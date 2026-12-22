@@ -24,7 +24,7 @@ The Python script (`examples/docs/how-to/deploy/page-and-count/page_and_count.py
 
 <details><summary>Source</summary>
 
-Python calls and setup: `examples/docs/how-to/deploy/page-and-count/page_and_count.py:8-126`. Python run-list implementation: `sdks/python/omega_client/src/omega_client/__init__.py:2463`, `sdks/python/omega_client/src/omega_client/__init__.py:2444-2511`. Python execution and assertions: `examples/docs/how-to/deploy/page-and-count/page-and-count.test.ts:80-109`, `examples/docs/how-to/deploy/page-and-count/page-and-count.test.ts:184-191`.
+Python calls and setup: `examples/docs/how-to/deploy/page-and-count/page_and_count.py:8-126`. Python run-list implementation: `sdks/python/omega_client/src/omega_client/__init__.py:2486`, `sdks/python/omega_client/src/omega_client/__init__.py:2467-2534`. Python execution and assertions: `examples/docs/how-to/deploy/page-and-count/page-and-count.test.ts:80-109`, `examples/docs/how-to/deploy/page-and-count/page-and-count.test.ts:184-191`.
 
 </details>
 
@@ -250,7 +250,7 @@ Local server setup: `examples/docs/how-to/deploy/page-and-count/page-and-count.t
 
 <details><summary>Source</summary>
 
-Run and thread statuses: `packages/sdk/src/remote/types.ts:15-16`, `packages/sdk/src/remote/types.ts:31-32`. SDK run-list query and defaults: `packages/sdk/src/remote/client.ts:1341-1363`, `sdks/python/omega_client/src/omega_client/__init__.py:2502-2511`. SDK pagination and return contracts: `packages/sdk/src/remote/types.ts:2486-2558`, `packages/sdk/src/remote/types.ts:657-664`, `packages/sdk/src/remote/types.ts:718-740`, `packages/sdk/src/remote/types.ts:1326-1333`, `packages/sdk/src/remote/types.ts:2706-2782`, `packages/sdk/src/remote/types.ts:3265-3305`. HTTP run defaults and validation: `packages/studio/src/routes/runs.ts:135-181`, `packages/studio-protocol/src/conformance/openapi-runs.ts:40-47`. Assistant name and metadata matching: `packages/studio/src/presets/store.ts:156-166`, `packages/sdk/src/remote/client.ts:407-429`. Server thread filtering and page validation: `packages/studio/src/threads/thread-views.ts:79-96`, `packages/studio-protocol/src/thread.ts:186-210`, `packages/studio-protocol/src/thread.ts:559-607`, `packages/studio-protocol/src/thread.ts:125-132`.
+Run and thread statuses: `packages/sdk/src/remote/types.ts:15-16`, `packages/sdk/src/remote/types.ts:31-32`. SDK run-list query and defaults: `packages/sdk/src/remote/client.ts:1341-1363`, `sdks/python/omega_client/src/omega_client/__init__.py:2525-2534`. SDK pagination and return contracts: `packages/sdk/src/remote/types.ts:2486-2558`, `packages/sdk/src/remote/types.ts:657-664`, `packages/sdk/src/remote/types.ts:718-740`, `packages/sdk/src/remote/types.ts:1326-1333`, `packages/sdk/src/remote/types.ts:2706-2782`, `packages/sdk/src/remote/types.ts:3265-3305`. HTTP run defaults and validation: `packages/studio/src/routes/runs.ts:135-181`, `packages/studio-protocol/src/conformance/openapi-runs.ts:40-47`. Assistant name and metadata matching: `packages/studio/src/presets/store.ts:156-166`, `packages/sdk/src/remote/client.ts:407-429`. Server thread filtering and page validation: `packages/studio/src/threads/thread-views.ts:79-96`, `packages/studio-protocol/src/thread.ts:186-210`, `packages/studio-protocol/src/thread.ts:559-607`, `packages/studio-protocol/src/thread.ts:125-132`.
 
 </details>
 

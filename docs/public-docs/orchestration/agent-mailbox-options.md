@@ -1641,7 +1641,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:303-306`, `:363-382`, `:575-587`, `:625-646`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:925-940`, `:935-944`).
+`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:303-306`, `:363-382`, `:575-587`, `:626-647`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:925-940`, `:935-944`).
 
 </details>
 

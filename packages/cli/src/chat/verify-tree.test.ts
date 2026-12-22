@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -253,6 +254,42 @@ describe("deep OMEGA-VERIFY-TREE (CLTH v5.2 Monotone Checkpoint Ascent + Rollbac
       candidatePassedIds: new Set(["c1", "c2"])
     });
     expect(flat.accepted).toBe(false);
+  });
+
+  it("rolls the workspace back to a checkpoint even after a shell command with unknown writes", async () => {
+    const ws = makeTempDir("omega-vt-shell-");
+    const rewindStore = createRewindCheckpointStore({ workspaceRoot: ws });
+    const checkpoints = createRewindCheckpointDriver(rewindStore);
+    writeFileSync(path.join(ws, "calc.js"), "good\n", "utf8");
+    const id = await checkpoints.snapshot("best");
+
+    rewindStore.noteUntrackedMutation?.();
+    writeFileSync(path.join(ws, "calc.js"), "regressed\n", "utf8");
+
+    expect(await checkpoints.restore(id!)).toBe(true);
+    expect(readFileSync(path.join(ws, "calc.js"), "utf8")).toBe("good\n");
+  });
+
+  it("rolls back only the named files when the other write is one no checkpoint holds", async () => {
+    const ws = makeTempDir("omega-vt-unheld-");
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: ws });
+    writeFileSync(path.join(ws, "calc.js"), "good\n", "utf8");
+    writeFileSync(path.join(ws, "user.txt"), "v0\n", "utf8");
+    git("init", "-q");
+    git("add", ".");
+    git("-c", "user.name=Omega Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "seed");
+    const rewindStore = createRewindCheckpointStore({ workspaceRoot: ws });
+    const checkpoints = createRewindCheckpointDriver(rewindStore);
+    const id = await checkpoints.snapshot("best");
+
+    rewindStore.trackManagedPath("calc.js");
+    rewindStore.trackManagedPath(path.join(tmpdir(), "outside-the-workspace.txt"));
+    writeFileSync(path.join(ws, "calc.js"), "regressed\n", "utf8");
+    writeFileSync(path.join(ws, "user.txt"), "my edit\n", "utf8");
+
+    expect(await checkpoints.restore(id!)).toBe(true);
+    expect(readFileSync(path.join(ws, "calc.js"), "utf8")).toBe("good\n");
+    expect(readFileSync(path.join(ws, "user.txt"), "utf8")).toBe("my edit\n");
   });
 
   it("snapshots C0, accepts monotone improvement, and rolls back workspace to best checkpoint on regression", async () => {

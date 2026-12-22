@@ -212,7 +212,7 @@ The test starts it on a loopback port and checks the URL check, a signed message
 
 <details><summary>Source</summary>
 
-The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:274-330`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:140-187`), which the server answers with 500.
+The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:274-330`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:175-222`), which the server answers with 500.
 
 </details>
 
@@ -276,7 +276,7 @@ With `ackFirst: false` the request waits for the reply and the answer carries th
 
 <details><summary>Source</summary>
 
-The early answer and the cap are in `packages/gateway/src/webhook-registry.ts:229-232`; the background job reports failures with `reportError` (`packages/gateway/src/webhook-registry.ts:191-201`) and `settled()` waits for it (`packages/gateway/src/webhook-registry.ts:341-345`). A repeated message id is refused by the runner (`packages/gateway/src/runner.ts:144-159`).
+The early answer and the cap are in `packages/gateway/src/webhook-registry.ts:229-232`; the background job reports failures with `reportError` (`packages/gateway/src/webhook-registry.ts:191-201`) and `settled()` waits for it (`packages/gateway/src/webhook-registry.ts:341-345`). A repeated message id is refused by the runner (`packages/gateway/src/runner.ts:179-194`).
 
 </details>
 

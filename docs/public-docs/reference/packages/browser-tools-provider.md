@@ -16,7 +16,7 @@ npm install @future-agi/omega-browser-tools-provider@1.8.2
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/browser-tools-provider` | No module comment. | `packages/browser-tools-provider/src/index.ts` | `packages/browser-tools-provider/dist/index.js` | 123 |
+| `@omega/browser-tools-provider` | No module comment. | `packages/browser-tools-provider/src/index.ts` | `packages/browser-tools-provider/dist/index.js` | 124 |
 
 ## `@omega/browser-tools-provider` value exports
 
@@ -108,6 +108,7 @@ npm install @future-agi/omega-browser-tools-provider@1.8.2
 | `canonicalBrowserDeniedOrigins` | function | Canonicalize `deniedOrigins`: exact credential-free HTTP(S) origins and `*.host` subdomain patterns. | `packages/browser-tools-provider/src/index.ts` |
 | `chromiumExecutableAvailable` | function | Capability probe: true iff Playwright's bundled Chromium or a supported installed system browser is present. | `packages/browser-tools-provider/src/index.ts` |
 | `chromiumPipeArgv` | function | Map stdin/stdout to Chromium's CDP fds 3/4; all caller values remain literal argv entries. | `packages/browser-tools-provider/src/cdp-pipe-bridge.ts` |
+| `chromiumSandboxArgs` | function | Chromium flags required when Omega is launched as root, where the user namespace sandbox cannot initialize. | `packages/browser-tools-provider/src/index.ts` |
 | `collectBrowserDomQuery` | function | Runs in the page realm. Keep every runtime dependency nested in this function so Playwright can serialize it. | `packages/browser-tools-provider/src/dom-query.ts` |
 | `collectBrowserRecordFields` | function | Runs in the page realm; keep every runtime dependency nested so Playwright can serialize it. | `packages/browser-tools-provider/src/record-read.ts` |
 | `collectBrowserSiteLinks` | function | Runs in the page realm; keep every runtime dependency nested so Playwright can serialize it. | `packages/browser-tools-provider/src/site-links.ts` |

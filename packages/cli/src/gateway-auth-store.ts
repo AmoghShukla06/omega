@@ -18,6 +18,15 @@ export interface GatewayAuthOrgProfile {
   readonly plan: string;
 }
 
+/** Effective monthly credit ceiling returned by the Gateway billing contract. */
+export interface GatewayMonthlyQuota {
+  readonly ceilingUsd: number;
+  readonly spentUsd: number;
+  readonly remainingUsd: number;
+  readonly source: string;
+  readonly warning: boolean;
+}
+
 export interface StoredGatewayAuth {
   readonly version: 1;
   readonly gatewayUrl: string;
@@ -29,6 +38,7 @@ export interface StoredGatewayAuth {
   readonly defaultModel?: string;
   readonly cachedBalanceUsd?: number;
   readonly cachedMonthlySpendUsd?: number;
+  readonly monthlyQuota?: GatewayMonthlyQuota;
   readonly topUpUrl?: string;
   readonly savedAt: string;
   readonly expiresAt?: string;
@@ -44,6 +54,7 @@ export interface PublicGatewayAuthSummary {
   readonly defaultModel?: string;
   readonly cachedBalanceUsd?: number;
   readonly cachedMonthlySpendUsd?: number;
+  readonly monthlyQuota?: GatewayMonthlyQuota;
   readonly topUpUrl?: string;
   readonly savedAt: string;
   readonly expiresAt?: string;
@@ -82,6 +93,7 @@ export function redactGatewayAuth(auth: StoredGatewayAuth): PublicGatewayAuthSum
     ...(auth.defaultModel !== undefined ? { defaultModel: auth.defaultModel } : {}),
     ...(auth.cachedBalanceUsd !== undefined ? { cachedBalanceUsd: auth.cachedBalanceUsd } : {}),
     ...(auth.cachedMonthlySpendUsd !== undefined ? { cachedMonthlySpendUsd: auth.cachedMonthlySpendUsd } : {}),
+    ...(auth.monthlyQuota !== undefined ? { monthlyQuota: auth.monthlyQuota } : {}),
     ...(auth.topUpUrl !== undefined ? { topUpUrl: auth.topUpUrl } : {}),
     savedAt: auth.savedAt,
     ...(auth.expiresAt !== undefined ? { expiresAt: auth.expiresAt } : {})
@@ -136,6 +148,7 @@ export function saveGatewayAuth(
     ...(auth.defaultModel !== undefined ? { defaultModel: auth.defaultModel } : {}),
     ...(auth.cachedBalanceUsd !== undefined ? { cachedBalanceUsd: auth.cachedBalanceUsd } : {}),
     ...(auth.cachedMonthlySpendUsd !== undefined ? { cachedMonthlySpendUsd: auth.cachedMonthlySpendUsd } : {}),
+    ...(auth.monthlyQuota !== undefined ? { monthlyQuota: auth.monthlyQuota } : {}),
     ...(auth.topUpUrl !== undefined ? { topUpUrl: auth.topUpUrl } : {}),
     savedAt: auth.savedAt ?? new Date().toISOString(),
     ...(auth.expiresAt !== undefined ? { expiresAt: auth.expiresAt } : {})
@@ -214,6 +227,14 @@ export function loadGatewayAuth(env: NodeJS.ProcessEnv = process.env): StoredGat
       ...(typeof parsed["cachedMonthlySpendUsd"] === "number" && Number.isFinite(parsed["cachedMonthlySpendUsd"])
         ? { cachedMonthlySpendUsd: parsed["cachedMonthlySpendUsd"] }
         : {}),
+      ...(isRecord(parsed["monthlyQuota"]) &&
+      typeof parsed["monthlyQuota"]["ceilingUsd"] === "number" && Number.isFinite(parsed["monthlyQuota"]["ceilingUsd"]) &&
+      typeof parsed["monthlyQuota"]["spentUsd"] === "number" && Number.isFinite(parsed["monthlyQuota"]["spentUsd"]) &&
+      typeof parsed["monthlyQuota"]["remainingUsd"] === "number" && Number.isFinite(parsed["monthlyQuota"]["remainingUsd"]) &&
+      typeof parsed["monthlyQuota"]["source"] === "string" &&
+      typeof parsed["monthlyQuota"]["warning"] === "boolean"
+        ? { monthlyQuota: parsed["monthlyQuota"] as unknown as GatewayMonthlyQuota }
+        : {}),
       ...(typeof parsed["topUpUrl"] === "string" ? { topUpUrl: parsed["topUpUrl"] } : {}),
       savedAt: typeof parsed["savedAt"] === "string" ? parsed["savedAt"] : new Date().toISOString(),
       ...(typeof parsed["expiresAt"] === "string" ? { expiresAt: parsed["expiresAt"] } : {})
@@ -225,7 +246,7 @@ export function loadGatewayAuth(env: NodeJS.ProcessEnv = process.env): StoredGat
 
 /** Update cached balance / default model on disk without disturbing `0600` permissions or token. */
 export function updateStoredGatewayBalance(
-  updates: { readonly balanceUsd?: number; readonly monthlySpendUsd?: number; readonly defaultModel?: string },
+  updates: { readonly balanceUsd?: number; readonly monthlySpendUsd?: number; readonly monthlyQuota?: GatewayMonthlyQuota; readonly defaultModel?: string },
   env: NodeJS.ProcessEnv = process.env
 ): void {
   const existing = loadGatewayAuth(env);
@@ -235,6 +256,7 @@ export function updateStoredGatewayBalance(
       ...existing,
       ...(updates.balanceUsd !== undefined ? { cachedBalanceUsd: updates.balanceUsd } : {}),
       ...(updates.monthlySpendUsd !== undefined ? { cachedMonthlySpendUsd: updates.monthlySpendUsd } : {}),
+      ...(updates.monthlyQuota !== undefined ? { monthlyQuota: updates.monthlyQuota } : {}),
       ...(updates.defaultModel !== undefined ? { defaultModel: updates.defaultModel } : {})
     },
     env

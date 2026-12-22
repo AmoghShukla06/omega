@@ -166,7 +166,7 @@ export function isMutatingRewindSlash(command: string): string | undefined {
   let mode: string | undefined;
   let dryRun = false;
   for (const word of words.slice(1)) {
-    if (word === "--json") {
+    if (word === "--json" || word === "--yes" || word === "--include-unscoped") {
       continue;
     }
     if (word === "--dry-run") {
