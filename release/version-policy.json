@@ -119,6 +119,26 @@
       "version": "1.6.0",
       "date": "2026-12-18",
       "commit": "b88af81e46c01e3975281476fbda22e9fac1acf1"
+    },
+    {
+      "version": "1.7.0",
+      "date": "2026-12-19",
+      "commit": "aac65bdb9cfc52e794b225917b1c0ba420bad148"
+    },
+    {
+      "version": "1.8.0",
+      "date": "2026-12-20",
+      "commit": "3c131b51c1ab2ee1d44ec9359601ae610688ef46"
+    },
+    {
+      "version": "1.8.1",
+      "date": "2026-12-20",
+      "commit": "7a97ad7f1c4cfeac487ac03a34731fa3bff6099c"
+    },
+    {
+      "version": "1.8.2",
+      "date": "2026-12-20",
+      "commit": "1ac3a058272254a823df1d51e68d82d6601781a7"
     }
   ]
 }

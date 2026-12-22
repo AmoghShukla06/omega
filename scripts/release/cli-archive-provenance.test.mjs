@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { createPublicKey, generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -174,7 +174,7 @@ test("verify fails closed when --expected-key-sha256 is missing and repo has no 
     signingKeyPath: f.keyPath,
   });
 
-  // Repo's scripts/release/release-signing-key.json has pinnedPublicKeySha256: null until provisioned.
+  // Simulate an unprovisioned pin file (pinnedPublicKeySha256: null) to assert fail-closed verification.
   const nullPinFile = path.join(f.dir, "unprovisioned-pin.json");
   writeFileSync(nullPinFile, `${JSON.stringify({ pinnedPublicKeySha256: null })}\n`, "utf8");
 
@@ -554,5 +554,35 @@ test("publish.yml handles unprovisioned secret cleanly, enforces fail-closed sig
     job,
     /openssl pkeyutl -verify -pubin\s{4,}/u,
     "publish.yml openssl commands must use clean multi-line continuations",
+  );
+});
+
+test("repo pinned trust anchor in release-signing-key.json matches release-signing-public.pem and release-verification.md", () => {
+  const keyConfigPath = path.join(REPO_ROOT, "scripts/release/release-signing-key.json");
+  const keyConfig = JSON.parse(readFileSync(keyConfigPath, "utf8"));
+  assert.equal(keyConfig.algorithm, "ed25519");
+  assert.equal(keyConfig.publicKeyFilename, "release-signing-public.pem");
+  assert.match(keyConfig.pinnedPublicKeySha256 ?? "", /^[0-9a-f]{64}$/u);
+
+  const pubKeyPath = path.join(REPO_ROOT, "scripts/release", keyConfig.publicKeyFilename);
+  assert.equal(existsSync(pubKeyPath), true, "pinned release-signing-public.pem must be committed");
+  const pubKeyPem = readFileSync(pubKeyPath, "utf8");
+  const pubKey = createPublicKey(pubKeyPem);
+  assert.equal(pubKey.asymmetricKeyType, "ed25519");
+
+  const actualSha = sha256File(pubKeyPath);
+  assert.equal(
+    actualSha,
+    keyConfig.pinnedPublicKeySha256,
+    "release-signing-public.pem SHA-256 must match scripts/release/release-signing-key.json",
+  );
+
+  const verifyDoc = readFileSync(
+    path.join(REPO_ROOT, "docs/maintainers/release-verification.md"),
+    "utf8",
+  );
+  assert.ok(
+    verifyDoc.includes(keyConfig.pinnedPublicKeySha256),
+    "docs/maintainers/release-verification.md must document the pinned SHA-256 fingerprint",
   );
 });

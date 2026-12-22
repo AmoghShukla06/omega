@@ -7,6 +7,7 @@ import {
   LocalSandbox,
   NoopSandbox,
   withBuiltInToolIdentity,
+  type JsonValue,
   type ModelProvider,
   type ModelResponse,
   type ToolApprovalRequest,
@@ -320,7 +321,7 @@ describe("createChatOmegaRuntime workspace file_read untrusted-turn-read trackin
             input: "Inspect note.txt",
           });
           nestedReadOutput = nested.toolResults[0]?.content;
-          return { summary: nested.content };
+          return { summary: nested.content as JsonValue };
         },
       });
 

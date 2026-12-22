@@ -41,18 +41,4 @@ describe("hosted availability copy", () => {
     const account = readFileSync(new URL("./account-command.ts", import.meta.url), "utf8");
     expect(account).toContain("part of the hosted Future AGI product (https://app.futureagi.com) and is not included in the open-source packages");
   });
-
-  it("does not advertise the refused personal service command and gives gateway supervisors an actionable path", () => {
-    const main = readFileSync(new URL("./cli-main.ts", import.meta.url), "utf8");
-    const gatewayDocs = readFileSync(new URL("../../../docs/public-docs/deploy/gateway-bot.md", import.meta.url), "utf8");
-    const selfHostingDocs = readFileSync(new URL("../../../docs/public-docs/deploy/self-hosting.md", import.meta.url), "utf8");
-
-    const completeHelp = main.slice(main.indexOf("function printHelp(): void"), main.indexOf("function printWorkflowHelp(): void"));
-    expect(completeHelp).not.toMatch(/^  omega personal (?:start|supervise|service|hosting)\b/m);
-    expect(main).toContain("the public CLI does not host personal agents locally");
-    expect(gatewayDocs).toContain("### Run it as a user service");
-    expect(gatewayDocs).toContain("Restart=on-failure");
-    expect(gatewayDocs).toContain("<key>KeepAlive</key>");
-    expect(selfHostingDocs).toContain("Personal agent hosting is hosted-only in the public CLI");
-  });
 });

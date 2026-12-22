@@ -85,7 +85,7 @@ answer: Order A-1042 has shipped.
 events kept locally: 33
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
-resource: service.name=order-desk, service.version=1.6.0
+resource: service.name=order-desk, service.version=1.8.2
 spans:
   invoke_agent order-desk
   agent.contract.evaluated
@@ -527,7 +527,7 @@ From an Omega run's own trace, the extractors find memory reads only. The runtim
 
 <details><summary>Source</summary>
 
-The runtime's route event: `packages/core/src/runtime.ts:2501-2506`. The input and the scores: `packages/core/src/causal-attribution.ts:254-272`, `packages/core/src/causal-attribution.ts:333-491`. The extractors: `packages/core/src/causal-attribution.ts:634-783`. What the CLI reads: `packages/cli/src/attribute-command.ts:99-251`.
+The runtime's route event: `packages/core/src/runtime.ts:2504-2509`. The input and the scores: `packages/core/src/causal-attribution.ts:254-272`, `packages/core/src/causal-attribution.ts:333-491`. The extractors: `packages/core/src/causal-attribution.ts:634-783`. What the CLI reads: `packages/cli/src/attribute-command.ts:99-251`.
 
 </details>
 
@@ -548,7 +548,7 @@ A trace event is `{ id, traceId, runId, kind, timestamp, data }`; [Events and ho
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2502`, `packages/core/src/types.ts:2686-2693`); the `model.requested` data (`packages/core/src/runtime.ts:5391-5415`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8030-8051`, `packages/core/src/runtime.ts:8477-8486`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
+`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2502`, `packages/core/src/types.ts:2686-2693`); the `model.requested` data (`packages/core/src/runtime.ts:5400-5424`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:8103-8124`, `packages/core/src/runtime.ts:8550-8559`); the hand-off message and its content (`packages/core/src/workflow.ts:3272-3296`).
 
 </details>
 
@@ -613,8 +613,8 @@ Future AGI is the exception: both `FI_API_KEY` and `FI_SECRET_KEY` enable automa
 
 <details><summary>Source</summary>
 
-The runtime's default (`packages/core/src/runtime.ts:2280-2285`); `resolveDefaultTraceSinkDetail`, its per-configuration cache, the in-memory copy and its bound (`packages/core/src/default-trace-sink.ts:57`, `packages/core/src/default-trace-sink.ts:196`, `packages/core/src/default-trace-sink.ts:271-309`); eviction (`packages/core/src/tracing.ts:46-88`, `packages/core/src/tracing.ts:327-340`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`).
-The Future AGI sink added beside it (`packages/core/src/runtime.ts:2376`, `packages/core/src/futureagi-tracing.ts:326-333`).
+The runtime's default (`packages/core/src/runtime.ts:2283-2288`); `resolveDefaultTraceSinkDetail`, its per-configuration cache, the in-memory copy and its bound (`packages/core/src/default-trace-sink.ts:57`, `packages/core/src/default-trace-sink.ts:196`, `packages/core/src/default-trace-sink.ts:271-309`); eviction (`packages/core/src/tracing.ts:46-88`, `packages/core/src/tracing.ts:327-340`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`).
+The Future AGI sink added beside it (`packages/core/src/runtime.ts:2379`, `packages/core/src/futureagi-tracing.ts:326-333`).
 
 </details>
 
@@ -647,7 +647,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1580-1589`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2179-2183`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
+`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1590-1599`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2189-2193`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
 
 </details>
 
@@ -725,7 +725,7 @@ How Omega recognizes and times the first output:
 
 - Nonempty text, reasoning, a refusal delta recognized in a raw chunk, or a tool-call name or argument fragment can be first output. Omega measures receipt before calling your callback for that output.
 - Empty chunks, usage reports, fallback events and final summaries do not count. If an earlier unrecognized raw chunk could contain output, Omega omits timing rather than measuring a later chunk.
-- Retries and backoff before the first chunk count. A trimmed request marked `refit: "context_overflow"` starts a fresh timer.
+- Provider transport retries and backoff count. A runtime `modelRetry` attempt or a `refit: "context_overflow"` request restarts the timer.
 
 The exporter reads these three fields only from `model.responded` or `model.stream.failed`. If `run.finished`, `run.failed` or `run.cancelled` closes an open call instead, first-chunk timing and both cache counts are absent; the run's aggregate usage is not the call's cache breakdown.
 
@@ -755,7 +755,7 @@ pnpm --filter @omega/core test src/otel-genai-public-run-ttft-tokens.test.ts
 
 <details><summary>Source</summary>
 
-Request timing and refit (`packages/core/src/runtime.ts:5315-5331`, `packages/core/src/runtime.ts:5425-5445`, `packages/core/src/runtime.ts:5888-5892`), output detection (`packages/core/src/runtime.ts:9920-9950`, `packages/core/src/runtime.ts:10102-10113`) and measurement before callbacks (`packages/core/src/runtime.ts:10133-10162`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8697-8726`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
+Request timing and refit (`packages/core/src/runtime.ts:5494-5495`, `packages/core/src/runtime.ts:5505-5509`, `packages/core/src/runtime.ts:5923`), output detection (`packages/core/src/runtime.ts:10511-10632`, `packages/core/src/runtime.ts:10653-10655`) and measurement before callbacks (`packages/core/src/runtime.ts:10656-10674`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8775-8804`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
 
 </details>
 
@@ -985,7 +985,7 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/observability/options/otel-export-options/preview.ts -->
 ```text
 latest: order-desk 2.3.0, gen_ai_latest_experimental
-compat: omega 1.6.0, omega_compat
+compat: omega 1.8.2, omega_compat
 spans: invoke_agent order-desk, memory.recalled
 memory.recalled carries the query: no
 with "all": Where is A-1042?
@@ -1038,7 +1038,7 @@ exported: 0, failed posts: 2, dropped: 4
 
 <details><summary>Source</summary>
 
-The retry and drop ([deliver and its failure regressions](../../../packages/core/src/otel-egress.test.ts)); the failed-run message (`packages/core/src/runtime.ts:841-845`); the tool span status ([toolSpan and the failed-tool regression](../../../packages/core/src/otel-egress.test.ts)). The test beside the example also runs it against a closed port.
+The retry and drop ([deliver and its failure regressions](../../../packages/core/src/otel-egress.test.ts)); the failed-run message (`packages/core/src/runtime.ts:842-846`); the tool span status ([toolSpan and the failed-tool regression](../../../packages/core/src/otel-egress.test.ts)). The test beside the example also runs it against a closed port.
 
 </details>
 

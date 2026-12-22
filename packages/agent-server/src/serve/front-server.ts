@@ -332,7 +332,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   // reverse proxy the Host is the public name, so the card stays relative and the client resolves it against the card URL it fetched.
   options = { ...options, publicOriginHostGated: advertised !== undefined && (source === "loopback-bound" || (source === "deploy" && advertised.startsWith("http:"))) };
   const metricsExport = startRuntimeMetricsExport(runtimeMetrics, options.env);
-  server.once("close", () => metricsExport?.stop());
+  server.once("close", () => metricsExport?.stop()); restoreA2aPushWatchers(server, options, env);
   return {
     server, host: options.host, port: address.port, publicOrigin: advertised, publicOriginSource: source,
     overloadSnapshot: () => overloadGate.snapshot(),
@@ -1620,4 +1620,52 @@ function serveThreadStreamSockets(server: Server, origins: ThreadStreamOrigins, 
   // An upgrade that is not the thread stream's reached here only because the embedder listens too: it is the embedder's.
   if (SERVES_THREAD_STREAM_SOCKETS) server.on("upgrade", (req: IncomingMessage, socket, head: Buffer) => { if (takesThreadStreamUpgrade(req, current())) sockets.upgrade(req, socket, head); });
   return sockets;
+}
+
+// Kept at the end of the file: the import is hoisted like the ones at the top.
+import { restorePersistedA2aPushScopes } from "./mounts/a2a.js";
+
+/**
+ * Restores persisted A2A push watchers at startup with fail-closed per-principal authorization.
+ * Uses the front's configured auth handlers (never allow-all) and refuses token-mode scopes
+ * when project authentication (`options.authenticate`) is enabled.
+ */
+function restoreA2aPushWatchers(server: Server, options: FrontServerOptions, env: Readonly<NodeJS.ProcessEnv>): void {
+  const storeDir = Object.hasOwn(env, "OMEGA_A2A_PUSH_STORE_DIR") ? env.OMEGA_A2A_PUSH_STORE_DIR : undefined;
+  if (typeof storeDir !== "string" || storeDir.trim() === "") return;
+  const { base: authHandlers, configured: authHasHandlers } = authEntry(options);
+  restorePersistedA2aPushScopes({
+    lifetime: server,
+    upstream: options.upstream,
+    server,
+    storeDir,
+    authorizeFor: (principal) => {
+      if (options.authenticate !== undefined && principal.kind === "token") return undefined;
+      return {
+        authorizeScoped: async (verb, path) => {
+          if (findOperation(verb.toLowerCase(), path) === undefined) return { refused: 403 };
+          let scope: Readonly<Record<string, string>> | undefined;
+          const refused = await authRefusal(authHandlers, authHasHandlers, verb, path, principal, undefined, (value) => { scope = value; });
+          return refused === undefined ? { scope } : { refused: refused.status ?? 403, ...(refused.filtered ? { scope: null } : {}) };
+        },
+        authorize: async (verb, path) => {
+          if (findOperation(verb.toLowerCase(), path) === undefined) return 403;
+          const refused = await authRefusal(authHandlers, authHasHandlers, verb, path, principal);
+          return refused === undefined ? undefined : refused.status ?? 403;
+        },
+        decisionFilter: async ({ operationId, resource, action, method, pathname }) => {
+          try {
+            const decision = await decideServeRequest(options.auth ?? SERVE_ALLOW_ALL, { operationId, resource, action, method, pathname, principal });
+            if (!decision.allow) {
+              if (decision.reason !== SERVE_ENTRY_FILTER_REASON) return { refused: decision.status === 404 ? 404 : 403, filtered: false };
+              return { filtered: true };
+            }
+            return { filtered: Object.hasOwn(decision, "filter") && decision.filter !== undefined };
+          } catch {
+            return { refused: 403, filtered: false };
+          }
+        }
+      };
+    }
+  });
 }

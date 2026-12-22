@@ -1082,6 +1082,97 @@
         }
       }
     },
+    "/studio/v1/experiments/import": {
+      "post": {
+        "operationId": "importExperiment",
+        "summary": "Imports a completed local CLI experiment outcome into Studio with stable identity and provenance so it can be inspected and compared.",
+        "tags": [
+          "Datasets"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioExperimentImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent match for an already imported experiment with identical results.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExperiment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The imported experiment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExperiment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a valid local experiment import request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`invalid_experiment`: an experiment with this id already exists with different results or scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_experiment`: blocked outcome, empty or duplicate variants, or invalid scores.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/studio/v1/experiments/{experimentId}": {
       "get": {
         "operationId": "getExperiment",
@@ -2053,6 +2144,35 @@
       },
       "required": [
         "ref"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentImportRequest": {
+      "type": "object",
+      "properties": {
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "entry": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outcome": {},
+        "summary": {}
+      },
+      "required": [
+        "dataset",
+        "entry",
+        "outcome"
       ],
       "additionalProperties": false
     },

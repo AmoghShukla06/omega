@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/deployments-api.md": {
-      "packages/agent-server/src/deploy/protocol.ts:142-157": [{ "text": "const optional = (field: string): string | null => {", "sha": "64b7941f4d7d" }],
+      "packages/agent-server/src/deploy/protocol.ts:190-204": [{ "text": "return {", "sha": "d479e813b769" }],
       "packages/cli/src/deploy-connection-output.ts:45-50": [{ "text": "export interface DeployOutputRedactor {", "sha": "2092b5a9643c" }],
       "packages/cli/src/deploy-connection-output.ts:59-101": [{ "text": "export function createDeployOutputRedactor(): DeployOutputRedactor {", "sha": "2ace58f95ebb" }],
-      "packages/cli/src/deploy-control-plane.ts:37": [{ "text": "const credentials = platform === undefined ? controlPlaneCommandCredentials(store!, parsed.tokenFile, io.env) : { token: platform.token, authenticationFile: undefined, selected: undefined }; const token = credentials.token; output.remember(token); if (credentials.selected !== undefined) output.remember(credentials.selected.token);", "sha": "972035c00b8d" }],
-      "packages/cli/src/deploy-control-plane.ts:69": [{ "text": "output.remember(accessToken);", "sha": "3b4a2b581980" }],
-      "packages/cli/src/deploy-control-plane.ts:87-116": [{ "text": "if (!parsed.json) io.print(output.text(`  revision ${item.revision}: ${deploymentStatusText(item)}${item.message === null ? \"\" : ` (${terminalText(output.text(item.message))})`}`));", "sha": "f07f048a047e" }],
+      "packages/cli/src/deploy-control-plane.ts:131": [{ "text": "output.remember(accessToken);", "sha": "3b4a2b581980" }],
+      "packages/cli/src/deploy-control-plane.ts:157-251": [{ "text": "if (!parsed.json)", "sha": "7599765ddb29" }],
+      "packages/cli/src/deploy-control-plane.ts:61-67": [{ "text": "const credentials =", "sha": "69cfbe5e5ab7" }],
       "packages/cli/src/deploy-remote.test.ts:138-157": [{ "text": "it.each([\"deleting\", \"completed\"])(\"sends an authenticated idempotent DELETE and reports %s accurately\", async (status) => {", "sha": "8ca59f043748" }],
       "packages/cli/src/deploy-remote.ts:179-191": [{ "text": "const body = await managementJson(response, signal);", "sha": "f44ad2371738" }],
       "packages/cli/src/deploy-remote.ts:64-88": [{ "text": "interface DeleteReceipt {", "sha": "a705544e0fc2" }]

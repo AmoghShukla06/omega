@@ -1,4 +1,4 @@
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import type { StudioShapeCall } from "./shape-runs.js";
 
 /** Only the native serve mount schedules runs. Probe a disposable schedule, never an existing one. */

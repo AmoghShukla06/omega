@@ -6,8 +6,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo, Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { gatewayModel } from "./framework.js";
-import { createRetryingModelProvider } from "./model-retry.js";
-import { AnthropicMessagesProvider } from "./models.js";
+import { createRetryingModelProvider, isModelTransportFinal, type ModelRetryInfo, type ModelRetryOptions } from "./model-retry.js";
+import { AnthropicMessagesProvider, withRefusedRetry } from "./models.js";
 import { collectModelStream } from "./streaming.js";
 import type { ModelProvider, ModelRequest } from "./types.js";
 
@@ -233,5 +233,68 @@ describe("model retry: a socket that closes after response bytes stays final", (
       expect(server.received()).toBe(1);
       expect(retries).toEqual([]);
     });
+  }
+});
+
+/** The wrapping Omega's own clients use (connection-class backoff on). No sleep is injected unless `extra` sets one. */
+function shippedRetry(provider: ModelProvider, infos: ModelRetryInfo[], extra: Partial<ModelRetryOptions> = {}): ModelProvider {
+  return createRetryingModelProvider(provider, withRefusedRetry({
+    totalRetryBudgetMs: 600_000, jitter: "full", resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
+    onRetry: (info: ModelRetryInfo) => { infos.push(info); }, ...extra
+  } as ModelRetryOptions));
+}
+
+/** A server that closes the socket of every request before any response byte, on fresh connections too. */
+async function resetEveryRequestServer(): Promise<{ base: string; received: () => number }> {
+  let received = 0;
+  const server = createServer({ keepAlive: true, keepAliveTimeout: 60_000 }, (req) => {
+    req.on("data", () => undefined);
+    req.on("end", () => {
+      received += 1;
+      req.socket.destroy();
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, received: () => received };
+}
+
+describe("model retry: under the shipped connection-class backoff, a stale socket is sent again at once", () => {
+  for (const route of routes) {
+    for (const mode of ["generate", "stream"] as const) {
+      it(`${route.name} ${mode}: with a real sleep, the call on the server-closed idle socket returns well under the 1 s floor`, async () => {
+        const server = await staleKeepAliveServer(route.answer);
+        const infos: ModelRetryInfo[] = [];
+        const provider = shippedRetry(route.build(server.base), infos);
+        const send = () => (mode === "generate" ? provider.generate(request) : collectModelStream(provider.stream!(request)));
+        expect(textOf(await send())).toBe("ok");
+        await idle();
+        const started = performance.now();
+        expect(textOf(await send())).toBe("ok");
+        const elapsedMs = performance.now() - started;
+        expect(server.dropped()).toBe(1);
+        expect(server.received()).toBe(3);
+        expect(infos.map((info) => info.connectionClass)).toEqual(["reset"]);
+        expect(infos[0]!.delayMs).toBeLessThanOrEqual(50);
+        expect(elapsedMs).toBeLessThan(400);
+      });
+
+      it(`${route.name} ${mode}: a server that closes every request still gets 4 sends, and only the first wait is shortened`, async () => {
+        const server = await resetEveryRequestServer();
+        const infos: ModelRetryInfo[] = [];
+        const waits: number[] = [];
+        const provider = shippedRetry(route.build(server.base), infos, { random: () => 0.5, sleep: async (ms: number) => { waits.push(ms); } });
+        const outcome = await (mode === "generate" ? provider.generate(request) : collectModelStream(provider.stream!(request))).then(
+          () => undefined,
+          (error: unknown) => error
+        );
+        expect(isModelTransportFinal(outcome)).toBe(true);
+        expect(server.received()).toBe(4);
+        expect(infos.map((info) => info.connectionClass)).toEqual(["reset", "reset", "reset"]);
+        // 0-50 ms for the first resend, then the floor schedule unchanged: 2 s and 4 s plus half of the same random share.
+        expect(infos.map((info) => info.delayMs)).toEqual([25, 2_500, 5_000]);
+        expect(waits).toEqual([25, 2_500, 5_000]);
+      });
+    }
   }
 });

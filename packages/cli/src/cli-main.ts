@@ -914,6 +914,16 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "project") {
+    const { projectArchiveCommand, projectArchiveHelp } = await import("./project-archive.js");
+    if (requestsHelp(args.slice(1))) {
+      process.stdout.write(`${projectArchiveHelp()}\n`);
+      return;
+    }
+    process.exitCode = await projectArchiveCommand(args.slice(1));
+    return;
+  }
+
   // Automatic, backup-before-migrate, idempotent `~/.omega/` user-data upgrade on first real
   // CLI/TUI invocation. Never runs on help/version/schema/completion or `memory key` inspection.
   const skipAutoMigration =
@@ -1621,7 +1631,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       process.stderr.write(`${line}\n`);
     }
   };
-  const runMcpMod = await import("./run-mcp.js");
+  const runMcpMod = await import("./run-mcp.js"), { directoryTrustAutoApprovalGate } = await import("./chat/directory-trust.js");
   let mcpApproval: ReturnType<typeof runMcpMod.runMcpApprovalOptions>;
   try { mcpApproval = runMcpMod.runMcpApprovalOptions(args); }
   catch (error) { process.stderr.write(`omega run: ${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 2; return; }
@@ -1662,7 +1672,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     memory: runMemory,
     trace: teeWithDefaultTraceEgress(localTrace),
     ...capabilities,
-    ...(mcpApproval !== undefined ? { approveTool: runMcpMod.createRunMcpApprovalHandler({ ...mcpApproval, json: hasFlag(args, "--json") }) } : {}),
+    ...(mcpApproval !== undefined ? { approveTool: runMcpMod.createRunMcpApprovalHandler({ ...mcpApproval, json: hasFlag(args, "--json"), trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({ workspaceRoot: process.cwd(), env: process.env }) }) } : {}), // standing grants only in a trusted cwd
     ...(contextStorePath !== undefined ? { contextVersions: new FileContextVersionRegistry(contextStorePath) } : {}), ...runContextRepairPolicyOptions(repairPolicies),
     ...(contractPolicy !== undefined ? { contractPolicy } : {}),
     ...(routePolicy !== undefined ? { routePolicyStore: routePolicy.store } : {})
@@ -10010,6 +10020,8 @@ First-run chat path:
   omega chat
 
   omega init my-agent [--name "My Agent"] [--model echo] [--brief "..."] [--json]
+  omega project export <archive> [--json]            export local chat state as a portable snapshot
+  omega project import <archive> [--json]            import a snapshot into the current workspace
   omega export (--definition <omega-agent.json> | --archive <omega-agent.zip> | --server <url> --agent <id> --token-file <path>) --out <dir> [--json]
 ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators add <file.json> --name <name> [--force] [--store <dir>]
@@ -10019,6 +10031,7 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators apply <suite.json> --evaluator <name>[,<name>...] --out <new-suite.json> [--store <dir>]
   omega evaluators push <name> [--description <text>] [--server <url> --token-file <path>] [--timeout <s>] [--json] [--store <dir>]
   omega evaluators pull <name>[@<version>] [--force] [--server <url> --token-file <path>] [--timeout <s>] [--json] [--store <dir>]
+  omega experiment import <result.json> --dataset <name> --workflow <id> [--id <id>] [--name <text>] [--server <url> --token-file <path>] [--timeout <s>] [--json]
   omega experiment list [--server <url> --token-file <path>] [--timeout <s>] [--json]
   omega experiment get <id> [--server <url> --token-file <path>] [--timeout <s>] [--json]
   omega experiment compare <id> --baseline <id> [--server <url> --token-file <path>] [--timeout <s>] [--fail-on-regression] [--json]
@@ -10040,6 +10053,9 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega assistants list [--entry <id>] [--json] [--server <url> --token-file <path>]
   omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega assistants count [--entry <id>] [--name <text>] [--metadata <json>] [--json] [--server <url> --token-file <path>]
+  omega assistants create --entry <id> [--id <id>] [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--if-exists raise|do_nothing] [--default] [--json] [--server <url> --token-file <path>]
+  omega assistants update <id> [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--json] [--server <url> --token-file <path>]
+  omega assistants delete <id> [--delete-threads] [--json] [--server <url> --token-file <path>]
   omega team add <agentId> --entry <id> [--json] [--server <url> --token-file <path>]
   omega team list --entry <id> [--json] [--server <url> --token-file <path>]
   omega prices list [--json] [--server <url> --token-file <path>]
@@ -10047,6 +10063,8 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega prices rm <model> --yes [--json] [--server <url> --token-file <path>]
   omega store namespaces [--prefix <json array>] [--suffix <json array>] [--max-depth <n>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega store get <key> --namespace <json array> [--json] [--server <url> --token-file <path>]
+  omega store put <key> --namespace <json array> --value <json object> [--ttl-seconds <n>] [--json] [--server <url> --token-file <path>]
+  omega store delete <key> --namespace <json array> [--json] [--server <url> --token-file <path>]
   omega store search --namespace-prefix <json array> [--query <text>] [--filter <json object>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega interrupts list [--status pending|resolved|withdrawn|all] [--thread <id>] [--run <id>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega interrupts get <interruptId> [--json] [--server <url> --token-file <path>]
@@ -10225,6 +10243,9 @@ ${renderFamilyReference(A2A_COMMANDS)}
   omega channels check --channels-config <file> [--json]
 ${renderFamilyReference(RUNTIME_ADAPTER_COMMANDS)}
   omega worker-runtime to-delegated-adapter --contract runtime.json [--out adapter.json] [--json]
+  omega personal start --spec omega.agent.json [--state .omega/personal-process.json] [--port 8787] [--durability-preset file|sqlite] [--run-store .omega/runs.json|.omega/runs.sqlite] [--workflow-run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--memory-store .omega/memory.json] [--memory-consolidation-receipt-store .omega/memory-consolidation-receipts.json] [--memory-consolidation-rollback-store .omega/memory-consolidation-rollbacks.json] [--proof-receipt-store .omega/proof-receipts.json|.omega/proof-receipts.sqlite] [--runtime-adapter-store .omega/runtime-adapters.json] [--delegated-work-store .omega/delegated-work.json|.omega/delegated-work.sqlite] [--worker-recovery-session-store .omega/worker-recovery-sessions.json] [--context-store .omega/contexts.json] [--context-repair-policy-store .omega/context-repair-policies.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|.omega/context-repair-policy-records.sqlite] [--model-route-policy-store .omega/model-route-policies.json] [--architecture-graph-proposal-store .omega/architecture-graph-proposals.json] [--workflow-communication-policy-store .omega/workflow-communication-policies.json] [--workflow-dispatch-policy-receipt-store .omega/workflow-dispatch-policy-promotion-receipts.json] [--mcp-bridge-intake-store .omega/mcp-bridge-intakes.json] [--mcp-bridge-activation-receipt-store .omega/mcp-bridge-activation-receipts.json] [--audit-log-store .omega/audit-log.json] [--benchmark-repair-store .omega/bench-repairs.json|.omega/bench-repairs.sqlite] [--benchmark-schedule-run-store .omega/bench-scheduled-runs.json|.omega/bench-scheduled-runs.sqlite] [--benchmark-checkpoint-store .omega/bench-repair-checkpoints.json] [--benchmark-snapshot-store .omega/bench-workspace-snapshots.json] [--a2a-task-store .omega/a2a-tasks.json] [--a2a-push-config-store .omega/a2a-push-configs.json] [--a2a-artifact-store .omega/a2a-artifacts] [--a2a-inline-artifact-max-bytes 65536] [--a2a-artifact-max-bytes <bytes>] [--a2a-artifact-store-max-bytes <bytes>] [--a2a-artifact-retention-ms <ms>] [--a2a-artifact-url-signing-secret-env OMEGA_A2A_ARTIFACT_SIGNING_SECRET] [--a2a-artifact-url-expires-ms 900000] [--learning-skill-store .omega/learning-skills.json] [--a2a-push-task-id <taskId> --a2a-push-auth-scheme Bearer --a2a-push-auth-credentials-env A2A_PUSH_TOKEN] [--allow-origin http://127.0.0.1:5178]   (hosted product only: the public CLI refuses omega personal start before parsing any flag, and these flags apply to the hosted product)
+  omega personal supervise --spec omega.agent.json [--state .omega/personal-process.json] [--max-restarts 10]
+  omega personal service install --spec omega.agent.json [--activate]
 ${renderFamilyReference(PERSONAL_COMMANDS)}
 ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs list [--store .omega/audit-log.json] [--decision allow|deny] [--principal <id>] [--json]
@@ -10463,7 +10484,7 @@ from-subagent lowers a persisted omega-subagent session into a redacted delegate
 function printPersonalHelp(): void {
   process.stdout.write(`omega personal
 
-Personal agent hosting is part of the hosted Future AGI product; the public CLI does not host personal agents locally.
+Local personal hosting (start, supervise, and service) is part of the hosted Future AGI product.
 
 Commands:
 ${renderFamilyHelp(PERSONAL_COMMANDS)}

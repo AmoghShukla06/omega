@@ -67,6 +67,9 @@ export class SandboxFilePresence {
   private search: Promise<{ readonly paths: readonly string[]; readonly complete: boolean }> | undefined;
   private readonly deadlineAtMs: number;
   private readonly signal: AbortSignal | undefined;
+  /** Set when the deadline timer fires. Node times a timer from the event loop's cached clock, so it can fire
+   * while `Date.now()` is still short of the deadline; from then on nothing more is listed either. */
+  private budgetSpent = false;
 
   constructor(private readonly sandbox: Sandbox, options: SandboxFilePresenceOptions = {}) {
     this.deadlineAtMs = Date.now() + (options.budgetMs ?? COMPLETION_CHECK_BUDGET_MS);
@@ -186,7 +189,7 @@ export class SandboxFilePresence {
 
   private async read(dir: string, sizes: boolean, maxEntries: number): Promise<Listing | undefined> {
     // Past the deadline, or once the run aborts, the sandbox is not asked at all.
-    if (Date.now() >= this.deadlineAtMs || this.signal?.aborted === true) return undefined;
+    if (this.budgetSpent || Date.now() >= this.deadlineAtMs || this.signal?.aborted === true) return undefined;
     const target = dir === "" ? "." : dir;
     const maxFileMetadataEntries = sizes ? maxEntries : 0;
     try {
@@ -219,11 +222,14 @@ export class SandboxFilePresence {
     // A listing that loses the race may still reject later; that is not an unhandled error.
     operation.catch(() => undefined);
     const remainingMs = this.deadlineAtMs - Date.now();
-    if (remainingMs <= 0 || this.signal?.aborted === true) return undefined;
+    if (this.budgetSpent || remainingMs <= 0 || this.signal?.aborted === true) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort: (() => void) | undefined;
     const stop = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), remainingMs);
+      timer = setTimeout(() => {
+        this.budgetSpent = true;
+        resolve(undefined);
+      }, remainingMs);
       (timer as { unref?: () => void }).unref?.();
       onAbort = () => resolve(undefined);
       this.signal?.addEventListener("abort", onAbort, { once: true });

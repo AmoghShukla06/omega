@@ -36,7 +36,7 @@ describe("selector reasoning budget and complete replies", () => {
     const { selector, seen, events } = scripted([{ content: text }], "yes");
     expect((await selector.select({ ...request, limit: 100 })).text).toBe(text);
     expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ reasoningEffort: "low", maxOutputTokens: 2048, temperature: 0, tools: [], agent: { model: "" } });
+    expect(seen[0]).toMatchObject({ reasoningEffort: "minimal", maxOutputTokens: 4096, temperature: 0, tools: [], agent: { model: "" } });
     expect(seen[0]?.messages[1]?.content).toContain('"id":"m100"');
     expect(events).toEqual([]);
   });
@@ -50,7 +50,7 @@ describe("selector reasoning budget and complete replies", () => {
     expect(events).toEqual([]);
   });
 
-  it.each([[Infinity, 2048], [NaN, 2048], [100000, 2048], [-5, 1], [64, 64], [64.9, 64]])("bounds requested output %s to %s", async (maxOutputTokens, expected) => {
+  it.each([[Infinity, 4096], [NaN, 4096], [100000, 4096], [-5, 1], [64, 64], [64.9, 64]])("bounds requested output %s to %s", async (maxOutputTokens, expected) => {
     const seen: MemorySelectionModelRequest[] = [];
     const selector = createModelMemorySelector({ maxOutputTokens, provider: { async generate(input) {
       seen.push(input); return { content: "[m1]" };
@@ -153,7 +153,7 @@ describe("selector reasoning budget and complete replies", () => {
     const pending = createModelMemorySelector(options).select(request);
     await vi.advanceTimersByTimeAsync(4001);
     expect(seen).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(16000);
     const reply = await pending;
     expect(reply).toMatchObject({ text: "", error: "selection_timeout" });
     expect(events).toEqual([{ type: "memory.selection.fallback", reason: "selection_timeout", attempts: 2 }]);

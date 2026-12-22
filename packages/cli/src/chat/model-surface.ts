@@ -16,6 +16,8 @@ import {
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
+import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -204,9 +206,10 @@ export function createModelSlashCommands<Ctx>(
           return;
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
+        const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
         const managedModelCheck = managed.failClosed
           ? { allowed: false, reason: "Model switching is blocked because managed settings failed closed." }
-          : checkManagedModelPolicy(managed.settings, parsed.target);
+          : checkManagedModelPolicy(managed.settings, canonicalTarget.model, canonicalTarget.provider);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,
@@ -487,6 +490,25 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
 function modelWorkflowCockpit(input: ModelSlashCommandInput): ChatWorkflowCockpitSummary | undefined {
   const receipt = input.getLastWorkflowReceipt?.();
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
+}
+
+function canonicalManagedModelTarget(target: string, backend: string): { readonly model: string; readonly provider?: string } {
+  const vendor = vendorForBackend(backend);
+  if (vendor === undefined) return { model: target };
+  const separator = target.search(/[/:]/u);
+  if (separator > 0 && separator < target.length - 1) {
+    const prefix = target.slice(0, separator);
+    const qualifiedVendor = vendorForBackend(prefix);
+    // A slash in a provider's model id is not a provider qualifier unless it names this
+    // line-mode route. Preserve ids such as openrouter/anthropic/claude for that case.
+    if (qualifiedVendor === vendor) {
+      return {
+        model: canonicalizeModelAlias(vendor, target.slice(separator + 1)),
+        provider: vendor,
+      };
+    }
+  }
+  return { model: canonicalizeModelAlias(vendor, target), provider: vendor };
 }
 
 function parseModelArgs(line: string, globalJson: boolean): { readonly ok: true; readonly target: string | undefined; readonly json: boolean } | { readonly ok: false; readonly token: string; readonly args: string; readonly json: boolean } {

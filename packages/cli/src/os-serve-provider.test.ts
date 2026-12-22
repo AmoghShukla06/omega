@@ -366,7 +366,7 @@ describe("OS daemon provider resolution", () => {
     expect(requests[0]?.headers.get("chatgpt-account-id")).toBe("acct_bound_daemon");
   });
 
-  it("marks an API-key principal unverifiable and refuses an Anthropic OAuth profile, without projecting arbitrary metadata", async () => {
+  it("marks an API-key principal unverifiable and resolves an Anthropic OAuth profile, without projecting arbitrary metadata", async () => {
     await profileConnectStore(env, "api-key-profile").setCredential({
       vendor: "openai",
       authMode: "apiKey",
@@ -402,9 +402,8 @@ describe("OS daemon provider resolution", () => {
         principal: { verifiable: false, reason: "principal_metadata_unavailable" }
       }
     });
-    // A stored Anthropic OAuth token is never sent, so this profile resolves to a refusal.
-    expect(unknownOAuth).toMatchObject({ ok: false });
-    expect(unknownOAuth.ok ? "" : unknownOAuth.reason).toContain("Claude subscription token");
+    // A stored Anthropic subscription OAuth token is a usable credential; its metadata is still not projected.
+    expect(unknownOAuth).toMatchObject({ ok: true });
     const diagnostics = `${JSON.stringify({ apiKey, unknownOAuth })}\n${inspect({ apiKey, unknownOAuth }, { depth: 8 })}`;
     expect(diagnostics).not.toContain("stored-api-key-secret");
     expect(diagnostics).not.toContain("unknown-oauth-token");

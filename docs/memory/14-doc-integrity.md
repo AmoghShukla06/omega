@@ -190,8 +190,8 @@ run or its historical measurements.
 ```
 caller
   → put(record)                                  ``packages/memory/src/stores/memory.ts:3322-3337`` (in-memory) / packages/memory/src/stores/memory.ts:4019-4035 (file)
-  → createMemoryRecord                           ```````````packages/memory/src/stores/memory.ts:11121```````````      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                ``````````packages/memory/src/stores/memory.ts:11162``````````      the write/read symmetry gate
+  → createMemoryRecord                           ````````````packages/memory/src/stores/memory.ts:11157````````````      id + createdAt + updatedAt
+  → assertPersistableMemoryRecord                ```````````packages/memory/src/stores/memory.ts:11198```````````      the write/read symmetry gate
 ```
 
 Fenced citations were the last species added, and adding them was the single
@@ -304,7 +304,7 @@ exercise degrades to "the file still has that many lines". Every rule in
 - Case-insensitive matching: `docs/memory/scripts/check-citations.mjs:114-121`.
 - A doc comment belongs to the declaration below it: `docs/memory/scripts/check-citations.mjs:126-141`.
 - ...and vice versa: `docs/memory/scripts/check-citations.mjs:143-148`.
-- Nearest-span example, one private `flush`: `packages/memory/src/stores/memory.ts:4993`.
+- Nearest-span example, one private `flush`: `packages/memory/src/stores/memory.ts:5029`.
 
 </details>
 
@@ -573,7 +573,7 @@ and described as "a real, reproducible regression on a governance axis".
 
 <details><summary>Source</summary>
 
-`agent` branch and its comment: `packages/memory/src/stores/memory.ts:13192-13200`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:16035-16038`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:15062`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:14777-14795`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:15118-15136`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:11640`.
+`agent` branch and its comment: `packages/memory/src/stores/memory.ts:13192-13200`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:16071-16074`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:15098`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:14777-14795`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:15154-15172`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:11640`.
 
 </details>
 
@@ -625,7 +625,7 @@ can be trusted to still point at the code that implements them.
 
 <details><summary>Source</summary>
 
-Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:10038`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:9962`).
+Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:10038`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:9998`).
 
 </details>
 

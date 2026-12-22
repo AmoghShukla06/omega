@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AgentWorkflowRunner, EchoModelProvider, FileWorkflowRunStore, OmegaRuntime, ProviderRegistry, createOmega, defineWorkflow, inputStep,
-  outputStep, tool, toolStep, workflowInterrupt, type AgentWorkflow
+  outputStep, tool, toolStep, workflowInterrupt, type AgentWorkflow, type JsonObject
 } from "@omega/core";
 import { main } from "./index.js";
 import { unavailableAgents } from "./workflow-resume-claim.js";
@@ -262,7 +262,7 @@ describe("omega workflow get and list: the answer line names what can answer the
       outputNodeId: "p_out",
       nodes: [
         { id: "p_input", kind: "input" },
-        { id: "sub", kind: "workflow", config: { workflow: childWorkflow } },
+        { id: "sub", kind: "workflow", config: { workflow: childWorkflow as unknown as JsonObject } },
         { id: "p_out", kind: "output", config: { input: "{{nodes.sub.output}}" } }
       ],
       edges: [

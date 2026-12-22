@@ -567,3 +567,103 @@ describe("F2 — a sentence that began with `/` is given back, with ⏎ send-as-
     expect(composerDraft(lastFrame() ?? "")).toBe("");
   });
 });
+
+/**
+ * Esc and the next key in ONE stdin read. After an event-loop stall (launch, the first
+ * turn) the PTY hands node "\r", ESC and the follow-up in one chunk, and Ink 6.8 parses ESC + `f` as a
+ * single Alt+f event. Alt+f does nothing on an empty draft, so the Esc (stop the turn) and the `f`
+ * both vanished: the model got "ollow-up after Esc". The input guard now splits an ESC + key event
+ * whose Alt chord would not act into Esc, then the key; a chord that acts is left alone.
+ */
+describe("Esc merged with the next key in one read", () => {
+  it("Return, Esc and the follow-up in ONE read: the new turn is stopped and the follow-up keeps its first letter", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, "first job");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("first job"));
+    stdin.write(`\r${ESC}follow-up after Esc`);
+    await vi.waitFor(() => expect(controller.submitted).toEqual(["first job"]));
+    await vi.waitFor(() => expect(controller.interrupts()).toBe(1), { timeout: 2_000 });
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("follow-up after Esc"));
+    await settle(3_000); // "a letter seconds later" is typed into a settled composer as usual
+    burst(stdin, "!");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("follow-up after Esc!"));
+  }, 15_000);
+
+  it("busy: ESC + `f` in one read stops the turn AND types `f`", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await goBusy(stdin, lastFrame);
+    stdin.write(`${ESC}f`);
+    await vi.waitFor(() => expect(controller.interrupts()).toBe(1));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("f"));
+  });
+
+  it("idle on an empty composer: ESC + `f` in one read types `f`", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write(`${ESC}f`);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("f"));
+    expect(controller.interrupts()).toBe(0);
+  });
+
+  it("idle with a draft: ESC + an unbound key clears the draft (the Esc) and keeps the key", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, "abc");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("abc"));
+    await escWindow();
+    stdin.write(`${ESC}x`);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("x"));
+  });
+
+  it("a bound chord is unchanged: ⌥b on a draft is still word-left, with no Esc effect", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, "hello world");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("hello world"));
+    await escWindow();
+    stdin.write(`${ESC}b`);
+    await settle(COMPOSER_ALT_ENTER_MS + 60);
+    stdin.write("X");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("hello Xworld"));
+  });
+
+  it("a bound chord is unchanged: ⌥. is the effort key, never Esc or a typed `.`", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, "keep me");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("keep me"));
+    await escWindow();
+    stdin.write(`${ESC}.`);
+    await settle(COMPOSER_ALT_ENTER_MS + 100);
+    expect(composerDraft(lastFrame() ?? "")).toBe("keep me");
+  });
+
+  it("a bracketed paste is unchanged and never stops a running turn", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await goBusy(stdin, lastFrame);
+    stdin.write(`${ESC}[200~one two${ESC}[201~`);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("one two"));
+    await escWindow();
+    expect(controller.interrupts()).toBe(0);
+  });
+
+  it("vim INSERT: ESC + `j` in one read is Esc (to NORMAL), then `j`, never typed text", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vimOn(stdin, lastFrame);
+    burst(stdin, "abc");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("abc"));
+    stdin.write(`${ESC}j`);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("-- NORMAL --"));
+    await settle(COMPOSER_ALT_ENTER_MS + 60);
+    expect(composerDraft(lastFrame() ?? "")).toBe("abc");
+  });
+});
