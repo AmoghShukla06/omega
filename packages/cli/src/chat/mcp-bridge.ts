@@ -54,6 +54,8 @@ const liveMcpExecutors = new Map<string, ToolDefinition["execute"]>();
 const liveMcpAvailability = new Map<string, NonNullable<ToolDefinition["isAvailable"]>>();
 /** The tool names each loaded server had when it was last loaded, by live key. */
 const liveMcpToolNames = new Map<string, readonly string[]>();
+/** The server, by live key, whose executor each tool name runs. */
+const liveMcpToolOwners = new Map<string, string>();
 const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[]; pluginId?: string }>();
 /** Why the last start of a plugin's server was refused; a start that was allowed removes it. */
 const refusedPluginStarts = new WeakMap<McpClient, string>();
@@ -199,6 +201,7 @@ export function resetMcpLiveGateForTests(): void {
   liveMcpExecutors.clear();
   liveMcpAvailability.clear();
   liveMcpToolNames.clear();
+  liveMcpToolOwners.clear();
   liveMcpStdioTools.clear();
   deselectedMcpToolsLive.clear();
   mcpRuntimeFailureSink = undefined;
@@ -214,6 +217,7 @@ export function resetMcpLiveGateForTests(): void {
 function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefinition {
   const inner = tool.execute.bind(tool);
   liveMcpExecutors.set(tool.name, inner);
+  liveMcpToolOwners.set(tool.name, mcpServerLiveKey(serverName));
   const availability = Object.hasOwn(tool, "isAvailable") ? ownField(tool, "isAvailable") : undefined;
   if (typeof availability === "function") liveMcpAvailability.set(tool.name, availability.bind(tool));
   else liveMcpAvailability.delete(tool.name);
@@ -1116,12 +1120,13 @@ function takenToolNote(serverName: string, toolName: string, owner: string | und
 
 /**
  * The agent registry keeps every tool it was ever given. One that the server had before and does not have now would
- * still run on the closed client and start the server a second time, so it refuses instead.
+ * still run on the closed client and start the server a second time, so it refuses instead. A name that another
+ * server has taken over since is that server's, and stays.
  */
 function withdrawToolsNoLongerOffered(serverName: string, offered: readonly string[]): void {
   const key = mcpServerLiveKey(serverName);
   for (const name of liveMcpToolNames.get(key) ?? []) {
-    if (offered.includes(name)) continue;
+    if (offered.includes(name) || liveMcpToolOwners.get(name) !== key) continue;
     liveMcpAvailability.set(name, () => false);
     liveMcpExecutors.set(name, () => {
       throw new Error(`MCP server "${serverName}" no longer offers the tool "${name}".`);
