@@ -22,6 +22,7 @@
     "prototype": "Readiness checks for prototype work. Their options and output change between releases.",
     "realtime": "Drives realtime voice and media sessions on a hosted realtime server.",
     "runtime-session": "Reads runtime sessions from a hosted Omega server.",
+    "swarm": "Keeps a swarm hub's worker pools sized to its queue, starting and stopping `omega worker --swarm` processes through each pool's driver.",
     "speech-provider": "Checks that a speech provider endpoint conforms to the audio contract.",
     "theme": "Lists or switches Omega's Designer TUI TrueColor theme in `~/.omega/config.json`.",
     "worker-runtime": "Describes, runs and admits an external worker CLI as a delegated-work runtime.",

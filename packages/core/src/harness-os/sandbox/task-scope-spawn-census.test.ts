@@ -11,6 +11,7 @@ import { LOCAL_PUBLIC_OPERATIONS, MACHINE_PUBLIC_OPERATIONS } from "./provider-o
 // new production files. A new importer needs a fresh reachability review.
 const reviewedUnreachable = {
   "machine/command-driver.ts": "runProvisioner is owned by driver provision/terminate/listOwned, not machine-exec task callbacks.",
+  "machine/swarm-pool.ts": "runDocker starts and removes a docker pool's worker containers for the pool reconciler; no task factory supplier or task callback calls it.",
   "reality/command-oracle.ts": "spawnCommandExec is owned by reality oracle execution; task callbacks use provider exec instead.",
   "runtime/psql-bridge.ts": "runPsqlStatement is synchronous database tooling; neither task factory supplier invokes it.",
   "sandbox-docker/container-exec.ts": "ContainerSandboxProvider has no task-scope capability; local and machine-exec callbacks never call runContainer/CLI cleanup.",

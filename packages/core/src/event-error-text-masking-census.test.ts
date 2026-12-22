@@ -53,6 +53,7 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
   { file: "shell-background-jobs.ts", count: 1, summary: "launch rejected background job error" },
   { file: "streaming.ts", count: 1, summary: "modelStreamEventToJson error serializer" },
   { file: "subagents.ts", count: 2, summary: "startReserved failed session error and subagent.session_persist_failed event error" },
+  { file: "swarm-dispatch-executor.ts", count: 1, summary: "settle error text of a swarm hub subtask that did not finish" },
   { file: "workflow.ts", count: 3, summary: "state update errorText, executeWorkflow errorText, and runNode errorMessage" }
 ];
 
@@ -896,8 +897,8 @@ describe("event error text masking census", () => {
     coreWriters = scanErrorWriters(coreSources);
   }, 120_000); // whole-tree TypeScript scan across packages/core/src; vitest default timeout is 5 s
 
-  it("counts all 31 maskedEventErrorText sites in core production sources", () => {
-    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(31);
+  it("counts all 32 maskedEventErrorText sites in core production sources", () => {
+    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(32);
     const mismatches = diffMaskedCallSites(scanMaskedEventErrorTextSites(coreSources));
     expect(mismatches, `maskedEventErrorText site drift:\n${mismatches.join("\n")}`).toEqual([]);
   });

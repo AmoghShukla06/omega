@@ -356,12 +356,27 @@ function squadOf(meta: SwarmMeta): string {
   return meta.labels.squad ?? meta.nodeId;
 }
 
+/**
+ * Labels that describe a member rather than the machine it needs: a worker that names one takes only members that
+ * match, and a worker that names none takes any. Every other label on an item is a requirement.
+ */
+const DESCRIPTIVE_LABELS: ReadonlySet<string> = new Set(["role", "squad"]);
+
+/** The labels an item requires of its worker: all but the descriptive ones. */
+function requiredLabels(
+  labels: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  return Object.fromEntries(Object.entries(labels).filter(([key]) => !DESCRIPTIVE_LABELS.has(key)));
+}
+
 function labelsMatch(
-  required: Readonly<Record<string, string>>,
+  item: Readonly<Record<string, string>>,
   offered: Readonly<Record<string, string>>,
 ): boolean {
-  // An item's labels are what it requires: a worker takes it only when it carries every one.
-  return Object.entries(required).every(([key, value]) => offered[key] === value);
+  // A worker takes an item when it carries every label the item requires and names no different value for the rest.
+  return Object.entries(item).every(([key, value]) =>
+    offered[key] === undefined ? DESCRIPTIVE_LABELS.has(key) : offered[key] === value,
+  );
 }
 
 function shardKey(swarm: string, shard: number): string {
@@ -1213,7 +1228,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       for (let shard = 0; shard < shardCount; shard += 1) {
         for (const state of ["queued", "leased"] as const) {
           for (const item of queue.list({ tenantId: shardKey(id, shard), state })) {
-            const requires = decodeItem(item).meta.labels;
+            const requires = requiredLabels(decodeItem(item).meta.labels);
             const key = JSON.stringify(
               Object.entries(requires).sort(([a], [b]) => a.localeCompare(b)),
             );
