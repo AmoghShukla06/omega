@@ -152,7 +152,16 @@ export interface SwarmWorkLease {
     readonly payload: JsonObject;
     readonly attempts: number;
     readonly maxAttempts: number;
+    /** Operator notes already waiting for this member. */
+    readonly steerNotes: readonly SwarmSteerNote[];
   };
+}
+
+/** One operator note for a running member. The hub sends it again until a heartbeat acknowledges its id. */
+export interface SwarmSteerNote {
+  readonly id: number;
+  readonly note: string;
+  readonly from: string;
 }
 
 /** A member's coalesced progress: no prompt text, one short line at most. */
@@ -167,9 +176,9 @@ export interface SwarmProgressUpdate {
 export interface SwarmHubClient {
   readonly serverUrl: string;
   readonly swarmId: string;
-  lease(request: { readonly workerId: string; readonly labels?: Readonly<Record<string, string>>; readonly waitMs?: number }, signal?: AbortSignal): Promise<SwarmWorkLease | undefined>;
-  /** False when the hub no longer holds the lease for this worker. */
-  heartbeat(workerId: string, lease: SwarmWorkLease): Promise<boolean>;
+  lease(request: { readonly workerId: string; readonly labels?: Readonly<Record<string, string>>; readonly waitMs?: number; readonly steerable?: boolean }, signal?: AbortSignal): Promise<SwarmWorkLease | undefined>;
+  /** Renews the lease and acknowledges the steer notes the member now has. `held` is false when the hub no longer holds the lease for this worker. */
+  heartbeat(workerId: string, lease: SwarmWorkLease, ack?: readonly number[]): Promise<{ readonly held: boolean; readonly steerNotes: readonly SwarmSteerNote[] }>;
   progress(workerId: string, lease: SwarmWorkLease, update: SwarmProgressUpdate): Promise<void>;
   /** Stores the member's transcript with the hub and returns its artifact id. */
   uploadTranscript(workerId: string, lease: SwarmWorkLease, content: string): Promise<string>;
@@ -205,13 +214,18 @@ export function createSwarmHubClient(input: {
       const response = await post("/swarm/v1/lease", {
         workerId: request.workerId,
         waitMs: request.waitMs ?? OMEGA_SWARM_LONG_POLL_MS,
-        ...(request.labels !== undefined && Object.keys(request.labels).length > 0 ? { labels: { ...request.labels } } : {})
+        ...(request.labels !== undefined && Object.keys(request.labels).length > 0 ? { labels: { ...request.labels } } : {}),
+        ...(request.steerable === false ? { steerable: false } : {})
       }, signal);
       return response.lease === null || response.lease === undefined ? undefined : parseSwarmWorkLease(response.lease);
     },
-    async heartbeat(workerId, lease) {
-      const response = await post("/swarm/v1/heartbeat", { workerId, leases: [{ leaseId: lease.leaseId, fence: lease.fence }] });
-      return response.renewed === 1;
+    async heartbeat(workerId, lease, ack = []) {
+      const response = await post("/swarm/v1/heartbeat", {
+        workerId,
+        leases: [{ leaseId: lease.leaseId, fence: lease.fence, ...(ack.length > 0 ? { ack: [...ack] } : {}) }]
+      });
+      const steer = isJsonObject(response.steer) ? response.steer[lease.leaseId] : undefined;
+      return { held: response.renewed === 1, steerNotes: parseSwarmSteerNotes(steer) };
     },
     async progress(workerId, lease, update) {
       await post("/swarm/v1/progress", { ...held(workerId, lease), ...(update as unknown as JsonObject) });
@@ -251,9 +265,20 @@ function parseSwarmWorkLease(value: unknown): SwarmWorkLease {
       kind: item.kind,
       payload: item.payload,
       attempts: typeof item.attempts === "number" ? item.attempts : 0,
-      maxAttempts: typeof item.maxAttempts === "number" ? item.maxAttempts : 1
+      maxAttempts: typeof item.maxAttempts === "number" ? item.maxAttempts : 1,
+      steerNotes: parseSwarmSteerNotes(item.steerNotes)
     }
   };
+}
+
+function parseSwarmSteerNotes(value: unknown): readonly SwarmSteerNote[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("The swarm hub returned invalid steer notes.");
+  return value.map((entry) => {
+    if (!isJsonObject(entry) || !Number.isSafeInteger(entry.id) || typeof entry.note !== "string" || typeof entry.from !== "string")
+      throw new Error("The swarm hub returned an invalid steer note.");
+    return { id: entry.id as number, note: entry.note, from: entry.from };
+  });
 }
 
 export async function completeRemoteRun(

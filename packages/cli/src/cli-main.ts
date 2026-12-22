@@ -369,7 +369,9 @@ import {
   type CreateOmegaCodeWorkerAdapterManifestInput
 } from "@omega/code-worker-adapter";
 import {
+  runSwarmHarnessMember,
   runSwarmWorker,
+  swarmMemberInput,
   swarmProgressTrace,
   type SwarmMemberOutput,
   type SwarmMemberRunner,
@@ -6216,8 +6218,19 @@ async function swarmWorker(
   const runMember: SwarmMemberRunner = hasFlag(args, "--fake-executor")
     ? (lease, signal, report) => runSwarmFakeMember(lease, signal, report)
     : hasFlag(args, "--code-worker")
-      ? (lease, signal, report) => runSwarmCodeWorkerMember(args, lease, signal, report)
-      : (lease, signal, report) => runSwarmHarnessMember(args, provider, capabilities, spec, lease, signal, report);
+      ? (lease, signal, report, takeSteers) => runSwarmCodeWorkerMember(args, lease, signal, report, takeSteers)
+      : (lease, signal, report, takeSteers) => {
+          const agent = spec ?? swarmMemberAgent(lease, provider);
+          const trace = swarmProgressTrace(report);
+          const runtime = new OmegaRuntime({
+            providers: providerRegistryForAgent(provider.provider, agent),
+            memory: new InMemoryMemoryStore(),
+            trace: teeWithDefaultTraceEgress(trace),
+            ...capabilities,
+            maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
+          });
+          return runSwarmHarnessMember(runtime, agent, trace, lease, signal, report, takeSteers);
+        };
   const stop = new AbortController();
   const onSignal = (): void => stop.abort();
   process.once("SIGINT", onSignal);
@@ -6234,6 +6247,8 @@ async function swarmWorker(
       ...(maxRuns !== undefined ? { maxRuns } : {}),
       ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
       signal: stop.signal,
+      // Claude Code (and the fake) take a member's whole input when it starts; only the harness runtime can add a note later.
+      steerable: !hasFlag(args, "--code-worker") && !hasFlag(args, "--fake-executor"),
       runMember
     });
     printSwarmWorkerResult(result, hasFlag(args, "--json"));
@@ -6246,10 +6261,12 @@ async function swarmWorker(
 
 const SWARM_MEMBER_INSTRUCTIONS = "You are one member of an agent swarm. Complete the subtask you are given and reply with its result.";
 
-function swarmObjective(lease: SwarmWorkLease): string {
-  const objective = lease.item.payload.objective;
-  if (typeof objective !== "string" || objective.trim() === "") throw new Error(`Swarm member ${lease.item.idempotencyKey} has no objective.`);
-  return objective;
+/** The agent a member runs as when the worker has no `--spec`: the hub's own member spec, else a plain one. */
+function swarmMemberAgent(lease: SwarmWorkLease, provider: ProviderSetup): AgentSpec {
+  const { payload } = lease.item;
+  return parseAgentSpec(isJsonObject(payload.agent)
+    ? payload.agent
+    : { id: "swarm-member", name: typeof payload.assignee === "string" ? payload.assignee : "swarm-member", instructions: SWARM_MEMBER_INSTRUCTIONS, model: provider.id });
 }
 
 /** Deterministic, free executor used by the multi-host runtime proof; it never invokes a model or shell. */
@@ -6273,38 +6290,9 @@ async function runSwarmFakeMember(
   };
 }
 
-async function runSwarmHarnessMember(
-  args: string[],
-  provider: ProviderSetup,
-  capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
-  spec: AgentSpec | undefined,
-  lease: SwarmWorkLease,
-  signal: AbortSignal,
-  report: Parameters<SwarmMemberRunner>[2]
-): Promise<SwarmMemberOutput> {
-  const { payload } = lease.item;
-  const agent = spec ?? parseAgentSpec(isJsonObject(payload.agent)
-    ? payload.agent
-    : { id: "swarm-member", name: typeof payload.assignee === "string" ? payload.assignee : "swarm-member", instructions: SWARM_MEMBER_INSTRUCTIONS, model: provider.id });
-  const trace = swarmProgressTrace(report);
-  const runtime = new OmegaRuntime({
-    providers: providerRegistryForAgent(provider.provider, agent),
-    memory: new InMemoryMemoryStore(),
-    trace: teeWithDefaultTraceEgress(trace),
-    ...capabilities,
-    maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
-  });
-  const output = await runtime.run(agent, { input: swarmObjective(lease), signal, metadata: { swarmTaskId: lease.item.idempotencyKey, swarmAttempt: lease.item.attempts } });
-  const text = typeof output.content === "string" ? output.content : output.content.map((part) => (part.type === "text" ? part.text : "")).join("");
-  report({ lastLine: text });
-  return { output: text, transcript: [...trace.events, { kind: "run.output", output }].map((line) => JSON.stringify(line)).join("\n") };
-}
-
 async function runSwarmCodeWorkerMember(
   args: string[],
-  lease: SwarmWorkLease,
-  signal: AbortSignal,
-  report: Parameters<SwarmMemberRunner>[2]
+  ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
 ): Promise<SwarmMemberOutput> {
   const claudeBin = valueAfter(args, "--claude-bin");
   const lookup = findClaudeCodeBinary(claudeBin !== undefined ? { explicitPath: claudeBin } : {});
@@ -6314,7 +6302,7 @@ async function runSwarmCodeWorkerMember(
   // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
   const run = await runClaudeCodeWorker({
     binary: lookup.path,
-    task: swarmObjective(lease),
+    task: swarmMemberInput(lease, takeSteers()),
     cwd: process.cwd(),
     signal,
     ...(valueAfter(args, "--model") !== undefined ? { model: valueAfter(args, "--model")! } : {}),
