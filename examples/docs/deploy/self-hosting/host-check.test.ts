@@ -51,7 +51,9 @@ test("the commands that need a server refuse or ask for --server in the public C
   const ops = new OpsSession();
   t.after(() => ops.dispose());
   const refused = "is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.";
-  for (const command of ["omega personal start"]) {
+  const personalRow = PAGE.split("\n").find((line) => line.startsWith("| `omega personal start`"));
+  assert.ok(personalRow, "the page lists omega personal start");
+  for (const [, command = ""] of personalRow.split("|")[1]!.matchAll(/`([^`]+)`/g)) {
     const run = ops.sh(command);
     assert.equal(run.status, 1, command);
     assert.ok(run.stderr.includes(refused), command);

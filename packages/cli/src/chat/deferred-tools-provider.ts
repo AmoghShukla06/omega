@@ -88,6 +88,9 @@ const DOCUMENT_INTENTS: readonly (readonly [tool: string, pattern: RegExp])[] = 
   ["extract_spreadsheet", /\.(?:xlsx|xlsm|xls|ods)\b|(?<![\w/-])(?:spreadsheet|excel|workbook)s?(?![\w/-])/iu],
 ];
 
+/** A media URL is enough to load the deferred transcript tool, including on the lean one-shot surface. */
+const VIDEO_TRANSCRIPT_URL_PATTERN = /https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?|shorts\/|live\/|embed\/)|youtu\.be\/|[^\s/?#]+\/[^\s?#]*\.(?:aac|flac|m4a|mp3|mp4|mpeg|oga|ogg|wav|webm)(?:[?#][^\s]*)?)/iu;
+
 function textOf(content: string | readonly ContentPart[]): string {
   if (typeof content === "string") return content;
   return content.map((part) => part.type === "text" ? part.text : "").join("\n");
@@ -150,7 +153,7 @@ export interface ChatToolSurfaceLoad {
  *   suggested tools;
  * - a plain request to drive a site (browser family) or for background / task-tree / subagent work
  *   (task-tree family, without the escalation rubric), a PDF/spreadsheet mention (its extractor),
- *   or a deferred tool the operator named.
+ *   a YouTube/audio URL (the deferred transcript tool), or a deferred tool the operator named.
  */
 export function chatToolSurfaceLoad(request: ModelRequest, surface: ChatToolSurface): ChatToolSurfaceLoad {
   const present = new Set(request.tools.filter((tool) => surface.deferred.has(tool.name)).map((tool) => tool.name));
@@ -199,10 +202,11 @@ export function chatToolSurfaceLoad(request: ModelRequest, surface: ChatToolSurf
       }
     }
   });
+  const userText = latestUserText(request);
+  if (VIDEO_TRANSCRIPT_URL_PATTERN.test(userText)) wanted.add("video_transcript");
   if (surface.mode === "lean") {
     return { loaded: new Set([...present].filter((name) => wanted.has(name))), organismRoute: false };
   }
-  const userText = latestUserText(request);
   if (usedOrganism || ORGANISM_INTENT_PATTERNS.some((pattern) => pattern.test(userText))) {
     for (const name of CHAT_ORGANISM_FAMILY_TOOL_NAMES) wanted.add(name);
   }

@@ -10,7 +10,7 @@
  */
 import { withBuiltInToolIdentity, type ToolDefinition } from "@omega/core";
 import { insideBackgroundLane } from "./reduced-run-stop.js";
-import { parseScheduleCommand, type ScheduledTask, type ScheduleTrigger } from "./scheduler.js";
+import { parseScheduleCommand, type ScheduledTask, type ScheduledWorkflowTarget, type ScheduleTrigger } from "./scheduler.js";
 
 export interface ScheduleToolInput {
   /** A trigger spec, same grammar as `/schedule` minus the leading verb's prompt: e.g. "in 5m", "every 1h",
@@ -26,7 +26,7 @@ export interface ScheduleToolInput {
  * so it may be async; a refusal it throws becomes the tool's error. `now` is injectable.
  */
 export function createScheduleTaskTool(
-  schedule: (spec: { readonly prompt: string; readonly trigger: ScheduleTrigger }) => ScheduledTask | Promise<ScheduledTask>,
+  schedule: (spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }) => ScheduledTask | Promise<ScheduledTask>,
   now: () => number = () => Date.now()
 ): ToolDefinition {
   return {
@@ -39,7 +39,7 @@ export function createScheduleTaskTool(
       type: "object",
       properties: {
         when: { type: "string", description: "trigger spec, e.g. 'in 5m' | 'every 1h' | 'at <iso>' | 'when-file <path>' | 'when-url <url>' | 'on-event <name>'" },
-        prompt: { type: "string", description: "the prompt to run when it fires" }
+        prompt: { type: "string", description: "the prompt to run when it fires; use `workflow /name [input]` to run a saved workflow" }
       },
       required: ["when", "prompt"],
       additionalProperties: false
@@ -74,7 +74,7 @@ export function createScheduleTaskTool(
       }
       let task: ScheduledTask;
       try {
-        task = await schedule({ prompt: cmd.prompt, trigger: cmd.trigger });
+        task = await schedule({ prompt: cmd.prompt, ...(cmd.workflow !== undefined ? { workflow: cmd.workflow } : {}), trigger: cmd.trigger });
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }

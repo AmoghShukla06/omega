@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/hosted-sandboxes.md": {
-      "packages/core/src/sandbox-remote.ts:205-222": [{ "text": "const HOST_ONLY_POLICY_FIELDS = {", "sha": "256ea059ecd4" }],
-      "packages/core/src/schema.ts:2379-2391": [{ "text": "", "sha": "95bdf0a17e55" }],
+      "packages/core/src/sandbox-remote.ts:205-224": [{ "text": "const HOST_ONLY_POLICY_FIELDS = {", "sha": "dbdc87c114b7" }],
+      "packages/core/src/schema.ts:2383-2395": [{ "text": "", "sha": "95bdf0a17e55" }],
       "packages/sandbox-hosted-provider/src/daytona.ts:136-154": [{ "text": "", "sha": "7e81d82ab447" }],
       "packages/sandbox-hosted-provider/src/daytona.ts:180-198": [{ "text": "await backend.remove(id).catch(() => undefined); // never leave a half-started sandbox billing", "sha": "fa4e8ddcb9b7" }],
       "packages/sandbox-hosted-provider/src/e2b-connect.ts:12-45": [{ "text": "export function encodeEnvelope(message: unknown): Uint8Array {", "sha": "e7f4c8da88ee" }],

@@ -15,7 +15,7 @@
  * `[draft] notes` repaints unchanged.
  */
 import type { Message } from "@omega/core";
-import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { isChatPlanContextMessage } from "../plan-file.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { chatFailedTurnOf } from "../session-controls.js";
 import type { TuiMessage } from "./types.js";
 
@@ -74,6 +74,7 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
     if (message.role !== "user" && message.role !== "assistant") return;
     if (typeof message.content !== "string" || message.content.trim().length === 0) return;
     const id = `resumed-${index}`;
+    if (message.role === "user" && isChatPlanContextMessage(message)) return;
     if (message.role === "user" && isCompactionSummary(message.content)) {
       const span = rowTurns?.[index];
       const label = compactionSummaryLabel(span);

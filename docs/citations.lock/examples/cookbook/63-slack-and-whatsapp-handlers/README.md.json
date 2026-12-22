@@ -20,7 +20,7 @@
       "packages/gateway/src/adapters/whatsapp.ts:35-45": [{ "text": "export function whatsAppChallenge(verifyToken: string): (query: HeaderAccessor) => GatewayWebhookResult | undefined {", "sha": "6486950842ca" }],
       "packages/gateway/src/chunk.ts:7-33": [{ "text": "export function chunkMessage(text: string, max: number): string[] {", "sha": "40b2485e8011" }],
       "packages/gateway/src/delivery.ts:108-151": [{ "text": "const onProgress = canEdit", "sha": "d1d55d2f5220" }],
-      "packages/gateway/src/runner.ts:151-153": [{ "text": "const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : \"\";", "sha": "613359e781a2" }],
+      "packages/gateway/src/runner.ts:186-188": [{ "text": "const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : \"\";", "sha": "613359e781a2" }],
       "packages/gateway/src/runner.ts:21": [{ "text": "const DEFAULT_DEDUPE_CAP = 4096;", "sha": "dc4bc446cf36" }],
       "packages/gateway/src/webhook-registry.ts:229": [{ "text": "platform: entry.platform,", "sha": "8e6bd808a5cc" }],
       "packages/gateway/src/webhook-registry.ts:229-247": [{ "text": "platform: entry.platform,", "sha": "a1b7efe53146" }],

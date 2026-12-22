@@ -27,3 +27,8 @@ vi.mock("./src/providers/live-key-check.js", async (importOriginal) => {
 // holds so the suite does not depend on whether this machine allows user namespaces;
 // src/chat/approval-gate-unconfined-shell.test.ts covers the unconfined host against the real helper.
 vi.mock("./src/chat/shell-confinement-posture.js", () => ({ chatShellUnconfined: () => false, confinementReportUnconfined: () => false }));
+
+// A chat turn records who started it, falling back to CI actor variables (GITHUB_ACTOR and friends). Clear them so
+// in-process chat records are the same on a laptop and in CI; run-initiator.test.ts passes its own env.
+for (const name of ["OMEGA_INITIATOR", "GITHUB_TRIGGERING_ACTOR", "GITHUB_ACTOR", "GITLAB_USER_LOGIN", "GITLAB_USER_ID", "CIRCLE_USERNAME",
+  "BUILDKITE_BUILD_CREATOR", "BUILDKITE_BUILD_AUTHOR", "BUILD_USER_ID", "BUILD_USER", "CI_ACTOR"]) delete process.env[name];
