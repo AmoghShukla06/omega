@@ -245,6 +245,62 @@ describe("what a replaced path keeps", () => {
   );
 });
 
+describe.skipIf(process.getuid?.() === 0)("a dry run", () => {
+  it("names what the merge would not bring in, and changes nothing", async () => {
+    mkdirSync(join(work, "locked"));
+    writeFileSync(join(work, "read-only.txt"), "original\n", { mode: 0o444 });
+    writeFileSync(join(work, "mine.txt"), "start\n");
+    symlinkSync("a.txt", join(work, "becomes-folder"));
+    const options = resolveSocietyMemberWorkDirectoryOptions({ parentDirectory: base });
+    const snapshot = await snapshotSocietyWorkDirectory(work, options);
+    const copy = await createSocietyWorkDirectoryCopy(snapshot, options);
+    for (const name of ["a.txt", "mine.txt", "locked/new.txt", "read-only.txt"]) {
+      rmSync(join(copy.path, name), { force: true });
+      writeFileSync(join(copy.path, name), "the new version\n");
+    }
+    writeFileSync(join(copy.path, "path.txt"), copy.path);
+    unlinkSync(join(copy.path, "becomes-folder"));
+    mkdirSync(join(copy.path, "becomes-folder"));
+    writeFileSync(join(copy.path, "becomes-folder", "inner.txt"), "inner\n");
+    chmodSync(join(copy.path, "read-only.txt"), 0o444);
+    chmodSync(join(work, "locked"), 0o555);
+    writeFileSync(join(work, "mine.txt"), "my edit\n");
+    const before = readdirSync(base).sort();
+    const merge = async (dryRun: boolean) => {
+      const outcome = await mergeSocietyWorkDirectoryCopies({
+        snapshot,
+        copies: [{ subtaskId: "part", memberId: "member", copy }],
+        waveIndex: 0,
+        options,
+        dryRun,
+      });
+      const { merged, failed } = outcome.merges[0]!;
+      return { merged, failed, conflicts: outcome.conflicts.map((conflict) => conflict.path) };
+    };
+    const said = await merge(true);
+    expect(read("a.txt")).toBe("the original\n");
+    expect(lstatSync(join(work, "becomes-folder")).isSymbolicLink()).toBe(true);
+    expect(readdirSync(base).sort()).toEqual(before);
+    expect(said.failed).toEqual([
+      {
+        path: "locked/new.txt",
+        reason: "its folder in the work directory cannot be written: permission denied",
+      },
+      {
+        path: "path.txt",
+        reason: expect.stringContaining("it holds the path of the member's copy"),
+      },
+      {
+        path: "read-only.txt",
+        reason: "the file in the work directory cannot be written: permission denied",
+      },
+    ]);
+    expect(said.conflicts).toEqual(["mine.txt"]);
+    expect(await merge(false)).toEqual(said);
+    chmodSync(join(work, "locked"), 0o755);
+  });
+});
+
 describe("removing a copy", () => {
   it.skipIf(process.getuid?.() === 0)(
     "removes its read-only folders and never touches what a link in it names",

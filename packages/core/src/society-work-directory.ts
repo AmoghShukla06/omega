@@ -781,6 +781,27 @@ function systemReason(error: unknown): string {
 }
 
 /**
+ * Throws when the work directory's own permissions refuse a change of `relative`: a folder that cannot be written, or
+ * a file that cannot be and that the change would write (a rename alone would replace a read-only file).
+ */
+async function refuseUnwritable(root: string, relative: string, before: SocietyWorkDirectorySnapshotEntry | undefined,
+  after: SocietyWorkDirectorySnapshotEntry | undefined): Promise<void> {
+  const cannotWrite = (what: string) => (error: unknown): never => {
+    throw new Error(`${what} cannot be written: ${systemReason(error)}`);
+  };
+  let folder = root;
+  for (const part of relative.split("/").slice(0, -1)) {
+    const next = join(folder, part);
+    if ((await lstatIfPresent(next))?.isDirectory() !== true) break;
+    folder = next;
+  }
+  await access(folder, fsConstants.W_OK).catch(cannotWrite("its folder in the work directory"));
+  if (before?.kind === "file" && after?.kind === "file") {
+    await access(under(root, relative), fsConstants.W_OK).catch(cannotWrite("the file in the work directory"));
+  }
+}
+
+/**
  * Brings one member's version of `relative` into the work directory, which holds `before` there. The new version is
  * made under a temporary name in the same directory, a file is checked against the sha256 it was read with, and only
  * then is it renamed into place: until that rename the work directory keeps what it had, whatever fails.
@@ -807,14 +828,7 @@ async function applyChange(root: string, copy: string, relative: string, change:
     return;
   }
   await ensureRealParents(root, relative, true);
-  if (before?.kind === "file" && after.kind === "file") {
-    // A rename would replace a file that must not be written: a read-only file is refused, as writing to it is.
-    try {
-      await access(destination, fsConstants.W_OK);
-    } catch (error) {
-      throw new Error(`the file in the work directory cannot be written: ${systemReason(error)}`);
-    }
-  }
+  await refuseUnwritable(root, relative, before, after);
   const temporary = join(dirname(destination), `.omega-apply-${randomBytes(8).toString("hex")}`);
   try {
     try {
@@ -866,6 +880,8 @@ function depth(relative: string): number {
  * that cannot be brought in is listed in its member's `failed`. `conflictsDirectory` is the run's directory for saved
  * versions when an earlier wave made one. `now` is the clock each record's `mergeMs` is read from, in milliseconds
  * (default `Date.now`; `runSociety` passes its `clock`); each record also carries its copy's `copyBytes` and `copyMs`.
+ * With `dryRun` nothing is written and no version is saved: the records say what the merge would bring in, hold back
+ * and fail on, as far as the paths and their permissions tell (a full disk shows only in the merge itself).
  *
  * @returns The merge record of each copy (in the order given), the wave's conflicts (by path), and the directory the
  * saved versions are in (made on the first conflict).
@@ -877,6 +893,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
   readonly options: ResolvedSocietyMemberWorkDirectoryOptions;
   readonly conflictsDirectory?: string;
   readonly now?: () => number;
+  readonly dryRun?: boolean;
 }): Promise<{
   readonly merges: SocietyWorkDirectoryMerge[];
   readonly conflicts: SocietyWorkDirectoryConflict[];
@@ -1005,7 +1022,8 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
         }
         continue;
       }
-      await applyChange(root, copy, path, first, snapshot.entries.get(path));
+      if (input.dryRun === true) await refuseUnwritable(root, path, snapshot.entries.get(path), first.after);
+      else await applyChange(root, copy, path, first, snapshot.entries.get(path));
       for (const change of changes) push(merged, change.member, { path, change: change.change });
     } catch (error) {
       for (const change of changes) push(failed, change.member, { path, reason: systemReason(error) });
@@ -1016,7 +1034,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
 
   let conflictsDirectory = input.conflictsDirectory;
   for (const conflict of held.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))) {
-    if (conflictsDirectory === undefined) {
+    if (conflictsDirectory === undefined && input.dryRun !== true) {
       try {
         conflictsDirectory = await mkdtemp(join(options.parentDirectory, "omega-society-conflicts-"));
       } catch {
@@ -1031,7 +1049,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
         ? after.sha256
         : after?.kind === "symlink" ? createHash("sha256").update(after.target).digest("hex") : undefined;
       const saveStartedAt = clock();
-      const savedPath = conflictsDirectory !== undefined
+      const savedPath = conflictsDirectory !== undefined && input.dryRun !== true
         ? await saveVersion(conflictsDirectory, waveIndex, copy.subtaskId, copy.copy.path, conflict.path, after)
         : undefined;
       spend(change.member, saveStartedAt);

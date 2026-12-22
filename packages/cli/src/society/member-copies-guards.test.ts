@@ -22,7 +22,7 @@ vi.mock("@omega/core", async (importOriginal) => {
     ...actual,
     // Core's own merge, after what a test wants to happen between the approval and the apply.
     mergeSocietyWorkDirectoryCopies: (...args: Parameters<typeof actual.mergeSocietyWorkDirectoryCopies>) => {
-      beforeApply.run?.();
+      if (args[0].dryRun !== true) beforeApply.run?.();
       return actual.mergeSocietyWorkDirectoryCopies(...args);
     },
   };
@@ -196,6 +196,43 @@ describe("member copies: a staged copy that changes after the approval", () => {
     }
   });
 });
+describe.skipIf(process.getuid?.() === 0)("member copies: changes that cannot be applied", () => {
+  it("are on the card with their reasons, not among the files to apply, and in the status line", async () => {
+    const workspace = scratch();
+    writeFileSync(join(workspace, "locked.txt"), "start\n", { mode: 0o444 });
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-blocked" });
+    chmodSync(join(run.stagingRoot, "locked.txt"), 0o644);
+    writeFileSync(join(run.stagingRoot, "locked.txt"), "from the team\n");
+    writeFileSync(join(run.stagingRoot, "built.txt"), `prefix=${run.stagingRoot}\n`);
+    writeFileSync(join(run.stagingRoot, "new.txt"), "new\n");
+    const lost = { waveIndex: 0, subtaskId: "part", memberId: "alpha", merged: [], conflicted: [], failed: [{ path: "lost.txt", reason: "permission denied" }] };
+    const requests: ChatConfirmRequest[] = [];
+    const outcome = await run.settle({
+      reports: [{ path: run.stagingRoot, merges: [lost], conflicts: [], sequentialWaves: [] }],
+      confirm: async (request) => { requests.push(request); return true; },
+    });
+    const card = requests[0]!.detail!;
+    expect(requests[0]!.command).toContain("apply 1 staged file change ");
+    expect(card).toContain("(1 file):\n  added    new.txt\nCannot be applied (2)");
+    expect(card).toContain("  blocked  locked.txt: the file in the work directory cannot be written: permission denied");
+    expect(card).toContain("  blocked  built.txt: it holds the path of the member's copy");
+    expect(card).toContain("Left out (1)");
+    expect(card).toContain("  left out lost.txt: permission denied; changed by alpha (part)");
+    expect(outcome.applied).toEqual(["new.txt"]);
+    for (const named of ["locked.txt (", "built.txt (", "Left out, as they could not be merged: lost.txt (permission denied; changed by alpha (part))."])
+      expect(outcome.status).toContain(named);
+  });
+  it("need no card when nothing else changed: the status line names them and the staged copy is kept", async () => {
+    const workspace = scratch();
+    writeFileSync(join(workspace, "mine.txt"), "start\n");
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-all-blocked" });
+    writeFileSync(join(run.stagingRoot, "mine.txt"), "from the team\n");
+    writeFileSync(join(workspace, "mine.txt"), "the user's edit\n");
+    const outcome = await run.settle({ reports: [], confirm: async () => { throw new Error("no card is needed"); } });
+    expect(outcome).toMatchObject({ asked: false, approved: false, applied: [], kept: run.runDirectory });
+    expect(outcome.status).toContain("Not applied: mine.txt (it changed in your tree during the run); your tree is as it was");
+  });
+});
 describe("member copies: an approved path that cannot be written", () => {
   it.skipIf(process.getuid?.() === 0)("keeps its content, and is named with its own reason, not as a change of the user's", async () => {
     const workspace = scratch();
@@ -208,16 +245,22 @@ describe("member copies: an approved path that cannot be written", () => {
     writeFileSync(join(run.stagingRoot, "mine.txt"), "from the team\n");
     writeFileSync(join(workspace, "mine.txt"), "the user's edit\n");
     writeFileSync(join(run.stagingRoot, "new.txt"), "new\n");
+    mkdirSync(join(run.stagingRoot, "part"));
+    writeFileSync(join(run.stagingRoot, "part", "x.txt"), "from the team\n");
+    writeFileSync(join(workspace, "part"), "the user's file\n");
     const outcome = await run.settle({ reports: [], confirm: async () => true });
     expect(readFileSync(join(workspace, "locked.txt"), "utf8")).toBe("start\n");
     expect(outcome).toMatchObject({
       applied: ["new.txt"],
-      heldBack: ["mine.txt"],
-      notApplied: [{ path: "locked.txt", reason: "the file in the work directory cannot be written: permission denied" }],
+      heldBack: ["mine.txt", "part"],
+      notApplied: [
+        { path: "part/x.txt", reason: "it is under part, which changed in your tree during the run" },
+        { path: "locked.txt", reason: "the file in the work directory cannot be written: permission denied" },
+      ],
       kept: run.runDirectory,
     });
     expect(outcome.status).toContain(
-      `Applied 1 file to your tree; mine.txt changed in your tree during the run, so it was not applied; 1 file could not be applied: locked.txt (the file in the work directory cannot be written: permission denied). The staged copy is kept at ${run.stagingRoot}.`,
+      `Applied 1 file to your tree; mine.txt, part changed in your tree during the run, so they were not applied; 2 files could not be applied: part/x.txt (it is under part, which changed in your tree during the run), locked.txt (the file in the work directory cannot be written: permission denied). The staged copy is kept at ${run.stagingRoot}.`,
     );
   });
 });

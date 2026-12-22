@@ -646,6 +646,8 @@ export interface SocietyRunReport {
     readonly approved: boolean;
     readonly applied: readonly string[];
     readonly conflicts: readonly string[];
+    /** Changes that could not be applied, or could not be merged into the staged copy, with why. */
+    readonly notApplied: readonly { readonly path: string; readonly reason: string }[];
     readonly kept: string | null;
     readonly status: string;
   };
@@ -792,6 +794,7 @@ function societyRunMemberCopiesReport(outcome: SocietyMemberCopiesOutcome): NonN
     approved: outcome.approved,
     applied: outcome.applied,
     conflicts: [...new Set(outcome.conflicts.map((conflict) => conflict.path))],
+    notApplied: [...(outcome.notApplied ?? []), ...(outcome.leftOut ?? [])],
     kept: outcome.kept ?? null,
     status: outcome.status,
   };
