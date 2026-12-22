@@ -504,7 +504,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         for (const tr of solved.toolResults) {
           emit({ kind: "agent.tool", nodeId: ROOT_ID, agentId, toolName: tr.name, ok: tr.ok, at: Date.now() });
         }
-        const concern = societyMemberOutputConcern(solved.text, solved.toolResults.filter((tr) => tr.ok).length, input.goalNeedsWorkspace === true); if (concern !== undefined) concerns.unable.set(unit.id, concern); /* its output stays, flagged */ emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: concern === undefined, summary: concern !== undefined ? `member could not do its part: ${concern}` : cutForDisplay(solved.text, 200), at: Date.now() });
+        const concern = societyMemberOutputConcern(solved.text, solved.toolResults.filter((tr) => tr.ok).length, input.goalNeedsWorkspace === true); if (concern !== undefined) concerns.unable.set(unit.id, concern); else concerns.unable.delete(unit.id); /* its output stays, flagged; a unit run again that did its part is covered */ emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: concern === undefined, summary: concern !== undefined ? `member could not do its part: ${concern}` : cutForDisplay(solved.text, 200), at: Date.now() });
         return solved.text;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err); const refusal = societyProviderRefusal(err); if (refusal !== undefined) concerns.refused.set(unit.id, maskCaughtErrorText(err, refusal));
@@ -598,7 +598,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   // A run that stops on a bound has not produced an ACCEPTED integrated deliverable. Its usable lane
   // output remains valuable as a bounded candidate, but the caller must synthesize/finalize it rather
   // than shipping a deadline close as the answer.
-  let deliverable = true;
+  let deliverable = true; const uncovered = bound.reason() === "members_unable" ? undefined : elasticUncoveredParts(concerns.unable, lastUnits); // that stop's own reason says no part is covered
   if (stoppedEarly) {
     deliverable = false;
     const baseWhy = bound.reason() === "deadline" ? "elastic society stopped at its wall-clock deadline"
@@ -613,7 +613,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       : baseWhy;
     if (spendStop !== undefined) input.spend?.stopped?.(spendStop);
     if (joined.trim().length > 0) {
-      joined = `${joined}\n\n_Partial result: ${why} after ${result.rounds} round${result.rounds === 1 ? "" : "s"} with up to ${Math.max(1, result.peakMembers)} agent${result.peakMembers === 1 ? "" : "s"}._`;
+      joined = `${joined}\n\n_Partial result: ${why} after ${result.rounds} round${result.rounds === 1 ? "" : "s"} with up to ${Math.max(1, result.peakMembers)} agent${result.peakMembers === 1 ? "" : "s"}${uncovered !== undefined ? `; ${uncovered}` : ""}._`;
     } else {
       joined = `I stopped before producing an answer: ${why} (after ${result.rounds} round${result.rounds === 1 ? "" : "s"} with up to ${Math.max(1, result.peakMembers)} agent${result.peakMembers === 1 ? "" : "s"}). Nothing usable came back from the members — ask me again, or narrow the task.`;
     }
@@ -624,7 +624,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     joined = societyWorkingNotesFinalAnswer();
     deliverable = false;
   }
-  if (planSubstituted) joined = `${joined}\n\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; if (deliverable && concerns.unable.size > 0) joined = `${joined}\n\n${elasticUnableNote(concerns.unable, lastUnits.length)}`;
+  if (planSubstituted) joined = `${joined}\n\n${SOCIETY_ELASTIC_WHOLE_TASK_NOTE}`; if (deliverable && uncovered !== undefined) { deliverable = false; joined = `${joined}\n\n_Partial result: ${uncovered}._`; } // the finished work, never as a success
   emit({ kind: "final", text: joined });
   // Lead ruling 213 (b), as on the fixed society: an accepted round that ran the core engine's own whole-task unit
   // (the decomposer returned no units, planSubstituted) is never offered to the brain, so no insight, soft prior or
@@ -634,7 +634,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   if (reachesBrain && planSubstituted) {
     brainContribution = { written: false, reason: SOCIETY_PLAN_SUBSTITUTED_BRAIN_SKIP };
   } else if (reachesBrain && !deliverable) {
-    brainContribution = { written: false, reason: "the turn produced no final answer, so nothing is saved" };
+    brainContribution = { written: false, reason: uncovered !== undefined ? "some members could not do their part, so the partial answer is not saved" : "the turn produced no final answer, so nothing is saved" };
   } else if (reachesBrain && !worthContributing(joined)) {
     brainContribution = { written: false, reason: "the answer is too short or an error, so it is not saved" };
   } else if (reachesBrain) {
@@ -754,10 +754,11 @@ function elasticUnableStop(unable: ReadonlyMap<string, string>): string {
   return `no member could do its part (${unable.size} of ${unable.size}; ${first?.[0] ?? "a member"} ${first?.[1] ?? "could not act"})`;
 }
 
-/** The note a delivered answer carries when some of its members could not do their part. */
-function elasticUnableNote(unable: ReadonlyMap<string, string>, members: number): string {
-  const which = [...unable.entries()].map(([id, concern]) => `${id} ${concern}`).join("; ");
-  return `_Note: ${unable.size} of ${Math.max(members, unable.size)} members could not do their part, so the parts they owned are not covered: ${which}._`;
+/** The parts whose members could not do them, so the run is not delivered though others finished. Undefined when there are none. */
+function elasticUncoveredParts(unable: ReadonlyMap<string, string>, units: readonly ParallelUnit[]): string | undefined {
+  const parts = units.flatMap(({ id, subtask }) => unable.has(id) ? [`${id} "${cutForDisplay(subtask.replace(/\s+/gu, " ").trim(), 160)}" ${unable.get(id)}`] : []);
+  if (parts.length === 0) return undefined;
+  return `${parts.length} of ${units.length} members could not do their part, so these parts are not covered: ${parts.join("; ")}`;
 }
 
 /** The member's provider, merged into the `ElasticMemberRunnerInput` declared above (declared here so the cited lines keep their numbers). */

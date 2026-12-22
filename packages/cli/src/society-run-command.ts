@@ -200,8 +200,8 @@ interface RouteOutcome {
   readonly timeLimit?: boolean;
 }
 
-/** A runner's reason that names its wall clock: core's `maxWallClockMs:<ms>`, or the chat bound's "wall-clock deadline". */
-const WALL_CLOCK_REASON = /\bmaxWallClockMs:\d+|\bwall-clock deadline\b/u;
+/** A runner's reason that names its wall clock: core's `maxWallClockMs:<ms>`, or the chat bound's "wall-clock deadline" (not a quoted part of the goal). */
+const WALL_CLOCK_REASON = /^[^"]*(?:\bmaxWallClockMs:\d+|\bwall-clock deadline\b)/u;
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
@@ -215,7 +215,7 @@ function usage(err: Pick<NodeJS.WriteStream, "write">, message: string): number 
 
 /** The reason a chat runner wrote into a result it could not finish ("_Partial result: <why>._", "I stopped ...: <why>"). */
 function reasonInText(text: string): string | undefined {
-  const partial = [...text.matchAll(/_Partial result: ([^\n]+?)\._/g)].at(-1)?.[1];
+  const partial = [...text.matchAll(/_Partial result: ([^\n]+)\._/g)].at(-1)?.[1];
   if (partial !== undefined) return partial;
   return /I stopped before (?:producing an answer|completing the answer): ([^\n(]+?)(?: \(|\.(?:\s|$))/u.exec(text)?.[1]?.trim();
 }

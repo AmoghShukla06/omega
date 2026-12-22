@@ -146,7 +146,7 @@ const RUN_SECTION = [
   "",
   "  --goal <text>             What the society works on. Required, unless --goal-file gives it.", "  --goal-file <path>        Reads the goal from a file, for a goal too long for one argument.",
   "  --route <route>           fixed (default): a team with roles from the goal, one synthesized answer, 60 s in all.",
-  "                            elastic: members scale to the independent parts of the goal, 120 s in all.", "                            One member per part, up to --max-agents; members read and search the workspace and change", "                            nothing. A member that says it could not do its part, or returns an empty result without", "                            using a tool, is not ok; when no member could, the run is not delivered. Content the", "                            provider refuses is not sent again.",
+  "                            elastic: members scale to the independent parts of the goal, 120 s in all.", "                            One member per part, up to --max-agents; members read and search the workspace and change", "                            nothing. A member that says it could not do its part, or returns an empty result without", "                            using a tool, is not ok, and the run exits 1, naming the parts not covered. Content the", "                            provider refuses is not sent again.",
   "                            tree: the society tree with omega chat's execution verifier, 180 s in all; a runnable",
   "                            code block runs only when confined (Docker sandbox via --sandbox auto/docker, or Node",
   "                            permission model for js/ts) or with OMEGA_SOCIETY_VERIFY_UNCONFINED=1 (bash locally;",
@@ -179,7 +179,7 @@ const RUN_SECTION = [
 
 const RUN_EXIT_CODES = [
   "  0  — the run delivered its result",
-  "  1  — the run stopped without its result (the partial result and terminatedBy, such as \"stopped at the <n> s time limit (--max-seconds)\", are printed)",
+  "  1  — the run stopped without its result, or on elastic left a part of the goal uncovered (the partial result and terminatedBy, such as \"stopped at the <n> s time limit (--max-seconds)\", are printed)",
   "  2  — usage error: an unknown flag, a bad value, no model to run on, or a budget the model cannot measure",
   "  3  — the run stopped at its --token-budget or --cost-budget-usd (the partial result and terminatedBy, which names the budget, are printed)",
 ].join("\n");

@@ -4,7 +4,7 @@
  * returned a bare `{"findings":[]}`; and a provider's content refusal, sent as an HTTP 500, was run again for 3 rounds.
  *
  * - No member could act: the run is not delivered (exit 1), says why, and each such member is not "ok".
- * - Some members could not act: the answer is delivered with a note naming the parts not covered.
+ * - Some members could not act: not delivered either (exit 1), naming the parts not covered; the finished work is printed.
  * - A short, real answer from a member that used no tool is still delivered.
  * - A refused member is not run again: the run stops after the first round, naming the refusal.
  *
@@ -46,7 +46,7 @@ function textOf(request: ModelRequest): string {
 }
 
 /** Splits the goal into PARTS and answers member `i` with `member(i)` (thrown when it is an Error). */
-function scripted(member: (part: string) => string | Error) {
+function scripted(member: (part: string) => string | Error, parts: readonly string[] = PARTS) {
   let memberCalls = 0;
   const provider: ModelProvider = {
     id: "scripted-model",
@@ -54,10 +54,10 @@ function scripted(member: (part: string) => string | Error) {
     async generate(request: ModelRequest): Promise<ModelResponse> {
       const prompt = textOf(request);
       const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15 };
-      if (prompt.includes(DECOMPOSE_PROMPT)) return { content: JSON.stringify(PARTS), usage };
+      if (prompt.includes(DECOMPOSE_PROMPT)) return { content: JSON.stringify(parts), usage };
       if (prompt.includes(MEMBER_PROMPT)) {
         memberCalls += 1;
-        const part = PARTS.find((p) => prompt.includes(`${MEMBER_PROMPT}\n${p}`)) ?? "";
+        const part = parts.find((p) => prompt.includes(`${MEMBER_PROMPT}\n${p}`)) ?? "";
         const answer = member(part);
         if (answer instanceof Error) throw answer;
         return { content: answer, usage };
@@ -139,17 +139,65 @@ describe("omega society run --route elastic reports what its members did", () =>
     }
   });
 
-  it("some members could not act: delivered, with a note naming the parts not covered and those members not ok", async () => {
+  it("some members could not act: not delivered, exit 1, naming the parts not covered, with the finished work kept", async () => {
     const model = scripted((part) =>
-      part === PARTS[1] ? '{"findings":[]}' : `${part}: the parser checks every index before use.`,
+      part === PARTS[0]
+        ? `${part}: the parser checks every index before use.`
+        : part === PARTS[1]
+          ? '{"findings":[]}'
+          : "I don't have access to the files in the workspace.",
     );
     const { code, err, report } = await run(model);
-    expect(code, err).toBe(0);
-    expect(report.deliverable).toBe(true);
-    expect(report.result).toMatch(
-      /_Note: 1 of 3 members could not do their part, so the parts they owned are not covered: u1 returned an empty result/u,
+    expect(code, err).toBe(1);
+    expect(report.deliverable).toBe(false);
+    expect(report.terminatedBy).toMatch(
+      /^2 of 3 members could not do their part, so these parts are not covered: u1 "Audit beta\.ts" returned an empty result and no explanation .*; u2 "Audit gamma\.ts" said it could not do its part: "I don't have access to the files"$/u,
+    );
+    expect(report.members.map((member) => member.status)).toEqual(["ok", "failed", "failed"]);
+    // The joined answer of the round is printed, and no member runs again.
+    expect(report.result).toMatch(/^Joined: /u);
+    expect(report.result).toContain("Audit alpha.ts: the parser checks every index before use.");
+    expect(model.calls()).toBe(3);
+  });
+
+  it("a member that failed and then did its part does not hide one that could not act", async () => {
+    let failures = 0;
+    const model = scripted((part) => {
+      if (part === PARTS[1]) return '{"findings":[]}';
+      if (part === PARTS[2] && failures++ === 0) return new Error("connection reset");
+      return `${part}: no bugs found.`;
+    });
+    const { code, err, report } = await run(model);
+    expect(code, err).toBe(1);
+    expect(report.deliverable).toBe(false);
+    expect(report.terminatedBy).toMatch(
+      /^1 of 3 members could not .* not covered: u1 "Audit beta/u,
     );
     expect(report.members.map((member) => member.status)).toEqual(["ok", "failed", "ok"]);
+  });
+
+  it("a run stopped by a failing member also names the part of the member that could not act", async () => {
+    const model = scripted((part) =>
+      part === PARTS[1]
+        ? '{"findings":[]}'
+        : part === PARTS[2]
+          ? new Error("connection reset")
+          : `${part}: no bugs found.`,
+    );
+    const { code, err, report } = await run(model);
+    expect(code, err).toBe(1);
+    expect(report.terminatedBy).toMatch(/\(missing units: u2\).*; 1 of 3 members could not/u);
+    expect(report.terminatedBy).toContain('u1 "Audit beta.ts" returned an empty result');
+  });
+
+  it("a part's own words do not change why the run says it stopped", async () => {
+    const parts = ["Audit alpha.ts", "Audit the wall-clock deadline in src/_a._b.ts"];
+    const model = scripted((part) => (part === parts[1] ? "[]" : `${part}: no bugs found.`), parts);
+    const { code, err, report } = await run(model);
+    expect(code, err).toBe(1);
+    expect(report.terminatedBy).toMatch(
+      /^1 of 2 members could not .*: u1 "Audit the wall-clock deadline in src\/_a\._b\.ts" returned an empty result and no explanation \("\[\]"\)$/u,
+    );
   });
 
   it("short, real answers from members that used no tool are delivered", async () => {
