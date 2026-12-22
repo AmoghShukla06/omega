@@ -2868,7 +2868,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
   // your next message". It was not: `onStrayInput` was wired for the approval overlay and not for this
   // one, so a sentence typed at a first-run trust prompt was measured as draft "" once it closed. A
   // promise the UI makes in words is a contract; this pins it.
-  it("pauses a sentence typed at the ceremony — it never lands in the composer behind the card", async () => {
+  it("keeps the sentence the ceremony interrupted — it reaches the composer draft", async () => {
     const ws = mkdtempSync(path.join(tmpdir(), "omega-app-trust-draft-"));
     try {
       const env = { OMEGA_HOME: path.join(ws, "omega-home") } as NodeJS.ProcessEnv;
@@ -2882,9 +2882,8 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
       stdin.write("run the tests first");
       stdin.write("\x1b"); // Esc → "decide later": the card closes without deciding anything
       await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-      // the card asked for a choice first; the sentence is not queued behind it
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(lastFrame() ?? "").not.toContain("run the tests first");
+      // the sentence survived the prompt that interrupted it, and is waiting in the composer
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("run the tests first"));
       // TUI-B08 (X15) — reduced for THIS session, and nothing saved (the next launch asks again)
       expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", inHand: true });
       expect(existsSync(path.join(env.OMEGA_HOME!, "directory-trust", "decisions.json"))).toBe(false);

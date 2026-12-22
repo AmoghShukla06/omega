@@ -179,7 +179,7 @@ describe("TrustPrompt — the decision applies the option on screen (ref, not st
     expect(onDecide).toHaveBeenCalledWith({ kind: "decide", decision: "trusted", remember: false });
   });
 
-  it("a paste is paused like typing: nothing reaches the composer, and it never decides (paused trust input)", async () => {
+  it("a paste hands back the sentence without the markers, and never decides", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
     const { stdin } = render(
@@ -192,7 +192,7 @@ describe("TrustPrompt — the decision applies the option on screen (ref, not st
     await sleep(5);
     stdin.write("[201~");
     await sleep(SETTLE);
-    expect(onStrayInput).not.toHaveBeenCalled();
+    expect(onStrayInput.mock.calls.flat().join("")).toBe("stop, run the tests first");
     expect(onDecide).not.toHaveBeenCalled();
   });
 });

@@ -163,7 +163,7 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
   });
 
-  it("pauses typing with a visible instruction and does not queue it in the composer", async () => {
+  it("text typed while the card is up is SHOWN under it, then waits in the composer", async () => {
     const { ws, env } = setup();
     const { controller } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
@@ -172,14 +172,56 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
     stdin.write("list the 2 largest files");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED));
-    expect(flat(lastFrame())).not.toContain("list the 2 largest files");
-    stdin.write("\r");
-    await sleep(50);
-    expect(lastFrame() ?? "").toMatch(/trust check/i);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files · kept for your message"));
+    expect(lastFrame() ?? "").toMatch(/trust check/i); // typing decided nothing
     stdin.write("\x1b");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-    expect(flat(lastFrame())).not.toContain("list the 2 largest files");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files"));
+    expect(flat(lastFrame())).not.toContain("kept for your message"); // the composer itself holds it now
+  });
+
+  it("Backspace at the card edits the kept text the composer gets", async () => {
+    const { ws, env } = setup();
+    const { controller } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write("fix the testsXY");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the testsXY · kept for your message"));
+    stdin.write("\x7f");
+    await sleep(20);
+    stdin.write("\x1b[3~");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the tests · kept for your message"));
+    expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED);
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› fix the tests"));
+    expect(flat(lastFrame())).not.toContain("testsX");
+  });
+
+  it("the choice never sends the kept text: it waits in the composer, and only the next Enter sends it", async () => {
+    const { ws, env } = setup();
+    const { controller: base } = controllerWithTrustSpy();
+    const submit = vi.fn(base.submit.bind(base));
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={{ ...base, submit }} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write("list the 2 largest files");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED));
+    stdin.write("\x1b[A"); // unlocks, the highlight stays on run reduced
+    await sleep(50);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
+    await sleep(150);
+    expect(flat(lastFrame())).toContain("› list the 2 largest files");
+    expect(submit).not.toHaveBeenCalled();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]![0]).toBe("list the 2 largest files");
   });
 });
 
@@ -204,9 +246,33 @@ describe("the launch card after a typed letter: the card, the footer and Enter a
 
   it("paused: neither the card nor the footer offers Enter or Space, and Enter decides nothing", async () => {
     const { paused, lastFrame } = await typedThen(["\r"]);
-    expect(paused).toContain("trust card · Enter is paused after typing · ↑/↓ or tab unlocks the keys · esc decide later");
+    expect(paused).toContain("trust card · Enter is paused, text kept for your next message · ↑/↓ or tab unlocks · esc decide later");
     expect(paused).not.toMatch(/enter confirm|then enter|space remember/iu);
     expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED);
+  });
+
+  it("a paste pauses the card and the footer alike, and the first ↓ unlocks both", async () => {
+    const { ws, env } = setup();
+    const { controller } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={120}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust card · Enter confirm the highlighted row"));
+    for (const chunk of ["\x1b[200~", "trust this directory", "\x1b[201~"]) {
+      stdin.write(chunk);
+      await sleep(5);
+    }
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› trust this directory · kept for your message"));
+    await sleep(50);
+    stdin.write("\r"); // refused, so neither row may offer it
+    await sleep(50);
+    expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED);
+    expect(flat(lastFrame())).toContain("trust card · Enter is paused, text kept for your next message");
+    expect(flat(lastFrame())).not.toContain("Enter confirm");
+    stdin.write("\x1b[B");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust card · Enter confirm the highlighted row · ↑/↓ or tab move · esc decide later"));
+    expect(flat(lastFrame())).toContain("❯ run reduced");
   });
 
   it("the first ↑ only unlocks: the highlight stays on run reduced, the footer says Enter confirms it, and it does", async () => {
@@ -233,7 +299,7 @@ describe("the launch card after a typed letter: the card, the footer and Enter a
     await submitLine(stdin, lastFrame, "/trust");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
     stdin.write("t");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust card · Enter is paused after typing"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust card · Enter is paused, text kept"));
     handlers?.onApproval({ id: "ap-1", command: "rm -rf tmp", risk: "high", requestedAt: new Date().toISOString() });
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("rm -rf tmp"));
     expect(flat(lastFrame())).not.toContain("Directory trust check");

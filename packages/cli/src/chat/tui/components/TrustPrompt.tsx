@@ -57,8 +57,8 @@ import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.j
  * card that may open on "trust":
  *
  *   - Typing at the card moves the highlight to "run reduced" and turns remember off, so after prose the option
- *     under the cursor is the safe one and only a deliberate ↑ reaches "trust". Text is discarded rather than queued
- *     behind the card; the user is told to choose before typing the message again.
+ *     under the cursor is the safe one and only a deliberate ↑ reaches "trust". The text goes to the composer and waits
+ *     there for the next message; Backspace and Delete edit that same text, and nothing on this card ever sends it.
  *   - Once anything was typed or pasted here, Space is text for the card's lifetime, so prose can never save a choice.
  *
  * Keys: Enter confirm · ↑/↓ or Tab select · Space remember · p preview · Esc decide later. While mounted this overlay owns
@@ -70,11 +70,11 @@ export interface TrustPromptProps extends WithTheme {
   readonly columns?: number;
   readonly rows?: number;
   readonly onDecide: (choice: TrustPromptChoice) => void;
-  /**
-   * Kept for shared overlay call sites. The trust card pauses typing until the user chooses, so it never forwards
-   * text to the composer while this card is open.
-   */
+  /** T4: text typed or pasted while this card is up. The card REPLACES the composer, so without this the sentence the
+   *  user was writing is lost. `onStrayErase` is Backspace or Delete: it drops the last character of that same text.
+   *  Absent ⇒ stray typing is inert. */
   readonly onStrayInput?: (text: string) => void;
+  readonly onStrayErase?: () => void;
   /** What the card's keys do now, so the footer row under the card ({@link trustCardFooterKeysForWidth}) says the same. */
   readonly onKeyState?: (state: TrustCardKeyState) => void;
   /**
@@ -243,10 +243,14 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
     : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
 }
 
-/** Shown when typing arrives before the trust choice, so Enter is not a silent no-op. */
-export const TRUST_TYPING_PAUSED = "Typing paused this card: the first ↑ or ↓ only unlocks it, then choose";
+/** Shown when typing arrives before the trust choice: Enter is not a silent no-op, and the text is not lost. */
+export const TRUST_TYPING_PAUSED = "Enter is paused; your typing is kept for your next message";
+/** The same line at 60 columns or fewer; it fits the 40-column short card on one row. */
+export const TRUST_TYPING_PAUSED_COMPACT = "Enter paused; text kept for next message";
+/** Letters that follow a `p` this soon make it the start of a sentence ("please ..."), not the preview key. */
+export const PREVIEW_KEY_PROSE_MS = 1_000;
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -276,6 +280,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
   }
   /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
+  /** The `p` keys that just drove the preview: kept text if a sentence follows them ({@link PREVIEW_KEY_PROSE_MS}). */
+  const previewKeysRef = useRef<{ readonly text: string; readonly at: number } | undefined>(undefined);
   useEffect(() => () => onKeyState?.("ready"), [onKeyState]); // off screen (answered, or a tool approval took its place): the next card starts fresh, so the footer must too
   const decide = (choice: TrustPromptChoice): void => {
     decisionPending.current = true;
@@ -285,7 +291,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
     strayRef.current = true;
     setLocked(true);
     rememberRef.current = false;
-    setRemember(false); onKeyState?.("unlocked");
+    setRemember(false);
+    // A paste's end marker arrives after its text, while Enter is still refused: the footer must keep saying "paused".
+    onKeyState?.(typedRef.current ? "paused" : "unlocked");
   };
 
   useInput((input, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
@@ -304,6 +312,14 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
       }
       return;
     }
+    const previewKeys = previewKeysRef.current;
+    previewKeysRef.current = undefined;
+    const heldText = previewKeys !== undefined && now() - previewKeys.at < PREVIEW_KEY_PROSE_MS ? previewKeys.text : "";
+    // Backspace and Delete edit the kept text. They decide nothing and never lift the pause, even once it is empty.
+    if ((inkKey.backspace || inkKey.delete) && key.meta !== true) {
+      onStrayErase?.();
+      return;
+    }
     // A paste is never a keystroke: its marker alone locks the remember toggle (a pasted space must not save).
     if (carriesPasteMarker(input)) {
       markStray();
@@ -315,6 +331,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
     } else if (action.kind === "preview") {
       setPreview((open) => (open === undefined ? directoryTrustPreview(ceremony.directory) : undefined));
+      previewKeysRef.current = { text: heldText + input, at: now() };
       setRefusal(undefined);
     } else if (action.kind === "later") {
       decide({ kind: "later" });
@@ -335,19 +352,21 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
       selRef.current = next;
       setSel(next);
     } else if (action.kind === "text") {
-      // paused trust input — the card owns the keyboard until trust is decided, so typed or pasted text is paused rather than
-      // forwarded to the composer. It must not pile up behind the card or make Enter look like a silent no-op.
+      // Hand back what the user SAID, not what the terminal wrapped it in: a chunk of nothing but paste markers or
+      // escape bytes is not typing, so it is never kept and never pauses Enter.
       const spoken = sanitizeStrayPromptText(action.text);
       if (spoken === undefined) {
         return;
       }
       typedRef.current = true;
       setTypedHint(true);
-      markStray(); onKeyState?.("paused");
+      markStray();
       setRefusal(TRUST_TYPING_PAUSED);
       // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
       selRef.current = trustSafeIndex();
       setSel(trustSafeIndex());
+      if (heldText !== "") setPreview(undefined); // that `p` began this sentence, so it never asked for the preview
+      onStrayInput?.(heldText + spoken);
     } else if (action.kind === "refuse") {
       setRefusal(typedRef.current ? TRUST_TYPING_PAUSED : action.reason);
     }
@@ -359,6 +378,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
   const { escalation } = ceremony;
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
+  const notice = compact && refusal === TRUST_TYPING_PAUSED ? TRUST_TYPING_PAUSED_COMPACT : refusal;
 
   const actionHint = compact
     ? `Enter · ↑↓ · p preview${locked ? "" : " · space"}`
@@ -366,8 +386,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
   const choiceHint = `${trustKeysLine(selected, compact)} · p preview${locked ? "" : " · space remember"}`;
   const hint = typedHint
     ? (compact
-      ? `Enter paused · ↑↓ unlocks · ${escWord}`
-      : `Enter is paused · ↑ or ↓ unlocks the keys · ${escWord}`)
+      ? `↑↓ unlocks Enter · ${escWord}`
+      : `The first ↑, ↓ or tab only unlocks it, then choose · ${escWord}`)
     : trustHintLine(choiceHint.length + escWord.length + 3 <= (width ?? Number.POSITIVE_INFINITY) - 4 ? choiceHint : actionHint, escWord, width !== undefined ? width - 4 : undefined);
 
   const risk = compact
@@ -387,9 +407,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
         <Text color={theme.muted}>Trust · Run reduced</Text>
         <Text color={theme.text} bold>{`Selected: ${TRUST_LABELS[selected]}`}</Text>
         <Text color={theme.muted}>{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text>
-        {refusal ? <Text color={theme.warn} wrap="truncate-end">{refusal}</Text> : null}
+        {notice ? <Text color={theme.warn} wrap="truncate-end">{notice}</Text> : null}
         {preview && <Text wrap="truncate-end">{preview.join(", ") || "No files to load"}</Text>}
-        <Text color={theme.muted}>{typedHint ? `Enter paused · ↑↓ unlocks · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text>
+        <Text color={theme.muted}>{typedHint ? `↑↓ unlocks Enter · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text>
       </Box>
     );
   }
@@ -429,7 +449,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
           {preview.map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{`  ${line}`}</Text>)}
         </Box>
       ) : null}
-      {refusal !== undefined ? <Text color={theme.warn}>{refusal}</Text> : null}
+      {notice !== undefined ? <Text color={theme.warn}>{notice}</Text> : null}
       <Text color={theme.muted}>{hint}</Text>
       {remember || locked || saved !== undefined ? <Text color={theme.warn}>{trustRememberLine({ remember, locked, saved }, compact)}</Text> : null}
     </Box>
@@ -490,11 +510,11 @@ export interface TrustCardFooterOptions {
   readonly state?: TrustCardKeyState;
 }
 
-/** The footer row under the card (the status bar's place): the card's real keys, in place of the model name. */
+/** The footer row under the card (the status bar's place): the card's real keys, in place of the model name. While paused it also says the text is kept. */
 export function trustCardFooterKeys(options: TrustCardFooterOptions): string {
   const esc = options.current !== undefined ? "esc no change" : "esc decide later";
   if (options.state === "paused") {
-    return options.compact === true ? `Enter paused · ↑↓ unlocks · ${esc}` : `trust card · Enter is paused after typing · ↑/↓ or tab unlocks the keys · ${esc}`;
+    return options.compact === true ? `Enter paused · text kept · ↑↓ unlocks · ${esc}` : `trust card · Enter is paused, text kept for your next message · ↑/↓ or tab unlocks · ${esc}`;
   }
   const remember = options.state === "unlocked" ? "" : "space remember · ";
   return options.compact === true ? `Enter confirm · ↑↓ · ${esc}` : `trust card · Enter confirm the highlighted row · ↑/↓ or tab move · ${remember}${esc}`;
@@ -512,9 +532,15 @@ export function trustCardFooterKeysForWidth(
   options: TrustCardFooterOptions = {}
 ): string {
   const base = trustCardFooterKeys(options);
+  if (options.compact === true && options.state === "paused" && columns !== undefined && base.length > columns) {
+    return "Enter paused · text kept · ↑↓ unlocks"; // no room for Esc: the card's own key row names it
+  }
   if (options.compact === true || columns === undefined || base.length <= columns) return base;
   const esc = options.current !== undefined ? "esc no change" : "esc decide later";
-  if (options.state === "paused") return `Enter paused · ↑/↓/tab unlocks · ${esc}`;
+  if (options.state === "paused") {
+    const kept = `Enter is paused · text kept for your next message · ↑/↓/tab unlocks · ${esc}`;
+    return kept.length <= columns ? kept : `Enter paused · text kept · ↑/↓/tab unlocks · ${esc}`;
+  }
   const remember = options.state === "unlocked" ? "" : "space remember · ";
   const fitted = `trust card · Enter confirm · ↑/↓/tab move · ${remember}${esc}`;
   if (fitted.length <= columns) return fitted;

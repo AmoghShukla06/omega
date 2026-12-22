@@ -4902,10 +4902,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           onDecide={decideDirectoryTrust}
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}
-          // The card pauses typed text instead of queueing it for the composer. It reports what its keys do now, so
-          // the footer row below never offers an Enter the card refuses, or a "space remember" that is off. The
-          // state is back to "ready" whenever the card leaves the screen.
-          onKeyState={setTrustKeyState}
+          // The card replaces the composer, so text typed at it goes to the draft (shown under the card) and Backspace
+          // edits that draft. `onKeyState` keeps the footer row below to the keys that work now.
+          onStrayInput={(text) => setInput((draft) => draft + text)} onKeyState={setTrustKeyState}
+          onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard
