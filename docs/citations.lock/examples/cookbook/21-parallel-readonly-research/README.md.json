@@ -15,7 +15,7 @@
       "packages/core/src/runtime.ts:4532": [{ "text": "// Set ONLY when finalization is entered because a turn produced no user-visible content, and", "sha": "d0d254e5dd7c" }],
       "packages/core/src/runtime.ts:5286-5290": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
       "packages/core/src/runtime.ts:6742-6750": [{ "text": ": \"Before finishing, run a command that checks the change you made (tests, a build, or running the program on an example), then finish.\"", "sha": "4f5a219dc061" }, { "text": ": \"Before finishing, run a command that checks the change you made (tests, a build, or running the program on an example), then finish.\"", "sha": "4f5a219dc061" }],
-      "packages/core/src/runtime.ts:6805-6824": [{ "text": "if (contractOutcome.verdict === \"fail\" && contractOutcome.counterexamples.length > 0) {", "sha": "5038f35664eb" }],
+      "packages/core/src/runtime.ts:6806-6825": [{ "text": "contractFinding = contractFindingAfter(contractFinding, contractOutcome, toolResults.length); if (contractVerifyMaySendBack && contractOutcome.verdict === \"fail\" && contractOutcome.counterexamples.length > 0) {", "sha": "00b318379b0e" }],
       "packages/core/src/runtime.ts:6892-6940": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }],
       "packages/core/src/runtime.ts:7272-7319": [{ "text": "content: JSON.stringify(result.content)", "sha": "8bbf1c9f56ca" }],
       "packages/core/src/runtime.ts:8258-8261": [{ "text": "// Approve with edits: from here on the call runs with the approver's arguments, already checked against the", "sha": "b98fa23a9954" }],

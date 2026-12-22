@@ -875,9 +875,7 @@ Per-route budgeting and the error a router does not fall back past (`packages/co
 - a society's calls, for a task-tree society or elastic node and for a `/route society` or `/society-mode` turn in the full-screen interface: the roster and task planners, each member (text-only or with tools), each peer reply, and the synthesizer or joiner;
 - the task-tree planner and direct nodes of `run_task_tree`;
 - each model response of a background or task-tree lane, a retried or cancelled run included;
-- each model call of the built-in answer check, the skeptic.
-
-In line mode, a turn that failed or was stopped counts the model responses it had received.
+- each answer-check call.
 
 A `delegate_to_society` call, `plan_task_tree` and `wide_research` are not counted, and the budgets do not stop them. In the full-screen interface, a society turn's recap and `/society-mode last` list the tokens per member.
 

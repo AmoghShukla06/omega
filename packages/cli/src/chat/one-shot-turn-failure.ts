@@ -14,8 +14,7 @@ import { VENDOR_PROFILES } from "../connect/backend.js";
 import { isAuthError, isNetworkError, isQuotaError, isRateLimitError } from "./auth-error-hint.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
-import { safeTuiDetailText } from "./tui/error-safety.js";
-import type { TurnWithoutAnswer } from "./turn-without-answer.js";
+import { safeTuiDetailText } from "./tui/error-safety.js"; import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
 
 export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | TurnWithoutAnswer["kind"] | "other";

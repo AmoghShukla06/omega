@@ -78,7 +78,7 @@
       "packages/core/src/runtime.ts:3205": [{ "text": "const runContextFields = runContextField(readRunContext(options)); const middlewareContext = (turn: number): RuntimeMiddlewareContext => ({ ...context, ...runContextFields, turn, state: middlewareState });", "sha": "a09e475f2a14" }],
       "packages/core/src/runtime.ts:5425": [{ "text": "...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),", "sha": "34e781be37b9" }],
       "packages/core/src/runtime.ts:5636-5641": [{ "text": "? pendingConfirmedActions(messages, auditIsMutating) : [];", "sha": "16e1a8f7aa7e" }],
-      "packages/core/src/runtime.ts:5676-5682": [{ "text": "(this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);", "sha": "728f5cffded2" }],
+      "packages/core/src/runtime.ts:5677-5683": [{ "text": "(this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls); const contractVerifyMaySendBack = contractVerifyMayRun && contractRepairLeft;", "sha": "b3eeb576c7a3" }],
       "packages/core/src/runtime.ts:5959-5960": [{ "text": "// A repeat or replacement is refused, with nothing admitted, recorded or sent, while an earlier send of", "sha": "1d75df072703" }],
       "packages/core/src/runtime.ts:6086-6088": [{ "text": "const refitWire = await prepareRefitCall(retryMessages, refit?.trim !== undefined ? \"context_overflow\" : \"tool_result_media\");", "sha": "4a61b0644a2e" }],
       "packages/core/src/runtime.ts:7555-7567": [{ "text": "// reading a schema error about fields it did send.", "sha": "aff3326e8995" }],
