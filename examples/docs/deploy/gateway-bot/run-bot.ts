@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const OMEGA_BIN = join(import.meta.dirname, "../../../../packages/cli/dist/index.js");
 /** Replaces `fetch` inside the bot process: it serves `FAKE_TELEGRAM_UPDATES` and logs every Bot API call. */
@@ -52,9 +53,12 @@ export function runBot(options: {
    * FAKE_TELEGRAM_* variables (log file, updates, pass-through prefix) and writes the same log lines.
    */
   readonly preload?: string;
+  /** Start this script, which runs `omega gateway` itself, in place of the built CLI with `args`. */
+  readonly script?: string;
 }): Promise<BotRun> {
-  const { args, cwd, home, logFile, updates = [], env = {}, signal = "SIGTERM", preload = FAKE_TELEGRAM } = options;
-  const child = spawn(process.execPath, ["--import", preload, OMEGA_BIN, "gateway", ...args], {
+  const { args, cwd, home, logFile, updates = [], env = {}, signal = "SIGTERM", preload = FAKE_TELEGRAM, script } = options;
+  const command = script === undefined ? [process.execPath, "--import", preload, OMEGA_BIN, "gateway", ...args] : [script];
+  const child = spawn(command[0]!, command.slice(1), {
     cwd,
     stdio: ["ignore", "pipe", "pipe"],
     env: {
@@ -63,6 +67,7 @@ export function runBot(options: {
       OMEGA_NO_UPDATE_CHECK: "1",
       NODE_NO_WARNINGS: "1",
       TELEGRAM_BOT_TOKEN: "123456:FAKE-TOKEN",
+      ...(script === undefined ? {} : { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` }),
       FAKE_TELEGRAM_LOG: logFile,
       FAKE_TELEGRAM_UPDATES: JSON.stringify(updates),
       ...env
