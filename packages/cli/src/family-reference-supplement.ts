@@ -299,6 +299,10 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       'omega account run "..."',
       "omega account watch <conversationId>",
       "omega account usage",
+      "omega account org members [list]",
+      "omega account org members invite EMAIL [--role owner|admin|member]",
+      "omega account org members role ACCOUNT_ID ROLE --yes",
+      "omega account org members remove ACCOUNT_ID --yes",
       "omega account logout"
     ]
   }

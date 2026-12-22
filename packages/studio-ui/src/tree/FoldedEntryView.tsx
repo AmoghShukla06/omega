@@ -37,10 +37,17 @@ import { ThreadsRail } from "../threads/ThreadsRail.js";
 import { useReplay, useStarts } from "./replay.js";
 
 /** What one kind of folded entry brings to the shared screen. */
+export interface FoldedModel<Item, Fold> {
+  setItems(items: readonly Item[]): void;
+  at(position: number): Fold;
+}
+
 export interface FoldedKind<Item, Fold> {
   readonly kind: string;
   readonly useItems: (runId: string | undefined, follow: number) => { readonly items: readonly Item[]; readonly state: string };
   readonly fold: (items: readonly Item[]) => Fold;
+  /** Optional incremental model. Its `at` result must match `fold(items.slice(0, position))`. */
+  readonly createModel?: () => FoldedModel<Item, Fold>;
   /** The ids of the fold's nodes in the order the keys step through them. */
   readonly order: (fold: Fold) => readonly string[];
   /** The canvas's words: before a run, once the stream stopped, while it waits, and for a run that sent none. */
@@ -52,7 +59,7 @@ export interface FoldedKind<Item, Fold> {
     onScrub: (to: number) => void, onReplay: () => void, onStopReplay: () => void
   ) => ReactElement;
   readonly panel: (
-    id: string, fold: Fold, position: number, tab: PanelTab | undefined, selectTab: (tab: PanelTab) => void, close: () => void
+    id: string, fold: Fold, position: number, tab: PanelTab | undefined, selectTab: (tab: PanelTab) => void, close: () => void, runId?: string
   ) => ReactElement;
 }
 
@@ -92,7 +99,12 @@ export function FoldedEntryView<Item, Fold>({ route, entryId, navigate, onThread
   const count = stream.items.length;
   const replay = useReplay(count);
   const position = replay.at ?? (route.step === undefined || route.step > count ? count : route.step);
-  const shown = useMemo(() => view.fold(stream.items.slice(0, position)), [view, stream.items, position]);
+  const incremental = useMemo(() => view.createModel?.(), [view]);
+  incremental?.setItems(stream.items);
+  const shown = useMemo(
+    () => incremental === undefined ? view.fold(stream.items.slice(0, position)) : incremental.at(position),
+    [incremental, view, stream.items, position],
+  );
   const selection = panelFor(route, { hasRun: runId !== undefined, readOnly: blocked !== undefined, inputOpen, stepCount: 0 });
   const scrub = (to: number) => {
     replay.stop();
@@ -173,7 +185,7 @@ export function FoldedEntryView<Item, Fold>({ route, entryId, navigate, onThread
         <InputPanel selection={selection} entryId={entryId} graph={undefined} runId={runId} run={model} stepIndex={undefined} tab={route.tab}
           selectTab={(tab) => go(withTab(route, tab))} readOnly={blocked !== undefined} onRun={startRun} runNote={runNote} close={closePanel} />
       )}
-      {selection?.kind === "node" && view.panel(selection.nodeId, shown, position, route.tab, (tab) => go(withTab(route, tab)), closePanel)}
+      {selection?.kind === "node" && view.panel(selection.nodeId, shown, position, route.tab, (tab) => go(withTab(route, tab)), closePanel, runId)}
       {help && <ShortcutsSheet close={() => setHelp(false)} />}
       {optionsOpen && (
         <RunOptionsSheet value={runOptions} close={() => setOptionsOpen(false)} onDone={(next) => { setRunOptions(next); setOptionsOpen(false); }} />

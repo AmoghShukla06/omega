@@ -501,11 +501,16 @@ describe("live session credential invalidation, redaction, and logout hardening"
     });
     expect(gwRebind.ok).toBe(true);
 
-    // Real controller turn on `--backend gateway` and `--backend openai` with AGENTCC_API_KEY only.
-    const makeStubFetch = (hits: string[], replyText: string) =>
+    // Real controller turn, sign-out refusal, and re-auth on `--backend gateway` and `--backend openai` with AGENTCC_API_KEY only.
+    const readAuthHeader = (input: RequestInfo | URL, init?: RequestInit): string => {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      return headers.get("authorization") ?? "";
+    };
+    const makeStubFetch = (hits: Array<{ url: string; auth: string }>, replyText: () => string) =>
       (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input instanceof Request ? input.url : input);
-        hits.push(url);
+        const auth = readAuthHeader(input, init);
+        hits.push({ url, auth });
         if (url.endsWith("/models") || url.includes("/models?")) {
           return new Response(
             JSON.stringify({
@@ -520,13 +525,14 @@ describe("live session credential invalidation, redaction, and logout hardening"
             { status: 200, headers: { "content-type": "application/json" } },
           );
         }
+        const text = replyText();
         const rawBody = typeof init?.body === "string" ? init.body : "";
         const parsed = rawBody.length > 0 ? (JSON.parse(rawBody) as { stream?: boolean }) : {};
         if (url.includes("/responses")) {
           if (parsed.stream === true) {
             const sse =
-              `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: replyText })}\n\n` +
-              `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp-1", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: replyText }] }] } })}\n\n`;
+              `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: text })}\n\n` +
+              `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp-1", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }] } })}\n\n`;
             return new Response(sse, {
               status: 200,
               headers: { "content-type": "text/event-stream" },
@@ -536,15 +542,15 @@ describe("live session credential invalidation, redaction, and logout hardening"
             JSON.stringify({
               id: "resp-1",
               status: "completed",
-              output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: replyText }] }],
-              output_text: replyText,
+              output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }],
+              output_text: text,
             }),
             { status: 200, headers: { "content-type": "application/json" } },
           );
         }
         if (parsed.stream === true) {
           const sse =
-            `data: ${JSON.stringify({ id: "cmpl-1", model: "openai/gpt-5-mini", choices: [{ index: 0, delta: { content: replyText }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+            `data: ${JSON.stringify({ id: "cmpl-1", model: "openai/gpt-5-mini", choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
           return new Response(sse, {
             status: 200,
             headers: { "content-type": "text/event-stream" },
@@ -554,37 +560,40 @@ describe("live session credential invalidation, redaction, and logout hardening"
           JSON.stringify({
             id: "cmpl-1",
             model: "openai/gpt-5-mini",
-            choices: [{ index: 0, message: { role: "assistant", content: replyText }, finish_reason: "stop" }],
+            choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }) as typeof fetch;
 
+    const rotatedOneKey = ["sk", "agentcc", "test", "rotated", "11223344"].join("-");
     for (const [backend, model] of [
       ["gateway", "openai/gpt-5-mini"],
       ["openai", "gpt-5-mini"],
     ] as const) {
       const workspace = makeTempDir(`omega-pr-c-onekey-ws-${backend}-`);
-      const hits: string[] = [];
+      const sessionEnv: NodeJS.ProcessEnv = {
+        ...env,
+        OMEGA_MODELS_DEV_REFRESH: "0",
+        OMEGA_NO_UPDATE_CHECK: "1",
+      };
+      const hits: Array<{ url: string; auth: string }> = [];
       const errors: string[] = [];
       const deltas: string[] = [];
       const messages: string[] = [];
+      let currentReply = "one-key-turn-1";
       const controller = createLiveTuiController({
         args: ["--no-society-auto", "--backend", backend, "--model", model],
         workspaceRoot: workspace,
         io: {
-          env: {
-            ...env,
-            OMEGA_MODELS_DEV_REFRESH: "0",
-            OMEGA_NO_UPDATE_CHECK: "1",
-          } as NodeJS.ProcessEnv,
-          fetch: makeStubFetch(hits, "one-key-ok"),
+          env: sessionEnv,
+          fetch: makeStubFetch(hits, () => currentReply),
         },
       });
       await controller.start({
         onMessage: (m) => {
           messages.push(m.text);
-          if (m.role === "system" && /signed out|removed|credentials|failed|error/i.test(m.text)) {
+          if (m.role === "system" && /credential|signed out|removed|TUI-TURN-001/i.test(m.text)) {
             errors.push(m.text);
           }
         },
@@ -599,35 +608,65 @@ describe("live session credential invalidation, redaction, and logout hardening"
         onModelOptions: () => {},
         onExit: () => {},
       });
+      // Turn 1: initial one-key request succeeds.
       controller.submit("ping one-key");
       await vi.waitFor(
-        () => expect([...deltas, ...messages].join("\n")).toContain("one-key-ok"),
+        () => expect([...deltas, ...messages].join("\n")).toContain("one-key-turn-1"),
         { timeout: 15_000 },
       );
       expect(errors).toEqual([]);
-      expect(hits.length).toBeGreaterThanOrEqual(1);
+      const hitsAfterTurn1 = hits.length;
+      expect(hitsAfterTurn1).toBeGreaterThanOrEqual(1);
+      expect(hits.some((h) => h.auth === `Bearer ${oneKey}`)).toBe(true);
+
+      // Sign out / remove AGENTCC_API_KEY: next turn must be refused before any network call.
+      delete sessionEnv.AGENTCC_API_KEY;
+      if (backend === "gateway") {
+        const inv = await controller.invalidateCredentials?.(["gateway", "future-agi"]);
+        expect(inv?.invalidatedActive).toBe(true);
+      }
+      controller.submit("ping after one-key signout");
+      await vi.waitFor(() => expect(errors.length).toBeGreaterThanOrEqual(1), { timeout: 15_000 });
+      expect(hits.length).toBe(hitsAfterTurn1);
+
+      // Re-auth with a rotated one-key: live-controller rebinds and uses the new key.
+      sessionEnv.AGENTCC_API_KEY = rotatedOneKey;
+      currentReply = "one-key-reauth-ok";
+      controller.submit("ping after one-key reauth");
+      await vi.waitFor(
+        () => expect([...deltas, ...messages].join("\n")).toContain("one-key-reauth-ok"),
+        { timeout: 15_000 },
+      );
+      expect(hits.slice(hitsAfterTurn1).some((h) => h.auth === `Bearer ${rotatedOneKey}`)).toBe(true);
+      expect(hits.slice(hitsAfterTurn1).some((h) => h.auth === `Bearer ${oneKey}`)).toBe(false);
       controller.stop();
     }
   }, 30_000);
 
-  it("invalidates default gateway route (plain omega chat) on /logout gateway and canonical --model mistral/... on key removal", async () => {
-    const makeChatFetch = (hits: string[]) =>
+  it("invalidates default gateway route (plain omega chat) on /logout gateway, supports re-auth, and refuses canonical --model mistral/... on key removal", async () => {
+    const readAuthHeader = (input: RequestInfo | URL, init?: RequestInit): string => {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      return headers.get("authorization") ?? "";
+    };
+    const makeChatFetch = (hits: Array<{ url: string; auth: string }>, replyText: () => string) =>
       (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input instanceof Request ? input.url : input);
-        hits.push(url);
+        const auth = readAuthHeader(input, init);
+        hits.push({ url, auth });
         if (url.endsWith("/models") || url.includes("/models?")) {
           return new Response(
             JSON.stringify({ object: "list", data: [{ id: "openai/gpt-5-mini" }, { id: "mistral/mistral-large-latest" }] }),
             { status: 200, headers: { "content-type": "application/json" } },
           );
         }
+        const text = replyText();
         const rawBody = typeof init?.body === "string" ? init.body : "";
         const parsed = rawBody.length > 0 ? (JSON.parse(rawBody) as { stream?: boolean }) : {};
         if (url.includes("/responses")) {
           if (parsed.stream === true) {
             const sse =
-              `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "turn-ok" })}\n\n` +
-              `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp-2", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "turn-ok" }] }] } })}\n\n`;
+              `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: text })}\n\n` +
+              `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp-2", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }] } })}\n\n`;
             return new Response(sse, {
               status: 200,
               headers: { "content-type": "text/event-stream" },
@@ -637,15 +676,15 @@ describe("live session credential invalidation, redaction, and logout hardening"
             JSON.stringify({
               id: "resp-2",
               status: "completed",
-              output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "turn-ok" }] }],
-              output_text: "turn-ok",
+              output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }],
+              output_text: text,
             }),
             { status: 200, headers: { "content-type": "application/json" } },
           );
         }
         if (parsed.stream === true) {
           const sse =
-            `data: ${JSON.stringify({ id: "cmpl-2", model: "test-model", choices: [{ index: 0, delta: { content: "turn-ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+            `data: ${JSON.stringify({ id: "cmpl-2", model: "test-model", choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
           return new Response(sse, {
             status: 200,
             headers: { "content-type": "text/event-stream" },
@@ -655,7 +694,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
           JSON.stringify({
             id: "cmpl-2",
             model: "test-model",
-            choices: [{ index: 0, message: { role: "assistant", content: "turn-ok" }, finish_reason: "stop" }],
+            choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
@@ -669,24 +708,27 @@ describe("live session credential invalidation, redaction, and logout hardening"
       OMEGA_MODELS_DEV_REFRESH: "0",
       OMEGA_NO_UPDATE_CHECK: "1",
     };
+    const gwToken1 = ["gw", "default", "route", "token", "11223344"].join("-");
+    const gwToken2 = ["gw", "default", "reauth", "token", "55667788"].join("-");
     saveGatewayAuth(
       {
         gatewayUrl: "http://127.0.0.1:49998",
         authMode: "device",
-        accessToken: ["gw", "default", "route", "token", "11223344"].join("-"),
+        accessToken: gwToken1,
         user: { id: "u1", email: "user@example.com", name: "User" },
         org: { id: "o1", name: "Org", plan: "pro" },
       },
       gwEnv,
     );
-    const gwHits: string[] = [];
+    const gwHits: Array<{ url: string; auth: string }> = [];
     const gwErrors: string[] = [];
     const gwDeltas: string[] = [];
     const gwMessages: string[] = [];
+    let gwReply = "gw-turn-1-ok";
     const gwCtrl = createLiveTuiController({
       args: ["--no-society-auto"],
       workspaceRoot: gwWs,
-      io: { env: gwEnv, fetch: makeChatFetch(gwHits) },
+      io: { env: gwEnv, fetch: makeChatFetch(gwHits, () => gwReply) },
     });
     await gwCtrl.start({
       onMessage: (m) => {
@@ -706,14 +748,17 @@ describe("live session credential invalidation, redaction, and logout hardening"
       onModelOptions: () => {},
       onExit: () => {},
     });
+    // Turn 1: succeeds using gwToken1.
     gwCtrl.submit("first message");
     await vi.waitFor(
-      () => expect([...gwDeltas, ...gwMessages].join("\n")).toContain("turn-ok"),
+      () => expect([...gwDeltas, ...gwMessages].join("\n")).toContain("gw-turn-1-ok"),
       { timeout: 15_000 },
     );
     const hitsBeforeLogout = gwHits.length;
     expect(hitsBeforeLogout).toBeGreaterThanOrEqual(1);
+    expect(gwHits.some((h) => h.auth === `Bearer ${gwToken1}`)).toBe(true);
 
+    // In-TUI `/logout gateway`: invalidates active route and blocks Turn 2 without sending a request.
     clearGatewayAuth(gwEnv);
     const inv = await gwCtrl.invalidateCredentials?.(["gateway", "future-agi"]);
     expect(inv?.invalidatedActive).toBe(true);
@@ -721,6 +766,35 @@ describe("live session credential invalidation, redaction, and logout hardening"
     gwCtrl.submit("second message after logout");
     await vi.waitFor(() => expect(gwErrors.length).toBeGreaterThanOrEqual(1), { timeout: 15_000 });
     expect(gwHits.length).toBe(hitsBeforeLogout);
+
+    // Re-auth with gwToken2: live-controller automatically rebinds and sends gwToken2 (never gwToken1).
+    saveGatewayAuth(
+      {
+        gatewayUrl: "http://127.0.0.1:49998",
+        authMode: "device",
+        accessToken: gwToken2,
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      gwEnv,
+    );
+    gwReply = "gw-reauth-turn-3-ok";
+    gwCtrl.submit("third message after reauth");
+    await vi.waitFor(
+      () => expect([...gwDeltas, ...gwMessages].join("\n")).toContain("gw-reauth-turn-3-ok"),
+      { timeout: 15_000 },
+    );
+    const hitsAfterReauth = gwHits.length;
+    expect(hitsAfterReauth).toBeGreaterThan(hitsBeforeLogout);
+    expect(gwHits.slice(hitsBeforeLogout).some((h) => h.auth === `Bearer ${gwToken2}`)).toBe(true);
+    expect(gwHits.slice(hitsBeforeLogout).some((h) => h.auth === `Bearer ${gwToken1}`)).toBe(false);
+
+    // External sign-out (without calling invalidateCredentials): pre-turn guard still refuses Turn 4.
+    const errorsBeforeExternalLogout = gwErrors.length;
+    clearGatewayAuth(gwEnv);
+    gwCtrl.submit("fourth message after external logout");
+    await vi.waitFor(() => expect(gwErrors.length).toBeGreaterThan(errorsBeforeExternalLogout), { timeout: 15_000 });
+    expect(gwHits.length).toBe(hitsAfterReauth);
     gwCtrl.stop();
 
     // 2. Canonical `--model mistral/...` (no --backend): removing the mistral key refuses the next turn.
@@ -742,14 +816,14 @@ describe("live session credential invalidation, redaction, and logout hardening"
       },
       makeDefault: true,
     });
-    const mHits: string[] = [];
+    const mHits: Array<{ url: string; auth: string }> = [];
     const mErrors: string[] = [];
     const mDeltas: string[] = [];
     const mMessages: string[] = [];
     const mCtrl = createLiveTuiController({
       args: ["--no-society-auto", "--model", "mistral/mistral-large-latest"],
       workspaceRoot: mistralWs,
-      io: { env: mistralEnv, fetch: makeChatFetch(mHits) },
+      io: { env: mistralEnv, fetch: makeChatFetch(mHits, () => "turn-ok") },
     });
     await mCtrl.start({
       onMessage: (m) => {

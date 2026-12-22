@@ -41,6 +41,8 @@ export type ChatBackendResolution =
       readonly ok: true;
       readonly provider: ModelProvider;
       readonly model?: string;
+      /** The backend chosen when none was named and the provider carries no route that names it. */
+      readonly impliedBackend?: string;
       /** Real vendor or gateway identifier whose credentials back this resolved provider (e.g. `"gateway"`, `"mistral"`). */
       readonly resolvedCredentialVendor?: string;
       /** Set when NO backend was requested anywhere (flag/config) and chat fell back to the offline echo provider. */
@@ -266,7 +268,7 @@ export async function resolveChatBackend(
         ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
       });
-      return { ok: true, provider, model: modelId, resolvedCredentialVendor: "gateway" };
+      return { ok: true, provider, model: modelId, impliedBackend: "gateway", resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -390,7 +392,7 @@ export async function resolveChatBackend(
     // the start: the operator gets the normal remediation for whatever they actually configured.
     if (resolution.ok) {
       writeStderrNotice(vertexHouseDefaultNotice(io.env ?? process.env, resolution.model));
-      return { ok: true, provider: resolution.provider, model: resolution.model, resolvedCredentialVendor: "vertex" };
+      return { ok: true, provider: resolution.provider, model: resolution.model, impliedBackend: "vertex", resolvedCredentialVendor: "vertex" };
     }
   }
 
@@ -594,6 +596,7 @@ async function resolveCanonicalModelSelection(
         ok: true,
         provider: oneKeyProvider,
         model: parsed.ref.modelId,
+        impliedBackend: parsed.ref.providerId,
         resolvedCredentialVendor: parsed.ref.providerId
       };
     }
