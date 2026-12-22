@@ -17,7 +17,8 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import { restoreModelHistory } from "../session-controls.js";
-import { HOST_REJECTED_ANSWER_HEADLINE } from "./turn-failure-disposition.js";
+import { withoutSettledSteeringRows } from "../transcript-turns.js";
+import { TOOL_LOOP_NO_ANSWER_HEADLINE } from "./turn-failure-disposition.js";
 import { collector, settledCount } from "./settle-fixture.test-helper.js";
 import type { ChatTuiController } from "./types.js";
 import {
@@ -58,7 +59,7 @@ function conversationRows(request: ModelRequest): string[] {
  *  - "hold …" the first time: no text, wait for the abort; later times: answer.
  *  - "fail …" the first time: throw; later times: answer.
  *  - "draft …": stream a draft, call a tool, then reply with nothing (the runtime fails the turn).
- *  - "silent …": reply with nothing and call no tool (omega refuses the empty answer).
+ *  - "loop …": call the same tool every time and never answer (omega stops the loop and withholds the turn).
  *  - anything else: answer.
  */
 class ScriptedProvider implements ModelProvider {
@@ -68,6 +69,7 @@ class ScriptedProvider implements ModelProvider {
   private readonly seen = new Map<string, number>();
   /** How many requests are holding (or held) until their abort. */
   holds = 0;
+  private loops = 0;
 
   async generate(request: ModelRequest): Promise<ModelResponse> {
     return isSideCall(request) ? SKEPTIC_RESPONSE : { content: "unused" };
@@ -79,10 +81,12 @@ class ScriptedProvider implements ModelProvider {
       return;
     }
     this.requests.push(request);
-    // The runtime's own "your previous reply was empty" nudge is not the operator's request.
+    // The runtime's own nudges (an empty reply, the tool convergence guard) are not the operator's request.
     const users = request.messages.filter(
       (message) =>
-        message.role === "user" && !text(message).startsWith("Your previous reply was empty"),
+        message.role === "user" &&
+        !text(message).startsWith("Your previous reply was empty") &&
+        !text(message).startsWith("[tool convergence guard]"),
     );
     const user = text(users.at(-1)!);
     const count = (this.seen.get(user) ?? 0) + 1;
@@ -121,8 +125,12 @@ class ScriptedProvider implements ModelProvider {
       yield { kind: "model.stream.completed", response: { content: "" } };
       return;
     }
-    if (user.startsWith("silent")) {
-      yield { kind: "model.stream.completed", response: { content: "" } };
+    // The runtime may restate the request after its guard (a fresh start, anchored to the goal).
+    if (/^(?:\[ANCHOR:GOAL\] )?loop/u.test(user)) {
+      this.loops += 1;
+      const toolCall = { id: `loop-${this.loops}`, name: "file_read", arguments: { path: "missing-file.txt" } };
+      yield { kind: "model.stream.tool_call", toolCall };
+      yield { kind: "model.stream.completed", response: { content: "", toolCalls: [toolCall] } };
       return;
     }
     const reply = `answered: ${user}`;
@@ -261,7 +269,7 @@ describe("model history after a turn with no accepted reply", () => {
   it.each([
     { disposition: "no reply", request: "fail india" },
     { disposition: "cut off", request: "draft juliet" },
-    { disposition: "discard", request: "silent kilo" },
+    { disposition: "discard", request: "loop kilo" },
   ])(
     "a $disposition failure gives the model and the saved session the same single failure row",
     async ({ disposition, request }) => {
@@ -273,7 +281,8 @@ describe("model history after a turn with no accepted reply", () => {
       });
       const saved = async (): Promise<string[]> => {
         const records = await sessionStore.list();
-        const history = records.flatMap((record) => restoreModelHistory(record));
+        // The saved steering rows (the tool guard's nudge) are left out of the next request by design.
+        const history = withoutSettledSteeringRows(records.flatMap((record) => restoreModelHistory(record)));
         return turnRows(
           history.map((message) => `${message.role}: ${text(message)}`),
           request,
@@ -304,8 +313,13 @@ describe("model history after a turn with no accepted reply", () => {
         expect(sent.slice(1, 3)).toEqual([`assistant: ${DRAFT}`, `system: ${TURN_FAILED_CUT_OFF_MARKER}`]);
         expect(sent.at(-1)).not.toContain("Partial answer:");
       } else {
-        expect(c.messages.some((message) => message.text.startsWith(HOST_REJECTED_ANSWER_HEADLINE))).toBe(true);
-        expect(sent).toHaveLength(2);
+        expect(c.messages.map((message) => message.text), JSON.stringify(sent)).toContainEqual(
+          expect.stringContaining(TOOL_LOOP_NO_ANSWER_HEADLINE),
+        );
+        expect(sent).toEqual([
+          `user: ${request}`,
+          "assistant: Turn failed: Omega stopped the turn's tool calls and the model returned no answer.",
+        ]);
       }
     },
     45_000,
