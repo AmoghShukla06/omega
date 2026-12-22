@@ -37,6 +37,11 @@ export interface LinuxMountPlan {
   readonly readOnly: readonly string[];
   readonly hidden: readonly string[];
   /**
+   * The directories inside a hidden store that stay readable, never writable, each with the store (an entry of `hidden`) it lies
+   * in: the store is covered by a tmpfs that holds nothing but them. Absent when there is none.
+   */
+  readonly readableInHidden?: readonly { readonly store: string; readonly paths: readonly string[] }[];
+  /**
    * The entries of `hidden` that were Unix sockets when planned. The script covers each with `/dev/null` (no read-only remount),
    * checks it is `/dev/null`'s character device, and `connect()`-probes all of them before the command runs. A `hidden` entry that
    * is a socket when the command is built is treated as one even when this list leaves it out.
@@ -256,6 +261,11 @@ export interface LinuxMountPlanInput {
   readonly hideHomeSecrets?: boolean;
   /** Test seam: the home directories whose stores are hidden. Defaults to `$HOME` and the account's own. */
   readonly homeDirectories?: readonly string[];
+  /**
+   * `kernelReadableProtectedPaths`: an absolute path of a directory strictly inside a hidden store is bound back read-only; every
+   * other entry is ignored here.
+   */
+  readonly readablePaths?: readonly string[];
   /** The host Unix sockets to hide when they exist; a sandbox passes {@link LINUX_MOUNT_HOST_SOCKET_PATHS}. None when absent. */
   readonly hostSocketPaths?: readonly string[];
   /** The sockets under the runtime directory and the one `SSH_AUTH_SOCK` names, hidden when they exist; absent ones are reported in `skipped`. */
@@ -359,6 +369,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
       readOnly.delete(entry);
     }
   }
+  const stores = [...hidden];
   // Every socket candidate is realpath'd (so `/var/run/x` and `/run/x` are one mount point) and planned once per real path; its
   // device and inode are recorded so the script refuses one that is another inode, or under a symlink, by the time it is mounted.
   const addSocket = (requested: string, what: string, census = false): void => {
@@ -423,6 +434,16 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     }
   }
 
+  const readableInHidden = readableDirectoriesInStores(input.readablePaths ?? [], stores, tmpIsolation?.root);
+  for (const { store, paths } of readableInHidden) {
+    for (const target of paths) {
+      const identity = identityOf(target);
+      if (identity !== undefined) identities[target] = identity;
+    }
+    // A store inside this one is gone with it, unless a readable directory brings it back: then it is hidden there again.
+    for (const other of stores)
+      if (other !== store && contains(store, other) && !paths.some((target) => contains(target, other))) hidden.delete(other);
+  }
   let socketCensusComplete: boolean | undefined;
   if (input.socketCensusRoots !== undefined) {
     const censusRoots = tmpIsolation === undefined
@@ -480,7 +501,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     }
   }
   return {
-    readOnly: [...readOnly].sort(), hidden: [...hidden].sort(), sockets: [...sockets].sort(), skipped, identities,
+    readOnly: [...readOnly].sort(), hidden: [...hidden].sort(), ...(readableInHidden.length === 0 ? {} : { readableInHidden }), sockets: [...sockets].sort(), skipped, identities,
     socketParents: [...socketParents].sort(), socketMechanisms,
     ...(socketCensusComplete === undefined ? {} : { socketCensusComplete }),
     ...(groupIsolation === undefined ? {} : { groupIsolation }),
@@ -490,6 +511,37 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   };
 }
 
+/**
+ * The directories named by `requested` that lie strictly inside a hidden store, by the outermost store that holds them. A store
+ * under the temp directory that a private one replaces is not there for the command, so nothing in it is brought back.
+ */
+function readableDirectoriesInStores(
+  requested: readonly string[],
+  stores: readonly string[],
+  replacedTmp: string | undefined
+): { readonly store: string; readonly paths: readonly string[] }[] {
+  const found = new Map<string, string[]>();
+  const real = requested.flatMap((entry) => {
+    const target = typeof entry === "string" && path.isAbsolute(entry) ? realpathOrUndefined(entry) : undefined;
+    return target !== undefined && isDirectory(target) ? [target] : [];
+  });
+  for (const target of [...new Set(real)].sort((a, b) => a.length - b.length || a.localeCompare(b))) {
+    const store = stores
+      .filter((entry) => entry !== target && contains(entry, target))
+      .reduce<string | undefined>((outer, entry) => (outer === undefined || entry.length < outer.length ? entry : outer), undefined);
+    if (store === undefined || (replacedTmp !== undefined && contains(replacedTmp, store))) continue;
+    const paths = found.get(store) ?? [];
+    if (!paths.some((entry) => contains(entry, target))) found.set(store, [...paths, target]);
+  }
+  return [...found].map(([store, paths]) => ({ store, paths }));
+}
+function isDirectory(target: string): boolean {
+  try {
+    return statSync(target).isDirectory();
+  } catch {
+    return false;
+  }
+}
 /**
  * Whether a group of the caller, and not its uid, grants it `connect()` to the socket: the mode grants group write, the socket's gid is
  * one of the caller's, and the caller does not own it (for its owner the kernel checks the owner bits and never the group bits).
@@ -1283,8 +1335,9 @@ export const LINUX_MOUNT_SOCKET_PROBE_SOURCE = [
 
 /**
  * The script every namespace command starts with: `sh -c <this> sh <mount> <setpriv> <stat> <mountinfo> <ip> <node> <probe>
- * <pidns> <cg> <nPar> <nRo> <nHide> <nSp> <nSock> (<path> <mountinfo-escaped path> <device:inode>)… <command> <args…>`, the read-only
- * paths first, then the hidden directories and files, then the dedicated socket directories (mounted after the read-only binds, so a
+ * <pidns> <cg> <nKept> <nPar> <nRo> <nHide> <nSp> <nSock> (<path> <mountinfo-escaped path> <device:inode>)… <command> <args…>`, the read-only
+ * paths first, then the <nKept> stores that keep a readable directory ({@link LinuxMountPlan.readableInHidden}: path, escaped path, device:inode, a
+ * count, and for each such directory its path, its path in the store, that path escaped, device:inode), then the hidden directories and files, then the dedicated socket directories (mounted after the read-only binds, so a
  * protected path that is or holds one cannot cover its tmpfs), then the hidden sockets (the <nSp> sockets in a dedicated directory first). Constant text: paths and the command arrive as arguments, never
  * as script text. A mount that fails, a path that is a symlink or another inode now, or a mount that is not read-only afterwards,
  * exits 125 before the command runs. With no path (a Linux `egress` command with shell confinement off) no mount tool is used.
@@ -1355,8 +1408,8 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '    "$mnt" -n -t tmpfs -o nosuid,nodev,mode=1777 tmpfs "$troot" || fail "cannot mount private tmpfs on $troot"',
   '  fi',
   'fi',
-  'npar=$1; nro=$2; nhide=$3; nsp=$4; nsock=$5; shift 5',
-  'if [ -z "$troot" ] && { [ "$npar" -gt 0 ] || [ "$nro" -gt 0 ] || [ "$nhide" -gt 0 ] || [ "$nsock" -gt 0 ]; }; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
+  'nkept=$1; npar=$2; nro=$3; nhide=$4; nsp=$5; nsock=$6; shift 6',
+  'if [ -z "$troot" ] && { [ "$npar" -gt 0 ] || [ "$nro" -gt 0 ] || [ "$nhide" -gt 0 ] || [ "$nkept" -gt 0 ] || [ "$nsock" -gt 0 ]; }; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
   'i=0; while [ "$i" -lt "$nro" ]; do p=$1; e=$2; want=$3; shift 3; i=$((i+1))',
   '  [ -L "$p" ] && fail "protected path is a symlink now: $p"',
   '  [ -e "$p" ] || continue',
@@ -1367,6 +1420,32 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '  "$mnt" -o remount,bind,ro -- "$p" "$p" || fail "cannot make $p read-only"',
   '  [ "$(ident "$p")" = "$want" ] || fail "protected path changed under the bind: $p"',
   '  is_ro "$e" || fail "$p is not read-only after the remount"',
+  "done",
+  // A hidden store with readable directories: a tmpfs that holds only those, read-only, is made elsewhere and moved over the store.
+  // It comes before the plain hides, so a store inside a readable directory is hidden there again.
+  'i=0; while [ "$i" -lt "$nkept" ]; do p=$1; e=$2; want=$3; n=$4; shift 4; i=$((i+1))',
+  '  nolink "$p" || fail "credential store is, or is under, a symlink now: $p"',
+  '  [ -d "$p" ] && [ "$(ident "$p")" = "$want" ] || fail "credential store is not the one that was planned: $p"',
+  "  stage=",
+  "  for cand in /mnt /srv /media /opt /var/tmp /dev/shm; do",
+  '    case "$p" in "$cand"|"$cand"/*) continue;; esac',
+  '    case "$cand" in "$p"/*) continue;; esac',
+  '    if [ -d "$cand" ] && [ ! -L "$cand" ]; then stage=$cand; break; fi',
+  "  done",
+  '  [ -n "$stage" ] || fail "no staging directory available to hide $p"',
+  '  "$mnt" -n -t tmpfs -o nosuid,nodev,noexec,mode=0555,size=64k tmpfs "$stage" || fail "cannot stage the cover of $p"',
+  '  j=0; while [ "$j" -lt "$n" ]; do k=$1; r=$2; re=$3; kw=$4; shift 4; j=$((j+1))',
+  '    nolink "$k" || fail "readable path is, or is under, a symlink now: $k"',
+  '    [ -d "$k" ] && [ "$(ident "$k")" = "$kw" ] || fail "readable path is not the one that was planned: $k"',
+  '    mkdir -p -- "$stage/$r" || fail "cannot prepare the mount point of $k"',
+  '    "$mnt" -n --bind -- "$k" "$stage/$r" || fail "cannot bind $k"',
+  '    "$mnt" -n -o remount,bind,ro -- "$stage/$r" "$stage/$r" || fail "cannot make $k read-only"',
+  '    [ "$(ident "$stage/$r")" = "$kw" ] || fail "readable path changed under the bind: $k"',
+  '    is_ro "$stage/$re" || fail "$k is not read-only after the remount"',
+  "  done",
+  '  "$mnt" -n -o remount,bind,ro,nosuid,nodev,noexec -- "$stage" "$stage" || fail "cannot make the cover of $p read-only"',
+  '  "$mnt" -n --move "$stage" "$p" || fail "cannot hide $p"',
+  '  is_ro "$e" || fail "$p is not hidden read-only"',
   "done",
   'i=0; while [ "$i" -lt "$nhide" ]; do p=$1; e=$2; want=$3; shift 3; i=$((i+1))',
   '  [ -L "$p" ] && fail "credential store is a symlink now: $p"',
@@ -1732,11 +1811,16 @@ export function linuxMountCommand(
   // The sockets a dedicated directory's tmpfs covers come first: the script binds nothing over the first <nsp>.
   const sockets = [...found.filter(underTmpfs), ...found.filter((target) => !underTmpfs(target))];
   const nsp = found.filter(underTmpfs).length;
-  const others = plan.hidden.filter((target) => !found.includes(target));
+  const kept = plan.readableInHidden ?? [];
+  const others = plan.hidden.filter((target) => !found.includes(target) && !kept.some(({ store }) => store === target));
   const entry = (target: string): string[] => [target, mountinfoEscape(target), plan.identities?.[target] ?? ""];
   const keepEntries = tmpIso === undefined
     ? []
     : tmpIso.keep.flatMap((kp) => [kp, path.relative(tmpIso.root, kp), plan.identities?.[kp] ?? ""]);
+  const readableEntry = (store: string, target: string): string[] => {
+    const inStore = path.relative(store, target);
+    return [target, inStore, mountinfoEscape(inStore), plan.identities?.[target] ?? ""];
+  };
   const sandboxSocketProbeCurrentNode = process.execPath;
   return {
     command: executable,
@@ -1748,8 +1832,10 @@ export function linuxMountCommand(
       sandboxSocketProbeCurrentNode, LINUX_MOUNT_SOCKET_PROBE_SOURCE, mounts ? "1" : "", helpers ? "1" : "",
       tmpIso?.root ?? "", tmpIso !== undefined ? (plan.identities?.[tmpIso.root] ?? "") : "", String(tmpIso?.keep.length ?? 0),
       ...keepEntries,
-      String(mounts ? parents.length : 0), String(plan.readOnly.length), String(others.length), String(mounts ? nsp : 0), String(sockets.length),
-      ...plan.readOnly.flatMap(entry), ...others.flatMap(entry), ...(mounts ? parents.flatMap(entry) : []), ...sockets.flatMap(entry),
+      String(kept.length), String(mounts ? parents.length : 0), String(plan.readOnly.length), String(others.length), String(mounts ? nsp : 0), String(sockets.length),
+      ...plan.readOnly.flatMap(entry),
+      ...kept.flatMap(({ store, paths }) => [...entry(store), String(paths.length), ...paths.flatMap((target) => readableEntry(store, target))]),
+      ...others.flatMap(entry), ...(mounts ? parents.flatMap(entry) : []), ...sockets.flatMap(entry),
       command, ...args
     ]
   };

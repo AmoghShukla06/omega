@@ -177,7 +177,8 @@ export interface SandboxKernelRulesInput {
    * Secret entries the operator has downgraded to write-only: reads restored, writes still denied.
    * The one exit for a workspace whose toolchain must read a secret-class entry (a custom
    * credentials file, say) short of turning confinement off entirely. Entries that are not secret
-   * protected paths are ignored — `.env` and `secrets` are toolchain-readable already.
+   * protected paths are ignored — `.env` and `secrets` are toolchain-readable already. An absolute path
+   * inside one of `defaultSecretPaths` counts as one, unless another of them lies in it.
    */
   readonly kernelReadableProtectedPaths?: readonly string[];
   /**
@@ -321,11 +322,17 @@ function resolveReadableSecrets(
     if (relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative) && real !== path.join(realRoot, relative)) return;
     result.push({ path: lexical, entry, reason }, { path: real, entry, reason });
   };
-  // Operator downgrades: only entries that are actually secret protected paths, whole subtree.
+  // Operator downgrades: only entries that are actually secret protected paths, or lie inside a default store, whole subtree.
   const secretSet = new Set(secretEntries);
+  const insideDefaultStore = (entry: string): boolean => {
+    if (!path.isAbsolute(entry)) return false;
+    const real = canonicalizeForPolicy(path.resolve(entry));
+    const stores = probe.defaultStores ?? [];
+    return stores.some((store) => real !== store && isSameOrUnder(real, store)) && !stores.some((store) => isSameOrUnder(store, real));
+  };
   for (const raw of operatorDowngrades) {
     const entry = raw.trim();
-    if (entry !== "" && secretSet.has(entry)) add(entry, entry, "operator-downgrade");
+    if (entry !== "" && (secretSet.has(entry) || insideDefaultStore(entry))) add(entry, entry, "operator-downgrade");
   }
   // Git-tracked files under the secret entries.
   if (probe.skipProbe !== true) {

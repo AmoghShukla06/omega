@@ -8,7 +8,7 @@
  * the manifest digest it was given for, so a plugin that changed is asked about again. Managed `sandbox.confineMcp`
  * keeps every plugin server confined and asks nothing.
  */
-import { accessSync, constants, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { accessSync, constants, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -18,6 +18,7 @@ import {
   type InstalledOmegaPlugin,
   type SandboxEgressDecision,
 } from "@omega/core";
+import { connectBaseHomeDir, connectHomeDir } from "../connect/store.js";
 import { maskForDisplay } from "../environment-variable-name.js";
 import { pluginRegistryPath, updatePluginRegistry } from "../plugin-store.js";
 import type { ChatMcpServerConfig } from "./config.js";
@@ -116,9 +117,47 @@ export function pluginServerSandbox(
     network: config.network.length > 0 ? "egress" : "none",
     ...(config.network.length > 0 ? { egressAllowlist: config.network } : {}),
     ...(onEgress !== undefined ? { egressDecisionSink: onEgress } : {}),
+    // The Omega home is hidden from the server. A plugin that lies in it keeps its own folder, to read.
+    ...(config.pluginRoot !== undefined && liesInOmegaHome(config.pluginRoot)
+      ? { kernelReadableProtectedPaths: [config.pluginRoot] }
+      : {}),
   });
 }
 
+const holds = (outer: string, inner: string): boolean => {
+  const relative = path.relative(outer, inner);
+  return (
+    relative === "" ||
+    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
+};
+const realPath = (folder: string): string => {
+  try {
+    return realpathSync(folder);
+  } catch {
+    return path.resolve(folder);
+  }
+};
+const liesInOmegaHome = (folder: string): boolean =>
+  homeCredentialStoreHolding(folder) === ".omega";
+/**
+ * Whether the sandbox can show a plugin its own folder and nothing else of the Omega home: the folder is a real one in
+ * that home, reached through no link there, and is no profile's home, the active one or another, nor holds one.
+ */
+function omegaHomeFolderIsOnlyThePlugin(folder: string, env: NodeJS.ProcessEnv): boolean {
+  const base = connectBaseHomeDir(env);
+  const profiles = realPath(path.join(base, "profiles"));
+  const real = realPath(folder);
+  const lexical = path.resolve(folder);
+  const linked = holds(path.resolve(base), lexical)
+    ? real !== path.join(realPath(base), path.relative(path.resolve(base), lexical))
+    : !liesInOmegaHome(real);
+  return (
+    !linked &&
+    path.dirname(real) !== profiles &&
+    ![realPath(connectHomeDir(env)), realPath(base), profiles].some((home) => holds(real, home))
+  );
+}
 /** The sandbox's own refusals for "this computer cannot hold these limits"; any other refusal is not a question for the user. */
 const HOST_CANNOT_CONFINE =
   /Sandbox shell confinement is required but unavailable|cannot be enforced for a local command on this host/u;
@@ -136,16 +175,23 @@ export function pluginStateFolderProblem(root: string): string | undefined {
 }
 /**
  * Why the sandbox cannot run this server, for a reason that concerns only this server. The sandbox hides the private
- * folders of the user's home, Omega's own among them, so neither the folder a server runs in nor the plugin itself may
- * lie inside one: it would be missing for the server, or the private folder would have to stay readable.
+ * folders of the user's home, Omega's own among them, so the folder a server runs in may not lie inside one: the
+ * private folder would have to stay readable. Neither may the plugin itself, except in the Omega home, where the sandbox
+ * shows it its own folder, to read, and nothing else.
  */
-function confinedPluginServerProblem(config: PluginSandboxConfig): string | undefined {
+function confinedPluginServerProblem(
+  config: PluginSandboxConfig,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
   const folder = pluginStateFolderProblem(config.root);
   if (folder !== undefined) return folder;
   if (homeCredentialStoreHolding(config.root) !== undefined)
     return `the folder for its data, ${maskForDisplay(config.root)}, lies inside a private folder that plugins may not read`;
-  return config.pluginRoot !== undefined &&
-    homeCredentialStoreHolding(config.pluginRoot) !== undefined
+  if (config.pluginRoot === undefined) return undefined;
+  const readable = liesInOmegaHome(config.pluginRoot)
+    ? omegaHomeFolderIsOnlyThePlugin(config.pluginRoot, env)
+    : homeCredentialStoreHolding(config.pluginRoot) === undefined;
+  return !readable
     ? "the plugin lies inside a private folder that plugins may not read; move it to another folder and run omega plugins add there"
     : undefined;
 }
@@ -157,7 +203,7 @@ export function confinedServerRefusal(
   const config = server.pluginSandbox;
   if (config === undefined) return undefined;
   if (config.unconfined?.allowed === true && !managedPluginConfinement(env)) return undefined;
-  const problem = confinedPluginServerProblem(config);
+  const problem = confinedPluginServerProblem(config, env);
   return problem === undefined
     ? undefined
     : `Plugin ${shownPlugin(server)}: MCP server '${maskForDisplay(server.name)}' was not started, because ${problem}.`;

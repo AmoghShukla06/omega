@@ -511,7 +511,9 @@ export type LocalSandboxPolicy = SandboxPolicy & {
    * that must read a credentials file, without turning `confineShell` off.
    *
    * Entries that are not protected secret paths are ignored: `.env` and `secrets` are readable by
-   * toolchains already, and a git-tracked secret is readable without listing it. Each entry is listed
+   * toolchains already, and a git-tracked secret is readable without listing it. An absolute path of a
+   * directory inside one of the home directory's credential stores is taken too, on Linux as well: that
+   * directory is readable and the rest of the store stays hidden. Each entry is listed
    * in the {@link SandboxConfinementReport}.
    */
   readonly kernelReadableProtectedPaths?: readonly string[];
@@ -834,6 +836,7 @@ export class LocalSandbox implements Sandbox {
       ...(ownFieldOf(this.antiLeak, "forbiddenPaths") !== undefined ? { protectedPaths: ownFieldOf(this.antiLeak, "forbiddenPaths")! } : {}),
       ...(ownFieldOf(this.antiLeak, "readOnlyPaths") !== undefined ? { readOnlyPaths: ownFieldOf(this.antiLeak, "readOnlyPaths")! } : {}),
       hideHomeSecrets: true,
+      ...(ownField(this.policy, "kernelReadableProtectedPaths") !== undefined ? { readablePaths: ownField(this.policy, "kernelReadableProtectedPaths")! } : {}),
       hostSocketPaths: LINUX_MOUNT_HOST_SOCKET_PATHS,
       // Isolate /tmp behind a private tmpfs whenever the sandbox uses a private temp dir and
       // extraWritablePaths does not name /tmp itself. Operator-configured paths under /tmp
@@ -855,7 +858,7 @@ export class LocalSandbox implements Sandbox {
     });
     const probe = probeLinuxMountConfinement();
     const lists = {
-      readOnlyPaths: plan.readOnly, hiddenPaths: plan.hidden, skipped: plan.skipped,
+      readOnlyPaths: [...plan.readOnly, ...(plan.readableInHidden ?? []).flatMap((entry) => entry.paths)], hiddenPaths: plan.hidden, skipped: plan.skipped,
       socketMechanisms: Object.entries(plan.socketMechanisms ?? {}).map(([socket, mechanism]) => ({ path: socket, mechanism })),
       ...(plan.groupIsolation === undefined ? {} : { groupIsolation: plan.groupIsolation })
     };

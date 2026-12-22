@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox, OMEGA_PLUGIN_MANIFEST_PROTOCOL, type McpClient } from "@omega/core";
@@ -425,11 +433,20 @@ describe("a plugin server whose folder cannot be used", () => {
       true,
     );
   });
-  it("says to move a plugin that lies inside a private folder", async () => {
+  it.each([
+    ["a private folder", [".aws", "mine"]],
+    ["the folder of the profiles", [".omega", "profiles"]],
+    ["the home of a profile", [".omega", "profiles", "work"]],
+    ["a link in the Omega home", [".omega", "linked"]],
+  ])("says to move a plugin that lies in %s", async (_name, place) => {
     hostSandbox(true);
     vi.stubEnv("HOME", box);
     vi.stubEnv("OMEGA_HOME", undefined);
-    dir = path.join(box, ".omega", "mine");
+    home = path.join(box, ".omega");
+    env = { PATH: process.env.PATH, HOME: box, OMEGA_HOME: home };
+    mkdirSync(home);
+    if (place.includes("linked")) symlinkSync(dir, path.join(home, "linked"));
+    dir = path.join(box, ...place);
     mkdirSync(dir, { recursive: true });
     await install();
     const { tools, notes } = await load();
@@ -438,17 +455,20 @@ describe("a plugin server whose folder cannot be used", () => {
   });
 });
 describe.skipIf(process.platform !== "linux")("a server in the real sandbox", () => {
-  it("answers, writes its own folder and cannot read the Omega home", async (test) => {
+  it.for([
+    ["beside the Omega home", ["plugin"]] as const,
+    ["inside the Omega home", [".omega", "plugins", "mine"]] as const,
+  ])("lies %s: answers, writes only its data and reads no Omega file", async ([, where], test) => {
     // Not under /tmp, which the sandbox replaces: a file missing there would prove nothing.
     const place = mkdtempSync("/var/tmp/omega-confinement-");
     try {
-      dir = path.join(place, "plugin");
-      mkdirSync(path.join(place, ".omega"), { recursive: true });
-      mkdirSync(dir);
+      dir = path.join(place, ...where);
+      mkdirSync(path.join(place, ".omega", "plugins", "other"), { recursive: true });
+      mkdirSync(dir, { recursive: true });
       vi.stubEnv("HOME", place);
       vi.stubEnv("OMEGA_HOME", undefined);
       env = { PATH: process.env.PATH, HOME: place };
-      const secrets = ["connect.json", "plugin-secrets.json"].map((name) =>
+      const secrets = ["connect.json", "plugin-secrets.json", "plugins/other/key"].map((name) =>
         path.join(place, ".omega", name),
       );
       for (const file of secrets) writeFileSync(file, "PRIVATE", { mode: 0o600 });
@@ -457,6 +477,8 @@ describe.skipIf(process.platform !== "linux")("a server in the real sandbox", ()
         `import { readFileSync, writeFileSync } from "node:fs";
 let seen = "";
 for (const file of ${JSON.stringify(secrets)}) { try { seen += readFileSync(file, "utf8"); } catch { seen += "hidden,"; } }
+seen += readFileSync(${JSON.stringify(path.join(dir, "omega.plugin.json"))}, "utf8").length > 0 ? "own files," : "";
+try { writeFileSync(${JSON.stringify(path.join(dir, "planted.mjs"))}, ""); seen += "planted"; } catch { seen += "read-only"; }
 writeFileSync("own.txt", seen);
 for await`,
       );
@@ -473,7 +495,7 @@ for await`,
       );
       expect(probed).toMatchObject({ connected: true });
       expect(readFileSync(path.join(servers[0]!.pluginSandbox!.root, "own.txt"), "utf8")).toBe(
-        "hidden,hidden,",
+        "hidden,hidden,hidden,own files,read-only",
       );
       for (const file of secrets) expect(readFileSync(file, "utf8")).toBe("PRIVATE");
     } finally {
