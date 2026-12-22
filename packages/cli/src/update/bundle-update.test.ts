@@ -1,8 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { createServer as createTlsServer } from "node:https";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LatestManifest } from "./release-source.js";
 import {
   checkBundleUpdate,
@@ -124,6 +128,61 @@ describe("checkBundleUpdate (read-only probe, injected fetch)", () => {
     if (res.kind === "error") {
       expect(res.reason).toContain("ECONNREFUSED");
     }
+  });
+});
+
+// The global fetch against real sockets: what it reports is only "fetch failed", with the reason in error.cause.
+describe("a request that got no answer says why (real fetch, loopback only)", () => {
+  const closers: (() => unknown)[] = [];
+  afterEach(async () => {
+    for (const close of closers.splice(0)) await close();
+  });
+
+  async function listen(server: Server): Promise<number> {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(() => new Promise((resolve) => server.close(resolve)));
+    return (server.address() as AddressInfo).port;
+  }
+
+  async function closedPort(): Promise<number> {
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    await new Promise((resolve) => server.close(resolve));
+    return port;
+  }
+
+  async function reasonFor(baseUrl: string): Promise<string> {
+    const res = await checkBundleUpdate({ currentVersion: "0.0.1", env: { OMEGA_RELEASE_BASE_URL: baseUrl } });
+    expect(res.kind).toBe("error");
+    return res.kind === "error" ? res.reason : "";
+  }
+
+  it("a refused connection, and one a redirect sent elsewhere", async () => {
+    const dead = await closedPort();
+    const refused = await reasonFor(`http://127.0.0.1:${dead}`);
+    expect(refused).toBe(`couldn't reach the release server at http://127.0.0.1:${dead}/stable/latest.json: 127.0.0.1:${dead} refused the connection (ECONNREFUSED)`);
+    const port = await listen(createServer((_request, response) => response.writeHead(302, { location: `http://127.0.0.1:${dead}/x` }).end()));
+    expect(await reasonFor(`http://127.0.0.1:${port}`)).toContain(`(ECONNREFUSED); the connection that failed was to 127.0.0.1:${dead}, through a redirect or a proxy`);
+  });
+
+  it("a redirect loop", async () => {
+    const port = await listen(createServer((request, response) => response.writeHead(302, { location: request.url }).end()));
+    expect(await reasonFor(`http://127.0.0.1:${port}`)).toContain("redirect count exceeded");
+  });
+
+  it("an untrusted certificate names NODE_EXTRA_CA_CERTS, for the manifest and for the download", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-untrusted-tls-"));
+    closers.push(() => rmSync(dir, { recursive: true, force: true }));
+    const [key, cert] = [path.join(dir, "key.pem"), path.join(dir, "cert.pem")];
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2", "-subj", "/CN=127.0.0.1"], { stdio: "ignore" });
+    const tls = await listen(createTlsServer({ key: readFileSync(key), cert: readFileSync(cert) }, (_request, response) => response.end("{}")));
+    const hint = "(DEPTH_ZERO_SELF_SIGNED_CERT); a proxy or firewall may be intercepting HTTPS. If the server or your network uses its own certificate authority, set NODE_EXTRA_CA_CERTS to the path of its PEM file";
+    expect(await reasonFor(`https://127.0.0.1:${tls}`)).toContain(hint);
+    const plain = await listen(createServer((_request, response) => response.end(JSON.stringify(manifest({ url: `https://127.0.0.1:${tls}/b.tgz` })))));
+    const out = await performBundleUpdate({ currentVersion: "0.0.1", installDir: dir, confirmed: true, env: { OMEGA_RELEASE_BASE_URL: `http://127.0.0.1:${plain}` }, seams: { checkInstallOwner: () => ({ ok: true, installRoot: dir }) } });
+    expect(out.kind === "error" && out.reason).toContain(`download of https://127.0.0.1:${tls}/b.tgz failed: `);
+    expect(out.kind === "error" && out.reason).toContain(hint);
   });
 });
 

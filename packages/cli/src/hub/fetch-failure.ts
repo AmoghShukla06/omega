@@ -54,6 +54,12 @@ export function describeFetchFailure(error: unknown, url: string): string {
   return `${message}${cause}${code !== undefined ? ` (${code})` : ""}`;
 }
 
+/** Whether a failed request ended in the TLS handshake: an untrusted or wrong certificate, or no TLS at the other end. */
+export function isTlsFailure(error: unknown): boolean {
+  const code = failureCode(error);
+  return code !== undefined && TLS_CODE.test(code);
+}
+
 /** The public repository, written as a URL; the github: source is built from its path. */
 const PUBLIC_REPOSITORY = "https://github.com/future-agi/omega";
 

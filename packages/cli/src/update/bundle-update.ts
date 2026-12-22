@@ -154,7 +154,7 @@ export async function checkBundleUpdate(input: {
     }
     raw = await response.text();
   } catch (error) {
-    return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}: ${(error as Error).message}`), manifestUrl: probeUrl, baseUrl };
+    return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}: ${requestFailure(error, probeUrl)}`), manifestUrl: probeUrl, baseUrl };
   }
 
   // Note on checksum origin: latest.json / SHA256SUMS.txt is fetched over HTTPS from the release origin.
@@ -168,7 +168,7 @@ export async function checkBundleUpdate(input: {
       }
       sigBytes = new Uint8Array(await sigRes.arrayBuffer());
     } catch (error) {
-      return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}.sig: ${(error as Error).message}`), manifestUrl: probeUrl, baseUrl };
+      return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}.sig: ${requestFailure(error, probeUrl)}`), manifestUrl: probeUrl, baseUrl };
     }
     if (!verifyReleaseSignature(Buffer.from(raw, "utf8"), sigBytes, pinned.key)) {
       return {
@@ -271,7 +271,7 @@ export async function performBundleUpdate(input: {
     }
     bytes = new Uint8Array(await response.arrayBuffer());
   } catch (error) {
-    return { kind: "error", reason: maskCaughtErrorText(error, `download failed: ${(error as Error).message}`) };
+    return { kind: "error", reason: maskCaughtErrorText(error, `download of ${manifest.url} failed: ${requestFailure(error, manifest.url)}`) };
   }
 
   const verdict = verifyTarballSha(manifest.sha256, computeSha256(bytes));
@@ -300,6 +300,31 @@ export async function performBundleUpdate(input: {
   }
   const warnings = report?.warnings ?? [];
   return { kind: "swapped", fromVersion: currentVersion, toVersion: manifest.version, ...(warnings.length > 0 ? { warnings } : {}) };
+}
+
+/** Why a request to `url` got no answer: the reason Node keeps in `error.cause`, and what to set for a private certificate. */
+function requestFailure(error: unknown, url: string): string {
+  const peer = failedPeer(error);
+  const elsewhere = peer !== undefined && peer.port !== portOf(url) ? `; the connection that failed was to ${peer.address}:${peer.port}, through a redirect or a proxy` : "";
+  const trust = isTlsFailure(error) ? ". If the server or your network uses its own certificate authority, set NODE_EXTRA_CA_CERTS to the path of its PEM file" : "";
+  return `${describeFetchFailure(error, url)}${elsewhere}${trust}`;
+}
+
+/** The address and port of the connection that failed, which Node puts on the innermost error. */
+function failedPeer(error: unknown, depth = 0): { readonly address: string; readonly port: number } | undefined {
+  if (depth > 5 || typeof error !== "object" || error === null) return undefined;
+  const { address, port, cause, errors } = error as { address?: unknown; port?: unknown; cause?: unknown; errors?: unknown };
+  if (typeof address === "string" && typeof port === "number") return { address, port };
+  return failedPeer(cause, depth + 1) ?? failedPeer(Array.isArray(errors) ? errors[0] : undefined, depth + 1);
+}
+
+function portOf(url: string): number | undefined {
+  try {
+    const { port, protocol } = new URL(url);
+    return port.length > 0 ? Number(port) : protocol === "http:" ? 80 : 443;
+  } catch {
+    return undefined;
+  }
 }
 
 // ── default seam implementations ──────────────────────────────────────────────────────────
@@ -366,6 +391,7 @@ function defaultApplySwap(args: { readonly tarballPath: string; readonly install
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { describeFetchFailure, isTlsFailure } from "../hub/fetch-failure.js";
 import { pinnedReleaseKey, verifyReleaseSignature } from "./release-signature.js";
 import { maskCaughtErrorText, maskEchoedSpan } from "../environment-variable-name.js";
 import { githubChecksumsUrl, githubDownloadBaseUrl, isGitHubReleasesSource, parseGitHubChecksumsManifest } from "./github-release-source.js";
