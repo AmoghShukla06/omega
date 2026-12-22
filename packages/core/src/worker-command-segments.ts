@@ -243,6 +243,7 @@ function scriptStandsForLine(shell: string): boolean {
 function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShellCommandWords, depth: number, into: Into): boolean {
   const literals = shellWords.map(literalText);
   const splits: (readonly [string, OmegaShellCommandWords[]])[] = [];
+  const followed = new Set<string>();
   let start = 0;
   let replaced = false;
   for (;;) {
@@ -260,14 +261,20 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
     }
     const wrapper = COMMAND_WRAPPERS[program];
     if (wrapper === undefined) break;
+    followed.add(program);
     const scan = scanWrapper(wrapper, literals, start + 1);
     if (scan.split !== undefined) splits.push([scan.split, start === 0 ? into.leaves : []]);
     if (scan.program <= start) break;
-    if (into.all !== undefined || into.details !== undefined) {
-      const words = command.words.slice(scan.program);
+    const charged = (words: readonly string[]): readonly string[] => {
       spendShellReading(words.length + words.reduce((sum, word) => sum + word.length, 0));
-      into.all?.push({ words, exact: command.exact.slice(scan.program) });
-      into.details?.push(commandWords(shellWords.slice(scan.program)));
+      return words;
+    };
+    if (into.all !== undefined) into.all.push({ words: charged(command.words.slice(scan.program)), exact: command.exact.slice(scan.program) });
+    // For the words after expansion, the longer command read before holds every word of this one, so a wrapper repeated
+    // in the chain adds nothing.
+    if (into.details !== undefined && !followed.has(baseName(literals[scan.program]) ?? "")) {
+      charged(command.words.slice(scan.program));
+      into.details.push(commandWords(shellWords.slice(scan.program)));
     }
     start = scan.program;
   }
@@ -353,18 +360,23 @@ function splitsWord(atom: Atom): boolean {
 
 /** An unquoted `*` or `?`, or an unquoted `[` with a `]` after it: bash matches the word against files. */
 function isGlob(atoms: readonly Atom[]): boolean {
-  return atoms.some((atom, index) => atom.kind === "char" && atom.special && (atom.char === "*" || atom.char === "?"
-    || (atom.char === "[" && atoms.slice(index + 1).some((next) => next.kind === "char" && next.char === "]"))));
+  let lastClose = -1;
+  for (const [index, atom] of atoms.entries()) if (atom.kind === "char" && atom.char === "]") lastClose = index;
+  return atoms.some((atom, index) => atom.kind === "char" && atom.special
+    && (atom.char === "*" || atom.char === "?" || (atom.char === "[" && index < lastClose)));
 }
 
 /** Bash brace expansion of one word into `out`; false when a sequence (`{a..z}`) or the size cap stops it. */
 function expandBraces(atoms: readonly Atom[], out: Atom[][]): boolean {
   if (out.length > MAX_BRACE_WORDS) return false;
+  spendShellReading(atoms.length); // each alternative reads the whole word again
   const is = (index: number, char: string): boolean => {
     const atom = atoms[index];
     return atom?.kind === "char" && atom.special && atom.char === char;
   };
-  for (let open = 0; open < atoms.length; open += 1) {
+  let lastClose = atoms.length - 1;
+  while (lastClose >= 0 && !is(lastClose, "}")) lastClose -= 1;
+  for (let open = 0; open < lastClose; open += 1) {
     if (!is(open, "{")) continue;
     const bounds = [open];
     let depth = 0;
@@ -375,7 +387,10 @@ function expandBraces(atoms: readonly Atom[], out: Atom[][]): boolean {
       else if (is(index, "}")) close = index;
       else if (depth === 0 && is(index, ",")) bounds.push(index);
     }
-    if (close < 0) continue;
+    if (close < 0) {
+      spendShellReading(atoms.length - open);
+      continue;
+    }
     if (bounds.length === 1) {
       const inner = atoms.slice(open + 1, close);
       if (inner.every((atom) => atom.kind === "char" && atom.special) && BRACE_SEQUENCE.test(inner.map((atom) => (atom.kind === "char" ? atom.char : "")).join(""))) return false;
@@ -486,6 +501,20 @@ export function withinShellReadBudget<T>(budget: ShellReadBudget, judge: () => T
     return judge();
   } finally {
     activeBudget = undefined;
+  }
+}
+
+/**
+ * {@link withinShellReadBudget} for a check that can also be made on its own: outside any judgement, a line past
+ * `budget` gives `tooLarge()`; inside one the error goes on to the judgement, which asks about the whole line. Internal.
+ */
+export function withinOwnShellReadBudget<T>(budget: ShellReadBudget, check: () => T, tooLarge: () => T): T {
+  if (activeBudget !== undefined) return check();
+  try {
+    return withinShellReadBudget(budget, check);
+  } catch (error) {
+    if (!(error instanceof ShellReadingTooLarge)) throw error;
+    return tooLarge();
   }
 }
 

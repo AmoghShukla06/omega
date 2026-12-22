@@ -71,6 +71,23 @@ describe("omega chat --worktree", () => {
     if (made.ok) made.release();
   }, TEST_TIMEOUT_MS);
 
+  it("takes the base ref, the branch and the session lock in a configured root too", async () => {
+    const root = repo();
+    execFileSync("git", ["branch", "feature/base"], { cwd: root, stdio: "pipe" });
+    const location = { root: "trees", allowedRoots: ["."] };
+    const made = await prepareChatWorktree({ workspaceRoot: root, name: "login", location, from: "feature/base", branch: "team/login" });
+    expect(made).toMatchObject({ ok: true, created: true, baseRef: "feature/base", branch: "team/login", path: path.join(root, "trees", "login") });
+    expect(await prepareChatWorktree({ workspaceRoot: root, name: "login", location })).toMatchObject({ ok: false, reason: expect.stringContaining("already in use") });
+    if (made.ok) made.release();
+
+    // A chat in that worktree does not use the primary checkout, though its folder is inside it.
+    const omegaHome = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-chat-live-home-")));
+    roots.push(omegaHome);
+    const live = registerLiveSession({ sessionId: "live", workspace: path.join(root, "trees", "login"), surface: "line", env: { OMEGA_HOME: omegaHome }, pid: process.pid });
+    expect(await liveSessionsUsingCheckout({ workspaceRoot: root, env: { OMEGA_HOME: omegaHome }, currentPid: process.pid - 1 })).toEqual([]);
+    live.close();
+  }, TEST_TIMEOUT_MS);
+
   it("starts from a selected ref on an independently named branch", async () => {
     const root = repo();
     execFileSync("git", ["branch", "feature/base"], { cwd: root, stdio: "pipe" });

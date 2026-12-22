@@ -136,6 +136,20 @@ describe("computeReviewDiff", () => {
     expect(result.diff).toContain("+untracked");
     expect(result.stat).toEqual({ files: 2, insertions: 2, deletions: 0 });
   });
+
+  it.each([false, true])("leaves excluded paths out of the untracked files too (repository with a commit: %s)", async (committed) => {
+    const repo = mkdtempSync(path.join(tmpdir(), "omega-git-excluded-"));
+    unbornRepos.push(repo);
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    if (committed) execFileSync("git", ["-c", "user.name=F", "-c", "user.email=f@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
+    writeFileSync(path.join(repo, "untracked.txt"), "shown\n");
+    writeFileSync(path.join(repo, ".env"), "left-out\n");
+
+    const result = await computeReviewDiff(repo, parseReviewScope("--uncommitted"), undefined, [":(exclude,literal).env"]);
+    expect(result.ok).toBe(true);
+    expect(result.diff).toContain("+shown");
+    expect(result.diff).not.toContain("left-out");
+  });
 });
 
 describe("colorizeUnifiedDiff", () => {

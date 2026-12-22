@@ -193,6 +193,14 @@ describe("detectAttachmentRefs", () => {
   });
 });
 
+describe("detectAttachmentRefs with pasted paths", () => {
+  it("attaches a dropped file of any supported type whose path is quoted or escaped", () => {
+    expect(detectAttachmentRefs("read '/tmp/my notes/spec v2.pdf' please").refs).toEqual([{ kind: "file", value: "/tmp/my notes/spec v2.pdf", modality: "file" }]);
+    expect(detectAttachmentRefs("play /tmp/voice\\ memo.mp3").refs).toEqual([{ kind: "file", value: "/tmp/voice memo.mp3", modality: "audio" }]);
+    expect(detectAttachmentRefs("'/tmp/a.png is about /tmp/readme.txt'").refs).toEqual([{ kind: "file", value: "/tmp/a.png" }]);
+  });
+});
+
 describe("hasImageRefs", () => {
   it("is true when an image ref is present and false otherwise", () => {
     expect(hasImageRefs("here is @pic.png")).toBe(true);

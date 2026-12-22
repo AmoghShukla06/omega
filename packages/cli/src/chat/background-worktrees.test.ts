@@ -177,6 +177,12 @@ describe("background worktrees — leak-proof lifecycle", () => {
     }
   });
 
+  it("writes no recovery patch for a recorded path this module did not make", async () => {
+    writeFileSync(path.join(repo, "a.txt"), "changed\n");
+    expect(await exportBackgroundWorktreePatch({ workspaceRoot: repo, taskId: "bg-elsewhere", worktree: { path: repo } })).toBeUndefined();
+    expect(existsSync(path.join(repo, ".omega", "background-recovery"))).toBe(false);
+  });
+
   it("writes the recovery patch owner-only", async () => {
     const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "mode" });
     expect(prepared.ok).toBe(true);

@@ -135,7 +135,8 @@ function withoutBrackets(text: string): string {
 /** Whether a word the shell decides may become one of `words`: an expansion may be anything, a glob what it matches. */
 function mayBecome(text: string, words: readonly string[]): boolean {
   if (EXPANSION.test(text)) return true;
-  const source = withoutBrackets(text).replace(/[\\^$.|+()[\]{}]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  // A run of `*` matches what one does, and as one `.*` it cannot backtrack against itself.
+  const source = withoutBrackets(text).replace(/[\\^$.|+()[\]{}]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".");
   const glob = new RegExp(`^${source}$`, "is");
   return words.some((word) => glob.test(word));
 }
@@ -198,8 +199,12 @@ const EXTGLOB = /[?*+@!]\((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^()'"\\])*\)/g;
 
 /** The line with each extglob group as `*`, innermost first, or the line itself when it has none. */
 function withoutExtglobs(command: string): string {
+  if (!/[?*+@!]\(/.test(command)) return command;
   let line = command;
-  for (let previous = ""; previous !== line;) [previous, line] = [line, line.replace(EXTGLOB, "*")];
+  for (let previous = ""; previous !== line;) {
+    spendShellReading(line.length); // one pass per nesting level
+    [previous, line] = [line, line.replace(EXTGLOB, "*")];
+  }
   return line;
 }
 
@@ -229,7 +234,9 @@ function readsAsDeployment(command: string, depth: number): boolean {
   };
   const assigned = new Map<string, string[]>();
   const assign = (name: string, value: string): void => {
-    assigned.set(name, [...(assigned.get(name) ?? []), value]);
+    const values = assigned.get(name);
+    if (values === undefined) assigned.set(name, [value]);
+    else values.push(value);
   };
   const fed = new Set<string>();
   for (const { texts, literals, assignments } of commands) {
@@ -268,13 +275,17 @@ function readsAsDeployment(command: string, depth: number): boolean {
     text !== undefined && text.includes("$") && (hidden || reads(text).some((name) => assigned.has(name)));
   // Whether an unquoted word may split into several words the line spells: a value with a space (`a='omega d'; $a$b`),
   // one the line computes (`c=$(printf …)`), or IFS. Plain words (`for t in unit e2e; do pytest tests/$t; done`) stay one.
-  const splitsLine = (text: string): boolean => hidden ? text.includes("$") : reads(text).some((name) => name === "IFS"
-    || (assigned.get(name) ?? []).some((value) => /[\s$`]/.test(value)));
+  const splitsLine = (text: string): boolean => hidden ? text.includes("$") : reads(text).some((name) => {
+    const values = assigned.get(name) ?? [];
+    spendShellReading(values.length);
+    return name === "IFS" || values.some((value) => /[\s$`]/.test(value));
+  });
   // A variable's values as plain text, through a value that is another whole variable, whole or as a loop's list splits
   // it (`for p in $PKGS`), or undefined when one is computed, read from input, a glob or IFS, or the line does not set it.
   const plainValues = (name: string, seen = 0): string[] | undefined => {
     const values = assigned.get(name);
     if (values === undefined || name === "IFS" || fed.has(name) || seen > 3) return undefined;
+    spendShellReading(values.length); // a value that names another variable reads that one's values too
     const plain: string[] = [];
     for (const value of values) {
       const whole = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value)?.[1];
@@ -282,7 +293,8 @@ function readsAsDeployment(command: string, depth: number): boolean {
         ? plainValues(whole, seen + 1)?.flatMap((text) => [text, ...text.split(/\s+/).filter((word) => word !== "")])
         : /[$`*?[]/.test(value) ? undefined : [value];
       if (more === undefined) return undefined;
-      plain.push(...more);
+      spendShellReading(more.length);
+      for (const text of more) plain.push(text);
     }
     return plain;
   };
@@ -326,6 +338,7 @@ function readsAsDeployment(command: string, depth: number): boolean {
       const runtime = firstRuntime >= 0 && firstRuntime < i;
       // Only a word that may name the launcher has a subcommand.
       if (literals[i] === undefined ? !runs || !mayBeLauncher(texts[i]!, runtime) : !isOmegaLauncher(literals[i], runtime)) continue;
+      spendShellReading(literals.length - i); // each launcher word reads the rest of its command
       for (const sub of subcommandIndexes(literals, i)) {
         const unknownSub = runs && sub < literals.length && literals[sub] === undefined && mayBeSubcommand(words, sub);
         // A word the shell decides (an expansion or a glob) is unknown until it runs: `$o deploy`, `omega $sub`,
@@ -475,9 +488,11 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   const command = stripQuotedDataHeredocBodies(rawCommand);
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
-  if (isDeploymentChange(command)) {
-    factors.push("deployment_change");
-    level = "high";
+  const deployment = withinOwnShellReadBudget(new ShellReadBudget(command.length),
+    () => isDeploymentChange(command) ? "deployment_change" : undefined, () => TOO_LARGE_TO_GRADE);
+  if (deployment !== undefined) {
+    factors.push(deployment);
+    level = "high"; // a line not read to its end is asked about, never rated low
   }
   for (const rule of BUILTIN_RISK_RULES) {
     if (rule.pattern.test(command) || removeShapeMatches(rule.factor, command)) {
@@ -909,7 +924,7 @@ function noAllowRuleReason(policy: OmegaWorkerCommandApprovalPolicy, decision: O
 }
 
 // Command-approval hardening, kept at the end of the file so the lines above, which the docs cite, do not move.
-import { ShellReadBudget, ShellReadingTooLarge, TOO_LARGE_TO_GRADE, readShellLineAtAnyDepth, spendShellReading, withinShellReadBudget } from "./worker-command-segments.js";
+import { ShellReadBudget, ShellReadingTooLarge, TOO_LARGE_TO_GRADE, readShellLineAtAnyDepth, spendShellReading, withinOwnShellReadBudget, withinShellReadBudget } from "./worker-command-segments.js";
 
 /** What one judgement read of a line: every part of it was read within one {@link ShellReadBudget}. */
 interface LineRules {

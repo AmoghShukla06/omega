@@ -122,7 +122,7 @@ describe("default cost options: the first request", () => {
     // Re-pinned again for file_write's append mode, the only change: its longer description, the `mode` property
     // (overwrite | append) and `idempotent: false`.
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("ad0aab35f9d04876b5f9ad918e32b22b78b8a9c6e569e990b10f4918a9cec71c");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("b9944c842b3d01e54b9c01872ad07e5dacf0f2246b9c4e1540787a2cb47d307c");
   });
 });
 

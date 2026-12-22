@@ -27,6 +27,18 @@ describe("classifyOmegaCommandRisk", () => {
     expect(classifyOmegaCommandRisk("ls -la && cat file.txt").level).toBe("low");
   });
 
+  it.each([
+    // Commands in arithmetic, in a \`${…}\` default and behind a repeated wrapper are read for a deploy too.
+    "echo $(( $(omega {deploy,} --yes) ))",
+    "echo ${X:-$(omega {deploy,} --yes)}",
+    "env nice env nice omega {deploy,} --yes",
+    "env env echo deploy | env env xargs omega",
+    // Nested deeper than the line is read: the help exemption needs a line read to its end.
+    `${"echo $(".repeat(10)}omega deploy --help${")".repeat(10)}`
+  ])("finds a deploy wherever the shell reader follows a command: %s", (command) => {
+    expect(classifyOmegaCommandRisk(command).factors).toContain("deployment_change");
+  });
+
   it("requires approval for deployment changes even when the agent supplies --yes", () => {
     const change = classifyOmegaCommandRisk("omega deploy --local-docker --name storefront --yes");
     expect(change.level).toBe("high");
