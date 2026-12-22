@@ -1,0 +1,5 @@
+{
+  "flags": {
+    "--gateway-url": "Future AGI AI Gateway base URL to query instead of the configured one (also read from `OMEGA_GATEWAY_URL`)."
+  }
+}
