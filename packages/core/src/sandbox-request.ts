@@ -76,10 +76,13 @@ const searchText = new WeakMap<readonly string[], ReadonlySet<number>>();
  * this array: a command a model writes never has one, and a command built anew from the words loses it.
  */
 export function withSearchText(args: string[]): string[] {
-  const text = args.flatMap((word, index) =>
-    ["--regexp", "-e", "--glob"].includes(args[index - 1] ?? "") || word.startsWith("--include=") ? [index] : [],
-  );
-  searchText.set(args, new Set(text));
+  const text = new Set<number>();
+  // A value is never read as a flag, and after `--` come paths.
+  for (let index = 0; index < args.length && args[index] !== "--"; index += 1) {
+    if (["--regexp", "-e", "--glob"].includes(args[index]!)) text.add((index += 1));
+    else if (args[index]!.startsWith("--include=")) text.add(index);
+  }
+  searchText.set(args, text);
   return args;
 }
 
