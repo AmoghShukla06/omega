@@ -141,19 +141,27 @@ export function stopStartupProgress(): void {
  *
  * The indicator cannot know which command path will produce output — a help screen, a receipt, or
  * Ink taking the whole screen — so instead of predicting, it stands down the instant anything else
- * writes to stdout. Our own writes go to stderr, so this can never re-enter.
+ * writes to stdout or stderr. Our own writes use the writer captured at start, so this never re-enters.
  */
 function armOutputGuard(): void {
   // Keep the ORIGINAL reference, not a bound copy: restoring a bound copy would leave the stream
   // permanently wrapped, so a later reader could not tell the guard had ever been installed.
   const original = process.stdout.write;
-  restoreStdoutWrite = () => {
-    if (process.stdout.write === guard) process.stdout.write = original; // fw107b r26: never over a later wrapper (the output mask)
-  };
   const guard = ((...args: unknown[]) => {
     stopStartupProgress();
     return (original as (...rest: unknown[]) => boolean).apply(process.stdout, args);
   }) as typeof process.stdout.write; process.stdout.write = guard;
+  // Another stderr line (a launch refusal or notice) erases the indicator first instead of being
+  // glued after its elapsed figure. Our own writes go through writeStderr, past this guard.
+  const originalStderr = process.stderr.write;
+  const stderrGuard = ((...args: unknown[]) => {
+    stopStartupProgress();
+    return (originalStderr as (...rest: unknown[]) => boolean).apply(process.stderr, args);
+  }) as typeof process.stderr.write; process.stderr.write = stderrGuard;
+  restoreStdoutWrite = () => {
+    if (process.stdout.write === guard) process.stdout.write = original; // fw107b r26: never over a later wrapper (the output mask)
+    if (process.stderr.write === stderrGuard) process.stderr.write = originalStderr;
+  };
 }
 
 if (

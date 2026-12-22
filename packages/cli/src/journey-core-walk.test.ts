@@ -134,7 +134,7 @@ describe("the core journey's line-mode walk", () => {
     expect(call).toBeGreaterThan(0);
     expect(result).toBeGreaterThan(call);
     expect(reply).toBeGreaterThan(result);
-    expect(chat.stdout).toContain("session saved — resume: omega chat --continue");
+    expect(chat.stdout).toContain("session saved — resume: omega chat --session ");
     const toolTurn = model.requests.find((request) => (request.body.messages ?? []).some((message: { role?: string }) => message.role === "tool"));
     expect(JSON.stringify(toolTurn?.body.messages)).toContain("hello");
 

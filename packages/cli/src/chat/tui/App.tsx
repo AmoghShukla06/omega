@@ -116,6 +116,7 @@ import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
 import { currentLiveChatSessionRef } from "../session-switch.js";
+import { chatSessionResumeCommand } from "../session-resume-command.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -363,6 +364,8 @@ export interface ChatAppProps {
   readonly motionOverride?: MotionLevel;
   /** Reports a render crash; the presentation boundary uses its first call for one in-session reset. */
   readonly onRenderCrash?: (detail: string, error?: unknown, recoverable?: boolean) => void;
+  /** The command the exit line prints to reopen a session; entry passes one that keeps the launch's store flags. */
+  readonly resumeCommand?: (sessionId: string) => string;
 }
 
 interface AppBridgeTicket {
@@ -578,7 +581,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash, resumeCommand = (sessionId) => chatSessionResumeCommand([], sessionId) }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -1836,7 +1839,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             const writes = controller.transcriptDurability?.();
             return writes !== undefined && (writes.pendingWrites > 0 || writes.lastWriteFailed)
               ? "session not saved — the last turn could not be written to the session store\n"
-              : `session saved — resume: omega chat --continue (or --session ${sessionId})\n`;
+              : `session saved — resume: ${resumeCommand(sessionId)}\n`;
           };
         } else if (!durable && hasSavedTurn) {
           parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");

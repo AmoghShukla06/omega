@@ -52,6 +52,7 @@ import { colorCapabilityOfFrame, DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAut
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
+import { chatSessionResumeCommand } from "../session-resume-command.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
 import {
   TUI_RELEASE_STARTUP_DIAGNOSTIC_KIND,
@@ -908,6 +909,7 @@ export async function prepareChatTuiLaunch(
       ...(plain ? { plain: true } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
       onRenderCrash: exitOnCrash,
+      resumeCommand: (sessionId: string) => chatSessionResumeCommand(args, sessionId),
     },
     lifecycle,
     disposeRejectionHandler,

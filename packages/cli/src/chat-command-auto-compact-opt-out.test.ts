@@ -110,7 +110,7 @@ const K_PLAIN = [
   "  status: turn=6 | status=ready | model=fixture-capture | session=amber-k | project=amber-ws | ctx=12msg/0pin | tok=167108 | cost=n/a | bg=0",
   "",
   "session amber-k ended (6 turns).",
-  "session saved — resume: omega chat --continue (or --session amber-k)",
+  "session saved — resume: omega chat --session amber-k",
   ""
 ].join("\n");
 

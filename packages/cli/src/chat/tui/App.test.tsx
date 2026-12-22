@@ -2482,7 +2482,7 @@ describe("ChatApp — exit epilogue truthfulness (finding 32)", () => {
     controller.fire((h) => h.onExit());
     await vi.waitFor(() =>
       expect(frames.join("\n")).toContain(
-        "session saved — resume: omega chat --continue (or --session chat-epilogue-durable)"
+        "session saved — resume: omega chat --session chat-epilogue-durable"
       )
     );
   });
@@ -2554,7 +2554,7 @@ describe("ChatApp — exit epilogue truthfulness (finding 32)", () => {
     await vi.waitFor(() => {
       const out = frames.join("\n");
       expect(out).toContain("─ 18.0k tokens · $0.0421 · 1 file touched ─");
-      expect(out).toContain("session saved — resume: omega chat --continue (or --session chat-epilogue-stats)");
+      expect(out).toContain("session saved — resume: omega chat --session chat-epilogue-stats");
     });
   });
 

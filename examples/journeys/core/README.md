@@ -55,7 +55,7 @@ mkdir ~/proj && cd ~/proj && echo hello > notes.txt
 echo "what is in notes.txt?" | OMEGA_TRACE_FILE=.omega/trace.json omega chat --backend gateway
 ```
 
-- **What you see:** under `omega`, the tool call `◦ read notes.txt`, its result `→ 1 line`, then the answer `notes.txt says: hello`. The session ends with `session saved — resume: omega chat --continue`. With `OMEGA_TRACE_FILE` set, this line-mode chat writes its trace to `.omega/trace.json`, which step 5 opens. The full-screen chat in step 4 writes no trace file.
+- **What you see:** under `omega`, the tool call `◦ read notes.txt`, its result `→ 1 line`, then the answer `notes.txt says: hello`. The session ends with `session saved — resume: omega chat --session <id>`. With `OMEGA_TRACE_FILE` set, this line-mode chat writes its trace to `.omega/trace.json`, which step 5 opens. The full-screen chat in step 4 writes no trace file.
 - **If it fails:** with `OMEGA_MODEL_BASE_URL` unset, the chat names it and says to `/exit`, set it and start `omega chat` again. Line mode asks no trust question, so pass `--trust-directory reduced` in a folder you did not write.
 - **Source:** the line-mode tool cards, `packages/cli/src/chat/stream-records.ts`; the trust rules, [Sandbox and safety](../../../docs/public-docs/chat/sandbox-and-safety.md#directory-trust).
 

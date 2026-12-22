@@ -505,6 +505,7 @@ import {
 } from "../model-effort-profile.js";
 import {
   createChatSessionRuntime,
+  chatSessionNotSavedNotice,
   persistChatExecutionCompositionAttestation,
 } from "../session-runtime.js";
 import { applyGovernedChatRsiTurn } from "../rsi-session.js";
@@ -4381,6 +4382,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return [];
     }
   };
+  // The session store's notices (a quarantined record): held until the transcript can show them.
+  const pendingSessionStoreNotices: string[] = [];
+  let sessionStoreNotice = (line: string): void => { pendingSessionStoreNotices.push(line); };
   // A session's persisted transcript as TUI messages (SE1b). Bound once start() runs.
   let loadTranscriptFn: (id: string) => Promise<readonly TuiMessage[]> = async () => [];
   // Per-tool-call args preview captured at call time, so the settled card can show command + output (ST2b).
@@ -7532,7 +7536,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           workspaceRoot: options.workspaceRoot,
           io: options.io,
           agent: agent.spec,
-          rsiEnabled: liveRsiEnabled
+          rsiEnabled: liveRsiEnabled,
+          // Startup stderr is wiped by the first paint: the store's notices become transcript rows.
+          storeNotify: (line) => sessionStoreNotice(line)
         });
         history.push(...session.history);
         historyCharCount.appendMany(session.history);
@@ -9076,6 +9082,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing
         // the operator came back for, so the tail is shown and the rest is named, not silently dropped.
+        const showStoreNotice = (text: string): void => { h.onMessage({ id: `sys-session-store-${createIdentifierSuffix()}`, role: "system", text }); };
+        for (const line of [...pendingSessionStoreNotices.splice(0), chatSessionNotSavedNotice(sessionRecordId ?? "") ?? ""]) if (line.length > 0) showStoreNotice(line);
+        sessionStoreNotice = showStoreNotice;
         if (resumedTranscript.length > 0) {
           const shown = resumedTranscriptTail(resumedTranscript, RESUMED_TRANSCRIPT_PAINT_LIMIT);
           const hidden = resumedTranscript.length - shown.length; const shownTurns = countResumedTurns(shown); // active route S5: the cut tail is named in turns too

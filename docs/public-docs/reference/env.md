@@ -691,7 +691,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_BRIDGE_POSTGRES_PYTHON` | named only: `packages/studio-adapter-bridge/src/postgres-host.ts:18` | `@omega/studio-adapter-bridge` |
 | `OMEGA_BRIDGE_POSTGRES_URI_PATH` | named only: `packages/studio-adapter-bridge/src/postgres-host.ts:21` | `@omega/studio-adapter-bridge` |
 | `OMEGA_CHAT_ALLOWED_FETCH_DOMAINS` | named only: `packages/cli/src/chat/web-fetch-egress-gate.ts:11` | `@omega/cli` |
-| `OMEGA_CHAT_STATE_DIR` | `packages/cli/src/chat/agent-runtime.ts:1032`, `packages/cli/src/chat/chat-forge-wiring.ts:94`, `packages/cli/src/chat/session-controls.ts:853` | `@omega/cli` |
+| `OMEGA_CHAT_STATE_DIR` | `packages/cli/src/chat/agent-runtime.ts:1032`, `packages/cli/src/chat/chat-forge-wiring.ts:94`, `packages/cli/src/chat/session-controls.ts:864` | `@omega/cli` |
 | `OMEGA_CODE_ACT_JOURNAL` | `packages/core/src/code-act.ts:187` | `@omega/core` |
 | `OMEGA_CONSOLE_URL` | `packages/cli/src/fleet-command.ts:1356`, `packages/sdk/src/fleet.ts:741` | `@omega/cli`, `@omega/sdk` |
 | `OMEGA_CONTEXT_WINDOW` | `packages/cli/src/chat/gateway-billed-cost.ts:533`, `packages/cli/src/chat/gateway-billed-cost.ts:534`; named at `packages/cli/src/chat-command.ts:691` | `@omega/cli` |

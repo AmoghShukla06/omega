@@ -67,10 +67,10 @@ omega
   status: turn=1 | status=ready | model=echo | session=chat-<id> | project=project | ctx=2msg/0pin | tok=0 | cost=n/a | bg=0
 
 session chat-<id> ended (1 turn).
-session saved — resume: omega chat --continue (or --session chat-<id>)
+session saved — resume: omega chat --session chat-<id>
 ```
 
-The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: `omega chat --continue` reopens it. Typed into a terminal instead of piped, the same command opens the full-screen interface.
+The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: the command on the last line reopens it (it repeats the launch's workspace, store, project and user flags), and `omega chat --continue` reopens the session saved last. Typed into a terminal instead of piped, the same command opens the full-screen interface.
 
 ## Answer display and check calls
 
@@ -91,7 +91,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--model <name>` | model id, `provider/model` or `provider:model` | the backend's default | The model on that backend. `provider/model` and `provider:model` also name the backend |
 | `--continue [title]` | flag, or a title | off | Reopen the most recently active session that has a saved turn, or the one whose title matches |
 | `--session <id>` | session id | a new session | Reopen one saved session by id |
-| `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/` |
+| `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/`. The folder must exist |
 | `--memory-store <path>` | path | `.omega/chat-memory.json` | Where governed memory for this project is kept |
 | `--session-store <path>` | path | records in `.omega/chat-sessions.v2/` | Where session transcripts are kept; the records go in a directory beside the path, named `<path without .json>.v2/` |
 | `--orchestration-scripts`, `--no-orchestration-scripts` | flag | off | Enable or disable experimental JavaScript orchestration scripts. The off switch wins. [Turn it on and check it](orchestration-script-runs.md#turn-it-on-and-check-it) gives both launch commands, the `/scripts list --json` check and recovery steps |
@@ -169,7 +169,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:41-84`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:9-27`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:510-553`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:691-744`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:523-545`. The full-access posture is set at `packages/cli/src/chat-command.ts:739-814`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:68-72`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:2953-2959`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:545-557`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:73-75`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:50-93`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-29`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:510-553`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:691-744`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:523-545`. The full-access posture is set at `packages/cli/src/chat-command.ts:739-814`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:78-82`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:2964-2970`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:558-570`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:73-75`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
 
 </details>
 
@@ -449,7 +449,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:510-553`, the refusal
 >
 <details><summary>Source</summary>
 
-The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:880-911`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
+The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:888-919`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
 
 </details>
 

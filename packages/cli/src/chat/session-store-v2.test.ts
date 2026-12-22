@@ -336,11 +336,16 @@ describe("session-controls adapter (W2-10)", () => {
 
     const record = await resolveSessionRecord(store, agent, "sess-a", "proj-1");
     expect(record.id).not.toMatch(/^chat-ephemeral-/);
-    const files = await readdir(path.join(chatSessionStoreV2Root(custom), "records"));
-    expect(files).toEqual([chatSessionRecordFileName(record.id)]);
-
+    const recordsDir = path.join(chatSessionStoreV2Root(custom), "records");
+    // A new session is written with its first write, not when it opens.
+    expect(await readdir(recordsDir)).toEqual([]);
     const again = await resolveSessionRecord(store, agent, "sess-a", "proj-1");
-    expect(again.id).toBe(record.id); // found via the index — no duplicate identity
+    expect(again.id).toBe(record.id); // the same identity before the first write
+    await persistTranscript(store, record.id, [{ role: "user", content: "hello" }]);
+    expect(await readdir(recordsDir)).toEqual([chatSessionRecordFileName(record.id)]);
+
+    const reopened = await resolveSessionRecord(openChatSessionStore(["--session-store", custom], dir, { notify }), agent, "sess-a", "proj-1");
+    expect(reopened.id).toBe(record.id); // found via the index — no duplicate identity
   });
 
   it("uses the O(session) findBySessionId capability for session lookup", async () => {

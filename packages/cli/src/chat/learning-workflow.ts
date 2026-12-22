@@ -5,7 +5,6 @@ import {
   type OmegaHoldoutResult
 } from "@omega/core";
 import type { ChatLearnedRecord } from "./types.js";
-import { hasFlag, valueAfter } from "./utils.js";
 
 /** A captured correction/convention plus the prompt the model should see this turn. */
 export interface DetectedCorrection {
@@ -38,16 +37,7 @@ function isPoisonMemoryWriteBlocked(error: unknown): boolean {
   ));
 }
 
-export function resolveLearningEnabled(args: readonly string[]): boolean {
-  if (hasFlag(args, "--no-learning")) {
-    return false;
-  }
-  const value = valueAfter(args, "--learning");
-  if (value === undefined) {
-    return true;
-  }
-  return !["off", "false", "0", "no"].includes(value.toLowerCase());
-}
+export { resolveLearningEnabled } from "./learning-flag.js";
 
 export function detectCorrection(line: string): DetectedCorrection | undefined {
   const command = /^\/(?:correct|learn)\b\s*(.*)$/i.exec(line);
