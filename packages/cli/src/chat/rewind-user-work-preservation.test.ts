@@ -12,12 +12,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { Message } from "@omega/core";
+import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import { createRewindCheckpointStore, type RewindCheckpointStore } from "./rewind-checkpoints.js";
 import { createRewindRedoHandler, createRewindSlashCommand } from "./rewind-surface.js";
 import type { ChatConfirmRequest, ChatEditDelta } from "./types.js";
+import { chatCommand } from "../chat-command.js";
+import { gitWorkspace, LaneMergeProvider } from "./background-merge.test-helper.js";
 
 const tempDirs: string[] = [];
 
@@ -127,7 +129,9 @@ async function agentNativeWrite(harness: Harness): Promise<void> {
   harness.store.beginTurn();
   await harness.store.ensureCheckpointForActiveTurn({ label: "write_file" });
   harness.store.trackManagedPath("palette.txt");
+  await harness.store.noteOutsideChanges?.();
   writeFileSync(path.join(harness.dir, "palette.txt"), "coral\n");
+  await harness.store.acceptOwnChanges?.();
 }
 
 /** The agent's turn: a shell command whose written paths are unknown creates build.log. */
@@ -312,3 +316,67 @@ describe.each<WorkspaceKind>(["plain", "git"])(
     });
   },
 );
+
+describe("a restore that would also remove a change from outside this chat says so", () => {
+  const edit = (from: string, to: string) => ({ name: "edit_file", arguments: { path: "faq.md", oldString: from, newString: to } });
+
+  /** One edit per prompt; `outside` runs while the approval card of the n-th edit is open, as a second window would. */
+  async function chat(prompts: readonly string[], edits: readonly ReturnType<typeof edit>[], outside: (file: string, edit: number) => void) {
+    const workspace = gitWorkspace({ "faq.md": "# FAQ\nOpen Settings.\n" });
+    tempDirs.push(workspace);
+    const file = path.join(workspace, "faq.md");
+    let made = 0;
+    let output = "";
+    const restores: ChatConfirmRequest[] = [];
+    await chatCommand(["--model", "fixture", "--session", "rewind-outside"], {
+      stdout: { write: (value) => { output += value; return true; } },
+      isTty: false,
+      provider: new LaneMergeProvider({ lane: () => {}, other: () => made < edits.length ? [edits[made]!] : [] }),
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: (async function* () { yield* prompts; yield "/exit"; })(),
+      confirm: async (request) => {
+        if (request.factor === "rewind_file_restore") restores.push(request);
+        else outside(file, made++);
+        return true;
+      }
+    });
+    return { text: readFileSync(file, "utf8"), output, restores };
+  }
+
+  it("names the file in the dry run, on the approval card and in the receipt", async () => {
+    const { text, output, restores } = await chat(
+      ["rename it", "/rewind 1 --both --dry-run", "/rewind 1 --both"],
+      [edit("Settings", "Preferences")],
+      (file) => appendFileSync(file, "Is there a free plan?\n")
+    );
+    expect(text).toBe("# FAQ\nOpen Settings.\n");
+    expect(output).toContain("This also removes changes that this chat did not make (another window or an editor): faq.md");
+    expect(restores[0]?.detail).toMatch(/^This also removes changes that this chat did not make \(another window or an editor\): faq\.md\n/);
+    expect(output).toContain("This also removed changes that this chat did not make (another window or an editor): faq.md. /redo brings them back.");
+  }, 60_000);
+
+  it("sees a change made after this chat's last edit", async () => {
+    const workspace = createWorkspace("git");
+    const harness = createHarness(workspace, true);
+    await agentNativeWrite(harness);
+    appendFileSync(path.join(workspace, "palette.txt"), "mine\n");
+    await harness.run("/rewind 1 --files --dry-run");
+    expect(harness.out()).toContain("this chat did not make (another window or an editor): palette.txt");
+  });
+
+  it("says nothing when only this chat changed the file, or when the checkpoint already holds the other change", async () => {
+    const own = await chat(["one", "two", "/rewind 2 --both"], [edit("Settings", "Preferences"), edit("Open", "See")], () => {});
+    expect(own.restores).toHaveLength(1);
+    expect(own.output).not.toContain("this chat did not make");
+
+    const earlier = await chat(
+      ["one", "two", "/rewind 1 --both"],
+      [edit("Settings", "Preferences"), edit("Open", "See")],
+      (file, made) => { if (made === 0) appendFileSync(file, "Is there a free plan?\n"); }
+    );
+    expect(earlier.text).toContain("Is there a free plan?");
+    expect(earlier.output).not.toContain("this chat did not make");
+  }, 60_000);
+});
