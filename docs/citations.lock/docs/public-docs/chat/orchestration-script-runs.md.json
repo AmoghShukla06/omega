@@ -160,7 +160,7 @@
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:837-844": [{ "text": "typedRef.current = true;", "sha": "d36f87375b38" }],
       "packages/cli/src/chat/tui/components/TrustPrompt.tsx:116-120": [{ "text": "", "sha": "423712ad307b" }],
       "packages/cli/src/chat/tui/components/TrustPrompt.tsx:188-223": [{ "text": "", "sha": "07dc89032a40" }],
-      "packages/cli/src/chat/tui/components/TrustPrompt.tsx:354-380": [{ "text": "const compact = columns !== undefined && columns <= 60;", "sha": "3b5e3d3ac30f" }],
+      "packages/cli/src/chat/tui/components/TrustPrompt.tsx:354-380": [{ "text": "const compact = columns !== undefined && columns <= 60;", "sha": "a2feb7db7e3c" }],
       "packages/cli/src/chat/tui/components/TrustPrompt.tsx:405-407": [{ "text": "<Text color={theme.warn} wrap=\"truncate-end\">{printableName(escalation.reason ?? escalation.scopeNote)}</Text>", "sha": "f6a028c9c700" }],
       "packages/cli/src/chat/tui/components/approval-card-text.ts:451-456": [{ "text": "case \"orchestration-script\":", "sha": "8d9d7cce8d8e" }],
       "packages/cli/src/chat/tui/components/approval-card-text.ts:475-480": [{ "text": "export function approvalScriptGloss(kind: ApprovalCardKind, option: TuiApprovalDecision): string | undefined {", "sha": "90e56c7a0fb4" }],

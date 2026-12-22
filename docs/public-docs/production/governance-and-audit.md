@@ -439,7 +439,7 @@ Without a key nothing checks the signature, so a changed signed artifact passes 
 
 <details><summary>Source</summary>
 
-`defineSkill` signing and its admission reasons (`packages/core/src/harness-os/sdk/define-skill.ts:115-122`, `packages/core/src/harness-os/sdk/define-skill.ts:140-168`); `omega skill verify` (`packages/cli/src/skill-command.ts:188-231`); the artifact checks (`packages/core/src/skill-artifact-admission.ts:50-85`).
+`defineSkill` signing and its admission reasons (`packages/core/src/harness-os/sdk/define-skill.ts:115-122`, `packages/core/src/harness-os/sdk/define-skill.ts:140-168`); `omega skill verify` (`packages/cli/src/skill-command.ts:188-232`); the artifact checks (`packages/core/src/skill-artifact-admission.ts:50-85`).
 
 </details>
 
