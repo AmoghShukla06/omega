@@ -8,8 +8,11 @@
  * the manifest digest it was given for, so a plugin that changed is asked about again. Managed `sandbox.confineMcp`
  * keeps every plugin server confined and asks nothing.
  */
-import { mkdirSync } from "node:fs";
+import { accessSync, constants, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
+  homeCredentialStoreHolding,
   LocalSandbox,
   upsertOmegaPlugin,
   type InstalledOmegaPlugin,
@@ -118,20 +121,68 @@ export function pluginServerSandbox(
 const HOST_CANNOT_CONFINE =
   /Sandbox shell confinement is required but unavailable|cannot be enforced for a local command on this host/u;
 
+/** Make the folder a plugin's server writes to. Returns why it cannot be used, or `undefined` when it can. */
+export function pluginStateFolderProblem(root: string): string | undefined {
+  try {
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    accessSync(root, constants.W_OK | constants.X_OK);
+    return undefined;
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? String(error.code) : "unknown error";
+    return `the folder for its data, ${maskForDisplay(root)}, cannot be made or written (${code})`;
+  }
+}
+/**
+ * Why the sandbox cannot run this server, for a reason that concerns only this server. The sandbox hides the private
+ * folders of the user's home, Omega's own among them, so neither the folder a server runs in nor the plugin itself may
+ * lie inside one: it would be missing for the server, or the private folder would have to stay readable.
+ */
+function confinedPluginServerProblem(config: PluginSandboxConfig): string | undefined {
+  const folder = pluginStateFolderProblem(config.root);
+  if (folder !== undefined) return folder;
+  if (homeCredentialStoreHolding(config.root) !== undefined)
+    return `the folder for its data, ${maskForDisplay(config.root)}, lies inside a private folder that plugins may not read`;
+  return config.pluginRoot !== undefined &&
+    homeCredentialStoreHolding(config.pluginRoot) !== undefined
+    ? "the plugin lies inside a private folder that plugins may not read; move it to another folder and run omega plugins add there"
+    : undefined;
+}
+/** The note for a server that has to run in the sandbox and cannot, or `undefined` when nothing stands in the way. */
+export function confinedServerRefusal(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const config = server.pluginSandbox;
+  if (config === undefined) return undefined;
+  if (config.unconfined?.allowed === true && !managedPluginConfinement(env)) return undefined;
+  const problem = confinedPluginServerProblem(config);
+  return problem === undefined
+    ? undefined
+    : `Plugin ${shownPlugin(server)}: MCP server '${maskForDisplay(server.name)}' was not started, because ${problem}.`;
+}
+/** Never throws: a server whose folder or sandbox cannot be prepared fails on its own when it is started. */
 async function hostCannotConfine(
   server: ChatMcpServerConfig,
   config: PluginSandboxConfig,
 ): Promise<boolean> {
-  mkdirSync(config.root, { recursive: true, mode: 0o700 });
-  const sandbox = pluginServerSandbox(config);
+  let temporary: string | undefined;
   try {
-    const { refusal } = await sandbox.inspectCommand({
-      command: server.command ?? "",
-      args: [...(server.args ?? [])],
-    });
-    return refusal !== undefined && HOST_CANNOT_CONFINE.test(refusal);
+    if (pluginStateFolderProblem(config.root) !== undefined)
+      temporary = mkdtempSync(path.join(tmpdir(), "omega-plugin-check-"));
+    const sandbox = pluginServerSandbox({ ...config, root: temporary ?? config.root });
+    try {
+      const { refusal } = await sandbox.inspectCommand({
+        command: server.command ?? "",
+        args: [...(server.args ?? [])],
+      });
+      return refusal !== undefined && HOST_CANNOT_CONFINE.test(refusal);
+    } finally {
+      await sandbox.dispose();
+    }
+  } catch {
+    return false;
   } finally {
-    await sandbox.dispose();
+    if (temporary !== undefined) rmSync(temporary, { recursive: true, force: true });
   }
 }
 

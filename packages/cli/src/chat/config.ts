@@ -42,7 +42,10 @@ export interface ChatMcpServerConfig {
   readonly pluginId?: string;
   /** In-memory launch policy for an installed plugin's stdio server; never read from user config. */
   readonly pluginSandbox?: {
+    /** The folder the server runs in and may write. */
     readonly root: string;
+    /** Where the plugin's own files are. */
+    readonly pluginRoot?: string;
     readonly receiptPath: string;
     readonly network: readonly string[];
     /** False when the plugin's manifest asks to run without limits: a request, which the user answers. */

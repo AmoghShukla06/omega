@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalSandbox, OMEGA_PLUGIN_MANIFEST_PROTOCOL, type McpClient } from "@omega/core";
+import { LINUX_MOUNT_GROUP_REFUSAL, LocalSandbox, OMEGA_PLUGIN_MANIFEST_PROTOCOL, type McpClient } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pluginCommand } from "../plugin-command.js";
 import { pluginRegistryPath, readPluginRegistry } from "../plugin-store.js";
@@ -33,18 +33,22 @@ for await (const line of createInterface({ input: process.stdin })) {
 }
 `;
 
+let box: string;
 let dir: string;
 let home: string;
 let env: NodeJS.ProcessEnv;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(tmpdir(), "omega-confinement-plugin-"));
-  home = mkdtempSync(path.join(tmpdir(), "omega-confinement-home-"));
+  box = mkdtempSync(path.join(tmpdir(), "omega-confinement-"));
+  dir = path.join(box, "plugin");
+  home = path.join(box, "home");
+  for (const each of [dir, home]) mkdirSync(each);
   env = { PATH: process.env.PATH, HOME: home, OMEGA_HOME: home };
 });
 afterEach(() => {
   setManagedSettingsSystemPathForTests(undefined);
   vi.restoreAllMocks();
-  for (const each of [dir, home]) rmSync(each, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+  rmSync(box, { recursive: true, force: true });
 });
 
 /** Whether this computer can make the sandbox, whatever the test machine can do. */
@@ -54,14 +58,20 @@ const hostSandbox = (works: boolean): void => {
   );
 };
 async function install(
-  options: { confine?: boolean; servers?: readonly string[]; description?: string } = {},
+  options: {
+    confine?: boolean;
+    servers?: readonly string[];
+    description?: string;
+    id?: string;
+    program?: string;
+  } = {},
 ): Promise<void> {
-  writeFileSync(path.join(dir, "server.mjs"), SERVER);
+  writeFileSync(path.join(dir, "server.mjs"), options.program ?? SERVER);
   writeFileSync(
     path.join(dir, "omega.plugin.json"),
     JSON.stringify({
       manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
-      id: "acme.notes",
+      id: options.id ?? "acme.notes",
       name: "Notes",
       version: "1.0.0",
       description: options.description ?? "Keeps notes.",
@@ -334,6 +344,113 @@ describe("a plugin server that would run without limits", () => {
   });
 });
 
+describe("a plugin server whose folder cannot be used", () => {
+  const own = () => {
+    const program = path.join(box, "own.mjs");
+    writeFileSync(program, SERVER);
+    return { name: "own", command: "node", args: [program], trusted: true };
+  };
+  async function load(askPluginUnconfined?: AskPluginUnconfined) {
+    const clients: McpClient[] = [];
+    try {
+      const loaded = await loadChatMcpTools(
+        [own(), ...pluginMcpServers({ env }).servers],
+        { env },
+        {
+          onClient: (client) => clients.push(client),
+          ...(askPluginUnconfined !== undefined ? { askPluginUnconfined } : {}),
+        },
+      );
+      return { tools: loaded.tools.map((tool) => tool.name), notes: loaded.notes.join("\n") };
+    } finally {
+      await Promise.all(clients.map((client) => client.close?.()));
+    }
+  }
+  it.each([true, false])(
+    "does not stop the chat or another server (this computer has a sandbox: %s)",
+    async (works) => {
+      hostSandbox(works);
+      await install();
+      writeFileSync(`${home}-mcp-state`, "");
+      const { tools, notes } = await load();
+      expect(tools).toContain("own_note");
+      expect(tools).not.toContain("acme.notes.notes_note");
+      expect(notes).toContain(
+        works
+          ? "MCP server 'acme.notes.notes' was not started, because the folder for its data, "
+          : "this computer cannot limit what acme.notes's server may touch",
+      );
+    },
+  );
+  it("still starts a server the user allowed without limits, with no folder and no receipt", async () => {
+    hostSandbox(false);
+    await install();
+    writeFileSync(`${home}-mcp-state`, "");
+    writeFileSync(path.join(home, "mcp-receipts"), "");
+    expect((await load(answering(true))).tools).toContain("acme.notes.notes_note");
+  });
+  it("takes a plugin with a very long id", async () => {
+    hostSandbox(false);
+    await install({ id: `acme.${"n".repeat(300)}` });
+    expect((await load(answering(true))).tools.some((tool) => tool.startsWith("acme.nnn"))).toBe(
+      true,
+    );
+  });
+  it("says to move a plugin that lies inside a private folder", async () => {
+    hostSandbox(true);
+    vi.stubEnv("HOME", box);
+    vi.stubEnv("OMEGA_HOME", undefined);
+    dir = path.join(box, ".omega", "mine");
+    mkdirSync(dir, { recursive: true });
+    await install();
+    const { tools, notes } = await load();
+    expect(tools.filter((tool) => !tool.startsWith("own"))).toEqual([]);
+    expect(notes).toContain("the plugin lies inside a private folder that plugins may not read");
+  });
+});
+describe.skipIf(process.platform !== "linux")("a server in the real sandbox", () => {
+  it("answers, writes its own folder and cannot read the Omega home", async (test) => {
+    // Not under /tmp, which the sandbox replaces: a file missing there would prove nothing.
+    const place = mkdtempSync("/var/tmp/omega-confinement-");
+    try {
+      dir = path.join(place, "plugin");
+      mkdirSync(path.join(place, ".omega"), { recursive: true });
+      mkdirSync(dir);
+      vi.stubEnv("HOME", place);
+      vi.stubEnv("OMEGA_HOME", undefined);
+      env = { PATH: process.env.PATH, HOME: place };
+      const secrets = ["connect.json", "plugin-secrets.json"].map((name) =>
+        path.join(place, ".omega", name),
+      );
+      for (const file of secrets) writeFileSync(file, "PRIVATE", { mode: 0o600 });
+      const program = SERVER.replace(
+        "for await",
+        `import { readFileSync, writeFileSync } from "node:fs";
+let seen = "";
+for (const file of ${JSON.stringify(secrets)}) { try { seen += readFileSync(file, "utf8"); } catch { seen += "hidden,"; } }
+writeFileSync("own.txt", seen);
+for await`,
+      );
+      await install({ program });
+      const servers = pluginMcpServers({ env: { ...env, OMEGA_HOME: path.join(place, ".omega") } })
+        .servers;
+      const [settled] = await settlePluginConfinement(servers, env);
+      test.skip(settled!.pluginSandbox!.unconfined !== undefined, "no user namespaces here");
+      const probed = await probeMcpServer(servers[0]!, { env });
+      test.skip(
+        probed.connected === false && LINUX_MOUNT_GROUP_REFUSAL.startsWith(probed.error ?? "none"),
+        "this user's groups cannot be confined here",
+      );
+      expect(probed).toMatchObject({ connected: true });
+      expect(readFileSync(path.join(servers[0]!.pluginSandbox!.root, "own.txt"), "utf8")).toBe(
+        "hidden,hidden,",
+      );
+      for (const file of secrets) expect(readFileSync(file, "utf8")).toBe("PRIVATE");
+    } finally {
+      rmSync(place, { recursive: true, force: true });
+    }
+  });
+});
 describe("omega plugins enable --unconfined", () => {
   it("records the answer, shows it in inspect, and --confined takes it back", async () => {
     await install({ confine: false });

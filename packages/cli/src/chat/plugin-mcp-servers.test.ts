@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,7 +15,7 @@ import {
 
 import { installedPluginRecord, loadPluginFromDirectory } from "../plugin-store.js";
 import { loadChatMcpTools, pluginMcpSandboxHint, readPluginMcpSandboxReceipt, writePluginMcpSandboxReceipt } from "./mcp-bridge.js";
-import { mergePluginMcpServers, pluginMcpSandboxReceiptPath, pluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
+import { mergePluginMcpServers, pluginMcpSandboxReceiptPath, pluginMcpSandboxStatePath, pluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
 
 function installed(overrides: Record<string, unknown> = {}, record: Partial<InstalledOmegaPlugin> = {}): InstalledOmegaPlugin {
   const parsed = parseOmegaPluginManifest({
@@ -163,11 +163,25 @@ describe("mergePluginMcpServers", () => {
     expect(result.servers[0]?.pluginSandbox).toMatchObject({
       network: ["api.example.com"],
       confine: false,
-      root: "/omega-home/mcp-state/acme.wordcount.wordcount",
+      root: path.resolve("/omega-home-mcp-state/acme.wordcount.wordcount"),
+      pluginRoot: "/plugins/acme",
       receiptPath: "/omega-home/mcp-receipts/acme.wordcount.wordcount.json"
     });
   });
 
+  it.each([
+    ["the usual home", {}, ".omega-mcp-state"],
+    ["a profile", { OMEGA_PROFILE: "work" }, path.join(".omega-mcp-state", "profiles", "work")],
+    ["a home inside the usual one", { OMEGA_HOME: path.join(homedir(), ".omega", "second") }, path.join(".omega-mcp-state", "second")],
+    ["a home inside another private folder", { OMEGA_HOME: path.join(homedir(), ".config", "omega", "x") }, path.join(".config", "omega-mcp-state", "x")]
+  ])("keeps a server's data beside the private folders the sandbox hides, never in one: %s", (_name, env, expected) => {
+    expect(pluginMcpSandboxStatePath("acme.wordcount", "wordcount", env as NodeJS.ProcessEnv)).toBe(path.join(homedir(), expected, "acme.wordcount.wordcount"));
+  });
+  it("shortens a long server name to one a file system takes, and keeps two of them apart", () => {
+    const names = ["a", "b"].map((end) => path.basename(pluginMcpSandboxStatePath("acme.wordcount", `${"n".repeat(400)}${end}`, {})));
+    expect(names[0]).not.toBe(names[1]);
+    for (const name of names) expect(name.length).toBeLessThan(200);
+  });
   it("writes a receipt by replacing a planted link, never through it", () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-plugin-receipt-"));
     try {

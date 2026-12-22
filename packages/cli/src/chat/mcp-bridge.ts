@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   defineTool,
@@ -42,7 +43,7 @@ import {
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
-import { managedPluginConfinement, pluginNotStartedLine, pluginServerSandbox, settlePluginConfinement, type AskPluginUnconfined } from "./plugin-confinement.js";
+import { confinedServerRefusal, managedPluginConfinement, pluginNotStartedLine, pluginServerSandbox, pluginStateFolderProblem, settlePluginConfinement, type AskPluginUnconfined } from "./plugin-confinement.js";
 import { createMcpSurfaceClient, formatMcpSurfaceChange, McpSurfaceStore, type McpSurfaceChange } from "./mcp-surface.js";
 
 /**
@@ -627,12 +628,16 @@ async function bridgeChatMcpServer(
       }
     };
   }
-  if (server.pluginSandbox?.unconfined?.allowed === false) {
-    const note = `  · ${pluginNotStartedLine(server, server.pluginSandbox.unconfined.reason, managedPluginConfinement(env))}`;
+  const withoutLimits = server.pluginSandbox?.unconfined?.allowed === false ? server.pluginSandbox.unconfined.reason : undefined;
+  const refusal = withoutLimits !== undefined
+    ? pluginNotStartedLine(server, withoutLimits, managedPluginConfinement(env))
+    : io.mcpClientFactory === undefined ? confinedServerRefusal(server, env) : undefined;
+  if (refusal !== undefined) {
+    const note = `  · ${refusal}`;
     return {
       kind: "unavailable",
       note,
-      diagnostic: { name: server.name, transport, trusted, status: "unavailable", toolCount: 0, toolNames: [], note, error: "not started: it would run without limits", failure: "unavailable" }
+      diagnostic: { name: server.name, transport, trusted, status: "unavailable", toolCount: 0, toolNames: [], note, error: withoutLimits !== undefined ? "not started: it would run without limits" : "not started: its folder cannot be used", failure: "unavailable" }
     };
   }
   try {
@@ -965,6 +970,14 @@ export function writePluginMcpSandboxReceipt(receiptPath: string, receipt: Plugi
   renameSync(temporary, receiptPath);
 }
 
+/** The receipt is a record for the user, so a home that cannot be written costs the record and not the server. */
+function keepPluginMcpSandboxReceipt(receiptPath: string, receipt: PluginMcpSandboxReceipt): void {
+  try {
+    writePluginMcpSandboxReceipt(receiptPath, receipt);
+  } catch {
+    // Nothing to do here: `omega plugins inspect` shows no receipt.
+  }
+}
 function recordPluginMcpSandboxDecision(receiptPath: string, decision: SandboxEgressDecision): void {
   if (decision.allowed) return;
   const prior = readPluginMcpSandboxReceipt(receiptPath);
@@ -975,7 +988,7 @@ function recordPluginMcpSandboxDecision(receiptPath: string, decision: SandboxEg
   const egressDenials = duplicate
     ? prior.egressDenials
     : [...prior.egressDenials, { host: decision.host, port: decision.port, ...(decision.reason !== undefined ? { reason: decision.reason } : {}) }].slice(-50);
-  writePluginMcpSandboxReceipt(receiptPath, { ...prior, egressDenials, updatedAt: new Date().toISOString() });
+  keepPluginMcpSandboxReceipt(receiptPath, { ...prior, egressDenials, updatedAt: new Date().toISOString() });
 }
 
 function pluginMcpSandboxClient(
@@ -994,7 +1007,8 @@ function pluginMcpSandboxClient(
   // Without limits only on the user's own answer. The manifest's `confine: false` on its own starts nothing.
   const unconfined = !managedForced && config.unconfined?.allowed === true;
   if (!unconfined && !managedForced && !config.confine) throw new Error(pluginNotStartedLine(server, "manifest"));
-  mkdirSync(config.root, { recursive: true, mode: 0o700 });
+  const refusal = confinedServerRefusal(server, env);
+  if (refusal !== undefined) throw new Error(refusal);
   const initial: PluginMcpSandboxReceipt = {
     protocol: PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL,
     server: server.name,
@@ -1005,8 +1019,8 @@ function pluginMcpSandboxClient(
     egressDenials: readPluginMcpSandboxReceipt(config.receiptPath)?.egressDenials ?? [],
     updatedAt: new Date().toISOString()
   };
-  writePluginMcpSandboxReceipt(config.receiptPath, initial);
-  if (unconfined) return new McpStdioClient({ ...base, cwd: config.root });
+  keepPluginMcpSandboxReceipt(config.receiptPath, initial);
+  if (unconfined) return new McpStdioClient({ ...base, cwd: pluginStateFolderProblem(config.root) === undefined ? config.root : tmpdir() });
   const sandbox = pluginServerSandbox(config, (decision) => recordPluginMcpSandboxDecision(config.receiptPath, decision));
   return new McpStdioClient({
     ...base,

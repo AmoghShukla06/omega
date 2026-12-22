@@ -8,11 +8,11 @@
  * namespaced server name collides with an operator's own server contributes NOTHING and is reported.
  */
 
+import { createHash } from "node:crypto";
+import { homedir, userInfo } from "node:os";
 import path from "node:path";
-
-import { resolveOmegaPluginMcpServers, type OmegaPluginSkip } from "@omega/core";
-
-import { connectHomeDir } from "../connect/store.js";
+import { resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type OmegaPluginSkip } from "@omega/core";
+import { connectBaseHomeDir, connectHomeDir } from "../connect/store.js";
 import { installedPluginRecord, loadPluginFromDirectory, omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
 import { resolvePluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
@@ -33,12 +33,42 @@ export const EMPTY_PLUGIN_MCP_SERVERS: PluginMcpServersResult = Object.freeze({
   contributed: Object.freeze([]) as readonly string[]
 });
 
-const pluginSandboxStateName = (serverName: string): string => serverName.replace(/[^A-Za-z0-9_.-]/gu, "_");
-
-/** Stable per-server state directory under the active Omega home. */
+/** Longest name taken as it is; a file system allows 255 bytes, and the receipt adds a suffix to it. */
+const STATE_NAME_MAX = 160;
+const pluginSandboxStateName = (serverName: string): string => {
+  const name = serverName.replace(/[^A-Za-z0-9_.-]/gu, "_");
+  return name.length <= STATE_NAME_MAX ? name : `${name.slice(0, STATE_NAME_MAX)}-${createHash("sha256").update(serverName).digest("hex").slice(0, 16)}`;
+};
+const homeDirectories = (): readonly string[] =>
+  [homedir, () => userInfo().homedir].flatMap((read) => {
+    try {
+      return [read()].filter((home) => path.isAbsolute(home));
+    } catch {
+      return [];
+    }
+  });
+const holds = (outer: string, inner: string): boolean => {
+  const relative = path.relative(outer, inner);
+  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+};
+/**
+ * Where plugin servers keep their data: beside the private folder that holds the active Omega home, never inside it.
+ * The sandbox hides such a folder from a server only when the server's own folder lies elsewhere. For the usual home this
+ * is `~/.omega-mcp-state`, and a profile has its own part of it.
+ */
+function pluginStateHome(env: NodeJS.ProcessEnv): string {
+  const home = path.resolve(connectHomeDir(env));
+  const privateFolders = [
+    path.resolve(connectBaseHomeDir(env)),
+    ...homeDirectories().flatMap((directory) => SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => path.join(directory, entry)))
+  ].filter((folder) => holds(folder, home));
+  const outermost = privateFolders.reduce((outer, folder) => (folder.length < outer.length ? folder : outer), home);
+  return path.join(`${outermost}-mcp-state`, path.relative(outermost, home));
+}
+/** Stable per-server data directory for the active Omega home. */
 export function pluginMcpSandboxStatePath(pluginId: string, serverName: string, env: NodeJS.ProcessEnv = process.env): string {
   const qualifiedName = serverName.startsWith(`${pluginId}.`) ? serverName : `${pluginId}.${serverName}`;
-  return path.join(connectHomeDir(env), "mcp-state", pluginSandboxStateName(qualifiedName));
+  return path.join(pluginStateHome(env), pluginSandboxStateName(qualifiedName));
 }
 
 /**
@@ -109,11 +139,12 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       ...(options.configuredServerNames !== undefined ? { reservedServerNames: options.configuredServerNames } : {}),
       joinPath: (root, relative) => path.resolve(root, relative)
     });
-    const sandboxAnswer = (pluginId: string): { fingerprint?: string; answer?: "allowed" | "refused"; sessionOnly?: true } => {
+    const sandboxAnswer = (pluginId: string): { pluginRoot?: string; fingerprint?: string; answer?: "allowed" | "refused"; sessionOnly?: true } => {
       const plugin = plugins.find((entry) => entry.id === pluginId);
       if (plugin === undefined) return {};
       const answer = pluginUnconfinedAnswer(plugin, env);
       return {
+        pluginRoot: plugin.root,
         fingerprint: plugin.integrity.fingerprint,
         ...(answer !== undefined ? { answer } : {}),
         ...(devPlugins.includes(plugin) ? { sessionOnly: true as const } : {})
