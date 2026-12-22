@@ -17,6 +17,7 @@ import {
   appendedChars,
   isStatusNotice,
   parseFailoverNotice,
+  TURN_LIMIT_NOTICE,
   turnFailureReason,
   type FailoverNotice,
   type TurnSettle,
@@ -73,6 +74,7 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
   let outputChars = 0;
   let thinkingSeen = "";
   let failureReason: string | undefined;
+  let hitTurnLimit = false;
   let failover: (FailoverNotice & { at: number }) | undefined;
   let reasoningLabel: string | undefined;
   let phaseLabel = "";
@@ -88,6 +90,7 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
     outputChars = 0;
     thinkingSeen = "";
     failureReason = undefined;
+    hitTurnLimit = false;
     failover = undefined;
     reasoningLabel = undefined;
     statusNotice = undefined;
@@ -111,6 +114,8 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
         ...(failureReason !== undefined ? { reason: failureReason } : {}),
       };
     }
+    if (hitTurnLimit)
+      return { outcome: "interrupted", elapsedMs, tools, outputChars, reason: "turn limit" };
     // Booting the session is not a turn, and a blink-fast command has nothing to report.
     if (/^(?:starting|compacting\b)/iu.test(firstLabel.trim())) return undefined;
     if (tools === 0 && outputChars === 0 && elapsedMs < SETTLE_REPORT_MIN_MS) return undefined;
@@ -174,6 +179,7 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
     message(role, text, at) {
       lastDataAt = at;
       if (role !== "system") return;
+      if (busy && text === TURN_LIMIT_NOTICE) hitTurnLimit = true;
       const reason = turnFailureReason(text);
       if (reason !== undefined && busy) failureReason = reason;
       const switched = parseFailoverNotice(text);

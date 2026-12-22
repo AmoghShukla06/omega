@@ -2957,7 +2957,7 @@ async function runChatCommand(
       continue;
     }
 
-    const run = runOutputWithAdditionalToolResults(output as RunOutput, memberToolTurn.additionalToolResults);
+    const run = runOutputWithAdditionalToolResults(output as RunOutput, memberToolTurn.additionalToolResults); eventStream?.stopped(run.stopReason);
     const workflowReceipt = buildChatWorkflowTurnReceipt({
       choice: workflowRun.choice,
       route: workflowRun.route,

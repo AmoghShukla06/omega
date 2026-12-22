@@ -103,7 +103,7 @@ const maxPending = 64 * 1024;
 export function createEventStream(write: (line: string) => void, options: { approvals?: boolean; recordArguments?: boolean; refusalReason?: RefusalReason } = {}) {
   let root: string | undefined, traceId: string | undefined, started = false, finished = false;
   let canBindRoot = true, completedBeforeTrace = false, respondedAt: string | undefined;
-  let outputTruncation: JsonObject | undefined;
+  let outputTruncation: JsonObject | undefined, stopReason: string | undefined; // stopReason: why the run ended early, when it did
   let unregister: (() => void) | undefined;
   const starts = new Map<string, number>();
   const callPermissions = new Map<string, { readonly requestId?: string; readonly grantId?: string }>();
@@ -177,7 +177,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
   return {
     beginAttempt(attempt: number): void {
       if (finished) return;
-      close(); canBindRoot = true; outputTruncation = undefined;
+      close(); canBindRoot = true; outputTruncation = stopReason = undefined;
       if (attempt > 1) { ensureStarted(); emit("run.retry", { attempt }); }
     },
     trace(event: TraceEvent): void {
@@ -299,8 +299,12 @@ export function createEventStream(write: (line: string) => void, options: { appr
     finish(status: "completed" | "failed" | "interrupted", output?: string, error?: string, writeFinal?: (line: string) => void): void {
       if (finished) return;
       ensureStarted(); close();
-      emit("run.finished", { status, ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}) }, undefined, writeFinal);
+      emit("run.finished", { status, ...(stopReason !== undefined ? { stop_reason: stopReason } : {}), ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}) }, undefined, writeFinal);
       finished = true;
+    },
+    /** What ended the run before the model was done (RunOutput.stopReason, or a CLI limit); run.finished carries it. */
+    stopped(reason: string | undefined): void {
+      stopReason = reason;
     },
     close
   };

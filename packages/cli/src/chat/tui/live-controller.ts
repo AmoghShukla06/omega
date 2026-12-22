@@ -640,7 +640,7 @@ import {
   createCandidateResolutionSubmissionTools,
   type CandidateResolutionSubmissionSink,
 } from "../candidate-resolution-submission-tool.js";
-import { formatWorkedSeparator } from "./turn-summary.js"; import { orchestrationScriptInspectPointer, orchestrationScriptRunIdOf } from "../orchestration-script-outcome.js";
+import { formatWorkedSeparator } from "./turn-summary.js"; import { TURN_LIMIT_NOTICE } from "./live-activity.js"; import { orchestrationScriptInspectPointer, orchestrationScriptRunIdOf } from "../orchestration-script-outcome.js";
 import { ChatSentinel, sentinelBudgetExceeded } from "../../chat-sentinel.js";
 import {
   renderSentinelCard,
@@ -11957,7 +11957,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           } const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []); if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice }); const searchedSessions = sessionSearchRecall(out?.toolResults ?? []); if (searchedSessions !== undefined) h.onMessage({ id: `mem-search-${turn}-${createIdentifierSuffix()}`, role: "system", text: formatTuiRecallSourcesLine(turnRecalledFactCount, searchedSessions) }); // a remember fact that held masked spans; chat S6: a turn that ran session_search gets one recall line counting memories and earlier sessions
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
-          turn += 1;
+          if (out?.stopReason === "turn_limit") h.onMessage({ id: `turn-limit-${turn}-${createIdentifierSuffix()}`, role: "system", text: TURN_LIMIT_NOTICE }); turn += 1;
           if (turnDiffs.length > 0) { pushBoundedUndoEntry(undoStack, { turn, diffs: [...turnDiffs] }); redoStack.length = 0; }
           const turnShellWrites = extractShellWrittenFilesFromToolResults(out?.toolResults, options.workspaceRoot);
           if (turnShellWrites.length > 0) {

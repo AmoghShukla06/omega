@@ -1804,7 +1804,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     }
     if (events !== undefined) {
       events.turn(output.usage, output.usage?.costUsd);
-      events.finish("completed", answer);
+      events.stopped(output.stopReason); events.finish("completed", answer);
     } else {
       process.stdout.write(`${answer}\n`);
     }
