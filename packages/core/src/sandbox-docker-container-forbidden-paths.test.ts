@@ -15,7 +15,9 @@ import { DockerSandbox } from "./sandbox.js";
 const REFUSAL = "Sandbox anti-leak policy forbids command referencing protected path: secrets";
 const dirs: string[] = [];
 afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((dir) => rm(path.dirname(dir), { recursive: true, force: true })));
+  await Promise.all(
+    dirs.splice(0).map((dir) => rm(path.dirname(dir), { recursive: true, force: true })),
+  );
 });
 
 async function sandbox(extra: Record<string, unknown> = {}): Promise<DockerSandbox> {
