@@ -95,3 +95,13 @@ function badMaxRetries(args: readonly string[]): string | undefined {
   if (!args.includes("--max-retries") || resolveExplicitMaxRetries(args) !== undefined) return undefined;
   return "--max-retries needs a whole number from 0 up (0 turns the retry off).";
 }
+
+/**
+ * Whether `backend` was refused for a models.json entry that is not in use although @omega/core routes a vendor of that
+ * name (cohere, bedrock, ...): such an entry never takes the vendor out of service. One line on stderr says which is used.
+ */
+function builtInVendorStandsIn(backend: string | undefined, refusal: string, env: NodeJS.ProcessEnv): boolean {
+  if (backend === undefined || !isCoreModelVendor(backend) || overlayBackendUnavailable(backend, env) !== refusal) return false;
+  process.stderr.write(`omega: ${refusal}. Using the built-in ${backend.trim()} instead.\n`);
+  return true;
+}
