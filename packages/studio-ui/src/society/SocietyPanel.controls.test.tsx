@@ -132,6 +132,21 @@ describe("the Society panel's member controls", () => {
     ]);
   });
 
+  it("clears a half-typed steer note when the screen moves to another society or member, and keeps it otherwise", async () => {
+    const both = [...FRAMES, ...FRAMES.map((frame) => ({ ...frame, society: "s2" }))];
+    const note = () => host.querySelector("input")!.value;
+    await show("cy", both, FRAMES.length);
+    await writeNote("only for s1");
+    await show("cy", FRAMES);
+    expect(note()).toBe("only for s1");
+    await show("cy", both);
+    expect(note()).toBe("");
+    await writeNote("only for cy");
+    await show("dee", both);
+    expect(note()).toBe("");
+    expect(api.societyMemberControl).not.toHaveBeenCalled();
+  });
+
   it("keeps the society and the task id of one society while the frames of two interleave", async () => {
     const task = (society: string, frame: number, taskId: string): StudioSocietyFrame =>
       ({

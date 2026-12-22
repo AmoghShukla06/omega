@@ -46,7 +46,8 @@ export function SocietyPanel({ memberId, fold, board, boardMembers, position, ta
         {current === "messages" && <MessagesTab member={member} fold={fold} />}
         {current === "cost" && <CostTab member={member} boardMember={boardMember} />}
       </PanelTabs>
-      <SocietyControls {...(runId === undefined ? {} : { runId })} society={fold.society} taskId={boardMember?.taskId ?? null} ended={fold.ended} />
+      {/* Keyed by society and member, so a half-typed steer note never follows the screen to someone else. */}
+      <SocietyControls key={JSON.stringify([fold.society, memberId])} {...(runId === undefined ? {} : { runId })} society={fold.society} taskId={boardMember?.taskId ?? null} ended={fold.ended} />
     </PanelFrame>
   );
 }
