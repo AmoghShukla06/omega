@@ -4,6 +4,8 @@
 
 Added: a model's context window and capability limits can come from the active provider account or server (`ModelContextWindowSource` and `ModelCapabilitySource` gain `"provider"`), a `RuntimeModelResponseHandler` is told which provider (`providerId`) and route answered each model response, an MCP token callback can be asked again for more scopes (`McpHttpAuthTokenContext.reason` gains `"insufficient_scope"`, with `scopes`), and `ModelProviderHttpError` takes optional rate-limit metadata as its last constructor argument.
 
+Upgrade: nothing to change for most code. Code that switches over every `ModelContextWindowSource`, `ModelCapabilitySource` or `McpHttpAuthTokenContext.reason` value should also handle `"provider"` and `"insufficient_scope"`.
+
 <!-- api-compatible: @omega/core#ModelCapabilitySource - a union that gains one value; every value it held before is still valid -->
 <!-- api-compatible: @omega/core/framework#ModelCapabilitySource - a union that gains one value; every value it held before is still valid -->
 <!-- api-compatible: @omega/core/evolution#ModelCapabilitySource - a union that gains one value; every value it held before is still valid -->

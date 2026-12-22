@@ -43,11 +43,11 @@ interface MutableChatExplorationBudget extends ChatExplorationBudget {
 }
 
 function targetFilesInRequest(request: string): string[] {
-  const matches =
-    request.match(
-      /(?<![\w])(?:\.{0,2}\/)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.[A-Za-z0-9]{1,8}(?![\w])/g,
-    ) ?? [];
-  return [...new Set(matches)].slice(0, 8);
+  // One pass over each whole path-like run: a pasted log full of `-` or `.` rules must not backtrack.
+  const files = (request.match(/[\w./-]+/g) ?? []).flatMap(
+    (run) => /^.*[\w.-]\.[A-Za-z0-9]{1,8}(?!\w)/.exec(run)?.[0] ?? [],
+  );
+  return [...new Set(files)].slice(0, 8);
 }
 
 /**

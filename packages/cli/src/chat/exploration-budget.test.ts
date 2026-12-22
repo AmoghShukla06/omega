@@ -29,6 +29,20 @@ describe("chat exploration budget", () => {
     expect(targeted).toBeLessThanOrEqual(24);
   });
 
+  it("finds the files a request names, without the text around them", () => {
+    const budget = createChatExplorationBudget(
+      "Fix src/a.ts, ../lib/b.test.tsx and ./c.mjs. Skip docs/ and README; a.ts/b is a.ts again, src/a.ts too.",
+    );
+    expect(budget.targetFiles).toEqual(["src/a.ts", "../lib/b.test.tsx", "./c.mjs", "a.ts"]);
+  });
+
+  it.each(["-", ".", "/", "a/", "a."])("reads a pasted run of %j in linear time", (unit) => {
+    const pasted = `${unit.repeat(100_000)}!`;
+    const started = performance.now();
+    estimateChatExplorationCalls(pasted);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("uses the exploration controller to stop an unchanged route before the generic cap", () => {
     const budget = createChatExplorationBudget("read a.ts");
 

@@ -38,6 +38,7 @@ import {
   COMPACTION_STRATEGIES,
   REASONING_EFFORTS,
   baseUrlProblem,
+  withoutTrailingSlashes,
   effectiveCompactionSettings,
   findOverlayModel,
   formatTokenCount,
@@ -1168,7 +1169,7 @@ async function addProvider(
   const defaultModel = flagValue(args, "--default-model");
   const provider: OverlayProvider = {
     ...(label ? { label } : {}),
-    baseUrl: baseUrl.replace(/\/+$/, ""),
+    baseUrl: withoutTrailingSlashes(baseUrl),
     ...(authEnv !== undefined
       ? { auth: { env: authEnv } }
       : credential !== undefined
@@ -1254,7 +1255,7 @@ function editProvider(args: readonly string[], io: ModelRegistryCommandIo, out: 
   if (defaultModel !== undefined && defaultModel.trim() === "") throw new UsageError("--default-model needs a value.");
   const provider: OverlayProvider = {
     ...existing,
-    ...(baseUrl !== undefined && baseUrl !== "" ? { baseUrl: baseUrl.replace(/\/+$/, "") } : {}),
+    ...(baseUrl !== undefined && baseUrl !== "" ? { baseUrl: withoutTrailingSlashes(baseUrl) } : {}),
     ...(label !== undefined ? { label: label.trim() } : {}),
     ...(headers !== undefined ? { headers } : {}),
     ...(defaultModel !== undefined ? { defaultModel: defaultModel.trim() } : {}),

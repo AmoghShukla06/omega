@@ -479,7 +479,7 @@ function validateProvider(
   } else {
     const problem = baseUrlProblem(baseUrl.trim());
     if (problem !== undefined) errors.push(`${at}.baseUrl: ${problem}`);
-    else base = baseUrl.trim().replace(/\/+$/, "");
+    else base = withoutTrailingSlashes(baseUrl.trim());
   }
   const label = own(raw, "label");
   if (
@@ -1455,4 +1455,11 @@ export function writeOverlay(
   }
   resetModelRegistryCache();
   return { ok: true, path: overlay.path };
+}
+
+/** A linear scan: `/\/+$/` backtracks on a long run of slashes inside the URL. */
+export function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (url[end - 1] === "/") end -= 1;
+  return url.slice(0, end);
 }
