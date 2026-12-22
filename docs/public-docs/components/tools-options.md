@@ -258,7 +258,7 @@ Agents can bring different tools under existing names. The app registry retains 
 
 <details><summary>Source</summary>
 
-The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:528-531`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3124`, `packages/core/src/models.ts:3237-3251`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1644-1656`, `packages/core/src/models.ts:5285-5293`, `packages/core/src/models.ts:10336-10341`).
+The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:528-531`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3130`, `packages/core/src/models.ts:3243-3257`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1650-1662`, `packages/core/src/models.ts:5291-5299`, `packages/core/src/models.ts:10342-10347`).
 
 </details>
 
@@ -498,7 +498,7 @@ Selection defaults on unless the agent's retrieval policy disables it or selects
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1794-1795`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:249-271`).
+Declaration (`packages/core/src/types.ts:1794-1795`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:251-273`).
 
 </details>
 
@@ -506,7 +506,7 @@ Declaration (`packages/core/src/types.ts:1794-1795`); shell validation, timeout 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1796-1797`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:252-271`).
+Declaration (`packages/core/src/types.ts:1796-1797`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:254-273`).
 
 </details>
 
@@ -514,7 +514,7 @@ Declaration (`packages/core/src/types.ts:1796-1797`); default, validation and co
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1798-1802`); runtime propagation (`packages/core/src/runtime.ts:8158-8159`) and separate result screening (`packages/core/src/runtime.ts:10845-10859`); shell reader (`packages/core/src/baseline-bash-tools.ts:276-288`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
+Declaration (`packages/core/src/types.ts:1798-1802`); runtime propagation (`packages/core/src/runtime.ts:8158-8159`) and separate result screening (`packages/core/src/runtime.ts:10845-10859`); shell reader (`packages/core/src/baseline-bash-tools.ts:278-290`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
 
 </details>
 

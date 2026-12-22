@@ -142,7 +142,7 @@ The [injection screen](../../production/tool-result-screen.md) reads `content` a
 
 <details><summary>Source</summary>
 
-`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3526-3531`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4401-4423`, `packages/core/src/mcp.ts:4761-4823`). The client starts the process on the first request (`packages/core/src/mcp.ts:1632-1673`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4460-4464`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:10980-10996`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2455`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1656-1659`, `packages/core/src/models.ts:3188-3193`, and for Anthropic `packages/core/src/models.ts:5288-5296`).
+`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3526-3531`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4401-4423`, `packages/core/src/mcp.ts:4761-4823`). The client starts the process on the first request (`packages/core/src/mcp.ts:1632-1673`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4460-4464`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:10980-10996`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2455`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1662-1665`, `packages/core/src/models.ts:3194-3199`, and for Anthropic `packages/core/src/models.ts:5294-5302`).
 
 </details>
 
@@ -505,7 +505,7 @@ Neither path reads project-scope servers. Empty `env` values and `authTokenEnv` 
 
 <details><summary>Source</summary>
 
-The loader and the connection (`packages/core/src/mcp-config.ts:63-257`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-197`, `packages/cli/src/cli-main.ts:1539`, `packages/cli/src/cli-main.ts:5949`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:365-380`, printed at `packages/cli/src/cli-main.ts:1565`; the worker's error: `packages/cli/src/run-mcp.ts:186-189`.
+The loader and the connection (`packages/core/src/mcp-config.ts:63-257`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-197`, `packages/cli/src/cli-main.ts:1554`, `packages/cli/src/cli-main.ts:5964`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:365-380`, printed at `packages/cli/src/cli-main.ts:1580`; the worker's error: `packages/cli/src/run-mcp.ts:186-189`.
 
 </details>
 

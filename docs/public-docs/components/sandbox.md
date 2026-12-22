@@ -102,7 +102,7 @@ A sandbox is configured by one policy object. `SandboxPolicy` is the part an age
 
 <details><summary>Source</summary>
 
-`LocalSandbox` grades each line with `createOmegaWorkerCommandApproval` (`packages/core/src/sandbox.ts:1717`), which applies the policy to the grade from `classifyOmegaCommandRisk` (`packages/core/src/worker-command-approval.ts:74`, `packages/core/src/worker-command-approval.ts:291-299`).
+`LocalSandbox` grades each line with `createOmegaWorkerCommandApproval` (`packages/core/src/sandbox.ts:1718`), which applies the policy to the grade from `classifyOmegaCommandRisk` (`packages/core/src/worker-command-approval.ts:74`, `packages/core/src/worker-command-approval.ts:291-299`).
 
 </details>
 
@@ -181,6 +181,7 @@ The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide 
 | `deleteFile(path)` | No | Deletes one file |
 | `readFileBytes(path, maxBytes)` | No | Raw bytes, at most `maxBytes` of them, so a binary file survives |
 | `realPath(path)` | No | The canonical path, so edits of one file through two names queue |
+| `searchProtection(path)` | No | What `grep` and `find_files` leave out below `path`, and the read rule each result is checked against. Without it they filter nothing |
 | `listEntries(path, options)`, `listEntriesBounded(path, options)` | No | Entries with kind, size and modification time; the bounded form returns at most `maxEntries` entries (the lexical first N) and can stop enumerating at a deadline |
 | `moveFile(from, to, options)`, `copyFile(from, to, options)` | No | Moves or copies a file, keeping its bytes; `{ overwrite: true }` replaces an existing target |
 | `deleteDirectory(path, options)` | No | Removes a directory, a non-empty one only with `{ recursive: true }`, not the root |
@@ -243,7 +244,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2429-2506`). Which members each class implements (`packages/core/src/sandbox.ts:512-540`, `packages/core/src/sandbox.ts:896`, `packages/core/src/sandbox.ts:1328-1617`, `packages/core/src/sandbox.ts:2445-2527`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9914-9940`).
+The interface (`packages/core/src/types.ts:2429-2506`). Which members each class implements (`packages/core/src/sandbox.ts:512-540`, `packages/core/src/sandbox.ts:896`, `packages/core/src/sandbox.ts:1329-1618`, `packages/core/src/sandbox.ts:2446-2528`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9914-9940`).
 
 </details>
 
@@ -289,7 +290,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6324-6354`); `NoopSandbox` (`packages/core/src/sandbox.ts:508-540`); the `mode` values (`packages/core/src/types.ts:1356-1363`); the `agent()` default (`packages/core/src/framework.ts:7668`).
+`createSandbox` (`packages/core/src/sandbox.ts:6325-6355`); `NoopSandbox` (`packages/core/src/sandbox.ts:508-540`); the `mode` values (`packages/core/src/types.ts:1356-1363`); the `agent()` default (`packages/core/src/framework.ts:7668`).
 
 </details>
 
@@ -413,7 +414,7 @@ The guard reads names. It cannot see a name that another program builds at run t
 
 <details><summary>Source</summary>
 
-What the guard walks, the wrappers it looks through and what it returns as unresolved (`packages/core/src/shell-line-guard.ts:1-35`). `LocalSandbox` runs it inside the same preflight as `run` (`packages/core/src/sandbox.ts:907-972`). The `shell` tool's `-lc` flag (`packages/core/src/baseline-bash-tools.ts:206`).
+What the guard walks, the wrappers it looks through and what it returns as unresolved (`packages/core/src/shell-line-guard.ts:1-35`). `LocalSandbox` runs it inside the same preflight as `run` (`packages/core/src/sandbox.ts:907-972`). The `shell` tool's `-lc` flag (`packages/core/src/baseline-bash-tools.ts:208`).
 
 </details>
 
@@ -536,7 +537,7 @@ The container runtime must share `root` with its VM, or the first command throws
 
 <details><summary>Source</summary>
 
-The container flags (`packages/core/src/sandbox.ts:2075-2120`); the network and environment projection (`packages/core/src/sandbox.ts:6764-6793`); the command checks in `run` (`packages/core/src/sandbox.ts:2025-2042`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6412-6523`); the file operations (`packages/core/src/sandbox.ts:2449-2472`, `packages/core/src/sandbox.ts:2709-2715`).
+The container flags (`packages/core/src/sandbox.ts:2076-2121`); the network and environment projection (`packages/core/src/sandbox.ts:6766-6795`); the command checks in `run` (`packages/core/src/sandbox.ts:2026-2043`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6413-6524`); the file operations (`packages/core/src/sandbox.ts:2450-2473`, `packages/core/src/sandbox.ts:2710-2716`).
 
 </details>
 
@@ -585,7 +586,7 @@ On native Linux Docker both lines should read `the container sees root`; the cap
 
 <details><summary>Source</summary>
 
-The check runs after `docker create` and before the container starts (`packages/core/src/sandbox.ts:2249-2261`, `packages/core/src/sandbox.ts:2349-2420`). The probe and its error (`packages/core/src/sandbox-docker-preflight.ts:134-170`, `packages/core/src/sandbox-docker-preflight.ts:173-182`).
+The check runs after `docker create` and before the container starts (`packages/core/src/sandbox.ts:2250-2262`, `packages/core/src/sandbox.ts:2350-2421`). The probe and its error (`packages/core/src/sandbox-docker-preflight.ts:134-170`, `packages/core/src/sandbox-docker-preflight.ts:173-182`).
 
 </details>
 
@@ -678,7 +679,7 @@ LangChain's shell tool takes an execution policy, and Deep Agents runs code thro
 
 <details><summary>Source</summary>
 
-Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6085-6090`); the container flags are listed under [DockerSandbox](#dockersandbox).
+Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6086-6091`); the container flags are listed under [DockerSandbox](#dockersandbox).
 
 </details>
 
@@ -706,7 +707,7 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 
 <details><summary>Source</summary>
 
-The messages are thrown in `packages/core/src/sandbox.ts:1619-1660`, `packages/core/src/sandbox.ts:1676-1700`, `packages/core/src/sandbox.ts:1727-1741`, `packages/core/src/sandbox.ts:6873-6918`, `packages/core/src/sandbox.ts:6505-6519` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:77-111`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:113-182`.
+The messages are thrown in `packages/core/src/sandbox.ts:1620-1661`, `packages/core/src/sandbox.ts:1677-1701`, `packages/core/src/sandbox.ts:1728-1742`, `packages/core/src/sandbox.ts:6875-6920`, `packages/core/src/sandbox.ts:6506-6520` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:78-112`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:114-185`.
 
 </details>
 

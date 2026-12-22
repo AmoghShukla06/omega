@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { defineTool, FileMemoryStore, InMemoryMemoryStore, isMemoryOperation, isMemoryRecord, maskedMemoryWrite, MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, MemoryWriteBlockedError,
-  screenMemoryRecordFactWrite, withFileLock, type JsonObject, type JsonValue, type MemoryRecord, type MemoryWriteMasked, type ToolDefinition } from "@omega/core";
+import { DEFAULT_EMBEDDING_WEIGHT, defineTool, FileMemoryStore, InMemoryMemoryStore, isMemoryOperation, isMemoryRecord, maskedMemoryWrite, MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, MemoryWriteBlockedError,
+  resolveDefaultMemoryEmbedder, screenMemoryRecordFactWrite, withFileLock, type JsonObject, type JsonValue, type MemoryEmbeddingKind, type MemoryRecord, type MemoryWriteMasked, type ToolDefinition } from "@omega/core";
 import type { MemoryWriteLedger } from "./memory-ledger.js";
 import { memoryProvenance } from "./memory-provenance.js";
 import { OmegaAgentSessionError, type OmegaAgentSessionErrorCode } from "./session-errors.js";
@@ -125,6 +125,19 @@ const codeOnly: Refuse = (code) => { throw Object.assign(new Error(code), { code
 const refusedAfterUnknown = (scope: string) =>
   `An earlier memory write in this run did not complete; refusing further writes to scope ${scope} in this run; nothing was written`;
 
+/**
+ * The process default embedder (installed by the host, e.g. the CLI with OMEGA_SEMANTIC_RECALL=1) as this scope's
+ * semantic leg when `memory.retrieval` names none. It is search policy only: the session never records it.
+ */
+function processDefaultRetrieval(): ResolvedMemoryRetrieval | undefined {
+  const host = resolveDefaultMemoryEmbedder();
+  if (host === undefined) return undefined;
+  const embedMany = host.embedMany;
+  return { embeddingWeight: DEFAULT_EMBEDDING_WEIGHT, embedder: { id: host.id ?? "process-default",
+    embed: (text, kind) => host.embed(text, kind),
+    ...(embedMany ? { embedMany: (texts: readonly string[], kind?: MemoryEmbeddingKind) => embedMany.call(host, texts, kind) } : {}) } };
+}
+
 /** One validated memory scope backed by core's FileMemoryStore. */
 export class MemoryScopeStore {
   /** Set when a write that started fails with an unknown outcome: further writes in this run are refused. */
@@ -133,7 +146,8 @@ export class MemoryScopeStore {
   private wholeWordsRead = false;
   private readonly retrieval: ResolvedMemoryRetrieval | undefined;
   private constructor(private readonly memory: ResolvedMemory, private readonly paths: ScopePaths) {
-    this.retrieval = memory.retrieval ? { ...memory.retrieval, embedder: memoizedEmbedder(memory.retrieval.embedder, memory.maxRecords) } : undefined;
+    const retrieval = memory.retrieval ?? processDefaultRetrieval();
+    this.retrieval = retrieval ? { ...retrieval, embedder: memoizedEmbedder(retrieval.embedder, memory.maxRecords) } : undefined;
   }
 
   /** Refuses links, foreign or hard-linked files, another workspace's scope, oversized or unreadable memory. */

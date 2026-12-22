@@ -39,8 +39,17 @@ export interface GrepArgumentPlan {
   readonly posixDropped: readonly string[];
 }
 
-/** Both argument vectors for one request, so the caller can fall back without re-deriving intent. */
-export function buildGrepArgs(request: GrepToolRequest): GrepArgumentPlan {
+/** What a search over a sandbox with protected paths adds: every line names its file, and the protected paths are left out. */
+export interface GrepProtection {
+  /** ripgrep globs that leave out the protected paths. They follow the request's own glob, because the last matching glob wins. */
+  readonly ripgrepGlobs: readonly string[];
+}
+
+/**
+ * Both argument vectors for one request, so the caller can fall back without re-deriving intent. With `protection`, the
+ * `grep` vector has no path: `find` lists what it reads.
+ */
+export function buildGrepArgs(request: GrepToolRequest, protection?: GrepProtection): GrepArgumentPlan {
   const mode = request.mode ?? "content";
   const maxColumns = Math.max(40, Math.trunc(request.maxColumns ?? GREP_DEFAULT_MAX_COLUMNS));
 
@@ -56,10 +65,13 @@ export function buildGrepArgs(request: GrepToolRequest): GrepArgumentPlan {
   if (mode === "content" && request.context !== undefined && request.context > 0) {
     ripgrep.push("--context", String(Math.min(20, Math.trunc(request.context))));
   }
+  // `--null` ends the file name with a NUL, so a line can be told from its file whatever either contains.
+  const named = protection === undefined ? [] : mode === "files" ? ["--with-filename"] : ["--with-filename", "--null"];
+  ripgrep.push(...named, ...(protection?.ripgrepGlobs ?? []).flatMap((glob) => ["--glob", glob]));
   ripgrep.push("--regexp", request.pattern, "--", request.path);
 
   const posixDropped: string[] = [];
-  const posix = ["-r", "-I"];
+  const posix = ["-r", "-I", ...(protection === undefined ? [] : mode === "files" ? ["-H"] : ["-H", "--null"])];
   if (mode === "content") posix.push("-n");
   if (mode === "files") posix.push("-l");
   if (mode === "count") posix.push("-c");
@@ -83,7 +95,7 @@ export function buildGrepArgs(request: GrepToolRequest): GrepArgumentPlan {
     posixDropped.push("Perl-style regex syntax (\\d, (?...), lazy quantifiers); use POSIX forms such as [0-9]");
   }
   posixDropped.push(`per-line length cap of ${maxColumns} characters`);
-  posix.push("-e", request.pattern, "--", request.path);
+  posix.push("-e", request.pattern, "--", ...(protection === undefined ? [request.path] : []));
 
   return { ripgrep, posix, posixDropped };
 }

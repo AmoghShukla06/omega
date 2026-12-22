@@ -93,7 +93,7 @@ The sandbox decides what the child can see. Unless you set `inheritEnv: true`, w
 
 <details><summary>Source</summary>
 
-The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1024-1034`) and the status mapping (`packages/core/src/subagents.ts:1105-1109`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:588-590`, `packages/core/src/sandbox.ts:937-940`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:6726-6762`); `describeConfinement` (`packages/core/src/sandbox.ts:556-559`, `packages/core/src/sandbox.ts:688-703`).
+The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1024-1034`) and the status mapping (`packages/core/src/subagents.ts:1105-1109`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:588-590`, `packages/core/src/sandbox.ts:937-940`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:6728-6764`); `describeConfinement` (`packages/core/src/sandbox.ts:556-559`, `packages/core/src/sandbox.ts:688-703`).
 
 </details>
 

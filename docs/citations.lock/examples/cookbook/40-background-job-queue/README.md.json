@@ -5,13 +5,13 @@
     "examples/cookbook/40-background-job-queue/README.md": {
       "examples/cookbook/40-background-job-queue/index.mjs:157": [{ "text": "return liveOrScripted({ scripted: { id: \"scripted-triage\", turns: TRIAGE_TURNS }, maxCalls: 3 });", "sha": "c26818428fba" }],
       "examples/cookbook/40-background-job-queue/index.mjs:166": [{ "text": "const runtime = new OmegaRuntime({ tools, providers: new ProviderRegistry().register(model), maxTurns: 1 });", "sha": "00cc75eeb38d" }],
-      "packages/cli/src/cli-main.ts:1486-1500": [{ "text": "if (command === \"threads\") {", "sha": "f855d1082b1a" }],
-      "packages/cli/src/cli-main.ts:1548-1562": [{ "text": "return;", "sha": "dccbfa16b8ba" }],
-      "packages/cli/src/cli-main.ts:5935-5936": [{ "text": "await runProcessCommand(command);", "sha": "d7f4745bf040" }],
-      "packages/cli/src/cli-main.ts:5957-5961": [{ "text": "plan: PersonalServicePlan,", "sha": "227283889ede" }],
-      "packages/cli/src/cli-main.ts:5962-5977": [{ "text": "action: options.action,", "sha": "372bfee69d2b" }],
-      "packages/cli/src/cli-main.ts:6014-6020": [{ "text": "applied.push(action.id);", "sha": "b5f45f97e35e" }],
-      "packages/cli/src/cli-main.ts:7697-7764": [{ "text": "? { parentRunId: resumeCheckpoint.runId }", "sha": "b236db5222a3" }],
+      "packages/cli/src/cli-main.ts:1501-1515": [{ "text": "if (command === \"threads\") {", "sha": "f855d1082b1a" }],
+      "packages/cli/src/cli-main.ts:1563-1577": [{ "text": "return;", "sha": "dccbfa16b8ba" }],
+      "packages/cli/src/cli-main.ts:5950-5951": [{ "text": "await runProcessCommand(command);", "sha": "d7f4745bf040" }],
+      "packages/cli/src/cli-main.ts:5972-5976": [{ "text": "plan: PersonalServicePlan,", "sha": "227283889ede" }],
+      "packages/cli/src/cli-main.ts:5977-5992": [{ "text": "action: options.action,", "sha": "372bfee69d2b" }],
+      "packages/cli/src/cli-main.ts:6029-6035": [{ "text": "applied.push(action.id);", "sha": "b5f45f97e35e" }],
+      "packages/cli/src/cli-main.ts:7712-7779": [{ "text": "? { parentRunId: resumeCheckpoint.runId }", "sha": "b236db5222a3" }],
       "packages/cli/src/delegated-work-artifact-store.ts:29-31": [{ "text": "export function isSqliteStorePath(storePath: string): boolean {", "sha": "9232e56366e5" }],
       "packages/cli/src/run-stores.ts:16-20": [{ "text": "export async function durableRunStoreFromPath(storePath: string): Promise<DurableRunStore> {", "sha": "d294db6b8fe5" }],
       "packages/cli/src/worker-exit-code.ts:13-18": [{ "text": "/** Every drained run finished; nothing failed. */", "sha": "565f50dfdc82" }],
@@ -30,9 +30,9 @@
       "packages/core/src/runs.ts:791-797": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "615d99fc90c3" }],
       "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
       "packages/core/src/runtime.ts:6145-6157": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
-      "packages/core/src/sqlite.ts:1582-1587": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "afb3aea82b18" }],
-      "packages/core/src/sqlite.ts:1626-1637": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }],
-      "packages/core/src/sqlite.ts:2539-2552": [{ "text": "try {", "sha": "ffda07dc4477" }]
+      "packages/core/src/sqlite.ts:1582-1587": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "33cd668acd2c" }],
+      "packages/core/src/sqlite.ts:1632-1643": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }],
+      "packages/core/src/sqlite.ts:2545-2558": [{ "text": "try {", "sha": "ffda07dc4477" }]
     }
   }
 }

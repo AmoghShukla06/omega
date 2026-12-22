@@ -71,7 +71,7 @@
       "packages/core/src/tracing.ts:46-133": [{ "text": "export class InMemoryTraceSink implements TraceStore {", "sha": "1c45f338cc31" }],
       "packages/core/src/tracing.ts:7-18": [{ "text": "/**", "sha": "f94105823819" }],
       "packages/core/src/types.ts:1683-1747": [{ "text": "* Removing a whole capped draft is a redaction with `draftDisposition: \"discarded\"`.", "sha": "c1fa05d2b70f" }],
-      "packages/core/src/types.ts:2430-2593": [{ "text": "/** Which kind of sandbox this is: `none`, `local`, `docker` or `remote`. */", "sha": "9f503ab170a1" }],
+      "packages/core/src/types.ts:2430-2593": [{ "text": "/** Which kind of sandbox this is: `none`, `local`, `docker` or `remote`. */", "sha": "08152a7f3855" }],
       "packages/core/src/types.ts:2595-2606": [{ "text": "| \"model.route.policy_applied\"", "sha": "3851ce3dd58e" }],
       "packages/core/src/workflow.ts:1440-1442": [{ "text": "try {", "sha": "5bab2151df29" }],
       "packages/core/src/workflow.ts:2029-2067": [{ "text": "} catch (error) {", "sha": "1d38b744945f" }],

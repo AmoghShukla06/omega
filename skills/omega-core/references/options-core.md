@@ -4382,7 +4382,7 @@ Fields: `id`, `name`, `description`, `members`, `metadata`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/named-team.ts`; reached from `runNamedTeam(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `loadTeam`, `executeMember`, `integrator`, `workerExecutorSpendLedgerId`, `planner`, `signal`, `limits`, `runId`, `recordTo`, `onModelStreamEvent`.
+Fields: `loadTeam`, `executeMember`, `integrator`, `maxConcurrentSubtasks`, `workerExecutorSpendLedgerId`, `planner`, `signal`, `limits`, `runId`, `recordTo`, `onModelStreamEvent`.
 
 ## NamedTeamToolsOptions
 

@@ -74,7 +74,7 @@ Automatic conversation writes use `writeScope` if it names a supported scope and
 
 <details><summary>Source</summary>
 
-Policy declaration: `packages/memory/src/types.ts:87-229`. Recall identity: `packages/core/src/contexts.ts:241-253`. Automatic write scope: `packages/core/src/runtime.ts:11873-11891`.
+Policy declaration: `packages/memory/src/types.ts:87-229`. Recall identity: `packages/core/src/contexts.ts:240-252`. Automatic write scope: `packages/core/src/runtime.ts:11873-11891`.
 
 </details>
 

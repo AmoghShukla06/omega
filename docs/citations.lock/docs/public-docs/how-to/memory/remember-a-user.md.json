@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/remember-a-user.md": {
-      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/contexts.ts:346": [{ "text": "return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built;", "sha": "ef2c8b74d912" }],
-      "packages/core/src/contexts.ts:4104": [{ "text": "const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };", "sha": "b5be3297eb6f" }],
-      "packages/core/src/contexts.ts:702-715": [{ "text": "async function sharedMemoryBlocksForRequest(request: ContextAssemblyRequest, sharedBlockIds: readonly string[]): Promise<ContextPackBlockEntry[]> {", "sha": "fd3882042a37" }],
-      "packages/core/src/contexts.ts:716-723": [{ "text": "// Fail closed on identity. The store's block filter skips the owner (and workspace) check when the", "sha": "1cb9ec0c990a" }],
+      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/contexts.ts:345": [{ "text": "return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built;", "sha": "ef2c8b74d912" }],
+      "packages/core/src/contexts.ts:4103": [{ "text": "const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };", "sha": "b5be3297eb6f" }],
+      "packages/core/src/contexts.ts:701-714": [{ "text": "async function sharedMemoryBlocksForRequest(request: ContextAssemblyRequest, sharedBlockIds: readonly string[]): Promise<ContextPackBlockEntry[]> {", "sha": "fd3882042a37" }],
+      "packages/core/src/contexts.ts:715-722": [{ "text": "// Fail closed on identity. The store's block filter skips the owner (and workspace) check when the", "sha": "1cb9ec0c990a" }],
       "packages/core/src/runtime.ts:9734-9748": [{ "text": "turn,", "sha": "64b0423d5ae6" }],
       "packages/core/src/runtime.ts:9769-9784": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
       "packages/core/src/types.ts:1511": [{ "text": "readonly userId?: string;", "sha": "00ba8e43acb9" }],
