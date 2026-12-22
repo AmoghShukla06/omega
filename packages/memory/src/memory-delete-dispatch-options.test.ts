@@ -16,20 +16,23 @@ const hooks = vi.hoisted(() => ({
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   return {
     ...actual,
     async symlink(...args: Parameters<typeof actual.symlink>) {
+      const target = storePathOf(args[1]);
       try {
         await actual.symlink(...args);
-        if (String(args[1]) === hooks.dispatchPath) hooks.acquired += 1;
+        if (target === hooks.dispatchPath) hooks.acquired += 1;
       } catch (error) {
-        if (String(args[1]) === hooks.dispatchPath && (error as NodeJS.ErrnoException).code === "EEXIST") hooks.contended?.();
+        if (target === hooks.dispatchPath && (error as NodeJS.ErrnoException).code === "EEXIST") hooks.contended?.();
         throw error;
       }
     },
     async readFile(...args: Parameters<typeof actual.readFile>) {
+      const target = storePathOf(args[0]);
       const bytes = await actual.readFile(...args);
-      if (String(args[0]) === hooks.publicationPath && hooks.beforeOwnershipCheck !== undefined) {
+      if (target === hooks.publicationPath && hooks.beforeOwnershipCheck !== undefined) {
         const notify = hooks.beforeOwnershipCheck;
         hooks.beforeOwnershipCheck = undefined;
         notify();
