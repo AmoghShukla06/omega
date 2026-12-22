@@ -50,7 +50,7 @@ import {
   type JsonObject, type MemoryDeletionReceipt,
   type MemoryRecord
 } from "@omega/core";
-import { eraseMediaFiles, type ErasedMediaFile } from "./memory-erase-media.js";
+import { eraseMediaFiles, type ErasedMediaFile } from "./memory-erase-media.js"; import type { ChatFilesPlace, ForgottenFiles } from "./chat/forget-original-files.js"; import type { MemoryStore } from "@omega/core";
 import { MEMORY_ERASE_USAGE } from "./memory-erase-usage.js";
 import { maskEchoedValue } from "./environment-variable-name.js";
 import { parseStrictFlags, refuseStrictFlags, type StrictFlagTable } from "./strict-flags.js";
@@ -743,11 +743,7 @@ interface EraseTarget {
  */
 async function openEraseStores(explicit: string | undefined): Promise<ReadonlyArray<{ readonly storePath: string; readonly store: FileMemoryStore }>> {
   if (explicit !== undefined) return [{ storePath: explicit, store: new FileMemoryStore(explicit) }];
-  const cwd = process.cwd();
-  const [{ resolveMemoryStorePath }, { loadChatConfig }, migration] = await Promise.all([import("./chat/memory-store-path.js"), import("./chat/config.js"), import("./user-data-migration.js")]);
-  const routes = loadChatConfig(cwd).memory?.backends ?? [];
-  const all = [...new Set([DEFAULT_STORE, CHAT_STORE, resolveMemoryStorePath([], cwd), ...routes.map((route) => route.path)].map((file) => path.resolve(cwd, file)))]
-    .map((file) => { const relative = path.relative(cwd, file); return relative.startsWith("..") ? file : relative; });
+  const [all, migration] = await Promise.all([defaultStorePaths(process.cwd(), process.env, []), import("./user-data-migration.js")]);
   const present = all.filter((file) => existsSync(file));
   for (const file of present) {
     if (migration.needsPlaintextMemoryMigration(file, process.env)) await migration.ensureMemoryStoreMigrated(file, { env: process.env, notice: (line) => { process.stderr.write(`${line}\n`); } });
@@ -793,6 +789,7 @@ function mergeRechecks(results: readonly MemoryDeletionReceiptRecheck[]): Memory
 function eraseSelectedMedia(targets: readonly EraseTarget[], explicit: string | undefined, dryRun: boolean): Promise<readonly ErasedMediaFile[]> {
   const records = targets.flatMap((target) => target.records);
   return eraseMediaFiles({
+    root: process.cwd(),
     records,
     storePaths: targets.map((target) => target.storePath),
     stores: async () => [...targets, ...(explicit !== undefined ? await openEraseStores(undefined) : [])].map(({ store }) => store),
@@ -853,4 +850,52 @@ function mediaLines(files: readonly ErasedMediaFile[], verbose: boolean): string
     ...rows.map(({ file, erased, reason }) => `  original file ${erased ? `in ${shown(path.dirname(file))}/` : shown(file)} ${erased ? "erased" : reason !== undefined ? `NOT erased: ${reason}` : "would be erased"}`),
     ...(files.length > rows.length ? [`  … ${files.length - rows.length} more original files (all with --verbose)`] : [])
   ];
+}
+
+/** Every file memory goes to by default in `cwd`, whether it exists or not: relative to `cwd` when it is in it. `args` can name another chat store. */
+async function defaultStorePaths(cwd: string, env: NodeJS.ProcessEnv, args: readonly string[]): Promise<string[]> {
+  const [{ resolveMemoryStorePath }, { loadChatConfig }] = await Promise.all([import("./chat/memory-store-path.js"), import("./chat/config.js")]);
+  const routes = loadChatConfig(cwd, env).memory?.backends ?? [];
+  const files = [DEFAULT_STORE, CHAT_STORE, resolveMemoryStorePath([], cwd, env), resolveMemoryStorePath(args, cwd, env), ...routes.map((route) => route.path)];
+  return [...new Set(files.map((file) => path.resolve(cwd, file)))].map((file) => {
+    const relative = path.relative(cwd, file);
+    return relative.startsWith("..") ? file : relative;
+  });
+}
+
+// ---- the original files of what a chat forgets ----
+
+/** What a chat says under a kept original file. */
+const FORGET_KEPT_FILE_HINT = "  The original file named above is kept. Erase the memory that uses it, or delete the file yourself when nothing needs it.";
+/** What a chat says when `/forget undo` cannot bring everything back. */
+const FORGET_ERASED_FILE_HINT = "  /forget undo restores the memory, not an erased original file.";
+
+/**
+ * The original files of the memories a chat forgot, by the rules of {@link eraseSelectedMedia}: every default store is read, and the
+ * chat's own `memory`, which a host may supply. A chat is no place to upgrade a store file, so one that still needs it is read as it is.
+ */
+export async function eraseOriginalFilesOfForgotten(forgotten: readonly MemoryRecord[], memory: MemoryStore, place: ChatFilesPlace, dryRun: boolean): Promise<ForgottenFiles> {
+  const { workspaceRoot: root, env, args } = place;
+  const [storePaths, { needsPlaintextMemoryMigration }] = await Promise.all([defaultStorePaths(root, env, args), import("./user-data-migration.js")]);
+  const media = await eraseMediaFiles({
+    root,
+    records: forgotten,
+    storePaths,
+    stores: async () => [memory, ...storePaths.map((file) => path.resolve(root, file)).filter((file) => existsSync(file))
+      .map((file) => new FileMemoryStore(file, needsPlaintextMemoryMigration(file, env) ? { encryption: false } : {}))],
+    mayName: (record) => forgotten.some((target) => couldOwn(record, target)),
+    deleted: true,
+    dryRun
+  });
+  const receipts = new Map<string, JsonObject[]>();
+  for (const { id } of forgotten) {
+    const { mediaFiles } = mediaBody(media.filter((file) => file.recordIds.includes(id)));
+    if (mediaFiles !== undefined) receipts.set(id, mediaFiles);
+  }
+  const kept = new Set(media.filter((file) => file.reason !== undefined).flatMap((file) => file.recordIds));
+  return {
+    receipts,
+    kept,
+    lines: [...mediaLines(media, true), ...(kept.size > 0 ? [FORGET_KEPT_FILE_HINT] : []), ...(media.some((file) => file.reason === undefined) ? [FORGET_ERASED_FILE_HINT] : [])]
+  };
 }

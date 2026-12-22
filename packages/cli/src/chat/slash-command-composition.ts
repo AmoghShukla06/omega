@@ -1219,7 +1219,7 @@ export function createChatSlashComposition(
     ...(input.config.memoryPolicy !== undefined ? { memoryPolicy: input.config.memoryPolicy } : {}),
     json: input.json,
     io: io,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt, files: { workspaceRoot: input.workspaceRoot, args: input.args, env: io.env ?? process.env },
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
   const memoryIngestSlashCommand = createMemoryIngestSlashCommand<ChatSlashContext>({

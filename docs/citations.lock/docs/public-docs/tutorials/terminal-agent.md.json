@@ -31,7 +31,7 @@
       "packages/cli/src/chat/learning-workflow.ts:61": [{ "text": "const leadIn = /^(always|from now on|going forward|remember|in this project)\\b[:,]?\\s*(.+)$/i.exec(line);", "sha": "5273beaccfee" }],
       "packages/cli/src/chat/learning-workflow.ts:72-99": [{ "text": "export async function learnConvention(input: LearnConventionInput): Promise<ChatLearnedRecord | undefined> {", "sha": "c90f40db47d7" }],
       "packages/cli/src/chat/memory-tools.ts:228-269": [{ "text": "return [", "sha": "88962f5c1ba3" }],
-      "packages/cli/src/chat/memory-tools.ts:517-542": [{ "text": "async function ownReplacedFacts(deps: ChatMemoryToolsDeps, input: unknown): Promise<string[] | undefined> {", "sha": "151cefbfc87a" }],
+      "packages/cli/src/chat/memory-tools.ts:529-554": [{ "text": "async function ownReplacedFacts(deps: ChatMemoryToolsDeps, input: unknown): Promise<string[] | undefined> {", "sha": "151cefbfc87a" }],
       "packages/cli/src/chat/operator-state.ts:81-84": [{ "text": "case \"default\": return \"default (ask) — high-risk actions prompt, except read-only browser steps (/browser) and approvals you already granted\";", "sha": "f654894d0e26" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],

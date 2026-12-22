@@ -567,7 +567,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         return {
           kind: "usage",
           command: "/forget",
-          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches and asks before erasing; --yes skips confirmation; /forget undo restores the last forget."
+          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches and asks before erasing; --yes skips confirmation; /forget undo restores the last forget, but not the original file of an ingested document it erased."
         };
       }
       const hasArgs = parts.length > 1;

@@ -1,5 +1,5 @@
 /**
- * The original files an ingest saved, for `omega memory erase`.
+ * The original files an ingest saved, for `omega memory erase`, `omega memory delete --erase` and a forget in the chat.
  *
  * `/ingest` and `omega memory ingest` keep the PDF, image or recording they read in `.omega/media-vault`, one file per content and
  * tenant, with a `<sha256>.meta.json` beside it that lists the memories made from it. An erase deletes such a file with the last
@@ -24,14 +24,25 @@ import {
   writeSync,
 } from "node:fs";
 import path from "node:path";
-import type { FileMemoryStore, MemoryRecord } from "@omega/core";
+import type { MemoryRecord } from "@omega/core";
 
 /** Where `/ingest` and `omega memory ingest` keep the original files, unless `--vault` names another folder. */
 const MEDIA_VAULT_DIR = ".omega/media-vault";
 
+/** What is read of a store that can use the vault. A chat's host may supply one with no operation log and no parked memories. */
+export interface MediaUseStore {
+  list(scope: undefined, options: { readonly allTenants: true }): Promise<readonly MemoryRecord[]>;
+  listTombstones?(options: {
+    readonly allTenants: true;
+  }): Promise<readonly { readonly id: string }[]>;
+  listOperations?(query: {
+    readonly kind: "record.delete";
+  }): Promise<readonly { readonly memoryId?: string }[]>;
+}
+
 /** What an erase did with one original file. */
 export interface ErasedMediaFile {
-  /** Its path. For the screen and only while the file is there: the name is the SHA-256 of its content, so no receipt holds it. */
+  /** Its path, from the project directory when it is in it. For the screen and only while the file is there: the name is the SHA-256 of its content, so no receipt holds it. */
   readonly file: string;
   /** The erased memories that were made from it. */
   readonly recordIds: readonly string[];
@@ -40,8 +51,16 @@ export interface ErasedMediaFile {
   readonly reason?: string;
 }
 
+interface Vault {
+  /** The folder, as an absolute path. */
+  readonly folder: string;
+  /** The folder as the answer names it. */
+  readonly shown: string;
+}
+
 interface MediaFile {
-  readonly vault: string;
+  readonly vault: Vault;
+  /** The file, as an absolute path. */
   readonly file: string;
   readonly ref: string;
   /** The memories its `.meta.json` lists, or undefined when that cannot be read. */
@@ -52,12 +71,16 @@ interface MediaFile {
 export interface EraseMediaOptions {
   /** The selected records, as they read before the erase. */
   readonly records: readonly MemoryRecord[];
-  /** The store files they are in: the vault beside each is read, and the one in this directory. */
+  /** The project directory: the vault in it is read, and relative store paths start there. */
+  readonly root: string;
+  /** The store files they are in: the vault beside each is read too. */
   readonly storePaths: readonly string[];
   /** Every store whose memories can use the vault. Called only when a file belongs to a selected record. */
-  readonly stores: () => Promise<readonly FileMemoryStore[]>;
+  readonly stores: () => Promise<readonly MediaUseStore[]>;
   /** Whether a record that still uses a file may be named to the person who runs the erase. */
   readonly mayName: (record: MemoryRecord) => boolean;
+  /** Whether every selected record is known to be deleted, so that no operation log has to show it. */
+  readonly deleted?: boolean;
   /** Report only: the selected records count as gone, and no file is touched. */
   readonly dryRun: boolean;
 }
@@ -69,7 +92,7 @@ export async function eraseMediaFiles(
   const files =
     options.records.length === 0
       ? []
-      : vaultsOf(options.storePaths).flatMap((vault) => mediaFilesOf(vault, options.records));
+      : vaultsOf(options).flatMap((vault) => mediaFilesOf(vault, options.records));
   if (files.length === 0) return [];
   let usedBy: (file: MediaFile) => string | undefined;
   try {
@@ -81,7 +104,7 @@ export async function eraseMediaFiles(
     const reason =
       usedBy(media) ?? unsafeReason(media) ?? (options.dryRun ? undefined : remove(media.file));
     return {
-      file: media.file,
+      file: path.join(media.vault.shown, path.relative(media.vault.folder, media.file)),
       recordIds: media.recordIds,
       erased: !options.dryRun && reason === undefined,
       ...(reason !== undefined ? { reason } : {}),
@@ -90,19 +113,23 @@ export async function eraseMediaFiles(
 }
 
 /** The vaults that exist, each once. */
-function vaultsOf(storePaths: readonly string[]): string[] {
+function vaultsOf({ root, storePaths }: EraseMediaOptions): Vault[] {
   const vaults = [
     MEDIA_VAULT_DIR,
     ...storePaths.map((file) => path.join(path.dirname(file), "media-vault")),
-  ].filter((vault) => existsSync(vault));
-  return [...new Map(vaults.reverse().map((vault) => [realpathSync(vault), vault])).values()];
+  ]
+    .map((shown) => ({ folder: path.resolve(root, shown), shown }))
+    .filter(({ folder }) => existsSync(folder));
+  return [
+    ...new Map(vaults.reverse().map((vault) => [realpathSync(vault.folder), vault])).values(),
+  ];
 }
 
 /** The files of `vault` made from `records`: the ones that list a record's id, or that a record names. */
-function mediaFilesOf(vault: string, records: readonly MemoryRecord[]): MediaFile[] {
+function mediaFilesOf(vault: Vault, records: readonly MemoryRecord[]): MediaFile[] {
   const texts = records.map((record) => ({ id: record.id, text: JSON.stringify(record) }));
   // <org>/<workspace>/<tenant hash>/<sha256>.blob
-  let folders = [vault];
+  let folders = [vault.folder];
   for (let depth = 0; depth < 3; depth += 1)
     folders = folders.flatMap((folder) => namesIn(folder).map((name) => path.join(folder, name)));
   return folders.flatMap((folder) =>
@@ -153,11 +180,12 @@ async function readUses(
   const deleted = new Set<string>();
   for (const store of await options.stores()) {
     live.push(...(await store.list(undefined, { allTenants: true })));
-    for (const { id } of await store.listTombstones({ allTenants: true })) parked.add(id);
-    for (const { memoryId } of await store.listOperations({ kind: "record.delete" }))
+    for (const { id } of (await store.listTombstones?.({ allTenants: true })) ?? []) parked.add(id);
+    for (const { memoryId } of (await store.listOperations?.({ kind: "record.delete" })) ?? [])
       if (memoryId !== undefined) deleted.add(memoryId);
   }
-  if (options.dryRun) for (const { id } of options.records) deleted.add(id);
+  if (options.dryRun || options.deleted === true)
+    for (const { id } of options.records) deleted.add(id);
   const others = (
     options.dryRun
       ? live.filter((record) => !options.records.some(({ id }) => id === record.id))
@@ -184,11 +212,14 @@ async function readUses(
 /** Why the file at `file` must not be opened for writing: a link would lead out of the vault, a second name shares its bytes. */
 function unsafeReason({ vault, file }: MediaFile): string | undefined {
   try {
-    if (lstatSync(vault).isSymbolicLink()) return "it is reached through a link";
-    const root = realpathSync(vault);
+    if (lstatSync(vault.folder).isSymbolicLink()) return "it is reached through a link";
+    const root = realpathSync(vault.folder);
     for (const target of [file, metaPath(file)]) {
       const stat = lstatSync(target);
-      if (!stat.isFile() || realpathSync(target) !== path.join(root, path.relative(vault, target)))
+      if (
+        !stat.isFile() ||
+        realpathSync(target) !== path.join(root, path.relative(vault.folder, target))
+      )
         return "it is reached through a link";
       if (stat.nlink !== 1) return "another file name shares its content (a hard link)";
     }

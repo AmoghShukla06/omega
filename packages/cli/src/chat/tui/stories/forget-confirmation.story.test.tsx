@@ -65,4 +65,29 @@ describe("story: /forget confirmation honesty (ChatApp)", () => {
     expect(lines[bravo]).not.toContain("proof");
     expect(lines[charlie]).not.toContain("proof");
   });
+
+  it("names the original file before the erase, and says once that it was kept", async () => {
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const kept = "  original file .omega/media-vault/scan.blob NOT erased: another memory still uses it";
+    const controller = {
+      ...base,
+      async previewForgetUserFact(_query: string) {
+        return ["page one", "page two"].map((content) => ({ content, derived: false, files: ["  original file scan.blob would be erased"] }));
+      },
+      async forgetUserFact(_query: string) {
+        return ["page one", "page two"].map((content) => ({ content, proofSha256: "", verified: false, files: [kept] }));
+      }
+    };
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/forget page");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Confirm with /forget confirm"));
+    expect(lastFrame()!.match(/original file scan\.blob would be erased/gu)).toHaveLength(1);
+    await submitSlashLine(stdin, lastFrame, "/forget confirm");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("forgot 2 things"));
+    expect(lastFrame()!.match(/NOT erased: another memory still uses it/gu)).toHaveLength(1);
+    expect(lastFrame()).not.toContain("re-read-confirmed");
+  });
 });

@@ -1150,7 +1150,7 @@ async function runChatCommand(
   const memoryTools = createChatMemoryTools({
     memory,
     ...(sharedSocietyBrain !== undefined ? { brain: sharedSocietyBrain } : {}),
-    workspaceId: toolWorkspaceId,
+    workspaceId: toolWorkspaceId, files: { workspaceRoot, args, env: chatEnv },
     ...(userId !== undefined ? { userId } : {}),
     ...(config.memoryPolicy !== undefined ? { memoryPolicy: config.memoryPolicy } : {}),
     agentId: CHAT_AGENT_ID,

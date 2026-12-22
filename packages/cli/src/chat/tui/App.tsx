@@ -3847,7 +3847,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               type: "system",
               text: gone.length === 0
                 ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
-                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
+                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${(gone[0]?.files ?? []).map((line) => `\n${line}`).join("")}${undoHint}`
             });
           }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
         };
@@ -3876,7 +3876,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             return;
           }
           pendingForgetQueryRef.current = query;
-          const items = targets.map((t) => `  • ${t.content}${t.derived ? " [derived]" : ""}`).join("\n");
+          const items = [...targets.map((t) => `  • ${t.content}${t.derived ? " [derived]" : ""}`), ...(targets[0]!.files ?? [])].join("\n");
           dispatch({
             type: "system",
             text: `◇  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`

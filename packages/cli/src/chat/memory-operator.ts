@@ -3,10 +3,11 @@
  * One list / remember / forget / search contract so the two surfaces cannot drift.
  * Does not rewrite the core memory store.
  */
-import type { MemoryRecord, MemoryStore } from "@omega/core";
+import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
 import { ownField } from "../own-fields.js";
+import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
@@ -32,6 +33,8 @@ export interface MemoryProjectScope {
   readonly agentId: string;
   /** the chat's `--user`; facts go to scope "user" with this owner. Absent: no user. */
   readonly userId?: string;
+  /** Where a forget finds the original files of ingested documents. Absent: it erases none, and says that one was kept. */
+  readonly files?: ChatFilesPlace;
 }
 
 export type MemoryInspectKind = "fact" | "convention" | "session" | "other";
@@ -154,8 +157,19 @@ export interface ForgetTargetPlan {
   readonly all: readonly MemoryRecord[];
 }
 
+/** One erased memory. `mediaFiles` is what happened to the original file it was made from, as in the receipt of `omega memory delete --erase`. */
+export interface ForgottenFact {
+  readonly content: string;
+  readonly proofSha256: string;
+  /** False while an original file it was made from is kept, too. */
+  readonly verified: boolean;
+  readonly mediaFiles?: JsonObject[];
+}
+
 export interface ForgetReport {
-  readonly erased: readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[];
+  readonly erased: readonly ForgottenFact[];
+  /** The original files, for the screen: a kept one is named with its path. Absent when there is none. */
+  readonly fileLines?: readonly string[];
   /** Facts the operator asked to forget that are STILL in the store. Never silently dropped. */
   readonly failed: readonly ForgetFailure[];
   /** Full erased records captured immediately before deletion so `/forget undo` can restore them. */
@@ -242,7 +256,7 @@ export async function forgetUserFactsReport(
   if (needle.length === 0) return { erased: [], failed: [], snapshots: [] };
   const plan = await planForgetTargets(store, needle, ctx);
   const targets = plan.all;
-  const erased: Array<{ content: string; proofSha256: string; verified: boolean }> = [];
+  const erased: ForgottenFact[] = [];
   const failed: ForgetFailure[] = [];
   const snapshots: MemoryRecord[] = [];
   for (const record of targets) {
@@ -258,7 +272,18 @@ export async function forgetUserFactsReport(
       failed.push({ content: record.content, id: record.id, reason: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { erased, failed, snapshots };
+  // After the last delete, so a document kept as several memories goes with them.
+  const files = await eraseForgottenFiles(snapshots, store, ctx.files);
+  return {
+    erased: erased.map((item, index) => {
+      const { id } = snapshots[index]!;
+      const mediaFiles = files.receipts.get(id);
+      return { ...item, verified: item.verified && !files.kept.has(id), ...(mediaFiles !== undefined ? { mediaFiles } : {}) };
+    }),
+    failed,
+    snapshots,
+    ...(files.lines.length > 0 ? { fileLines: files.lines } : {})
+  };
 }
 
 /** Share of an erased fact's content terms a derived record must repeat to count as a paraphrase of it. */
@@ -317,7 +342,7 @@ export async function forgetVerifiedUserFacts(
   store: MemoryStore,
   query: string,
   ctx: MemoryProjectScope
-): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]> {
+): Promise<readonly ForgottenFact[]> {
   return (await forgetUserFactsReport(store, query, ctx)).erased;
 }
 

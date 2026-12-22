@@ -156,7 +156,7 @@ import {
 } from "../turn-tool-call-budget.js";
 import { loadTuiSimFixtureTools } from "../tui-sim-fixture-tools.js";
 import { createChatMemoryTools, withIncognitoMemoryWrites } from "../memory-tools.js";
-import { withChatMemoryWritePolicy } from "../chat-memory-policy.js";
+import { withChatMemoryWritePolicy } from "../chat-memory-policy.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "../forget-original-files.js";
 import { KnownCredentialMemoryWriteRefusedError, withKnownCredentialMemoryWrites } from "../known-credential-memory.js";
 import { clearRestoredToolFailureLessons, recallWithOperationalLessons } from "./operational-lesson-recall.js";
 import {
@@ -4194,7 +4194,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // The tool surface the runtime sends (bound at startup), so every rebuilt agent prompt agrees with it.
   let liveToolSurface: ChatToolSurface | undefined;
   // the chat's `--user`, resolved once at startup beside `workspaceId`; absent names no user.
-  let userId: string | undefined;
+  let userId: string | undefined; const chatFilesPlace: ChatFilesPlace = { workspaceRoot: options.workspaceRoot, args: options.args, env: options.io.env ?? process.env };
   let liveConfiguredMemoryPolicy: ChatMemoryPolicy | undefined;
   let liveRegisteredSlashCommandsFn: () => readonly string[] = () =>
     TUI_NATIVE_COMMANDS.map((command) => command.name);
@@ -6450,7 +6450,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const memoryTools = createChatMemoryTools({
           memory,
           ...(brain !== undefined ? { brain } : {}),
-          workspaceId,
+          workspaceId, files: chatFilesPlace,
           ...(userId !== undefined ? { userId } : {}),
           ...(liveConfiguredMemoryPolicy !== undefined ? { memoryPolicy: liveConfiguredMemoryPolicy } : {}),
           agentId: CHAT_AGENT_ID,
@@ -14213,7 +14213,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // proof (SHA-256 of the erased content, re-read-confirmed absent). Capped so a fuzzy query can't wipe the store.
     // Only deletes DELIBERATE user-facts (consistent with what `/memory` shows). A memory that cannot be read (e.g. a refused
     // read of a hard-linked document) rejects with a fixed value-free note, not an empty list: the facts may still be stored.
-    async previewForgetUserFact(query: string): Promise<readonly { readonly content: string; readonly derived: boolean }[]> {
+    async previewForgetUserFact(query: string): Promise<readonly { readonly content: string; readonly derived: boolean; readonly files?: readonly string[] }[]> {
       if (memoryStore === undefined || query.trim().length === 0) return [];
       try {
         const plan = await planForgetTargets(memoryStore, query, {
@@ -14222,20 +14222,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           agentId: CHAT_AGENT_ID,
           ...(userId !== undefined ? { userId } : {})
         });
+        const files = (await eraseForgottenFiles(plan.all, memoryStore, chatFilesPlace, true)).lines;
         const derivedIds = new Set(plan.derived.map((r) => r.id));
-        return plan.all.map((r) => ({ content: r.content, derived: derivedIds.has(r.id) }));
+        return plan.all.map((r) => ({ content: r.content, derived: derivedIds.has(r.id), ...(files.length > 0 ? { files } : {}) }));
       } catch {
         throw new Error(FORGET_READ_FAILED_NOTE);
       }
     },
 
-    async forgetUserFact(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]> {
+    async forgetUserFact(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean; readonly files?: readonly string[] }[]> {
       if (memoryStore === undefined || query.trim().length === 0) return [];
       try {
         const report = await forgetUserFactsReport(memoryStore, query, {
           projectId: workspaceId,
           sessionId: currentSessionId(),
           agentId: CHAT_AGENT_ID,
+          files: chatFilesPlace,
           ...(userId !== undefined ? { userId } : {})
         });
         if (report.snapshots !== undefined && report.snapshots.length > 0) {
@@ -14244,7 +14246,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (report.erased.length > 0) {
           lastRecallSig = "";
         }
-        return report.erased;
+        return report.fileLines === undefined ? report.erased : report.erased.map((item) => ({ ...item, files: report.fileLines! }));
       } catch {
         throw new Error(FORGET_READ_FAILED_NOTE);
       }

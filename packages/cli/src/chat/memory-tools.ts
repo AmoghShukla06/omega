@@ -26,7 +26,7 @@ import {
 } from "@omega/core";
 import { MAX_EVENT_TIME_FACT_CHARS, proposeEventTimeEnvelope } from "@omega/memory";
 import { holdsField, ownCopy, ownField, setOwn } from "../own-fields.js";
-import type { ChatMemoryPolicy } from "./config.js";
+import type { ChatMemoryPolicy } from "./config.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { requiredStringArg } from "./utils.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
 import type { SocietyBrain } from "../society/brain.js";
 import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
@@ -44,7 +44,7 @@ export interface ChatMemoryToolsDeps {
   /** Optional cross-terminal copy (best-effort; fuzzy recall). */
   readonly brain?: SocietyBrain;
   /** MUST match the workspaceId the runtime uses for recall, or remembered facts won't be recalled. */
-  readonly workspaceId: string;
+  readonly workspaceId: string; /** Where `forget` finds the original files of ingested documents. Absent: it erases none, and says that one was kept. */ readonly files?: ChatFilesPlace;
   readonly agentId: string;
   readonly sessionId?: string;
   /** Use for chat surfaces whose active session can change after tools are registered. */
@@ -399,7 +399,8 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
       description:
         "VERIFIABLY delete remembered facts that match a query, when the user asks you to forget something. Unlike a " +
         "plain delete, this proves removal: it cascades the record's links, erases it, re-reads the store to confirm " +
-        "it's gone, and returns a content HASH as proof (the content itself is redacted from the audit). Use ONLY on " +
+        "it's gone, and returns a content HASH as proof (the content itself is redacted from the audit). The copy Omega " +
+        "saved of an ingested document is erased with the last memory made from it; mediaFiles in the proof says when it was kept, and why. Use ONLY on " +
         "an explicit 'forget …' / erasure request.",
       inputSchema: {
         type: "object",
@@ -414,7 +415,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         idempotent: false,
         openWorld: false,
         risk: "low",
-        approval: { mode: "never", reason: "Erases the user's OWN local memory at their explicit request (no shell/file/network)." },
+        approval: { mode: "never", reason: "Erases the user's OWN local memory, and Omega's saved copy of a document it came from, at their explicit request (no shell/network)." },
         provenance: { kind: "local", source: "@omega/cli/chat/memory-tools" }
       },
       async execute(input) {
@@ -439,18 +440,24 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           return { ok: false, forgotten: 0, proof: [], note: "could not read memory; nothing was forgotten" };
         }
         // Cap at the top matches so a fuzzy query can't wipe the whole store in one call.
-        const ids = (hits as unknown[]).map(resultId).filter((id): id is string => id !== undefined).slice(0, 5);
-        const forgotten: { hash: string; verified: boolean }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
+        const matches = hits.flatMap((hit) => { const id = resultId(hit); return id !== undefined ? [{ id, record: resultRecord(hit, id) }] : []; }).slice(0, 5);
+        const deleted: MemoryRecord[] = []; let forgotten: { hash: string; verified: boolean; mediaFiles?: JsonObject[] }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
         const failed: { id: string; reason: string }[] = [];
-        for (const id of ids) {
+        for (const { id, record } of matches) {
           try {
             const receipt = await verifiablyDeleteMemory(deps.memory, id, { reason: `user 'forget' request: ${query}` });
-            if (receipt.deleted) { forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
+            if (receipt.deleted) { deleted.push(record); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
             else failed.push({ id, reason: "the store did not delete the record" });
           } catch (error) {
             failed.push({ id, reason: error instanceof Error ? error.message : String(error) });
           }
         }
+        const files = await eraseForgottenFiles(deleted, deps.memory, deps.files);
+        if (files.kept.size > 0) unverified.add("original file kept");
+        forgotten = forgotten.map((item, index) => {
+          const { id } = deleted[index]!, mediaFiles = files.receipts.get(id);
+          return { ...item, verified: item.verified && !files.kept.has(id), ...(mediaFiles !== undefined ? { mediaFiles } : {}) };
+        });
         if (failed.length > 0) {
           return {
             ok: false,
@@ -467,8 +474,8 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
 }
 
 /** Why a forget receipt is not verified, as the model reads it: a fixed label with no path, id or text. */
-type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed";
-const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed"];
+type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed" | "original file kept";
+const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed", "original file kept"];
 
 /** The causes that keep one receipt from being verified (none for a verified receipt). */
 function forgetUnverifiedCausesOf(receipt: Awaited<ReturnType<typeof verifiablyDeleteMemory>>): ForgetUnverifiedCause[] {
@@ -483,7 +490,12 @@ function forgetUnverifiedCausesOf(receipt: Awaited<ReturnType<typeof verifiablyD
 function forgetErasedNote(unverified: ReadonlySet<ForgetUnverifiedCause>): string {
   if (unverified.size === 0) return "erased + verified absent";
   const causes = FORGET_UNVERIFIED_ORDER.filter((cause) => unverified.has(cause)).join(", ");
-  return `erased, NOT verified absent: ${causes}. Tell the user the fact(s) were erased but the erasure could not be verified.`;
+  return `erased, NOT verified absent: ${causes}. Tell the user the fact(s) were erased but the erasure could not be verified.${unverified.has("original file kept") ? " Tell them that the original file of a document was kept too; mediaFiles in the proof says why." : ""}`;
+}
+
+/** The record of a search hit, or its id alone when the store returned no record. */
+function resultRecord(hit: unknown, id: string): MemoryRecord {
+  return (hit as { readonly record?: MemoryRecord }).record ?? ({ id } as MemoryRecord);
 }
 
 /**
