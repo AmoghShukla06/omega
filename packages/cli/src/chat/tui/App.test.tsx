@@ -2116,6 +2116,7 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
       const frame = lastFrame() ?? "";
       expect(widest(idleRegions(frame).live)).toBe(120);
       expect(frame.match(/resize settled message/gu)).toHaveLength(1);
+      expect(frame.match(/Ω OMEGA/gu)).toHaveLength(2); // the refresh follows the resized live region by a frame
     });
 
     // The refreshed banner is written once and scrolls away: a later message settles BELOW it, and
