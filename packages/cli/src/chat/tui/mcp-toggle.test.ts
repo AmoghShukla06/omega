@@ -338,6 +338,7 @@ describe("full-screen MCP withdrawal", () => {
     provider?: ReturnType<typeof functionModel>;
     memory?: InMemoryMemoryStore;
     client?: McpStdioClient;
+    newClient?: () => McpStdioClient;
   } = {}) {
     const messages: TuiMessage[] = [];
     const cards: TuiTool[] = [];
@@ -350,7 +351,7 @@ describe("full-screen MCP withdrawal", () => {
     const live = createLiveTuiController({
       io: { env, workspace, provider: options.provider ?? functionModel({ id: "fixture", respond: () => "Ready." }),
         memory: options.memory ?? new InMemoryMemoryStore(),
-        mcpClientFactory: () => options.client ?? ({
+        mcpClientFactory: () => options.newClient?.() ?? options.client ?? ({
           listTools: async () => [{ name: "lookup", annotations: { readOnlyHint: true }, inputSchema: { type: "object" } }], callTool
         }) },
       args: ["--model", "fixture", "--no-society-auto", "--project", workspaceId], workspaceRoot: workspace
@@ -396,6 +397,33 @@ describe("full-screen MCP withdrawal", () => {
     expect.soft(card?.output).not.toContain("TUI-TOOL-001");
     expect(callTool).not.toHaveBeenCalled();
   }, 30000);
+
+  it("stops the server's process on disable, on reconnect and at the end of the session", async () => {
+    const server = fileURLToPath(new URL("../../../../agent-harness/src/agents/fixtures/mcp-records-server.mjs", import.meta.url));
+    const clients: McpStdioClient[] = [];
+    const pid = (at: number): number => (clients[at] as unknown as { child: ChildProcess }).child.pid!;
+    const alive = (process_: number): boolean => { try { process.kill(process_, 0); return true; } catch { return false; } };
+    const { live } = await start({ newClient: () => {
+      const client = new McpStdioClient({ command: process.execPath, args: [server, path.join(dir, "state.json"), path.join(dir, "events.jsonl")], requestTimeoutMs: 5_000 });
+      clients.push(client);
+      return client;
+    } });
+    const first = pid(0);
+    expect(alive(first)).toBe(true);
+    expect((await live.reconnectMcp!(serverName)).ok).toBe(true);
+    const second = pid(1);
+    await vi.waitFor(() => expect([first, second].map(alive)).toEqual([false, true]), { timeout: 5_000 });
+
+    expect((await tuiMcpToggleOf(live)!(serverName, false)).ok).toBe(true);
+    await vi.waitFor(() => expect(alive(second)).toBe(false), { timeout: 5_000 });
+
+    expect((await tuiMcpToggleOf(live)!(serverName, true)).ok).toBe(true);
+    const third = pid(2);
+    expect(alive(third)).toBe(true);
+    await live.shutdown!();
+    controller = undefined;
+    await vi.waitFor(() => expect(alive(third)).toBe(false), { timeout: 5_000 });
+  }, 60_000);
 
   it("keeps a loaded server's tools when a server whose name differs only in case is toggled", async () => {
     const config = path.join(env.OMEGA_HOME!, "config.json");

@@ -7247,6 +7247,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (named !== undefined && wantName !== undefined && loadedMcpServers.has(wantName)) {
             unloadMcpServerTools(named.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((s) => s.name));
             loadedMcpServers.delete(wantName);
+            await toolRuntime.closeMcpServer?.(named.name);
           }
           const wanted = wantName !== undefined && wantName.length > 0
             ? (named === undefined ? [] : [named])
@@ -7269,7 +7270,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           // W3-03 — a reconnect is a supervised (re)spawn: the bridge records ready/failure and REFUSES
           // any server whose breaker is still open, so the verdict the model reads is enforced here too.
-          const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, takenToolNames: existingNames });
+          const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, takenToolNames: existingNames, ...(toolRuntime.trackMcpClient !== undefined ? { onClient: toolRuntime.trackMcpClient } : {}) });
           for (const d of bridged.diagnostics) mcpDiagnosticsByName.set(d.name, d);
           const fresh: ToolDefinition[] = bridged.tools.filter((t) => !existingNames.has(t.name));
           for (const t of fresh) {
@@ -7345,6 +7346,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           if (!enabled) {
             const removed = unloadMcpServerTools(server.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((sv) => sv.name));
+            await toolRuntime.closeMcpServer?.(server.name);
             for (const name of removed) disabledMcpToolOffers.add(name);
             loadedMcpServers.delete(server.name.toLowerCase());
             // Clear stale startup bridge diagnostics so `/mcp` no longer marks the disabled server's old tools as imported.

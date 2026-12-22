@@ -49,6 +49,8 @@ export { mcpServerToolPrefix };
 const disabledMcpServersLive = new Set<string>();
 const liveMcpExecutors = new Map<string, ToolDefinition["execute"]>();
 const liveMcpAvailability = new Map<string, NonNullable<ToolDefinition["isAvailable"]>>();
+/** The tool names each loaded server had when it was last loaded, by live key. */
+const liveMcpToolNames = new Map<string, readonly string[]>();
 const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[] }>();
 // the per-TOOL sibling of the server gate above, keyed by the bridged (prefixed) tool
 // name: when a re-bridge runs with a tool newly deselected, the tool's schema is dropped but the
@@ -143,6 +145,7 @@ function reportMcpTransportError(serverName: string, error: unknown): void {
 /** Live-disable a server's bridged executors (the `/mcp disable` unload path calls this). */
 export function markMcpServerDisabledLive(serverName: string): void {
   disabledMcpServersLive.add(mcpServerLiveKey(serverName));
+  liveMcpStdioTools.delete(mcpServerLiveKey(serverName));
 }
 
 /** Whether a server's bridged executors currently refuse at call time. */
@@ -181,6 +184,7 @@ export function resetMcpLiveGateForTests(): void {
   disabledMcpServersLive.clear();
   liveMcpExecutors.clear();
   liveMcpAvailability.clear();
+  liveMcpToolNames.clear();
   liveMcpStdioTools.clear();
   deselectedMcpToolsLive.clear();
   mcpRuntimeFailureSink = undefined;
@@ -288,7 +292,7 @@ export interface ChatMcpBridgeOptions {
    * (the tool runtime) keeps them so session exit can close them; without it a line-mode chat leaves
    * the child's pipes holding the event loop open.
    */
-  readonly onClient?: (client: McpClient) => void;
+  readonly onClient?: (client: McpClient, serverName: string) => void;
   /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
   /** Tool names a running chat already has: a server added to it does not take one over. */
@@ -420,11 +424,12 @@ async function bridgeChatMcpServer(
       }
     };
   }
+  let client: McpClient | undefined;
   try {
     options.supervisor?.observeAttempt(server.name);
-    const client: McpClient = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
+    client = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env);
     openedClients.push(client);
-    options.onClient?.(client);
+    options.onClient?.(client, server.name);
     const imported = await importMcpToolsWithStartupBudget(
       client,
       server.name,
@@ -475,6 +480,8 @@ async function bridgeChatMcpServer(
       latchMcpCredentialAdmissionRefusal(error);
       throw error;
     }
+    // No tool will use this client: stop its process or connection now, not when the chat ends.
+    void Promise.resolve(client?.close?.()).catch(() => undefined);
     const raw = error instanceof Error ? error.message : String(error);
     const shown = describeMcpError(error);
     const detail = shown.slice(0, 120);
@@ -590,6 +597,7 @@ export async function loadChatMcpTools(
       notes.push(...taken.map((tool) => takenToolNote(name, tool.name, toolOwners.get(tool.name))));
       for (const tool of own) toolOwners.set(tool.name, name);
       tools.push(...own.map((tool) => guardBridgedMcpTool(name, tool)));
+      withdrawToolsNoLongerOffered(name, own.map((tool) => tool.name));
       diagnostics.push(taken.length === 0
         ? outcome.diagnostic
         : { ...outcome.diagnostic, toolCount: own.length, toolNames: own.map((tool) => tool.name).sort() });
@@ -886,4 +894,20 @@ async function clashingServerOutcome(server: ChatMcpServerConfig, kept: ChatMcpS
 function takenToolNote(serverName: string, toolName: string, owner: string | undefined): string {
   const by = owner === undefined ? "another loaded tool" : `a tool of "${owner}"`;
   return `  ⚠ MCP "${serverName}": ${toolName} not loaded — ${by} already has this name`;
+}
+
+/**
+ * The agent registry keeps every tool it was ever given. One that the server had before and does not have now would
+ * still run on the closed client and start the server a second time, so it refuses instead.
+ */
+function withdrawToolsNoLongerOffered(serverName: string, offered: readonly string[]): void {
+  const key = mcpServerLiveKey(serverName);
+  for (const name of liveMcpToolNames.get(key) ?? []) {
+    if (offered.includes(name)) continue;
+    liveMcpAvailability.set(name, () => false);
+    liveMcpExecutors.set(name, () => {
+      throw new Error(`MCP server "${serverName}" no longer offers the tool "${name}".`);
+    });
+  }
+  liveMcpToolNames.set(key, offered);
 }
