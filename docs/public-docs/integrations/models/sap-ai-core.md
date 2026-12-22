@@ -284,7 +284,7 @@ The options: `packages/core/src/sap-ai-core-chat.ts:56-119`. The checks when the
 > - Only service keys with a client secret are exchanged. A key with certificate (x509) credentials needs the `token` and `apiUrl` options.
 > - The deployment is the first `RUNNING` orchestration deployment the resource group lists. With several, pass `deploymentId`.
 > - The provider sends the prompt templating module only. The orchestration service's grounding, masking, content filtering and translation modules, prompt-registry templates and configuration references are not configured, and a `{{?name}}` in your text is not filled in.
-> - Without a spend budget no `max_completion_tokens` is sent from the prefix, so the length of an answer is the model's default.
+> - With no spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the prefix sends no `max_completion_tokens`; answers run to the model's default length.
 > - Omega has no price for SAP AI Core models: a spend budget needs your price for each model.
 > - The `reasoning_content` a reasoning model returns is not read.
 > - The OAuth error body screen does not find the client secret base64-wrapped, echoed in part, or in an encoding the screen does not decode: such a body shows with only secret shapes masked.

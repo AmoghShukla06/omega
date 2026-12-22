@@ -12,7 +12,7 @@
       "packages/core/src/sandbox-kernel-rules.ts:205-226": [{ "text": "export function deriveSandboxKernelRules(input: SandboxKernelRulesInput): SandboxKernelRules {", "sha": "0ee38730c210" }],
       "packages/core/src/sandbox.ts:413-434": [{ "text": "* Operating-system confinement for commands started by `run()`: `\"off\"`, `\"auto\"` (confine where", "sha": "cf8942010235" }],
       "packages/core/src/sandbox.ts:608-621": [{ "text": "this.shellConfinementInput = {", "sha": "9408264f3191" }],
-      "packages/core/src/sandbox.ts:6745-6781": [{ "text": "}", "sha": "e2d9eda1d08b" }],
+      "packages/core/src/sandbox.ts:6749-6785": [{ "text": "}", "sha": "e2d9eda1d08b" }],
       "packages/core/src/sandbox.ts:9-49": [{ "text": "* - **LocalSandbox** (`mode:\"local\"`): a governed wrapper over host", "sha": "82efbe18715f" }],
       "packages/core/src/sandbox.ts:932-933": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "89bed3c90192" }],
       "packages/core/src/subagents.ts:1024-1034": [{ "text": "", "sha": "ec4066263c11" }],

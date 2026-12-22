@@ -33,7 +33,7 @@
       "packages/core/src/society-runtime.ts:3265-3293": [{ "text": "const decompositionModel = configuredDecompositionProvider !== undefined", "sha": "9007e9b32fc0" }],
       "packages/core/src/society-runtime.ts:3314-3317": [{ "text": "if (rawDecomposition.mode === \"society\") {", "sha": "192a43d1c727" }],
       "packages/core/src/society-runtime.ts:4177-4195": [{ "text": "const workerAgentFor = (memberId: string): DefineAgentOptions => {", "sha": "5249090c731a" }],
-      "packages/core/src/society-runtime.ts:4351-4369": [{ "text": "...memberApprovalRunOptions(options.memberApproval),", "sha": "fa5237990a75" }],
+      "packages/core/src/society-runtime.ts:4351-4369": [{ "text": "...memberApprovalRunOptions(options.memberApproval, memberExecutionControl?.pauseTimeout),", "sha": "0d9e8e35b86c" }],
       "packages/core/src/society-runtime.ts:4416-4423": [{ "text": "const reviewWithPeers = (draft: string): Promise<string> => maxPeerRounds === 0 || draft.trim().length === 0", "sha": "56c3db04ba95" }],
       "packages/core/src/society-runtime.ts:530-537": [{ "text": "const DEFAULT_TERMINATION: Required<TerminationPolicy> = {", "sha": "238b85c9f523" }],
       "packages/core/src/society-runtime.ts:808": [{ "text": "readonly dependsOn: readonly string[];", "sha": "196028d4b753" }],

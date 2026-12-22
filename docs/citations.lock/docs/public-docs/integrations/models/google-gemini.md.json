@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/models/google-gemini.md": {
-      "packages/core/src/models.ts:10182-10228": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
+      "packages/core/src/models.ts:10196-10242": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
       "packages/core/src/models.ts:1325-1327": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
       "packages/core/src/models.ts:1629-1685": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }],
       "packages/core/src/models.ts:6947-6948": [{ "text": "];", "sha": "4ad06d554d5e" }],
@@ -17,7 +17,7 @@
       "packages/core/src/models.ts:8128-8137": [{ "text": "));", "sha": "402248994467" }],
       "packages/core/src/models.ts:8189-8209": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
       "packages/core/src/models.ts:873-883": [{ "text": "/**", "sha": "abbe937a2746" }],
-      "packages/core/src/models.ts:9097-9099": [{ "text": "}", "sha": "84139ea794d1" }],
+      "packages/core/src/models.ts:9111-9113": [{ "text": "}", "sha": "84139ea794d1" }],
       "packages/core/src/models.ts:917-922": [{ "text": "/**", "sha": "1c3ee307b273" }],
       "packages/core/src/models.ts:923-930": [{ "text": "/**", "sha": "4e5aae6aee3d" }],
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],

@@ -148,7 +148,7 @@ Anthropic [wire names](../../components/tools-options.md#provider-wire-names-and
 
 <details><summary>Source</summary>
 
-The headers: `packages/core/src/models.ts:5116-5145`. Usage from the stream: `packages/core/src/models.ts:6380-6491`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5181-5436`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7169-7181`.
+The headers: `packages/core/src/models.ts:5116-5145`. Usage from the stream: `packages/core/src/models.ts:6380-6491`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5234-5544`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7169-7181`.
 
 </details>
 
@@ -194,7 +194,7 @@ Thinking changes `max_tokens` too: `thinkingBudget` and `thinkingEffort` raise i
 `omega login` stores a credential for the CLI's chat, in `connect.json` under the Omega home (`~/.omega`, or `OMEGA_HOME` when set), with file mode 0600:
 
 - **An API key.** `omega login claude` opens the Anthropic Console's API-keys page in your browser and asks for the key you create there, with hidden input. With `--api-key` it only asks. The `--key <value>` flag passes the key on the command line instead, where it shows in the process list and shell history.
-- **A Claude subscription.** Omega uses one only through Claude Code itself: see [Your Claude subscription through Claude Code](../../chat/setup-and-login.md#your-claude-subscription-through-claude-code).
+- **A Claude subscription.** Sign in with `omega login anthropic --oauth` (note below) or use Claude Code itself: see [Your Claude subscription through Claude Code](../../chat/setup-and-login.md#your-claude-subscription-through-claude-code).
 
 Not run by CI:
 
@@ -213,7 +213,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 <details><summary>Source</summary>
 
-`omega login` and its forms: `packages/cli/src/auth-command.ts:370-481`, `packages/cli/src/auth-command.ts:579-606`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:70-175`, `packages/cli/src/auth-command.ts:441-567`, `packages/cli/src/auth-command.ts:712-775`. The API-key path: `packages/cli/src/auth-command.ts:832-888`. `omega auth status`: `packages/cli/src/auth-command.ts:614-633`, `packages/cli/src/auth-claude-routes.ts:101-118`. A stored Claude token is skipped: `packages/cli/src/connect/backend.ts:1417-1480`, `packages/cli/src/connect/backend.ts:1486-1491`. The store and its mode: `packages/cli/src/connect/store.ts:122-125`, `packages/cli/src/connect/store.ts:166-172`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5252-5259`, `packages/core/src/models.ts:5123-5135`, `packages/core/src/models.ts:3379-3384`.
+`omega login` and its forms: `packages/cli/src/auth-command.ts:388-529`, `packages/cli/src/auth-command.ts:635-664`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:69-174`, `packages/cli/src/auth-command.ts:468-478`, `packages/cli/src/auth-command.ts:531-604`, `packages/cli/src/auth-command.ts:898-908`. The API-key path: `packages/cli/src/auth-command.ts:957-966`. `omega auth status`: `packages/cli/src/auth-command.ts:705-731`, `packages/cli/src/auth-claude-routes.ts:176-201`. Native subscription OAuth, and a stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/providers.ts:131-153`, `packages/cli/src/connect/store.ts:561-564`, `packages/cli/src/connect/backend.ts:1402-1424`. The store and its mode: `packages/cli/src/connect/store.ts:129-132`, `packages/cli/src/connect/store.ts:173-179`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5252-5259`, `packages/core/src/models.ts:5123-5135`, `packages/core/src/models.ts:3379-3384`.
 
 </details>
 
@@ -350,7 +350,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7169-7181`. The options: `packages/core/src/models.ts:3335-3606`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10182-10228`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7169-7181`. The options: `packages/core/src/models.ts:3335-3606`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10196-10242`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 

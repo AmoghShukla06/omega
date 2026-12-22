@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/faq.md": {
       "packages/core/package.json:358": [{ "text": "\"license\": \"Apache-2.0\",", "sha": "7b99a6791b49" }],
-      "packages/core/src/models.ts:10031-10086": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }],
+      "packages/core/src/models.ts:10045-10100": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }],
       "packages/core/src/models.ts:6945-6955": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7169-7197": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "fc14c6d4cd9a" }]
     }

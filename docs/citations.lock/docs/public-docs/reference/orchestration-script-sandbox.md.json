@@ -37,8 +37,8 @@
       "packages/cli/src/chat/orchestration-script-slash.ts:390-397": [{ "text": "function sandboxLine(run: DiskRun): string | undefined {", "sha": "7e50303c7959" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:387-403": [{ "text": "function toolResult(snapshot: OrchestrationRunSnapshot, journalPath: string | undefined): JsonObject {", "sha": "9de8fa19505e" }],
       "packages/cli/src/chat/stream-records.ts:196-206": [{ "text": "// A script run that did not end done: the outcome and code, then its whole message wrapped (a sandbox refusal ends", "sha": "81e8fdaacbf5" }],
-      "packages/cli/src/chat/tui/components/MessageLine.tsx:495-508": [{ "text": "{out!.lines.map((l, j) => {", "sha": "4932d6ce2b17" }],
-      "packages/cli/src/chat/tui/components/MessageLine.tsx:59-62": [{ "text": "/** Recovery and next-step rows carry commands the operator must be able to copy in full. */", "sha": "a91609e43c3b" }]
+      "packages/cli/src/chat/tui/components/MessageLine.tsx:498-511": [{ "text": "{out!.lines.map((l, j) => {", "sha": "4932d6ce2b17" }],
+      "packages/cli/src/chat/tui/components/MessageLine.tsx:60-63": [{ "text": "/** Recovery and next-step rows carry commands the operator must be able to copy in full. */", "sha": "a91609e43c3b" }]
     }
   }
 }

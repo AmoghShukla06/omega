@@ -14,7 +14,7 @@
       "packages/core/src/delegated-work.ts:5443-5457": [{ "text": "function interactiveWorkerSessionStatus(", "sha": "ec9eacd9aeed" }],
       "packages/core/src/sandbox.ts:553-556": [{ "text": "* @remarks Security: the root confines the file tools and a command's working directory, not the", "sha": "9b985d3f9525" }],
       "packages/core/src/sandbox.ts:585-587": [{ "text": "constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {", "sha": "793905056c26" }],
-      "packages/core/src/sandbox.ts:6749-6785": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "d0384e7a41bd" }],
+      "packages/core/src/sandbox.ts:6753-6789": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "d0384e7a41bd" }],
       "packages/core/src/sandbox.ts:685-700": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "17c1fbafdb35" }],
       "packages/core/src/sandbox.ts:934-937": [{ "text": "const env = buildSandboxEnvironment(this.policy, command.env, {", "sha": "76e3251174f3" }],
       "packages/core/src/subagents.ts:1024-1034": [{ "text": "", "sha": "ec4066263c11" }],

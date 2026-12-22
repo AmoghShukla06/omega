@@ -136,7 +136,7 @@ The test runs the same code with `UPSTREAM_TOKEN` set in the parent process, and
 
 <details><summary>Source</summary>
 
-`createOmegaCodeWorkerAdapterManifest` fills the code-worker defaults (`packages/code-worker-adapter/src/index.ts:261-286`). The profile keeps the manifest's command, arguments and timeout (`packages/core/src/delegated-worker-adapters.ts:152-185`). The runner writes the task to stdin and runs the command through the sandbox (`packages/core/src/subagents.ts:1024-1101`). The root confines a command's working directory, not the command (`packages/core/src/sandbox.ts:553-556`); with `inheritEnv: false` only `PATH`, `HOME`, the temp-directory variables, `SystemRoot` and `WINDIR` pass (`packages/core/src/sandbox.ts:6910-6918`).
+`createOmegaCodeWorkerAdapterManifest` fills the code-worker defaults (`packages/code-worker-adapter/src/index.ts:261-286`). The profile keeps the manifest's command, arguments and timeout (`packages/core/src/delegated-worker-adapters.ts:152-185`). The runner writes the task to stdin and runs the command through the sandbox (`packages/core/src/subagents.ts:1024-1101`). The root confines a command's working directory, not the command (`packages/core/src/sandbox.ts:553-556`); with `inheritEnv: false` only `PATH`, `HOME`, the temp-directory variables, `SystemRoot` and `WINDIR` pass (`packages/core/src/sandbox.ts:6914-6922`).
 
 </details>
 

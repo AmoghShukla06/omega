@@ -16,7 +16,7 @@
       "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],
       "packages/core/src/model-retry.ts:109-110": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|resource.?exhausted|deadline.?exceeded|overloaded|server is busy|service unavailable|unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "898d80640f15" }],
       "packages/core/src/model-retry.ts:334-356": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "9f26668138fc" }],
-      "packages/core/src/models.ts:10182-10228": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
+      "packages/core/src/models.ts:10196-10242": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
       "packages/core/src/models.ts:1121-1126": [{ "text": "* provider.", "sha": "0844dea76727" }],
       "packages/core/src/models.ts:1141-1158": [{ "text": "readonly limits?: ModelLimits;", "sha": "3ef739727cd1" }],
       "packages/core/src/models.ts:1244-1247": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "ba7ceb73ec80" }],
@@ -26,6 +26,7 @@
       "packages/core/src/models.ts:1409-1411": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }, { "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }],
       "packages/core/src/models.ts:1611-1612": [{ "text": "}", "sha": "f45c7615f6e2" }],
       "packages/core/src/models.ts:1629-1685": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }],
+      "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "ef0e53680c53" }, { "text": "...(() => {", "sha": "ef0e53680c53" }, { "text": "...(() => {", "sha": "ef0e53680c53" }],
       "packages/core/src/models.ts:303": [{ "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }, { "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }],
       "packages/core/src/models.ts:6945-6955": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:6953": [{ "text": "proofReceiptOptions: options.proofReceipt,", "sha": "b623c1332764" }],
@@ -43,8 +44,11 @@
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/runtime.ts:5272-5294": [{ "text": "}", "sha": "7d486db13a4b" }],
-      "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
+      "packages/core/src/runtime.ts:10492-10495": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
+      "packages/core/src/runtime.ts:5402-5409": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
+      "packages/core/src/runtime.ts:5402-5447": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "a4359bf26bc2" }],
+      "packages/core/src/runtime.ts:5426-5428": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
+      "packages/core/src/runtime.ts:5429": [{ "text": "...(modelSettings?.topP !== undefined ? { topP: modelSettings.topP } : {}),", "sha": "0ee6c384c21f" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

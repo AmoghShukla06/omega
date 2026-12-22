@@ -4640,7 +4640,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1498",
-        "packages/cli/src/chat/approval-gate.ts:1810",
+        "packages/cli/src/chat/approval-gate.ts:1813",
         "packages/cli/src/chat/sandbox-policy.ts:56",
         "packages/cli/src/chat/skill-files.ts:161",
         "packages/cli/src/connect/store.ts:174",

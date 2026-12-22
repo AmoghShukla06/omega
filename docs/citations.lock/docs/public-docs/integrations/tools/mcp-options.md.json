@@ -6,7 +6,7 @@
       "packages/cli/src/chat/mcp-token-store.ts:147-150": [{ "text": "/** Intentional credential store and its receipts: no content-screening policy applies here. */", "sha": "6cbc9aa5f27e" }],
       "packages/cli/src/chat/private-file-write.ts:216-218": [{ "text": "temporaryFd = openSync(candidate, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);", "sha": "c9504ecac9a3" }],
       "packages/cli/src/mcp-command.ts:430-494": [{ "text": "// W3-01 — `omega mcp login <name>`: run the server's OAuth 2.1 flow (PKCE loopback, or `--paste` for", "sha": "b4cb25a18656" }],
-      "packages/core/src/built-in-tool-identity.ts:56-76": [{ "text": "export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([", "sha": "b9c0eb332a1f" }],
+      "packages/core/src/built-in-tool-identity.ts:56-76": [{ "text": "export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([", "sha": "1afef7cfacbb" }],
       "packages/core/src/mcp-registry.ts:128-174": [{ "text": "export interface ConnectAndRegisterOptions {", "sha": "5dd833d109ef" }],
       "packages/core/src/mcp-registry.ts:196-208": [{ "text": "export class McpServerNotAllowedError extends Error {", "sha": "35a1bbc48406" }],
       "packages/core/src/mcp-registry.ts:215-229": [{ "text": "export function resolveAllowedServer(", "sha": "6b31edbb7e5a" }],

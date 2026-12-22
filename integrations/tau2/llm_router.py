@@ -25,14 +25,14 @@ OPENROUTER_URL = os.environ.get(
     "OMEGA_OPENROUTER_URL", "https://openrouter.ai/api/v1/chat/completions"
 )
 
-# Fallback USD per 1M tokens (prompt, completion) if provider omits usage.cost
-FALLBACK_PRICES: Dict[str, tuple[float, float]] = {
-    "openai/gpt-5.2": (1.75, 14.00),
-    "openai/gpt-4.1": (2.00, 8.00),
-    "openai/gpt-5.4-mini": (0.75, 4.50),
-    "openai/gpt-5.5": (5.00, 30.00),
-    "anthropic/claude-opus-5.5": (4.00, 20.00),
-    "anthropic/claude-sonnet-4.5": (3.00, 15.00),
+# Fallback USD per 1M tokens (prompt, completion, cache_read) matching packages/core/src/model-list-prices.ts
+FALLBACK_PRICES: Dict[str, tuple[float, float, float]] = {
+    "openai/gpt-5.2": (1.75, 14.00, 0.175),
+    "openai/gpt-4.1": (2.00, 8.00, 0.50),
+    "openai/gpt-5.4-mini": (0.75, 4.50, 0.075),
+    "openai/gpt-5.5": (5.00, 30.00, 0.50),
+    "anthropic/claude-opus-5.5": (4.00, 20.00, 0.20),
+    "anthropic/claude-sonnet-4.5": (3.00, 15.00, 0.30),
 }
 
 
@@ -169,9 +169,9 @@ def _get_agent_key() -> str:
 
 
 def _estimate_cost(model: str, pt: int, ct: int, ca: int = 0) -> float:
-    pin, pout = FALLBACK_PRICES.get(model, (1.0, 5.0))
+    pin, pout, pcache = FALLBACK_PRICES.get(model, (1.0, 5.0, 0.1))
     uncached = max(0, pt - ca)
-    return (uncached * pin + ca * (pin * 0.1) + ct * pout) / 1_000_000.0
+    return (uncached * pin + ca * pcache + ct * pout) / 1_000_000.0
 
 
 def chat_completion(

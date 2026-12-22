@@ -14,7 +14,7 @@
       "packages/core/src/society-runtime.ts:4441-4449": [{ "text": "} catch (err) {", "sha": "fde2d56af07b" }],
       "packages/core/src/society-runtime.ts:530-537": [{ "text": "const DEFAULT_TERMINATION: Required<TerminationPolicy> = {", "sha": "238b85c9f523" }],
       "packages/core/src/society-runtime.ts:6223-6225": [{ "text": "const nowMs = clock();", "sha": "6c34c24c5282" }],
-      "packages/core/src/society-runtime.ts:6358-6360": [{ "text": "const elapsedMs = Math.max(0, clock() - startMs);", "sha": "d2e82e4f6b3d" }],
+      "packages/core/src/society-runtime.ts:6358-6360": [{ "text": "const elapsedMs = Math.max(0, clock() - startMs);", "sha": "759516db84bf" }],
       "packages/core/src/society-termination-defaults.ts:51-54": [{ "text": "export function defaultSocietyMaxWallClockMs(input: SocietyWallClockDefaultInput): number {", "sha": "3672dac6afb5" }],
       "packages/core/src/society-termination-defaults.ts:94-104": [{ "text": "export function defaultSocietyWorkerWallClockMs(input: SocietyWorkerWallClockInput): number {", "sha": "338f48b26379" }],
       "packages/core/src/subagents.ts:1105-1109": [{ "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }, { "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }],

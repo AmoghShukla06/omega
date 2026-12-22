@@ -32,7 +32,7 @@
       "packages/core/src/society-member-ask.ts:159-259": [{ "text": "/** The room payload of an ask: on it, `askId` marks the delivery as a member ask. */", "sha": "c154f1a83374" }],
       "packages/core/src/society-mesh-bus.ts:154": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
       "packages/core/src/society-runtime.ts:4002-4018": [{ "text": "const peerTurns = new Map<string, SocietyPeerTurn>();", "sha": "bbae1aed05d9" }],
-      "packages/core/src/society-runtime.ts:4730-4766": [{ "text": "", "sha": "a16cf7023207" }],
+      "packages/core/src/society-runtime.ts:4730-4766": [{ "text": "", "sha": "087bb7541881" }],
       "packages/core/src/society-tree.ts:2130": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "aa62d46babbc" }]
     }
   }

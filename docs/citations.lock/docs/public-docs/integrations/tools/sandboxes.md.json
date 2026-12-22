@@ -47,7 +47,7 @@
       "packages/core/src/harness-os/sdk/types.ts:139-148": [{ "text": "/**", "sha": "2f61a83f7008" }],
       "packages/core/src/sandbox-docker-preflight.ts:184-243": [{ "text": "/** Only Docker's userns option denotes remapping; unsupported or malformed info preserves prior behaviour. */", "sha": "fa966a4cce5c" }],
       "packages/core/src/sandbox-remote.ts:177-190": [{ "text": "/** Builds a {@link RemoteSandbox}; throws at once, before any machine exists, when the policy cannot be served (a policy without its own `provider` cannot). */", "sha": "1c39ba20ba4e" }],
-      "packages/core/src/sandbox.ts:6347-6377": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }]
+      "packages/core/src/sandbox.ts:6351-6381": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }]
     }
   }
 }

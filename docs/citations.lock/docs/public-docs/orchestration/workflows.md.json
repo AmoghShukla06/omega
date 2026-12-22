@@ -10,7 +10,7 @@
       "packages/core/src/framework.ts:5747-5784": [{ "text": "}", "sha": "1e4c24b0e1fb" }],
       "packages/core/src/framework.ts:6900-6917": [{ "text": "return {", "sha": "74f494faa732" }],
       "packages/core/src/framework.ts:7580-7609": [{ "text": "}", "sha": "1e04bb11b27d" }],
-      "packages/core/src/framework.ts:7754-7764": [{ "text": "// which always has `input`, so an object without `input` holding one of these keys (traceParent included)", "sha": "acafb88c3b1a" }],
+      "packages/core/src/framework.ts:7754-7764": [{ "text": "// which always has `input`, so an object without `input` holding one of these keys (traceParent included)", "sha": "dd7ad7c9013b" }],
       "packages/core/src/workflow-nested.ts:107-136": [{ "text": "/** Runs a `workflow` step: its child once, or resumed from where it stopped. */", "sha": "cf9b163d37f0" }],
       "packages/core/src/workflow-nested.ts:246-323": [{ "text": "export async function runChild(", "sha": "55d1ca6b497f" }],
       "packages/core/src/workflow-scheduling.ts:13-20": [{ "text": "export function entryNodeIds(workflow: AgentWorkflow): string[] {", "sha": "1057b98030f6" }],
