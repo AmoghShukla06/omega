@@ -85,7 +85,7 @@ export function chatHelpText(): string {
     ...helpOption("--events", "with --json: one JSON line per event as it happens (model text, tool calls, approvals, turns) instead of one per turn"),
     ...helpOption("--input-format <fmt>", "Piped input format: text (default) or jsonl (one JSON message object or string per line)."),
     ...helpOption("--output-schema <file>", "Validate each final assistant answer against this JSON Schema file; fail closed on mismatch (exit 2)."),
-    ...helpOption("--atif-path <file>", "Write an ATIF-v1.6 trajectory.json file (or set OMEGA_ATIF_PATH)."),
+    ...helpOption("--atif-path <file>", "Write an ATIF-v1.8 trajectory.json file (or set OMEGA_ATIF_PATH)."),
     ...helpOption("--effort <level>", "Initial reasoning effort (low|medium|high|xhigh|max|default). Alias: --reasoning-effort."),
     ...helpOption("--context-window <n>", "Override model context window tokens (or set OMEGA_CONTEXT_WINDOW)."),
     ...helpOption("--max-output-tokens <n>", "Override max output tokens per reply (or set OMEGA_MAX_OUTPUT_TOKENS)."),
