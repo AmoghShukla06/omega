@@ -696,13 +696,12 @@ function restrictProjectMemoryBackends(
 ): { readonly project: ChatConfig; readonly diagnostics: readonly ChatConfigDiagnostic[] } {
   const backends = project.memory?.backends;
   if (backends === undefined) return { project, diagnostics: [] };
-  // Compare real paths: a checked-in symlink (`link -> ~`) must not carry a route out of the workspace.
-  const root = realPathThroughExisting(path.resolve(workspaceRoot)) ?? path.resolve(workspaceRoot);
+  // Only `.omega/` keeps itself out of git, so a route anywhere else could put chat memory in a commit.
+  // Compare real paths: a checked-in symlink (`.omega/link -> ../docs`, or `.omega` itself) must not lead out of it.
+  const root = path.join(realPathThroughExisting(path.resolve(workspaceRoot)) ?? path.resolve(workspaceRoot), ".omega");
   const inside = backends.filter((backend) => {
     const resolved = realPathThroughExisting(path.resolve(workspaceRoot, backend.path));
-    if (resolved === undefined) return false;
-    const relative = path.relative(root, resolved);
-    return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+    return resolved !== undefined && resolved.startsWith(`${root}${path.sep}`);
   });
   // A cloned repository must not choose a remote embedder: every routed write and search would send the
   // user's memory text to it. Only `lexical` (embeddings off) is honored from project config.
@@ -720,7 +719,7 @@ function restrictProjectMemoryBackends(
       source: "project",
       file: projectFile,
       path: "memory.backends",
-      message: "Project chat config memory backends outside the workspace were ignored for safety; configure an absolute external path in ~/.omega/config.json instead."
+      message: "Project chat config memory backends outside .omega/ were ignored for safety; configure any other path in ~/.omega/config.json instead."
     });
   }
   if (inside.some(remoteEmbedder)) {
@@ -766,7 +765,7 @@ export function loadChatConfigWithDiagnostics(
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
-    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined) ||
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.memory === undefined) ||
     directoryTrustAllowsRelaxations({ workspaceRoot, env });
   const trustWithheld = dirTrusted
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
@@ -851,6 +850,14 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
     ...mergeNestedConfig(user, project)
   };
 
+  if (user.memory !== undefined && project.memory !== undefined) {
+    diagnostics.push({
+      code: "safety-floor",
+      source: "project",
+      path: "memory.backends",
+      message: "Project chat config set memory backends, but user config keeps its own."
+    });
+  }
   if (user.preactionDeny === true && project.preactionDeny === false) {
     diagnostics.push({
       code: "safety-floor",
@@ -1253,7 +1260,8 @@ function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConf
   if (gateway !== undefined) {
     out.gateway = gateway;
   }
-  const memory = mergeOptionalRecord(user.memory, project.memory);
+  // The user's memory routes stand as a whole: a project route beside them could be the more specific match.
+  const memory = user.memory ?? project.memory;
   if (memory !== undefined) {
     out.memory = memory;
   }
@@ -1287,6 +1295,17 @@ function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { re
       file,
       path: "permissionMode",
       message: "Project chat config permissionMode relaxation not used: this directory is not trusted."
+    });
+  }
+  if (sanitizedProject.memory !== undefined) {
+    const { memory: _withheldMemory, ...restMemory } = sanitizedProject;
+    sanitizedProject = restMemory;
+    diagnostics.push({
+      code: "trust-withheld",
+      source: "project",
+      file,
+      path: "memory.backends",
+      message: "Project chat config memory backends not used: this directory is not trusted, so chat memory stays where your own settings put it."
     });
   }
   const setup = sanitizedProject.setup;

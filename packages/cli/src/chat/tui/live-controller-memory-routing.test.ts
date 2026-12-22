@@ -12,6 +12,7 @@ import {
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
@@ -92,9 +93,13 @@ describe("the TUI memory store follows chat.memory.backends", () => {
         },
       }),
     );
+    // The project's own routes apply only in a trusted directory.
+    const env = { ...process.env, OMEGA_HOME: brainDir };
+    recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: "test", env });
     const c = collector();
     controller = createLiveTuiController({
       io: {
+        env,
         provider: new ScriptedProvider(),
         sessionStore: new InMemoryDurableRunStore(),
         workspace: workspaceRoot,

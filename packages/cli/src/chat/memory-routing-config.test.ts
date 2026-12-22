@@ -3,6 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadChatConfigWithDiagnostics, mergeChatConfigs, pickChatConfig } from "./config.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+
+function trust(workspaceRoot: string, home: string): void {
+  recordDirectoryTrustDecision({
+    workspaceRoot,
+    decision: "trusted",
+    sessionId: "test",
+    env: { OMEGA_HOME: home },
+  });
+}
 
 describe("chat memory backend config", () => {
   it("accepts file routes by scope, kind, and embedder while ignoring malformed entries", () => {
@@ -38,15 +48,116 @@ describe("chat memory backend config", () => {
     });
   });
 
-  it("lets a project memory route replace the user route without changing the default config", () => {
-    const merged = mergeChatConfigs(
-      { memory: { backends: [{ type: "file", path: "user.json", kinds: ["preference"] }] } },
-      { memory: { backends: [{ type: "file", path: "project.json", scopes: ["workspace"] }] } },
-    );
-    expect(merged.config.memory).toEqual({
-      backends: [{ type: "file", path: "project.json", scopes: ["workspace"] }],
-    });
-    expect(merged.diagnostics).toEqual([]);
+  it("keeps the user's memory routes whole when the project sets its own", () => {
+    const user = {
+      memory: { backends: [{ type: "file", path: "/home/me/memory.json", scopes: ["user"] }] },
+    } as const;
+    // More specific than the user's route, so adding it beside that route would take records from it.
+    const project = {
+      memory: {
+        backends: [
+          { type: "file", path: ".omega/project.json", scopes: ["user"], kinds: ["preference"] },
+        ],
+      },
+    } as const;
+    const merged = mergeChatConfigs(user, project);
+    expect(merged.config.memory).toEqual(user.memory);
+    expect(merged.diagnostics).toEqual([
+      expect.objectContaining({
+        code: "safety-floor",
+        source: "project",
+        path: "memory.backends",
+      }),
+    ]);
+
+    const projectOnly = mergeChatConfigs({}, project);
+    expect(projectOnly.config.memory).toEqual(project.memory);
+    expect(projectOnly.diagnostics).toEqual([]);
+  });
+
+  it("uses project memory routes only in a trusted directory", async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-memory-config-"));
+    const home = await mkdtemp(path.join(os.tmpdir(), "omega-memory-home-"));
+    try {
+      await mkdir(path.join(workspace, ".omega"), { recursive: true });
+      const memory = {
+        backends: [{ type: "file", path: ".omega/project.json", scopes: ["workspace"] }],
+      };
+      await writeFile(
+        path.join(workspace, ".omega", "chat.config.json"),
+        JSON.stringify({ model: "fixture", memory }),
+      );
+      const load = () =>
+        loadChatConfigWithDiagnostics(workspace, { OMEGA_HOME: home }, { migrate: false });
+
+      const undecided = load();
+      expect(undecided.config).toEqual({ model: "fixture" });
+      expect(undecided.diagnostics).toEqual([
+        expect.objectContaining({ code: "trust-withheld", path: "memory.backends" }),
+      ]);
+
+      trust(workspace, home);
+      expect(load()).toMatchObject({ config: { model: "fixture", memory }, diagnostics: [] });
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps project memory routes under .omega, by real path", async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-memory-config-"));
+    const linked = await mkdtemp(path.join(os.tmpdir(), "omega-memory-linked-"));
+    const home = await mkdtemp(path.join(os.tmpdir(), "omega-memory-home-"));
+    try {
+      await mkdir(path.join(workspace, "docs"), { recursive: true });
+      await mkdir(path.join(workspace, ".omega", "memory"), { recursive: true });
+      await symlink(path.join("..", "docs"), path.join(workspace, ".omega", "link"));
+      await symlink(path.join(".omega", "memory"), path.join(workspace, "shortcut"));
+      const paths = [
+        ".omega/memory/kept.json",
+        "shortcut/kept.json",
+        "docs/memory.json",
+        "memory.json",
+        ".omega/../docs/memory.json",
+        ".omega/link/memory.json",
+        ".omega-notes/memory.json",
+        ".omega",
+        ".",
+      ];
+      const config = JSON.stringify({
+        memory: { backends: paths.map((entry) => ({ type: "file", path: entry })) },
+      });
+      await writeFile(path.join(workspace, ".omega", "chat.config.json"), config);
+      trust(workspace, home);
+      const loaded = loadChatConfigWithDiagnostics(
+        workspace,
+        { OMEGA_HOME: home },
+        { migrate: false },
+      );
+      expect(loaded.config.memory?.backends?.map((backend) => backend.path)).toEqual([
+        ".omega/memory/kept.json",
+        "shortcut/kept.json",
+      ]);
+      expect(loaded.diagnostics).toEqual([
+        expect.objectContaining({ code: "safety-floor", path: "memory.backends" }),
+      ]);
+
+      // `.omega` itself can be a link to a folder git does track.
+      await mkdir(path.join(linked, "docs"));
+      await symlink("docs", path.join(linked, ".omega"));
+      await writeFile(path.join(linked, "docs", "chat.config.json"), config);
+      trust(linked, home);
+      const viaLink = loadChatConfigWithDiagnostics(
+        linked,
+        { OMEGA_HOME: home },
+        { migrate: false },
+      );
+      expect(viaLink.config.memory).toBeUndefined();
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+      await rm(linked, { recursive: true, force: true });
+      await rm(home, { recursive: true, force: true });
+    }
   });
 
   it("keeps checked-in project routes inside the workspace", async () => {
@@ -65,6 +176,7 @@ describe("chat memory backend config", () => {
           },
         }),
       );
+      trust(workspace, home);
       const loaded = loadChatConfigWithDiagnostics(
         workspace,
         { OMEGA_HOME: home },
@@ -110,6 +222,7 @@ describe("chat memory backend config", () => {
           },
         }),
       );
+      trust(workspace, home);
       const loaded = loadChatConfigWithDiagnostics(
         workspace,
         { OMEGA_HOME: home },
@@ -144,6 +257,7 @@ describe("chat memory backend config", () => {
           },
         }),
       );
+      trust(workspace, home);
       const loaded = loadChatConfigWithDiagnostics(
         workspace,
         { OMEGA_HOME: home },
