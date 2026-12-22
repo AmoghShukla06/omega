@@ -312,6 +312,71 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     expect(await filesIn()).toEqual(["keep.txt"]);
   });
 
+  it.each(["fixed", "tree"])(
+    "a run whose members proposed no change is a success, and asks nothing (--route %s)",
+    async (route) => {
+      const at = terminal(() => "o");
+      const { code, err, report } = await run(membersThatCall({ alpha: [], beta: [] }), at, [
+        "--route",
+        route,
+      ]);
+      expect(code, err).toBe(0);
+      expect(at.cards).toHaveLength(0);
+      expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+      expect(report.memberCopies).toMatchObject({ applied: [], kept: null });
+      expect(await filesIn()).toEqual(["keep.txt"]);
+    },
+  );
+  it("a refused command with no file change is not a success: the command could have written files", async () => {
+    const at = terminal(() => "d");
+    const { code, report } = await run(
+      membersThatCall({
+        alpha: [{ name: "shell", arguments: { command: "node --version" } }],
+        beta: [],
+      }),
+      at,
+    );
+    expect(at.cards).toHaveLength(1);
+    expect(code).toBe(1);
+    expect(report).toMatchObject({
+      deliverable: false,
+      terminatedBy:
+        "nothing was applied to this directory: 1 member write or command was refused and no file changed",
+    });
+  });
+  it("an approved command that changes no file leaves nothing to apply and is a success", async () => {
+    const at = terminal(() => "o");
+    const { code, report } = await run(
+      membersThatCall({
+        alpha: [{ name: "shell", arguments: { command: "node --version" } }],
+        beta: [],
+      }),
+      at,
+    );
+    expect(at.cards).toHaveLength(1);
+    expect(code).toBe(0);
+    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+  });
+  it.each(["fixed", "tree"])(
+    "an approved change that could not be merged is not a success (--route %s)",
+    async (route) => {
+      const at = terminal(() => "o");
+      const { code, report } = await run(
+        membersThatCall({
+          alpha: [{ name: "shell", arguments: { command: "pwd > where.txt" } }],
+          beta: [],
+        }),
+        at,
+        ["--route", route],
+      );
+      // Core sends the unmerged part to a follow-up team, whose member asks again.
+      expect(at.cards.some((card) => card.includes("pwd > where.txt"))).toBe(true);
+      expect(at.cards.filter(isEndCard)).toHaveLength(0);
+      expect(code).toBe(1);
+      expect(report.deliverable).toBe(false);
+      expect(await filesIn()).toEqual(["keep.txt"]);
+    },
+  );
   it("denying the end card applies nothing, keeps the staged copy and is not a success", async () => {
     const at = terminal((card) => (isEndCard(card) ? "d" : "o"));
     const { code, report } = await run(

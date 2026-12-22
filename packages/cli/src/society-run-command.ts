@@ -654,7 +654,7 @@ export interface SocietyRunReport {
 interface RouteOutcome {
   /** With `--member-copies`: the run's member-copies outcome. */
   readonly memberCopies?: SocietyMemberCopiesOutcome;
-  /** With `--member-copies`: the runner delivered an answer, but no change reached the directory. */
+  /** With `--member-copies`: the runner delivered an answer, but none of the changes its members proposed was applied. */
   readonly nothingApplied?: true;
 }
 
@@ -684,7 +684,9 @@ function cardsAtTerminal(io: SocietyRunIo): boolean {
 
 /**
  * The run with its copies' outcome, also when a time limit or Ctrl-C stopped the runner after the copies settled. A run
- * whose members change files did not deliver when no change reached the directory: it says why, and exits 1.
+ * whose members proposed changes did not deliver when none reached the directory: it says why, and exits 1. A refused
+ * write or command counts as proposed (a command can write files). A run that proposed no change keeps its runner's
+ * verdict, as a run without `--member-copies` does.
  */
 function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, interrupted: boolean): RouteOutcome {
   const memberCopies = ran.memberCopies ?? watch.settled;
@@ -694,7 +696,8 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
   const refused = watch.refused?.() ?? 0;
   const why = memberCopies.kept !== undefined ? "the staged changes were not applied"
     : refused > 0 ? `${refused} member ${refused === 1 ? "write or command was" : "writes or commands were"} refused and no file changed`
-    : "no member changed a file";
+    : undefined;
+  if (why === undefined) return { ...ran, text, memberCopies };
   return { ...ran, text, memberCopies, deliverable: false, nothingApplied: true,
     stopReason: interrupted ? SOCIETY_RUN_INTERRUPTED : `nothing was applied to this directory: ${why}` };
 }

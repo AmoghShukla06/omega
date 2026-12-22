@@ -84,7 +84,7 @@ A member's card shows the change against the file as that member's copy has it. 
 
 Standard input and standard error must both be a terminal. In a script or a CI job, where nobody can answer, `--member-copies` is refused (exit 2) and nothing runs.
 
-A run that applies no change exits 1, with `deliverable: false` and a `terminatedBy` that says why: every write and command was refused, you denied the card at the end, or no member changed a file.
+A run whose members proposed changes and applied none exits 1, with `deliverable: false` and a `terminatedBy` that says why: the writes were refused, or you denied the card at the end. A refused command counts as a proposed change, because a command can write files. A run whose members proposed no change, such as one that only answers a question, exits 0 when it delivers its result, as it does without `--member-copies`.
 
 With `--member-copies` the run ends with a status line after the result:
 
@@ -116,8 +116,8 @@ Loads agent-task fitness records (`[{ agentId, taskType, successRate, sampleSize
 
 | Code | When |
 | --- | --- |
-| `0` | `run` delivered its result, and with `--member-copies` applied a change to the directory; `form` formed a society or printed a blocked plan; `optimize` printed a proposal. |
-| `1` | An unknown subcommand, a `run` that stopped without its result, or a `--member-copies` run that applied no change. |
+| `0` | `run` delivered its result, and with `--member-copies` applied a change or had none to apply; `form` formed a society or printed a blocked plan; `optimize` printed a proposal. |
+| `1` | An unknown subcommand, a `run` that stopped without its result, or a `--member-copies` run that applied none of the changes its members proposed. |
 | `2` | A usage error: an unknown flag, a missing or unreadable file, a file that is not the expected JSON, a bad value, no model to run on, a `run` budget the model cannot measure (`--cost-budget-usd` on a model with no price, `--token-budget` on a model that reports no token usage), or `--member-copies` with no terminal to ask at. Also an unformed `form`. |
 | `3` | A `run` that its `--token-budget` or `--cost-budget-usd` stopped. Its partial result is printed. |
 
