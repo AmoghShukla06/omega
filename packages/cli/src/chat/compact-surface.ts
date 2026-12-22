@@ -143,8 +143,6 @@ export interface ChatCompactReceipt {
   readonly runtime: {
     readonly model: string;
     readonly provider: string;
-    /** The model that wrote the summary, when a fold made a model call. */
-    readonly summaryModel?: string;
   };
   readonly plan: {
     readonly totalMessages: number;
@@ -514,7 +512,6 @@ export function buildCompactReceipt(input: {
   readonly transcriptMessages?: number;
   readonly boundary?: ChatCompactReceipt["boundary"];
   readonly summaryUsage?: ModelUsage;
-  readonly summaryModel?: string;
   readonly reason?: string;
 }): ChatCompactReceipt {
   const writesTranscript = input.status === "compacted";
@@ -538,8 +535,7 @@ export function buildCompactReceipt(input: {
     },
     runtime: {
       model: input.model,
-      provider: input.providerId,
-      ...(input.summaryModel !== undefined && input.summaryModel !== input.model ? { summaryModel: input.summaryModel } : {})
+      provider: input.providerId
     },
     plan: {
       totalMessages: input.totalMessages,
@@ -754,9 +750,6 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
     "",
     `  /compact: folded ${foldedTurnsPhrase(receipt)} into a summary; ${keptText} ${receipt.plan.keepTurns === 1 ? "stays" : "stay"} as written.`,
     ...(receipt.boundary !== undefined ? [`  The conversation went from about ${receipt.boundary.estTokensBefore} to about ${receipt.boundary.estTokensAfter} tokens. (Transcript messages only; status bar ctx% also counts system prompt & tools.)`] : []),
-    ...(receipt.runtime.summaryModel !== undefined
-      ? [`  Summary model: ${receipt.runtime.summaryModel} · $${typeof receipt.summaryUsage?.costUsd === "number" && Number.isFinite(receipt.summaryUsage.costUsd) ? receipt.summaryUsage.costUsd.toFixed(4) : "?"}`]
-      : []),
     ...focus,
     ...lastTurn,
     `  /history shows the summary (${ANTI_STALE_SUMMARY_FRAMING}) and the turns after it.`,

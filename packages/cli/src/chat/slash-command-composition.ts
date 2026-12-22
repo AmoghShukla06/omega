@@ -214,8 +214,6 @@ export interface ChatSlashCompositionInput {
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
   readonly provider: ModelProvider;
   readonly getProvider?: () => ModelProvider;
-  /** Resolve an optional compaction fast-tier model without changing the active answer route. */
-  readonly resolveCompactionProvider?: (model: string) => Promise<{ readonly model: string; readonly provider: ModelProvider } | undefined>;
   /**
    * the route serving the next turn as it is NOW: the backend and the provider NAME (`ollama`, not
    * the model id). A live `/model` switch changes it; `/status`, `/config`, `/doctor`, `/model` and `/login`
@@ -803,9 +801,6 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     sandbox: input.mentionSandbox,
-    workspaceRoot: input.workspaceRoot,
-    projectId: input.projectId,
-    memory: input.memory,
     pinnedContexts: input.pinnedContexts,
     ...(input.persistPinnedContexts !== undefined ? { persistPinnedContexts: input.persistPinnedContexts } : {}),
     getSnapshot: buildContextSnapshotForChat,
@@ -1731,7 +1726,6 @@ export function createChatSlashComposition(
         // Each refusal below is a structured receipt (`status` + `reason`, rendered as JSON under
         // --json), never a thrown error: nothing was folded, and the caller is told why.
         let summaryUsage: ModelUsage | undefined;
-        let summaryModel: string | undefined;
         const foldedNothing = (status: "cancelled" | "refused", reason: string) => buildCompactReceipt({
           args: compactArgs,
           plan,
@@ -1743,8 +1737,7 @@ export function createChatSlashComposition(
           model: input.getModel(),
           providerId: liveRouteProvider(),
           totalMessages: snapshot.length,
-          ...(summaryUsage !== undefined ? { summaryUsage } : {}),
-          ...(summaryModel !== undefined ? { summaryModel } : {})
+          ...(summaryUsage !== undefined ? { summaryUsage } : {})
         });
         const refuseBeforeCall = (reason: string) => {
           const receipt = foldedNothing("refused", reason);
@@ -1755,55 +1748,30 @@ export function createChatSlashComposition(
         if (plan.toSummarize.some(m => typeof m.content !== "string" && m.content.some(p => p.type !== "text" && p.type !== "event"))) {
           return refuseBeforeCall("the selected messages contain content the text summarizer cannot represent");
         }
-        const compactionSettings = effectiveCompactionSettings(input.getModel(), overlayVendor());
-        const prompt = buildCompactPrompt(compactArgs.instructions, input.getProjectInstructionStatus().sources, foldedTokens, compactionStrategyInstruction(compactionSettings.strategy));
+        const prompt = buildCompactPrompt(compactArgs.instructions, input.getProjectInstructionStatus().sources, foldedTokens, compactionStrategyInstruction(effectiveCompactionSettings(input.getModel(), overlayVendor()).strategy));
         const transcript: Message = { role: "user", content: `${COMPACT_TRANSCRIPT_HEADER}\n${foldedTurnsLine(plan.toSummarize)}${renderCompactionTranscript(plan.toSummarize)}`,
           metadata: { [ORGANIZED_COMPACTION_PINNED_METADATA_KEY]: true } };
         const automatic = ctx.autoCompactionSignal !== undefined;
         // The workflow/tool projection wrapper on the registry does not advertise route limits.
         const provider = input.getProvider?.() ?? input.provider;
         if (provider.id !== input.getActiveProviderId()) return refuseBeforeCall("the active model changed; could not size the complete summary request");
-        let summaryProvider = provider;
-        if (compactionSettings.fastModel !== undefined && compactionSettings.fastModel !== input.getModel()) {
-          const resolved = await input.resolveCompactionProvider?.(compactionSettings.fastModel);
-          // A surface without a non-mutating resolver, or a temporarily unavailable fast model, keeps
-          // compaction usable on the active route rather than turning a preference into a hard failure.
-          if (resolved !== undefined) {
-            summaryProvider = resolved.provider;
-            summaryModel = resolved.model;
-          }
-        }
         const instructions = automatic ? COMPACT_HELPER_INSTRUCTIONS : (agent.instructions ?? "");
         const messages: Message[] = [{ role: "system", content: instructions }, transcript, { role: "user", content: prompt }];
-        const outputReserve = (model: string, route: ModelProvider) => {
-          const window = overlaySessionContextWindow(model, route, overlayVendor()) ?? modelContextWindow(route).tokens; // an overlay window (omega models edit --context) is the person's own statement
-          const reserve = Math.min(4096, Math.floor(window / 4), route.limits?.outputTokens?.value ?? 4096);
-          return Number.isSafeInteger(reserve) && reserve >= 1 && estimateContextTokens(messages) + reserve <= window ? reserve : undefined;
-        };
-        let maxOutputTokens = outputReserve(summaryModel ?? input.getModel(), summaryProvider);
-        if (maxOutputTokens === undefined && summaryModel !== undefined) {
-          // A fast tier too small for this fold is the same preference: fold on the active route instead.
-          summaryProvider = provider;
-          summaryModel = undefined;
-          maxOutputTokens = outputReserve(input.getModel(), provider);
-        }
-        if (maxOutputTokens === undefined) {
+        const window = overlaySessionContextWindow(input.getModel(), provider, overlayVendor()) ?? modelContextWindow(provider).tokens; // an overlay window (omega models edit --context) is the person's own statement
+        const maxOutputTokens = Math.min(4096, Math.floor(window / 4), provider.limits?.outputTokens?.value ?? 4096);
+        if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1 || estimateContextTokens(messages) + maxOutputTokens > window) {
           return refuseBeforeCall("the complete selected transcript and summary output reserve exceed the estimated model window");
         }
         let summaryRun: Pick<RunOutput, "id" | "traceId" | "content">;
-        const fastSummary = summaryProvider !== provider || (summaryModel !== undefined && summaryModel !== input.getModel());
-        if (automatic || fastSummary) {
+        if (automatic) {
           // A normal agent turn admits a working view of history, not necessarily the messages
           // it was given. Dispatch the complete helper request without that view or a tool loop.
-          const dispatchProvider = fastSummary
-            ? summaryProvider
-            : input.app.runtime.providers.get(provider.id);
-          summaryModel ??= summaryProvider.route?.modelId ?? summaryProvider.requestModel ?? input.getModel();
+          const dispatchProvider = input.app.runtime.providers.get(provider.id);
           const response = await generateViaStream(dispatchProvider, {
-            agent: { id: "chat-compaction", name: "Chat compaction", model: summaryModel, instructions },
+            agent: { id: "chat-compaction", name: "Chat compaction", model: provider.id, instructions },
             messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
             ...(signal !== undefined ? { signal } : {})
-          }, { stream: spendBudgetLedgerForProvider(summaryProvider) === undefined });
+          }, { stream: spendBudgetLedgerForProvider(provider) === undefined });
           summaryUsage = reportedUsageForSpendResponse(response);
           // The helper call is session spend: /cost and the session token and cost budgets count it.
           input.getSessionSpend?.()?.add(summaryUsage);
@@ -1813,7 +1781,6 @@ export function createChatSlashComposition(
           const id = randomUUID();
           summaryRun = { id, traceId: id, content: response.content };
         } else {
-          summaryModel ??= input.getModel();
           // Keep manual compaction's memory selection and metering, but pin the complete rendered
           // transcript outside its context manager's evictable working set.
           const { toolAccess: _toolAccess, ...restrictedAgent } = agent;
@@ -1870,7 +1837,6 @@ export function createChatSlashComposition(
           transcriptMessages: messagesAfter,
           boundary: { type: "context.compacted", estTokensBefore, estTokensAfter },
           ...(summaryUsage !== undefined ? { summaryUsage } : {}),
-          ...(summaryModel !== undefined ? { summaryModel } : {}),
           summary
         });
       }

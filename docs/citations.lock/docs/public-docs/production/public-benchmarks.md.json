@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/production/public-benchmarks.md": {
       "packages/bench/package.json:1-5": [{ "text": "{", "sha": "18fa1854e27b" }],
-      "packages/bench/package.json:19-24": [{ "text": "\"bin\": {", "sha": "defe9d7e5e8c" }],
+      "packages/bench/package.json:19-23": [{ "text": "\"bin\": {", "sha": "85805877b68e" }],
       "packages/bench/src/bridge-verification.ts:1105-1112": [{ "text": "function looksLikeFutureIntentFinalAnswer(value: string): boolean {", "sha": "1795d8c18c9e" }],
       "packages/bench/src/bridge-verification.ts:735-760": [{ "text": "function generatedArtifactStubReason(content: string): string | undefined {", "sha": "64e3f82d7c91" }],
       "packages/bench/src/chaos-suite.ts:84-126": [{ "text": "export async function runOmegaWorkerRecoveryChaosSuite(", "sha": "c766158f00f9" }],

@@ -34,8 +34,8 @@ test("one command per public omega family, 7 in-scope binaries, every shard vali
   ]);
   for (const shard of run.shards) assertValid(shard);
   const excluded = omega.diagnostics.filter((d) => d.code === "excluded-binary").map((d) => d.message.split(" ")[0]).sort();
-  // @omega/bench is maintainer tooling (binaries.mjs EXCLUDED); omega-lightspeed-stub-provider is its newest bin.
-  assert.deepEqual(excluded, ["omega-lightspeed-stub-provider", "omega-memory-eval", "omega-orchestration-overhead", "omega-terminal-bench-official-campaign", "omega-tui-corpus"]);
+  // @omega/bench is maintainer tooling (binaries.mjs EXCLUDED); omega-orchestration-overhead is its newest bin.
+  assert.deepEqual(excluded, ["omega-memory-eval", "omega-orchestration-overhead", "omega-terminal-bench-official-campaign", "omega-tui-corpus"]);
 });
 
 test("the family list equals the public families the cli.md generator reports; no internal family is published", { skip }, () => {

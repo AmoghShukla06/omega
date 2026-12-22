@@ -88,12 +88,8 @@ function markLastText(messages: JsonValue[], system: boolean): void {
  * use cache_control on text parts. Its {@link https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request | chat schema}
  * also accepts it on function-tool entries, not inside the function or its parameters. Gemini uses only the last normal message breakpoint.
  */
-export function withOpenRouterCacheBreakpoints(
-  postUrl: string,
-  request: ModelRequest,
-  body: JsonObject,
-  defaultBreakpoints?: NonNullable<ModelRequest["promptCache"]>["breakpoints"]
-): JsonObject {
+export function withOpenRouterCacheBreakpoints(postUrl: string, request: ModelRequest, body: JsonObject): JsonObject {
+  if (!Object.hasOwn(request, "promptCache")) return body;
   const url = URL.parse(postUrl);
   if (url?.origin !== "https://openrouter.ai" || url.pathname !== "/api/v1/chat/completions") return body;
 
@@ -108,8 +104,7 @@ export function withOpenRouterCacheBreakpoints(
     lastMessageOnly = true;
   }
 
-  // An explicit request list, including [], always wins over the provider default.
-  const points = promptCacheBreakpoints(request) ?? defaultBreakpoints;
+  const points = promptCacheBreakpoints(request);
   if (!points?.length) return body;
   const agent = Object.hasOwn(request, "agent") ? ownField(request, "agent") : undefined;
   if (agent && ownField(agent, "promptCaching") === false) return body;

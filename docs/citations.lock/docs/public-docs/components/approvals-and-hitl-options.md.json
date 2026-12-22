@@ -7,7 +7,7 @@
       "packages/core/src/approval-arguments.ts:54-78": [{ "text": "*/", "sha": "d2af1d0f33bd" }],
       "packages/core/src/approval-arguments.ts:55-97": [{ "text": "export function settleApprovalDecision(", "sha": "f5e885c51eec" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],
-      "packages/core/src/models.ts:2751-2761": [{ "text": "...(resolvedTool.authorization !== undefined ? { authorization: resolvedTool.authorization } : {}),", "sha": "6af5c3e1a1c3" }],
+      "packages/core/src/models.ts:2745-2755": [{ "text": "...(resolvedTool.authorization !== undefined ? { authorization: resolvedTool.authorization } : {}),", "sha": "6af5c3e1a1c3" }],
       "packages/core/src/permissions.ts:1059-1063": [{ "text": "argumentScope,", "sha": "7da9d8d43647" }],
       "packages/core/src/permissions.ts:1166-1196": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "9c7b5e10eaf4" }],
       "packages/core/src/permissions.ts:117-153": [{ "text": "/**", "sha": "93878875c0f6" }],

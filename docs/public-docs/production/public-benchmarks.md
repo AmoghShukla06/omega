@@ -667,7 +667,7 @@ Rows marked "Runs your agent" or "Grades" run an agent or judge its results. Ben
 
 <details><summary>Source</summary>
 
-`packages/bench/src/index.ts:1-67`, `packages/bench/package.json:19-24`, `packages/bench/src/official-harbor-runtime-capability.ts:105-164`.
+`packages/bench/src/index.ts:1-67`, `packages/bench/package.json:19-23`, `packages/bench/src/official-harbor-runtime-capability.ts:105-164`.
 
 </details>
 

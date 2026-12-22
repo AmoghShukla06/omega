@@ -717,7 +717,7 @@ The fields `policyId`, `policyRecordId` and `version` name the promoted policy r
 
 <details><summary>Source</summary>
 
-The input and the option are declared in `packages/core/src/contexts.ts:774-794` and `packages/core/src/contexts.ts:847-850`. `createContextVersionRecord` builds the id from everything but the time and records the fields (`packages/core/src/contexts.ts:1992-2034`); `capture` stores it by id (`packages/core/src/contexts.ts:1412-1416`, `packages/core/src/contexts.ts:1442-1450`). `omega context capture` records source `manual` (`packages/cli/src/context-command.ts:164-199`).
+The input and the option are declared in `packages/core/src/contexts.ts:767-787` and `packages/core/src/contexts.ts:840-843`. `createContextVersionRecord` builds the id from everything but the time and records the fields (`packages/core/src/contexts.ts:1985-2027`); `capture` stores it by id (`packages/core/src/contexts.ts:1405-1409`, `packages/core/src/contexts.ts:1435-1443`). `omega context capture` records source `manual` (`packages/cli/src/context-command.ts:164-199`).
 
 </details>
 
@@ -789,7 +789,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The filter is declared in `packages/core/src/contexts.ts:817-836` and applied in `filterContextVersionRecords` (`packages/core/src/contexts.ts:3547-3579`), which sorts by time, then id (`packages/core/src/contexts.ts:3664-3669`). `latest` takes the last match (`packages/core/src/contexts.ts:1427-1429`). The CLI flags are read in `packages/cli/src/context-command.ts:201-212`.
+The filter is declared in `packages/core/src/contexts.ts:810-829` and applied in `filterContextVersionRecords` (`packages/core/src/contexts.ts:3540-3572`), which sorts by time, then id (`packages/core/src/contexts.ts:3657-3662`). `latest` takes the last match (`packages/core/src/contexts.ts:1420-1422`). The CLI flags are read in `packages/cli/src/context-command.ts:201-212`.
 
 </details>
 

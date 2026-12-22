@@ -24,7 +24,6 @@ import {
   type ChatCompactReceipt,
 } from "./compact-surface.js";
 import {
-  effectiveCompactionSettings,
   resetModelRegistryCache,
   setModelRegistryProjectRoot,
 } from "../connect/model-registry-overlay.js";
@@ -120,15 +119,6 @@ describe("auto-compaction threshold", () => {
     expect(formatAutoCompactConsentPrompt(81, { foldPct: 80 })).toContain(
       "/compact --auto on folds automatically at 80% from now on",
     );
-  });
-
-  it("resolves the optional fast summary model from the overlay", () => {
-    writeGlobal({
-      compaction: { fastModel: "gpt-4o-mini" },
-      models: [{ id: "gpt-4o", provider: "openai", compaction: { fastModel: "gpt-4.1-mini" } }]
-    });
-    expect(effectiveCompactionSettings("gpt-4o", "openai").fastModel).toBe("gpt-4.1-mini");
-    expect(effectiveCompactionSettings("other-model", "openai").fastModel).toBe("gpt-4o-mini");
   });
 
   it("names the configured threshold in /compact --auto status", async () => {

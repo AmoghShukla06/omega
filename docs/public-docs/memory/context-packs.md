@@ -807,7 +807,7 @@ dropped mev_ticket: budget
 
 <details><summary>Source</summary>
 
-The error codes are `MemoryReadErrorCode` (`packages/memory/src/read/types.ts:33-40`). `assembleContextPack` catches an error from `memory.search`, goes on with no recalled records and passes the error to its recall observer (`packages/core/src/contexts.ts:242-272`, `packages/core/src/contexts.ts:353-356`).
+The error codes are `MemoryReadErrorCode` (`packages/memory/src/read/types.ts:33-40`). `assembleContextPack` catches an error from `memory.search`, goes on with no recalled records and passes the error to its recall observer (`packages/core/src/contexts.ts:242-272`, `packages/core/src/contexts.ts:346-349`).
 
 </details>
 

@@ -102,7 +102,7 @@ import {
   type WorkflowEvalSuiteRecordCreateInput,
   type WorkflowEvalSuiteRecordFilter
 } from "./eval-registry.js";
-import { createId, nowIso } from "./id.js";
+import { createId } from "./id.js";
 import { runWithColdInitRetry } from "./sqlite-brain-memory.js";
 import { createLearningItem, isLearningItem, learningStoreWriteGate, type LearningStore, type LearningStoreOptions } from "./learning.js"; import { stripErrorDerivedTrendGroupKey } from "./learning-trend-key.js";
 import {
@@ -1575,14 +1575,14 @@ export class SqliteDurableRunStore implements DurableRunStore {
   }
 
   async get(id: string): Promise<DurableRunRecord | undefined> {
-    const row = this.db.prepare("SELECT payload_json, updated_at FROM omega_durable_runs WHERE id = ?").get(id);
+    const row = this.db.prepare("SELECT payload_json FROM omega_durable_runs WHERE id = ?").get(id);
     return row === undefined || row === null ? undefined : durableRunRecordFromRow(row);
   }
 
   async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {
     const rows = status === undefined
-      ? this.db.prepare("SELECT payload_json, updated_at FROM omega_durable_runs ORDER BY created_at ASC, rowid ASC").all()
-      : this.db.prepare("SELECT payload_json, updated_at FROM omega_durable_runs WHERE status = ? ORDER BY created_at ASC, rowid ASC").all(status);
+      ? this.db.prepare("SELECT payload_json FROM omega_durable_runs ORDER BY created_at ASC, rowid ASC").all()
+      : this.db.prepare("SELECT payload_json FROM omega_durable_runs WHERE status = ? ORDER BY created_at ASC, rowid ASC").all(status);
     return rows.map(durableRunRecordFromRow);
   }
 
@@ -1614,19 +1614,13 @@ export class SqliteDurableRunStore implements DurableRunStore {
   }
 
   async heartbeat(id: string, expectedStartedAt: string | undefined): Promise<DurableRunRecord> {
-    const updatedAt = nowIso();
-    if (expectedStartedAt === undefined) {
-      this.db
-        .prepare("UPDATE omega_durable_runs SET updated_at = ? WHERE id = ? AND status = 'running' AND started_at IS NULL")
-        .run(updatedAt, id);
-    } else {
-      this.db
-        .prepare("UPDATE omega_durable_runs SET updated_at = ? WHERE id = ? AND status = 'running' AND started_at = ?")
-        .run(updatedAt, id, expectedStartedAt);
-    }
-    // The conditional update is the claim fence. Re-read the row so a superseded worker receives the
-    // current claim, while a successful heartbeat sees the liveness column rather than stale JSON.
-    return this.requireRunSync(id);
+    return this.transaction(() => {
+      const current = this.requireRunSync(id);
+      if (current.status !== "running" || current.startedAt !== expectedStartedAt) return current;
+      const record = patchDurableRunRecord(current, {});
+      this.saveRecord(record);
+      return record;
+    });
   }
 
   async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {
@@ -1661,7 +1655,7 @@ export class SqliteDurableRunStore implements DurableRunStore {
   async createIfAbsent(run: DurableRunCreate, isDuplicate: DurableRunDuplicateCheck): Promise<DurableRunRecord | undefined> {
     return this.transaction(() => {
       const records = this.db
-        .prepare("SELECT payload_json, updated_at FROM omega_durable_runs ORDER BY created_at ASC, rowid ASC")
+        .prepare("SELECT payload_json FROM omega_durable_runs ORDER BY created_at ASC, rowid ASC")
         .all()
         .map(durableRunRecordFromRow);
       if (isDuplicate(records)) {
@@ -1678,7 +1672,7 @@ export class SqliteDurableRunStore implements DurableRunStore {
   }
 
   private requireRunSync(id: string): DurableRunRecord {
-    const row = this.db.prepare("SELECT payload_json, updated_at FROM omega_durable_runs WHERE id = ?").get(id);
+    const row = this.db.prepare("SELECT payload_json FROM omega_durable_runs WHERE id = ?").get(id);
     if (row === undefined || row === null) {
       throw new Error(`Durable run not found: ${id}`);
     }
@@ -3253,16 +3247,11 @@ function appProofBundleRecordFromRow(row: unknown): AppProofBundleRecord {
 }
 
 function durableRunRecordFromRow(row: unknown): DurableRunRecord {
-  const columns = asRow(row);
-  const value = JSON.parse(stringColumn(columns, "payload_json")) as unknown;
+  const value = JSON.parse(stringColumn(asRow(row), "payload_json")) as unknown;
   if (!isDurableRunRecord(value)) {
     throw new Error("SQLite durable run payload is invalid.");
   }
-  const persisted = withoutDurableRunSignal(value);
-  return durableRunRecordToJson({
-    ...persisted,
-    ...(typeof columns.updated_at === "string" ? { updatedAt: columns.updated_at } : {})
-  });
+  return durableRunRecordToJson(withoutDurableRunSignal(value));
 }
 
 function durableTaskJournalRecordFromRow(row: unknown): OmegaDurableTaskJournalRecord {

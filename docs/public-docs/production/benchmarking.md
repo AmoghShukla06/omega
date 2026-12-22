@@ -414,7 +414,7 @@ The package is published as `@future-agi/omega-bench`. Its exports are on [the b
 
 <details><summary>Source</summary>
 
-`packages/bench/package.json:8-24`.
+`packages/bench/package.json:8-23`.
 
 </details>
 

@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/in-agents-options.md": {
       "packages/core/src/contexts.ts:181-271": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "e36cc0deeee6" }],
-      "packages/core/src/contexts.ts:708-736": [{ "text": "", "sha": "dc07b5be857d" }],
+      "packages/core/src/contexts.ts:701-729": [{ "text": "", "sha": "dc07b5be857d" }],
       "packages/core/src/framework.ts:7598-7625": [{ "text": "}", "sha": "3c79c941b5cb" }],
       "packages/core/src/runtime.ts:10107-10160": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "48b854c74ce4" }],
       "packages/core/src/runtime.ts:11940-12046": [{ "text": "async function applyMemoryWriteGate(", "sha": "6801e70887f2" }],

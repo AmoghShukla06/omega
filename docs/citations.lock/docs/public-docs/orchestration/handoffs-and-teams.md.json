@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/handoffs-and-teams.md": {
-      "packages/core/src/contexts.ts:638-642": [{ "text": "/** The agent ids a handoff hop says the conversation already went through (not the target itself). */", "sha": "d36577956cc6" }],
+      "packages/core/src/contexts.ts:631-635": [{ "text": "/** The agent ids a handoff hop says the conversation already went through (not the target itself). */", "sha": "d36577956cc6" }],
       "packages/core/src/framework.ts:1956-2055": [{ "text": "let hops = resumedHandoffChain(plan).length; // a resumed run counts the hops its host already took", "sha": "49e4ebdd605e" }],
       "packages/core/src/framework.ts:2026-2028": [{ "text": "const hopHistory = (): Message[] => handoffHopHistory(output.messages, plan.options?.preserveHandoffHistory ? undefined : previousHop, mode, request,", "sha": "4e086034c2c8" }],
       "packages/core/src/framework.ts:5207-5218": [{ "text": "filter?: (messages: Message[]) => Message[]", "sha": "531ad6e79fab" }],

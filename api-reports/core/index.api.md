@@ -45498,9 +45498,6 @@ export function listAgentProcessDescendants(kernel: AgentProcessKernel, id: stri
 // @public
 export function listAgentProcessRoots(kernel: AgentProcessKernel): readonly AgentProcessRecord[];
 
-// @public
-export function listAlwaysKindRecords(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], kinds: readonly MemoryKind[], identity: MemoryIdentity, queryText: string): Promise<MemoryRecord[]>;
-
 // @public (undocumented)
 export function listBuiltInPersonalTools(filter?: BuiltInPersonalToolFilter): BuiltInPersonalToolDefinition[];
 
@@ -45512,7 +45509,13 @@ export function listBuiltInPromotionRules(): readonly {
 }[];
 
 // @public
-export function listLearnedStandingRules(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], identity: MemoryIdentity, queryText: string): Promise<MemoryRecord[]>;
+export function listLearnedStandingRules(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], identity: {
+    readonly agentId?: string;
+    readonly ownerId?: string;
+    readonly orgId?: string;
+    readonly workspaceId?: string;
+    readonly sessionId?: string;
+}, queryText: string): Promise<MemoryRecord[]>;
 
 // @public
 export function listOmegaConnectors(filter?: OmegaConnectorFilter): readonly OmegaConnectorDefinition[];
@@ -49862,15 +49865,6 @@ export interface MemoryFilesToolOptions {
 export { MemoryGistRescue }
 
 // @public
-type MemoryIdentity = {
-    readonly agentId?: string;
-    readonly ownerId?: string;
-    readonly orgId?: string;
-    readonly workspaceId?: string;
-    readonly sessionId?: string;
-};
-
-// @public
 export function memoryImperativeTurn(query: string): boolean;
 
 export { MemoryJoinCompletion }
@@ -50064,7 +50058,7 @@ export interface MemoryToolsOptions {
         readonly search?: string;
     };
     readonly queryMorphology?: boolean;
-    readonly scope?: "user" | "workspace" | "agent";
+    readonly scope?: "user" | "workspace";
     readonly searchScopes?: readonly MemoryScope[];
     readonly store: MemoryStore;
 }
@@ -54267,7 +54261,6 @@ export interface NamedTeamRunOptions {
     readonly loadTeam: (teamId: string, input: {
         readonly signal?: AbortSignal;
     }) => Promise<NamedTeamSnapshot | null | undefined>;
-    readonly maxConcurrentSubtasks?: number;
     // (undocumented)
     readonly onModelStreamEvent?: NamedTeamModelStreamHandler;
     readonly planner: {
@@ -54337,7 +54330,7 @@ export interface NamedTeamToolsOptions {
     readonly create?: boolean;
     readonly delete?: boolean;
     readonly members: readonly SocietyCandidate[];
-    readonly run?: Pick<NamedTeamRunOptions, "executeMember" | "planner" | "limits" | "integrator" | "maxConcurrentSubtasks" | "workerExecutorSpendLedgerId">;
+    readonly run?: Pick<NamedTeamRunOptions, "executeMember" | "planner" | "limits" | "integrator" | "workerExecutorSpendLedgerId">;
     readonly scope: NamedTeamScope;
     readonly store: NamedTeamStore;
     readonly update?: boolean;

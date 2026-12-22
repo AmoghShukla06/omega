@@ -2786,9 +2786,9 @@ export interface ModelRequest {
     /**
      * Anthropic ephemeral breakpoints: last system block, last tool, or last message's final content block.
      * Replaces the provider's `promptCaching` default; [] disables it. Omit to retain that default.
-     * Direct OpenRouter chat marks the requested breakpoints (all three when omitted with tools or an assistant turn)
-     * that the primary and all serialized fallbacks support: anthropic/* all; google/gemini* only lastMessage; others none.
-     * Missing targets are skipped; [] or agent.promptCaching: false disables routed markers.
+     * Direct OpenRouter chat marks only requested breakpoints supported by the primary and all serialized fallbacks:
+     * anthropic/* supports all three; google/gemini* only lastMessage (non-system text); other models support none.
+     * Missing targets are skipped; agent.promptCaching: false disables routed markers.
      * On Bedrock, Claude and Nova models send a `cachePoint` for each requested breakpoint (Nova takes none on tools).
      */
     readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];

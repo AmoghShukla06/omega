@@ -1632,12 +1632,6 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const extraBody = requestEffort === "" && this.options.requestThinkingDisableExtraBody !== undefined
       ? { ...(this.options.extraBody ?? {}), ...this.options.requestThinkingDisableExtraBody }
       : this.options.extraBody;
-    // Direct OpenRouter agent loops have a stable prefix worth caching. Keep one-shot calls opt-in,
-    // and let an explicit request list (including []) override this default in the helper.
-    const defaultPromptCacheBreakpoints = this.isDirectOpenRouter()
-      && (hasTools || request.messages.some((message) => message.role === "assistant"))
-      ? ["system", "tools", "lastMessage"] as const
-      : undefined;
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
       messages: withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
@@ -1697,7 +1691,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
               : { stream_options: this.options.streamOptions ?? { include_usage: true } })
           }
         : {})
-    }, defaultPromptCacheBreakpoints);
+    });
   }
 }
 

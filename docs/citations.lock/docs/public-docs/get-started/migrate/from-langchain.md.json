@@ -28,6 +28,8 @@
       "packages/core/src/model-retry.ts:40-46": [{ "text": "/** Finite, bounded defaults shared by all model-provider transport wrappers. */", "sha": "cbf733ec90eb" }],
       "packages/core/src/models.ts:1612-1615": [{ "text": "const namedTool = namedToolChoiceName(request, this.id);", "sha": "21eade4696ba" }],
       "packages/core/src/models.ts:1644-1659": [{ "text": "this.options.toolResultImageBridge === \"user-message\",", "sha": "e08511cf0599" }],
+      "packages/core/src/models.ts:1663-1665": [{ "text": "}", "sha": "c28cdb237462" }],
+      "packages/core/src/models.ts:1666-1668": [{ "text": ": {}),", "sha": "62dbf8a9d615" }],
       "packages/core/src/models.ts:1668": [{ "text": "...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}), ...chatCompletionsResponseFormatField(request, this.options),", "sha": "b7bc8092735a" }],
       "packages/core/src/models.ts:1669-1671": [{ "text": "...(request.parallelToolCalls !== undefined && hasTools", "sha": "db9767d350c0" }],
       "packages/core/src/models.ts:1672-1674": [{ "text": "...(request.temperature !== undefined ? { temperature: request.temperature } : {}),", "sha": "95e98949fd57" }],

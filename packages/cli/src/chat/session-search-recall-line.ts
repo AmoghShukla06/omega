@@ -15,12 +15,6 @@ export interface SessionSearchRecall {
   readonly sessions: number;
 }
 
-/** A procedural playbook surfaced to this turn and, when verified, its empirical result. */
-export interface PlaybookRecall {
-  readonly name: string;
-  readonly outcome?: "helped" | "failed";
-}
-
 /**
  * The distinct earlier sessions this turn's `session_search` calls returned (search hits that are not the live
  * session, and `recent: true` listings), or `undefined` when the turn made no `session_search` call. A refused or
@@ -49,23 +43,12 @@ export function formatSessionSearchClause(recall: SessionSearchRecall): string {
 }
 
 /**
- * The TUI's recall line for a turn that ran `session_search` or used a procedural playbook, e.g.
- * `◇ recalled 1 memory · session search found 2 earlier sessions`.
- * Verified playbooks name the external result that changed their trust score.
+ * The TUI's recall line for a turn that ran `session_search`: the memories recalled for the turn (when any) and the
+ * session-search clause, e.g. `◇ recalled 1 memory · session search found 2 earlier sessions`.
  */
-export function formatTuiRecallSourcesLine(
-  memories: number,
-  recall?: SessionSearchRecall,
-  playbooks: readonly PlaybookRecall[] = []
-): string {
+export function formatTuiRecallSourcesLine(memories: number, recall: SessionSearchRecall): string {
   const parts = memories > 0 ? [`recalled ${memories} ${memories === 1 ? "memory" : "memories"}`] : [];
-  if (recall !== undefined) parts.push(formatSessionSearchClause(recall));
-  for (const playbook of playbooks) {
-    const name = playbook.name.trim();
-    if (name.length === 0) continue;
-    parts.push(`used playbook ${name}${playbook.outcome === undefined ? "" : ` · ${playbook.outcome}`}`);
-  }
-  return `◇ ${parts.join(" · ")}`;
+  return `◇ ${[...parts, formatSessionSearchClause(recall)].join(" · ")}`;
 }
 
 function parsedContent(content: unknown): Record<string, unknown> | undefined {

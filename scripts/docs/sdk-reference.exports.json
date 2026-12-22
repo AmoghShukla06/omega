@@ -5196,7 +5196,6 @@
         "listAgentProcessChildren",
         "listAgentProcessDescendants",
         "listAgentProcessRoots",
-        "listAlwaysKindRecords",
         "listBuiltInPersonalTools",
         "listBuiltInPromotionRules",
         "listLearnedStandingRules",
@@ -7273,9 +7272,9 @@
     {
       "importPath": "@omega/core/contexts",
       "source": "packages/core/src/contexts.ts",
-      "summary": "No module comment. Values include `ASSEMBLY_ONLY_KEYS`, `FileContextRepairPolicyStore`, `FileContextVersionRegistry`, `FileContextVersionRepairPolicyApplicationStore`, `InMemoryContextRepairPolicyStore` and 73 more.",
+      "summary": "No module comment. Values include `ASSEMBLY_ONLY_KEYS`, `FileContextRepairPolicyStore`, `FileContextVersionRegistry`, `FileContextVersionRepairPolicyApplicationStore`, `InMemoryContextRepairPolicyStore` and 72 more.",
       "summaryKind": "value names",
-      "valueCount": 78,
+      "valueCount": 77,
       "values": [
         "ASSEMBLY_ONLY_KEYS",
         "FileContextRepairPolicyStore",
@@ -7333,7 +7332,6 @@
         "formatContextVersionRepairOptimizationPlan",
         "formatContextVersionRepairPolicyApplication",
         "formatContextVersionRepairRehearsal",
-        "listAlwaysKindRecords",
         "listLearnedStandingRules",
         "maybeRunMemoryConsolidation",
         "memoryImperativeTurn",
