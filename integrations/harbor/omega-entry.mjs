@@ -79,7 +79,7 @@ function harborRouteSettings(model, tokens, env) {
 }
 
 // Match Core's isDirectOpenRouter: parsed or respelled URLs do not get the provider's direct-route behavior.
-const isDirectOpenRouter = (vendor, baseUrl) => (vendor === "openai" || vendor === "openrouter") && baseUrl.replace(/\/$/, "") === "https://openrouter.ai/api/v1";
+const isDirectOpenRouter = (vendor, baseUrl) => vendor === "openai" && baseUrl.replace(/\/$/, "") === "https://openrouter.ai/api/v1";
 
 // Match Core's replaysReasoning, including the DeepSeek R1 exception.
 function effectiveReplay(route, vendor, model, directOpenRouter) {
@@ -555,24 +555,6 @@ function attemptsReceipt(block, swarmCritic, eventCounts) {
   return receipt;
 }
 
-async function loadHarnessPackage() {
-  try {
-    return await import("./dist/index.js");
-  } catch (error) {
-    if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
-    return await import("@future-agi/omega-agent-harness");
-  }
-}
-
-async function loadCorePackage() {
-  try {
-    return await import("@omega/core");
-  } catch (error) {
-    if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
-    return await import("@future-agi/omega-core");
-  }
-}
-
 // Drain route diagnostics before the entry forces process exit, but do not fail the run if stderr is unavailable.
 function writeRouteDiagnostic(line) {
   return new Promise((done) => {
@@ -614,7 +596,7 @@ async function main() {
   try {
     const attemptFlags = hasAttemptsOption(process.argv.slice(2));
     const cliOptions = Object.fromEntries(
-      ["instruction-file", "workdir", "model", "profile", "effort", "arm", "mcp-config", "skills-dir", "result", "trajectory", "agent-version", "deadline-sec", "deadline-margin-sec",
+      ["instruction-file", "workdir", "model", "profile", "effort", "arm", "mcp-config", "skills-dir", "result", "deadline-sec", "deadline-margin-sec",
         ...ATTEMPT_OPTIONS, ...CRITIC_OPTIONS, ...SOCIETY_OPTIONS, ...Object.keys(ROUTE_SWITCHES)].map((name) => [name, { type: "string" }])
         .concat(["no-deadline-finish-nudge", "swarm", "write-guard", "no-write-guard"].map((name) => [name, { type: "boolean" }])));
     let parsed;
@@ -664,7 +646,7 @@ async function main() {
     if (critic !== "on" && critic !== "off") return refuse("--critic expects on or off");
     if (!EFFORTS.includes(criticEffort)) return refuse("invalid --critic-effort");
     if (criticModel !== undefined) {
-      const match = /^(openai|anthropic|openrouter|google|gemini)\/(.+)$/.exec(criticModel);
+      const match = /^(openai|anthropic|google|gemini)\/(.+)$/.exec(criticModel);
       if (!match || !MODEL_ID.test(match[2]) || !values.model?.startsWith(`${match[1]}/`)) {
         return refuse("--critic-model needs a model from the agent vendor");
       }
@@ -716,7 +698,7 @@ async function main() {
       if (arm === "S1" ? SOCIETY_OPTIONS.some((name) => values[name] !== undefined) : values["society-integrator"] !== ARM_TEAM_MODE[arm]) {
         return refuse(mismatch);
       }
-      const { resolveProfile } = await loadHarnessPackage();
+      const { resolveProfile } = await import("./dist/index.js");
       if (isFlatSociety(resolveProfile(profileName)) !== (arm !== "S1")) return refuse(mismatch);
     }
     // Team flags need a flat society profile and do not combine with attempts. A bad value, a parts file that fails readSocietyParts, or a
@@ -742,7 +724,7 @@ async function main() {
       }
       if (shaArg !== undefined && !/^[0-9a-fA-F]{64}$/.test(shaArg)) return refuse("--society-parts-sha256 expects 64 hex digits");
       if (shaArg !== undefined && partsFile === undefined) return refuse("--society-parts-sha256 needs --society-parts-file");
-      const { resolveProfile, societySeatRoster } = await loadHarnessPackage();
+      const { resolveProfile, societySeatRoster } = await import("./dist/index.js");
       if (!isFlatSociety(resolveProfile(profileName))) return refuse("team flags need --profile society");
       // Seats come with a parts file (one per part by default) or --society-seats, and need a harness build that has them.
       if ((seatsArg !== undefined || partsFile !== undefined) && typeof societySeatRoster !== "function") {
@@ -768,8 +750,8 @@ async function main() {
     if (values.effort !== undefined && !EFFORTS.includes(values.effort)) {
       throw new Error("Unknown effort");
     }
-    const match = /^(openai|anthropic|openrouter|google|gemini)\/(.+)$/.exec(values.model);
-    if (!match) throw new Error("Expected openai/<model>, anthropic/<model>, openrouter/<model>, google/<model> or gemini/<model>");
+    const match = /^(openai|anthropic|google|gemini)\/(.+)$/.exec(values.model);
+    if (!match) throw new Error("Expected openai/<model>, anthropic/<model>, google/<model> or gemini/<model>");
     const [, vendor, model] = match;
     const isGoogle = vendor === "google" || vendor === "gemini";
     const prefix = vendor.toUpperCase();
@@ -780,11 +762,7 @@ async function main() {
       ? (vendor === "google" ? process.env.GOOGLE_BASE_URL || process.env.GEMINI_BASE_URL : process.env.GEMINI_BASE_URL || process.env.GOOGLE_BASE_URL)
         || "https://generativelanguage.googleapis.com/v1beta/openai"
       : process.env[`${prefix}_BASE_URL`] ||
-        (vendor === "anthropic"
-          ? "https://api.anthropic.com"
-          : vendor === "openrouter"
-            ? "https://openrouter.ai/api/v1"
-            : "https://api.openai.com/v1");
+        (vendor === "anthropic" ? "https://api.anthropic.com" : "https://api.openai.com/v1");
     if (!apiKey) throw new Error("Provider API key is required");
     const redactValues = isGoogle
       ? [...new Set([apiKey, process.env.GOOGLE_API_KEY, process.env.GEMINI_API_KEY].filter(Boolean))]
@@ -795,12 +773,11 @@ async function main() {
     } else {
       delete process.env[`${prefix}_API_KEY`];
     }
-    const { createHarnessAgent, criticProfile, resolveProfile, runAttempts } = await loadHarnessPackage();
-    const coreModule = await loadCorePackage();
+    const { createHarnessAgent, criticProfile, resolveProfile, runAttempts } = await import("./dist/index.js");
     const { AnthropicMessagesProvider, ChatCompletionsCompatibleProvider, DEFAULT_MODEL_HTTP_IDLE_TIMEOUT_MS,
       LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS, connectOmegaMcpServers, redactSecretsInText, createRetryingModelProvider, modelRetryEnabled, withRefusedRetry,
       withVendorToolChoiceNoneRecovery, keepInternalCallsOnGenerate, modelListPrice, modelRequestDispatchState,
-      isRefusedModelRequest, modelContextWindow } = coreModule;
+      isRefusedModelRequest, modelContextWindow } = await import("@omega/core");
     // Model-call idle limit: 900 s of vendor silence (LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS, the transport's own
     // 15 minutes), not the core 300 s default, so a long thinking turn behind a header-holding proxy is not cut.
     redactText = (text) => redactSecretsInText(text, { values: redactValues }); // also mask the exact credential this route uses
@@ -864,10 +841,6 @@ async function main() {
       await writeRouteDiagnostic(warning);
     }
     let mcp;
-    const trajectoryPath = values.trajectory;
-    let atifRecorder;
-    let writeAtifTrajectory;
-    let atifTrajectory = null;
     if (values["mcp-config"] !== undefined) {
       const servers = JSON.parse(readFileSync(values["mcp-config"], "utf8"));
       if (!Array.isArray(servers)) throw new Error("MCP config must be a list");
@@ -897,24 +870,12 @@ async function main() {
           }
         } catch { /* missing or unreadable skills directory does not crash startup */ }
       }
-      if (trajectoryPath && typeof coreModule.registerTraceEventDetailConsumer === "function" && typeof coreModule.traceEventDetail === "function") {
-        const atifModule = await import("./omega-atif.mjs");
-        writeAtifTrajectory = atifModule.writeAtifTrajectory;
-        atifRecorder = atifModule.createAtifRecorder({
-          agentName: "omega",
-          agentVersion: values["agent-version"] || "1.5.0",
-          modelName: values.model,
-          reasoningEffort: values.effort,
-          core: coreModule,
-        });
-      }
       const makeAgent = (ctx) => {
         // An older deployment can accept the options object but omit the board. Fail before its agent runs.
         if (attempts?.swarm && !ctx?.swarm?.tools?.length) throw new Error("Swarm tools are unavailable");
         const attemptProvider = ctx ? ctx.wrapProvider(provider) : provider;
-        const traceSinks = [...(ctx?.traceSinks ?? []), ...(atifRecorder ? [atifRecorder.sink] : [])];
         const worker = createHarnessAgent({ profile: agentProfile, provider: attemptProvider, sandboxKind: "local",
-          ...(traceSinks.length > 0 ? { traceSinks } : {}),
+          ...(ctx ? { traceSinks: ctx.traceSinks } : {}),
           ...(ctx?.swarm ? { extraTools: ctx.swarm.tools } : mcp ? { extraTools: mcp.tools } : {}),
           ...(skillsDir !== undefined ? { skills: { directories: [skillsDir] } } : {}) });
         if (attempts?.swarm?.critic !== "review") return worker;
@@ -967,36 +928,14 @@ async function main() {
           effort: values.effort, result, teamRoute, meter, critic, criticMeter, routeAudit });
       }
       const costUsdLowerBound = attemptEvents.counts.cost_unsettled > 0;
-      if (atifRecorder) {
-        atifRecorder.close();
-        atifTrajectory = atifRecorder.toTrajectory({
-          totalCostUsd: !costUsdLowerBound && typeof result?.usage?.costUsd === "number" ? result.usage.costUsd : undefined,
-        });
-        if (atifTrajectory !== null && writeAtifTrajectory) {
-          writeAtifTrajectory(trajectoryPath, atifTrajectory);
-        }
-      }
       // A copy run's token counts are omitted if a reply lacks usage. In-flight calls and charged failures without
       // usage mark the available sum as a lower bound; cost_unsettled counts attempts, not individual calls.
       const copyTokens = copiesMeter?.read().sum;
       const failedCalls = copiesMeter?.failedCalls();
       const callsWithUnknownTokens = copiesMeter === undefined ? 0 : failedCalls.unknown + copiesMeter.pendingCalls();
-      const atifCachedTokens = atifTrajectory?.final_metrics?.total_cached_tokens;
-      const resultCachedTokens = whole(result.usage?.cacheReadInputTokens)
-        ? result.usage.cacheReadInputTokens
-        : whole(atifCachedTokens)
-          ? atifCachedTokens
-          : undefined;
-      const copyCachedTokens =
-        copyTokens !== undefined && copyTokens.replies > 0 && copyTokens.repliesWithoutCacheFields === 0
-          ? copyTokens.cacheRead
-          : undefined;
-      const tokens = copyTokens === undefined
-        ? { inputTokens: result.usage?.inputTokens, outputTokens: result.usage?.outputTokens,
-            ...(resultCachedTokens === undefined ? {} : { cachedInputTokens: resultCachedTokens }) }
+      const tokens = copyTokens === undefined ? { inputTokens: result.usage?.inputTokens, outputTokens: result.usage?.outputTokens }
         : copyTokens.repliesWithoutUsage > 0 ? {} : { inputTokens: copyTokens.input + failedCalls.input,
           outputTokens: copyTokens.output + failedCalls.output,
-          ...(copyCachedTokens === undefined ? {} : { cachedInputTokens: copyCachedTokens }),
           ...(callsWithUnknownTokens > 0 ? { tokensLowerBound: true, callsWithUnknownTokens } : {}) };
       // Publish only task metrics, never provider diagnostics or run transcripts.
       write({ status: result.status, turns: result.turns, toolCalls: result.toolCalls,
@@ -1030,15 +969,6 @@ async function main() {
           ? { errorClass: typeof result.failureCode === "string" ? result.failureCode : "unclassified" } : {}) });
       return result.status === "completed" || result.status === "budget_exhausted" ? 0 : 1;
     } finally {
-      if (atifRecorder) {
-        atifRecorder.close();
-        if (atifTrajectory === null && trajectoryPath && writeAtifTrajectory) {
-          try {
-            const partial = atifRecorder.toTrajectory();
-            if (partial !== null) writeAtifTrajectory(trajectoryPath, partial);
-          } catch { /* preserve primary failure */ }
-        }
-      }
       await mcp?.close();
     }
   } catch (thrown) {

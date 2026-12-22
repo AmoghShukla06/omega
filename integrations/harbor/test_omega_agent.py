@@ -742,8 +742,7 @@ class OmegaAgentTests(unittest.IsolatedAsyncioTestCase):
         values = {"logger": logging.getLogger("synthetic"), "mcp_servers": [], "skills_dir": None,
                   "extra_env": {}, "load_trajectory": None, "environment_logs_dir": None,
                   "override_setup_timeout_sec": 10, "reasoning_effort": "high", "prompt_template_path": None,
-                  "version": None, "config": None, "skip_install": False, "base_url": None,
-                  "model_api_format": None, "model_api_key_name": None, "skip_model_parsing": False}
+                  "version": None, "config": None}
         # every named parameter of the two Harbor signatures is accepted (logs_dir and model_name are always given)
         self.assertLessEqual(named - {"logs_dir", "model_name"}, set(values))
         for name, value in values.items():

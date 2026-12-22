@@ -1,5 +1,4 @@
-"""Harbor installed agent for Omega with native ATIF-v1.8 trajectory export."""
-from __future__ import annotations
+"""Harbor 0.24 installed agent using a locally built Omega deploy folder."""
 import hashlib
 import json
 import math
@@ -12,19 +11,10 @@ from pathlib import Path
 from harbor.agents.capabilities import AgentCapabilities
 from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.agents.installed.node_install import nvm_node_install_snippet
-from harbor.models.agent.context import AgentContext, ModelUsage
-from harbor.models.trajectories.trajectory import Trajectory
 
 REMOTE = "/installed-agent/omega"
 ENTRY = REMOTE + "/omega-entry.mjs"
-ATIF_HELPER = REMOTE + "/omega-atif.mjs"
 PARTS = REMOTE + "/society-parts.json"
-NPM_HARNESS_PACKAGE = "@future-agi/omega-agent-harness"
-NPM_CORE_PACKAGE = "@future-agi/omega-core"
-NPM_CLI_PACKAGE = "@future-agi/omega"
-DEFAULT_NPM_VERSION = "1.5.0"
-SEMVER_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$")
-MODEL_PREFIXES = ("openai/", "anthropic/", "openrouter/", "google/", "gemini/")
 SOCIETY_MAX_WIDTH = 32  # the entry's and the harness's cap on how many members work at the same time
 SOCIETY_MAX_PARTS = 20  # the harness's cap on a team's given parts (core's default maxSubtaskRuns)
 SOCIETY_MAX_SEATS = 20  # the harness's cap on a team's seats (HARNESS_SOCIETY_MAX_SEATS)
@@ -50,25 +40,18 @@ PROFILES = ("full", "long-horizon-v1", "long-horizon-v2", "society",
 HARBOR_KWARGS = frozenset({
     "logs_dir", "model_name", "logger", "mcp_servers", "skills_dir", "extra_env", "load_trajectory",
     "environment_logs_dir", "override_setup_timeout_sec", "prompt_template_path", "version", "config",
-    "reasoning_effort", "skip_install", "base_url", "model_api_format", "model_api_key_name",
-    "skip_model_parsing"})
+    "reasoning_effort"})
 
 
 class OmegaAgent(BaseInstalledAgent):
-    capabilities = AgentCapabilities(
-        base_url=True,
-        reasoning_effort=True,
-        atif=True,
-        mcp_servers=True,
-        skills=True,
-    )
+    capabilities = AgentCapabilities(mcp_servers=True, skills=True)
 
     # Team kwargs, for profile="society" only (each maps to the entry flag of the same name): `society_integrator`
     # ("rewrite" or "verifier-only"), `society_width` (1 to 32 members at the same time) and `society_seats` (1 to 20 all-work
     # seats), both of which the entry defaults to the number of parts, `society_parts_file` (a JSON parts file on this host,
     # read once here, checked and uploaded as read) and `society_parts_sha256` (the file's expected sha256). The entry is
     # always given the hash of the bytes uploaded.
-    def __init__(self, *args, omega_dir=None, profile="full", effort=None, society_integrator=None, society_parts_file=None,
+    def __init__(self, *args, omega_dir, profile="full", effort=None, society_integrator=None, society_parts_file=None,
                  society_parts_sha256=None, society_width=None, society_seats=None, arm=None, write_guard=None, attempts=UNSET, swarm=False, swarm_critic=UNSET,
                  attempts_budget_usd=None, attempts_budget_sec=None, deadline_sec=None, deadline_margin_sec=None, critic=None,
                  critic_model=None, critic_effort=None, critic_budget_sec=None, critic_max_tokens=None, **kwargs):
@@ -87,17 +70,8 @@ class OmegaAgent(BaseInstalledAgent):
                             society_seats)
         if profile not in PROFILES:
             raise ValueError("profile must be one of " + ", ".join(PROFILES))
-        reasoning_effort = kwargs.get("reasoning_effort")
         if effort is not None and effort not in EFFORTS:
             raise ValueError("effort must be low, medium, high, xhigh or max")
-        if reasoning_effort is not None and reasoning_effort not in EFFORTS:
-            raise ValueError("reasoning_effort must be low, medium, high, xhigh or max")
-        if effort is not None and reasoning_effort is not None and effort != reasoning_effort:
-            raise ValueError("effort and reasoning_effort must match when both are provided")
-        effective_effort = effort if effort is not None else reasoning_effort
-        version_arg = kwargs.get("version")
-        if version_arg is not None and (not isinstance(version_arg, str) or not SEMVER_PATTERN.fullmatch(version_arg)):
-            raise ValueError("version must be a pinned semver release (for example 1.5.0)")
         # A YAML job config loads an unquoted `on` / `off` as a boolean: True and False mean the same as "on" and "off".
         write_guard = ("on" if write_guard else "off") if isinstance(write_guard, bool) else write_guard
         if write_guard is not None and write_guard not in ("on", "off"):
@@ -105,12 +79,12 @@ class OmegaAgent(BaseInstalledAgent):
         self.arm = arm
         self.profile = profile
         self.write_guard = write_guard
-        self.effort = effective_effort
+        self.effort = effort
         self.society_args, self.society_parts = self._parse_society(
             profile, society_integrator, society_parts_file, society_parts_sha256, society_width, society_seats)
-        self.omega_dir = Path(omega_dir).resolve() if omega_dir is not None else None
-        if not isinstance(self.model, str) or not self.model.startswith(MODEL_PREFIXES) or not self.model.split("/", 1)[1]:
-            raise ValueError("model_name must be openai/<model>, anthropic/<model>, openrouter/<model>, google/<model> or gemini/<model>")
+        self.omega_dir = Path(omega_dir).resolve()
+        if not isinstance(self.model, str) or not self.model.startswith(("openai/", "anthropic/", "google/", "gemini/")) or not self.model.split("/", 1)[1]:
+            raise ValueError("model_name must be openai/<model>, anthropic/<model>, google/<model> or gemini/<model>")
         super().__init__(*args, **kwargs)
 
     @staticmethod
@@ -183,7 +157,7 @@ class OmegaAgent(BaseInstalledAgent):
         if critic == "on" and (arm in ("T", "T-int") or profile == "society"):
             raise ValueError("critic needs a single-agent run")
         if model is not None:
-            if not isinstance(model, str) or not re.fullmatch(r"(openai|anthropic|openrouter|google|gemini)/[A-Za-z0-9][A-Za-z0-9._:@/-]{0,99}", model) \
+            if not isinstance(model, str) or not re.fullmatch(r"(openai|anthropic|google|gemini)/[A-Za-z0-9][A-Za-z0-9._:@/-]{0,99}", model) \
                     or not isinstance(agent_model, str) or model.partition("/")[0] != agent_model.partition("/")[0]:
                 raise ValueError("critic_model must name a model from the agent vendor")
             words += ["--critic-model", model]
@@ -297,163 +271,57 @@ class OmegaAgent(BaseInstalledAgent):
     def name():
         return "omega"
 
-    def version(self) -> str | None:
+    def version(self):
         return self._version
 
-    def get_version_command(self) -> str:
-        return (
-            '. ~/.nvm/nvm.sh && node -e "'
-            'const fs=require(\"fs\");'
-            f'for (const p of [\"{REMOTE}/node_modules/{NPM_HARNESS_PACKAGE}/package.json\", \"{REMOTE}/package.json\"]) {{'
-            'if (fs.existsSync(p)) { console.log(JSON.parse(fs.readFileSync(p, \"utf8\")).version || \"\"); break; } }"'
-        )
-
-    def _npm_install_version(self) -> str:
-        return self._version if self._version is not None else DEFAULT_NPM_VERSION
-
-    async def install(self, environment) -> None:
-        if self.omega_dir is not None and not (self.omega_dir / "dist/index.js").is_file():
+    async def install(self, environment):
+        if not (self.omega_dir / "dist/index.js").is_file():
             raise ValueError("omega_dir must contain a built agent-harness deploy folder")
         await self.ensure_system_dependencies(environment, ("curl",))
         await self.exec_as_agent(environment, command="set -euo pipefail; " + nvm_node_install_snippet())
         # Only this adapter's install directory is replaced; upload_dir gets an absent destination.
         await self.exec_as_root(environment, command=f"rm -rf -- {REMOTE} && mkdir -p /installed-agent")
-        if self.omega_dir is not None:
-            await environment.upload_dir(str(self.omega_dir), REMOTE)
-            verify_cmd = f"test -f {REMOTE}/dist/index.js"
-        else:
-            npm_ver = self._npm_install_version()
-            await self.exec_as_root(environment, command=f"mkdir -p {REMOTE}")
-            if environment.default_user is not None:
-                await self.exec_as_root(environment, command=f"chown -R {shlex.quote(str(environment.default_user))} {REMOTE}")
-            install_specs = shlex.join([
-                "npm", "install", "--no-audit", "--no-fund", "--prefix", REMOTE,
-                f"{NPM_HARNESS_PACKAGE}@{npm_ver}",
-                f"{NPM_CORE_PACKAGE}@{npm_ver}",
-            ])
-            await self.exec_as_agent(environment, command=f"set -euo pipefail; . ~/.nvm/nvm.sh && {install_specs}")
-            verify_cmd = f"test -d {REMOTE}/node_modules/{NPM_HARNESS_PACKAGE}"
-        await environment.upload_file(Path(__file__).with_name("omega-atif.mjs"), ATIF_HELPER)
+        await environment.upload_dir(str(self.omega_dir), REMOTE)
         await environment.upload_file(Path(__file__).with_name("omega-critic.mjs"), REMOTE + "/omega-critic.mjs")
         await environment.upload_file(Path(__file__).with_name("omega-entry.mjs"), ENTRY)
-        await self.exec_as_root(environment, command=f"{verify_cmd} && chmod -R a+rX {REMOTE}")
+        await self.exec_as_root(environment, command=f"test -f {REMOTE}/dist/index.js && chmod -R a+rX {REMOTE}")
         if environment.default_user is not None:
             await self.exec_as_root(environment, command=f"chown -R {shlex.quote(str(environment.default_user))} {REMOTE}")
 
-    @staticmethod
-    def _compute_trajectory_model_usage(trajectory: Trajectory) -> dict[str, ModelUsage]:
-        """Aggregate exact per-model token and cost usage from validated ATIF steps."""
-        totals: dict[str, ModelUsage] = {}
-        default_model = trajectory.agent.model_name
-        for step in trajectory.steps:
-            if step.source != "agent" or step.metrics is None:
-                continue
-            model = step.model_name or default_model
-            if not model:
-                continue
-            metrics = step.metrics
-            if (
-                metrics.prompt_tokens is None
-                and metrics.completion_tokens is None
-                and metrics.cached_tokens is None
-                and metrics.cost_usd is None
-            ):
-                continue
-            current = totals.get(model)
-            if current is None:
-                current = ModelUsage(cost_usd=None)
-                totals[model] = current
-            if metrics.prompt_tokens is not None:
-                current.n_input_tokens += metrics.prompt_tokens
-            if metrics.cached_tokens is not None:
-                current.n_cache_tokens += metrics.cached_tokens
-            if metrics.completion_tokens is not None:
-                current.n_output_tokens += metrics.completion_tokens
-            if metrics.cost_usd is not None:
-                current.cost_usd = (current.cost_usd or 0.0) + metrics.cost_usd
-        return totals
-
-    def _load_atif_trajectory(self) -> tuple[Path, Trajectory] | None:
-        """Read and validate logs_dir/trajectory.json if present."""
-        trajectory_path = self.logs_dir / "trajectory.json"
-        try:
-            raw = trajectory_path.read_text(encoding="utf-8")
-        except OSError:
-            return None
-        try:
-            trajectory = Trajectory.model_validate_json(raw)
-        except ValueError:
-            return None
-        return trajectory_path, trajectory
-
-    def populate_context_post_run(self, context: AgentContext) -> None:
-        """Publish exact usage as scalars, backfill from ATIF trajectory, and merge Omega metadata.
+    def populate_context_post_run(self, context):
+        """Publish exact usage as scalars and merge emitted lower bounds and integrity flags into Omega metadata.
 
         A call updates only fields it emits; omitted fields are not cleared.
         """
-        omega: dict[str, dict[str, object]] = {}
-        tokens_lower_bound = False
-        cost_lower_bound = False
-        result: object = None
         try:
             result = json.loads((self.logs_dir / "omega-result.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            result = None
-        if isinstance(result, dict):
-            usage = result.get("usage")
-            if isinstance(usage, dict):
-                tokens_lower_bound = usage.get("tokensLowerBound") is True
-                cost_lower_bound = usage.get("costUsdLowerBound") is True
-                lower_bounds: dict[str, object] = {}
-                for source, target, flag in (("inputTokens", "n_input_tokens", "tokensLowerBound"),
-                                             ("outputTokens", "n_output_tokens", "tokensLowerBound"),
-                                             ("costUsd", "cost_usd", "costUsdLowerBound")):
-                    value = usage.get(source)
-                    if usage.get(flag) is True:
-                        lower_bounds[flag] = True
-                        if (
-                            (type(value) is int and value >= 0)
-                            or (source == "costUsd" and type(value) is float and math.isfinite(value) and value >= 0)
-                        ):
-                            lower_bounds[source] = value
-                    elif value is not None:
-                        setattr(context, target, value)
-                cached_value = usage.get("cachedInputTokens")
-                if cached_value is None:
-                    cached_value = usage.get("cacheReadInputTokens")
-                if not tokens_lower_bound and type(cached_value) is int and cached_value >= 0:
-                    context.n_cache_tokens = cached_value
-                unknown_calls = usage.get("callsWithUnknownTokens")
-                if lower_bounds.get("tokensLowerBound") and type(unknown_calls) is int and unknown_calls >= 0:
-                    lower_bounds["callsWithUnknownTokens"] = unknown_calls
-                if lower_bounds:
-                    omega["usage"] = lower_bounds
-            attempts = result.get("attempts")
-            if isinstance(attempts, dict) and attempts.get("pristineChanged") is True:
-                omega["attempts"] = {"pristineChanged": True}
-        loaded_atif = self._load_atif_trajectory()
-        if loaded_atif is not None:
-            trajectory_path, trajectory = loaded_atif
-            final_metrics = trajectory.final_metrics
-            if final_metrics is not None:
-                if not tokens_lower_bound:
-                    if context.n_input_tokens is None and final_metrics.total_prompt_tokens is not None:
-                        context.n_input_tokens = final_metrics.total_prompt_tokens
-                    if context.n_cache_tokens is None and final_metrics.total_cached_tokens is not None:
-                        context.n_cache_tokens = final_metrics.total_cached_tokens
-                    if context.n_output_tokens is None and final_metrics.total_completion_tokens is not None:
-                        context.n_output_tokens = final_metrics.total_completion_tokens
-                if not cost_lower_bound and context.cost_usd is None and final_metrics.total_cost_usd is not None:
-                    context.cost_usd = final_metrics.total_cost_usd
-            if not tokens_lower_bound and context.model_usage is None:
-                model_usage = self._compute_trajectory_model_usage(trajectory)
-                if model_usage:
-                    context.model_usage = model_usage
-            omega["trajectory"] = {
-                "path": str(trajectory_path),
-                "schemaVersion": trajectory.schema_version,
-                "stepCount": len(trajectory.steps),
-            }
+            return
+        if not isinstance(result, dict):
+            return
+        omega = {}
+        usage = result.get("usage")
+        if isinstance(usage, dict):
+            lower_bounds = {}
+            for source, target, flag in (("inputTokens", "n_input_tokens", "tokensLowerBound"),
+                                         ("outputTokens", "n_output_tokens", "tokensLowerBound"),
+                                         ("costUsd", "cost_usd", "costUsdLowerBound")):
+                value = usage.get(source)
+                if usage.get(flag) is True:
+                    lower_bounds[flag] = True
+                    numeric = type(value) is int or (source == "costUsd" and type(value) is float and math.isfinite(value))
+                    if numeric and value >= 0:
+                        lower_bounds[source] = value
+                elif value is not None:
+                    setattr(context, target, value)
+            unknown_calls = usage.get("callsWithUnknownTokens")
+            if lower_bounds.get("tokensLowerBound") and type(unknown_calls) is int and unknown_calls >= 0:
+                lower_bounds["callsWithUnknownTokens"] = unknown_calls
+            if lower_bounds:
+                omega["usage"] = lower_bounds
+        attempts = result.get("attempts")
+        if isinstance(attempts, dict) and attempts.get("pristineChanged") is True:
+            omega["attempts"] = {"pristineChanged": True}
         if omega:
             metadata = dict(context.metadata or {})
             existing_omega = metadata.get("omega")
@@ -494,12 +362,9 @@ class OmegaAgent(BaseInstalledAgent):
                               + ([parts_path] if parts_path is not None else []))
         await self.exec_as_root(environment, command=f"chmod a+r {readable}")
         logs = self.environment_logs_dir
-        agent_version = self.version() or DEFAULT_NPM_VERSION
         args = shlex.join(["node", ENTRY, "--instruction-file", instruction_path,
                            "--model", self.model, "--profile", self.profile,
-                           "--result", str(logs / "omega-result.json"),
-                           "--trajectory", str(logs / "trajectory.json"),
-                           "--agent-version", agent_version]
+                           "--result", str(logs / "omega-result.json")]
                           + (["--effort", self.effort] if self.effort is not None else [])
                           + (["--arm", self.arm] if self.arm is not None else [])
                           + ({"on": ["--write-guard"], "off": ["--no-write-guard"]}.get(self.write_guard, []))
