@@ -188,7 +188,7 @@ The test also asks for a $60 refund: the handler refuses it, the tool body does 
 
 <details><summary>Source</summary>
 
-An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5501-5513`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2989-2995`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
+An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5501-5513`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2989-2995`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:270-286`, `packages/core/src/agent-contract.ts:546-604`.
 
 </details>
 
@@ -459,7 +459,7 @@ A root span for the run, one span per model call and per tool call, and point sp
 
 <details><summary>Source</summary>
 
-The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1053-1138`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:501`, `packages/core/src/otel-egress.ts:510-519`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2377-2379`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:271-309`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`, `packages/core/src/eval-judge-checks.ts:45-70`.
+The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1053-1138`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:501`, `packages/core/src/otel-egress.ts:510-519`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2379-2381`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:271-309`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`, `packages/core/src/eval-judge-checks.ts:45-70`.
 
 </details>
 

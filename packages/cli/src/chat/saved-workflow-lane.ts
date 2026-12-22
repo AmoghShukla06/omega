@@ -33,7 +33,7 @@ import {
   type WorkflowRunStore,
   type WorkflowStepHooks
 } from "@omega/core";
-import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import type { ChatSlashCommand, ChatSlashRegistry } from "../chat-slash-registry.js";
 import { ownField } from "../own-fields.js";
 import { workflowRunStoreFromPath } from "../run-stores.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
@@ -596,12 +596,26 @@ export async function continueSavedWorkflowRun(input: {
 }
 
 /** `/<name> [args] [--json]`: starts the saved workflow as a background lane. */
+// The run functions of the saved-workflow commands this module built: how a fired schedule proves its
+// line reaches a saved workflow and not a built-in or another extension with the same matcher.
+const savedWorkflowRuns = new WeakSet<object>();
+
+/** Whether `line` resolves, in `registry`, to the saved workflow command named `command`. */
+export function resolvesToSavedWorkflow<Ctx>(
+  registry: Pick<ChatSlashRegistry<Ctx>, "resolve">,
+  line: string,
+  command: string
+): boolean {
+  const match = registry.resolve(line);
+  return match !== undefined && match.command.name === command && savedWorkflowRuns.has(match.command.run);
+}
+
 export function createSavedWorkflowSlashCommand<Ctx>(
   descriptor: SavedWorkflowDescriptor,
   input: SavedWorkflowSlashInput,
   decisions: SavedWorkflowDecisionRegistry
 ): ChatSlashCommand<Ctx> {
-  return {
+  const command: ChatSlashCommand<Ctx> = {
     name: descriptor.command,
     summary: descriptor.summary,
     acceptsArgs: true,
@@ -609,21 +623,30 @@ export function createSavedWorkflowSlashCommand<Ctx>(
     run: async (line) => {
       const parsed = stripJsonFlag(line.trim().slice(descriptor.command.length).trim());
       const json = input.json || parsed.json;
+      const loaded = loadSavedWorkflowFile(descriptor.path);
+      const current = loaded.ok ? { ...descriptor, workflow: loaded.workflow, summary: `workflow: ${loaded.workflow.name ?? loaded.workflow.id} (${descriptor.scope})` } : undefined;
       const base = {
         protocol: CHAT_SAVED_WORKFLOW_PROTOCOL,
         command: descriptor.command,
-        workflowId: descriptor.workflow.id,
+        workflowId: current?.workflow.id ?? descriptor.workflow.id,
         scope: descriptor.scope,
         storePath: savedWorkflowRunStorePath(input.workspaceRoot)
       };
-      const refusal = savedWorkflowStartRefusal(descriptor, input);
+      if (current === undefined) {
+        const detail = loaded.ok ? "workflow could not be loaded" : loaded.detail;
+        writeOut(input.io, json
+          ? `${JSON.stringify({ savedWorkflow: { ...base, ok: false, reason: "workflow_invalid", detail } })}\n`
+          : `  Workflow not started: ${descriptor.command} (workflow_invalid: ${detail}). Validate the file, then try again.\n`);
+        return;
+      }
+      const refusal = savedWorkflowStartRefusal(current, input);
       if (refusal !== undefined) {
         writeOut(input.io, json
           ? `${JSON.stringify({ savedWorkflow: { ...base, ok: false, reason: refusal } })}\n`
           : `  Workflow not started: ${descriptor.command} (${refusal}). ${refusalHint(refusal)}\n`);
         return;
       }
-      const started = await input.backgroundRuntime.startExternalLane(savedWorkflowLaneSpec(descriptor, parsed.args, input, decisions));
+      const started = await input.backgroundRuntime.startExternalLane(savedWorkflowLaneSpec(current, parsed.args, input, decisions));
       if (!started.ok) {
         writeOut(input.io, json
           ? `${JSON.stringify({ savedWorkflow: { ...base, ok: false, reason: started.reason } })}\n`
@@ -635,6 +658,8 @@ export function createSavedWorkflowSlashCommand<Ctx>(
         : `  Started background workflow ${started.id}: ${descriptor.command}${parsed.args.length > 0 ? ` ${parsed.args}` : ""} — /task ${started.id} to follow, /tasks to list.\n`);
     }
   };
+  savedWorkflowRuns.add(command.run);
+  return command;
 }
 
 /** `/workflow-approve <task-id> [--reject] [--reason <why>] [--approval <id>] [--json]`. */

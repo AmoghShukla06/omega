@@ -132,7 +132,7 @@ omega gateway — run Omega as a bot you DM (self-hosted, local, one session per
 
 <details><summary>Source</summary>
 
-The reply (`packages/cli/src/gateway/gateway-turn-policy.ts:147-148`), the check (`packages/cli/src/gateway/gateway-sessions.ts:205-207`), and the two-or-more-ids switch (`packages/cli/src/gateway/gateway-command.ts:139-140`).
+The reply (`packages/cli/src/gateway/gateway-turn-policy.ts:147-148`), the check (`packages/cli/src/gateway/gateway-sessions.ts:206-208`), and the two-or-more-ids switch (`packages/cli/src/gateway/gateway-command.ts:139-140`).
 
 </details>
 
@@ -189,7 +189,7 @@ The bot starts only when this answers `"ok":true`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/gateway/gateway-command.ts:167-172` and the token check (`packages/gateway/src/adapters/telegram.ts:388-399`).
+`packages/cli/src/gateway/gateway-command.ts:172-177` and the token check (`packages/gateway/src/adapters/telegram.ts:388-399`).
 
 </details>
 <a id="the-bot-is-live-but-never-answers"></a>
@@ -237,7 +237,7 @@ export function supportRunner(brain: GatewayBrain, log: (line: string) => void =
 
 <details><summary>Source</summary>
 
-The bot's log line (`packages/cli/src/gateway/gateway-command.ts:158`) and the default deny (`packages/gateway/src/runner.ts:100`).
+The bot's log line (`packages/cli/src/gateway/gateway-command.ts:162`) and the default deny (`packages/gateway/src/runner.ts:115`).
 
 </details>
 
@@ -375,7 +375,7 @@ export function webhooksFor(runner: GatewayRunner) {
 
 <details><summary>Source</summary>
 
-The runner denies a sender `authorize` refuses (`packages/gateway/src/runner.ts:177-179`), and the registry answers `200`, or `202` for a platform with an adapter (`packages/gateway/src/webhook-registry.ts:239-257`).
+The runner denies a sender `authorize` refuses (`packages/gateway/src/runner.ts:212-214`), and the registry answers `200`, or `202` for a platform with an adapter (`packages/gateway/src/webhook-registry.ts:239-257`).
 
 </details>
 
@@ -396,7 +396,7 @@ The runner denies a sender `authorize` refuses (`packages/gateway/src/runner.ts:
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/runner.ts:144-159`.
+`packages/gateway/src/runner.ts:179-194`.
 
 </details>
 
@@ -418,7 +418,7 @@ onEvent error: orders database is down
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/runner.ts:18` and `packages/gateway/src/runner.ts:122-135`.
+`packages/gateway/src/runner.ts:18` and `packages/gateway/src/runner.ts:152-170`.
 
 </details>
 

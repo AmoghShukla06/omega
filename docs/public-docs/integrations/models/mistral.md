@@ -42,7 +42,7 @@ Run agents on Mistral's models by writing `mistral:<model>` as the agent's model
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6955`. Temperature and the output cap: `packages/core/src/runtime.ts:5427-5429`, `packages/core/src/runtime.ts:5403-5410`, `packages/core/src/models.ts:1679-1682`. The provider the prefix builds: `packages/core/src/models.ts:7219-7238`. What the provider supports and how it bills: `packages/core/src/models.ts:1121-1126`. Tool names: `packages/core/src/models.ts:8190-8210`. Images: `packages/core/src/models.ts:7781-7790`. Declines: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9079-9088`. Usage: `packages/core/src/models.ts:8739-8807`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5438-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:7832-7867`; the request body has a `response_format` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1629-1685`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6961`. Temperature and the output cap: `packages/core/src/runtime.ts:5460-5462`, `packages/core/src/runtime.ts:5436-5443`, `packages/core/src/models.ts:1685-1688`. The provider the prefix builds: `packages/core/src/models.ts:7225-7244`. What the provider supports and how it bills: `packages/core/src/models.ts:1121-1126`. Tool names: `packages/core/src/models.ts:8196-8216`. Images: `packages/core/src/models.ts:7787-7796`. Declines: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9085-9094`. Usage: `packages/core/src/models.ts:8745-8813`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5438-5466`; `runJson` checks the reply, `packages/core/src/framework.ts:7832-7867`; the request body has a `response_format` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1629-1691`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -333,7 +333,7 @@ The test checks that `temperature: 0.2` and `max_tokens: 512` are in the request
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4358-4364`. The request body: `packages/core/src/models.ts:1629-1685`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5400-5448`, else from `defaultMaxOutputTokens`: `packages/core/src/models.ts:1679-1682`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-325`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4358-4364`. The request body: `packages/core/src/models.ts:1629-1691`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set: `packages/core/src/runtime.ts:5433-5481`, else from `defaultMaxOutputTokens`: `packages/core/src/models.ts:1685-1688`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-325`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
 
 </details>
 
@@ -352,7 +352,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`. The retry: `packages/core/src/models.ts:7120`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-325`. The decline: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9079-9088`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:10494-10497`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
+The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`. The retry: `packages/core/src/models.ts:7126`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:303`, `packages/core/src/model-call-deadline.ts:78-325`. The decline: `packages/core/src/models.ts:1309-1315`, `packages/core/src/models.ts:9085-9094`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:10533-10536`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:109-110`, `packages/core/src/model-retry.ts:334-356`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
 
 </details>
 
@@ -371,7 +371,7 @@ The HTTP error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1629-1685`. The run's output cap and `top_p`: `packages/core/src/runtime.ts:5403-5410`, `packages/core/src/runtime.ts:5430`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1679-1682`. What it reads from a reply: `packages/core/src/models.ts:1298-1356`, `packages/core/src/models.ts:8739-8807`. The error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`.
+The body fields the provider can send: `packages/core/src/models.ts:1629-1691`. The run's output cap and `top_p`: `packages/core/src/runtime.ts:5436-5443`, `packages/core/src/runtime.ts:5463`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1685-1688`. What it reads from a reply: `packages/core/src/models.ts:1298-1356`, `packages/core/src/models.ts:8745-8813`. The error: `packages/core/src/models.ts:1286-1288`, `packages/core/src/models.ts:1409-1411`.
 
 </details>
 

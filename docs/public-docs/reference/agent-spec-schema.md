@@ -192,6 +192,7 @@ Every nested object below is closed (`additionalProperties: false`), unless it s
 | `inheritEnv` | boolean | no |  |
 | `secretEnv` | array of string | no |  |
 | `commandAllowlist` | array of string | no |  |
+| `trustedCommandLines` | array of string | no |  |
 | `commandDenylist` | array of string | no |  |
 | `maxOutputBytes` | integer | no | 1 to 268435456 |
 

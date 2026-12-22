@@ -27,7 +27,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, openSync, readSync, statSync, type BigIntStats } from "node:fs";
 
 import type { JsonObject } from "../../types.js";
 import { withJsonlLogLock } from "../runtime/jsonl-log-lock.js";
@@ -247,6 +247,9 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   if (eventStore !== undefined) {
     ingest(eventStore.load());
   } else if (filePath !== undefined) {
+    // The size is taken before the read: an event another process appends in between is then read again (and skipped by its seq) on the next
+    // refresh. Taken after the read, it would count as read although this queue never applied it, and its key could be queued a second time.
+    let before: BigIntStats | undefined; try { before = statSync(filePath, { bigint: true }); } catch { /* no log yet, or one the read below reports on */ }
     const loaded = readJsonlSync<unknown>(filePath);
     for (const [index, record] of loaded.records.entries()) {
       if (!isWorkQueueEvent(record)) {
@@ -256,12 +259,9 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       events.push(record);
       nextSeq = Math.max(nextSeq, record.seq + 1);
     }
-    try {
-      const st = statSync(filePath, { bigint: true });
-      lastFileIno = st.ino;
-      lastFileOffset = loaded.skipped > 0 ? Math.max(0, Number(st.size) - 1) : Number(st.size);
-    } catch {
-      lastFileOffset = 0;
+    if (before !== undefined) {
+      lastFileIno = before.ino;
+      lastFileOffset = loaded.skipped > 0 ? Math.max(0, Number(before.size) - 1) : Number(before.size);
     }
   }
 

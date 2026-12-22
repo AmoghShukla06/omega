@@ -133,7 +133,12 @@ it("qeo-quoted-date-before-clause-dash: distinguishes a prose clause from a poss
   }
 });
 
-async function recheckWithQuote(eventTimeLayout: "inline" | "field", quote: string, memories = corpus) {
+async function recheckWithQuote(
+  eventTimeLayout: "inline" | "field",
+  quote: string,
+  memories = corpus,
+  answer = "29 February 2024",
+) {
   const options = { ...base, eventTimeLayout, citedRecheck: true, typedResolutionBeforeRefusal: false };
   async function run(opts: AnswerContextOptions) {
     const prompts: string[] = [];
@@ -141,7 +146,7 @@ async function recheckWithQuote(eventTimeLayout: "inline" | "field", quote: stri
       id: "stub-recheck",
       complete: async ({ prompt }) => {
         prompts.push(prompt);
-        return prompts.length === 1 ? "no information available" : `<quote>${quote}</quote>\nAnswer: 29 February 2024`;
+        return prompts.length === 1 ? "no information available" : `<quote>${quote}</quote>\nAnswer: ${answer}`;
       },
     }, q, ranked, memories, opts);
     expect(prompts).toHaveLength(2);
@@ -151,7 +156,7 @@ async function recheckWithQuote(eventTimeLayout: "inline" | "field", quote: stri
 }
 
 it.each(["inline", "field"] as const)("qeo-cited-recheck: rejects an offset-only quote with %s layout", async layout => {
-  const { prior, enabled } = await recheckWithQuote(layout, leapOffset.trim());
+  const { prior, enabled } = await recheckWithQuote(layout, leapOffset.trim(), corpus, "-4 calendar days");
   expect(prior.result.answer).toBe("no information available");
   expect(enabled.prompts[0]).toContain(leapOffset);
   expect(enabled.result.answer).toBe("no information available");
@@ -161,18 +166,18 @@ it.each(["inline", "field"] as const)("qeo-cited-recheck: rejects an offset-only
 
 it.each(["inline", "field"] as const)("qeo-cited-recheck positive control: accepts a source quote with %s layout", async layout => {
   const quote = "Ana: I visited Lisbon yesterday.";
-  const { prior, enabled } = await recheckWithQuote(layout, quote);
+  const { prior, enabled } = await recheckWithQuote(layout, quote, corpus, "Lisbon yesterday");
   for (const { result } of [prior, enabled]) {
-    expect(result.answer).toBe("29 February 2024");
+    expect(result.answer).toBe("Lisbon yesterday");
     expect(result.citedRecheck).toStrictEqual({ converted: true, quotes: [quote] });
   }
 });
 
 it.each(["inline", "field"] as const)("qeo-cited-recheck positive control: retains offset-shaped source text with %s layout", async layout => {
   const memories = [corpus[0]!, item("note", `Ana: My literal note says${leapOffset}`, "2024-02-28")];
-  const { prior, enabled } = await recheckWithQuote(layout, leapOffset.trim(), memories);
+  const { prior, enabled } = await recheckWithQuote(layout, leapOffset.trim(), memories, "-4 calendar days");
   for (const { result } of [prior, enabled]) {
-    expect(result.answer).toBe("29 February 2024");
+    expect(result.answer).toBe("-4 calendar days");
     expect(result.citedRecheck).toStrictEqual({ converted: true, quotes: [leapOffset.trim()] });
   }
 });

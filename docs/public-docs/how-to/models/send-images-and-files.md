@@ -88,7 +88,7 @@ export async function main(imagePath = "receipt.png", model = "openai:gpt-4o-min
 
 <details><summary>Source</summary>
 
-A request whose parts need a modality the provider does not declare is refused before it is sent (`packages/core/src/runtime.ts:10494-10497`). What each provider declares: `packages/core/src/models.ts:1121-1122` (Chat Completions: text, image, and file when `pdfAsImageUrl` or `pdfAsFilePart` is set), `packages/core/src/models.ts:2347` (Responses: text, image, file), `packages/core/src/models.ts:4466` (Anthropic: text, image, file), `packages/core/src/vertex-gemini-stream.ts:209-210` (Gemini on Vertex AI: text, image, file, audio).
+A request whose parts need a modality the provider does not declare is refused before it is sent (`packages/core/src/runtime.ts:10533-10536`). What each provider declares: `packages/core/src/models.ts:1121-1122` (Chat Completions: text, image, and file when `pdfAsImageUrl` or `pdfAsFilePart` is set), `packages/core/src/models.ts:2353` (Responses: text, image, file), `packages/core/src/models.ts:4472` (Anthropic: text, image, file), `packages/core/src/vertex-gemini-stream.ts:209-210` (Gemini on Vertex AI: text, image, file, audio).
 
 </details>
 
@@ -203,7 +203,7 @@ The Responses provider's parts: `packages/core/src/models.ts:8367-8414`. Anthrop
 
 <details><summary>Source</summary>
 
-The OpenAI provider's image bound (`packages/core/src/models.ts:2490-2512`). The file shapes: `packages/core/src/models.ts:8392-8405`, `packages/core/src/models.ts:5860-5889`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3252`, `packages/core/src/runtime.ts:3987-3998`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:10411-10443`).
+The OpenAI provider's image bound (`packages/core/src/models.ts:2496-2518`). The file shapes: `packages/core/src/models.ts:8398-8411`, `packages/core/src/models.ts:5866-5895`. Only a `block`-mode budget asks for that bound (`packages/core/src/runtime.ts:3254`, `packages/core/src/runtime.ts:4021-4032`); `warn` mode estimates on its own (`packages/core/src/spend-budget.ts:454-461`). With a `speechProvider`, base64 audio parts become text before the model call (`packages/core/src/runtime.ts:10450-10482`).
 
 </details>
 

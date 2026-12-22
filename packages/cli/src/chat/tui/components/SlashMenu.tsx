@@ -1,6 +1,6 @@
 import { Box, Text, useStdout } from "ink";
 import {
-  SLASH_CORE_TIER,
+  localizedSlashCoreTier,
   slashDiscoveryFlowGuide,
   slashDiscoveryHasCommandCenter,
   slashDiscoveryMenuGroup,
@@ -18,12 +18,14 @@ import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
 import { slashArgChoices } from "../slash-args.js";
 import type { TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
+import { tuiSlashCommandSummary } from "../slash.js";
 import type { ReactNode } from "react";
 
 /** A slash command as shown in the menu. */
 export interface SlashMenuEntry {
   readonly name: string;
   readonly summary: string;
+  readonly source?: "builtin" | "project";
   readonly aliases?: readonly string[];
   readonly usage?: string;
   readonly acceptsArgs?: boolean;
@@ -61,6 +63,8 @@ export type SlashMatchKind = "exact" | "prefix" | "alias" | "fuzzy" | "semantic"
 export interface SlashFilterOptions {
   /** Recent use per command token (`slashRecency` over the composer history). Empty ⇒ the catalog order. */
   readonly recency?: ReadonlyMap<string, number>;
+  /** Optional locale override for deterministic hosts and tests; otherwise the process locale is used. */
+  readonly locale?: string;
 }
 
 /** Max rows shown at once; extra matches collapse into a "… N more" hint. */
@@ -197,7 +201,7 @@ export function filterSlashEntries(
   }
   const token = value.toLowerCase();
   if (token === "/") {
-    return bareSlashEntries(entries, options.recency);
+    return bareSlashEntries(entries, options.recency, options.locale);
   }
   const query = token.slice(1);
   interface Scored {
@@ -276,14 +280,18 @@ export const SLASH_MENU_RECENT_MAX = 3;
  * The curated bare-"/" view: the commands the user ran most recently (up to {@link SLASH_MENU_RECENT_MAX}),
  * then the core tier, ranked, plus the count of commands held back.
  */
-function bareSlashEntries(entries: readonly SlashMenuEntry[], recency?: ReadonlyMap<string, number>): SlashMenuEntryList {
+function bareSlashEntries(
+  entries: readonly SlashMenuEntry[],
+  recency?: ReadonlyMap<string, number>,
+  locale?: string,
+): SlashMenuEntryList {
   if (!slashDiscoveryHasCommandCenter(entries)) {
     // A small local picker (not the real catalog): list it whole, minus alias stubs.
     return entries.filter((entry) => entry.isAlias !== true);
   }
   const byName = new Map(entries.filter((entry) => entry.isAlias !== true).map((entry) => [entry.name.toLowerCase(), entry]));
   const core: SlashMenuEntry[] = [];
-  for (const { token, summary } of SLASH_CORE_TIER) {
+  for (const { token, summary } of localizedSlashCoreTier(locale)) {
     const entry = byName.get(token);
     if (entry !== undefined) {
       core.push({ ...entry, summary, coreTier: true, matchKind: "browse" });
@@ -626,7 +634,7 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
         const hint = hintWidth > 0 ? truncateToWidth(hints[i] ?? "", hintWidth).padEnd(hintWidth) : "";
         // Budget the one-line summary against what remains of the row; never let it wrap.
         const used = 2 + nameWidth + (hintWidth > 0 ? 1 + hintWidth : 0) + (quickPick !== undefined ? 2 + String(quickPick).length : 0) + 2;
-        const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${entry.summary}`, innerWidth - used);
+        const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${tuiSlashCommandSummary(entry)}`, innerWidth - used);
         return (
           <Box key={entry.name}>
             <Text wrap="truncate" color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>

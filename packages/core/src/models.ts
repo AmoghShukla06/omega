@@ -1632,6 +1632,12 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const extraBody = requestEffort === "" && this.options.requestThinkingDisableExtraBody !== undefined
       ? { ...(this.options.extraBody ?? {}), ...this.options.requestThinkingDisableExtraBody }
       : this.options.extraBody;
+    // Prompt-cache markers. An explicit request list (including []) always wins. Without one, only a provider that
+    // `declareOpenRouterAnthropicCacheDefault` accepted when it was built marks an agent loop (tools, or an assistant
+    // turn), and a one-shot call stays unmarked. A route that names a google/gemini* model has no default, because
+    // OpenRouter caches Gemini on its own and charges for the write only when asked: callers ask with
+    // `promptCache: { breakpoints: ["lastMessage"] }`. The helper checks the model and every fallback again on the
+    // body it sends, so a preset or an `extraBody` override cannot bring a marker to a model that does not take it.
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
       messages: withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(

@@ -200,6 +200,8 @@ function makeIo(
       return { detail: `ran ${s.title}`, toolCallsOk: 1, toolCallsFailed: 0 };
     }),
     writeLine: (line) => lines.push(line),
+    ...(over.previousResults !== undefined ? { previousResults: over.previousResults } : {}),
+    ...(over.retryStepIds !== undefined ? { retryStepIds: over.retryStepIds } : {}),
     ...(over.confirmAnswers !== undefined
       ? {
           confirm: async (req) => {
@@ -380,6 +382,64 @@ describe("executeChatPlan", () => {
     const { io, confirmed } = makeIo({ confirmAnswers: ["approved"] });
     await executeChatPlan(plan, io);
     expect(confirmed[0]?.command).toBe("rm -rf .cache");
+  });
+
+  it("parses dependencies, renders them, and runs independent steps in waves", async () => {
+    const plan = parseChatPlan(modelReply([
+      { title: "inspect", risk: "low", reversible: true, dependsOn: [] },
+      { title: "parallel", risk: "low", reversible: true, dependsOn: [] },
+      { title: "integrate", risk: "low", reversible: true, dependsOn: [1, 2] }
+    ]), "g");
+    expect(plan.steps[2]?.dependsOn).toEqual([1, 2]);
+    expect(renderChatPlanCard(plan)).toContain("depends on: 1, 2");
+    const starts: Array<[string, number]> = [];
+    const { io } = makeIo({
+      runStep: async (step) => {
+        starts.push([step.title, step.id]);
+        return { detail: step.title, toolCallsOk: 1, toolCallsFailed: 0 };
+      }
+    });
+    const execution = await executeChatPlan(plan, io);
+    expect(starts.map(([title]) => title)).toEqual(["inspect", "parallel", "integrate"]);
+    expect(execution.steps.map((step) => step.wave)).toEqual([1, 1, 2]);
+  });
+
+  it("blocks dependants when a prerequisite is not verified", async () => {
+    const plan = parseChatPlan(modelReply([
+      { title: "failed", risk: "low", reversible: true, dependsOn: [] },
+      { title: "dependent", risk: "low", reversible: true, dependsOn: [1] },
+      { title: "independent", risk: "low", reversible: true, dependsOn: [] }
+    ]), "g");
+    const { io } = makeIo({ runStep: async (step) => step.id === 1
+      ? { detail: "no evidence", toolCallsOk: 0, toolCallsFailed: 1 }
+      : { detail: "ran", toolCallsOk: 1, toolCallsFailed: 0 } });
+    const execution = await executeChatPlan(plan, io);
+    expect(execution.steps.map((step) => step.status)).toEqual(["failed", "blocked", "verified"]);
+    expect(execution.steps[1]?.detail).toContain("blocked by step 1");
+  });
+
+  it("resumes verified work and retries a failed step without rerunning its prerequisites", async () => {
+    const plan = parseChatPlan(modelReply([
+      { title: "inspect", risk: "low", reversible: true, dependsOn: [] },
+      { title: "fix", risk: "low", reversible: true, dependsOn: [1] },
+      { title: "verify", risk: "low", reversible: true, dependsOn: [2] }
+    ]), "g");
+    const ran: number[] = [];
+    const { io } = makeIo({
+      previousResults: [
+        { id: 1, title: "inspect", status: "verified", wave: 1, toolCalls: { ok: 1, failed: 0 } },
+        { id: 2, title: "fix", status: "failed", wave: 2 },
+        { id: 3, title: "verify", status: "blocked", wave: 3 }
+      ],
+      retryStepIds: [2],
+      runStep: async (step) => {
+        ran.push(step.id);
+        return { detail: "retried", toolCallsOk: 1, toolCallsFailed: 0 };
+      }
+    });
+    const execution = await executeChatPlan(plan, io);
+    expect(ran).toEqual([2, 3]);
+    expect(execution.steps.map((step) => step.status)).toEqual(["verified", "verified", "verified"]);
   });
 });
 

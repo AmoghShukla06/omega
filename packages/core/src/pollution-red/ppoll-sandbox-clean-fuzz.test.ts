@@ -42,7 +42,9 @@ const DIGESTS: Record<string, string> = {
   ContainerSandboxProvider: "ee6f38052d3ed3978dabcddf9898143feaba15e0fb471c52f8396ceb5c94e5cb",
   MachineExecSandboxProvider: "325785c22881c4cfd10e0a9754439a33dfc16e399a0fc5a37417f40373fa3414",
   RemoteSandbox: "59d6d46c70981781f589c277f7093ca67da18fccc454826f20e9b067e5015255",
-  createSandbox: "2f3b3c1b39c44b3f76e001eaea3b07479f351724b5972dfeb27214184bdf45c3"
+  // Re-recorded when `createSandbox` began to count policy fields a class or a base object holds. Exactly 9 of the 40 lines
+  // changed: 4 now refuse by an inherited `commandDenylist`, 4 pass an inherited `env`, 1 uses an inherited `network`.
+  createSandbox: "2563c9789fd3d7757b46f7f84188105d3f806f4ff8e91e76d3593d7fc042bfa7"
 };
 const CASES_PER_FAMILY = 40;
 

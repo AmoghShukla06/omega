@@ -9635,7 +9635,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         reset: { mode: "reused", sessionId: "x-new-json", preservedTranscript: false }
       }
     });
-    expect(out.text()).toContain("Command not run: /new only accepts --json.");
+    expect(out.text()).toContain("Command not run: /new arguments are invalid.");
     expect(out.text()).toContain("Extra arguments: now");
     const errorLine = out.text().split("\n").find((item) => item.startsWith("{\"commandError\":"));
     expect(errorLine, "a /reset invalid-args JSON line was emitted").toBeDefined();
@@ -9646,8 +9646,13 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/reset",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json"],
-        examples: ["/new --json", "/reset --json"]
+        valid: ["--json", "--carry", "--carry --brief <edited brief>", "--adopt-plan <session-id>"],
+        examples: [
+          "/new --json",
+          "/new --carry --json",
+          "/new --carry --brief Goal: continue the rollback work --json",
+          "/new --adopt-plan chat-123 --json"
+        ]
       })
     });
     expect(provider.lastUserInput).toBe("");
@@ -9730,20 +9735,19 @@ describe("chatCommand (X7 /init + command palette)", () => {
       release: "/release checklist --json",
       handoff: "/handoff --json"
     });
-    expect(text).toContain("Command not run: /diff only accepts --json.");
-    expect(text).toContain("Extra arguments: now");
+    // An argument other than --json names the file to focus; one with no recorded edit is reported.
+    expect(text).toContain("No agent edit recorded for now.");
+    expect(text).toContain("Changed files: note.txt");
     const errorLine = text.split("\n").find((line) => line.startsWith("{\"commandError\":"));
-    expect(errorLine, "a /diff invalid-args JSON line was emitted").toBeDefined();
+    expect(errorLine, "a /diff missing-path JSON line was emitted").toBeDefined();
     expect(JSON.parse(errorLine!) as unknown).toEqual({
-      commandError: expect.objectContaining({
+      commandError: {
         protocol: "omega-chat-command-error/v0",
-        input: "/diff now --json",
         token: "/diff",
-        reason: "unexpected-arguments",
-        args: "now --json",
-        valid: ["--json"],
-        examples: ["/diff --json"]
-      })
+        reason: "path-not-found",
+        path: "now",
+        available: ["note.txt"]
+      }
     });
   });
 
@@ -10014,7 +10018,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         })
       }
     });
-    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --json.");
+    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --json, and --include-unscoped with --files or --both.");
     expect(out.text()).toContain("Extra arguments: nope");
     expect(provider.seenUserCounts).toEqual([1, 2, 2]);
   });
@@ -13167,7 +13171,7 @@ describe("chatCommand /plan surface", () => {
           token: "/plan",
           reason: "missing-arguments",
           detail: "missing plan goal",
-          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show"]
+          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show", "/plan resume", "/plan retry [step]", "/plan adopt <session-id>"]
         })
       },
       {
@@ -16417,7 +16421,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       provider,
       stdin: scriptedLines(["ping", "still here?", "/exit"])
     });
-    expect(code).toBe(0); // session did not crash; it reached /exit
+    expect(code).toBe(1); // the session reached /exit; piped input with a failed turn exits 1
     expect(provider.attempts).toBe(8); // two failed turns × (1 + 3 retries) = 8 — the second turn proves the session survived
     expect(out.text()).toContain("Turn failed.");
     expect(out.text()).toContain("State: retry budget exhausted after 4/4 attempts");
@@ -16434,7 +16438,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       stdin: scriptedLines(["please fail once", "/retry --json", "/retry", "/exit"])
     });
 
-    expect(code).toBe(0);
+    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
     expect(provider.attempts).toBe(2);
     expect(out.text()).toContain("Turn failed.");
     expect(out.text()).toContain("\"excerpt\":\"please fail once\"");
@@ -16457,7 +16461,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       stdin: scriptedLines(["first prompt", "second prompt", "/retry --json", "/retry", "/exit"])
     });
 
-    expect(code).toBe(0);
+    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
     expect(provider.userInputs).toEqual(["first prompt", "second prompt", "second prompt"]);
     expect(out.text()).toContain("first ok");
     expect(out.text()).toContain("Turn failed.");
@@ -16477,7 +16481,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       provider,
       stdin: scriptedLines(["ping", "/exit"])
     });
-    expect(code).toBe(0);
+    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
     expect(provider.attempts).toBe(1); // non-transient → no retry
     expect(out.text()).toContain("Turn failed.");
     expect(out.text()).toContain("State: failed fast on attempt 1/4");
@@ -16493,7 +16497,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       provider,
       stdin: scriptedLines(["ping", "/exit"])
     });
-    expect(code).toBe(0);
+    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
     expect(provider.attempts).toBe(1); // budget 0 → no retry
     expect(out.text()).toContain("Turn failed.");
   });

@@ -7,6 +7,10 @@ import {
   type ProjectInitSlashCommandInput
 } from "./project-init-surface.js";
 import {
+  createBuildAgentSlashCommand,
+  type BuildAgentSlashCommandInput
+} from "./build-agent-surface.js";
+import {
   createHelpSlashCommand,
   createQuickstartSlashCommand,
   type ChatHelpSlashCommandInput
@@ -60,6 +64,7 @@ import {
   createPrCommentsSlashCommand,
   type PrCommentsSlashCommandInput
 } from "./pr-comments-surface.js";
+import { createPrSlashCommand, type PrSlashCommandInput } from "./pr-surface.js";
 import {
   createVerificationSlashCommand,
   type VerificationSlashCommandInput
@@ -77,6 +82,7 @@ import {
   createStatusSlashCommand,
   type StatusSlashCommandInput
 } from "./status-surface.js";
+import { createStateSlashCommand, type ChatStateSlashCommandInput } from "./state-directory.js";
 import {
   createSetupSlashCommand,
   type ChatSetupSlashCommandInput
@@ -111,6 +117,7 @@ export interface ChatAuthSlashCommands<Ctx> {
 
 export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly projectInit: ProjectInitSlashCommandInput;
+  readonly build?: BuildAgentSlashCommandInput;
   readonly home: HomeSlashCommandInput;
   readonly now: NowSlashCommandInput;
   readonly activity: ActivitySlashCommandInput;
@@ -119,6 +126,8 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly help: Omit<ChatHelpSlashCommandInput, "getPalette">;
   /** Line-mode `/schedule` writes real tasks under this workspace root (the store the tick drains). */
   readonly scheduleWorkspaceRoot?: string;
+  /** Reservation check for explicit saved-workflow schedule targets. */
+  readonly isReservedWorkflowCommand?: (command: string) => boolean;
   readonly projectInstructions: ProjectInstructionSlashCommandInput;
   readonly handoff: HandoffSlashCommandInput;
   readonly terminalSetup: TerminalSetupSlashCommandInput;
@@ -127,6 +136,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly notifications: NotificationsSlashCommandInput;
   readonly auth: ChatAuthSlashCommands<Ctx>;
   readonly bug: BugSlashCommandInput;
+  readonly pr?: PrSlashCommandInput;
   readonly prComments: PrCommentsSlashCommandInput;
   readonly verification: VerificationSlashCommandInput;
   readonly dogfood: DogfoodSlashCommandInput;
@@ -145,6 +155,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly workflowModes: readonly ChatSlashCommand<Ctx>[];
   readonly plan: ChatSlashCommand<Ctx>;
   readonly status: StatusSlashCommandInput;
+  readonly state?: ChatStateSlashCommandInput;
   readonly sessions: ChatSlashCommand<Ctx>;
   readonly configSafety: readonly ChatSlashCommand<Ctx>[];
   readonly setup: ChatSetupSlashCommandInput;
@@ -154,6 +165,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly localWorkflow: readonly ChatSlashCommand<Ctx>[];
   readonly promptWorkflow: readonly ChatSlashCommand<Ctx>[];
   readonly diff: ChatSlashCommand<Ctx>;
+  readonly runSummary: ChatSlashCommand<Ctx>;
   readonly copy: ChatSlashCommand<Ctx>;
   readonly paste: ChatSlashCommand<Ctx>;
   readonly lastResponse: ChatSlashCommand<Ctx>;
@@ -161,6 +173,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly rewind: ChatSlashCommand<Ctx>;
   readonly retry: ChatSlashCommand<Ctx>;
   readonly backgroundLane: readonly ChatSlashCommand<Ctx>[];
+  readonly claims: ChatSlashCommand<Ctx>;
   readonly taskTree: ChatSlashCommand<Ctx>;
   readonly process: ChatSlashCommand<Ctx>;
   readonly feedback: ChatSlashCommand<Ctx>;
@@ -218,6 +231,7 @@ export function createBuiltinSlashCommands<Ctx>(
       };
   return [
     createProjectInitSlashCommand<Ctx>(input.projectInit),
+    ...(input.build !== undefined ? [createBuildAgentSlashCommand<Ctx>(input.build)] : []),
     createHomeSlashCommand<Ctx>(input.home),
     createNowSlashCommand<Ctx>(input.now),
     createActivitySlashCommand<Ctx>(input.activity),
@@ -242,7 +256,12 @@ export function createBuiltinSlashCommands<Ctx>(
     createRetryStartSlashCommand<Ctx>({ io: input.help.io, json: input.help.json }),
     // OMEGA-QA-012 — the TUI resolves /schedule to its own scheduler before this registry is
     // reached; line mode gets an honest answer rather than an advertised name that cannot run.
-    createScheduleSlashCommand<Ctx>({ io: input.help.io, json: input.help.json, ...(input.scheduleWorkspaceRoot !== undefined ? { workspaceRoot: input.scheduleWorkspaceRoot } : {}) }),
+    createScheduleSlashCommand<Ctx>({
+      io: input.help.io,
+      json: input.help.json,
+      ...(input.scheduleWorkspaceRoot !== undefined ? { workspaceRoot: input.scheduleWorkspaceRoot } : {}),
+      ...(input.isReservedWorkflowCommand !== undefined ? { isReservedWorkflowCommand: input.isReservedWorkflowCommand } : {})
+    }),
     createProfilesSlashCommand<Ctx>({ io: input.help.io, json: input.help.json }),
     createProjectInstructionSlashCommand<Ctx>(input.projectInstructions),
     createHandoffSlashCommand<Ctx>(input.handoff),
@@ -253,6 +272,7 @@ export function createBuiltinSlashCommands<Ctx>(
     createNotificationsSlashCommand<Ctx>(input.notifications),
     input.auth.login,
     createBugSlashCommand<Ctx>(input.bug),
+    ...(input.pr !== undefined ? [createPrSlashCommand<Ctx>(input.pr)] : []),
     createPrCommentsSlashCommand<Ctx>(input.prComments),
     createVerificationSlashCommand<Ctx>(input.verification),
     createDogfoodSlashCommand<Ctx>(input.dogfood),
@@ -272,6 +292,7 @@ export function createBuiltinSlashCommands<Ctx>(
     ...input.workflowModes,
     input.plan,
     createStatusSlashCommand<Ctx>(input.status),
+    ...(input.state !== undefined ? [createStateSlashCommand<Ctx>(input.state)] : []),
     input.sessions,
     input.health.doctor,
     input.health.debug,
@@ -291,6 +312,7 @@ export function createBuiltinSlashCommands<Ctx>(
     ...input.localWorkflow,
     ...input.promptWorkflow,
     input.diff,
+    input.runSummary,
     input.copy,
     input.paste,
     input.lastResponse,
@@ -298,6 +320,7 @@ export function createBuiltinSlashCommands<Ctx>(
     input.rewind,
     input.retry,
     ...input.backgroundLane,
+    input.claims,
     input.taskTree,
     input.process,
     input.feedback,

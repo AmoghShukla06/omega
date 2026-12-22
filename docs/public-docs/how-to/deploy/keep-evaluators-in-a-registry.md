@@ -31,7 +31,7 @@ Creating a registry entry stores a definition; it does not run a judge or call a
 
 <details><summary>Source</summary>
 
-Creation validates and stores the definition: `packages/studio/src/evaluators/routes.ts:27-33`, `packages/studio/src/evaluators/store.ts:22-37`. JavaScript methods and types: `packages/sdk/src/remote/client.ts:600-622`, `packages/sdk/src/remote/types.ts:266-308`. Python methods: `sdks/python/omega_client/src/omega_client/__init__.py:458-492`.
+Creation validates and stores the definition: `packages/studio/src/evaluators/routes.ts:27-33`, `packages/studio/src/evaluators/store.ts:22-37`. JavaScript methods and types: `packages/sdk/src/remote/client.ts:600-622`, `packages/sdk/src/remote/types.ts:266-308`. Python methods: `sdks/python/omega_client/src/omega_client/__init__.py:481-515`.
 
 </details>
 

@@ -37,7 +37,7 @@ import {
   type SessionHandoffTarget
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
-import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
+import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -65,6 +65,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly afterArchive: (archivedAt: string) => Promise<void>;
   readonly afterDelete: () => Promise<void>;
   readonly afterResume: (turns: number) => Promise<void>;
+  readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
    * Merge the loaded session's durable task-tree receipts into the live session (returns how many were
    * new), so parked organism work stays continuable via `/task-tree drive` after `/resume`.
@@ -108,35 +109,56 @@ export function createSessionLifecycleSlashCommands<Ctx>(input: SessionLifecycle
 function createForkSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/fork",
-    summary: "fork this transcript into a new session and switch to it (lineage recorded) - /fork [session-id]",
+    summary: "fork this transcript into a new session and switch to it (lineage recorded) - /fork [session-id] [turn]",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/fork",
     run: async (line) => {
       const parsed = parseLifecycleArgs(line, input.json);
-      if (parsed.values.length > 1) {
-        writeOut(input.io, formatLifecycleArgumentError("/fork", parsed, "/fork [session-id] --json"));
+      if (parsed.values.length > 2) {
+        writeOut(input.io, formatLifecycleArgumentError("/fork", parsed, "/fork [session-id] [turn] --json"));
         return;
       }
+      const shorthandTurn = parsed.values.length === 1 && /^\d+$/u.test(parsed.values[0] ?? "")
+        ? parseForkTurn(parsed.values[0]!)
+        : undefined;
+      const requestedTurn = parsed.values[1] === undefined ? shorthandTurn : parseForkTurn(parsed.values[1]);
+      if ((parsed.values[1] !== undefined && requestedTurn === undefined) ||
+        (shorthandTurn === undefined && parsed.values.length === 1 && /^\d+$/u.test(parsed.values[0] ?? ""))) {
+        writeOut(input.io, formatLifecycleArgumentError("/fork", parsed, "/fork [session-id] [turn] --json"));
+        return;
+      }
+      const requestedSessionId = parsed.values.length === 1 && shorthandTurn !== undefined ? "" : parsed.values[0] ?? "";
       const workflowReceipt = input.getLastWorkflowReceipt?.();
       const workflow = workflowReceipt !== undefined
         ? buildWorkflowCockpitSummary(workflowReceipt)
         : undefined;
       // Fork FROM the live session (post-switch truth), not the startup id.
       const base = liveChatSessionRef(input.sessionStore) ?? { sessionId: input.sessionId, recordId: input.sessionRecordId };
+      const forkHistory = requestedTurn === undefined
+        ? input.history
+        : historyThroughForkTurn(input.history, requestedTurn);
+      if (forkHistory === undefined) {
+        writeOut(input.io, formatLifecycleArgumentError("/fork", parsed, "/fork [session-id] [turn] --json"));
+        return;
+      }
       const fork = await createForkedSession(
         input.sessionStore,
         input.agent,
         base.sessionId,
         input.projectId,
-        input.history,
-        parsed.values[0] ?? "", input.userId, input.getChatUsageAccounting?.()
+        forkHistory,
+        requestedSessionId, input.userId, input.getChatUsageAccounting?.()
       );
       // W1-12: a successful fork SWITCHES the live session into the fork — new turns save there,
       // with `forkedFrom` lineage recorded on the new record's metadata.
       const switched = fork.ok && fork.durableRunId !== undefined;
       if (switched) {
         switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! });
+        if (requestedTurn !== undefined) {
+          input.history.splice(0, input.history.length, ...forkHistory);
+          await input.afterFork?.(countTurns(forkHistory));
+        }
       }
       writeOut(input.io, formatForkReceipt(fork, parsed.json, {
         ...(workflow !== undefined ? { workflow } : {}),
@@ -730,6 +752,7 @@ function formatOffloadList(store: SessionHandoffStore, json: boolean, runnerArme
           sessionId: record.sessionId,
           target: record.target,
           status: record.status,
+          ...(record.attempt !== undefined ? { attempt: record.attempt } : {}),
           ...(record.runId !== undefined ? { runId: record.runId } : {}),
           ...(record.artifact?.runId !== undefined ? { artifactRunId: record.artifact.runId } : {})
         }))
@@ -753,12 +776,21 @@ function formatOffloadList(store: SessionHandoffStore, json: boolean, runnerArme
   ].join("\n");
 }
 
+/** The failed attempt a pending handoff waits to retry; undefined when it has not been tried yet. */
+function offloadRetry(record: SessionHandoffRecord): SessionHandoffRecord["attempt"] {
+  return record.status === "pending" && record.attempt?.retryAt !== undefined ? record.attempt : undefined;
+}
+
 function offloadTail(record: SessionHandoffRecord): string {
   if (record.status === "completed" && record.artifact !== undefined) {
     return ` · artifact ready — /offload review ${shortHandoffId(record.id)}`;
   }
+  const retry = offloadRetry(record);
+  if (retry !== undefined) {
+    return ` · did not start, retrying after ${retry.retryAt}${retry.detail !== undefined ? `: ${truncate(retry.detail, 80)}` : ""}`;
+  }
   if (record.status === "failed") {
-    return ` · failed${record.detail !== undefined ? `: ${truncate(record.detail, 80)}` : ""}`;
+    return ` · failed${record.attempt?.state === "unknown" ? " (may have started)" : ""}${record.detail !== undefined ? `: ${truncate(record.detail, 80)}` : ""}`;
   }
   if (record.runId !== undefined) {
     return ` · run ${record.runId}`;
@@ -793,6 +825,7 @@ function formatOffloadReview(
         status: record.status,
         artifactOnly: true,
         ...(offloadAwaitsRunner(record) ? { runner: runnerArmed ? "armed" : "not-armed" } : {}),
+        ...(record.attempt !== undefined ? { attempt: record.attempt } : {}),
         ...(record.runId !== undefined ? { runId: record.runId } : {}),
         ...(review !== undefined ? { review } : {}),
         ...(record.detail !== undefined ? { detail: record.detail } : {})
@@ -810,7 +843,10 @@ function formatOffloadReview(
     ].join("\n");
   }
   if (record.status === "failed") {
-    return `\n  offload ${short} — failed${record.detail !== undefined ? `: ${record.detail}` : ""}\n  re-run: /offload ${truncate(record.instruction, 80)}\n`;
+    const rerun = record.attempt?.state === "unknown"
+      ? "it may have started, so it was not retried — check for work it left behind before you re-run"
+      : "re-run";
+    return `\n  offload ${short} — failed${record.detail !== undefined ? `: ${record.detail}` : ""}\n  ${rerun}: /offload ${truncate(record.instruction, 80)}\n`;
   }
   if (record.status === "completed") {
     // Settled, but no artifact came back to review (the artifact branch is above).
@@ -822,6 +858,12 @@ function formatOffloadReview(
     return runnerArmed
       ? `\n  offload ${short} — dispatched: the runner took it and is working on it · check back: /offload review ${short}\n`
       : `\n  offload ${short} — dispatched, but no runner is armed now (its heartbeat stopped), so it may not finish.\n  check /offload list later, or re-run: /offload ${truncate(record.instruction, 80)}\n`;
+  }
+  const retry = offloadRetry(record);
+  if (retry !== undefined) {
+    return `\n  offload ${short} — pending: attempt ${retry.count} did not start${retry.detail !== undefined ? `: ${retry.detail}` : ""}\n  ${runnerArmed
+      ? `the runner tries it again after ${retry.retryAt}.`
+      : `no runner is armed, so nothing will retry it. Run directly with: ${SHIPPED_OFFLOAD_RUNNER_HINT}`}\n`;
   }
   return runnerArmed
     ? `\n  offload ${short} — pending: not started yet — the runner is armed and picks it up on its next tick.\n`
@@ -897,6 +939,28 @@ function parseLifecycleArgs(line: string, globalJson: boolean): ParsedLifecycleA
     values: args.filter((arg) => arg !== "--json"),
     json: globalJson || args.includes("--json")
   };
+}
+
+function parseForkTurn(value: string): number | undefined {
+  if (!/^\d+$/u.test(value)) return undefined;
+  const turn = Number(value);
+  return Number.isSafeInteger(turn) && turn > 0 ? turn : undefined;
+}
+
+function historyThroughForkTurn(history: readonly Message[], targetTurn: number): Message[] | undefined {
+  const totalTurns = countTurns(history);
+  if (targetTurn > totalTurns) return undefined;
+  const rows = transcriptRowTurns(history);
+  let end = history.length;
+  for (let index = 0; index < rows.length; index += 1) {
+    const message = history[index];
+    const row = rows[index];
+    if (message !== undefined && opensTranscriptTurn(message) && row?.turn !== undefined && row.turn > targetTurn) {
+      end = index;
+      break;
+    }
+  }
+  return history.slice(0, end);
 }
 
 interface ParsedHistoryArgs {

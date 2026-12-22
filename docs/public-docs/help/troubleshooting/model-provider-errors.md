@@ -136,7 +136,7 @@ Model provider anthropic:claude-sonnet-4-6 failed: 400 {"type":"error","error":{
 
 <details><summary>Source</summary>
 
-Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2050-2065`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5014-5021`).
+Without a `contextManager` the runtime neither bounds nor compacts the transcript (`packages/core/src/runtime.ts:2052-2067`); with one, `assemble` chooses each request's messages (`packages/core/src/runtime.ts:5047-5054`).
 
 </details>
 
