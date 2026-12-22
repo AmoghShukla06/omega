@@ -26,11 +26,11 @@
  * - The guard looks at a bounded number of paths and directories per line. Past that, the rest of the
  *   line was never checked, so with protected paths set it counts as naming one: the line is refused.
  */
-import { access, constants, lstat, realpath, stat } from "node:fs/promises";
+import { access, constants, lstat, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ShellField } from "./shell-line-expand.js";
 import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
-import { LONGEST_PATH, pathLookup, type PathLookup } from "./path-lookups.js";
+import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export interface ShellFieldInfo {
@@ -102,15 +102,16 @@ export class ShellPathTracker {
    */
   private readonly budget: GlobBudget;
   /** Real paths, each read once for the line. */
-  readonly realPath: PathLookup<string> = pathLookup((absolute) => realpath(absolute));
+  readonly realPath: PathLookup<string>;
   private readonly policy: ShellPathPolicy;
 
-  constructor(given: ShellPathPolicy, private readonly report: Report) {
+  constructor(given: ShellPathPolicy, private readonly report: Report, reads: PathReads) {
+    this.realPath = reads.realPath;
     const { protectedPathOf, directoryOnHost } = given;
     const policy = this.policy = {
       ...given,
-      ...(protectedPathOf !== undefined ? { protectedPathOf: remembered(protectedPathOf) } : {}),
-      ...(directoryOnHost !== undefined ? { directoryOnHost: remembered(directoryOnHost) } : {})
+      ...(protectedPathOf !== undefined ? { protectedPathOf: reads.once(protectedPathOf) } : {}),
+      ...(directoryOnHost !== undefined ? { directoryOnHost: reads.once(directoryOnHost) } : {})
     };
     this.budget = { entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) };
   }
@@ -470,16 +471,6 @@ const PLAIN_CD_OPTIONS = new Set(["-L", "-P", "--"]);
 async function enters(directory: string): Promise<boolean> {
   const isDirectory = await stat(directory).then((info) => info.isDirectory(), () => false);
   return isDirectory && (await access(directory, constants.X_OK).then(() => true, () => false));
-}
-
-/** `ask`, called once per path: the line's words often name the same few, and an answer can take many reads. */
-function remembered(ask: PathLookup<string>): PathLookup<string> {
-  const answers = new Map<string, Promise<string | undefined>>();
-  return (absolute) => {
-    const answer = answers.get(absolute) ?? ask(absolute);
-    answers.set(absolute, answer);
-    return answer;
-  };
 }
 
 const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;

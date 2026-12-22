@@ -58,7 +58,7 @@
       "packages/core/src/sandbox.ts:6874-6919": [{ "text": "}", "sha": "d9ebc4dd868d" }],
       "packages/core/src/sandbox.ts:895": [{ "text": "* disagree with the sandbox. Violations found here are not reported to `onViolation`: nothing ran.", "sha": "2e06157fa984" }],
       "packages/core/src/sandbox.ts:906-971": [{ "text": "/**", "sha": "ac1048060354" }],
-      "packages/core/src/shell-line-git-writes.ts:116-191": [{ "text": "/**", "sha": "ca78c45907ec" }],
+      "packages/core/src/shell-line-git-writes.ts:116-190": [{ "text": "/**", "sha": "b32069be4639" }],
       "packages/core/src/shell-line-git-writes.ts:80-114": [{ "text": "/**", "sha": "68bde07b34d4" }],
       "packages/core/src/shell-line-git.ts:61-72": [{ "text": "if (!word.startsWith(\"-\")) {", "sha": "4fad6721ff31" }],
       "packages/core/src/shell-line-guard.ts:1-35": [{ "text": "/**", "sha": "df45b5cfeb0b" }],

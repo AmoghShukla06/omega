@@ -12,7 +12,7 @@
       "packages/core/src/sandbox.ts:1619": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "a67c8b259afb" }],
       "packages/core/src/sandbox.ts:1715-1743": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],
       "packages/core/src/sandbox.ts:637-641": [{ "text": "private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {", "sha": "63ce2f7b14eb" }],
-      "packages/core/src/sandbox.ts:6543": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/sandbox.ts:6541": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/sandbox.ts:6727-6753": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
       "packages/core/src/sandbox.ts:687": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "65421bd0ef04" }],
       "packages/core/src/sandbox.ts:832-846": [{ "text": "/**", "sha": "fb73d72b8b7a" }],
