@@ -1192,7 +1192,7 @@ google  Google (Gemini)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:70-515`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:496-550`.
+`packages/cli/src/providers/providers-command.ts:70-515`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:496-557`.
 
 </details>
 

@@ -502,7 +502,7 @@ The full-screen commands are `TUI_NATIVE_COMMANDS` (`packages/cli/src/chat/tui/s
 > [!WARNING]
 > **Limits.**
 > - Some commands need the interactive terminal. In line mode `/schedule` takes clock and `on-event` schedules but no file, URL or command monitors, `/mcp add` prints how to add a server with `omega mcp add` instead of adding one, and `/mcp key` is not available.
-> - Names other terminal agents use for accounts, billing, remote sessions and renderer settings are not offered; typed, each prints one line naming what to use instead, and the notes under [Every command](#every-command) list them. The chat has no feature flags to switch; Bedrock chat uses `--backend bedrock --model <id>` through the SDK, with static AWS credentials or a static profile, `AWS_BEARER_TOKEN_BEDROCK`, and a region configured outside chat ([AWS Bedrock](../integrations/models/aws-bedrock.md)).
+> - Names other terminal agents use for accounts, billing, remote sessions and renderer settings are not offered; typed, each prints one line naming what to use instead, and the notes under [Every command](#every-command) list them. The chat has no feature flags to switch; Bedrock chat uses `--backend bedrock --model <id>` through the SDK's `bedrock:` route, signed with static AWS keys (from the environment or a profile) or `AWS_BEARER_TOKEN_BEDROCK`, in a region set outside chat ([AWS Bedrock](../integrations/models/aws-bedrock.md)).
 > - The full-screen tables on this page are checked against the code, by name and summary. How each full-screen command behaves is described from the source; the docs test runs line mode only.
 
 ## Related

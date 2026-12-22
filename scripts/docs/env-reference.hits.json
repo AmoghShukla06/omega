@@ -3249,7 +3249,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/backend-resolution.ts:609",
+        "packages/cli/src/chat/backend-resolution.ts:616",
         "packages/cli/src/web-command.ts:187"
       ],
       "named": [],

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { modelRetryEnabled, type AgentSpec } from "@omega/core";
-import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, NATIVE_PROTOCOL_VENDOR_INFO, type CreateProviderFromModelOptions, type ModelProvider } from "@omega/core";
 import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
 import { RUN_FLAG_TABLE } from "./strict-flag-tables.js";
 
@@ -162,12 +162,12 @@ function specHereHint(command: string): string {
  * A provider from @omega/core's own `vendor:model` routes, for a `--backend` the connect store does not
  * know (cohere, bedrock, azure, ...). Never called for a vendor the store knows: a missing key there is the
  * store's own message. Returns the reason instead of a provider when `--model` is missing, a key variable
- * is unset (so the prompt is never sent unauthenticated), or core has no route.
+ * is unset (so the prompt is never sent unauthenticated), or core has no route. `call` is what the chat sets: its fetch, stall limits and `--max-retries`.
  */
 export function coreRouteProvider(
   backend: string | undefined,
   model: string | undefined,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv, { maxRetries, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & { readonly maxRetries?: number } = {}
 ): { readonly provider: ModelProvider } | { readonly reason: string } {
   if (backend === undefined || backend.length === 0) return { reason: "--backend needs a vendor name" };
   if (model === undefined || model.length === 0) {
@@ -181,7 +181,7 @@ export function coreRouteProvider(
   }
   try {
     // `omega run` sends a call the vendor refuses (429, 502, 503, 504, 529) again, as `runAgent` does.
-    return { provider: createProviderFromModel(`${backend}:${model}`, { env, retry: modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {} } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
+    return { provider: createProviderFromModel(`${backend}:${model}`, { ...call, env, retry: modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { ...(maxRetries !== undefined ? { maxRetries } : {}), resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {} } : false, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }) };
   } catch (error) {
     return { reason: maskCaughtErrorText(error, (error as Error).message) };
   }

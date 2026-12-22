@@ -701,8 +701,8 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
     summary: "Bedrock chat setup posture: use the SDK route with static AWS auth",
     category: "integration",
     argumentMode: { kind: "none" },
-    purpose: "Explain that chat supports Amazon Bedrock through --backend bedrock --model <id>, using static environment credentials or a static AWS profile, AWS_BEARER_TOKEN_BEDROCK, and AWS_REGION/AWS_DEFAULT_REGION or the profile region; it does not read or mutate credentials from chat.",
-    external: ["configure static AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (and optional AWS_SESSION_TOKEN), or a static-key AWS profile, outside chat", "set AWS_BEARER_TOKEN_BEDROCK with AWS_REGION (or the profile's region), then run omega chat --backend bedrock --model <model id>"],
+    purpose: "Explain that chat supports Amazon Bedrock through --backend bedrock --model <id>, signed with static AWS keys (from the environment or a profile) or AWS_BEARER_TOKEN_BEDROCK, in the region AWS_REGION, AWS_DEFAULT_REGION or the profile names. This command reads and changes no credentials.",
+    external: ["configure static AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (and optional AWS_SESSION_TOKEN), or a static-key AWS profile, outside chat", "or set AWS_BEARER_TOKEN_BEDROCK outside chat", "set AWS_REGION (or the profile's region), then run omega chat --backend bedrock --model <model id>"],
     local: ["/models --json", "/setup questions --json", "/setup verify --json", "/doctor --json"],
     next: ["/models --json", "/setup verify --json", "/doctor --json"]
   },
