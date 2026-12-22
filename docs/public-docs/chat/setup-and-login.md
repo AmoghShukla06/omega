@@ -53,9 +53,11 @@ ToS acknowledged for subscription/OAuth paths: no
 
   anthropic: apiKey (manual) secret(anthropic-apiKey:…<last 4>)
   openai: not configured
+  openai-chatgpt: not configured
   google: not configured
   groq: not configured
   openrouter: not configured
+  poe: not configured
   xai: not configured
   deepseek: not configured
   mistral: not configured
@@ -85,7 +87,12 @@ ToS acknowledged for subscription/OAuth paths: no
   apertis: not configured
   doubleword: not configured
   github-copilot: not configured
+  snowflake-cortex: not configured
   opencode: not configured
+  azure: not configured
+  gitlab: not configured
+  digitalocean: not configured
+  vertex: not configured (run `omega auth login --vertex --adc`)
   claude-code: not found on PATH (install Claude Code to use a Claude subscription through it)
 
 $ echo "hello" | omega chat --backend echo --json    # explicit offline turn
@@ -440,11 +447,9 @@ What the endpoint received:
   request 2 carries the tool result: true
 ```
 
-Streaming is the provider transport; the terminal need not show each token ([default local interactive chat waits for its check decision](index.md#answer-display-and-check-calls)). The endpoint gets streaming Chat Completions requests with the chat's system prompt and core tools, and the second request carries the file the tool read. Tools, approvals, memory and sessions work as with a cloud vendor; the model must support tool calls.
+The endpoint gets streaming Chat Completions requests with the chat's system prompt and core tools, and the second request carries the file the tool read ([when the terminal shows the answer](index.md#answer-display-and-check-calls)). Tools, approvals, memory and sessions work as with a cloud vendor; the model must support tool calls.
 
-`/cost` gives a turn on this backend a dollar figure only when the endpoint reports each call's cost, as the Future AGI gateway does: the chat asks for it with an `x-agentcc-include-metadata: 1` header, and the gateway returns it in US dollars as `agentcc_metadata.cost` in a stream's final chunk, or in an `x-agentcc-cost` header on a reply that is not streamed.
-
-A cost of 0 in a stream's final chunk counts as none: the gateway writes 0 there for a call it did not price. Other turns show `the gateway reported no cost for this call`, not a price looked up by the model's name ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
+`/cost` gives a turn on this backend a dollar figure only when the endpoint reports each call's cost, as the Future AGI gateway does ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat)).
 
 To keep several endpoints, each with its own id, list them in a custom providers file named by `OMEGA_PROVIDERS_FILE`. Each entry's `kind` is `openai-compatible` or `anthropic`. Its `apiKeyEnv` names a variable that must be set, even to a dummy value for a server with no auth:
 
@@ -547,7 +552,7 @@ $ echo "hello" | omega chat --backend openai --no-tui    # after the banner
 
 $ omega login nosuch --api-key --key placeholder
 Unsupported vendor: the vendor name given (not shown). Nothing was written; your stored credentials are unchanged.
-Supported vendors: anthropic (claude) · openai (codex, gpt) · google (gemini) · groq · openrouter · xai (grok) · deepseek · mistral · qwen (dashscope, alibaba, tongyi) · moonshot (kimi) · zai (glm, zhipu) · nvidia (nim, nemotron) · together (togetherai) · fireworks (fireworksai) · cerebras · perplexity (pplx, sonar) · ollama · lmstudio (lm-studio, lms) · huggingface (hf) · baseten · nebius · upstage (solar) · ai21 (jamba) · siliconflow · sarvam · deepinfra (deep-infra) · sambanova (sambanova-cloud) · aimlapi (aiml) · clova (naver, clovastudio, hyperclova) · featherless · telnyx · apertis · doubleword · github-copilot (copilot, github) · opencode
+Supported vendors: anthropic (claude) · openai (codex, gpt) · openai-chatgpt (chatgpt-subscription) · google (gemini) · groq · openrouter · poe · xai (grok) · deepseek · mistral · qwen (dashscope, alibaba, tongyi) · moonshot (kimi) · zai (glm, zhipu) · nvidia (nim, nemotron) · together (togetherai) · fireworks (fireworksai) · cerebras · perplexity (pplx, sonar) · ollama · lmstudio (lm-studio, lms) · huggingface (hf) · baseten · nebius · upstage (solar) · ai21 (jamba) · siliconflow · sarvam · deepinfra (deep-infra) · sambanova (sambanova-cloud) · aimlapi (aiml) · clova (naver, clovastudio, hyperclova) · featherless · telnyx · apertis · doubleword · github-copilot (copilot, github) · snowflake-cortex · opencode · azure (azure-openai, azure-ai) · gitlab · digitalocean (do-genai, do-ai) · vertex (vertex-ai, gcp-vertex)
 Example: omega login anthropic --api-key --key <value>
 (exit 2)
 
@@ -559,13 +564,13 @@ No API key provided. Pass --key <value> or run interactively.
 - **A prompt given as an argument**, as in `omega chat --model openai:gpt-4o-mini "hello"`, gets no setup mode: it is one turn, which prints what failed and the fix, says the message was not sent, and exits 1 (2 for an unknown backend).
 - **A wrong key** is not checked at launch: the first message gets the vendor's own error, such as a 401, and `/retry` resends it once the key is fixed.
 - **A prompt given as an argument that fails after the launch**, from a wrong key, a model the server does not have or a server that is down, prints the vendor's error and the fix once and exits 1, keeping the message in the session and naming the command that reopens it with the same `--backend` and `--model`.
-- **A model id the catalog does not know** for that vendor is refused at launch, with `/model` and `omega models` as the fix. A [shorthand](#model-shorthands) is checked as the model it names, and its refusal names both: `model "claude-fable-5-1" is not available on anthropic (the shorthand "fable" names it)`.
+- **A model id the catalog does not know** is refused at launch ([message and fix](slash-commands.md#a-model-id-the-catalog-does-not-know)).
 - **A local server that is not running** resolves at launch and fails on the first message with a connection error.
 - **`--backend gateway` without `OMEGA_MODEL_BASE_URL`** opens in setup mode instead of calling a placeholder URL.
 
 <details><summary>Source</summary>
 
-Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:202-492`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:294-326`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:304-315`, `packages/cli/src/chat/startup-runtime.ts:356-360`). Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1142-1153`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:447-451`, `packages/cli/src/connect/vendor-argument.ts:96-115`, which shows the name only when it is a word within a typo of a vendor: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:128-138`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:746-753`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:75-118`.
+Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:202-492`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:294-326`. Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1142-1153`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:447-451`, `packages/cli/src/connect/vendor-argument.ts:96-115`, which shows the name only when it is a word within a typo of a vendor: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:128-138`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:746-753`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:75-118`.
 
 </details>
 

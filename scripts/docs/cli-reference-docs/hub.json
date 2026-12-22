@@ -47,7 +47,9 @@
     "--pr-author": "The pull request author, for the pull-request rules.",
     "--pr-labels": "The pull request labels, comma-separated, for the pull-request rules.",
     "--stamp": "With `--live`, record today's date as the last live check of that model in the entry.",
-    "--commit": "The commit to record in the catalog."
+    "--commit": "The commit to record in the catalog.",
+    "--local": "Read entries from the checkout instead of the Hub registry.",
+    "--registry": "The Hub registry to query. Without it: `OMEGA_HUB_REGISTRY`, then the registry of your last login, then the default registry."
   },
   "arguments": {
     "id": "The entry id. `omega hub list` shows them.",

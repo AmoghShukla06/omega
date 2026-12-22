@@ -417,6 +417,16 @@ The model list is the models.dev catalog plus the list each connected provider g
 
 A model a refresh added reads `new` in its provider's list for 7 days, and a model with no known price reads `price unknown`. The first answer from each source is kept as the baseline, so nothing is marked new until that source answers again. A refresh that fails keeps the previous list, and `OMEGA_OFFLINE=1` makes no request. An API key goes only to its own provider. A ChatGPT sign-in keeps the Codex model list, and no Anthropic sign-in (OAuth) token is ever sent.
 
+### A model id the catalog does not know
+
+A model id the catalog does not know for the chosen vendor is refused at launch, with `/model` and `omega models` as the fix. A [shorthand](setup-and-login.md#model-shorthands) is checked as the model it names, and its refusal names both: `model "claude-fable-5-1" is not available on anthropic (the shorthand "fable" names it)`.
+
+<details><summary>Source</summary>
+
+The refusal: `packages/cli/src/chat/backend-resolution.ts:294-326`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:304-315`, `packages/cli/src/chat/startup-runtime.ts:356-360`).
+
+</details>
+
 ### Local servers
 
 Opening `/model`, or the setup chooser on a first launch, asks each local server which models it has. Ollama is asked at `GET /api/tags` on `OLLAMA_HOST` (default `http://localhost:11434`), and LM Studio at `GET http://localhost:1234/v1/models`. No key is sent, and each answer is awaited for one second at most.
