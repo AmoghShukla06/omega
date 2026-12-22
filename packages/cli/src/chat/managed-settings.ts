@@ -22,9 +22,11 @@
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { SandboxNetworkPolicy, SandboxShellConfinementMode } from "@omega/core";
+import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
+import { chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
 
 export const MANAGED_SETTINGS_PROTOCOL = "omega-managed-settings/v1";
 export const MANAGED_SETTINGS_ENV_VAR = "OMEGA_MANAGED_SETTINGS_PATH";
@@ -1259,6 +1261,15 @@ export function checkManagedModePolicy(
 }
 
 /**
+ * What to do about a refusal by the managed settings, read from its words, or undefined when `message` is not one.
+ * A connection advice would send the user to check something that works.
+ */
+export function managedRefusalAdvice(message: string): string | undefined {
+  if (/managed settings failed closed/u.test(message)) return "Ask your administrator to repair the managed settings file, then retry.";
+  return /by managed (?:policy|settings)\b/u.test(message) ? "Choose a permitted model with /model, or ask your administrator." : undefined;
+}
+
+/**
  * Why the managed policy refuses this resolved model/vendor pair, or undefined when it may be used. Reads the policy
  * afresh and refuses every model when it failed closed. Every path that binds or calls another model asks this.
  */
@@ -1271,14 +1282,3 @@ export function managedModelRefusal(
   const check = checkCurrentModelPolicy(env, modelId, providerId, action);
   return check.allowed ? undefined : check.reason;
 }
-/**
- * What to do about a refusal by the managed settings, read from its words, or undefined when `message` is not one.
- * A connection advice would send the user to check something that works.
- */
-export function managedRefusalAdvice(message: string): string | undefined {
-  if (/managed settings failed closed/u.test(message)) return "Ask your administrator to repair the managed settings file, then retry.";
-  return /by managed (?:policy|settings)\b/u.test(message) ? "Choose a permitted model with /model, or ask your administrator." : undefined;
-}
-// Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { canonicalizeModelAlias } from "../connect/model-aliases.js";
-import { chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
