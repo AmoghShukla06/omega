@@ -29,6 +29,7 @@
       "packages/core/src/capability-packs.ts:863-886": [{ "text": "export async function rollbackCapabilityPackAppliedFiles(", "sha": "4d57a8020139" }],
       "packages/core/src/mcp.ts:1650-1661": [{ "text": "private start(): void {", "sha": "3853f13ca11a" }],
       "packages/core/src/mcp.ts:1675-1686": [{ "text": "private start(): void {", "sha": "3576741fee3e" }],
+      "packages/core/src/mcp.ts:1675-1690": [{ "text": "private start(): void {", "sha": "8e6b052cc9c9" }],
       "packages/core/src/plugin-manifest.ts:116-121": [{ "text": "const PLUGIN_ID = /^[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9][a-z0-9-]+)+$/u;", "sha": "b305aa2715ff" }],
       "packages/core/src/plugin-manifest.ts:131-137": [{ "text": "const PLUGIN_ID = /^[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9][a-z0-9-]+)+$/u;", "sha": "3fd16b6ae31f" }],
       "packages/core/src/plugin-manifest.ts:153-314": [{ "text": "function checkPlaceholders(value: string, label: string, declared: ReadonlySet<string>, errors: string[]): void {", "sha": "685cc26211eb" }],

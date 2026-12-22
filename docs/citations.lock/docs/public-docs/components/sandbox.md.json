@@ -35,6 +35,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:447-498": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "8de8461b31f4" }],
       "packages/core/src/sandbox-shell-confinement.ts:823-830": [{ "text": "export function sandboxShellConfinementUnavailableError(", "sha": "e3c9fbe27bfa" }],
       "packages/core/src/sandbox.ts:1-58": [{ "text": "/**", "sha": "8465197a3920" }],
+      "packages/core/src/sandbox.ts:1327-1616": [{ "text": "}", "sha": "c641e1017a6d" }],
       "packages/core/src/sandbox.ts:1338-1642": [{ "text": "}", "sha": "b822cf1b709c" }],
       "packages/core/src/sandbox.ts:1646-1687": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "58c4297e3c90" }],
       "packages/core/src/sandbox.ts:1703-1727": [{ "text": "if (!this.antiLeak) {", "sha": "c447b573491f" }],

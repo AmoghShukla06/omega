@@ -14,6 +14,7 @@
       "packages/cli/src/chat/session-store-v2.ts:376-386": [{ "text": "}", "sha": "6adc5342cd76" }],
       "packages/cli/src/chat/slash-command-composition.ts:1675-1765": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "861aa2f5d308" }],
       "packages/cli/src/chat/slash-command-composition.ts:1689-1779": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "b80cc7e8cc80" }],
+      "packages/cli/src/chat/slash-command-composition.ts:1689-1849": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "6b7e636a2e32" }],
       "packages/cli/src/chat/tui/App.tsx:2078-2089": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
       "packages/cli/src/chat/tui/App.tsx:2661-2669": [{ "text": "const draft = liveInput();", "sha": "9d68bf9f682e" }],
       "packages/cli/src/chat/tui/App.tsx:770-796": [{ "text": "/**", "sha": "50c8a71c695a" }],

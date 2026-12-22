@@ -55,6 +55,7 @@
       "packages/core/src/sandbox.ts:9-41": [{ "text": "* - **LocalSandbox** (`mode:\"local\"`): a governed wrapper over host", "sha": "8adf7a5fd8c4" }],
       "packages/core/src/sandbox.ts:924-931": [{ "text": "// Fail closed before anything is spawned: `required` means \"confine or do not run\" (on Linux, Landlock and the mount namespace).", "sha": "fe4300c00bd4" }],
       "packages/core/src/sandbox.ts:992-1040": [{ "text": "private confineCommand(", "sha": "7b83237d549d" }],
+      "packages/core/src/sandbox.ts:994-1042": [{ "text": "private confineCommand(", "sha": "619b5c095bd8" }],
       "packages/core/src/secrets.ts:107-111": [{ "text": "export interface OmegaEnvironmentSecretProviderOptions {", "sha": "189c9293d347" }],
       "packages/core/src/secrets.ts:113-116": [{ "text": "export interface OmegaStaticSecretProviderOptions {", "sha": "80b55b00b8b8" }],
       "packages/core/src/secrets.ts:118-122": [{ "text": "export interface OmegaCallbackSecretProviderOptions {", "sha": "521665c21cb0" }],
