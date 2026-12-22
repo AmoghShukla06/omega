@@ -113,16 +113,16 @@ export class ProtectedPathsSkipped {
 /** How many paths are resolved at once: enough to keep a full result list fast, few enough not to hold many files open. */
 const CHECKED_TOGETHER = 64;
 
-/** The first `cap` paths a read would allow. */
+/** The first `cap` of `paths` that `allows` lets through. */
 export async function firstAllowed(
   paths: readonly string[],
   cap: number,
-  skipped: ProtectedPathsSkipped,
+  allows: (path: string) => Promise<boolean>,
 ): Promise<string[]> {
   const kept: string[] = [];
   for (let at = 0; at < paths.length && kept.length < cap; at += CHECKED_TOGETHER) {
     const batch = paths.slice(at, at + CHECKED_TOGETHER);
-    const allowed = await Promise.all(batch.map((path) => skipped.allows(path)));
+    const allowed = await Promise.all(batch.map((path) => allows(path)));
     kept.push(...batch.filter((_, index) => allowed[index]));
   }
   return kept.slice(0, cap);
@@ -166,9 +166,8 @@ export async function allowedGrepOutput(
 ): Promise<string> {
   const kept: string[] = [];
   if (mode === "files") {
-    for (const line of output.split("\n"))
-      if (line.length > 0 && (await allows(line))) kept.push(line);
-    return kept.map((line) => `${line}\n`).join("");
+    const listed = output.split("\n").filter((line) => line.length > 0);
+    return (await firstAllowed(listed, listed.length, allows)).map((line) => `${line}\n`).join("");
   }
   // Context groups are separated by `--`; one is kept only between two groups that are both shown.
   let separator = false;

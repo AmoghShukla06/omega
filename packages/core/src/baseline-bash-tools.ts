@@ -476,7 +476,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             findTarget,
             search
           );
-          paths = skipped === undefined ? listed.slice(0, cap) : await firstAllowed(listed, cap, skipped);
+          paths = skipped === undefined ? listed.slice(0, cap) : await firstAllowed(listed, cap, (file) => skipped.allows(file));
         } else {
           const normalizedSearch = path.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/").replace(/\/+$/u, "");
           const prefix = normalizedSearch === "." || normalizedSearch === "" ? "." : normalizedSearch.replace(/^\.\//u, "");
@@ -489,7 +489,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             }
             return true;
           });
-          if (skipped !== undefined) paths = await firstAllowed(paths, cap, skipped);
+          if (skipped !== undefined) paths = await firstAllowed(paths, cap, (file) => skipped.allows(file));
         }
         return {
           count: paths.length,
