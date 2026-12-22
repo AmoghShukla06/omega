@@ -1566,9 +1566,12 @@ export function looksUnclassifiedDestructive(command: string): boolean {
 }
 
 /** vi and its family, as core's VIM_PROGRAM_RE names them. */
-const VI_NAME = String.raw`(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)`;
-/** Any short-flag cluster character, digits included (`-o2c` is `-o2 -c`): a cluster holding a command flag is asked. */
-const VIM_FLAGS = "[a-zA-Z0-9]";
+const VI_NAME = String.raw`(?:nvim-qt|[gmnr]?vim(?:x|diff|\.\w+)?|[gnre]?view|evim|n?vi|exim|ex)`;
+/**
+ * A plain vi-family word, as core's vimArgvIsPlain reads it: `-` (stdin), a safe no-value flag cluster (`-R`, `-Rn`),
+ * a line number (`+42`), or a literal that starts with neither `-` nor `+` and holds no `$`, quote, backslash, brace or glob.
+ */
+const VI_PLAIN_WORD = String.raw`(?:-|-[RMmnbNCyZ]+|\+\d*|[A-Za-z0-9._/:@%,=][A-Za-z0-9._/:@%+,=-]*)`;
 /** Launchers that run the words after them as a command, which core's checks do not read past (its GENERIC_LAUNCHERS). */
 const LAUNCHERS = String.raw`(?:strace|ltrace|valgrind|unbuffer|entr|parallel|chrt|nsenter|unshare|firejail|bwrap|sandbox-exec|arch|flock|script|su|runuser|watch|pkexec|busybox|toybox|gdb|lldb)`;
 /** A vi-family editor named where a command starts: the line start, a separator or `find -exec`, past `NAME=value` words and a launcher. */
@@ -1615,11 +1618,10 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   /\bsed\b[\s\S]*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
   /\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i, // interpreter heredoc/here-string code payload
   /\bosascript\b/i, // AppleScript (system automation escape)
-  // vi-family editors named where a command starts (also behind a launcher or `find -exec`) and handed vim's own commands
-  // (`-c`, `--cmd`, `+cmd`, `-S`/`-s`/`-u` files, Ex mode); not `gh pr view -c`, `find src/view -name x` or `vim -u NONE`.
-  new RegExp(String.raw`${VI_COMMAND}[^;&|\n]*?\s["']?(?:-${VIM_FLAGS}*[cSseE]|-${VIM_FLAGS}*[uU]${VIM_FLAGS}*\s+["']?(?!(?:NONE|NORC|DEFAULTS)\b)|--cmd\b|\+(?!\d*(?:\s|$)))`),
-  // a vi-family argv holding a brace, `$'…'` or `$"…"` word, which bash may expand into flags (`vim {-c,'cmd'}`, `vim $'-c' cmd`).
-  new RegExp(String.raw`${VI_COMMAND}[^;&|\n]*?(?:[{]|\$["'])`),
+  // a vi-family editor named where a command starts (also behind a launcher or `find -exec`) whose argv is not all plain
+  // words, so vim may be handed its own commands (`-c`, `--cmd`, `+cmd`, `-S`/`-s`/`-u` files, Ex mode) or the shell may
+  // expand a word into one (`-$1c`, `{-c,cmd}`, `$'--'`): fails closed. `vim a.ts`, `vim -R a.md`, `vim +42 a.ts` run.
+  new RegExp(String.raw`${VI_COMMAND}(?!(?:[^\S\n]+${VI_PLAIN_WORD})*[^\S\n]*(?:$|[;&|)\n]))`),
   // a vi-family editor run by `find -exec` on a line that feeds stdin (`echo ':!id' | find . -exec ex \;`).
   new RegExp(String.raw`^(?=[\s\S]*[|<])[\s\S]*?-(?:exec|execdir|ok|okdir)\s+["']?(?:[\w.~-]*\/)*${VI_NAME}(?=[\s"'\x60;&|)]|$)`)
 ];

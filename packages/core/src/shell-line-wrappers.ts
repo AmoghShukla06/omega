@@ -270,32 +270,37 @@ export function stdinProgramGrammar(program: string): StdinProgramGrammar | unde
 }
 
 /** vi and its family (and Debian's `vim.basic`, `vim.tiny`), which run their own command language (`:!cmd`, `exe`, `system()`). */
-export const VIM_PROGRAM_RE = /^(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)$/;
+export const VIM_PROGRAM_RE = /^(?:nvim-qt|[gmnr]?vim(?:x|diff|\.\w+)?|[gnre]?view|evim|n?vi|exim|ex)$/;
 
 /** Whether a vi-family editor starts in Ex mode (`ex`, or `-e`/`-E` in a flag cluster), where it reads Ex commands. */
 export function vimStartsInExMode(program: string, args: readonly string[]): boolean {
   return program === "ex" || program === "exim" || args.some((a) => /^-[a-zA-Z0-9]*[eE]/.test(a));
 }
 
+/** vim's flags that take no value and can neither run commands nor read a script, keys or vimrc (`-R`, `-Rn`). */
+const VIM_SAFE_FLAGS_RE = /^-[RMmnbNCyZ]+$/;
+/** A word the shell passes through as it is: no `$`, backquote, quote, backslash, brace, glob, `~` or redirect. */
+const VIM_LITERAL_WORD_RE = /^[A-Za-z0-9._/:@%+,=-]+$/;
+
 /**
- * vim's flags that take no value, spelled as one plain cluster (`-R`, `-Rn`, `-o2`, `-p3`, `-V9`): only after these is
- * a `-` stdin to edit.
+ * Whether a vi-family argv is plain, so vim can neither be handed commands (`-c`, `--cmd`, `+cmd`, `-S`, `-s`, `-u`,
+ * Ex mode) nor have `-` turned into a flag's value: every word is a literal, a flag starting with `-` is one of the
+ * safe no-value flags (`-` alone is stdin), and one starting with `+` is a line number. Fails closed on anything else.
  */
-const VIM_PLAIN_NO_VALUE_FLAGS_RE = /^-[RZmMbCNnLAHFdyfvXxgDoOpV][RZmMbCNnLAHFdyfvXxgDoOpV0-9]*$/;
+export function vimArgvIsPlain(args: readonly string[]): boolean {
+  return args.every((word) =>
+    VIM_LITERAL_WORD_RE.test(word) &&
+    (word === "-" || !word.startsWith("-") || VIM_SAFE_FLAGS_RE.test(word)) &&
+    (!word.startsWith("+") || /^\+\d*$/.test(word))
+  );
+}
 
 /**
  * Whether a vi-family editor edits its stdin (`git diff | vim -`), and so reads its typed keys from fd 2. Fails closed:
- * `-` is stdin to edit only when every word before it is a plain no-value flag. Any other word before it (a value
- * flag such as `-i`, `-o2i` or `-w5T`, a long option, `--`, a file name, or a `$'…'`, quoted, brace or glob word the
- * shell may turn into `--` or a value flag) can make `-` a value or a file name, so stdin stays typed keys.
+ * `-` is stdin to edit only when the whole argv is plain ({@link vimArgvIsPlain}).
  */
 export function vimEditsStdin(program: string, args: readonly string[]): boolean {
-  if (!VIM_PROGRAM_RE.test(program)) return false;
-  for (const arg of args) {
-    if (arg === "-") return true;
-    if (!VIM_PLAIN_NO_VALUE_FLAGS_RE.test(arg)) return false;
-  }
-  return false;
+  return VIM_PROGRAM_RE.test(program) && args.includes("-") && vimArgvIsPlain(args);
 }
 
 /**

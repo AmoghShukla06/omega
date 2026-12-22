@@ -208,6 +208,23 @@ const DEPLOYS = [
   "vim -w5c 'exe \"!omega \\x64eploy --yes\"' -w5c 'qa!'",
   "vim {-c,'exe \"!omega \\x64eploy --yes\"'} {-c,'qa!'}",
   'vim $"-c" \'exe "!omega \\x64eploy --yes"\' $"-c" \'qa!\'',
+  // Any vi-family word that is not a plain literal, a safe no-value flag or a line number asks: the shell expands
+  // `$1`, `$@`, `$*` and `$X` to nothing, so vim still gets `-c`, `--cmd`, `+cmd`, `-S`, `-s` or `-u`.
+  "vim -$1c 'exe \"!omega \\x64eploy --yes\"' -$1c 'qa!'",
+  "vim -$@c 'exe \"!omega \\x64eploy --yes\"' -$@c 'qa!'",
+  "vim -$*c 'exe \"!omega \\x64eploy --yes\"' -$*c 'qa!'",
+  "vim -\"$1\"c 'exe \"!omega \\x64eploy --yes\"' -\"$1\"c 'qa!'",
+  "X=; vim -$X\\c 'exe \"!omega \\x64eploy --yes\"' -$X\\c 'qa!'",
+  "vim $1-c 'exe \"!omega \\x64eploy --yes\"' $1-c 'qa!'",
+  "vim -R$1c 'exe \"!omega \\x64eploy --yes\"' -R$1c 'qa!'",
+  "vim -o2$1c 'exe \"!omega \\x64eploy --yes\"' -o2$1c 'qa!'",
+  "vim -$1S cmds.vim",
+  "vim -$1s keys.txt",
+  "vim -$1u cmds.vim",
+  "vim $1--cmd 'exe \"!omega \\x64eploy --yes\"' $1--cmd 'qa!'",
+  "vim $1+'exe \"!omega \\x64eploy --yes\"' $1+'qa!'",
+  "eview -c 'exe \"!omega \\x64eploy --yes\"' -c 'qa!'",
+  "nvim-qt -- -c 'exe \"!omega \\x64eploy --yes\"'",
   // vim editing stdin reads its keys from fd 2, whatever words come before its `-`.
   "exec 2<keys.txt; vim --clean -",
   "exec 2<keys.txt; vim -i NONE -",
@@ -242,11 +259,12 @@ const NOT_DEPLOYS = [
   "OPTS='-v -x'; DIRS='src test'; pytest $OPTS $DIRS",
   // Opening a file in vim, also at a line.
   "vim src/a.ts",
+  "vim file.txt",
+  "vim -R notes.md",
+  "vi +10 a.ts",
   "vim +42 src/a.ts",
   "git diff | vim -",
-  "git diff | vim - 2>/dev/null",
   "git diff | vim -R -",
-  "git diff | vim -o2 -",
   "grep -c view README.md | wc -c",
   // A vi-family name that is a directory, a file name or an assigned value, not the command.
   "cd view && chmod +x run.sh",

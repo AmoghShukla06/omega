@@ -40,8 +40,8 @@ import {
   scanWrapper,
   stdinProgramGrammar,
   VIM_PROGRAM_RE,
-  vimReadsCommandsFromStdin,
-  vimStartsInExMode
+  vimArgvIsPlain,
+  vimReadsCommandsFromStdin
 } from "./shell-line-wrappers.js";
 import {
   classifyOmegaCommandRisk,
@@ -95,19 +95,11 @@ export const CODE_READING_INTERPRETER_PROGRAMS: ReadonlySet<string> = new Set([
 const VERSIONED_INTERPRETER_RE = /^(?:python\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua\d*(?:\.\d+)*|perl\d*(?:\.\d+)*|node\d+)$/i;
 
 /**
- * Whether a vi-family command line hands vim commands to run: `-c`, `--cmd`, `+cmd`, or a file of them (`-S`, a
- * `-u`/`-U` vimrc, Normal mode's `-s` keys). A plain open (`vim file`, `vim +42 file`, `vim -u NONE file`) is not one.
+ * Whether a vi-family command line may hand vim commands to run (`-c`, `--cmd`, `+cmd`, a `-S`/`-s`/`-u` file, Ex
+ * mode): fails closed, so any argv that is not plain ({@link vimArgvIsPlain}) counts. `vim a.ts`, `vim +42 a.ts` do not.
  */
 function vimRunsGivenCommands(program: string, args: readonly string[]): boolean {
-  if (!VIM_PROGRAM_RE.test(program)) return false;
-  const exMode = vimStartsInExMode(program, args);
-  return args.some((a, i) =>
-    /^-[a-zA-Z0-9]*[cS]/.test(a) ||
-    a === "--cmd" ||
-    /^\+(?!\d*$)/.test(a) ||
-    (!exMode && /^-[a-zA-Z0-9]*s$/.test(a)) ||
-    (/^-[a-zA-Z0-9]*[uU]$/.test(a) && !/^(?:NONE|NORC|DEFAULTS)$/.test(args[i + 1] ?? ""))
-  );
+  return VIM_PROGRAM_RE.test(program) && !vimArgvIsPlain(args);
 }
 
 /** Command wrappers peeled to identify the actual executed program in a command segment. */
@@ -264,7 +256,7 @@ const HEREDOC_OR_HERESTRING_RE = /<<-?\s*['"]?[\w.-]+['"]?|<<</;
 
 /** Detect a shell command line feeding a heredoc or here-string into a code-reading interpreter or vi-family editor (even inside `bash -lc '...'`). */
 const INTERPRETER_HEREDOC_LINE_RE =
-  /(?:\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|Rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b|(?:^|[\s;&|("'`])(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n?vi|exim|ex)(?=\s))[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i;
+  /(?:\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|Rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b|(?:^|[\s;&|("'`])(?:nvim-qt|[gmnr]?vim(?:x|diff|\.\w+)?|[gnre]?view|evim|n?vi|exim|ex)(?=\s))[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i;
 
 /** Detect remote git URL operands (`https://`, `http://`, `ssh://`, `git://`, `git@host:`, `ext::`). */
 const REMOTE_URL_OPERAND_RE = /(?:^|[\s=])(?:https?:\/\/|ssh:\/\/|git:\/\/|ext::|git@[^\s:]+:)/i;
