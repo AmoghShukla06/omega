@@ -32,7 +32,7 @@ Give an agent tools that search Notion, read pages and databases, and write page
 
 <details><summary>Source</summary>
 
-The tools and their order: `packages/core/src/connectors/notion.ts:426`. The read and write annotations: `packages/core/src/connectors/notion.ts:446-468`. Which calls need approval: `packages/core/src/runtime.ts:11724-11757`.
+The tools and their order: `packages/core/src/connectors/notion.ts:426`. The read and write annotations: `packages/core/src/connectors/notion.ts:446-468`. Which calls need approval: `packages/core/src/runtime.ts:11726-11759`.
 
 </details>
 

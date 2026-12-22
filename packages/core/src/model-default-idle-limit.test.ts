@@ -89,6 +89,8 @@ describe("with default options, each built-in provider's own idle limit", () => 
   it.each(withDefaults)("%s: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it", async (_name, build) => {
     const silent = silentStandIn();
     const provider = builtOn(silent.fetch, build);
+    // Turn off the 60 s first-byte guard so this test isolates the 300 s default idle limit.
+    vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "0");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const call = start(provider);
@@ -103,6 +105,7 @@ describe("with default options, each built-in provider's own idle limit", () => 
       expect(silent.calls).toHaveLength(1);
     } finally {
       vi.useRealTimers();
+      vi.unstubAllEnvs();
     }
   });
 
@@ -115,6 +118,8 @@ describe("with default options, each built-in provider's own idle limit", () => 
     const silent = silentStandIn();
     const provider = builtOn(silent.fetch, build);
     const caller = new AbortController();
+    // Turn off the 60 s first-byte guard so this test isolates the unbounded idle limit.
+    vi.stubEnv("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS", "0");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const call = start(provider, caller.signal);
@@ -125,6 +130,7 @@ describe("with default options, each built-in provider's own idle limit", () => 
       expect((await call.outcome)?.message).toBe("test over");
     } finally {
       vi.useRealTimers();
+      vi.unstubAllEnvs();
     }
   });
 });

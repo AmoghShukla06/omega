@@ -41,3 +41,15 @@ export function boundIdentifier(value: string, maxLength: number): string {
   const digest = createHash("sha256").update(value).digest("hex").slice(0, 12);
   return `${value.slice(0, maxLength - digest.length - 1)}-${digest}`;
 }
+
+/**
+ * `value` without the hyphens at either end, as `value.replace(/^-+|-+$/g, "")` returns it, in linear time:
+ * that regex restarts its `-+$` scan at every hyphen, so a long run of them inside the value is quadratic.
+ */
+export function trimEdgeHyphens(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === 45) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === 45) end -= 1;
+  return value.slice(start, end);
+}

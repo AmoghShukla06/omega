@@ -24,13 +24,13 @@ import {
 } from "./managed-admission.js";
 import { createDemoTuiController, DEMO_STATUS_LABEL } from "./mock-controller.js";
 import { createWorkspaceTuiController, resolveWorkspaceTuiControllerSelection } from "./workspace-controller.js";
-import { currentGitBranch } from "../git-branch.js";
+import { currentGitBranchAsync } from "../git-branch.js";
 import { loadChatConfig, augmentArgsWithConfig } from "../config.js";
 import { readOnboardingDismissal } from "../onboarding-persistence.js";
 import { ensureWorkspaceOmegaDirGitignore } from "../omega-dir-gitignore.js";
 import {
   buildTrustCeremony,
-  resolveGitRoot,
+  resolveGitRootAsync,
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
@@ -595,6 +595,34 @@ export interface PrepareChatTuiHooks {
   readonly skipOsc11Probe?: boolean;
 }
 
+export interface TuiGitContext {
+  readonly gitRoot?: string;
+  readonly branch?: string;
+}
+
+export interface TuiGitContextDeps {
+  readonly resolveGitRoot?: (workspaceRoot: string) => Promise<string | undefined>;
+  readonly currentGitBranch?: (workspaceRoot: string) => Promise<string | undefined>;
+}
+
+/** Resolve launch git context concurrently without blocking stdin on child-process waits. */
+export async function resolveTuiGitContext(
+  workspaceRoot: string,
+  demo: boolean,
+  deps: TuiGitContextDeps = {},
+): Promise<TuiGitContext> {
+  const [gitRoot, branch] = await Promise.all([
+    demo
+      ? Promise.resolve(undefined)
+      : (deps.resolveGitRoot ?? resolveGitRootAsync)(workspaceRoot),
+    (deps.currentGitBranch ?? currentGitBranchAsync)(workspaceRoot),
+  ]);
+  return {
+    ...(gitRoot !== undefined ? { gitRoot } : {}),
+    ...(branch !== undefined ? { branch } : {}),
+  };
+}
+
 export async function prepareChatTuiLaunch(
   args: readonly string[],
   io: ChatCommandIo = {},
@@ -689,7 +717,8 @@ export async function prepareChatTuiLaunch(
   // two overlays one-at-a-time (TUI-B08: trust FIRST, then setup). Demo stays offline; a directory
   // with a SAVED decision (trusted OR reduced) never re-prompts; Esc on the card saves nothing.
   const trustEnv = io.env ?? process.env;
-  const trustGitRoot = demo ? undefined : resolveGitRoot(workspaceRoot);
+  const gitContext = await resolveTuiGitContext(workspaceRoot, demo);
+  const trustGitRoot = gitContext.gitRoot;
   // A session with no human cannot answer a security prompt, and the ceremony is deliberately
   // unanswerable by anything else (`consent-gesture.ts`). `--trust-directory` is the operator
   // answering in advance from argv — the one input a repo, a prompt and the model all cannot reach.
@@ -729,7 +758,7 @@ export async function prepareChatTuiLaunch(
     ? buildTrustCeremony({ workspaceRoot, ...(trustGitRoot !== undefined ? { gitRoot: trustGitRoot } : {}) })
     : undefined;
 
-  const branch = currentGitBranch(workspaceRoot);
+  const branch = gitContext.branch;
   const initialStatus: TuiStatus = {
     model: managedDaemonConfigured ? "managed" : model,
     // First-frame honesty: nothing requested a backend and the placeholder model is echo → this is the
@@ -936,6 +965,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "../live-sessions.js";
+import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
 
@@ -955,8 +985,16 @@ function relaunchChatAfterTuiExit(): number | undefined {
  * reports: busy/idle and cost from status updates, and the approval cards it raises until each is answered.
  */
 export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv): void {
-  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env });
+  const controlSocket = operatorSocketPath(env);
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket });
   tuiLiveSession = live;
+  const operatorChannel: OperatorChannel | undefined = controller.submitExternal === undefined
+    ? undefined
+    : createOperatorChannel({
+        env,
+        sessionId: () => controller.currentSessionId?.(),
+        submit: (text) => controller.submitExternal!(text)
+      });
   const pending = new Set<string>();
   const sessionId = (): { readonly sessionId?: string } => {
     const id = controller.currentSessionId?.();
@@ -997,7 +1035,16 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
       return resolveApproval(id, decision, cause);
     };
   }
-  process.once("exit", () => live.close());
+  const stop = controller.stop.bind(controller);
+  controller.stop = () => {
+    operatorChannel?.close();
+    live.close();
+    stop();
+  };
+  process.once("exit", () => {
+    operatorChannel?.close();
+    live.close();
+  });
 }
 
 /**

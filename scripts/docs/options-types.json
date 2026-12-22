@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13832
+    "fields": 13853
   },
   "types": [
     {
@@ -3261,6 +3261,7 @@
         "maxBackgroundJobs",
         "cwd",
         "loginShell",
+        "shell",
         "shellApproval",
         "editApproval",
         "multiFilePatch",
@@ -5871,6 +5872,7 @@
         "maxContentChars",
         "maxListEntries",
         "defaultTimeoutMs",
+        "shell",
         "terminalApproval",
         "fileWriteApproval",
         "fileDeleteApproval",
@@ -9085,7 +9087,32 @@
         "signal",
         "clock",
         "runId",
-        "idGen"
+        "idGen",
+        {
+          "name": "maxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxChildren",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxAgents",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxRoles",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        }
       ]
     },
     {
@@ -10240,7 +10267,17 @@
         "circuitBreakerRounds",
         "circuitBreakerFailureRatio",
         "now",
-        "onProgress"
+        "onProgress",
+        {
+          "name": "runLimiter",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        },
+        {
+          "name": "blockReason",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        }
       ]
     },
     {
@@ -12310,6 +12347,11 @@
         },
         {
           "name": "defaultTimeoutMs",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
+          "name": "shell",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
         },
@@ -16714,6 +16756,11 @@
           "in": "packages/core/src/mcp.ts"
         },
         {
+          "name": "webSocket",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
           "name": "elicitation",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
@@ -16806,6 +16853,7 @@
         "requestTimeoutMs",
         "maxResponseBytes",
         "fetch",
+        "webSocket",
         "elicitation",
         "onListChanged",
         "onResourceUpdated",
@@ -16905,6 +16953,11 @@
         },
         {
           "name": "maxResponseBytes",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
+          "name": "webSocket",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
         },
@@ -18557,6 +18610,16 @@
         "tags",
         {
           "name": "extractionModel",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "recallPlacement",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "alwaysKinds",
           "from": "MemoryPolicy",
           "in": "packages/memory/src/types.ts"
         }
@@ -20972,6 +21035,7 @@
         "loadTeam",
         "executeMember",
         "integrator",
+        "maxConcurrentSubtasks",
         "workerExecutorSpendLedgerId",
         "planner",
         "signal",
@@ -26343,6 +26407,7 @@
         "name",
         "command",
         "args",
+        "cwd",
         "env",
         "url",
         "transport",
@@ -35789,6 +35854,7 @@
         "maxDepth",
         "maxWallClockMs",
         "getWorkBlockReason",
+        "control",
         "clock",
         "signal",
         "nowIso",
@@ -37356,6 +37422,11 @@
         "maxEnvValueChars",
         "maxSessions",
         {
+          "name": "shell",
+          "from": "BaselineBashToolOptions",
+          "in": "packages/core/src/baseline-bash-tools.ts"
+        },
+        {
           "name": "permissionController",
           "from": "BaselineBashToolOptions",
           "in": "packages/core/src/baseline-bash-tools.ts"
@@ -37899,6 +37970,7 @@
         "workerExecutorSpendLedgerId",
         "memberApproval",
         "memberTaskLifecycle",
+        "memberTaskControl",
         "onMemberEvent",
         "durableDispatch",
         "recordTo",
@@ -37929,6 +38001,11 @@
         },
         {
           "name": "debateStopOnConsensus",
+          "from": "SocietyRuntimeOptions",
+          "in": "packages/core/src/society-runtime.ts"
+        },
+        {
+          "name": "runLimiter",
           "from": "SocietyRuntimeOptions",
           "in": "packages/core/src/society-runtime.ts"
         }
