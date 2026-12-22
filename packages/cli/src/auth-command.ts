@@ -827,8 +827,10 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     return code;
   }
   const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim() ? new OmegaProviderStore({ env }) : new OmegaProviderStore({ env, dir: store.dir });
-  const formatStoreError = (action: string, label: string, filePath: string, error: unknown): string =>
-    `Could not ${action} ${label} (${filePath}): ${error instanceof Error ? error.message : String(error)}`;
+  const formatStoreError = (action: string, label: string, filePath: string, error: unknown): string => {
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+    return `Could not ${action} ${label} (${filePath}): ${detail}`;
+  };
   if (hasFlag(rest, "--all")) {
     const storeErrors: string[] = [];
     let credentialsById: Partial<Record<string, ConnectCredential>> = {};
@@ -1091,10 +1093,31 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
   const vendor = resolvedVendor.vendor;
-  const loaded = await store.load();
-  const stored = loaded.credentials[vendor];
-  const providerAccounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+  const storeErrors: string[] = [];
+  let stored: ConnectCredential | undefined;
+  try {
+    const loaded = await store.load();
+    stored = loaded.credentials[vendor];
+  } catch (error) {
+    storeErrors.push(formatStoreError("read", "connect store", store.file, error));
+  }
+  let providerAccounts: Awaited<ReturnType<OmegaProviderStore["accountsFor"]>> = [];
+  try {
+    providerAccounts = (await providerStore.accountsFor(vendor)).filter(
+      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+    );
+  } catch (error) {
+    storeErrors.push(formatStoreError("read", "providers store", providerStore.file, error));
+  }
   const authProviderId = normalizeProviderId(vendor);
+  let authKeyring: MultiProviderKeyring | undefined;
+  if (authProviderId !== undefined) {
+    try {
+      authKeyring = loadAuthKeyringStrict(env);
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "auth store", resolveGatewayAuthPath(env), error));
+    }
+  }
   let removedFromConnect = false;
   let removedProviderAccounts = 0;
   let removedFromKeyring = false;
@@ -1115,54 +1138,74 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     if (oauthProvider?.revokeUrl !== undefined) {
       await revokeOAuthToken({ provider: oauthProvider, accessToken: stored.secret.reveal(), fetch: io.fetch ?? fetch }).catch(() => undefined);
     }
-    await store.clearCredential(vendor);
-    removedFromConnect = true;
-  }
-  for (const acct of providerAccounts) {
-    if (await providerStore.removeAccount(acct.id).catch(() => false)) {
-      removedProviderAccounts += 1;
+    try {
+      await store.clearCredential(vendor);
+      removedFromConnect = true;
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "connect store", store.file, error));
     }
   }
-  if (authProviderId !== undefined) {
-    removedFromKeyring = removeProviderCredential(authProviderId, env).removed;
+  for (const acct of providerAccounts) {
+    try {
+      if (await providerStore.removeAccount(acct.id)) {
+        removedProviderAccounts += 1;
+      }
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "providers store", providerStore.file, error));
+    }
+  }
+  if (authProviderId !== undefined && authKeyring?.providers[authProviderId] !== undefined) {
+    try {
+      removedFromKeyring = removeProviderCredential(authProviderId, env).removed;
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error));
+    }
+  }
+  if (removedFromConnect || removedProviderAccounts > 0 || removedFromKeyring) {
+    // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
+    const remaining = await store.load().catch(() => undefined);
+    let fallbackVendor: ConnectVendor | undefined =
+      remaining !== undefined ? VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined) : undefined;
+    if (fallbackVendor === undefined) {
+      for (const candidate of VENDORS) {
+        if (candidate === vendor) continue;
+        const acctList = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+        if (acctList.length > 0) {
+          fallbackVendor = candidate;
+          break;
+        }
+        const candidateAuthId = normalizeProviderId(candidate);
+        const keyringCred = candidateAuthId !== undefined ? getProviderCredential(candidateAuthId, env) : undefined;
+        if (keyringCred !== undefined) {
+          fallbackVendor = candidate;
+          break;
+        }
+      }
+    }
+    repairDefaultUserChatBackendOnLogout(
+      store.dir,
+      vendor,
+      fallbackVendor !== undefined
+        ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining?.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+        : undefined
+    );
+    const removedLocations: string[] = [];
+    if (removedFromConnect) removedLocations.push(store.file);
+    if (removedProviderAccounts > 0) removedLocations.push(`${providerStore.file} (${removedProviderAccounts} account${removedProviderAccounts === 1 ? "" : "s"})`);
+    if (removedFromKeyring) removedLocations.push("auth.json");
+    writeOut(io, `Removed ${vendor} credential from ${removedLocations.join(", ")}.\n`);
+  }
+  if (storeErrors.length > 0) {
+    for (const errLine of storeErrors) {
+      writeErr(io, `${errLine}\n`);
+    }
+    return 1;
   }
   if (!removedFromConnect && removedProviderAccounts === 0 && !removedFromKeyring) {
     // Nothing to remove: say so rather than report a removal that did not happen. (An env-var key
     // such as OPENAI_API_KEY is not stored here, so logout never affects it.)
     writeOut(io, `No ${vendor} credential stored; nothing removed.\n`);
-    return 0;
   }
-  // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
-  const remaining = await store.load();
-  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined);
-  if (fallbackVendor === undefined) {
-    for (const candidate of VENDORS) {
-      if (candidate === vendor) continue;
-      const acctList = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
-      if (acctList.length > 0) {
-        fallbackVendor = candidate;
-        break;
-      }
-      const candidateAuthId = normalizeProviderId(candidate);
-      const keyringCred = candidateAuthId !== undefined ? getProviderCredential(candidateAuthId, env) : undefined;
-      if (keyringCred !== undefined) {
-        fallbackVendor = candidate;
-        break;
-      }
-    }
-  }
-  repairDefaultUserChatBackendOnLogout(
-    store.dir,
-    vendor,
-    fallbackVendor !== undefined
-      ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
-      : undefined
-  );
-  const removedLocations: string[] = [];
-  if (removedFromConnect) removedLocations.push(store.file);
-  if (removedProviderAccounts > 0) removedLocations.push(`${providerStore.file} (${removedProviderAccounts} account${removedProviderAccounts === 1 ? "" : "s"})`);
-  if (removedFromKeyring) removedLocations.push("auth.json");
-  writeOut(io, `Removed ${vendor} credential from ${removedLocations.join(", ")}.\n`);
   return 0;
 }
 

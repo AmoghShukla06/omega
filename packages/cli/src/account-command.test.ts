@@ -298,6 +298,232 @@ describe("omega account status / whoami / models", () => {
   });
 });
 
+function governanceServer(options: { readonly denyMutations?: boolean } = {}) {
+  const seen: Array<{ url: string; method: string; headers: Record<string, string>; body?: unknown }> = [];
+  const impl = async (url: string, init?: RequestInit): Promise<Response> => {
+    const method = init?.method ?? "GET";
+    const headers = Object.fromEntries(
+      Object.entries((init?.headers ?? {}) as Record<string, string>).map(([key, value]) => [key.toLowerCase(), value])
+    );
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) as unknown : undefined;
+    seen.push({ url, method, headers, ...(body === undefined ? {} : { body }) });
+
+    if (url.endsWith("/auth/cli/session")) {
+      return new Response(JSON.stringify(ATTACHMENT), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (url.endsWith("/auth/orgs/org-team/invites")) {
+      if (options.denyMutations) {
+        return new Response(JSON.stringify({ error: { message: "Only an owner or admin may manage members." } }), {
+          status: 403,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      if (method === "POST") {
+        if ((body as { manualDelivery?: unknown } | undefined)?.manualDelivery !== true) {
+          return new Response(JSON.stringify({ error: { code: "ACC_INVITE_DELIVERY_REQUIRED", message: "Invite delivery is unavailable in this Alpha build. Set manualDelivery to true to receive a one-time token." } }), {
+            status: 400,
+            headers: { "content-type": "application/json" }
+          });
+        }
+        return new Response(JSON.stringify({ token: "one-time-invite-secret", invite: { id: "inv-bob", email: (body as { email: string }).email, role: (body as { role: string }).role, status: "pending" } }), {
+          status: 201,
+          headers: { "content-type": "application/json" }
+        });
+      }
+    }
+    if (url.endsWith("/auth/orgs/org-team/members")) {
+      if (options.denyMutations && method !== "GET") {
+        return new Response(JSON.stringify({ error: { message: "Only an owner or admin may manage members." } }), {
+          status: 403,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      if (method === "GET") {
+        return new Response(JSON.stringify({ members: [{ orgId: "org-team", accountId: "acct-bob", role: "member", createdAt: "2026-07-27T00:00:00.000Z" }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+    }
+    if (url.endsWith("/auth/orgs/org-team/members/acct-bob")) {
+      if (options.denyMutations) {
+        return new Response(JSON.stringify({ error: { message: "Only an owner or admin may manage members." } }), {
+          status: 403,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      if (method === "PATCH") {
+        return new Response(JSON.stringify({ orgId: "org-team", accountId: "acct-bob", role: (body as { role: string }).role }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      if (method === "DELETE") {
+        return new Response(JSON.stringify({ ok: true, removed: { orgId: "org-team", accountId: "acct-bob" } }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+    }
+    return new Response(JSON.stringify({ error: { message: `unexpected ${method} ${url}` } }), {
+      status: 404,
+      headers: { "content-type": "application/json" }
+    });
+  };
+  return { impl, seen };
+}
+
+describe("omega account org members", () => {
+  it("lists, invites, changes roles, and removes through the live governance routes", async () => {
+    const server = governanceServer();
+    const store = await (async () => {
+      const value = tempStore();
+      await value.save({
+        version: 1,
+        serverUrl: "http://omega.test",
+        token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"),
+        accountId: "acct-alice",
+        email: "alice@example.test",
+        loggedInAt: "2026-07-27T00:00:00.000Z"
+      });
+      return value;
+    })();
+    const out = collector();
+
+    expect(await accountCommand(["org", "members"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
+    expect(await accountCommand(["org", "members", "invite", "bob@example.test", "--role", "admin"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
+    expect(await accountCommand(["org", "members", "role", "acct-bob", "member", "--yes"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
+    expect(await accountCommand(["org", "members", "remove", "acct-bob", "--yes"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
+
+    const governanceCalls = server.seen.filter((request) => request.url.includes("/auth/orgs/org-team/"));
+    expect(governanceCalls.map((request) => [request.method, request.url, request.body])).toEqual([
+      ["GET", "http://omega.test/auth/orgs/org-team/members", undefined],
+      ["POST", "http://omega.test/auth/orgs/org-team/invites", { email: "bob@example.test", role: "admin", manualDelivery: true }],
+      ["PATCH", "http://omega.test/auth/orgs/org-team/members/acct-bob", { role: "member" }],
+      ["DELETE", "http://omega.test/auth/orgs/org-team/members/acct-bob", undefined]
+    ]);
+    expect(out.text()).toContain("acct-bob");
+    expect(out.text()).toContain("Invitation created");
+    expect(out.text()).toContain("Invite token: one-time-invite-secret");
+    expect(out.text()).toContain("shown once");
+  });
+
+  it("refuses role change and member removal without --yes, sending no mutation and naming target account and org", async () => {
+    const server = governanceServer();
+    const store = await (async () => {
+      const value = tempStore();
+      await value.save({
+        version: 1,
+        serverUrl: "http://omega.test",
+        token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"),
+        accountId: "acct-alice",
+        email: "alice@example.test",
+        loggedInAt: "2026-07-27T00:00:00.000Z"
+      });
+      return value;
+    })();
+    const roleErr = collector();
+    const removeErr = collector();
+
+    expect(await accountCommand(["org", "members", "role", "acct-bob", "owner"], { stdout: collector().stream, stderr: roleErr.stream, store, fetch: server.impl })).toBe(2);
+    expect(roleErr.text()).toContain("--yes");
+    expect(roleErr.text()).toContain("acct-bob");
+    expect(roleErr.text()).toContain("Alice team");
+    expect(roleErr.text()).toContain("org-team");
+
+    expect(await accountCommand(["org", "members", "remove", "acct-bob"], { stdout: collector().stream, stderr: removeErr.stream, store, fetch: server.impl })).toBe(2);
+    expect(removeErr.text()).toContain("--yes");
+    expect(removeErr.text()).toContain("acct-bob");
+    expect(removeErr.text()).toContain("Alice team");
+    expect(removeErr.text()).toContain("org-team");
+
+    const mutations = server.seen.filter((request) => request.method !== "GET");
+    expect(mutations).toEqual([]);
+  });
+
+  it("lets the server deny a non-admin instead of guessing authorization locally", async () => {
+    const server = governanceServer({ denyMutations: true });
+    const store = await (async () => {
+      const value = tempStore();
+      await value.save({
+        version: 1,
+        serverUrl: "http://omega.test",
+        token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"),
+        accountId: "acct-member",
+        email: "member@example.test",
+        loggedInAt: "2026-07-27T00:00:00.000Z"
+      });
+      return value;
+    })();
+    const err = collector();
+
+    expect(await accountCommand(["org", "members", "invite", "bob@example.test"], { stdout: collector().stream, stderr: err.stream, store, fetch: server.impl })).toBe(2);
+    expect(err.text()).toContain("Only an owner or admin may manage members");
+    expect(server.seen.some((request) => request.method === "POST" && request.url.endsWith("/auth/orgs/org-team/invites"))).toBe(true);
+  });
+
+  it("exits 1 when attachment fails with 401 and rejects blank targets or duplicate --role before any request", async () => {
+    const seen: string[] = [];
+    const expiredFetch = async (url: string): Promise<Response> => {
+      seen.push(url);
+      return new Response(JSON.stringify({ error: { message: "Session expired." } }), {
+        status: 401,
+        headers: { "content-type": "application/json" }
+      });
+    };
+    const store = tempStore();
+    await store.save({
+      version: 1,
+      serverUrl: "http://omega.test",
+      token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"),
+      accountId: "acct-alice",
+      email: "alice@example.test",
+      loggedInAt: "2026-07-27T00:00:00.000Z"
+    });
+
+    const dupErr = collector();
+    expect(await accountCommand(["org", "members", "invite", "bob@example.test", "--role", "admin", "--role", "owner"], { stdout: collector().stream, stderr: dupErr.stream, store, fetch: expiredFetch })).toBe(2);
+    expect(dupErr.text()).toContain("only be specified once");
+    expect(await accountCommand(["org", "members", "invite", "   "], { stdout: collector().stream, stderr: collector().stream, store, fetch: expiredFetch })).toBe(2);
+    expect(await accountCommand(["org", "members", "remove", "   "], { stdout: collector().stream, stderr: collector().stream, store, fetch: expiredFetch })).toBe(2);
+    expect(seen).toHaveLength(0);
+
+    const authErr = collector();
+    expect(await accountCommand(["org", "members", "list"], { stdout: collector().stream, stderr: authErr.stream, store, fetch: expiredFetch })).toBe(1);
+    expect(authErr.text()).not.toContain(SESSION_TOKEN);
+  });
+
+  it("refuses dot-segment account ids in remove and role before any HTTP request", async () => {
+    const seen: string[] = [];
+    const spyFetch = async (url: string): Promise<Response> => {
+      seen.push(url);
+      return new Response("unexpected", { status: 500 });
+    };
+    const store = tempStore();
+    await store.save({
+      version: 1,
+      serverUrl: "http://omega.test",
+      token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"),
+      accountId: "acct-alice",
+      email: "alice@example.test",
+      loggedInAt: "2026-07-27T00:00:00.000Z"
+    });
+
+    for (const args of [
+      ["org", "members", "remove", ".."],
+      ["org", "members", "remove", "."],
+      ["org", "members", "remove", " .. "],
+      ["org", "members", "role", "..", "member"],
+      ["org", "members", "role", ".", "admin"]
+    ]) {
+      const err = collector();
+      expect(await accountCommand(args, { stdout: collector().stream, stderr: err.stream, store, fetch: spyFetch })).toBe(2);
+      expect(err.text()).toContain("Invalid account id");
+    }
+    expect(seen).toHaveLength(0);
+  });
+});
+
 describe("omega account logout", () => {
   it("removes the local session and does not claim server-side revocation", async () => {
     const out = collector();

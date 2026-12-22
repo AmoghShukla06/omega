@@ -186,7 +186,15 @@ export function loadGatewayAuthStrict(env: NodeJS.ProcessEnv = process.env): Sto
   const filePath = resolveGatewayAuthPath(env);
   if (!existsSync(filePath)) return undefined;
   const raw = readFileSync(filePath, "utf8");
-  const parsed: unknown = JSON.parse(raw);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new Error("not valid JSON");
+    }
+    throw error;
+  }
   if (!isRecord(parsed)) {
     throw new Error("Expected a JSON object in auth store.");
   }

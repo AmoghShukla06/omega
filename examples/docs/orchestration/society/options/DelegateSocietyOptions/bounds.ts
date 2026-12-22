@@ -44,7 +44,7 @@ export async function main() {
   return {
     tooDeep: build({ defaultDepth: 4 }),
     noRoles: build({ defaultRoles: [] }),
-    tooWide: build({ maxConcurrentSubtasks: 33 }),
+    noWidth: build({ maxConcurrentSubtasks: 0 }),
     advertised: {
       maxDepth: advertised["maxDepth"],
       maxRoles: advertised["maxRoles"],

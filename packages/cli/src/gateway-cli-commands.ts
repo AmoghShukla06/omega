@@ -335,7 +335,7 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
   try {
     existing = loadGatewayAuthStrict(env);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
     const msg = `Could not read auth store (${resolveGatewayAuthPath(env)}): ${detail}`;
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: msg })}\n`);
@@ -363,7 +363,7 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
   try {
     removedLocal = removeGatewayCredentialOnly(env);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
     const msg = `Could not update auth store (${resolveGatewayAuthPath(env)}): ${detail}`;
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, revokedRemote, removedLocal: false, error: msg })}\n`);

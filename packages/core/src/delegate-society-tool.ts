@@ -76,8 +76,7 @@ import {
   decideFanOut,
 } from "./task-tree-lifecycle.js";
 import {
-  OMEGA_FAN_OUT_MAX_ADMITTED_CHILDREN,
-  OMEGA_FAN_OUT_MAX_CONCURRENCY
+  OMEGA_FAN_OUT_MAX_ADMITTED_CHILDREN
 } from "./fan-out-limits.js";
 import {
   OMEGA_NESTED_MODEL_PROVIDER_METADATA_KEY,
@@ -457,9 +456,9 @@ interface DelegateSocietyInput extends JsonObject {
  * execution did not succeed, an `answerConstraint` telling the calling model what it may and may not
  * claim. Without a verifier it names each `criterion_unmet` lane and what it lacks, after any member lane
  * that failed, which it names first.
- * @throws TypeError - When `defaultDepth` is not an integer from 0 to `DELEGATE_SOCIETY_MAX_DEPTH`,
+ * @throws TypeError - When `defaultDepth` is not an integer from 0 to `maxDepth` (default `DELEGATE_SOCIETY_MAX_DEPTH`),
  * when `defaultRoles` is empty, too long or has an invalid name, or when `maxConcurrentSubtasks` is
- * outside 1 to `OMEGA_FAN_OUT_MAX_CONCURRENCY`.
+ * not a whole number of at least 1.
  *
  * @remarks Security: members act only through what the host gives them. The default member worker is
  * text-only; a `workerExecutor` decides which tools a member holds. With the default
@@ -523,22 +522,22 @@ export function createDelegateSocietyTool(
     runId,
     idGen,
   } = options;
-  const spendLedgerId = spendBudgetLedgerForProvider(workerProvider)?.id;
-  if (!Number.isSafeInteger(defaultDepth) || defaultDepth < 0 || defaultDepth > DELEGATE_SOCIETY_MAX_DEPTH) {
-    throw new TypeError(`defaultDepth must be an integer from 0 to ${DELEGATE_SOCIETY_MAX_DEPTH}`);
+  const spendLedgerId = spendBudgetLedgerForProvider(workerProvider)?.id; const bounds = delegateSocietyBounds(options);
+  if (!Number.isSafeInteger(defaultDepth) || defaultDepth < 0 || defaultDepth > bounds.maxDepth) {
+    throw new TypeError(`defaultDepth must be an integer from 0 to ${String(bounds.maxDepth)}`);
   }
   if (defaultRoles !== undefined && (
     defaultRoles.length === 0 ||
-    defaultRoles.length > DELEGATE_SOCIETY_MAX_ROLES ||
+    defaultRoles.length > bounds.maxRoles ||
     defaultRoles.some((role) => !validSocietyRole(role))
   )) {
-    throw new TypeError(`defaultRoles must contain 1-${DELEGATE_SOCIETY_MAX_ROLES} bounded role names`);
+    throw new TypeError(`defaultRoles must contain ${roleCountRule(bounds.maxRoles)} bounded role names`);
   }
   if (
     maxConcurrentSubtasks !== undefined &&
-    (!Number.isSafeInteger(maxConcurrentSubtasks) || maxConcurrentSubtasks < 1 || maxConcurrentSubtasks > OMEGA_FAN_OUT_MAX_CONCURRENCY)
+    (!Number.isSafeInteger(maxConcurrentSubtasks) || maxConcurrentSubtasks < 1)
   ) {
-    throw new TypeError(`maxConcurrentSubtasks must be an integer from 1 to ${OMEGA_FAN_OUT_MAX_CONCURRENCY}`);
+    throw new TypeError("maxConcurrentSubtasks must be a whole number of at least 1");
   }
   // runSociety would refuse these on every delegation; refuse them once, here. maxPeerRounds is read
   // under every policy, as there; the debate settings only under "debate".
@@ -577,10 +576,10 @@ export function createDelegateSocietyTool(
   return {
     name: DELEGATE_SOCIETY_TOOL_NAME,
     description: requiredAdmission
-      ? "Delegate one bounded set of specialist children only when the root can name 2-8 useful work lanes. " +
+      ? `Delegate one bounded set of specialist children only when the root can name 2-${bounds.admissionMaxChildren} useful work lanes. ` +
         "Each child must have a stable id, bounded goal, direct specialist role, explicit independence, " +
         "scope, and dependencies. Small or sequential work stays with the root. Admission is depth 1, " +
-        "caps wider proposals at eight children, serializes unsafe overlap, and returns control to the root " +
+        `caps wider proposals at ${bounds.admissionMaxChildren} children, serializes unsafe overlap, and returns control to the root ` +
         "when the proposal is single or rejected. The root owns final consolidation."
       : "Proactively delegate to an automatically bounded society when a task has 2+ independent " +
         "workstreams or benefits from specialist verification; keep small or strictly sequential tasks local. " +
@@ -589,10 +588,10 @@ export function createDelegateSocietyTool(
         "`depth`, and `maxAgents` unless the defaults are insufficient. Returns the merged artifact, run " +
         "identity, and tree-shape metrics." +
         (admission === "proposals"
-          ? " To name the lanes yourself, pass 2-8 `children` instead of `roles`, `depth` and `maxAgents`: the " +
+          ? ` To name the lanes yourself, pass 2-${bounds.admissionMaxChildren} \`children\` instead of \`roles\`, \`depth\` and \`maxAgents\`: the ` +
             "tool admits or refuses that proposal before any member runs, and admits one proposal per tool."
           : ""),
-    inputSchema: delegateSocietyInputSchema(admission),
+    inputSchema: delegateSocietyInputSchema(admission, bounds),
     annotations: {
       title: "Delegate to a society",
       readOnly: false,
@@ -604,22 +603,22 @@ export function createDelegateSocietyTool(
         [OMEGA_UNPINNED_MEMBER_MODEL_METADATA_KEY]: unpinnedMemberModel,
         [OMEGA_SPEND_LEDGER_ID_METADATA_KEY]: spendLedgerId ?? null,
         maxDepth: requiredAdmission
-          ? DELEGATE_SOCIETY_ADMISSION_MAX_DEPTH
-          : DELEGATE_SOCIETY_MAX_DEPTH,
+          ? bounds.admissionMaxDepth
+          : Number.isFinite(bounds.maxDepth) ? bounds.maxDepth : "unlimited",
         maxRoles: requiredAdmission
-          ? DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN
-          : DELEGATE_SOCIETY_MAX_ROLES,
+          ? bounds.admissionMaxChildren
+          : Number.isFinite(bounds.maxRoles) ? bounds.maxRoles : "unlimited",
         maxConcurrentSubtasks: maxConcurrentSubtasks ?? 1,
         // A task-only call keeps its own depth, roster and policy, so only the proposal bounds are advertised.
         ...(admission === "proposals" ? {
           fanOutPolicyVersion: FAN_OUT_POLICY_CONTRACT_VERSION,
-          maxChildren: DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN,
+          maxChildren: bounds.admissionMaxChildren,
           maxDelegations: 1,
         } : {}),
         ...(requiredAdmission ? {
           fanOutAdmission: true,
           fanOutPolicyVersion: FAN_OUT_POLICY_CONTRACT_VERSION,
-          maxChildren: DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN,
+          maxChildren: bounds.admissionMaxChildren,
           maxDelegations: 1,
           assignmentPolicy: "direct",
           maxPeerRounds: 0,
@@ -675,7 +674,8 @@ export function createDelegateSocietyTool(
         const prepared = prepareFanOutAdmission(
           input.children,
           maxConcurrentSubtasks,
-          memberWorkspaceIsolation
+          memberWorkspaceIsolation,
+          bounds
         );
         if (prepared.kind === "control") return prepared.result;
         const delegationId = callIdentity?.runId ?? runId;
@@ -721,20 +721,20 @@ export function createDelegateSocietyTool(
       // accepted any number (floor + lower clamp), and turning an over-eager depth into a dead
       // turn punishes the task for a knob the engine can safely bound itself.
       const depth = admittedFanOut !== undefined
-        ? 0
+        ? bounds.admissionMaxDepth - 1
         : typeof input.depth === "number" && Number.isFinite(input.depth)
-          ? Math.min(DELEGATE_SOCIETY_MAX_DEPTH, Math.max(0, Math.floor(input.depth)))
+          ? Math.min(bounds.maxDepth, Math.max(0, Math.floor(input.depth)))
           : defaultDepth;
 
       if (
         admittedFanOut === undefined && input.roles !== undefined &&
         (!Array.isArray(input.roles) || input.roles.length === 0 ||
-          input.roles.length > DELEGATE_SOCIETY_MAX_ROLES ||
+          input.roles.length > bounds.maxRoles ||
           input.roles.some((role) => !validSocietyRole(role)))
       ) {
         return {
           ok: false,
-          message: `delegate_to_society: 'roles' must contain 1-${DELEGATE_SOCIETY_MAX_ROLES} bounded role names`,
+          message: `delegate_to_society: 'roles' must contain ${roleCountRule(bounds.maxRoles)} bounded role names`,
         } satisfies JsonObject;
       }
 
@@ -776,9 +776,9 @@ export function createDelegateSocietyTool(
       // Model-controlled DYNAMIC MEMBERSHIP: `maxAgents` is the Darwinian carrying capacity —
       // survival selection culls at-risk members and reproduces strong ones across waves, so the
       // society resizes itself mid-run. This is an upper bound, not an initial population request:
-      // the admitted flat limit may be tighter, while the child-team span remains unchanged.
+      // the team's seats may be tighter (`bounds.teamSeats`: 5, or the host's `maxAgents` when larger).
       const maxAgents = admittedFanOut === undefined && typeof input.maxAgents === "number" && Number.isFinite(input.maxAgents)
-        ? Math.min(DELEGATE_SOCIETY_MAX_AGENTS, Math.max(2, Math.floor(input.maxAgents)))
+        ? Math.min(bounds.maxAgents, Math.max(2, Math.floor(input.maxAgents)))
         : undefined;
 
       // ----- Forward the providers so MEMBERS actually run. -----
@@ -799,7 +799,7 @@ export function createDelegateSocietyTool(
                 enabled: true,
                 survivalPressure: {
                   enabled: true,
-                  carryingCapacity: Math.min(maxAgents, maxFlatRoleSlots),
+                  carryingCapacity: Math.min(maxAgents, Math.max(maxFlatRoleSlots, bounds.teamSeats)),
                   selection: { atRiskBelow: 0.4, cullAtRisk: true },
                 },
               },
@@ -843,8 +843,8 @@ export function createDelegateSocietyTool(
 
       const treeOptions: RunSocietyTreeOptions = {
         runtimeOptions,
-        spanOfControl: DEFAULT_CHILD_SPAN,
-        maxFlatRoleSlots,
+        spanOfControl: bounds.teamSeats,
+        maxFlatRoleSlots: maxAgents === undefined ? maxFlatRoleSlots : Math.max(maxFlatRoleSlots, Math.min(maxAgents, bounds.teamSeats)),
         ...(verifyNode !== undefined ? { verifyNode } : {}),
         ...(mesh !== undefined ? { mesh } : {}),
         ...(onSocietyEvent !== undefined ? { onEvent: onSocietyEvent } : {}),
@@ -1183,7 +1183,7 @@ interface FanOutControlInput {
 
 type DelegateSocietyAdmissionMode = "proposals" | "required" | "off";
 
-function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode): JsonObject {
+function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode, bounds: DelegateSocietyBounds): JsonObject {
   const task = {
     type: "string",
     minLength: 1,
@@ -1199,7 +1199,8 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode): Js
       properties: {
         task,
         children: fanOutChildrenSchema(
-          "Explicit candidate work lanes. Omit or provide fewer than two when the root should keep control."
+          "Explicit candidate work lanes. Omit or provide fewer than two when the root should keep control.",
+          bounds.maxProposalChildren
         ),
       },
       required: ["task"],
@@ -1214,7 +1215,7 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode): Js
       depth: {
         type: "integer",
         minimum: 0,
-        maximum: DELEGATE_SOCIETY_MAX_DEPTH,
+        ...(Number.isFinite(bounds.maxDepth) ? { maximum: bounds.maxDepth } : {}),
         description:
           "Optional recursion-budget override for unusually deep work. Omit unless the configured " +
           "default cannot provide enough bounded helper-society depth.",
@@ -1222,7 +1223,7 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode): Js
       roles: {
         type: "array",
         minItems: 1,
-        maxItems: DELEGATE_SOCIETY_MAX_ROLES,
+        ...(Number.isFinite(bounds.maxRoles) ? { maxItems: bounds.maxRoles } : {}),
         items: { type: "string", minLength: 1, maxLength: DELEGATE_SOCIETY_MAX_ROLE_CHARS },
         description:
           "Optional roster: the role names the society should staff. Omit it and the society uses the host's " +
@@ -1233,7 +1234,7 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode): Js
       maxAgents: {
         type: "integer",
         minimum: 2,
-        maximum: DELEGATE_SOCIETY_MAX_AGENTS,
+        ...(Number.isFinite(bounds.maxAgents) ? { maximum: bounds.maxAgents } : {}),
         description:
           "Optional adaptive-membership cap. Omit unless the task needs a larger or evolving roster " +
           "than the default bounded fan-out.",
@@ -1243,8 +1244,9 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode): Js
       ...(admission === "proposals"
         ? {
           children: fanOutChildrenSchema(
-            "Optional lanes you name yourself: 2-8 children, admitted or refused before any member runs. " +
-            "Omit it and the society plans the lanes. Do not combine it with depth, roles or maxAgents."
+            `Optional lanes you name yourself: 2-${bounds.admissionMaxChildren} children, admitted or refused before any member runs. ` +
+            "Omit it and the society plans the lanes. Do not combine it with depth, roles or maxAgents.",
+            bounds.maxProposalChildren
           ),
         }
         : {}),
@@ -1255,10 +1257,10 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode): Js
 }
 
 /** The proposed-children array, shared by the default and the `fanOutAdmission: true` input schemas. */
-function fanOutChildrenSchema(description: string): JsonObject {
+function fanOutChildrenSchema(description: string, maxProposalChildren: number): JsonObject {
   return {
     type: "array",
-    maxItems: DELEGATE_SOCIETY_ADMISSION_MAX_PROPOSAL_CHILDREN,
+    maxItems: maxProposalChildren,
     description,
     items: {
       type: "object",
@@ -1295,7 +1297,7 @@ function fanOutChildrenSchema(description: string): JsonObject {
         },
         dependsOn: {
           type: "array",
-          maxItems: DELEGATE_SOCIETY_ADMISSION_MAX_PROPOSAL_CHILDREN,
+          maxItems: maxProposalChildren,
           items: {
             type: "string",
             minLength: 1,
@@ -1340,9 +1342,10 @@ function fanOutChildrenSchema(description: string): JsonObject {
 function prepareFanOutAdmission(
   rawChildren: unknown,
   maxConcurrentSubtasks: number | undefined,
-  memberWorkspaceIsolation: "shared-workspace" | "read-only-lanes"
+  memberWorkspaceIsolation: "shared-workspace" | "read-only-lanes",
+  bounds: DelegateSocietyBounds
 ): PreparedFanOutAdmission {
-  const normalized = normalizeFanOutChildren(rawChildren);
+  const normalized = normalizeFanOutChildren(rawChildren, bounds.maxProposalChildren);
   if (normalized.kind === "invalid") {
     return {
       kind: "control",
@@ -1371,9 +1374,9 @@ function prepareFanOutAdmission(
       })),
     },
     policy: {
-      maxDepth: DELEGATE_SOCIETY_ADMISSION_MAX_DEPTH,
-      maxChildren: DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN,
-      maxConcurrency: DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN,
+      maxDepth: bounds.admissionMaxDepth,
+      maxChildren: bounds.admissionMaxChildren,
+      maxConcurrency: bounds.admissionMaxChildren,
       requireIndependent: true,
       requireDisjointScopes,
     },
@@ -1404,7 +1407,7 @@ function prepareFanOutAdmission(
         decision: "rejected",
         reason: "dependency-outside-admission",
         proposedChildren: decision.proposedChildren,
-        detail: `Child ${outsideDependency.id} depends on a child excluded by the ${DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN}-child policy bound.`,
+        detail: `Child ${outsideDependency.id} depends on a child excluded by the ${bounds.admissionMaxChildren}-child policy bound.`,
       }),
     };
   }
@@ -1499,7 +1502,7 @@ function prepareFanOutAdmission(
   // the plan keeps its width. This is a claim about the EXECUTOR; wording alone never grants it.
   const serializedForSharedWorkspace = memberWorkspaceIsolation === "shared-workspace" &&
     children.some(fanOutChildMayMutate);
-  const executionConcurrencyLimit = maxConcurrentSubtasks ?? DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN;
+  const executionConcurrencyLimit = maxConcurrentSubtasks ?? bounds.admissionMaxChildren;
   const boundedConcurrency = Math.min(decision.concurrency, executionConcurrencyLimit);
   const boundedForExecutionConcurrency = decision.parallel &&
     !serializedForSharedWorkspace &&
@@ -1523,7 +1526,7 @@ function prepareFanOutAdmission(
     requireDisjointScopes,
     executionConcurrencyLimit,
     boundedForExecutionConcurrency,
-    maxDepth: DELEGATE_SOCIETY_ADMISSION_MAX_DEPTH,
+    maxDepth: bounds.admissionMaxDepth,
     assignmentPolicy: "direct",
     maxPeerRounds: 0,
   } satisfies JsonObject;
@@ -1549,15 +1552,15 @@ type NormalizedFanOutChildren =
       readonly proposedChildren: number;
     };
 
-function normalizeFanOutChildren(rawChildren: unknown): NormalizedFanOutChildren {
+function normalizeFanOutChildren(rawChildren: unknown, maxProposalChildren: number): NormalizedFanOutChildren {
   if (rawChildren === undefined) return { kind: "valid", children: [] };
   if (!Array.isArray(rawChildren)) {
     return invalidFanOutChildren("invalid-proposal", "Fan-out children must be an array.", 0);
   }
-  if (rawChildren.length > DELEGATE_SOCIETY_ADMISSION_MAX_PROPOSAL_CHILDREN) {
+  if (rawChildren.length > maxProposalChildren) {
     return invalidFanOutChildren(
       "proposal-limit",
-      `Fan-out proposals may contain at most ${DELEGATE_SOCIETY_ADMISSION_MAX_PROPOSAL_CHILDREN} children.`,
+      `Fan-out proposals may contain at most ${maxProposalChildren} children.`,
       rawChildren.length,
     );
   }
@@ -1583,7 +1586,7 @@ function normalizeFanOutChildren(rawChildren: unknown): NormalizedFanOutChildren
       ? []
       : boundedStringArray(
           child["dependsOn"],
-          DELEGATE_SOCIETY_ADMISSION_MAX_PROPOSAL_CHILDREN,
+          maxProposalChildren,
           DELEGATE_SOCIETY_MAX_CHILD_ID_CHARS,
           true,
         );
@@ -1610,7 +1613,7 @@ function normalizeFanOutChildren(rawChildren: unknown): NormalizedFanOutChildren
       );
     }
     if (dependsOn === undefined) {
-      problems.push(`dependsOn must be an array of at most ${DELEGATE_SOCIETY_ADMISSION_MAX_PROPOSAL_CHILDREN} child ids`);
+      problems.push(`dependsOn must be an array of at most ${maxProposalChildren} child ids`);
     }
     if (successCriterion === undefined) {
       problems.push(
@@ -2025,3 +2028,67 @@ import { ownField } from "./own-fields.js";
 
 // Imported here so the cited declarations above keep their line numbers.
 import { resolveSocietyAskMemberOptions } from "./society-member-ask.js";
+
+/** Recursion and admission bounds a host may set, merged into the `DelegateSocietyOptions` declared above (declared here so the cited lines keep their numbers). */
+export interface DelegateSocietyOptions {
+  /** The deepest recursion a call may ask for (`depth`) or the host may default to: any whole number, or Infinity (default `DELEGATE_SOCIETY_MAX_DEPTH`, 3). */
+  readonly maxDepth?: number;
+  /** How many levels an admitted fan-out's children may nest below the caller: any whole number of at least 1 (default `DELEGATE_SOCIETY_ADMISSION_MAX_DEPTH`, 1). */
+  readonly admissionMaxDepth?: number;
+  /** The most children one admitted fan-out accepts: any whole number of at least 2 (default `DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN`, 8). */
+  readonly admissionMaxChildren?: number;
+  /**
+   * The largest `maxAgents` a call may ask for: any whole number of at least 2, or Infinity (default `DELEGATE_SOCIETY_MAX_AGENTS`, 12).
+   * Set, it is also how many members a team may seat and how many child teams it may run (never fewer than 5), so a
+   * call's `maxAgents` seats that many members, with no limit for Infinity; how many work at once and the run's budgets
+   * bound it. Unset, a team seats at most 5 members (or as many as it has roles) and runs at most 5 child teams, as before.
+   */
+  readonly maxAgents?: number;
+  /** The most roles a society may be given, through `defaultRoles` or a call's `roles`: any whole number of at least 1, or Infinity (default `DELEGATE_SOCIETY_MAX_ROLES`, 8). */
+  readonly maxRoles?: number;
+}
+
+/** The bounds one `delegate_to_society` tool applies. */
+interface DelegateSocietyBounds {
+  readonly maxDepth: number;
+  readonly admissionMaxDepth: number;
+  readonly admissionMaxChildren: number;
+  readonly maxAgents: number;
+  readonly maxRoles: number;
+  /** How many members a team may seat and how many child teams it may run: 5, or the host's `maxAgents` when larger. */
+  readonly teamSeats: number;
+  /** The most children a proposal may list: 100, or the admission bound when that is larger. */
+  readonly maxProposalChildren: number;
+}
+
+/**
+ * The host's recursion and admission bounds, defaults unchanged.
+ *
+ * @throws TypeError - When `maxDepth` is not a whole number of at least 0 or Infinity, `admissionMaxDepth` not a whole
+ * number of at least 1, `admissionMaxChildren` not a whole number of at least 2, `maxAgents` not a whole number of at
+ * least 2 or Infinity, or `maxRoles` not a whole number of at least 1 or Infinity.
+ */
+function delegateSocietyBounds(options: DelegateSocietyOptions): DelegateSocietyBounds {
+  const maxDepth = options.maxDepth ?? DELEGATE_SOCIETY_MAX_DEPTH;
+  const admissionMaxDepth = options.admissionMaxDepth ?? DELEGATE_SOCIETY_ADMISSION_MAX_DEPTH;
+  const admissionMaxChildren = options.admissionMaxChildren ?? DELEGATE_SOCIETY_ADMISSION_MAX_CHILDREN;
+  if (!(maxDepth === Number.POSITIVE_INFINITY || (Number.isSafeInteger(maxDepth) && maxDepth >= 0))) {
+    throw new TypeError("maxDepth must be a whole number of at least 0, or Infinity");
+  }
+  if (!Number.isSafeInteger(admissionMaxDepth) || admissionMaxDepth < 1) throw new TypeError("admissionMaxDepth must be a whole number of at least 1");
+  if (!Number.isSafeInteger(admissionMaxChildren) || admissionMaxChildren < 2) throw new TypeError("admissionMaxChildren must be a whole number of at least 2");
+  const maxAgents = options.maxAgents ?? DELEGATE_SOCIETY_MAX_AGENTS;
+  const maxRoles = options.maxRoles ?? DELEGATE_SOCIETY_MAX_ROLES;
+  if (!(maxAgents === Number.POSITIVE_INFINITY || (Number.isSafeInteger(maxAgents) && maxAgents >= 2))) {
+    throw new TypeError("maxAgents must be a whole number of at least 2, or Infinity");
+  }
+  if (!(maxRoles === Number.POSITIVE_INFINITY || (Number.isSafeInteger(maxRoles) && maxRoles >= 1))) {
+    throw new TypeError("maxRoles must be a whole number of at least 1, or Infinity");
+  }
+  return { maxDepth, admissionMaxDepth, admissionMaxChildren, maxAgents, maxRoles, teamSeats: options.maxAgents === undefined ? DEFAULT_CHILD_SPAN : Math.max(DEFAULT_CHILD_SPAN, maxAgents), maxProposalChildren: Math.max(DELEGATE_SOCIETY_ADMISSION_MAX_PROPOSAL_CHILDREN, admissionMaxChildren) };
+}
+
+/** How many role names a roster may hold, as the refusal says it: `1-8`, or `at least 1` with no limit. */
+function roleCountRule(maxRoles: number): string {
+  return Number.isFinite(maxRoles) ? `1-${maxRoles}` : "at least 1";
+}

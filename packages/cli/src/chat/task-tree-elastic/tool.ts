@@ -35,11 +35,11 @@ export function createTaskTreeElasticTool(
         },
         maxMembers: {
           type: "number",
-          description: "Maximum elastic members for this node. Defaults to 6, capped at 8.",
+          description: "Maximum elastic members for this node: any number, 6 unless set.",
         },
         maxConcurrent: {
           type: "number",
-          description: "Maximum concurrent elastic members for this node. Defaults to 3, capped at 6.",
+          description: "Maximum concurrent elastic members for this node: 3 unless set, at most the host's width (6 unless the host raised it).",
         },
       },
       required: ["dispatch"],
