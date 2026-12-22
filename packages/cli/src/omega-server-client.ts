@@ -17,7 +17,8 @@ import {
 // GATE-CT-006 — every request below goes through this, so a server that is not there is reported
 // by name instead of as Node's bare "fetch failed".
 import { fetchOmegaServerOrExplain } from "./omega-server-unreachable.js";
-import { SseDecoder, type SseEvent } from "./permission-watch.js"; import { SERVER_RECORD_SPEC_REFUSAL } from "./telemetry/agent-spec-refusal.js";
+import { SseDecoder, type SseEvent } from "./permission-watch.js";
+import { SERVER_RECORD_SPEC_REFUSAL, isInvalidAgentSpecRefusal } from "./telemetry/agent-spec-refusal.js";
 
 export interface OmegaCliServerAuth {
   readonly enabled: boolean;
@@ -506,12 +507,13 @@ function parseDurableRunRecord(value: JsonValue | undefined): DurableRunRecord {
   } as DurableRunRecord;
 }
 
-/** The agent spec in a server's record: a bad one is the server's fault, so the error says so instead of reading as the user's spec. */
+/** The agent spec in a server's record: a bad one is the server's fault, so the error says so instead of reading as the user's spec. Any other error is the parser's own and passes as it is. */
 function parseServerAgentSpec(value: unknown): DurableRunRecord["agent"] {
   try {
     return parseAgentSpec(value);
   } catch (error) {
-    throw new Error(`${SERVER_RECORD_SPEC_REFUSAL}${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    if (!isInvalidAgentSpecRefusal(error)) throw error;
+    throw new Error(`${SERVER_RECORD_SPEC_REFUSAL}${error.message}`, { cause: error });
   }
 }
 

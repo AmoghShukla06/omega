@@ -1,6 +1,13 @@
-import { regExpTest } from "../own-fields.js";
+import { ownField, regExpReplace, regExpTest } from "../own-fields.js";
 /** Core's refusals of an agent spec: a heading, then one `<path>: <reason>` line for each problem. */
 const AGENT_SPEC_REFUSAL = /^(?:Agent contract blocked|Invalid AgentSpec):\n/u;
+const INVALID_AGENT_SPEC = "Invalid AgentSpec:\n";
+/**
+ * A heading of core's that a list of reasons follows (`Invalid AgentSpec`, `Invalid AgentWorkflow`, `Agent contract
+ * blocked` and the like), and the reasons.
+ */
+const REFUSAL_REASONS =
+  /(Agent contract blocked|Agent contract policy '[^'\n]{0,200}' failed|Invalid [A-Za-z][A-Za-z ]{0,60}):\n[\s\S]*/u;
 /** How the CLI starts the error for a run record from a server whose agent spec is invalid (omega-server-client.ts). */
 export const SERVER_RECORD_SPEC_REFUSAL =
   "Omega server returned a run record with an invalid agent spec: ";
@@ -32,10 +39,33 @@ const USER_AGENT_SPEC_COMMANDS: ReadonlySet<string> = new Set([
   "durable-task",
   "durable-tasks",
 ]);
+/** Core refuses with a plain `Error`. The same text under another name, or with a `code` or a `cause`, is a wrapper or a bug. */
+function isPlainError(error: Error): boolean {
+  return (
+    error.name === "Error" &&
+    ownField(error, "code") === undefined &&
+    ownField(error, "cause") === undefined
+  );
+}
+/** Whether `error` is core's own `Invalid AgentSpec:` refusal, not a failure inside the parser. */
+export function isInvalidAgentSpecRefusal(error: unknown): error is Error {
+  return (
+    error instanceof Error &&
+    typeof error.message === "string" &&
+    error.message.startsWith(INVALID_AGENT_SPEC) &&
+    isPlainError(error)
+  );
+}
+/**
+ * `text` up to the heading of a refusal, without the reasons listed after it: they quote names from the document that
+ * was refused, so a crash report leaves them out. Text without such a heading is returned as it is.
+ */
+export function withoutRefusalReasons(text: string): string {
+  return regExpReplace(text, REFUSAL_REASONS, "$1");
+}
 /**
  * Whether core's refusal of an agent spec is the user's mistake (true) or a crash to report (false), or undefined when
  * `error` is not such a refusal. Only the heading is read, not the reasons listed.
- * Core throws a plain `Error`: the same text under another name comes from a wrapper or a runtime bug.
  */
 export function isUserAgentSpecRefusal(
   error: unknown,
@@ -44,5 +74,5 @@ export function isUserAgentSpecRefusal(
   if (!(error instanceof Error) || typeof error.message !== "string") return undefined;
   if (error.message.startsWith(SERVER_RECORD_SPEC_REFUSAL)) return false; // the server's fault in any command
   if (!regExpTest(AGENT_SPEC_REFUSAL, error.message)) return undefined;
-  return error.name === "Error" && command !== undefined && USER_AGENT_SPEC_COMMANDS.has(command);
+  return isPlainError(error) && command !== undefined && USER_AGENT_SPEC_COMMANDS.has(command);
 }

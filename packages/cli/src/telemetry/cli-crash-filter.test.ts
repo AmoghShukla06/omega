@@ -1,8 +1,9 @@
-import { type AgentSpec, ToolRegistry, assertAgentContractReady, assertAgentSpec, createAgentContract } from "@omega/core";
+import { type AgentSpec, ToolRegistry, assertAgentContractReady, assertAgentSpec, assertAgentWorkflow, createAgentContract } from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
 import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
 import { claimRemoteRun } from "../omega-server-client.js";
+import { buildScrubbedCrashReport } from "./crash-scrub.js";
 import { isExpectedCliUserError, sanitizeCliSubcommand } from "./schema.js";
 
 const thrownBy = (run: () => void): Error => {
@@ -84,6 +85,37 @@ describe("isExpectedCliUserError", () => {
       expect(isExpectedCliUserError(new TypeError(message), "run")).toBe(false);
       expect(isExpectedCliUserError(new WrappedError(message), "run")).toBe(false);
       expect(isExpectedCliUserError(new Error(`Worker died: ${message}`), "run")).toBe(false);
+      const withCode = Object.assign(new Error(message), { code: "EIO" });
+      expect(isExpectedCliUserError(withCode, "run")).toBe(false);
+      const withCause = new Error(message, { cause: new TypeError("x is not a function") });
+      expect(isExpectedCliUserError(withCause, "run")).toBe(false);
+    });
+
+    it("is reported as its heading and frames, without the reasons", () => {
+      const refusals: ReadonlyArray<readonly [Error, string]> = [
+        [invalidSpec({ id: "demo", name: "Demo", acmeKey: 1 }), "Invalid AgentSpec"],
+        [blockedContract("acme_tool"), "Agent contract blocked"],
+        [thrownBy(() => assertAgentWorkflow({ id: "demo", acmeKey: 1 })), "Invalid AgentWorkflow"],
+      ];
+      for (const [error, heading] of refusals) {
+        expect(error.message.startsWith(`${heading}:\n`)).toBe(true);
+        for (const reported of [error, new Error(`Worker died: ${error.message}`), new TypeError(error.message)]) {
+          const report = buildScrubbedCrashReport(reported);
+          const prefix = reported.message.slice(0, reported.message.indexOf(heading));
+          expect(report.errorMessage).toBe(`${prefix}${heading}`);
+          expect(report.stackTrace.startsWith(`${reported.name}: ${prefix}${heading}\n    at `)).toBe(true);
+          expect(JSON.stringify(report)).not.toMatch(/acme|\$\./iu);
+        }
+      }
+    });
+
+    it("leaves the reasons out of a stack that no longer matches the message", () => {
+      const error = invalidSpec({ id: "demo", name: "Demo", "acme\n    at acme (acme.js:1:2)": 1 });
+      expect(JSON.stringify(buildScrubbedCrashReport(error))).not.toContain("acme");
+      error.message = "Invalid AgentSpec:\n$: changed";
+      const report = buildScrubbedCrashReport(error);
+      expect(report.stackTrace).toBe("Error: Invalid AgentSpec");
+      expect(report.errorMessage).toBe("Invalid AgentSpec");
     });
   });
 
