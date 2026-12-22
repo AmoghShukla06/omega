@@ -3,7 +3,11 @@
  * session records, chat memory, the society brain). A shape rule cannot tell a Cohere, Brave or LiveKit key (no
  * prefix) from other text; masking the exact values the process holds can.
  */
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, redactSecretsInText } from "@omega/core";
+import {
+  isSensitiveSecretFieldName,
+  markMcpCredentialAdmissionError,
+  redactSecretsInText,
+} from "@omega/core";
 import { OmegaConnectStore } from "./store.js";
 
 /**
@@ -11,24 +15,93 @@ import { OmegaConnectStore } from "./store.js";
  * By default names are judged by the field-name rule as it was before "passphrase" joined it, so the collectors that
  * write to disk keep their set; the output boundary passes `passphrase` true (fw107b r13, fi-security) to mask those too.
  */
-export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, passphrase = false): string[] {
-  return Object.entries(env).flatMap(([name, value]) => (value !== undefined && value.length >= 8 && isSensitiveSecretFieldName(name, [], { passphrase }) ? heldForms(value) : []));
+export function environmentSecretValues(
+  env: NodeJS.ProcessEnv = process.env,
+  passphrase = false,
+): string[] {
+  return Object.entries(env).flatMap(([name, value]) =>
+    value !== undefined && value.length >= 8 && isSensitiveSecretFieldName(name, [], { passphrase })
+      ? heldForms(value)
+      : [],
+  );
 }
 
 /**
- * {@link environmentSecretValues}, plus every key and OAuth token in the connect store `env` points at. A store
- * that cannot be read (missing, loose permissions) adds nothing.
+ * {@link environmentSecretValues}, plus every key and OAuth token in the connect store, provider store
+ * (`providers.json`), multi-provider keyring (`auth.json`), and gateway auth store `env` points at.
+ * A store that cannot be read (missing, loose permissions) adds nothing.
  */
 export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
-  const stored = await new OmegaConnectStore({ env }).load().then(
-    (config) => Object.values(config.credentials).flatMap((credential) => (credential === undefined ? [] : [credential.secret.reveal(), ...(credential.refreshToken !== undefined ? [credential.refreshToken.reveal()] : [])])),
-    () => [] as string[]
+  const connectStore = new OmegaConnectStore({ env });
+  const stored = await connectStore.load().then(
+    (config) =>
+      Object.values(config.credentials).flatMap((credential) =>
+        credential === undefined
+          ? []
+          : [
+              credential.secret.reveal(),
+              ...(credential.refreshToken !== undefined ? [credential.refreshToken.reveal()] : []),
+            ],
+      ),
+    () => [] as string[],
   );
+  const providerSecrets = await import("../providers/provider-store.js")
+    .then(async ({ OmegaProviderStore }) => {
+      const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+        ? new OmegaProviderStore({ env })
+        : new OmegaProviderStore({ env, dir: connectStore.dir });
+      const view = await providerStore.list().catch(() => undefined);
+      if (view === undefined) return [] as string[];
+      const values: string[] = [];
+      for (const account of view.accounts) {
+        if (account.provenance === "connect-v1") continue;
+        const material = await providerStore.resolveSecret(account.id).catch(() => undefined);
+        if (material === undefined) continue;
+        if (material.kind === "api-key") {
+          values.push(material.secret.reveal());
+        } else if (material.kind === "oauth") {
+          values.push(material.access.reveal());
+          if (material.refresh !== undefined) values.push(material.refresh.reveal());
+        }
+      }
+      return values;
+    })
+    .catch(() => [] as string[]);
+  const keyringSecrets = await import("../auth/keyring.js")
+    .then(({ loadAuthKeyring }) => {
+      const keyring = loadAuthKeyring(env);
+      const values: string[] = [];
+      for (const cred of Object.values(keyring.providers)) {
+        if (cred === undefined) continue;
+        if (cred.accessToken.length > 0) values.push(cred.accessToken);
+        if (cred.refreshToken !== undefined && cred.refreshToken.length > 0)
+          values.push(cred.refreshToken);
+      }
+      if (keyring.legacyGateway !== undefined && keyring.legacyGateway.accessToken.length > 0) {
+        values.push(keyring.legacyGateway.accessToken);
+      }
+      return values;
+    })
+    .catch(() => [] as string[]);
+  const gatewaySecrets = await import("../gateway-auth-store.js")
+    .then(({ loadGatewayAuth }) => {
+      const gw = loadGatewayAuth(env);
+      if (gw === undefined || gw.accessToken.length === 0) return [] as string[];
+      return [gw.accessToken];
+    })
+    .catch(() => [] as string[]);
   const environment = environmentSecretValues(env);
   // Rotation/removal must not declassify content this process already handled. Reuse the
   // bounded held-value registry (including its trimmed forms and fail-closed capacity check).
-  registerHeldSecretValues([...environment, ...stored]);
-  return [...new Set([...environment, ...stored, ...heldSecretValues()])];
+  const collected = [
+    ...environment,
+    ...stored,
+    ...providerSecrets,
+    ...keyringSecrets,
+    ...gatewaySecrets,
+  ];
+  registerHeldSecretValues(collected);
+  return [...new Set([...collected, ...heldSecretValues()])];
 }
 
 /**
@@ -47,16 +120,31 @@ const capturedMapSet = Map.prototype.set;
 const capturedMapKeys = Map.prototype.keys;
 const capturedMapSize = Object.getOwnPropertyDescriptor(Map.prototype, "size")!.get!;
 const capturedArrayFrom = Array.from;
-const heldSecretValueMap = new Map<string, true>(); let heldAdmissionRefused = false; // NT03: set before every refusal below; never reset
+const heldSecretValueMap = new Map<string, true>();
+let heldAdmissionRefused = false; // NT03: set before every refusal below; never reset
 
 /** Registers credential values the process holds outside env and the connect store (see {@link knownSecretValues}). */
 export function registerHeldSecretValues(values: Iterable<string>): void {
   for (const value of values) {
-    if (typeof value !== "string") { heldAdmissionRefused = true; const error = new TypeError("omega: a held credential value must be a string; it was not registered."); markMcpCredentialAdmissionError(error); throw error; }
+    if (typeof value !== "string") {
+      heldAdmissionRefused = true;
+      const error = new TypeError(
+        "omega: a held credential value must be a string; it was not registered.",
+      );
+      markMcpCredentialAdmissionError(error);
+      throw error;
+    }
     for (const held of heldForms(value)) {
       if (capturedApply(capturedMapHas, heldSecretValueMap, [held]) === true) continue;
-      if ((capturedApply(capturedMapSize, heldSecretValueMap, []) as number) >= MAX_HELD_SECRET_VALUES) {
-        heldAdmissionRefused = true; const error = new Error(`omega: more than ${MAX_HELD_SECRET_VALUES} held credential values; refused rather than persist one unmasked.`); markMcpCredentialAdmissionError(error); throw error;
+      if (
+        (capturedApply(capturedMapSize, heldSecretValueMap, []) as number) >= MAX_HELD_SECRET_VALUES
+      ) {
+        heldAdmissionRefused = true;
+        const error = new Error(
+          `omega: more than ${MAX_HELD_SECRET_VALUES} held credential values; refused rather than persist one unmasked.`,
+        );
+        markMcpCredentialAdmissionError(error);
+        throw error;
       }
       capturedApply(capturedMapSet, heldSecretValueMap, [held, true]);
     }
@@ -65,7 +153,21 @@ export function registerHeldSecretValues(values: Iterable<string>): void {
 
 /** The registered held values (see {@link registerHeldSecretValues}). */
 function heldSecretValues(): string[] {
-  assertHeldSecretAdmission(); return capturedArrayFrom(capturedApply(capturedMapKeys, heldSecretValueMap, []) as Iterable<string>);
+  assertHeldSecretAdmission();
+  return capturedArrayFrom(
+    capturedApply(capturedMapKeys, heldSecretValueMap, []) as Iterable<string>,
+  );
+}
+
+/**
+ * Synchronous read-only snapshot of every held secret value already registered in this process, for
+ * live terminal output masking. Returns already-recorded values even if admission later latched, so
+ * live rendering still hides every secret previously loaded or pasted into this process.
+ */
+export function currentHeldSecretValues(): readonly string[] {
+  return capturedArrayFrom(
+    capturedApply(capturedMapKeys, heldSecretValueMap, []) as Iterable<string>,
+  );
 }
 
 /**
@@ -85,7 +187,11 @@ function heldForms(value: string): string[] {
  * serialized text instead would let a `name=value` rule eat the backslash that escapes a following quote, leaving
  * a file that no longer parses.
  */
-export function stringifyRedacted(value: unknown, values: readonly string[], space?: number): string {
+export function stringifyRedacted(
+  value: unknown,
+  values: readonly string[],
+  space?: number,
+): string {
   assertHeldSecretAdmission();
   const text = stringifyWithPrivateKeyBodySweep(value, values, space); // fw111c: the per-string pass, then one key-body sweep of the final JSON
   assertHeldSecretAdmission();
@@ -103,14 +209,22 @@ export function stringifyRedacted(value: unknown, values: readonly string[], spa
  * marker that no original member name and no other replacement uses, so no object loses a member when the record is read
  * back. The sweep only replaces and runs no other redactor on its result. Linear in the input.
  */
-function stringifyWithPrivateKeyBodySweep(value: unknown, values: readonly string[], space?: number): string {
+function stringifyWithPrivateKeyBodySweep(
+  value: unknown,
+  values: readonly string[],
+  space?: number,
+): string {
   const originals: string[] = [];
-  const out = JSON.stringify(value, (key, item: unknown) => {
-    originals.push(key);
-    if (typeof item !== "string") return item;
-    originals.push(item);
-    return redactSecretsInText(item, { values });
-  }, space) as string | undefined;
+  const out = JSON.stringify(
+    value,
+    (key, item: unknown) => {
+      originals.push(key);
+      if (typeof item !== "string") return item;
+      originals.push(item);
+      return redactSecretsInText(item, { values });
+    },
+    space,
+  ) as string | undefined;
   if (typeof out !== "string") return out as unknown as string; // JSON.stringify(undefined) and friends: unchanged
   const windows = new Set<string>();
   for (const original of originals) {
@@ -118,7 +232,9 @@ function stringifyWithPrivateKeyBodySweep(value: unknown, values: readonly strin
       // Both spellings a body run can take in the output: raw (formatting, numbers outside strings) and JSON-escaped.
       const raw = original.slice(start, end);
       const spelled = JSON.stringify(raw).slice(1, -1);
-      for (const form of [raw, spelled]) for (let at = 0; at + KEY_BODY_WINDOW <= form.length; at += 1) windows.add(form.slice(at, at + KEY_BODY_WINDOW));
+      for (const form of [raw, spelled])
+        for (let at = 0; at + KEY_BODY_WINDOW <= form.length; at += 1)
+          windows.add(form.slice(at, at + KEY_BODY_WINDOW));
     }
   }
   if (windows.size === 0) return out;
@@ -130,7 +246,13 @@ function stringifyWithPrivateKeyBodySweep(value: unknown, values: readonly strin
 }
 
 /** Markers tried in order; the last two are shorter than a window, so one always holds no window (review FW111C-OPS-04). */
-const MARKER_CANDIDATES = ["[redacted private key]", "[private key removed]", "[key body removed]", "[removed]", "-"] as const;
+const MARKER_CANDIDATES = [
+  "[redacted private key]",
+  "[private key removed]",
+  "[key body removed]",
+  "[removed]",
+  "-",
+] as const;
 
 /**
  * The first marker none of `windows` occurs in (as written: the JSON spelling too when `asDocument`), so a replacement can
@@ -146,7 +268,8 @@ function markerFree(windows: ReadonlySet<string>, asDocument = false): string {
 
 /** Whether any {@link KEY_BODY_WINDOW}-character window of `text` is in `windows`. Linear in `text`. */
 function holdsAnyWindow(text: string, windows: ReadonlySet<string>): boolean {
-  for (let at = 0; at + KEY_BODY_WINDOW <= text.length; at += 1) if (windows.has(text.slice(at, at + KEY_BODY_WINDOW))) return true;
+  for (let at = 0; at + KEY_BODY_WINDOW <= text.length; at += 1)
+    if (windows.has(text.slice(at, at + KEY_BODY_WINDOW))) return true;
   return false;
 }
 
@@ -169,12 +292,21 @@ function privateKeyBodyRanges(text: string): Array<readonly [number, number]> {
   if (!text.includes("PRIVATE KEY-----")) return ranges;
   const begins: Array<readonly [number, number]> = [];
   PRIVATE_KEY_BEGIN.lastIndex = 0;
-  for (let begin = regExpExec(PRIVATE_KEY_BEGIN, text); begin !== null; begin = regExpExec(PRIVATE_KEY_BEGIN, text)) {
+  for (
+    let begin = regExpExec(PRIVATE_KEY_BEGIN, text);
+    begin !== null;
+    begin = regExpExec(PRIVATE_KEY_BEGIN, text)
+  ) {
     begins.push([begin.index, begin.index + begin[0].length]);
   }
   const ends: number[] = [];
   PRIVATE_KEY_END.lastIndex = 0;
-  for (let end = regExpExec(PRIVATE_KEY_END, text); end !== null; end = regExpExec(PRIVATE_KEY_END, text)) ends.push(end.index);
+  for (
+    let end = regExpExec(PRIVATE_KEY_END, text);
+    end !== null;
+    end = regExpExec(PRIVATE_KEY_END, text)
+  )
+    ends.push(end.index);
   let nextEnd = 0;
   for (let index = 0; index < begins.length; index += 1) {
     const bodyStart = begins[index]![1];
@@ -182,7 +314,7 @@ function privateKeyBodyRanges(text: string): Array<readonly [number, number]> {
     const bodyEnd = Math.min(
       nextEnd < ends.length ? ends[nextEnd]! : text.length,
       index + 1 < begins.length ? begins[index + 1]![0] : text.length,
-      bodyStart + KEY_BODY_MAX_CHARS
+      bodyStart + KEY_BODY_MAX_CHARS,
     );
     if (bodyEnd - bodyStart >= KEY_BODY_WINDOW) ranges.push([bodyStart, bodyEnd]);
   }
@@ -196,7 +328,12 @@ function privateKeyBodyRanges(text: string): Array<readonly [number, number]> {
  * other replacement: an object keeps every member. Coverage outside a string (a number, broken quoting) masks the whole
  * document with the JSON-encoded marker. Only replaces; linear in `out`.
  */
-function sweepPrivateKeyBodiesInJson(out: string, windows: ReadonlySet<string>, originalNames: ReadonlySet<string>, marker: string): string {
+function sweepPrivateKeyBodiesInJson(
+  out: string,
+  windows: ReadonlySet<string>,
+  originalNames: ReadonlySet<string>,
+  marker: string,
+): string {
   if (out.length < KEY_BODY_WINDOW) return out;
   const covered = new Uint8Array(out.length);
   let any = false;
@@ -210,14 +347,15 @@ function sweepPrivateKeyBodiesInJson(out: string, windows: ReadonlySet<string>, 
   let nextName = 1;
   const uniqueName = (): string => {
     for (;;) {
-      const name = marker.length > 1 ? `[${marker.slice(1, -1)} ${nextName}]` : `${marker}${nextName}`; // fw111c r4: the same name as r3 (every multi-character candidate is "[...]"), built without a slice from index 0 so r32's bare-cut census does not count it
+      const name =
+        marker.length > 1 ? `[${marker.slice(1, -1)} ${nextName}]` : `${marker}${nextName}`; // fw111c r4: the same name as r3 (every multi-character candidate is "[...]"), built without a slice from index 0 so r32's bare-cut census does not count it
       nextName += 1;
       if (!originalNames.has(name)) return name;
     }
   };
   const pieces: string[] = [];
   let kept = 0;
-  for (let at = 0; at < out.length;) {
+  for (let at = 0; at < out.length; ) {
     if (out[at] !== '"') {
       if (covered[at] !== 0) return whole;
       at += 1;
@@ -226,7 +364,8 @@ function sweepPrivateKeyBodiesInJson(out: string, windows: ReadonlySet<string>, 
     // A string: find its end (escape atoms are skipped whole), then decide it as a member name or a value.
     const open = at;
     let close = at + 1;
-    while (close < out.length && out[close] !== '"') close += out[close] === "\\" ? (out[close + 1] === "u" ? 6 : 2) : 1;
+    while (close < out.length && out[close] !== '"')
+      close += out[close] === "\\" ? (out[close + 1] === "u" ? 6 : 2) : 1;
     if (close >= out.length || covered[open] !== 0 || covered[close] !== 0) return whole; // broken quoting or a quote covered
     let hit = false;
     for (let part = open + 1; part < close && !hit; part += 1) if (covered[part] !== 0) hit = true;
@@ -236,8 +375,11 @@ function sweepPrivateKeyBodiesInJson(out: string, windows: ReadonlySet<string>, 
         kept = close;
       } else {
         let runStart = -1;
-        for (let part = open + 1; part < close;) {
-          const end = Math.min(close, part + (out[part] === "\\" ? (out[part + 1] === "u" ? 6 : 2) : 1));
+        for (let part = open + 1; part < close; ) {
+          const end = Math.min(
+            close,
+            part + (out[part] === "\\" ? (out[part + 1] === "u" ? 6 : 2) : 1),
+          );
           let mask = 0;
           for (let atom = part; atom < end; atom += 1) mask = Math.max(mask, covered[atom]!);
           if (mask !== 0) {
@@ -272,7 +414,9 @@ import { regExpExec } from "../own-fields.js";
  * refusal names no value and carries the shared MCP credential-admission identity, so MCP config connection fails closed.
  */
 function heldAdmissionRefusal(): Error {
-  const error = new Error("omega: a held credential value was refused earlier. Full-screen chat turns are blocked for the rest of this process, as are saves that need the full credential list. Restart Omega to clear this state.");
+  const error = new Error(
+    "omega: a held credential value was refused earlier. Full-screen chat turns are blocked for the rest of this process, as are saves that need the full credential list. Restart Omega to clear this state.",
+  );
   markMcpCredentialAdmissionError(error);
   return error;
 }

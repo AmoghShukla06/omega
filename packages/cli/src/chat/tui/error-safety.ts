@@ -1,7 +1,22 @@
-import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import {
+  redactApprovalVisibleText,
+  redactVisibleCredentialAndPathText,
+} from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
-import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
-import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiThinking, TuiTool } from "./types.js";
+import {
+  countAddedRedactionSpans,
+  hasHiddenApprovalText,
+  sanitizeExternalTerminalText,
+  stringifyTerminalSafeJson,
+} from "../terminal-text-sanitizer.js";
+import { currentHeldSecretValues } from "../../connect/known-secret-values.js";
+import type {
+  TuiApprovalRequest,
+  TuiEventHandlers,
+  TuiMessage,
+  TuiThinking,
+  TuiTool,
+} from "./types.js";
 
 /**
  * Longest failure cause rendered inline in the terminal. The protected diagnostic sink keeps 512
@@ -16,9 +31,10 @@ const TUI_ERROR_CAUSE_MAX_CHARS = 240;
  * apart: one redaction, one truncation rule, two sinks.
  */
 export function safeTuiErrorDetail(error: unknown, maxChars = TUI_ERROR_CAUSE_MAX_CHARS): string {
-  const raw = error instanceof Error
-    ? `${error.name}: ${error.message.trim().length > 0 ? error.message : "no message"}`
-    : `UnknownError: ${String(error)}`;
+  const raw =
+    error instanceof Error
+      ? `${error.name}: ${error.message.trim().length > 0 ? error.message : "no message"}`
+      : `UnknownError: ${String(error)}`;
   return safeTuiDetailText(raw, maxChars);
 }
 
@@ -82,8 +98,50 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   return `${head} ${detail}\n${tail}`;
 }
 
-function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
-  const text = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
+function maskHeldSecretValues(value: string, heldValues: readonly string[]): string {
+  if (heldValues.length === 0 || value.length < 8) return value;
+  const sorted =
+    heldValues.length > 1 ? [...heldValues].sort((a, b) => b.length - a.length) : heldValues;
+  let out = value;
+  for (const secret of sorted) {
+    if (secret.length >= 8 && out.includes(secret)) {
+      out = out.split(secret).join("[redacted-key]");
+    }
+  }
+  return out;
+}
+
+/**
+ * If `text` ends with a non-empty strict prefix of any held secret value, return the earliest index
+ * where such a prefix starts so chunked streaming waits before emitting a split credential.
+ */
+function incompleteHeldSecretTailStart(text: string, heldValues: readonly string[]): number {
+  const n = text.length;
+  if (n === 0 || heldValues.length === 0) return n;
+  let earliest = n;
+  for (const secret of heldValues) {
+    if (secret.length < 8) continue;
+    const maxLen = Math.min(secret.length - 1, n);
+    for (let len = maxLen; len >= 1; len -= 1) {
+      const start = n - len;
+      if (start >= earliest) break;
+      if (text.endsWith(secret.slice(0, len))) {
+        earliest = start;
+        break;
+      }
+    }
+  }
+  return earliest;
+}
+
+function redactVisibleTextWithCount(
+  value: string,
+  maskLocalPaths = true,
+): { readonly text: string; readonly maskedSpans: number } {
+  const shaped = maskLocalPaths
+    ? redactVisibleCredentialAndPathText(value)
+    : redactApprovalVisibleText(value);
+  const text = maskHeldSecretValues(shaped, currentHeldSecretValues());
   const counted = countAddedRedactionSpans(value, text);
   return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
 }
@@ -99,7 +157,12 @@ function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { rea
  * A non-credential key still recurses and still passes every string through the free-text pass, so
  * a key blob under an innocuous name is caught by the prefix/JWT rules regardless.
  */
-function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true): unknown {
+function redactJsonValue(
+  value: unknown,
+  key?: string,
+  masked?: { count: number },
+  maskLocalPaths = true,
+): unknown {
   if (typeof value === "string") {
     if (key !== undefined && isCredentialKeyName(key) && credentialValueMustBeHidden(value)) {
       if (masked !== undefined && countAddedRedactionSpans(value, "[redacted]") > 0) {
@@ -119,21 +182,27 @@ function redactJsonValue(value: unknown, key?: string, masked?: { count: number 
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([entryKey, entryValue]) => [
         entryKey,
-        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths)
-      ])
+        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths),
+      ]),
     );
   }
   return value;
 }
 
-function safeTuiTextDetailed(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
+function safeTuiTextDetailed(
+  value: string,
+  maskLocalPaths = true,
+): { readonly text: string; readonly maskedSpans: number } {
   const sanitized = sanitizeExternalTerminalText(value);
   const trimmed = sanitized.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
       const masked = { count: 0 };
-      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, maskLocalPaths), sanitized.includes("\n") ? 2 : undefined);
+      const jsonText = stringifyTerminalSafeJson(
+        redactJsonValue(parsed, undefined, masked, maskLocalPaths),
+        sanitized.includes("\n") ? 2 : undefined,
+      );
       return { text: jsonText, maskedSpans: masked.count };
     } catch {
       // Non-JSON external text follows the normal free-text redaction path.
@@ -156,9 +225,11 @@ function safeTool(tool: TuiTool): TuiTool {
     ...tool,
     ...(tool.detail !== undefined ? { detail: safeTuiText(tool.detail) } : {}),
     ...(tool.output !== undefined ? { output: safeTuiText(tool.output) } : {}),
-    ...(tool.executionTarget !== undefined ? { executionTarget: safeTuiText(tool.executionTarget) } : {}),
+    ...(tool.executionTarget !== undefined
+      ? { executionTarget: safeTuiText(tool.executionTarget) }
+      : {}),
     // `raw` is already sanitized at the preview seam and is valid JSON, where safeTuiText is idempotent.
-    ...(tool.raw !== undefined ? { raw: safeTuiText(tool.raw) } : {})
+    ...(tool.raw !== undefined ? { raw: safeTuiText(tool.raw) } : {}),
   };
 }
 
@@ -166,15 +237,21 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
   // Approval prompts must mask credential values only, never target or home file paths.
   const command = safeTuiTextDetailed(request.command, false);
   const risk = safeTuiTextDetailed(request.risk, false);
-  const factor = request.factor !== undefined ? safeTuiTextDetailed(request.factor, false) : undefined;
-  const detail = request.detail !== undefined ? safeTuiTextDetailed(request.detail, false) : undefined;
+  const factor =
+    request.factor !== undefined ? safeTuiTextDetailed(request.factor, false) : undefined;
+  const detail =
+    request.detail !== undefined ? safeTuiTextDetailed(request.detail, false) : undefined;
   const kind = request.kind !== undefined ? safeTuiTextDetailed(request.kind, false) : undefined;
-  const origin = request.origin !== undefined
-    ? (request.decisionDisplay !== undefined
+  const origin =
+    request.origin !== undefined
+      ? request.decisionDisplay !== undefined
         ? redactVisibleTextWithCount(request.origin, false)
-        : safeTuiTextDetailed(request.origin, false))
-    : undefined;
-  const executionTarget = request.executionTarget !== undefined ? safeTuiTextDetailed(request.executionTarget, false) : undefined;
+        : safeTuiTextDetailed(request.origin, false)
+      : undefined;
+  const executionTarget =
+    request.executionTarget !== undefined
+      ? safeTuiTextDetailed(request.executionTarget, false)
+      : undefined;
   const maskedSpans =
     command.maskedSpans +
     risk.maskedSpans +
@@ -186,9 +263,18 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
   const totalMaskedSpans = Math.max(request.maskedSpanCount ?? 0, maskedSpans);
   return {
     ...request,
-    ...(hasHiddenApprovalText([request.command, request.origin, request.executionTarget, request.risk, request.factor, request.detail, request.kind, request.takeover?.loginUrl])
-      || hasHiddenApprovalText(request.takeover?.loginUrl, true)
-      ? { hasHiddenControlCharacters: true } : {}),
+    ...(hasHiddenApprovalText([
+      request.command,
+      request.origin,
+      request.executionTarget,
+      request.risk,
+      request.factor,
+      request.detail,
+      request.kind,
+      request.takeover?.loginUrl,
+    ]) || hasHiddenApprovalText(request.takeover?.loginUrl, true)
+      ? { hasHiddenControlCharacters: true }
+      : {}),
     ...(totalMaskedSpans > 0 ? { maskedSpanCount: totalMaskedSpans } : {}),
     command: command.text,
     risk: risk.text,
@@ -198,14 +284,16 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
     // The card's body (an edit's diff, a server's context line) renders on screen too — it gets the
     // same escape stripping and secret/path redaction as the command above it.
     ...(detail !== undefined ? { detail: detail.text } : {}),
-    ...(kind !== undefined ? { kind: kind.text } : {})
+    ...(kind !== undefined ? { kind: kind.text } : {}),
   };
 }
 
 function safeStatus<T extends object>(status: T): T {
   return {
     ...status,
-    ...("statusLabel" in status && typeof status.statusLabel === "string" ? { statusLabel: safeTuiText(status.statusLabel) } : {})
+    ...("statusLabel" in status && typeof status.statusLabel === "string"
+      ? { statusLabel: safeTuiText(status.statusLabel) }
+      : {}),
   };
 }
 
@@ -263,8 +351,14 @@ function incompleteEscapeTailStart(text: string): number {
       let valid = true;
       for (let i = bodyStart; i < tail.length; i += 1) {
         const b = tail.charCodeAt(i);
-        if (b >= 0x40 && b <= 0x7e) { complete = true; break; }
-        if (b < 0x20 || b > 0x3f) { valid = false; break; }
+        if (b >= 0x40 && b <= 0x7e) {
+          complete = true;
+          break;
+        }
+        if (b < 0x20 || b > 0x3f) {
+          valid = false;
+          break;
+        }
       }
       if (valid && !complete) return lastEsc;
     }
@@ -272,18 +366,30 @@ function incompleteEscapeTailStart(text: string): number {
   }
 
   // String sequences: OSC (ESC ] / 0x9d), DCS (ESC P / 0x90), SOS (ESC X / 0x98), PM (ESC ^ / 0x9e), APC (ESC _ / 0x9f).
-  const isStringIntro = (first === 0x1b && (
-    tail.charCodeAt(1) === 0x5d || tail.charCodeAt(1) === 0x50 ||
-    tail.charCodeAt(1) === 0x58 || tail.charCodeAt(1) === 0x5e || tail.charCodeAt(1) === 0x5f
-  )) || first === 0x90 || first === 0x98 || (first >= 0x9d && first <= 0x9f);
+  const isStringIntro =
+    (first === 0x1b &&
+      (tail.charCodeAt(1) === 0x5d ||
+        tail.charCodeAt(1) === 0x50 ||
+        tail.charCodeAt(1) === 0x58 ||
+        tail.charCodeAt(1) === 0x5e ||
+        tail.charCodeAt(1) === 0x5f)) ||
+    first === 0x90 ||
+    first === 0x98 ||
+    (first >= 0x9d && first <= 0x9f);
   if (isStringIntro) {
     if (tail.length < MAX_PENDING_STRING_SEQ_LEN) {
       const bodyStart = first === 0x1b ? 2 : 1;
       let terminated = false;
       for (let i = bodyStart; i < tail.length; i += 1) {
         const b = tail.charCodeAt(i);
-        if (b === 0x07 || b === 0x9c) { terminated = true; break; }
-        if (b === 0x1b && i + 1 < tail.length && tail.charCodeAt(i + 1) === 0x5c) { terminated = true; break; }
+        if (b === 0x07 || b === 0x9c) {
+          terminated = true;
+          break;
+        }
+        if (b === 0x1b && i + 1 < tail.length && tail.charCodeAt(i + 1) === 0x5c) {
+          terminated = true;
+          break;
+        }
       }
       if (!terminated) return lastEsc;
     }
@@ -295,7 +401,10 @@ function incompleteEscapeTailStart(text: string): number {
     let allIntermediate = true;
     for (let i = 1; i < tail.length; i += 1) {
       const b = tail.charCodeAt(i);
-      if (b < 0x20 || b > 0x2f) { allIntermediate = false; break; }
+      if (b < 0x20 || b > 0x2f) {
+        allIntermediate = false;
+        break;
+      }
     }
     if (allIntermediate) return lastEsc;
   }
@@ -309,7 +418,9 @@ export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
     push(chunk: string): string {
       if (chunk.length === 0) return "";
       const combined = pending + chunk;
-      const cut = incompleteEscapeTailStart(combined);
+      const escCut = incompleteEscapeTailStart(combined);
+      const secretCut = incompleteHeldSecretTailStart(combined, currentHeldSecretValues());
+      const cut = Math.min(escCut, secretCut);
       const ready = combined.slice(0, cut);
       pending = combined.slice(cut);
       return ready.length > 0 ? safeTuiText(ready) : "";
@@ -322,7 +433,7 @@ export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
     },
     reset(): void {
       pending = "";
-    }
+    },
   };
 }
 
@@ -357,12 +468,13 @@ export function safeTuiHandlers(handlers: TuiEventHandlers): TuiEventHandlers {
       handlers.onStreamEnd();
     },
     onTool: (tool) => handlers.onTool(safeTool(tool)),
-    onThinking: (thinking: TuiThinking) => handlers.onThinking({ ...thinking, text: safeTuiText(thinking.text) }),
+    onThinking: (thinking: TuiThinking) =>
+      handlers.onThinking({ ...thinking, text: safeTuiText(thinking.text) }),
     onStatus: (status) => handlers.onStatus(safeStatus(status)),
     onApproval: (request) => handlers.onApproval(safeApproval(request)),
     onExit: () => {
       streamSanitizer.reset();
       handlers.onExit();
-    }
+    },
   };
 }

@@ -151,7 +151,9 @@ export interface TuiStatus {
    * The current route's fast tier, present only when it offers one: its name, whether it is on, and the one-line
    * cost trade-off. The status line shows a `fast` tag while it is on.
    */
-  readonly fast?: { readonly label: string; readonly on: boolean; readonly tradeoff: string } | undefined;
+  readonly fast?:
+    | { readonly label: string; readonly on: boolean; readonly tradeoff: string }
+    | undefined;
   /**
    * Whether the compact bottom status line is shown (`/statusline on|off`). Undefined means "shown" —
    * the flag only ever has to turn it OFF, so every surface that never sets it keeps today's HUD.
@@ -435,8 +437,7 @@ export interface WithTheme {
 
 /** Identifies which side owns backend truth for this TUI controller. */
 export type TuiControllerIdentity =
-  | { readonly kind: "local" }
-  | { readonly kind: "remote"; readonly origin: string };
+  { readonly kind: "local" } | { readonly kind: "remote"; readonly origin: string };
 
 /**
  * The backend bridge. The React app calls `start` once with handlers, then renders whatever flows in.
@@ -477,7 +478,11 @@ export interface ChatTuiController {
    * (`interrupted`) or the unattended auto-deny fired (`timed_out`) — so the model is told "no answer",
    * not "the operator declined". Absent ⇒ the person chose deny.
    */
-  resolveApproval(id: string, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause): void | Promise<void>;
+  resolveApproval(
+    id: string,
+    decision: TuiApprovalDecision,
+    cause?: TuiApprovalDenyCause,
+  ): void | Promise<void>;
   /**
    * Dispatch a backend slash command against the controller's LIVE persistent session (the real
    * slash registry), rendering its output to the transcript. When present, the App routes backend
@@ -489,7 +494,11 @@ export interface ChatTuiController {
   /** Pick a model from the model picker (vendor id). */
   selectModel?(vendor: string): void;
   /** Switch to a concrete vendor/model pair in this live session. */
-  switchModel?(vendor: string, modelId?: string, requestedName?: string): Promise<TuiModelSwitchResult>;
+  switchModel?(
+    vendor: string,
+    modelId?: string,
+    requestedName?: string,
+  ): Promise<TuiModelSwitchResult>;
   /** Opt-in per-turn automatic model selection toggle. */
   setAutoModel?(enabled: boolean): void;
   /**
@@ -505,7 +514,9 @@ export interface ChatTuiController {
    * Omitted vendors preserves unrestricted Codex reuse. An empty list reads and stores nothing.
    * The full-screen menu passes only the vendors allowed by its shared menu rule.
    */
-  loginReuse?(vendors?: readonly import("../reusable-login.js").ReusableLoginVendor[]): Promise<{ ok: boolean; vendor?: string; reason?: string }>;
+  loginReuse?(
+    vendors?: readonly import("../reusable-login.js").ReusableLoginVendor[],
+  ): Promise<{ ok: boolean; vendor?: string; reason?: string }>;
   /** Refuse every menu sign-in before opening a browser, reading credentials or showing key entry. */
   readonly signInRefusal?: string;
   /** Label used when the App settles its own backend work; absent means the ordinary ready label. */
@@ -516,7 +527,10 @@ export interface ChatTuiController {
    */
   openAnthropicConsole?(): Promise<{ readonly url: string }>;
   /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is. */
-  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string }>;
+  loginApiKey?(
+    vendor: string,
+    key: string,
+  ): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string }>;
   /**
    * Phase AUTH — browser OAuth login for a vendor (opens the system browser); refreshes the model list.
    * `hooks.confirmTerms` asks the subscription terms on the TUI's card and `hooks.onProceed` fires once they
@@ -538,7 +552,11 @@ export interface ChatTuiController {
   /** List the connector catalog with live connected status (for onboarding). */
   listConnectors?(): readonly ConnectorStatus[];
   /** Add a connector by id (writes the real MCP config). Returns an honest follow-up note. */
-  addConnector?(id: string): { readonly ok: boolean; readonly note?: string } | Promise<{ readonly ok: boolean; readonly note?: string }>;
+  addConnector?(
+    id: string,
+  ):
+    | { readonly ok: boolean; readonly note?: string }
+    | Promise<{ readonly ok: boolean; readonly note?: string }>;
   /** Phase MCP — add an arbitrary MCP server in-chat (writes the real config, gated `trusted:false`). */
   addMcpServer?(entry: McpServerEntry): { readonly ok: boolean; readonly note?: string };
   /** W2-06 — probe-first `/mcp add`: connect + list tools BEFORE saving; failure saves `enabled:false`. */
@@ -548,7 +566,9 @@ export interface ChatTuiController {
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
-  importProviderKeys?(tool: string): Promise<{ readonly imported: readonly string[]; readonly note?: string }>;
+  importProviderKeys?(
+    tool: string,
+  ): Promise<{ readonly imported: readonly string[]; readonly note?: string }>;
   /**
    * W3-07 — `/import <tool>` world import: land another CLI's world as RESUMABLE session records,
    * instruction files as governed project memory, and MCP servers via the consent/probe path —
@@ -573,7 +593,10 @@ export interface ChatTuiController {
    * command monitor is inspected by the sandbox first and may be confirmed on the approval card; a
    * refusal REJECTS with the reason (`ScheduleRefusedError`) and nothing is scheduled.
    */
-  scheduleTask?(spec: { readonly prompt: string; readonly trigger: ScheduleTrigger }): Promise<ScheduledTask>;
+  scheduleTask?(spec: {
+    readonly prompt: string;
+    readonly trigger: ScheduleTrigger;
+  }): Promise<ScheduledTask>;
   /** Phase V — list scheduled tasks (for `/schedule list` + the process panel). */
   listScheduledTasks?(): readonly ScheduledTask[];
   /** Phase V — cancel a scheduled task by id. */
@@ -598,7 +621,9 @@ export interface ChatTuiController {
   /** Select a durable managed conversation, restore its state, and resume its stream when active. */
   resumeManagedSession?(id: string): Promise<readonly TuiMessage[]>;
   /** Stage ordered Library item ids for the next managed create or follow-up. */
-  setManagedAttachments?(attachments: readonly TuiManagedAttachmentInput[]): readonly TuiManagedAttachmentInput[];
+  setManagedAttachments?(
+    attachments: readonly TuiManagedAttachmentInput[],
+  ): readonly TuiManagedAttachmentInput[];
   /** List a directory's governed entries for `@`-path mention completion in the composer (I4). */
   listPathEntries?: ChatCompletionListPathEntries;
   /** Toggle society mode (Phase F): when on, a turn runs through the multi-agent society + live tree. */
@@ -616,7 +641,12 @@ export interface ChatTuiController {
   /** Set the broad workflow route control. This composes society routing with the organism task-tree path. */
   setWorkflowMode?(mode: ChatWorkflowRouteOverride): void;
   /** The current society depth + agent budget (R17, `/society-config`) — see what the multi-agent run will use. */
-  societyConfig?(): { readonly depth: number; readonly maxAgents?: number; readonly maxDepth?: number; readonly memberCopies?: boolean };
+  societyConfig?(): {
+    readonly depth: number;
+    readonly maxAgents?: number;
+    readonly maxDepth?: number;
+    readonly memberCopies?: boolean;
+  };
   /** Set the society recursion depth (0–4) for future turns (R17); returns the clamped value applied. */
   setSocietyDepth?(n: number): number;
   /** Set the society agent budget (max agents) for future turns (R17); returns the clamped value applied. */
@@ -639,8 +669,18 @@ export interface ChatTuiController {
   /** Verifiably erase the remembered user-facts matching `query` (R15, `/forget`); resolves to what was erased +
    *  a SHA-256 proof per record (re-read-confirmed absent). Capped; only deletes deliberate user-facts. Rejects with the
    *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. */
-  previewForgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly derived: boolean }[]>;
-  forgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]>;
+  previewForgetUserFact?(
+    query: string,
+  ): Promise<readonly { readonly content: string; readonly derived: boolean }[]>;
+  forgetUserFact?(
+    query: string,
+  ): Promise<
+    readonly {
+      readonly content: string;
+      readonly proofSha256: string;
+      readonly verified: boolean;
+    }[]
+  >;
   undoForgetUserFact?(): Promise<readonly { readonly content: string; readonly id: string }[]>;
   /** Durably persist a deliberate user-fact (D4, `/remember <fact>`) and read it back before reporting success;
    *  returns the stored content and optional masking notice; `ok` requires confirmed presence. */
@@ -662,6 +702,11 @@ export interface ChatTuiController {
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
   hasStartupFailure?(): boolean;
+  /** Invalidate active in-memory provider credentials after sign-out or credential removal. */
+  invalidateCredentials?(removedVendors: readonly string[]): Promise<{
+    readonly invalidatedActive: boolean;
+    readonly note?: string;
+  }>;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
   retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
   /**

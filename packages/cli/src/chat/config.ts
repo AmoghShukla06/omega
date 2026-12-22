@@ -9,7 +9,12 @@ import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
-import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
+import {
+  getProfile,
+  profileHome,
+  resolveActiveProfileName,
+  type ProfileBudget,
+} from "./profiles.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 
 export interface ChatMcpServerConfig {
@@ -108,7 +113,9 @@ export interface ChatConfig {
   /** Stream silence deadline in milliseconds; 0 disables it. */
   readonly streamIdleTimeoutMs?: number;
   readonly plain?: boolean;
-  readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
+  readonly learning?: boolean /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */;
+  readonly memoryBlocks?: boolean /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */;
+  readonly verifyGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
   readonly verifyMode?: ChatVerifyMode;
   /** Omega MCP v3.1 smart tool routing (auto-defers >12 MCP tools behind tool_search unless false). */
@@ -137,7 +144,8 @@ export interface ChatConfig {
   };
 }
 
-export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
+export type ChatConfigDiagnosticCode =
+  "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
 
 /**
  * The project config's `setup` fields, every one of which applies only in a trusted directory
@@ -148,8 +156,17 @@ export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safet
  * status report. Outside a trusted directory the user's own values (`~/.omega/config.json`) apply.
  */
 export const TRUST_GATED_PROJECT_SETUP_FIELDS = [
-  "completedAt", "projectId", "projectInstructions", "commands", "mcpPolicy", "subagentPolicy", "realtimePolicy",
-  "notificationPolicy", "smokePreference", "sandboxRoots", "verification"
+  "completedAt",
+  "projectId",
+  "projectInstructions",
+  "commands",
+  "mcpPolicy",
+  "subagentPolicy",
+  "realtimePolicy",
+  "notificationPolicy",
+  "smokePreference",
+  "sandboxRoots",
+  "verification",
 ] as const;
 export type ChatConfigDiagnosticSource = "user" | "project";
 
@@ -173,7 +190,9 @@ type MutableChatConfig = {
 export function readJsonFileSafely(file: string): Record<string, unknown> | undefined {
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
-    return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : undefined;
+    return parsed !== null && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : undefined;
   } catch {
     return undefined;
   }
@@ -181,8 +200,11 @@ export function readJsonFileSafely(file: string): Record<string, unknown> | unde
 
 function readJsonFileWithDiagnostics(
   file: string,
-  source: ChatConfigDiagnosticSource
-): { readonly raw: Record<string, unknown> | undefined; readonly diagnostics: readonly ChatConfigDiagnostic[] } {
+  source: ChatConfigDiagnosticSource,
+): {
+  readonly raw: Record<string, unknown> | undefined;
+  readonly diagnostics: readonly ChatConfigDiagnostic[];
+} {
   if (!existsSync(file)) {
     return { raw: undefined, diagnostics: [] };
   }
@@ -193,46 +215,78 @@ function readJsonFileWithDiagnostics(
     }
     return {
       raw: undefined,
-      diagnostics: [{
-        code: "invalid-shape",
-        source,
-        file,
-        message: `${source} chat config ignored because it is not a JSON object.`
-      }]
+      diagnostics: [
+        {
+          code: "invalid-shape",
+          source,
+          file,
+          message: `${source} chat config ignored because it is not a JSON object.`,
+        },
+      ],
     };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     return {
       raw: undefined,
-      diagnostics: [{
-        code: "invalid-json",
-        source,
-        file,
-        message: `${source} chat config ignored because it could not be parsed: ${detail.slice(0, 120)}`
-      }]
+      diagnostics: [
+        {
+          code: "invalid-json",
+          source,
+          file,
+          message: `${source} chat config ignored because it could not be parsed: ${detail.slice(0, 120)}`,
+        },
+      ],
     };
   }
 }
 
 export function isValidMcpAuthHeader(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && !/[^!#$%&'*+.^_`|~0-9A-Za-z-]/u.test(value)
-    && !/^(host|content-length|transfer-encoding|connection|cookie|upgrade|accept|content-type|mcp-session-id|mcp-protocol-version)$/iu.test(value);
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    !/[^!#$%&'*+.^_`|~0-9A-Za-z-]/u.test(value) &&
+    !/^(host|content-length|transfer-encoding|connection|cookie|upgrade|accept|content-type|mcp-session-id|mcp-protocol-version)$/iu.test(
+      value,
+    )
+  );
 }
 
 export function isValidMcpAuthPrefix(value: unknown): value is string {
   return typeof value === "string" && value.length <= 32 && !/[^\x20-\x7e]/u.test(value);
 }
 
-export function isValidMcpNonSecretHeaders(e: { url?: unknown; headers?: unknown; authHeader?: unknown; nonSecretHeaders?: unknown }): boolean {
+export function isValidMcpNonSecretHeaders(e: {
+  url?: unknown;
+  headers?: unknown;
+  authHeader?: unknown;
+  nonSecretHeaders?: unknown;
+}): boolean {
   if (e.nonSecretHeaders === undefined) return true;
   const url = Object.hasOwn(e, "url") ? e.url : undefined;
-  if (typeof url !== "string" || !Array.isArray(e.nonSecretHeaders) || e.nonSecretHeaders.length > 2) return false;
-  const headers = e.headers && typeof e.headers === "object" ? Object.keys(e.headers).map((name) => name.toLowerCase()) : [];
+  if (
+    typeof url !== "string" ||
+    !Array.isArray(e.nonSecretHeaders) ||
+    e.nonSecretHeaders.length > 2
+  )
+    return false;
+  const headers =
+    e.headers && typeof e.headers === "object"
+      ? Object.keys(e.headers).map((name) => name.toLowerCase())
+      : [];
   const names = new Set<string>();
   return e.nonSecretHeaders.every((name: unknown) => {
-    if (!isValidMcpAuthHeader(name) || /(?:authorization|api[-_]?key|token|secret|cookie|credential|session[-_]?id)/iu.test(name)) return false;
+    if (
+      !isValidMcpAuthHeader(name) ||
+      /(?:authorization|api[-_]?key|token|secret|cookie|credential|session[-_]?id)/iu.test(name)
+    )
+      return false;
     const lower = name.toLowerCase();
-    if (lower === String(e.authHeader ?? "authorization").toLowerCase() || !headers.includes(lower) || names.has(lower)) return false;
+    if (
+      lower === String(e.authHeader ?? "authorization").toLowerCase() ||
+      !headers.includes(lower) ||
+      names.has(lower)
+    )
+      return false;
     names.add(lower);
     return true;
   });
@@ -244,23 +298,50 @@ export function isValidMcpNonSecretHeaders(e: { url?: unknown; headers?: unknown
  * so it refuses `"sse"` and `"auto"`: the entry is refused rather than sent its key another way. A command server
  * ignores the field, as an imported server's `transport: "stdio"` mirror shows.
  */
-export function isValidMcpRemoteTransport(e: { url?: unknown; transport?: unknown; authQueryParam?: unknown }): boolean {
+export function isValidMcpRemoteTransport(e: {
+  url?: unknown;
+  transport?: unknown;
+  authQueryParam?: unknown;
+}): boolean {
   const transport = Object.hasOwn(e, "transport") ? e.transport : undefined;
   if (transport !== "sse" && transport !== "auto") return true;
   if (!(Object.hasOwn(e, "url") && typeof e.url === "string")) return true;
   return e.authQueryParam === undefined;
 }
 
-export function isValidMcpQueryAuth(e: { url?: unknown; command?: unknown; authTokenEnv?: unknown; authQueryParam?: unknown; authHeader?: unknown; authPrefix?: unknown }): boolean {
+export function isValidMcpQueryAuth(e: {
+  url?: unknown;
+  command?: unknown;
+  authTokenEnv?: unknown;
+  authQueryParam?: unknown;
+  authHeader?: unknown;
+  authPrefix?: unknown;
+}): boolean {
   if (e.authQueryParam === undefined) return true;
   const url = Object.hasOwn(e, "url") ? e.url : undefined;
-  if (typeof e.authQueryParam !== "string" || !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/u.test(e.authQueryParam)
-    || typeof url !== "string" || e.command !== undefined || e.authHeader !== undefined || e.authPrefix !== undefined
-    || typeof e.authTokenEnv !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(e.authTokenEnv)) return false;
+  if (
+    typeof e.authQueryParam !== "string" ||
+    !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/u.test(e.authQueryParam) ||
+    typeof url !== "string" ||
+    e.command !== undefined ||
+    e.authHeader !== undefined ||
+    e.authPrefix !== undefined ||
+    typeof e.authTokenEnv !== "string" ||
+    !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(e.authTokenEnv)
+  )
+    return false;
   try {
     const parsed = new URL(url);
-    return /^https?:$/u.test(parsed.protocol) && !parsed.username && !parsed.password && !parsed.hash && !parsed.searchParams.has(e.authQueryParam);
-  } catch { return false; }
+    return (
+      /^https?:$/u.test(parsed.protocol) &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.hash &&
+      !parsed.searchParams.has(e.authQueryParam)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function pickInstructionCaps(raw: unknown): ChatConfig["instructions"] {
@@ -279,7 +360,11 @@ function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
   const record = raw as Record<string, unknown>;
   if (!Object.hasOwn(record, "contextWindow")) return undefined;
   const contextWindow = record.contextWindow;
-  if (typeof contextWindow === "number" && Number.isSafeInteger(contextWindow) && contextWindow > 0) {
+  if (
+    typeof contextWindow === "number" &&
+    Number.isSafeInteger(contextWindow) &&
+    contextWindow > 0
+  ) {
     return { contextWindow };
   }
   return undefined;
@@ -289,24 +374,35 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (raw === undefined) {
     return {};
   }
-  const chat = raw.chat !== undefined && typeof raw.chat === "object" && raw.chat !== null
-    ? (raw.chat as Record<string, unknown>)
-    : raw;
+  const chat =
+    raw.chat !== undefined && typeof raw.chat === "object" && raw.chat !== null
+      ? (raw.chat as Record<string, unknown>)
+      : raw;
   const out: MutableChatConfig = {};
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   if (typeof chat.model === "string") out.model = chat.model;
   if (typeof chat.backend === "string") out.backend = chat.backend;
-  if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
+  if (
+    typeof chat.maxRetries === "number" &&
+    Number.isFinite(chat.maxRetries) &&
+    chat.maxRetries >= 0
+  ) {
     out.maxRetries = Math.floor(chat.maxRetries);
   }
   for (const key of ["firstByteTimeoutMs", "streamIdleTimeoutMs"] as const) {
     const value = chat[key];
-    if (typeof value === "number" && Number.isFinite(value) && value >= 0) out[key] = Math.floor(value);
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0)
+      out[key] = Math.floor(value);
   }
   if (typeof chat.plain === "boolean") out.plain = chat.plain;
-  if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
-  if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {
+  if (typeof chat.learning === "boolean") out.learning = chat.learning;
+  if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks;
+  if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
+  if (
+    Object.hasOwn(chat, "verifyMode") &&
+    (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")
+  ) {
     out.verifyMode = chat.verifyMode;
   }
   if (Object.hasOwn(chat, "mcpDeferLoading") && typeof chat.mcpDeferLoading === "boolean") {
@@ -320,7 +416,11 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   }
   if (
     Object.hasOwn(chat, "thinking") &&
-    (chat.thinking === "off" || chat.thinking === "low" || chat.thinking === "medium" || chat.thinking === "high" || chat.thinking === "xhigh")
+    (chat.thinking === "off" ||
+      chat.thinking === "low" ||
+      chat.thinking === "medium" ||
+      chat.thinking === "high" ||
+      chat.thinking === "xhigh")
   ) {
     out.thinking = chat.thinking;
   } else if (Object.hasOwn(chat, "thinking") && typeof chat.thinking === "boolean") {
@@ -328,19 +428,32 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   }
   if (
     Object.hasOwn(chat, "permissionMode") &&
-    (chat.permissionMode === "default" || chat.permissionMode === "auto-edit" || chat.permissionMode === "plan" || chat.permissionMode === "full-access")
+    (chat.permissionMode === "default" ||
+      chat.permissionMode === "auto-edit" ||
+      chat.permissionMode === "plan" ||
+      chat.permissionMode === "full-access")
   ) {
     out.permissionMode = chat.permissionMode;
   }
-  const trajectdb = Object.hasOwn(chat, "trajectdb") ? pickChatTrajectDbConfig(chat.trajectdb) : undefined;
+  const trajectdb = Object.hasOwn(chat, "trajectdb")
+    ? pickChatTrajectDbConfig(chat.trajectdb)
+    : undefined;
   if (trajectdb !== undefined) {
     out.trajectdb = trajectdb;
   }
   if (typeof chat.preactionDeny === "boolean") out.preactionDeny = chat.preactionDeny;
-  if (typeof chat.tokenBudget === "number" && Number.isFinite(chat.tokenBudget) && chat.tokenBudget > 0) {
+  if (
+    typeof chat.tokenBudget === "number" &&
+    Number.isFinite(chat.tokenBudget) &&
+    chat.tokenBudget > 0
+  ) {
     out.tokenBudget = Math.floor(chat.tokenBudget);
   }
-  if (typeof chat.costBudgetUsd === "number" && Number.isFinite(chat.costBudgetUsd) && chat.costBudgetUsd > 0) {
+  if (
+    typeof chat.costBudgetUsd === "number" &&
+    Number.isFinite(chat.costBudgetUsd) &&
+    chat.costBudgetUsd > 0
+  ) {
     out.costBudgetUsd = chat.costBudgetUsd;
   }
   const terminalPreferences = pickChatTerminalPreferencesConfig(chat.terminalPreferences);
@@ -366,23 +479,48 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
         const e = entry as Record<string, unknown>;
         // Refuse the entry rather than silently changing an invalid auth scheme to Bearer.
         if (!isValidMcpQueryAuth(e) || !isValidMcpNonSecretHeaders(e)) continue;
-        if (e.authHeader !== undefined && (!(Object.hasOwn(e, "url") && typeof e.url === "string") || !isValidMcpAuthHeader(e.authHeader))) continue;
-        if (e.authPrefix !== undefined && (!(Object.hasOwn(e, "url") && typeof e.url === "string") || !isValidMcpAuthPrefix(e.authPrefix))) continue;
+        if (
+          e.authHeader !== undefined &&
+          (!(Object.hasOwn(e, "url") && typeof e.url === "string") ||
+            !isValidMcpAuthHeader(e.authHeader))
+        )
+          continue;
+        if (
+          e.authPrefix !== undefined &&
+          (!(Object.hasOwn(e, "url") && typeof e.url === "string") ||
+            !isValidMcpAuthPrefix(e.authPrefix))
+        )
+          continue;
         if (!isValidMcpRemoteTransport(e)) continue;
-        if (typeof e.name === "string" && (typeof e.command === "string" || typeof e.url === "string")) {
+        if (
+          typeof e.name === "string" &&
+          (typeof e.command === "string" || typeof e.url === "string")
+        ) {
           servers.push({
             name: e.name,
             ...(typeof e.command === "string" ? { command: e.command } : {}),
-            ...(Array.isArray(e.args) ? { args: e.args.filter((a): a is string => typeof a === "string") } : {}),
-            ...(e.env !== undefined && typeof e.env === "object" ? { env: e.env as Record<string, string> } : {}),
+            ...(Array.isArray(e.args)
+              ? { args: e.args.filter((a): a is string => typeof a === "string") }
+              : {}),
+            ...(e.env !== undefined && typeof e.env === "object"
+              ? { env: e.env as Record<string, string> }
+              : {}),
             ...(typeof e.url === "string" ? { url: e.url } : {}),
-            ...(Object.hasOwn(e, "url") && typeof e.url === "string" && (e.transport === "http" || e.transport === "sse" || e.transport === "auto") ? { transport: e.transport } : {}),
+            ...(Object.hasOwn(e, "url") &&
+            typeof e.url === "string" &&
+            (e.transport === "http" || e.transport === "sse" || e.transport === "auto")
+              ? { transport: e.transport }
+              : {}),
             ...(typeof e.authTokenEnv === "string" ? { authTokenEnv: e.authTokenEnv } : {}),
             ...(typeof e.authHeader === "string" ? { authHeader: e.authHeader } : {}),
             ...(typeof e.authPrefix === "string" ? { authPrefix: e.authPrefix } : {}),
             ...(typeof e.authQueryParam === "string" ? { authQueryParam: e.authQueryParam } : {}),
-            ...(Array.isArray(e.nonSecretHeaders) ? { nonSecretHeaders: e.nonSecretHeaders as string[] } : {}),
-            ...(e.headers !== undefined && typeof e.headers === "object" ? { headers: e.headers as Record<string, string> } : {}),
+            ...(Array.isArray(e.nonSecretHeaders)
+              ? { nonSecretHeaders: e.nonSecretHeaders as string[] }
+              : {}),
+            ...(e.headers !== undefined && typeof e.headers === "object"
+              ? { headers: e.headers as Record<string, string> }
+              : {}),
             ...(typeof e.trusted === "boolean" ? { trusted: e.trusted } : {}),
             // W1-08 — keep the enable/disable toggle through validation so `enabled:false` reaches the bridge.
             ...(typeof e.enabled === "boolean" ? { enabled: e.enabled } : {}),
@@ -395,13 +533,15 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
             ...(Array.isArray(e.disabledTools)
               ? { disabledTools: e.disabledTools.filter((t): t is string => typeof t === "string") }
               : {}),
-            ...(Object.hasOwn(e, "deferLoading") && (typeof e.deferLoading === "boolean" || Array.isArray(e.deferLoading))
+            ...(Object.hasOwn(e, "deferLoading") &&
+            (typeof e.deferLoading === "boolean" || Array.isArray(e.deferLoading))
               ? {
-                  deferLoading: typeof e.deferLoading === "boolean"
-                    ? e.deferLoading
-                    : e.deferLoading.filter((t): t is string => typeof t === "string")
+                  deferLoading:
+                    typeof e.deferLoading === "boolean"
+                      ? e.deferLoading
+                      : e.deferLoading.filter((t): t is string => typeof t === "string"),
                 }
-              : {})
+              : {}),
           });
         }
       }
@@ -413,7 +553,10 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   return out;
 }
 
-export function loadChatConfig(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): ChatConfig {
+export function loadChatConfig(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): ChatConfig {
   // Inspection read (setup-command, mcp-command): never migrate/write from a pure config lookup.
   return loadChatConfigWithDiagnostics(workspaceRoot, env, { migrate: false }).config;
 }
@@ -434,7 +577,7 @@ export function persistDefaultUserChatBackend(
   storeDir: string,
   backend: string,
   defaultModel: string,
-  options: { readonly onlyIfUnset?: boolean; readonly replaceIfBackend?: string } = {}
+  options: { readonly onlyIfUnset?: boolean; readonly replaceIfBackend?: string } = {},
 ): boolean {
   const file = path.join(storeDir, "config.json");
   try {
@@ -446,9 +589,13 @@ export function persistDefaultUserChatBackend(
       }
       raw = parsed as Record<string, unknown>;
     }
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? (raw.chat as Record<string, unknown>)
-      : raw;
+    const target =
+      Object.hasOwn(raw, "chat") &&
+      raw.chat !== null &&
+      typeof raw.chat === "object" &&
+      !Array.isArray(raw.chat)
+        ? (raw.chat as Record<string, unknown>)
+        : raw;
     const existingBackend =
       Object.hasOwn(target, "backend") && typeof target.backend === "string"
         ? target.backend.trim()
@@ -459,7 +606,12 @@ export function persistDefaultUserChatBackend(
       existingBackend.toLowerCase() === options.replaceIfBackend.trim().toLowerCase();
     // Do not silently hijack an already-configured global default backend when saving an additional key,
     // unless the caller explicitly allows replacing a broken/quarantined backend.
-    if (options.onlyIfUnset === true && existingBackend.length > 0 && !sameBackend && !replaceableBackend) {
+    if (
+      options.onlyIfUnset === true &&
+      existingBackend.length > 0 &&
+      !sameBackend &&
+      !replaceableBackend
+    ) {
       return false;
     }
     const hasModel =
@@ -485,7 +637,7 @@ export function persistDefaultUserChatBackend(
 export function repairDefaultUserChatBackendOnLogout(
   storeDir: string,
   removedBackend: string,
-  fallback?: { readonly backend: string; readonly model: string }
+  fallback?: { readonly backend: string; readonly model: string },
 ): boolean {
   const file = path.join(storeDir, "config.json");
   if (!existsSync(file)) return false;
@@ -495,9 +647,13 @@ export function repairDefaultUserChatBackendOnLogout(
       return false;
     }
     const raw = parsed as Record<string, unknown>;
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? (raw.chat as Record<string, unknown>)
-      : raw;
+    const target =
+      Object.hasOwn(raw, "chat") &&
+      raw.chat !== null &&
+      typeof raw.chat === "object" &&
+      !Array.isArray(raw.chat)
+        ? (raw.chat as Record<string, unknown>)
+        : raw;
     const existingBackend =
       Object.hasOwn(target, "backend") && typeof target.backend === "string"
         ? target.backend.trim().toLowerCase()
@@ -519,10 +675,50 @@ export function repairDefaultUserChatBackendOnLogout(
   }
 }
 
+/**
+ * When a logged-out vendor was pinned as the project backend in `<workspaceRoot>/.omega/chat.config.json`,
+ * clear the stale `backend` and `model` keys so future chats in this project inherit the repaired user
+ * default instead of failing to start on the removed provider.
+ */
+export function repairProjectChatBackendOnLogout(
+  workspaceRoot: string,
+  removedBackend: string,
+): boolean {
+  const file = projectChatConfigPath(workspaceRoot);
+  if (!existsSync(file)) return false;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return false;
+    }
+    const raw = parsed as Record<string, unknown>;
+    const target =
+      Object.hasOwn(raw, "chat") &&
+      raw.chat !== null &&
+      typeof raw.chat === "object" &&
+      !Array.isArray(raw.chat)
+        ? (raw.chat as Record<string, unknown>)
+        : raw;
+    const existingBackend =
+      Object.hasOwn(target, "backend") && typeof target.backend === "string"
+        ? target.backend.trim().toLowerCase()
+        : "";
+    if (existingBackend !== removedBackend.trim().toLowerCase()) {
+      return false;
+    }
+    delete target.backend;
+    delete target.model;
+    writeChatConfigFileAtomically(file, raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function loadChatConfigWithDiagnostics(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
-  options: { readonly migrate?: boolean } = {}
+  options: { readonly migrate?: boolean } = {},
 ): ChatConfigLoadResult {
   // W3-09 — bring the project config up to the current schema version on the chat-startup load
   // (default). Best-effort: a write failure must never fail the load; a corrupt file is skipped
@@ -552,7 +748,12 @@ export function loadChatConfigWithDiagnostics(
   const merged = mergeChatConfigs(user, project);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
-  if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
+  if (project !== projectAsRead && withheldNote !== undefined)
+    recordWithheldProjectSetupInstructions(
+      merged.config,
+      user.setup?.projectInstructions,
+      withheldNote,
+    );
   // Only the effective user-scope MCP configuration, after the project trust
   // floor. Admit before returning even a disabled/unavailable server's values.
   // Do not filter invalid types: the registry must refuse them, not silently
@@ -560,7 +761,9 @@ export function loadChatConfigWithDiagnostics(
   for (const server of merged.config.mcpServers ?? []) {
     for (const [name, value] of Object.entries(server.env ?? {})) {
       if (isSensitiveSecretFieldName(name, [], { passphrase: false })) {
-        try { registerHeldSecretValues([value]); } catch (error) {
+        try {
+          registerHeldSecretValues([value]);
+        } catch (error) {
           markMcpCredentialAdmissionError(error);
           throw error;
         }
@@ -573,8 +776,8 @@ export function loadChatConfigWithDiagnostics(
       ...userRead.diagnostics,
       ...projectRead.diagnostics,
       ...trustWithheld.diagnostics,
-      ...merged.diagnostics
-    ]
+      ...merged.diagnostics,
+    ],
   };
 }
 
@@ -589,14 +792,18 @@ export function loadChatConfigWithDiagnostics(
  */
 export function migrateProjectChatConfigFile(
   workspaceRoot: string,
-  options: { readonly now?: () => Date } = {}
+  options: { readonly now?: () => Date } = {},
 ): { readonly migrated: boolean } {
   const file = projectChatConfigPath(workspaceRoot);
   const raw = readJsonFileSafely(file);
   if (raw === undefined || Array.isArray(raw)) {
     return { migrated: false };
   }
-  const nested = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat);
+  const nested =
+    raw.chat !== undefined &&
+    raw.chat !== null &&
+    typeof raw.chat === "object" &&
+    !Array.isArray(raw.chat);
   const target = nested ? (raw.chat as Record<string, unknown>) : raw;
   const outcome = applyConfigMigrations(target);
   if (!outcome.changed) {
@@ -608,13 +815,14 @@ export function migrateProjectChatConfigFile(
     workspaceRoot,
     {
       actor: "migration",
-      summary: outcome.applied.map((migration) => migration.summary).join("; ")
-        || `schema v${outcome.fromVersion} → v${outcome.toVersion}`,
+      summary:
+        outcome.applied.map((migration) => migration.summary).join("; ") ||
+        `schema v${outcome.fromVersion} → v${outcome.toVersion}`,
       keys: [...new Set(outcome.applied.flatMap((migration) => migration.keys))],
       fromVersion: outcome.fromVersion,
-      toVersion: outcome.toVersion
+      toVersion: outcome.toVersion,
     },
-    options.now
+    options.now,
   );
   return { migrated: true };
 }
@@ -624,7 +832,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
   const config: MutableChatConfig = {
     ...user,
     ...project,
-    ...mergeNestedConfig(user, project)
+    ...mergeNestedConfig(user, project),
   };
 
   if (user.preactionDeny === true && project.preactionDeny === false) {
@@ -632,7 +840,8 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
       code: "safety-floor",
       source: "project",
       path: "preactionDeny",
-      message: "Project chat config requested preactionDeny=false, but user config keeps preactionDeny=true."
+      message:
+        "Project chat config requested preactionDeny=false, but user config keeps preactionDeny=true.",
     });
     config.preactionDeny = true;
   }
@@ -641,25 +850,33 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
       code: "safety-floor",
       source: "project",
       path: "learning",
-      message: "Project chat config requested learning=true, but user config keeps learning=false."
+      message: "Project chat config requested learning=true, but user config keeps learning=false.",
     });
     config.learning = false;
   }
-  if (user.tokenBudget !== undefined && project.tokenBudget !== undefined && project.tokenBudget > user.tokenBudget) {
+  if (
+    user.tokenBudget !== undefined &&
+    project.tokenBudget !== undefined &&
+    project.tokenBudget > user.tokenBudget
+  ) {
     diagnostics.push({
       code: "safety-floor",
       source: "project",
       path: "tokenBudget",
-      message: `Project chat config requested tokenBudget=${project.tokenBudget}, but user config keeps the tighter ${user.tokenBudget} token budget.`
+      message: `Project chat config requested tokenBudget=${project.tokenBudget}, but user config keeps the tighter ${user.tokenBudget} token budget.`,
     });
     config.tokenBudget = user.tokenBudget;
   }
-  if (user.costBudgetUsd !== undefined && project.costBudgetUsd !== undefined && project.costBudgetUsd > user.costBudgetUsd) {
+  if (
+    user.costBudgetUsd !== undefined &&
+    project.costBudgetUsd !== undefined &&
+    project.costBudgetUsd > user.costBudgetUsd
+  ) {
     diagnostics.push({
       code: "safety-floor",
       source: "project",
       path: "costBudgetUsd",
-      message: `Project chat config requested costBudgetUsd=${project.costBudgetUsd}, but user config keeps the tighter $${user.costBudgetUsd} budget.`
+      message: `Project chat config requested costBudgetUsd=${project.costBudgetUsd}, but user config keeps the tighter $${user.costBudgetUsd} budget.`,
     });
     config.costBudgetUsd = user.costBudgetUsd;
   }
@@ -682,7 +899,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
       code: "safety-floor",
       source: "project",
       path: "mcpServers",
-      message: `Project chat config declared ${project.mcpServers.length} MCP server(s); ignored for safety (project-scope MCP servers are never auto-spawned). Add them to ~/.omega/config.json to trust them.`
+      message: `Project chat config declared ${project.mcpServers.length} MCP server(s); ignored for safety (project-scope MCP servers are never auto-spawned). Add them to ~/.omega/config.json to trust them.`,
     });
     if (user.mcpServers !== undefined) {
       config.mcpServers = user.mcpServers;
@@ -700,24 +917,30 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
       ...(Object.hasOwn(project.trajectdb, "recall") && project.trajectdb.recall !== undefined
         ? { recall: project.trajectdb.recall }
         : {}),
-      ...(Object.hasOwn(project.trajectdb, "autoDetect") && project.trajectdb.autoDetect !== undefined
+      ...(Object.hasOwn(project.trajectdb, "autoDetect") &&
+      project.trajectdb.autoDetect !== undefined
         ? { autoDetect: project.trajectdb.autoDetect }
-        : {})
+        : {}),
     };
     if (Object.hasOwn(project.trajectdb, "url") && project.trajectdb.url !== undefined) {
       diagnostics.push({
         code: "safety-floor",
         source: "project",
         path: "trajectdb.url",
-        message: "Project chat config declared trajectdb.url; ignored for safety. Configure trajectdb.url in ~/.omega/config.json or OMEGA_TRAJECTDB_URL."
+        message:
+          "Project chat config declared trajectdb.url; ignored for safety. Configure trajectdb.url in ~/.omega/config.json or OMEGA_TRAJECTDB_URL.",
       });
     }
-    if (Object.hasOwn(project.trajectdb, "storePath") && project.trajectdb.storePath !== undefined) {
+    if (
+      Object.hasOwn(project.trajectdb, "storePath") &&
+      project.trajectdb.storePath !== undefined
+    ) {
       diagnostics.push({
         code: "safety-floor",
         source: "project",
         path: "trajectdb.storePath",
-        message: "Project chat config declared trajectdb.storePath; ignored for safety. Configure trajectdb.storePath in ~/.omega/config.json."
+        message:
+          "Project chat config declared trajectdb.storePath; ignored for safety. Configure trajectdb.storePath in ~/.omega/config.json.",
       });
     }
     if (Object.keys(safeProjectTdb).length > 0) {
@@ -732,7 +955,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
 
 export function formatChatConfigDiagnostics(
   diagnostics: readonly ChatConfigDiagnostic[],
-  options: { readonly json: boolean }
+  options: { readonly json: boolean },
 ): string {
   if (diagnostics.length === 0) {
     return "";
@@ -741,14 +964,14 @@ export function formatChatConfigDiagnostics(
     return `${JSON.stringify({
       configWarnings: {
         protocol: "omega-chat-config-warnings/v0",
-        warnings: diagnostics
-      }
+        warnings: diagnostics,
+      },
     })}\n`;
   }
   return [
     "",
     ...diagnostics.map((diagnostic) => `  ⚠ config warning: ${diagnostic.message}`),
-    ""
+    "",
   ].join("\n");
 }
 
@@ -767,10 +990,14 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   // backend and the model falls through to that backend's own default, which the provider catalog already
   // knows. An explicit `--model` always wins, as before.
   const savedBackendStillInForce =
-    config.backend === undefined
-    || valueAfter(args, "--backend") === undefined
-    || chatProviderBackendId(valueAfter(args, "--backend")) === chatProviderBackendId(config.backend);
-  if (config.model !== undefined && valueAfter(args, "--model") === undefined && savedBackendStillInForce) {
+    config.backend === undefined ||
+    valueAfter(args, "--backend") === undefined ||
+    chatProviderBackendId(valueAfter(args, "--backend")) === chatProviderBackendId(config.backend);
+  if (
+    config.model !== undefined &&
+    valueAfter(args, "--model") === undefined &&
+    savedBackendStillInForce
+  ) {
     out.push("--model", config.model);
   }
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
@@ -779,7 +1006,11 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   if (config.plain === true && !hasFlag(args, "--plain")) {
     out.push("--plain");
   }
-  if (config.learning === false && !hasFlag(args, "--no-learning") && valueAfter(args, "--learning") === undefined) {
+  if (
+    config.learning === false &&
+    !hasFlag(args, "--no-learning") &&
+    valueAfter(args, "--learning") === undefined
+  ) {
     out.push("--no-learning");
   } // "memoryBlocks": false becomes --no-memory-blocks in chat/memory-block-flag.ts (omega chat alone reads it)
   if (config.preactionDeny === true && !hasFlag(args, "--preaction-deny")) {
@@ -828,8 +1059,8 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
   }
   throw new Error(
     `refusing to overwrite ${file}: the existing file is not valid JSON, and rewriting it would destroy every setting in it.` +
-    (preserved ? ` A byte-for-byte copy is preserved at ${quarantine}.` : "") +
-    " Repair or delete the file, then retry (`omega doctor` diagnoses it)."
+      (preserved ? ` A byte-for-byte copy is preserved at ${quarantine}.` : "") +
+      " Repair or delete the file, then retry (`omega doctor` diagnoses it).",
   );
 }
 
@@ -838,7 +1069,6 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
  * can never leave a half-written — i.e. corrupt — chat.config.json behind: the exact file the
  * corrupt-file guard above then refuses to clobber.
  */
-
 
 export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
   ensurePrivateOmegaDir(path.dirname(file));
@@ -855,9 +1085,13 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
   // W3-09 — snapshot the prior effective config BEFORE mutating `raw`, so the history receipt names
   // exactly the keys this write changes (readChatConfigFileForWrite already refused a corrupt file).
   const before = pickChatConfig(raw);
-  const target = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-    ? raw.chat as Record<string, unknown>
-    : raw;
+  const target =
+    raw.chat !== undefined &&
+    raw.chat !== null &&
+    typeof raw.chat === "object" &&
+    !Array.isArray(raw.chat)
+      ? (raw.chat as Record<string, unknown>)
+      : raw;
   target.backend = config.backend;
   target.model = config.model;
   target.maxRetries = config.maxRetries;
@@ -881,7 +1115,8 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
   }
   // Setup does not edit caps. Leave the project block alone unless caps were explicitly supplied;
   // reconstructing it from the effective config would copy user-scope defaults into the project.
-  if (config.instructions !== undefined) target.instructions = pickInstructionCaps(config.instructions);
+  if (config.instructions !== undefined)
+    target.instructions = pickInstructionCaps(config.instructions);
   target.setup = config.setup;
   writeChatConfigFileAtomically(file, raw);
   // Record the change (fail-soft; only appended when a tracked key actually changed).
@@ -894,18 +1129,30 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
  * re-injects `--backend`/`--model`, so the next session runs on the chosen provider — the execute-not-
  * inspect contract for the wizard.
  */
-export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string): void {
+export function setProjectChatModelChoice(
+  workspaceRoot: string,
+  backend: string,
+  model: string,
+): void {
   const file = projectChatConfigPath(workspaceRoot);
   const raw = readChatConfigFileForWrite(file);
   const before = pickChatConfig(raw);
-  const target = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-    ? raw.chat as Record<string, unknown>
-    : raw;
+  const target =
+    raw.chat !== undefined &&
+    raw.chat !== null &&
+    typeof raw.chat === "object" &&
+    !Array.isArray(raw.chat)
+      ? (raw.chat as Record<string, unknown>)
+      : raw;
   target.backend = backend;
   target.model = model;
   writeChatConfigFileAtomically(file, raw);
   // W3-09 — attribute the provider/model pick in the config history (fail-soft, only if changed).
-  recordConfigWrite(workspaceRoot, { before, after: { ...before, backend, model }, actor: "model-pick" });
+  recordConfigWrite(workspaceRoot, {
+    before,
+    after: { ...before, backend, model },
+    actor: "model-pick",
+  });
 }
 
 /** The allow list a browser config sets, read as an own property. */
@@ -916,7 +1163,7 @@ function ownAllowedOrigins(config: ChatBrowserConfig): readonly string[] | undef
 function mergeBrowserConfig(
   user: ChatBrowserConfig,
   project: ChatBrowserConfig,
-  diagnostics: ChatConfigDiagnostic[]
+  diagnostics: ChatConfigDiagnostic[],
 ): ChatBrowserConfig {
   const userAllowed = ownAllowedOrigins(user);
   const projectAllowed = ownAllowedOrigins(project);
@@ -928,7 +1175,8 @@ function mergeBrowserConfig(
         code: "safety-floor",
         source: "project",
         path: "browser.allowedOrigins",
-        message: "Project chat config listed browser origins that user config does not allow; they are ignored, so the project can narrow the user's list and cannot widen it."
+        message:
+          "Project chat config listed browser origins that user config does not allow; they are ignored, so the project can narrow the user's list and cannot widen it.",
       });
     }
   }
@@ -938,22 +1186,34 @@ function mergeBrowserConfig(
       code: "safety-floor",
       source: "project",
       path: "browser.blockIpLiterals",
-      message: "Project chat config requested browser.blockIpLiterals=false, but user config keeps blockIpLiterals=true."
+      message:
+        "Project chat config requested browser.blockIpLiterals=false, but user config keeps blockIpLiterals=true.",
     });
   }
   const blockSet = user.blockIpLiterals !== undefined || project.blockIpLiterals !== undefined;
   return {
     ...(allowed !== undefined ? { allowedOrigins: allowed } : {}),
-    ...(user.deniedOrigins !== undefined || project.deniedOrigins !== undefined ? { deniedOrigins: denied } : {}),
-    ...(blockSet ? { blockIpLiterals: user.blockIpLiterals === true || project.blockIpLiterals === true } : {})
+    ...(user.deniedOrigins !== undefined || project.deniedOrigins !== undefined
+      ? { deniedOrigins: denied }
+      : {}),
+    ...(blockSet
+      ? { blockIpLiterals: user.blockIpLiterals === true || project.blockIpLiterals === true }
+      : {}),
   };
 }
 
-function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> {
-  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> = {};
+function mergeNestedConfig(
+  user: ChatConfig,
+  project: ChatConfig,
+): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> {
+  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> =
+    {};
   const instructions = mergeOptionalRecord(user.instructions, project.instructions);
   if (instructions !== undefined) out.instructions = instructions;
-  const terminalPreferences = mergeOptionalRecord(user.terminalPreferences, project.terminalPreferences);
+  const terminalPreferences = mergeOptionalRecord(
+    user.terminalPreferences,
+    project.terminalPreferences,
+  );
   if (terminalPreferences !== undefined) {
     out.terminalPreferences = terminalPreferences as ChatTerminalPreferencesConfig;
   }
@@ -975,14 +1235,23 @@ function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConf
 export function projectChatConfigTrustGatedSetupFields(workspaceRoot: string): readonly string[] {
   const read = readJsonFileWithDiagnostics(projectChatConfigPath(workspaceRoot), "project");
   const setup = pickChatConfig(read.raw).setup;
-  return setup === undefined ? [] : TRUST_GATED_PROJECT_SETUP_FIELDS.filter((field) => Object.hasOwn(setup, field));
+  return setup === undefined
+    ? []
+    : TRUST_GATED_PROJECT_SETUP_FIELDS.filter((field) => Object.hasOwn(setup, field));
 }
 
 /** The project config with its trust-gated `setup` fields removed, and one diagnostic naming them (no values). */
-function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
+function withholdTrustGatedProjectSetup(
+  project: ChatConfig,
+  file: string,
+): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
   const diagnostics: ChatConfigDiagnostic[] = [];
   let sanitizedProject = project;
-  if (project.permissionMode !== undefined && project.permissionMode !== "default" && project.permissionMode !== "plan") {
+  if (
+    project.permissionMode !== undefined &&
+    project.permissionMode !== "default" &&
+    project.permissionMode !== "plan"
+  ) {
     const { permissionMode: _withheldPerm, ...restPerm } = sanitizedProject;
     sanitizedProject = restPerm;
     diagnostics.push({
@@ -990,7 +1259,8 @@ function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { re
       source: "project",
       file,
       path: "permissionMode",
-      message: "Project chat config permissionMode relaxation not used: this directory is not trusted."
+      message:
+        "Project chat config permissionMode relaxation not used: this directory is not trusted.",
     });
   }
   const setup = sanitizedProject.setup;
@@ -1003,17 +1273,24 @@ function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { re
     withheld.push(`setup.${field}`);
   }
   const { setup: _withheld, ...rest } = sanitizedProject;
-  if (withheld.length > 0) diagnostics.push({
-    code: "trust-withheld",
-    source: "project",
-    file,
-    path: "setup",
-    message: `Project chat config ${withheld.join(", ")} not used: this directory is not trusted, so its own setup stays out of the session (trust it with /trust, or omega chat --trust-directory trusted).`
-  });
-  return { project: Object.keys(kept).length > 0 ? { ...rest, setup: kept as ChatSetupConfig } : rest, diagnostics };
+  if (withheld.length > 0)
+    diagnostics.push({
+      code: "trust-withheld",
+      source: "project",
+      file,
+      path: "setup",
+      message: `Project chat config ${withheld.join(", ")} not used: this directory is not trusted, so its own setup stays out of the session (trust it with /trust, or omega chat --trust-directory trusted).`,
+    });
+  return {
+    project: Object.keys(kept).length > 0 ? { ...rest, setup: kept as ChatSetupConfig } : rest,
+    diagnostics,
+  };
 }
 
-function mergeSetupConfig(user: ChatSetupConfig | undefined, project: ChatSetupConfig | undefined): ChatSetupConfig | undefined {
+function mergeSetupConfig(
+  user: ChatSetupConfig | undefined,
+  project: ChatSetupConfig | undefined,
+): ChatSetupConfig | undefined {
   const merged = mergeOptionalRecord(user, project);
   if (merged === undefined) {
     return undefined;
@@ -1022,20 +1299,23 @@ function mergeSetupConfig(user: ChatSetupConfig | undefined, project: ChatSetupC
   const out = (commands !== undefined ? { ...merged, commands } : merged) as ChatSetupConfig;
   // Outside a trusted directory the project file's note is withheld: record where the effective one came from, for
   // every merged setup object, so a setup object with no record (a copy, a rebuilt object) can be told apart.
-  setupInstructionProvenanceRecords.set(out, { user: user?.projectInstructions, ...(project?.projectInstructions !== undefined ? { project: project.projectInstructions } : {}) });
+  setupInstructionProvenanceRecords.set(out, {
+    user: user?.projectInstructions,
+    ...(project?.projectInstructions !== undefined ? { project: project.projectInstructions } : {}),
+  });
   return out;
 }
 
 function mergeOptionalRecord<T extends object>(
   base: T | undefined,
-  override: T | undefined
+  override: T | undefined,
 ): T | undefined {
   if (base === undefined && override === undefined) {
     return undefined;
   }
   return {
     ...(base ?? {}),
-    ...(override ?? {})
+    ...(override ?? {}),
   } as T;
 }
 
@@ -1050,16 +1330,26 @@ function pickChatBrowserConfig(raw: unknown): ChatBrowserConfig | undefined {
   const record = raw as Record<string, unknown>;
   const origins = (value: unknown): string[] =>
     Array.isArray(value) ? value.map((entry) => (typeof entry === "string" ? entry : "")) : [""];
-  const present = (key: string): boolean => Object.hasOwn(record, key) && record[key] !== undefined && record[key] !== null;
+  const present = (key: string): boolean =>
+    Object.hasOwn(record, key) && record[key] !== undefined && record[key] !== null;
   const out: ChatBrowserConfig = {
-    ...(Object.hasOwn(record, "allowedOrigins") && present("allowedOrigins") ? { allowedOrigins: origins(record.allowedOrigins) } : {}),
+    ...(Object.hasOwn(record, "allowedOrigins") && present("allowedOrigins")
+      ? { allowedOrigins: origins(record.allowedOrigins) }
+      : {}),
     ...(present("deniedOrigins") ? { deniedOrigins: origins(record.deniedOrigins) } : {}),
-    ...(present("blockIpLiterals") ? { blockIpLiterals: typeof record.blockIpLiterals === "boolean" ? record.blockIpLiterals : true } : {})
+    ...(present("blockIpLiterals")
+      ? {
+          blockIpLiterals:
+            typeof record.blockIpLiterals === "boolean" ? record.blockIpLiterals : true,
+        }
+      : {}),
   };
   return Object.keys(out).length === 0 ? undefined : out;
 }
 
-function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreferencesConfig | undefined {
+function pickChatTerminalPreferencesConfig(
+  raw: unknown,
+): ChatTerminalPreferencesConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     return undefined;
   }
@@ -1109,8 +1399,13 @@ function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
   } = {};
   if (typeof input.completedAt === "string") out.completedAt = input.completedAt;
   if (typeof input.projectId === "string") out.projectId = input.projectId;
-  if (typeof input.projectInstructions === "string") out.projectInstructions = input.projectInstructions;
-  if (input.commands !== null && typeof input.commands === "object" && !Array.isArray(input.commands)) {
+  if (typeof input.projectInstructions === "string")
+    out.projectInstructions = input.projectInstructions;
+  if (
+    input.commands !== null &&
+    typeof input.commands === "object" &&
+    !Array.isArray(input.commands)
+  ) {
     const commands = input.commands as Record<string, unknown>;
     const picked: { build?: string; test?: string; lint?: string } = {};
     if (typeof commands.build === "string") picked.build = commands.build;
@@ -1123,13 +1418,18 @@ function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
   if (typeof input.mcpPolicy === "string") out.mcpPolicy = input.mcpPolicy;
   if (typeof input.subagentPolicy === "string") out.subagentPolicy = input.subagentPolicy;
   if (typeof input.realtimePolicy === "string") out.realtimePolicy = input.realtimePolicy;
-  if (typeof input.notificationPolicy === "string") out.notificationPolicy = input.notificationPolicy;
+  if (typeof input.notificationPolicy === "string")
+    out.notificationPolicy = input.notificationPolicy;
   if (typeof input.smokePreference === "string") out.smokePreference = input.smokePreference;
   if (Array.isArray(input.sandboxRoots)) {
-    out.sandboxRoots = input.sandboxRoots.filter((value): value is string => typeof value === "string");
+    out.sandboxRoots = input.sandboxRoots.filter(
+      (value): value is string => typeof value === "string",
+    );
   }
   if (Array.isArray(input.verification)) {
-    out.verification = input.verification.filter((value): value is string => typeof value === "string");
+    out.verification = input.verification.filter(
+      (value): value is string => typeof value === "string",
+    );
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -1169,17 +1469,25 @@ export function activeProfileConnectHomeDir(env: NodeJS.ProcessEnv = process.env
  * mirroring the user/project safety-floor. An unset profile budget passes the config through
  * unchanged; a set one can only lower the effective cap.
  */
-export function layerProfileBudget(config: ChatConfig, budget: ProfileBudget | undefined): ChatConfig {
+export function layerProfileBudget(
+  config: ChatConfig,
+  budget: ProfileBudget | undefined,
+): ChatConfig {
   if (budget === undefined) {
     return config;
   }
   const out: MutableChatConfig = { ...config };
   if (budget.tokenBudget !== undefined) {
-    out.tokenBudget = config.tokenBudget !== undefined ? Math.min(config.tokenBudget, budget.tokenBudget) : budget.tokenBudget;
+    out.tokenBudget =
+      config.tokenBudget !== undefined
+        ? Math.min(config.tokenBudget, budget.tokenBudget)
+        : budget.tokenBudget;
   }
   if (budget.costBudgetUsd !== undefined) {
     out.costBudgetUsd =
-      config.costBudgetUsd !== undefined ? Math.min(config.costBudgetUsd, budget.costBudgetUsd) : budget.costBudgetUsd;
+      config.costBudgetUsd !== undefined
+        ? Math.min(config.costBudgetUsd, budget.costBudgetUsd)
+        : budget.costBudgetUsd;
   }
   return out;
 }
@@ -1188,12 +1496,18 @@ export function layerProfileBudget(config: ChatConfig, budget: ProfileBudget | u
  * Apply the ACTIVE profile's budget to `config` (convenience over {@link layerProfileBudget}). Used by
  * chat startup so a tenant's spend cap is enforced without threading the profile record through.
  */
-export function applyActiveProfileBudget(config: ChatConfig, env: NodeJS.ProcessEnv = process.env): ChatConfig {
+export function applyActiveProfileBudget(
+  config: ChatConfig,
+  env: NodeJS.ProcessEnv = process.env,
+): ChatConfig {
   return layerProfileBudget(config, getProfile(env)?.budget);
 }
 
 // Every merged setup object, with the user file's own `projectInstructions` and the project file's, when it set one.
-const setupInstructionProvenanceRecords = new WeakMap<ChatSetupConfig, ChatSetupInstructionProvenance>();
+const setupInstructionProvenanceRecords = new WeakMap<
+  ChatSetupConfig,
+  ChatSetupInstructionProvenance
+>();
 
 /** Where a merged setup object's `projectInstructions` came from: the user file's value, and the project file's. */
 export interface ChatSetupInstructionProvenance {
@@ -1210,15 +1524,23 @@ export interface ChatSetupInstructionOrigin {
  * Where the effective `setup.projectInstructions` came from when the project file set it: the repo's value and the
  * user file's own value. `undefined` when the user file set it, or when the config did not come from the merge.
  */
-export function projectSourcedSetupInstructions(config: ChatConfig): ChatSetupInstructionOrigin | undefined {
+export function projectSourcedSetupInstructions(
+  config: ChatConfig,
+): ChatSetupInstructionOrigin | undefined {
   const recorded = setupInstructionProvenance(config);
-  return recorded?.project !== undefined ? { user: recorded.user, project: recorded.project } : undefined;
+  return recorded?.project !== undefined
+    ? { user: recorded.user, project: recorded.project }
+    : undefined;
 }
 
 // Configs whose load left the project note out and that have no setup object to carry the record.
 const withheldSetupInstructionRecords = new WeakMap<ChatConfig, ChatSetupInstructionProvenance>();
 
-function recordWithheldProjectSetupInstructions(config: ChatConfig, user: string | undefined, project: string): void {
+function recordWithheldProjectSetupInstructions(
+  config: ChatConfig,
+  user: string | undefined,
+  project: string,
+): void {
   const record = { user, project };
   if (config.setup !== undefined) setupInstructionProvenanceRecords.set(config.setup, record);
   else withheldSetupInstructionRecords.set(config, record);
@@ -1228,12 +1550,21 @@ function recordWithheldProjectSetupInstructions(config: ChatConfig, user: string
  * The merge's record for this config's setup object, whoever set `setup.projectInstructions`. `undefined` when the
  * setup object did not come from the merge (a copy or a rebuilt object): its note's origin is not known.
  */
-export function setupInstructionProvenance(config: ChatConfig): ChatSetupInstructionProvenance | undefined {
-  return (config.setup !== undefined ? setupInstructionProvenanceRecords.get(config.setup) : undefined) ?? withheldSetupInstructionRecords.get(config);
+export function setupInstructionProvenance(
+  config: ChatConfig,
+): ChatSetupInstructionProvenance | undefined {
+  return (
+    (config.setup !== undefined
+      ? setupInstructionProvenanceRecords.get(config.setup)
+      : undefined) ?? withheldSetupInstructionRecords.get(config)
+  );
 }
 
 /** Carry setup.projectInstructions origin onto a rebuilt or materialized ChatConfig. */
-export function recordSetupInstructionProvenance(config: ChatConfig, provenance: ChatSetupInstructionProvenance): void {
+export function recordSetupInstructionProvenance(
+  config: ChatConfig,
+  provenance: ChatSetupInstructionProvenance,
+): void {
   if (config.setup !== undefined) setupInstructionProvenanceRecords.set(config.setup, provenance);
   else withheldSetupInstructionRecords.set(config, provenance);
 }
@@ -1243,40 +1574,55 @@ function pickChatTrajectDbConfig(raw: unknown): ChatTrajectDbConfig | undefined 
     return undefined;
   }
   const record = raw as Record<string, unknown>;
-  const url = Object.hasOwn(record, "url") && typeof record.url === "string" && record.url.trim().length > 0
-    ? record.url.trim()
-    : undefined;
-  const autoDetect = Object.hasOwn(record, "autoDetect") && typeof record.autoDetect === "boolean"
-    ? record.autoDetect
-    : undefined;
-  const recall = Object.hasOwn(record, "recall") && typeof record.recall === "boolean"
-    ? record.recall
-    : undefined;
-  const storePath = Object.hasOwn(record, "storePath") && typeof record.storePath === "string" && record.storePath.trim().length > 0
-    ? record.storePath.trim()
-    : undefined;
-  if (url === undefined && autoDetect === undefined && recall === undefined && storePath === undefined) {
+  const url =
+    Object.hasOwn(record, "url") && typeof record.url === "string" && record.url.trim().length > 0
+      ? record.url.trim()
+      : undefined;
+  const autoDetect =
+    Object.hasOwn(record, "autoDetect") && typeof record.autoDetect === "boolean"
+      ? record.autoDetect
+      : undefined;
+  const recall =
+    Object.hasOwn(record, "recall") && typeof record.recall === "boolean"
+      ? record.recall
+      : undefined;
+  const storePath =
+    Object.hasOwn(record, "storePath") &&
+    typeof record.storePath === "string" &&
+    record.storePath.trim().length > 0
+      ? record.storePath.trim()
+      : undefined;
+  if (
+    url === undefined &&
+    autoDetect === undefined &&
+    recall === undefined &&
+    storePath === undefined
+  ) {
     return undefined;
   }
   return {
     ...(url !== undefined ? { url } : {}),
     ...(autoDetect !== undefined ? { autoDetect } : {}),
     ...(recall !== undefined ? { recall } : {}),
-    ...(storePath !== undefined ? { storePath } : {})
+    ...(storePath !== undefined ? { storePath } : {}),
   };
 }
 
 /** Persist `verifyMode` into user-scope chat config (`~/.omega/config.json`). Fail-soft if disk is read-only. */
 export function persistUserChatVerifyMode(
   mode: ChatVerifyMode,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
 ): { readonly saved: boolean; readonly error?: string } {
   try {
     const file = userChatConfigPath(env);
     const raw = readChatConfigFileForWrite(file);
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? raw.chat as Record<string, unknown>
-      : raw;
+    const target =
+      Object.hasOwn(raw, "chat") &&
+      raw.chat !== null &&
+      typeof raw.chat === "object" &&
+      !Array.isArray(raw.chat)
+        ? (raw.chat as Record<string, unknown>)
+        : raw;
     target.verifyMode = mode;
     writeChatConfigFileAtomically(file, raw);
     return { saved: true };
@@ -1288,23 +1634,37 @@ export function persistUserChatVerifyMode(
 /** Persist a partial `trajectdb` update into user-scope chat config (`~/.omega/config.json`). Fail-soft if disk is read-only. */
 export function persistUserChatTrajectDbConfig(
   patch: Partial<ChatTrajectDbConfig>,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
 ): { readonly saved: boolean; readonly error?: string } {
   try {
     const file = userChatConfigPath(env);
     const raw = readChatConfigFileForWrite(file);
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? raw.chat as Record<string, unknown>
-      : raw;
-    const existing = Object.hasOwn(target, "trajectdb") && target.trajectdb !== null && typeof target.trajectdb === "object" && !Array.isArray(target.trajectdb)
-      ? (target.trajectdb as Record<string, unknown>)
-      : {};
+    const target =
+      Object.hasOwn(raw, "chat") &&
+      raw.chat !== null &&
+      typeof raw.chat === "object" &&
+      !Array.isArray(raw.chat)
+        ? (raw.chat as Record<string, unknown>)
+        : raw;
+    const existing =
+      Object.hasOwn(target, "trajectdb") &&
+      target.trajectdb !== null &&
+      typeof target.trajectdb === "object" &&
+      !Array.isArray(target.trajectdb)
+        ? (target.trajectdb as Record<string, unknown>)
+        : {};
     const nextTrajectDb: Record<string, unknown> = {
       ...existing,
       ...(Object.hasOwn(patch, "url") && patch.url !== undefined ? { url: patch.url } : {}),
-      ...(Object.hasOwn(patch, "autoDetect") && patch.autoDetect !== undefined ? { autoDetect: patch.autoDetect } : {}),
-      ...(Object.hasOwn(patch, "recall") && patch.recall !== undefined ? { recall: patch.recall } : {}),
-      ...(Object.hasOwn(patch, "storePath") && patch.storePath !== undefined ? { storePath: patch.storePath } : {})
+      ...(Object.hasOwn(patch, "autoDetect") && patch.autoDetect !== undefined
+        ? { autoDetect: patch.autoDetect }
+        : {}),
+      ...(Object.hasOwn(patch, "recall") && patch.recall !== undefined
+        ? { recall: patch.recall }
+        : {}),
+      ...(Object.hasOwn(patch, "storePath") && patch.storePath !== undefined
+        ? { storePath: patch.storePath }
+        : {}),
     };
     target.trajectdb = nextTrajectDb;
     writeChatConfigFileAtomically(file, raw);

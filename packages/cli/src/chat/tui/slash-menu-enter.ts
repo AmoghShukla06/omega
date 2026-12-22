@@ -68,9 +68,32 @@ export interface SlashMenuEnterInput {
  * arrows, they run; from a partial query Enter fills the name. (AI and workflow commands: by `turnEffect`.)
  */
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
-  "/exit", "/quit", "/q", "/logout", "/stop", "/cancel", "/cancel-task", "/continue",
-  "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
-  "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork",
+  "/exit",
+  "/quit",
+  "/q",
+  "/logout",
+  "/signout",
+  "/stop",
+  "/cancel",
+  "/cancel-task",
+  "/continue",
+  "/clear",
+  "/cls",
+  "/new",
+  "/reset",
+  "/delete",
+  "/forget",
+  "/archive",
+  "/rewind",
+  "/checkpoint",
+  "/undo",
+  "/redo",
+  "/rollback",
+  "/test",
+  "/lint",
+  "/dream",
+  "/init",
+  "/fork",
 ]);
 
 /**
@@ -107,7 +130,8 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
   if (!input.navigated && input.knownTokens?.has(typed.toLowerCase()) === true) {
     return { kind: "run", text: typed };
   }
-  const kind = input.picked.matchKind ?? (isPrefixOfCommand(typed, input.picked) ? "prefix" : "semantic");
+  const kind =
+    input.picked.matchKind ?? (isPrefixOfCommand(typed, input.picked) ? "prefix" : "semantic");
   if (!input.navigated && kind === "browse") {
     return complete;
   }
@@ -118,7 +142,8 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
   if (input.wantsArgument === true) {
     return complete;
   }
-  const instant = input.picked.turnEffect === undefined || input.picked.turnEffect === "command-only";
+  const instant =
+    input.picked.turnEffect === undefined || input.picked.turnEffect === "command-only";
   if (!input.navigated && (!instant || SLASH_ENTER_GUARDED.has(input.picked.name.toLowerCase()))) {
     return complete;
   }
@@ -129,9 +154,12 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
 export function describeSlashMenuEnter(input: Omit<SlashMenuEnterInput, "fromEnter">): string {
   const outcome = resolveSlashMenuEnter({ ...input, fromEnter: true });
   if (outcome.kind === "complete") {
-    return input.wantsArgument === true ? `⏎ add arguments to ${outcome.name}` : `⏎ fill ${outcome.name}`;
+    return input.wantsArgument === true
+      ? `⏎ add arguments to ${outcome.name}`
+      : `⏎ fill ${outcome.name}`;
   }
-  return equalsCommand(outcome.text, input.typed.trim()) && !equalsCommand(outcome.text, input.picked.name)
+  return equalsCommand(outcome.text, input.typed.trim()) &&
+    !equalsCommand(outcome.text, input.picked.name)
     ? "⏎ run typed"
     : `⏎ run ${outcome.text}`;
 }
@@ -257,7 +285,10 @@ export type SlashArgEnterOutcome =
  */
 export function resolveSlashArgEnter(input: SlashArgEnterInput): SlashArgEnterOutcome {
   const chosen = `${input.command} ${input.picked}`;
-  const fillChosen: SlashArgEnterOutcome = { kind: "fill", text: input.pickedTakesMore === true ? `${chosen} ` : chosen };
+  const fillChosen: SlashArgEnterOutcome = {
+    kind: "fill",
+    text: input.pickedTakesMore === true ? `${chosen} ` : chosen,
+  };
   if (input.via === "tab" || (input.via === "digit" && input.pickedFillFirst === true)) {
     return fillChosen;
   }
