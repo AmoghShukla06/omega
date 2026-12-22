@@ -1554,7 +1554,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "society/elastic-turn.ts",
-"const subtasks = parseUnits(text).slice(0, cap);",
+"const subtasks = parseUnits(text).slice(0, cap); plan.why = splitByParts ? elasticPlanWhy(text) : undefined;",
 "not-display",
 1,
 [
@@ -1662,7 +1662,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "society/run-society.ts",
-".slice(0, MAX_PARALLEL_TEAM_SEEDS);",
+".slice(0, input.maxTeams);",
 "not-display",
 1,
 [
@@ -2330,7 +2330,29 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // telemetry/schema.ts:492: caps a telemetry string property after its URL, path and secret-shape checks; never printed.
 ["telemetry/schema.ts", "return trimmed.slice(0, MAX_STRING_LEN);", "not-display", 1, ["BC-401"]],
 // update/package-manager-update.ts:104: rebuilds a Homebrew Cellar path from its parts; slices an array to whole items; no text is cut.
-["update/package-manager-update.ts", "const cellar = parts.slice(0, i + 1).join(\"/\");", "not-display", 1, ["BC-402"]]
+["update/package-manager-update.ts", "const cellar = parts.slice(0, i + 1).join(\"/\");", "not-display", 1, ["BC-402"]],
+// chat-command/launch-args.ts:38: splits a launch argument at = to read its flag name; the name is matched, never printed cut.
+["chat-command/launch-args.ts", "const flag = equals < 0 ? token : token.slice(0, equals);", "not-display", 1, ["BC-403"]],
+// mcp-command.ts:355: names the fields --set changed: the part before =, a whole field name applyMcpEdits accepted; no text is cut.
+["mcp-command.ts", "out(`${JSON.stringify({ protocol: \"omega-mcp-edit/v1\", scope, name: updated.name, changed: sets.map((set) => set.slice(0, set.indexOf(\"=\"))), server: redactServerSecrets(updated) })}\\n`);", "not-display", 1, ["BC-404"]],
+// mcp-command.ts:357: names the fields --set changed: the part before =, a whole field name applyMcpEdits accepted; no text is cut.
+["mcp-command.ts", "out(`Updated MCP server '${updated.name}' (${scope} scope): ${sets.map((set) => set.slice(0, set.indexOf(\"=\"))).join(\", \")}.\\n`);", "not-display", 1, ["BC-405"]],
+// mcp-command.ts:1054: splits a --set key=value to read the field name; the name is matched against the supported fields, never printed here.
+["mcp-command.ts", "const key = edit.slice(0, equals);", "not-display", 1, ["BC-406"]],
+// society/member-output-check.ts:77: bounds the opening of a member's answer the could-not-act patterns read; the words they match are shown through cutForDisplay.
+["society/member-output-check.ts", "const opening = text.slice(0, OPENING_CHARS);", "not-display", 1, ["BC-407"]],
+// society/member-output-check.ts:121: bounds the goal text the workspace check reads; only a yes or no comes out.
+["society/member-output-check.ts", "if (goalSentences(goal.slice(0, 20_000)).some((sentence) => WORKSPACE_ASK.test(sentence)))", "not-display", 1, ["BC-408"]],
+// society/member-output-check.ts:125: bounds the goal text the path check reads; only a yes or no comes out.
+["society/member-output-check.ts", ".slice(0, 20_000)", "not-display", 1, ["BC-409"]],
+// society/member-output-check.ts:127: bounds how many goal words the path check reads; slices an array to whole items; no text is cut.
+["society/member-output-check.ts", ".slice(0, 2_000);", "not-display", 1, ["BC-410"]],
+// web-command.ts:1141: bounds the recording's MIME type before the speech provider gets it; never shown.
+["web-command.ts", "? parsed.mimeType.slice(0, 120)", "not-display", 1, ["BC-411"]],
+// web-command.ts:1405: the web page's own notification cuts the finished answer at 160 characters with no ellipsis; the page shows the whole answer. Browser script, so no helper here.
+["web-command.ts", "try { new Notification(title, { body: String(body).slice(0, 160), tag: \"omega-turn\" }); } catch (e) {}", "browser-notification", 1, ["BC-412"]],
+// gateway/gateway-command.ts:156: reads the bot id, the token's public part before the colon, to scope the stored message claims; never printed.
+["gateway/gateway-command.ts", "dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${botToken.slice(0, Math.max(0, botToken.indexOf(\":\")))}` }),", "not-display", 1, ["BC-413"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 4,
