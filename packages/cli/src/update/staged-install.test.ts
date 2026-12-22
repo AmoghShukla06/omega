@@ -17,13 +17,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { hostname, tmpdir } from "node:os";
+import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { writeNpmInstall } from "./npm-install.test-helper.js";
 import {
   chatStartProblem,
   installStagedNpm,
   lowSpaceReason,
+  npmCacheDir,
   npmPackageDir,
   npmRetiredPath,
   type StagedInstallSeams,
@@ -323,6 +324,31 @@ describe("the free space check", () => {
     expect(ran).toBe(false);
     expectOldCopy(at);
     expect((await install(at.prefix, npm, { freeBytes: () => 21 * MB }, env)).ok).toBe(true);
+  });
+
+  it("looks at the disk npm really caches on: its environment, the user's npmrc, the prefix's, its default", () => {
+    const root = scratch();
+    const userconfig = path.join(root, "npmrc");
+    const env = { npm_config_userconfig: userconfig, DISK: "/big" };
+    const found = [npmCacheDir(env, root)];
+    mkdirSync(path.join(root, "etc"));
+    writeFileSync(path.join(root, "etc", "npmrc"), 'cache = "/of/the prefix"\n');
+    found.push(npmCacheDir(env, root));
+    writeFileSync(userconfig, "cache-min=5\ncache=/first\ncache=${DISK}/npm\r\n;cache=/comment\n");
+    found.push(npmCacheDir(env, root));
+    found.push(npmCacheDir({ ...env, npm_config_cache: "/env" }, root));
+    writeFileSync(userconfig, "cache=~/npm-cache\n");
+    found.push(npmCacheDir(env, root));
+    writeFileSync(userconfig, "cache=${NOT_SET}/npm\n");
+    found.push(npmCacheDir(env, root));
+    expect(found).toEqual([
+      path.join(homedir(), ".npm"),
+      "/of/the prefix",
+      "/big/npm",
+      "/env",
+      path.join(homedir(), "npm-cache"),
+      "/of/the prefix",
+    ]);
   });
 
   it("does not refuse when the free space or the installed size cannot be read", () => {

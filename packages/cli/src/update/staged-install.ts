@@ -166,9 +166,35 @@ export function lowSpaceReason(
   return undefined;
 }
 
-/** Where npm keeps its downloads, as far as the environment says. */
-function npmCacheDir(env: NodeJS.ProcessEnv): string {
-  return env["npm_config_cache"] ?? env["NPM_CONFIG_CACHE"] ?? path.join(homedir(), ".npm");
+/** The `cache` setting of an npmrc file, with npm's `${NAME}` and `~/` filled in; undefined when it sets none. */
+function npmrcCache(file: string, env: NodeJS.ProcessEnv): string | undefined {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+  const value = text
+    .split("\n")
+    .map((line) => regExpExec(/^\s*cache\s*=\s*(["']?)(.+?)\1\s*$/u, line)?.[2])
+    .filter((found) => found !== undefined)
+    .at(-1)
+    ?.replace(/\$\{(\w+)\}/gu, (whole, name: string) => env[name] ?? whole)
+    .replace(/^~(?=\/)/u, homedir());
+  return value !== undefined && path.isAbsolute(value) ? value : undefined;
+}
+
+/** Where npm keeps its downloads: the environment, the user's npmrc, the prefix's, then npm's default. */
+export function npmCacheDir(env: NodeJS.ProcessEnv, prefix: string): string {
+  const userconfig =
+    env["npm_config_userconfig"] ?? env["NPM_CONFIG_USERCONFIG"] ?? path.join(homedir(), ".npmrc");
+  return (
+    env["npm_config_cache"] ??
+    env["NPM_CONFIG_CACHE"] ??
+    npmrcCache(userconfig, env) ??
+    npmrcCache(path.join(prefix, "etc", "npmrc"), env) ??
+    path.join(homedir(), ".npm")
+  );
 }
 
 /** {@link lowSpaceReason} for a global npm install. */
@@ -178,7 +204,7 @@ export function npmLowSpaceReason(
   env: NodeJS.ProcessEnv,
   freeBytes?: (dir: string) => number | undefined,
 ): string | undefined {
-  return lowSpaceReason(npmPackageDir(prefix, packageName), npmCacheDir(env), freeBytes);
+  return lowSpaceReason(npmPackageDir(prefix, packageName), npmCacheDir(env, prefix), freeBytes);
 }
 
 /** Why the update lock was not taken. A disk too full to write it is reported as the space an update needs. */
