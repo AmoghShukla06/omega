@@ -283,7 +283,7 @@ export interface ChatSlashCompositionInput {
   /** Monotonic cursor for bounded edit history; falls back to the array length for line-mode callers. */
   readonly getEditStackSize?: () => number;
   /** Reset the monotonic cursor when the owning TUI clears bounded edit history. */
-  readonly onClearEditUndoStack?: () => void;
+  readonly onClearEditUndoStack?: () => void; /** Called once a new chat (`/new`, `/clear context`) has replaced the live one, with both session ids; they are equal when the id was kept. */ readonly onNewChat?: (previousSessionId: string, sessionId: string) => void;
   readonly rewindCheckpoints?: RewindCheckpointStore;
   /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */
   readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
@@ -657,7 +657,7 @@ export function createChatSlashComposition(
     // `new-chat-reset-target.ts` holds that invariant: it only ever empties a record that already
     // has no turns, and otherwise starts a new session. See OMEGA-QA-044 — rebinding to the startup
     // record here used to wipe the PARENT after `/fork`, because the parent IS the startup record.
-    const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id };
+    const startup = { sessionId: input.sessionId, recordId: input.sessionRecord.id }; const previousSessionId = liveSessionId();
     const target = await resolveNewChatResetTarget({
       store: input.sessionStore,
       agent: input.getAgent().spec,
@@ -667,10 +667,10 @@ export function createChatSlashComposition(
       live: liveChatSessionRef(input.sessionStore) ?? startup
     });
     if (target.kind === "in-memory-only") {
-      return target;
+      input.onNewChat?.(previousSessionId, previousSessionId); return target;
     }
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
-    switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
+    switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId }); input.onNewChat?.(previousSessionId, target.sessionId);
     await persistTranscript(input.sessionStore, target.recordId, input.history, input.getChatUsageAccounting?.());
     return target;
   };

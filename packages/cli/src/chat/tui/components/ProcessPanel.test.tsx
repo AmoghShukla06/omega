@@ -49,6 +49,13 @@ describe("ProcessPanel (Phase U — pure consumer of process-registry)", () => {
     expect(frame).toContain("connected"); // mcp detail
   });
 
+  it("shows the newest output line of the selected background shell only", () => {
+    const processes = aggregateProcesses({ shellJobs: [{ id: "job_1", command: "npm run dev", output: "listening on 3000" }] });
+    const frame = render(<ProcessPanel theme={defaultTuiTheme} processes={processes} selectedId="job_1" />).lastFrame() ?? "";
+    expect(frame).toContain("↳ listening on 3000");
+    expect(render(<ProcessPanel theme={defaultTuiTheme} processes={processes} />).lastFrame() ?? "").not.toContain("listening");
+  });
+
   it("highlights the selected row marker", () => {
     const frame = render(
       <ProcessPanel theme={defaultTuiTheme} processes={SAMPLE} selectedId="bt-run" />

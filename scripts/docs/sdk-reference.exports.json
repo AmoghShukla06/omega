@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6747,
+      "valueCount": 6748,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -4027,6 +4027,7 @@
         "createSerperSearchPort",
         "createServiceAccountTokenSource",
         "createServiceNowTools",
+        "createSessionShellJobs",
         "createSharedMemoryPlane",
         "createShellJobTools",
         "createShellSessionTool",

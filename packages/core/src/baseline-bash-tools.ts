@@ -55,7 +55,7 @@ export interface BaselineBashToolOptions {
   readonly fileReadToolName?: string;
   /** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;
   /** Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. */ readonly findFilesTimeoutMs?: number;
-  /** Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. @default false */ readonly backgroundJobs?: boolean;
+  /** Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run, or with the session whose table the run's `shellJobs` option names. @default false */ readonly backgroundJobs?: boolean;
   /** With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. @default 4 */ readonly maxBackgroundJobs?: number;
   /** Default working directory for shell/grep/find (default "."). */
   readonly cwd?: string;

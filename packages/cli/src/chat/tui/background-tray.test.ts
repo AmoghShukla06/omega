@@ -28,6 +28,35 @@ const lane = (
   ...over,
 });
 
+describe("a background shell in the tray", () => {
+  const shell = (over: Partial<RunningProcess>): RunningProcess => ({
+    id: "job_1",
+    kind: "shell",
+    label: "npm run dev",
+    status: "running",
+    startedAt: iso(T0),
+    detail: "background shell",
+    ...over,
+  });
+  const view = (rows: readonly RunningProcess[][]) =>
+    trayView(
+      rows.reduce((state, row) => advanceTray(state, trayEntriesFromProcesses(row, T0 + 5_000), T0 + 5_000), EMPTY_TRAY),
+      T0 + 5_000,
+      100,
+    ).rows[0];
+
+  it("shows the newest output line while it runs", () => {
+    expect(view([[shell({ output: "listening on 3000" })]])?.text).toBe("npm run dev · listening on 3000");
+  });
+
+  it("never shows a check mark for one that failed, and says how it ended", () => {
+    const row = view([[shell({})], [shell({ status: "failed", ended: "exit 1", output: "boom" })]]);
+    expect(row).toMatchObject({ glyph: "✗", text: "npm run dev — exit 1" });
+    expect(view([[shell({})], [shell({ status: "done" })]])).toMatchObject({ glyph: "✓" });
+    expect(view([[shell({ status: "failed", ended: "exit 1" })]])).toBeUndefined();
+  });
+});
+
 describe("trayEntriesFromProcesses", () => {
   it("keeps lanes, running controller shells and connecting MCP servers; drops steady-state rows", () => {
     const rows: RunningProcess[] = [

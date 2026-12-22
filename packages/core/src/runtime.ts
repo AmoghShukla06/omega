@@ -1446,9 +1446,9 @@ export interface OmegaRuntimeRunOptions {
   /**
    * Criterion receipts from an earlier part of this run that a transcript rewrite dropped, read back
    * from the same checkpoint as the restored history (see `onTurnCommitted`). When it is absent, the
-   * run starts with no carried receipts.
-   */
+   * run starts with no carried receipts. */
   readonly receiptCarry?: SocietyReceiptCarry;
+  /** Keeps this run's background shell jobs in a host session's table (`createSessionShellJobs`) instead of ending them with the run. The sandbox must outlive the run too. A child run keeps its own table. */ readonly shellJobs?: SessionShellJobs;
   /** Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. */
   readonly signal?: AbortSignal;
   /**
@@ -8495,7 +8495,7 @@ export class OmegaRuntime {
             recallMemory: pinRecallNow(recallMemory, runRecallNow),
             sandbox,
             ...(resumedSuspension === undefined ? {} : { suspended: resumedSuspension }),
-            ...(journalExecution !== undefined && isSuspendableTool(toolDefinition) ? { [SUSPENSION_JOURNALED]: true } : {}), ...{ [RUN_SHELL_JOBS]: runShellJobs },
+            ...(journalExecution !== undefined && isSuspendableTool(toolDefinition) ? { [SUSPENSION_JOURNALED]: true } : {}), ...{ [RUN_SHELL_JOBS]: ownField(options, "shellJobs") ?? runShellJobs, [RUN_BLOCKING_SHELLS]: runShellJobs },
             // The run's own cancel reaches the tool body (a nested model call or fan-out would
             // otherwise keep spending after the owner stopped the run). A background lane's run
             // carries its own signal, so a foreground Esc never reaches a lane's tools this way.
@@ -13485,12 +13485,12 @@ import { takeSandboxReapedOrphans } from "./sandbox-orphan-reap.js";
 import type { TraceEventKind } from "./types.js";
 
 // Background shell jobs (shell-background-jobs.ts). Imported last so the line numbers above stay put.
-import { RUN_SHELL_JOBS, createRunShellJobs } from "./shell-background-jobs.js";
+import { RUN_BLOCKING_SHELLS, RUN_SHELL_JOBS, createRunShellJobs, type SessionShellJobs } from "./shell-background-jobs.js";
 /** A `shell_output` read that saw its job end by its own exit with code 0. */
 function shellJobReadSucceeded(result: ToolResult): boolean {
   const content = result.content;
   if (!result.ok || content === null || typeof content !== "object" || Array.isArray(content)) return false;
-  return ownField(content, "state") === "exited" && ownField(content, "exitCode") === 0 && ownField(content, "timedOut") !== true;
+  return ownField(content, "state") === "exited" && ownField(content, "exitCode") === 0 && ownField(content, "timedOut") !== true && ownField(content, "warning") === undefined;
 }
 
 /** Run option: a host check in the same synchronous step as the run's first provider request. */

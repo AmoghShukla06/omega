@@ -136,6 +136,11 @@ describe("aggregateProcesses (normalize a mixed snapshot)", () => {
     expect(scheduled?.detail).toBe("next 02:00");
   });
 
+  it("keeps a background shell's newest output line and how it ended", () => {
+    const [row] = aggregateProcesses({ shellJobs: [{ id: "job_1", command: "npm test", state: "failed", detail: "background shell", ended: "exit 1", output: "3 failed" }] });
+    expect(row).toMatchObject({ status: "failed", detail: "background shell · exit 1", ended: "exit 1", output: "3 failed" });
+  });
+
   it("returns an empty list for an empty snapshot (minimal session)", () => {
     expect(aggregateProcesses({})).toEqual([]);
   });

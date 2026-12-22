@@ -25682,6 +25682,9 @@ export function createServiceAccountTokenSource(sa: ServiceAccount, options?: To
 export function createServiceNowTools(options: ServiceNowToolsOptions): ToolDefinition[];
 
 // @public
+export function createSessionShellJobs(options?: RunShellJobsOptions): SessionShellJobs;
+
+// @public
 export function createSharedMemoryPlane(options: SharedMemoryPlaneOptions): SharedMemoryPlane;
 
 // @public
@@ -66675,6 +66678,7 @@ export interface OmegaRuntimeRunOptions {
     readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
     readonly requestBodyLimitBytes?: number | false;
+    readonly shellJobs?: SessionShellJobs;
     readonly signal?: AbortSignal;
     readonly skipAdversarialVerify?: boolean;
     readonly strictToolAllowlist?: boolean;
@@ -88289,6 +88293,13 @@ export interface ServingNodeRecord {
 // @public
 export const SESSION_ID_ATTRIBUTE = "session.id";
 
+// @public
+export interface SessionShellJobs extends RunShellJobs {
+    resetReads(): void;
+    stop(jobId: string): Promise<ShellJobView | undefined>;
+    view(): ShellJobView[];
+}
+
 // @public (undocumented)
 export class SessionWorkspaceError extends Error {
     constructor(code: SessionWorkspaceErrorCode, message: string);
@@ -88762,6 +88773,14 @@ export interface ShellJobSummary {
 // @public
 export interface ShellJobToolOptions {
     readonly maxOutputChars: number;
+}
+
+// @public
+export interface ShellJobView extends ShellJobSummary {
+    readonly commandLine: string;
+    readonly lastLine?: string;
+    readonly leftRunning?: true;
+    readonly processGroup?: number;
 }
 
 // @public (undocumented)

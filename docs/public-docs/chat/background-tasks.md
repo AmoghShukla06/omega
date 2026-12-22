@@ -81,9 +81,25 @@ The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/sr
 | `/workflows` | List saved workflows and their last run, or print the guide with `/workflows help`. See [Find and run a saved workflow](#find-and-run-a-saved-workflow). |
 | `/<name> [input]` | Start a saved workflow in the background. Input is text or a JSON object or array. |
 | `/workflow-approve <task-id>` | [Decide a waiting approval](#decide-a-saved-workflow-approval-from-tasks). |
-| `/ps` | Show the foreground turn and every lane. |
+| `/ps` | Show the foreground turn, every lane and, in the full-screen chat, its [background shells](#background-shells). |
 
 In the full-screen chat, running lanes also show in a tray above the status line, oldest first, with how long each has run: `◦ task  research the auth flow · 1m 04s`. The tray also lists the chat's own shell commands, MCP servers that are still connecting, and loading a session or connecting an MCP server once it takes more than a moment. A lane that stops stays a few seconds as `✓ done after 1m 12s`, `✗ failed after 8s` or `↻ stopped, resumable`. The footer says how many are running and how to stop one: `/ps` opens the process panel, where ↑ ↓ pick a row and `k` stops it. With nothing running in the background the tray takes no room.
+
+### Background shells
+
+In the full-screen chat, the agent can start a command such as a dev server in the background. It keeps running after the turn; later turns can read or stop it. Approval and the sandbox apply as for any shell command.
+
+`/ps` lists each background shell with its newest output line; `k` stops it. The tray also says how one ended, such as `exit 1`.
+
+| When you | A background shell |
+| --- | --- |
+| press Esc | keeps running. |
+| close the chat, or it crashes or is killed | is stopped with everything it started. After a forced kill of Omega, a command on Windows or inside a container can keep running. |
+| use `/new`, `/clear` or `/resume` | keeps running, but only `/ps` can stop it, not the new conversation. |
+| use `/fork` or edit an earlier message | keeps running for both branches. |
+| use `/rewind` | keeps running; the next read starts from the oldest output kept. |
+
+Each stops after 30 minutes unless the agent asks for up to 4 hours. At most four run at once. In line mode, `omega run` and messaging channels, a background command ends with its turn.
 
 ### Find and run a saved workflow
 

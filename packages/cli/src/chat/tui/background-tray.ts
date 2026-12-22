@@ -57,9 +57,9 @@ function startedAt(iso: string | undefined, fallback: number): number {
 }
 
 /**
- * The process rows the tray watches, as entries. Background lanes and controller shells while they
- * run; an MCP server only while it is starting or restarting. A lane's final status is kept so the
- * tray can show ✓/✗/↻ when it stops.
+ * The process rows the tray watches, as entries. Background lanes and shells; an MCP server only while
+ * it is starting or restarting. A lane's or a background shell's final status is kept so the tray can
+ * show ✓/✗/↻ when it stops; a shell that vanishes, or ended well, is done.
  */
 export function trayEntriesFromProcesses(
   processes: readonly RunningProcess[],
@@ -76,13 +76,15 @@ export function trayEntriesFromProcesses(
         since: startedAt(p.startedAt, now),
         status: p.status,
       });
-    } else if (p.kind === "shell" && p.status === "running") {
+    } else if (p.kind === "shell" && (p.status === "running" || p.ended !== undefined)) {
       out.push({
         id: `shell:${p.id}`,
         kind: "shell",
         label: p.label,
+        ...(p.output !== undefined && p.status === "running" ? { detail: p.output } : {}),
         since: startedAt(p.startedAt, now),
-        status: "running",
+        status: p.status,
+        ...(p.status !== "running" && p.ended !== undefined ? { reason: p.ended } : {}),
       });
     } else if (p.kind === "mcp" && p.status === "running" && MCP_CONNECTING.test(p.detail ?? "")) {
       out.push({
@@ -226,13 +228,14 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
         : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
     const tag = TAGS[e.kind];
     const reason = e.status === "failed" && e.reason !== undefined ? ` — ${e.reason}` : "";
+    const output = e.kind === "shell" && e.detail !== undefined ? ` · ${e.detail}` : "";
     const free = width - 2 - (tag.trim().length > 0 ? tag.length + 1 : 0) - time.length - 3;
     return {
       id: e.id,
       glyph: glyphFor(e.status),
       tone: e.status,
       tag: tag.trim().length > 0 ? tag : "",
-      text: clipCells(`${e.label}${reason}`, Math.max(6, free)),
+      text: clipCells(`${e.label}${output}${reason}`, Math.max(6, free)),
       time,
     };
   });

@@ -89,7 +89,7 @@ function ProcessRow({
   // S2: ONE outer `truncate-end` Text wrapping the colored segments (like SessionPicker / ModelPickerRow) — a
   // long label/detail then CLIPS at the row width instead of wrapping the fixed-width prefix columns onto a
   // second line and breaking the column alignment.
-  return (
+  const row = (
     <Text wrap="truncate-end">
       <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
       <Text color={statusColor(theme, proc.status)}>{`${statusGlyph(proc.status)} `}</Text>
@@ -99,6 +99,14 @@ function ProcessRow({
       </Text>
       {proc.detail !== undefined ? <Text color={theme.dim}>{`  · ${proc.detail.replace(/\s+/gu, " ").trim()}`}</Text> : null}
     </Text>
+  );
+  // The selected background shell also shows the newest line it wrote.
+  if (!selected || proc.output === undefined) return row;
+  return (
+    <Box flexDirection="column">
+      {row}
+      <Text color={theme.dim} wrap="truncate-end">{`    ↳ ${proc.output}`}</Text>
+    </Box>
   );
 }
 

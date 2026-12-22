@@ -37,7 +37,7 @@ export interface RunningProcess {
   /** ISO timestamp the work started, when the source knows it. */
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
-  readonly detail?: string;
+  readonly detail?: string; /** The newest line a background shell wrote, already masked. */ readonly output?: string; /** How a background shell ended, when it did not end well (`exit 1`, `stopped`). */ readonly ended?: string;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -58,7 +58,7 @@ export interface SnapshotShellJob {
   readonly state?: string;
   readonly startedAt?: string;
   /** Seam-supplied origin (e.g. "! shell", "shell tool · this turn"); shown as the row's detail. */
-  readonly detail?: string;
+  readonly detail?: string; /** The newest line the job wrote, already masked. */ readonly output?: string; /** How it ended, when it did not end well; joined to the detail. */ readonly ended?: string;
 }
 
 /** A scheduled / recurring job in a snapshot. */
@@ -244,7 +244,8 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
       label: job.command,
       status: normalizeStatus(job.state),
       ...(job.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
-      ...(job.detail !== undefined ? { detail: job.detail } : {})
+      ...(job.detail !== undefined || job.ended !== undefined ? { detail: [job.detail, job.ended].filter((part) => part !== undefined).join(" · ") } : {}),
+      ...(job.output !== undefined ? { output: job.output } : {}), ...(job.ended !== undefined ? { ended: job.ended } : {})
     });
   }
 

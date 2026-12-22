@@ -136,7 +136,7 @@ function createForkSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): 
       // with `forkedFrom` lineage recorded on the new record's metadata.
       const switched = fork.ok && fork.durableRunId !== undefined;
       if (switched) {
-        switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! });
+        switchLiveChatSession(input.sessionStore, { sessionId: fork.sessionId, recordId: fork.durableRunId! }, "branch");
       }
       writeOut(input.io, formatForkReceipt(fork, parsed.json, {
         ...(workflow !== undefined ? { workflow } : {}),

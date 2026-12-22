@@ -3821,6 +3821,7 @@ interface OmegaRuntimeRunOptions {
     readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
     readonly requestBodyLimitBytes?: number | false;
+    readonly shellJobs?: SessionShellJobs;
     readonly signal?: AbortSignal;
     readonly skipAdversarialVerify?: boolean;
     readonly strictToolAllowlist?: boolean;
@@ -5788,6 +5789,14 @@ interface RunOutput {
 }
 
 // @public
+interface RunShellJobs {
+    list(): ShellJobSummary[];
+    reap(options?: {
+        readonly timeoutMs?: number;
+    }): Promise<ShellJobReapReport>;
+}
+
+// @public
 interface RuntimeBeforeCompactContext {
     // (undocumented)
     readonly agentId: AgentId;
@@ -6522,6 +6531,43 @@ interface SemanticDistillerPort {
         content: string;
     }[], goal: string): Promise<DistilledLesson[]>;
     readonly id: string;
+}
+
+// @public
+interface SessionShellJobs extends RunShellJobs {
+    resetReads(): void;
+    stop(jobId: string): Promise<ShellJobView | undefined>;
+    view(): ShellJobView[];
+}
+
+// @public
+interface ShellJobReapReport {
+    readonly incomplete: readonly string[];
+    readonly reaped: number;
+}
+
+// @public
+type ShellJobState = "running" | "exited" | "killed" | "timed_out" | "failed";
+
+// @public
+interface ShellJobSummary {
+    readonly command: string;
+    // (undocumented)
+    readonly exitCode?: number;
+    // (undocumented)
+    readonly jobId: string;
+    // (undocumented)
+    readonly startedAt: string;
+    // (undocumented)
+    readonly state: ShellJobState;
+}
+
+// @public
+interface ShellJobView extends ShellJobSummary {
+    readonly commandLine: string;
+    readonly lastLine?: string;
+    readonly leftRunning?: true;
+    readonly processGroup?: number;
 }
 
 // @public
