@@ -5,7 +5,7 @@ This page holds `web_fetch`, `web_fetch_many` and custom tool pointers for [Tool
 
 ## Read web pages
 
-`web_fetch` reads one web page or text-based PDF and returns its text. `web_fetch_many` reads a list of 1 to 32 known URLs in one call, 8 at a time, and returns one result per URL. Build them with `createWebFetchTool` and `createWebFetchManyTool` from `@omega/core`, around a page reader such as `createHttpWebFetchPort()`, which refuses addresses that are not public and checks every redirect. Each tool also saves the complete response as a file in the run's sandbox, so neither is marked read-only.
+`web_fetch` reads one web page or text-based PDF and returns its text. `web_fetch_many` reads a list of 1 to 32 known URLs in one call, 8 at a time, and returns one result per URL. Build them with `createWebFetchTool` and `createWebFetchManyTool` from `@omega/core`, around a page reader such as `createHttpWebFetchPort()`, which refuses addresses that are not public and checks every redirect. Each tool also saves the complete response as a file in the run's sandbox, so neither is marked read-only. The page reader keeps an idle connection open for up to 5 seconds and reuses it only for its own next request to the same checked address and port, and for HTTPS the same TLS name. If the site closed that idle connection before answering, the reader sends the request once more on a new connection. This is the only resend: the tools retry nothing else.
 
 [Build a research assistant](../../tutorials/research-assistant.md) gives an agent `web_search` and `web_fetch`, and [Verify before you answer](../../how-to/agents/verify-before-you-answer.md) counts each page `web_fetch` opens as a source.
 
