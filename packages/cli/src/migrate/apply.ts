@@ -357,7 +357,7 @@ export function applyMigrationPlan(
     for (const entry of entries) {
       const absTarget = confinedTargets.get(entry.relativePath)!;
       const content = writes.get(entry.relativePath)!;
-      writeAtomic(absTarget, content);
+      writeAtomic(absTarget, content, entry.relativePath === ".omega/mcp.json" ? 0o600 : undefined);
       finalizedEntries.push({
         ...entry,
         sha256After: sha256File(absTarget)

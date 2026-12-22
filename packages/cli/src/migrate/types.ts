@@ -51,6 +51,8 @@ export interface DetectedMcpServer {
   readonly envKeys: readonly string[];
   /** Masked env map suitable for `.omega/mcp.json` (`${ENV_VAR}` references, never raw literals). */
   readonly safeEnv: Readonly<Record<string, string>>;
+  /** The `${NAME}`s that stand for credentials in `command`, `args`, `url` and `safeEnv`; you set these variables yourself. */
+  readonly secretPlaceholders?: readonly string[];
 }
 
 export interface DetectedRuleOrHook {

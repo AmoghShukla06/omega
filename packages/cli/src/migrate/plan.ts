@@ -56,13 +56,14 @@ export function buildMigrationPlan(
       targetFiles.add(".omega/mcp.json");
       const endpoint = srv.transport === "stdio" ? (srv.command ?? "stdio") : (srv.url ?? srv.transport);
       const envHint = srv.envKeys.length > 0 ? ` · env: ${srv.envKeys.join(", ")}` : "";
+      const secretHint = srv.secretPlaceholders !== undefined ? ` · set by you: ${srv.secretPlaceholders.join(", ")}` : "";
       rows.push({
         sourceId: src.id,
         sourceLabel: src.label,
         category: "mcp",
         fromDisplay: `MCP "${srv.name}"`,
         toTarget: ".omega/mcp.json",
-        detail: `${srv.transport}: ${endpoint}${envHint} (trusted: false)`
+        detail: `${srv.transport}: ${endpoint}${envHint}${secretHint} (trusted: false)`
       });
     }
 
