@@ -1813,6 +1813,21 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     expect(lastFrame() ?? "").not.toContain("/Users/alice/.omega/connect.json");
   });
 
+  it("the newest output line of a background shell shows without its secrets and terminal codes", async () => {
+    const secret = "sk-ant-process-secret-424242";
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = {
+      ...base,
+      listProcesses: () => [{ id: "job_1", kind: "shell" as const, label: "npm run dev", status: "running" as const, output: `\u001b[2Jready \u001b]0;renamed\u0007${secret} on 3000` }]
+    } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/processes");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("↳ ready"));
+    expect(lastFrame() ?? "").not.toContain(secret);
+    expect(lastFrame() ?? "").not.toMatch(/\u001b\[2J|\u001b\]0;|renamed/u);
+  });
+
   it("'k' on a selected scheduled row cancels that scheduled task (not the active turn)", async () => {
     const cancelled: string[] = [];
     let interrupted = 0;

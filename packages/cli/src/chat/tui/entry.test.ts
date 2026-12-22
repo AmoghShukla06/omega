@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -422,6 +423,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     readonly freezeRenderer?: () => void;
     readonly restoreInputModes?: boolean;
     readonly restoreKeyboardEnhance?: () => boolean;
+    readonly process?: EventEmitter;
   } = {}) {
     const listeners = new Map<string, () => void>();
     const removed: string[] = [];
@@ -446,7 +448,7 @@ describe("TUI terminal lifecycle cleanup", () => {
         pause: () => { pauses += 1; }
       },
       alternateScreen: true,
-      process: {
+      process: options.process ?? {
         once: (signal, listener) => { listeners.set(signal, listener); },
         removeListener: (signal) => { removed.push(signal); }
       },
@@ -615,6 +617,20 @@ describe("TUI terminal lifecycle cleanup", () => {
     expect(fixture.counts()).toEqual({ stops: 1, shutdowns: 1, rawModeCalls: 1, pauses: 1 });
     expect(fixture.writes).toEqual(["\x1b[?1049l"]);
     await vi.waitFor(() => expect(fixture.exits).toEqual([code]));
+  });
+
+  it.each([["SIGTERM", 143], ["SIGHUP", 129]] as const)("finishes the shutdown after %s although the renderer's signal hook ends a process nobody else holds", async (signal, code) => {
+    const host = new EventEmitter();
+    let endedByHook = false;
+    // What signal-exit does: when no other listener is left, it ends the process itself.
+    host.on(signal, () => { endedByHook ||= host.listenerCount(signal) === 1; });
+    const fixture = lifecycleFixture({ process: host });
+    host.emit(signal);
+    host.emit(signal);
+    expect(endedByHook).toBe(false);
+    await vi.waitFor(() => expect(fixture.exits).toEqual([code]));
+    expect(host.listenerCount(signal)).toBe(1);
+    expect(fixture.counts().shutdowns).toBe(1);
   });
 
   it("waits for feasible teardown after terminal restoration, then terminates", async () => {

@@ -215,7 +215,8 @@ describe("14: verify-before-finish with background shell jobs", () => {
     ["running", { jobId: JOB, state: "running", stdout: "", stderr: "" }],
     ["exited 1", { jobId: JOB, state: "exited", exitCode: 1, stdout: "", stderr: "" }],
     ["timed_out", { jobId: JOB, state: "timed_out", timedOut: true, exitCode: 0, stdout: "", stderr: "" }],
-    ["killed", { jobId: JOB, state: "killed", exitCode: 0, stdout: "", stderr: "" }]
+    ["killed", { jobId: JOB, state: "killed", exitCode: 0, stdout: "", stderr: "" }],
+    ["exited 0 with a warning", { jobId: JOB, state: "exited", exitCode: 0, warning: "A protected path changed", stdout: "", stderr: "" }]
   ])("a read reporting %s does not clear it", async (_label, content) => {
     const f = fixture(registry(mutation(), shell(), output(content as JsonObject)), [write(), start(), read(), done]);
     await f.run();

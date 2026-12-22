@@ -94,7 +94,7 @@ In the full-screen chat, the agent can start a command such as a dev server in t
 | When you | A background shell |
 | --- | --- |
 | press Esc | keeps running. |
-| close the chat, or it crashes or is killed | is stopped with everything it started. After a forced kill of Omega, a command on Windows or inside a container can keep running. |
+| close the chat, or it crashes or is killed | is stopped with everything it started. On macOS and Linux this also covers a forced kill, for commands outside a container. |
 | use `/new`, `/clear` or `/resume` | keeps running, but only `/ps` can stop it, not the new conversation. |
 | use `/fork` or edit an earlier message | keeps running for both branches. |
 | use `/rewind` | keeps running; the next read starts from the oldest output kept. |

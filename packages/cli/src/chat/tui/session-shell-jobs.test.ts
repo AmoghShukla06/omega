@@ -286,15 +286,28 @@ describe("background shell jobs in the full-screen chat", () => {
     60_000,
   );
 
-  it("closing the chat waits until every job has ended, also one that ignores SIGTERM", async () => {
-    const { controller, slash, startJob } = await chat();
-    const first = await startJob("first", "trap '' TERM; while :; do sleep 1; done");
-    await slash("/new", /new chat|new session|fresh/iu);
-    const second = await startJob("second", "exec sleep 300");
-    expect([first.pid, second.pid].map(pidAlive)).toEqual([true, true]);
-    await controller.shutdown!();
-    expect([first.pid, second.pid].map(pidAlive)).toEqual([false, false]);
-  }, 60_000);
+  it.each(["stop", "shutdown"] as const)(
+    "%s ends what a finished job left running",
+    async (how) => {
+      const { controller, startJob, rows } = await chat();
+      const file = path.join(workspace, "left-over.pid");
+      await startJob("parent", `sleep 300 >/dev/null 2>&1 & echo $! > ${file}`);
+      const left = await pidFrom(file);
+      await vi.waitFor(
+        () => {
+          expect(rows()).toMatchObject([
+            { status: "running", ended: "command ended, its processes still run" },
+          ]);
+        },
+        { timeout: 8_000 },
+      );
+      expect(pidAlive(left)).toBe(true);
+      if (how === "stop") controller.stop();
+      else await controller.shutdown!();
+      await ended(left);
+    },
+    60_000,
+  );
 
   it("a headless chat's job ends with its turn", async () => {
     const { turn, rows } = await chat({ headless: true });

@@ -469,9 +469,9 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     });
   };
   const listeners: Readonly<Record<TuiTerminationSignal, () => void>> = {
-    SIGTERM: () => terminate(143),
-    SIGHUP: () => terminate(129),
-    disconnect: () => terminate(1)
+    SIGTERM: heldListener(processRef, "SIGTERM", () => terminate(143)),
+    SIGHUP: heldListener(processRef, "SIGHUP", () => terminate(129)),
+    disconnect: heldListener(processRef, "disconnect", () => terminate(1))
   };
   for (const [signal, listener] of Object.entries(listeners) as Array<[TuiTerminationSignal, () => void]>) {
     processRef.once(signal, listener);
@@ -1087,3 +1087,13 @@ import { authMenuOffers } from "./auth-menu-offers.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
+
+/**
+ * A termination listener that stays on while the shutdown runs. The renderer's own signal hook (signal-exit) ends the
+ * process at once when it finds itself the only listener left, and the shutdown that stops the chat's child processes
+ * would never finish. At the end of the file so that no line above it moves (the docs cite this file by line number).
+ */
+function heldListener(host: TuiLifecycleProcess, signal: TuiTerminationSignal, end: () => void): () => void {
+  const listener = (): void => { host.once(signal, listener); end(); };
+  return listener;
+}
