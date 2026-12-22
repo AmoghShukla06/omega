@@ -336,8 +336,8 @@ export interface TelegramPollerOptions {
 export interface TelegramPoller {
   /** Validate the token (getMe) and start the background loop. Returns false on a bad token. */
   start(): Promise<boolean>;
-  /** Stop polling and close the open `getUpdates` call. With `graceMs` (`concurrentDispatch` only), then wait that long for started deliveries, confirm the settled messages to Telegram and close the calls still open. Resolves with how many deliveries have not settled: Telegram sends those messages again. Without `concurrentDispatch`, `graceMs` changes nothing: the delivery being sent goes on, and this resolves with 0. */
-  stop(graceMs?: number): Promise<number>;
+  /** Stop polling and close the open `getUpdates` call. With `graceMs` (`concurrentDispatch` only), then wait that long for started deliveries, confirm the settled messages to Telegram and close the calls still open. Resolves with how many deliveries have not settled: Telegram sends those messages again. Without `concurrentDispatch`, `graceMs` changes nothing: the delivery being sent goes on, and this resolves with 0. */ stop(graceMs?: number): Promise<number>;
+  /** With `concurrentDispatch`, for a process about to exit: close every call and release each message whose delivery has not settled, all before this returns. Telegram sends those messages again. */ abandon?(): void;
 }
 
 /**
@@ -397,7 +397,7 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
       void loop();
       return true;
     },
-    async stop(graceMs?: number): Promise<number> { running = false; calls.closePoll(); const unsettled = (await concurrent?.finish(graceMs)) ?? 0; if (graceMs !== undefined && concurrent !== undefined) { calls.closeDeliveries(); concurrent.releaseUndelivered(); } return unsettled; } // released only now: until its call is closed, a reply can still be accepted
+    abandon(): void { running = false; calls.closePoll(); if (concurrent !== undefined) { calls.closeDeliveries(); concurrent.releaseUndelivered(); } }, async stop(graceMs?: number): Promise<number> { running = false; calls.closePoll(); const unsettled = (await concurrent?.finish(graceMs)) ?? 0; if (graceMs !== undefined && concurrent !== undefined) { calls.closeDeliveries(); concurrent.releaseUndelivered(); } return unsettled; } // released only now: until its call is closed, a reply can still be accepted
   };
 }
 

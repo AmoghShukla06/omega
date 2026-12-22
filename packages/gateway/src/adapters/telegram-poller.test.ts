@@ -221,6 +221,19 @@ describe("telegram long-poll ingress: concurrent dispatch", () => {
     expect(Math.max(...api.polls)).toBe(2);
   });
 
+  it("concurrentDispatch: abandon releases the message being answered before it returns, and no other", async () => {
+    const api = botApi([dm("done", 1), dm("hang", 2)]);
+    const brain: GatewayBrain = { runTurn: ({ text }) => (text === "hang" ? new Promise<string>(() => undefined) : Promise.resolve(`re:${text}`)) };
+    const inner = createGatewayRunner({ brain, authorize: () => true });
+    const released: string[] = [];
+    const runner = { ...inner, release: (event: { text: string }) => { released.push(event.text); } };
+    const poller = createTelegramPoller({ botToken: BOT, runner, fetch: api.fetch, timeoutSec: 0, sleep: () => wait(1), concurrentDispatch: true });
+    await poller.start();
+    await wait(40);
+    poller.abandon?.();
+    expect(released).toEqual(["hang"]);
+  });
+
   it("concurrentDispatch: stop closes the poll Telegram holds open and starts nothing a late answer brings", async () => {
     let signal: AbortSignal | undefined;
     let answer: (updates: TelegramUpdate[]) => void = () => undefined;

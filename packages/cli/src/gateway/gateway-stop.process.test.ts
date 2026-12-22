@@ -101,7 +101,7 @@ async function startWorld(mcp?: "deaf" | "silent") {
   const holdSends = { on: false, waiting: [] as Array<() => void> };
   /** A stop's last getUpdates takes 0.9 s, and the sends still held are accepted `acceptAfterMs` into it. */
   const lastConfirmation = { acceptAfterMs: undefined as number | undefined, seen: 0 };
-  const model = { answers: false, command: "", waiting: [] as Array<() => void> };
+  const model = { answers: false, command: "", padding: "", waiting: [] as Array<() => void> };
   const telegram = createServer(
     (req, res) =>
       void (async () => {
@@ -166,7 +166,7 @@ async function startWorld(mcp?: "deaf" | "silent") {
         const text =
           typeof last?.content === "string" ? last.content : JSON.stringify(last?.content);
         const answer = (): void => {
-          const content = `re:${/one|two|six/u.exec(text)?.[0]}`; // the user's words come first; recalled context may follow
+          const content = `re:${/one|two|six/u.exec(text)?.[0]}${model.padding}`; // the user's words come first; recalled context may follow
           if (request.stream !== true)
             return json(res, {
               id: "r",
@@ -605,6 +605,79 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     expect(await bot.exit()).toEqual({ code: 0, signal: null });
     expect(performance.now() - at).toBeLessThan(8_000); // 5 s for the turn, 1 s for the lock
     expect(bot.output()).toContain("gateway dedupe store lock");
+  });
+
+  it.skipIf(process.platform === "win32").each([
+    ["paused from 1 s to 10.5 s into the stop", ["SIGTERM"], 1_000, 9_500],
+    ["paused from just before the 5 s limit", ["SIGTERM"], 4_900, 4_500],
+    ["paused right after a second signal", ["SIGTERM", "SIGINT"], 0, 6_000],
+  ] as const)(
+    "keeps the message being answered when the bot is %s",
+    { timeout: 180_000 },
+    async (_name, signals, after, pause) => {
+      const w = (world = await startWorld());
+      w.message(1, "one");
+      const bot = await w.start();
+      await w.until("the model call", () => w.asked.length === 1);
+      for (const name of signals) {
+        bot.kill(name);
+        await w.until("the stopping line", () => bot.output().includes("Signal again"));
+      }
+      await new Promise((done) => setTimeout(done, after));
+      bot.kill("SIGSTOP");
+      await new Promise((done) => setTimeout(done, pause));
+      bot.kill("SIGCONT");
+      expect(await bot.exit()).toEqual(
+        signals.length === 1 ? { code: 0, signal: null } : { code: null, signal: "SIGINT" },
+      );
+      if (signals.length === 1)
+        expect(bot.output()).toContain("✗ messages left without a reply: 1 cut off\n");
+      expect(w.sent).toEqual([]);
+
+      w.model.answers = true;
+      const next = await w.start();
+      await w.until("the message settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual(["re:one"]);
+      next.kill("SIGTERM");
+      expect(await next.exit()).toEqual({ code: 0, signal: null });
+    },
+  );
+
+  it("keeps the message when its answer is so large that both limits pass before it is worked through", {
+    timeout: 240_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    w.model.padding = " word".repeat(1_600_000); // 8 MB: over 10 s of work that lets no timer run
+    w.message(1, "one");
+    const bot = await w.start();
+    await w.until("the model call", () => w.asked.length === 1);
+    bot.kill("SIGTERM");
+    await w.until("the stopping line", () => bot.output().includes("Signal again"));
+    w.model.waiting.shift()!();
+    expect(await bot.exit(90_000)).toEqual({ code: 0, signal: null });
+
+    w.model.padding = "";
+    w.model.answers = true;
+    const next = await w.start();
+    await w.until("the message settled", () => w.pending.length === 0);
+    expect(w.sent.some((text) => text.startsWith("re:one"))).toBe(true);
+    expect(next.output()).not.toContain("already handled");
+    next.kill("SIGTERM");
+    expect(await next.exit()).toEqual({ code: 0, signal: null });
+  });
+
+  it("ends an MCP server that ignores SIGTERM when an idle bot gets a second signal", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld("deaf"));
+    const bot = await w.start();
+    await w.until("a held poll", () => w.held.length === 1);
+    expect((await w.mcpPids()).filter(alive)).toHaveLength(1);
+    bot.kill("SIGINT");
+    await w.until("the last line", () => bot.output().includes("omega gateway — stopped."));
+    bot.kill("SIGINT");
+    expect(await bot.exit(8_000)).toEqual({ code: null, signal: "SIGINT" });
+    expect((await w.mcpPids()).filter(alive)).toEqual([]);
   });
 
   it("leaves a message alone that a second copy of the bot already ran", {

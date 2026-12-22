@@ -16,30 +16,36 @@ export interface SecondSignal {
 /**
  * A second signal ends the process by the system's own action, which works however busy the process is. Only while
  * a tool's command runs is it handled here: a command leads its own process group and would outlive the process, so
- * `now` cancels it first. The process then ends by that signal, once no command is left and after 2 seconds at the
- * latest. Work that blocks the process, such as an earlier command's large output, delays both.
+ * `now` cancels it first. The process then ends by that signal, once no command is left, after `limitMs` at the latest,
+ * or on a third signal. `leave` runs just before. Work that blocks the process, such as an earlier command's large
+ * output, delays all of it.
  */
-export function createSecondSignal(limitMs = SECOND_SIGNAL_END_MS): SecondSignal {
+export function createSecondSignal(
+  limitMs = SECOND_SIGNAL_END_MS,
+  leave?: () => void,
+): SecondSignal {
   const controller = new AbortController();
   let commands = 0;
   let stopping = false;
   let end: (() => void) | undefined;
   let handled = false;
-  const update = (): void => {
-    const handle = stopping && commands > 0 && end === undefined;
-    if (handle === handled) return;
-    handled = handle;
+  const handle = (needed: boolean): void => {
+    if (needed === handled) return;
+    handled = needed;
     for (const name of ["SIGINT", "SIGTERM"] as const)
-      if (handle) process.on(name, onSignal);
+      if (needed) process.on(name, onSignal);
       else process.off(name, onSignal);
   };
+  const update = (): void => handle(stopping && commands > 0);
   const onSignal = (signal: NodeJS.Signals): void => {
+    if (end !== undefined) return end();
     const limit = setTimeout(() => end?.(), limitMs).unref();
     end = () => {
-      clearTimeout(limit); // process 1 of a container outlives its own signal, and then stops in the usual way
-      process.kill(process.pid, signal);
+      clearTimeout(limit);
+      leave?.();
+      handle(false);
+      process.kill(process.pid, signal); // process 1 of a container outlives it, and then stops in the usual way
     };
-    update();
     controller.abort();
   };
   return {
