@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
+import { ownJsonCopy } from "../own-fields.js";
 import type { ChatConfig } from "./config.js";
 
 /**
@@ -29,6 +30,19 @@ const GENESIS_HASH = "genesis";
 /** The mechanism that changed config — the "who" is the source, not a user identity. */
 export type ConfigHistoryActor = "migration" | "config-write" | "model-pick" | (string & {});
 
+/** The small set of pre-change values needed to reverse a config operation. */
+export interface ConfigHistoryValueSnapshot {
+  readonly key: string;
+  readonly exists: boolean;
+  readonly value?: unknown;
+}
+
+export interface ConfigHistoryFileSnapshot {
+  readonly path: string;
+  readonly exists: boolean;
+  readonly values: readonly ConfigHistoryValueSnapshot[];
+}
+
 export interface ConfigHistoryEntry {
   readonly id: number;
   readonly at: string;
@@ -39,6 +53,8 @@ export interface ConfigHistoryEntry {
   readonly keys: readonly string[];
   readonly fromVersion?: number;
   readonly toVersion?: number;
+  /** Present for a reversible change such as a feature reset. */
+  readonly before?: readonly ConfigHistoryFileSnapshot[];
   readonly prevHash: string;
   readonly hash: string;
 }
@@ -55,19 +71,20 @@ export function configHistoryPath(workspaceRoot: string): string {
 }
 
 function entryHash(entry: Omit<ConfigHistoryEntry, "hash">): string {
-  return createHash("sha256")
-    .update([
-      CONFIG_HISTORY_PROTOCOL,
-      String(entry.id),
-      entry.at,
-      entry.actor,
-      entry.summary,
-      entry.keys.join(","),
-      String(entry.fromVersion ?? ""),
-      String(entry.toVersion ?? ""),
-      entry.prevHash,
-    ].join("\n"))
-    .digest("hex");
+  const fields = [
+    CONFIG_HISTORY_PROTOCOL,
+    String(entry.id),
+    entry.at,
+    entry.actor,
+    entry.summary,
+    entry.keys.join(","),
+    String(entry.fromVersion ?? ""),
+    String(entry.toVersion ?? ""),
+    entry.prevHash,
+  ];
+  // Keep the original hash format for old entries; reversible entries add their snapshot to the chain.
+  if (entry.before !== undefined) fields.push(JSON.stringify(ownJsonCopy(entry.before)));
+  return createHash("sha256").update(fields.join("\n")).digest("hex");
 }
 
 /** True when `entries` form an intact SHA-256 chain from the genesis anchor. Empty ⇒ intact. */
@@ -84,6 +101,18 @@ export function verifyConfigHistoryChain(entries: readonly ConfigHistoryEntry[])
 
 function isHistoryEntryShape(value: unknown): value is ConfigHistoryEntry {
   const entry = value as Partial<ConfigHistoryEntry> | null;
+  const before = entry?.before;
+  const validBefore = before === undefined || (
+    Array.isArray(before) && before.every((snapshot) => {
+      if (snapshot === null || typeof snapshot !== "object") return false;
+      const item = snapshot as Partial<ConfigHistoryFileSnapshot>;
+      return typeof item.path === "string" && typeof item.exists === "boolean" &&
+        Array.isArray(item.values) && item.values.every((value) =>
+          value !== null && typeof value === "object" && typeof (value as Partial<ConfigHistoryValueSnapshot>).key === "string" &&
+          typeof (value as Partial<ConfigHistoryValueSnapshot>).exists === "boolean"
+        );
+    })
+  );
   return (
     entry !== null &&
     typeof entry === "object" &&
@@ -93,6 +122,7 @@ function isHistoryEntryShape(value: unknown): value is ConfigHistoryEntry {
     typeof entry.summary === "string" &&
     Array.isArray(entry.keys) &&
     entry.keys.every((key) => typeof key === "string") &&
+    validBefore &&
     typeof entry.prevHash === "string" &&
     typeof entry.hash === "string"
   );
@@ -128,6 +158,7 @@ export interface AppendConfigHistoryInput {
   readonly keys: readonly string[];
   readonly fromVersion?: number;
   readonly toVersion?: number;
+  readonly before?: readonly ConfigHistoryFileSnapshot[];
 }
 
 /**
@@ -153,6 +184,7 @@ export function appendConfigHistory(
       keys: [...input.keys],
       ...(input.fromVersion !== undefined ? { fromVersion: input.fromVersion } : {}),
       ...(input.toVersion !== undefined ? { toVersion: input.toVersion } : {}),
+      ...(input.before !== undefined ? { before: input.before } : {}),
       prevHash: last !== undefined ? last.hash : GENESIS_HASH,
     };
     const entry: ConfigHistoryEntry = { ...unhashed, hash: entryHash(unhashed) };
@@ -168,6 +200,59 @@ export function appendConfigHistory(
     return entry;
   } catch {
     return undefined;
+  }
+}
+
+/** Restore the captured values without overwriting unrelated config or credential fields. */
+export function restoreConfigHistoryFiles(
+  snapshots: readonly ConfigHistoryFileSnapshot[],
+  allowedPaths?: ReadonlySet<string>
+): boolean {
+  const forbidden = new Set(["__proto__", "prototype", "constructor"]);
+  const setNested = (target: Record<string, unknown>, dottedPath: string, value: unknown): void => {
+    const parts = dottedPath.split(".");
+    if (parts.some((part) => forbidden.has(part))) throw new Error("unsafe history path");
+    let cursor = target;
+    for (let index = 0; index < parts.length - 1; index += 1) {
+      const key = parts[index]!;
+      const existing = cursor[key];
+      if (existing === null || typeof existing !== "object" || Array.isArray(existing)) cursor[key] = {};
+      cursor = cursor[key] as Record<string, unknown>;
+    }
+    const leaf = parts[parts.length - 1]!;
+    if (value === undefined) delete cursor[leaf];
+    else cursor[leaf] = value;
+  };
+  try {
+    if (allowedPaths !== undefined && snapshots.some((snapshot) => !allowedPaths.has(snapshot.path))) return false;
+    // Read every target first, so a target that cannot be restored leaves all of them as they are.
+    const restored: [string, Record<string, unknown>][] = [];
+    for (const snapshot of snapshots) {
+      // A file that did not exist at reset time was not touched by the reset; anything there now is newer.
+      if (!snapshot.exists) continue;
+      // Only a missing file starts empty. A malformed or unreadable one fails the restore: writing just
+      // the captured keys over it would drop every other setting in it.
+      let raw: string | undefined;
+      try {
+        raw = readFileSync(snapshot.path, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
+      }
+      const parsed: unknown = raw === undefined ? {} : JSON.parse(raw);
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+      const current = parsed as Record<string, unknown>;
+      for (const value of snapshot.values) setNested(current, value.key, value.exists ? value.value : undefined);
+      restored.push([snapshot.path, current]);
+    }
+    for (const [file, current] of restored) {
+      ensurePrivateOmegaDir(path.dirname(file));
+      const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+      writeFileSync(tmp, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });
+      renameSync(tmp, file);
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -222,11 +307,13 @@ export function recordConfigWrite(
 
 // ── Provenance in space: layered value resolution ──────────────────────────────────────────────
 
-export type ConfigLayerName = "default" | "user" | "project" | "safety-floor" | "flags/env";
+export type ConfigLayerName = "default" | "user" | "project" | "safety-floor" | "flags/env" | "session";
 
 export interface ConfigKeyLayer {
   readonly layer: ConfigLayerName;
   readonly value: string;
+  /** The concrete file, flag, environment variable, or session surface that supplied the value. */
+  readonly source?: string;
 }
 
 export interface ConfigKeyProvenance {
@@ -238,17 +325,58 @@ export interface ConfigKeyProvenance {
   readonly history: readonly ConfigHistoryEntry[];
 }
 
-/** The scalar keys `/debug-config` resolves per-layer, in display order. */
+/** The chat configuration and session settings users can inspect with `/config why <key>`. */
 export const FORENSIC_KEYS = [
   "model",
   "backend",
   "maxRetries",
   "plain",
   "learning",
+  "memoryBlocks",
+  "verifyGate",
+  "verifyMode",
+  "mcpDeferLoading",
+  "telemetry",
+  "societyAuto",
   "preactionDeny",
   "tokenBudget",
   "costBudgetUsd",
+  "thinking",
+  "permissionMode",
+  "theme",
+  "statusline",
+  "keymap",
+  "vim",
+  "verbose",
+  "raw",
+  "fast",
+  "effort",
+  "personality",
+  "style",
+  "title",
+  "goal",
+  "instructions.maxFileChars",
+  "instructions.maxTotalChars",
 ] as const;
+
+const CONFIG_KEY_PATHS: Readonly<Record<string, readonly string[]>> = {
+  "instructions.maxFileChars": ["instructions", "maxFileChars"],
+  "instructions.maxTotalChars": ["instructions", "maxTotalChars"],
+  theme: ["terminalPreferences", "theme"],
+  statusline: ["terminalPreferences", "statusline"],
+  keymap: ["terminalPreferences", "keymap"],
+  vim: ["terminalPreferences", "vimMode"],
+};
+
+export function configKeyValue(config: ChatConfig, key: string): unknown {
+  const path = CONFIG_KEY_PATHS[key] ?? [key];
+  let value: unknown = config;
+  for (const segment of path) {
+    if (value === null || typeof value !== "object") return undefined;
+    value = (value as Record<string, unknown>)[segment];
+  }
+  return value;
+}
 
 export interface ConfigForensicsInput {
   /** Picked user-scope (`~/.omega/config.json`) chat config. */
@@ -261,6 +389,10 @@ export interface ConfigForensicsInput {
   readonly floorKeys: ReadonlySet<string>;
   /** Runtime-effective value per key (flags/env may have overridden the file). Missing ⇒ use merged. */
   readonly effective: Readonly<Record<string, unknown>>;
+  /** Concrete runtime sources for values supplied by a flag, environment variable, or session command. */
+  readonly effectiveSources?: Readonly<Record<string, ConfigKeyLayer | readonly ConfigKeyLayer[]>>;
+  readonly userSource?: string;
+  readonly projectSource?: string;
   readonly history: readonly ConfigHistoryEntry[];
 }
 
@@ -282,36 +414,57 @@ function display(value: unknown): string {
  * the inputs — nothing is invented.
  */
 export function computeConfigForensics(input: ConfigForensicsInput): readonly ConfigKeyProvenance[] {
-  const rec = (config: ChatConfig, key: string): unknown => (config as Record<string, unknown>)[key];
+  const runtimeLayers = (key: string): ConfigKeyLayer[] => {
+    const value = input.effectiveSources?.[key];
+    if (value === undefined) return [];
+    return (Array.isArray(value) ? value : [value]).map((layer) => ({ ...layer }));
+  };
   return FORENSIC_KEYS.map((key): ConfigKeyProvenance => {
-    const userVal = rec(input.user, key);
-    const projectVal = rec(input.project, key);
-    const fileVal = rec(input.merged, key);
+    const userVal = configKeyValue(input.user, key);
+    const projectVal = configKeyValue(input.project, key);
+    const fileVal = configKeyValue(input.merged, key);
     const effVal = key in input.effective ? input.effective[key] : fileVal;
     const floored = input.floorKeys.has(key);
-    const flagsOverride = fileVal !== undefined && effVal !== fileVal;
+    const explicitRuntimeLayers = runtimeLayers(key);
+    const inferredRuntime = fileVal !== undefined && effVal !== fileVal
+      ? [{
+        layer: "flags/env" as const,
+        value: display(effVal),
+        ...(input.effectiveSources !== undefined ? { source: "runtime flag or environment" } : {})
+      }]
+      : [];
 
     const layers: ConfigKeyLayer[] = [];
     if (userVal !== undefined) {
-      layers.push({ layer: "user", value: display(userVal) });
+      layers.push({ layer: "user", value: display(userVal), ...(input.userSource !== undefined ? { source: input.userSource } : {}) });
     }
     if (projectVal !== undefined) {
-      layers.push({ layer: "project", value: display(projectVal) });
+      layers.push({ layer: "project", value: display(projectVal), ...(input.projectSource !== undefined ? { source: input.projectSource } : {}) });
     }
     if (floored) {
-      layers.push({ layer: "safety-floor", value: display(fileVal) });
+      layers.push({
+        layer: "safety-floor",
+        value: display(fileVal),
+        ...(input.userSource !== undefined || input.projectSource !== undefined ? { source: "Omega safety floor" } : {})
+      });
     }
-    if (flagsOverride) {
-      layers.push({ layer: "flags/env", value: display(effVal) });
-    }
+    layers.push(...(explicitRuntimeLayers.length > 0 ? explicitRuntimeLayers : inferredRuntime));
+
     let winner: ConfigLayerName;
-    if (flagsOverride) {
-      winner = "flags/env";
+    const runtimeWinner = layers.at(-1);
+    if (runtimeWinner !== undefined && (runtimeWinner.layer === "flags/env" || runtimeWinner.layer === "session")) {
+      winner = runtimeWinner.layer;
     } else if (fileVal !== undefined) {
       winner = floored ? "safety-floor" : projectVal !== undefined ? "project" : "user";
     } else {
       winner = "default";
-      layers.push({ layer: "default", value: display(effVal) });
+      layers.push({
+        layer: "default",
+        value: display(effVal),
+        ...(input.userSource !== undefined || input.projectSource !== undefined || input.effectiveSources !== undefined
+          ? { source: "Omega built-in default" }
+          : {})
+      });
     }
     return {
       key,
@@ -321,6 +474,42 @@ export function computeConfigForensics(input: ConfigForensicsInput): readonly Co
       history: input.history.filter((entry) => entry.keys.includes(key)),
     };
   });
+}
+
+function formatWhyLayer(layer: ConfigKeyLayer): string {
+  const source = layer.source ?? layer.layer;
+  return `${source} says ${layer.value}`;
+}
+
+/** Render the one-line explanation used by `/config why <key>`. */
+export function formatConfigWhy(
+  provenance: readonly ConfigKeyProvenance[],
+  key: string,
+  json: boolean
+): string {
+  const entry = provenance.find((candidate) => candidate.key.toLowerCase() === key.toLowerCase());
+  if (entry === undefined) {
+    const error = {
+      protocol: "omega-chat-command-error/v0",
+      reason: "unknown-config-key",
+      key,
+      valid: FORENSIC_KEYS,
+      examples: ["/config why model", "/config why thinking --json"]
+    };
+    return json ? `${JSON.stringify({ commandError: error })}\n` : `\n  Unknown config key: ${key}. Try /config why model or /config --help.\n`;
+  }
+  const explanation = [...entry.layers].reverse().map(formatWhyLayer).join("; ");
+  const payload = {
+    protocol: "omega-chat-config-why/v0",
+    key: entry.key,
+    effective: entry.effective,
+    winner: entry.winner,
+    layers: entry.layers,
+    explanation,
+    safety: { readOnly: true, modelTurn: false, commandExecution: false, liveNetwork: false }
+  };
+  if (json) return `${JSON.stringify({ configWhy: payload })}\n`;
+  return `\n  ${entry.key} = ${entry.effective} ← ${explanation}\n`;
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────────────────────────
@@ -349,7 +538,7 @@ export function buildDebugConfigReceipt(
       current: meta.currentVersion,
       upToDate: meta.configVersion >= meta.currentVersion,
     },
-    layers: ["default", "user", "project", "safety-floor", "flags/env"],
+    layers: ["default", "user", "project", "safety-floor", "flags/env", "session"],
     files: { user: meta.userConfigPath, project: meta.projectConfigPath },
     env: meta.envLayer,
     keys: provenance.map((entry) => ({
@@ -397,7 +586,7 @@ export function formatDebugConfig(
     ? `schema v${meta.configVersion} (current)`
     : `schema v${meta.configVersion} → migrates to v${meta.currentVersion} on next load`;
   const keyLines = provenance.map((entry) => {
-    const trail = entry.layers.map((layer) => `${layer.layer}=${layer.value}`).join(" · ");
+    const trail = entry.layers.map((layer) => `${layer.layer}${layer.source !== undefined ? `(${layer.source})` : ""}=${layer.value}`).join(" · ");
     const changes = entry.history.length > 0 ? ` · ${entry.history.length} recorded change(s)` : "";
     return `    ${entry.key.padEnd(15)}: ${entry.effective}  [${entry.winner}]  (${trail})${changes}`;
   });
@@ -409,7 +598,7 @@ export function formatDebugConfig(
     "",
     "  debug-config (provenance):",
     `    ${schemaLine}`,
-    "    precedence         : default < user < project < safety-floor < flags/env",
+    "    precedence         : default < user < project < safety-floor < flags/env < session",
     `    user config        : ${meta.userConfigPath}`,
     `    project config     : ${meta.projectConfigPath}`,
     "    keys (effective · winner · layers):",

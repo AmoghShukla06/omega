@@ -29,7 +29,7 @@ const McpToolsChecklistOverlay = lazy(() => import("./components/McpToolsCheckli
 const MigrateWizardOverlay = lazy(() => import("./components/MigrateWizardOverlay.js").then((m) => ({ default: m.MigrateWizardOverlay })));
 const SubscribeCardOverlay = lazy(() => import("./components/SubscribeCardOverlay.js").then((m) => ({ default: m.SubscribeCardOverlay })));
 const AuthProvidersOverlay = lazy(() => import("./components/AuthProvidersOverlay.js").then((m) => ({ default: m.AuthProvidersOverlay })));
-import { resolveDesignerTheme } from "./themes.js";
+import { customThemeList, resolveDesignerTheme } from "./themes.js";
 import type { MigrationPlan } from "../../migrate/index.js";
 import {
   FUTURE_AGI_SUBSCRIBE_URL,
@@ -141,6 +141,7 @@ import type { TuiManagedControlAction, TuiMessage } from "./types.js";
 import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
+import { formatBackgroundExitNotice } from "../background-tasks.js";
 import { isFileWriterTool } from "./tool-diff-evidence.js";
 import { safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { signInFailureText } from "./sign-in-failure.js";
@@ -1018,11 +1019,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // TRUE one-line glosses (NAMES stay in theme.ts; designer themes carry live TrueColor swatches).
       const options = TUI_THEME_NAMES.map((name) => {
         const designer = resolveDesignerTheme(name);
+        const custom = customThemeList().find((theme) => theme.id === name);
+        const adjustment = custom !== undefined && custom.adjustments.length > 0
+          ? `contrast adjusted: ${custom.adjustments.join(", ")}`
+          : undefined;
         return {
           name,
-          label: name,
-          ...(designer !== undefined ? { swatches: designer.swatches } : {}),
-          ...(TUI_THEME_OPERATOR_GLOSSES[name] !== undefined ? { detail: TUI_THEME_OPERATOR_GLOSSES[name] } : {})
+          label: custom?.label ?? name,
+          ...(designer !== undefined ? { swatches: designer.swatches } : custom !== undefined ? { swatches: custom.swatches } : {}),
+          ...(adjustment !== undefined ? { detail: adjustment } : TUI_THEME_OPERATOR_GLOSSES[name] !== undefined ? { detail: TUI_THEME_OPERATOR_GLOSSES[name] } : {})
         };
       });
       return {
@@ -1859,6 +1864,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Read the epilogue before unmount; entry prints it after restoring the main screen.
   const exitEpilogue = (): readonly string[] => {
     const parts: string[] = [];
+    const runningBackgroundTasks = (controller.listProcesses?.() ?? [])
+      .filter((process) => process.kind === "background-task" && process.status === "running")
+      .map((process) => ({ id: process.id, target: "background", task: process.label, status: "running" as const }));
+    const backgroundExitNotice = formatBackgroundExitNotice(runningBackgroundTasks, false);
+    if (backgroundExitNotice.length > 0) {
+      parts.push(backgroundExitNotice);
+    }
       // W1-12 — exit epilogue: a paste-ready resume hint for the saved LIVE session (post-/resume·
       // /fork switch truth). Printed only when a real backend session was bound this process
       // (never for --demo/mock runs) AND a durable record with at least one saved turn exists —
@@ -4421,6 +4433,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setMcpToolsChecklist({ opened: mcpToolsChecklistOpens.current, server: result.server, items: result.items, ...(result.selection !== undefined ? { selection: result.selection } : {}) });
           })
           .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-007", "MCP tool selection") }); });
+      },
+      mcpTrust: (target) => {
+        dispatch({ type: "localEcho", text: `/mcp trust ${target}` });
+        if (controller.trustMcpSurface === undefined) {
+          dispatch({ type: "system", text: "trusting MCP surfaces isn't available yet (still starting up)." });
+          return;
+        }
+        dispatch({ type: "system", text: `checking the changed MCP surface for "${target}"…` });
+        void controller.trustMcpSurface(target)
+          .then((res) => { dispatch({ type: "system", text: safeTuiText(res.note) }); })
+          .catch(() => { dispatch({ type: "system", text: safeTuiError("TUI-MCP-007", "MCP surface trust") }); });
       },
       mcpReconnect: (target) => {
         // MCP.4 — `/mcp reconnect [name]`: a REAL in-session re-bridge via the controller (no restart). Async

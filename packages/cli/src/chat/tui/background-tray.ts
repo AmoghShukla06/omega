@@ -15,6 +15,7 @@
  *     ↑↓ pick a row and `k` stops it.
  */
 import type { RunningProcess } from "../process-registry.js";
+import type { LaneAttention } from "../lane-attention.js";
 import { formatActivityElapsed, plainLine } from "./live-activity.js";
 
 /** How long a finished row stays on screen. */
@@ -40,13 +41,23 @@ export interface TrayEntry {
   readonly endedAt?: number;
   /** Why a finished row failed, when known. */
   readonly reason?: string;
+  /** Background-lane attention; activity/shell/MCP rows leave this absent. */
+  readonly attention?: LaneAttention;
+}
+
+export interface TrayAttentionCounts {
+  readonly needsYou: number;
+  readonly readyToReview: number;
 }
 
 export interface TrayState {
   readonly entries: readonly TrayEntry[];
+  /** Persistent operator-attention counts, independent of the finished-row linger window. */
+  readonly attention?: TrayAttentionCounts;
 }
 
-export const EMPTY_TRAY: TrayState = { entries: [] };
+const EMPTY_ATTENTION: TrayAttentionCounts = { needsYou: 0, readyToReview: 0 };
+export const EMPTY_TRAY: TrayState = { entries: [], attention: EMPTY_ATTENTION };
 
 const MCP_CONNECTING = /^(starting|restarting)\b/u;
 
@@ -75,6 +86,7 @@ export function trayEntriesFromProcesses(
         ...(p.detail !== undefined ? { detail: p.detail } : {}),
         since: startedAt(p.startedAt, now),
         status: p.status,
+        ...(p.attention !== undefined ? { attention: p.attention } : {}),
       });
     } else if (p.kind === "shell" && p.status === "running") {
       out.push({
@@ -95,6 +107,20 @@ export function trayEntriesFromProcesses(
     }
   }
   return out;
+}
+
+function attentionCounts(entries: readonly TrayEntry[]): TrayAttentionCounts {
+  let needsYou = 0;
+  let readyToReview = 0;
+  for (const entry of entries) {
+    if (entry.attention?.needsYou === true) needsYou += 1;
+    if (entry.attention?.readyToReview === true) readyToReview += 1;
+  }
+  return { needsYou, readyToReview };
+}
+
+function sameAttention(a: TrayAttentionCounts | undefined, b: TrayAttentionCounts): boolean {
+  return (a?.needsYou ?? 0) === b.needsYou && (a?.readyToReview ?? 0) === b.readyToReview;
 }
 
 /**
@@ -145,7 +171,10 @@ export function advanceTray(
         (e.endedAt ?? now) - e.since < ACTIVITY_LINGER_MIN_MS
       ),
   );
-  return sameTray(prev.entries, pruned) ? prev : { entries: pruned };
+  const attention = attentionCounts(observed);
+  return sameTray(prev.entries, pruned) && sameAttention(prev.attention, attention)
+    ? prev
+    : { entries: pruned, attention };
 }
 
 /** Drop finished rows whose linger has passed (call on the tray's clock tick). */
@@ -153,7 +182,7 @@ export function expireTray(state: TrayState, now: number): TrayState {
   const kept = state.entries.filter(
     (e) => e.status === "running" || (e.endedAt !== undefined && now - e.endedAt < TRAY_LINGER_MS),
   );
-  return kept.length === state.entries.length ? state : { entries: kept };
+  return kept.length === state.entries.length ? state : { entries: kept, ...(state.attention !== undefined ? { attention: state.attention } : {}) };
 }
 
 function sameTray(a: readonly TrayEntry[], b: readonly TrayEntry[]): boolean {
@@ -167,7 +196,8 @@ function sameTray(a: readonly TrayEntry[], b: readonly TrayEntry[]): boolean {
       e.endedAt === o.endedAt &&
       e.label === o.label &&
       e.detail === o.detail &&
-      e.reason === o.reason
+      e.reason === o.reason &&
+      e.attention?.state === o.attention?.state
     );
   });
 }
@@ -183,6 +213,8 @@ export interface TrayRowView {
 }
 
 export interface TrayView {
+  /** Persistent operator-attention count, independent of row linger. */
+  readonly attention?: string;
   readonly rows: readonly TrayRowView[];
   /** Rows not shown (beyond {@link TRAY_MAX_ROWS}). */
   readonly hidden: number;
@@ -241,8 +273,14 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
     running.length === 0
       ? undefined
       : `${running.length} running in background${stoppable ? " · /ps to see or stop (k)" : ""}`;
+  const persistent = state.attention ?? EMPTY_ATTENTION;
+  const attention = [
+    persistent.needsYou > 0 ? `${persistent.needsYou} needs you` : undefined,
+    persistent.readyToReview > 0 ? `${persistent.readyToReview} ready to review` : undefined,
+  ].filter((row): row is string => row !== undefined).join(" · ");
   // The footer is painted under a two-cell indent.
   return {
+    ...(attention.length > 0 ? { attention: clipCells(attention, width - 2) } : {}),
     rows,
     hidden: Math.max(0, ordered.length - shown.length),
     ...(footer !== undefined ? { footer: clipCells(footer, width - 2) } : {}),

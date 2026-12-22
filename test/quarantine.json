@@ -114,23 +114,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/mcp-auth-header.test.ts",
-      "tests": [
-        "HTTP auth header transport, resolution and redaction keeps a bare key echoed by transport out of errors and bridge failure text for 'named header without a prefix'",
-        "HTTP auth header transport, resolution and redaction keeps a bare key echoed by transport out of errors and bridge failure text for 'named header with an explicit empty p…'",
-        "HTTP auth header transport, resolution and redaction keeps a bare key echoed by transport out of errors and bridge failure text for 'cloudinary-url header'",
-        "HTTP auth header transport, resolution and redaction keeps a bare key echoed by transport out of errors and bridge failure text for 'arbitrary header with a prefix'",
-        "HTTP auth header transport, resolution and redaction keeps a bare key echoed by transport out of errors and bridge failure text for 'Authorization Key'",
-        "HTTP auth header transport, resolution and redaction keeps a bare key echoed by transport out of errors and bridge failure text for 'Authorization Apikey'",
-        "HTTP auth header transport, resolution and redaction keeps a bare key echoed by transport out of errors and bridge failure text for 'Authorization Basic with a pre-encode…'"
-      ],
-      "reason": "Fails on main (7 of 162 tests fail). First failure: HTTP auth header transport, resolution and redaction keeps a bare key echoed by transport out of errors and bridge failure text for 'named header without a prefix': AssertionError: expected false to be true // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/memory-blocks-turn.test.ts",
       "tests": [
         "omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes"

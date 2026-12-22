@@ -57,6 +57,7 @@ const FAST_STANDALONE_COMMANDS: ReadonlySet<string> = new Set([
   "login",
   "features",
   "feature",
+  "config",
   "model",
   "models",
   "chat"

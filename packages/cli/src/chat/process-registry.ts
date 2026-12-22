@@ -12,6 +12,8 @@
  * controller translates at the seam (see the integration hook in the slice report).
  */
 
+import type { LaneAttention } from "./lane-attention.js";
+
 /** The kinds of work surfaced in the process panel. */
 export type ProcessKind = "background-task" | "shell" | "society" | "scheduled" | "mcp";
 
@@ -38,6 +40,8 @@ export interface RunningProcess {
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
   readonly detail?: string;
+  /** Shared operator-attention state for a background lane, when the seam has it. */
+  readonly attention?: LaneAttention;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -48,6 +52,7 @@ export interface SnapshotBackgroundTask {
   readonly state: string;
   readonly startedAt?: string;
   readonly detail?: string;
+  readonly attention?: LaneAttention;
 }
 
 /** A governed `!cmd` / shell job in a snapshot. */
@@ -233,7 +238,8 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
       label: task.label,
       status,
       ...(task.startedAt !== undefined ? { startedAt: task.startedAt } : {}),
-      ...(detail !== undefined ? { detail } : {})
+      ...(detail !== undefined ? { detail } : {}),
+      ...(task.attention !== undefined ? { attention: task.attention } : {})
     });
   }
 

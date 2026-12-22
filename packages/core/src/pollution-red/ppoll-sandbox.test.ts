@@ -171,6 +171,8 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     containerWorkspaceRoot: { poison: () => "/ppoll-inherited-workspace" },
     // The egress proxy's port filter: read only when `network: "egress"` is enforced, so a default policy never consults it.
     egressAllowedPorts: { poison: () => [1] },
+    // The egress proxy's decision callback: like the port filter, read only when `network: "egress"` is enforced.
+    egressDecisionSink: { poison: () => recorder("inherited egressDecisionSink") },
     egressAllowlist: { poison: () => ["ppoll.invalid"] },
     env: { poison: () => ({ PPOLL_POLICY_ENV: "inherited" }) },
     // Read when shell confinement is on (`confineShell: "auto"` confines on macOS; elsewhere it is inactive).

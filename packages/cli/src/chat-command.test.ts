@@ -7574,8 +7574,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(permissions.permissions.sandbox.forbiddenPaths).toEqual(expect.arrayContaining([".env"]));
     expect(permissions.permissions.approval.preactionDeny).toBe(true);
     for (const command of ["/config", "/settings"]) {
-      expect(text).toContain(`Command not run: ${command} only accepts --json, --help, or key=value settings.`);
-      expect(text).toContain(`Try: ${command} --json | ${command} --help | ${command} theme=plain statusline=false --json`);
+      expect(text).toContain(`Command not run: ${command} only accepts --json, --help, why <key>, key=value, reset, or undo.`);
+      expect(text).toContain(`Try: ${command} --json | ${command} --help | ${command} why model | ${command} theme=plain statusline=false --json`);
     }
     for (const command of ["/debug-config"]) {
       expect(text).toContain(`Command not run: ${command} only accepts --json.`);
@@ -8446,12 +8446,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
         valid: token === "/permissions"
           ? ["--json", "status --json", "queue --json", "grants --json"]
           : token === "/config" || token === "/settings"
-            ? ["--json", "--help", "key=value"]
+            ? ["--json", "--help", "why <key>", "key=value", "reset <key|--all> [--project|--user]", "undo"]
             : ["--json"],
         examples: token === "/permissions"
           ? ["/permissions --json", "/permissions status --json", "/permissions queue --json", "/permissions grants --json"]
           : token === "/config" || token === "/settings"
-            ? [`${token} --json`, `${token} --help`, `${token} theme=plain statusline=false --json`]
+            ? [`${token} --json`, `${token} --help`, `${token} why model`, `${token} theme=plain statusline=false --json`, `${token} reset --all --project --json`, `${token} undo --json`]
             : [`${token} --json`]
       });
     }));
@@ -10843,6 +10843,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       stdin: scriptedLines(["/background researcher hold the lane open", "/exit"])
     });
     expect(out.text()).toContain("background task bg-1 started");
+    expect(out.text()).toContain("background lane still running: bg-1");
+    expect(out.text()).toContain("resume: /resume-task bg-1");
     // The durable task record was NOT cancelled on exit: it stays resumable-as-stale next session
     // (the runtime-level detach test proves the lane's transport is aborted at this point).
     const record = (await sessionStore.list()).find((item) => item.metadata?.chatSessionId === "x-exit-detach");
@@ -17668,6 +17670,81 @@ describe("chatCommand (F9 durable turn: replay, not re-fire)", () => {
 });
 
 /** M9 — `omega chat` turns the secret screen on: a key a tool prints never reaches the model, the screen, or the saved transcript. */
+describe("chatCommand (line-mode notification hooks)", () => {
+  it("fires a Notification lifecycle hook after a tool-using line-mode turn", async () => {
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-notification-line-"));
+    const restoreHome = trustedOmegaHomeFor(workspace);
+    onTestFinished(() => {
+      restoreHome();
+      rmSync(workspace, { recursive: true, force: true });
+    });
+    writeFileSync(path.join(workspace, "README.md"), "line-mode fixture\n", "utf8");
+    const hookLog = path.join(workspace, "notification.json");
+    mkdirSync(path.join(workspace, ".omega"), { recursive: true });
+    writeFileSync(path.join(workspace, ".omega", "hooks.json"), JSON.stringify({
+      hooks: {
+        Notification: [{
+          matcher: "turn-complete",
+          type: "command",
+          command: [
+            process.execPath,
+            "-e",
+            `require("node:fs").writeFileSync(${JSON.stringify(hookLog)}, require("node:fs").readFileSync(0, "utf8"))`
+          ]
+        }]
+      }
+    }), "utf8");
+    const out = capture();
+    const code = await chatCommand(["--model", "fixture-tools", "--session", "line-notification"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider: new ScriptedToolProvider([{ id: "read-notification-fixture", name: "file_read", arguments: { path: "README.md" } }], "done"),
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: scriptedLines(["read the fixture", "/exit"])
+    });
+    expect(code).toBe(0);
+    for (let attempt = 0; attempt < 20 && !existsSync(hookLog); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(existsSync(hookLog)).toBe(true);
+    expect(JSON.parse(readFileSync(hookLog, "utf8"))).toMatchObject({ event: "Notification", reason: "turn-complete" });
+  });
+
+  it("keeps terminal notification escapes off piped stdout and --json output", async () => {
+    for (const json of [false, true]) {
+      const workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-notification-pipe-"));
+      const restoreHome = trustedOmegaHomeFor(workspace);
+      writeFileSync(path.join(workspace, "README.md"), "line-mode fixture\n", "utf8");
+      const stderr: string[] = [];
+      const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => {
+        stderr.push(String(chunk));
+        return true;
+      });
+      try {
+        const out = capture();
+        const code = await chatCommand([...(json ? ["--json"] : []), "--model", "fixture-tools", "--session", `line-notification-pipe-${json}`], {
+          stdout: out.stdout,
+          isTty: false,
+          provider: new ScriptedToolProvider([{ id: "read-notification-pipe", name: "file_read", arguments: { path: "README.md" } }], "done"),
+          workspace,
+          memory: new InMemoryMemoryStore(),
+          sessionStore: new InMemoryDurableRunStore(),
+          stdin: scriptedLines(["read the fixture", "/exit"])
+        });
+        expect(code).toBe(0);
+        expect(out.text(), json ? "--json" : "piped").not.toMatch(/\u001b\]|\u0007/u);
+        expect(stderr.join(""), json ? "--json" : "piped").toContain("\u001b]9;");
+      } finally {
+        stderrSpy.mockRestore();
+        restoreHome();
+        rmSync(workspace, { recursive: true, force: true });
+      }
+    }
+  });
+});
+
 describe("chatCommand (M9 secret screen on by default)", () => {
   it("redacts a planted secret in the next model request and the stored transcript", async () => {
     const planted = "sk-proj-Zk3pQ9vLmN2xR7tY4uW8aB1cD5eF6gH0jK";

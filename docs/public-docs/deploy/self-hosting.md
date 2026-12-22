@@ -126,7 +126,7 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 <details><summary>Source</summary>
 
-`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `personal start` refusal is `packages/cli/src/cli-main.ts:782-785`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
+`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `personal start` refusal is `packages/cli/src/cli-main.ts:783-786`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
 
 </details>
 

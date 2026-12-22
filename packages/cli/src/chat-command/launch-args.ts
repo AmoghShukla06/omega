@@ -9,6 +9,8 @@
  *   and chat fell back to the offline echo model. {@link expandBackendModelArgument} turns it into
  *   `--backend <backend> --model <model>`, so a missing key fails with that backend's own message.
  */
+import path from "node:path";
+
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import type { ChatAttachmentRef } from "../chat/attachment-input.js";
 import { chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
@@ -134,6 +136,22 @@ export async function* singleTurnInput(text: string): AsyncIterable<string> {
  * unchanged: an explicit `--backend` wins, and a colon inside a bare model id (`qwen2.5:3b`) is not a
  * backend name.
  */
+/** Session-only plugin directories. Relative paths are anchored to the chat workspace, never written to the registry. */
+export function pluginDirectoriesFromChatArgs(args: readonly string[], workspaceRoot: string): readonly string[] {
+  const roots: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]!;
+    const value = token === "--plugin-dir"
+      ? args[index + 1]
+      : token.startsWith("--plugin-dir=") ? token.slice("--plugin-dir=".length) : undefined;
+    if (value !== undefined && value.length > 0 && !value.startsWith("--")) {
+      roots.push(path.resolve(workspaceRoot, value));
+      if (token === "--plugin-dir") index += 1;
+    }
+  }
+  return [...new Set(roots)];
+}
+
 export function expandBackendModelArgument(args: readonly string[]): readonly string[] {
   if (args.includes("--backend") || args.some((arg) => arg.startsWith("--backend="))) {
     return args;

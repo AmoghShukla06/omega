@@ -40,6 +40,13 @@ export interface ChatMcpServerConfig {
   readonly enabledTools?: readonly string[];
   /** Plugin identifier when this MCP server was contributed by an installed `omega plugins` package. */
   readonly pluginId?: string;
+  /** In-memory launch policy for an installed plugin's stdio server; never read from user config. */
+  readonly pluginSandbox?: {
+    readonly root: string;
+    readonly receiptPath: string;
+    readonly network: readonly string[];
+    readonly confine: boolean;
+  };
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];
   /** Omega MCP v3.1 — false keeps this server's tools eagerly loaded even when smart deferLoading triggers (>12 MCP tools). */

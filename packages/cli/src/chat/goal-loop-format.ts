@@ -23,6 +23,7 @@ const STOP_REASON_PHRASE: Record<GoalLoopStopReason, string> = {
   blocked: "the model reported it's blocked and needs your input",
   "max-iterations": "reached the iteration budget",
   "token-budget": "reached the token budget",
+  stalled: "stalled — no measurable progress",
   "turn-failed": "the last turn failed",
   stopped: "you stopped it",
   interrupted: "you interrupted it (Esc)"

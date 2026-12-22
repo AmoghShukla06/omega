@@ -184,6 +184,7 @@ export * from "./project-capabilities.js";
 export * from "./skill-artifact.js";
 export * from "./skill-capability-gate.js";
 export * from "./skill-signing.js";
+export * from "./session-receipts.js";
 export * from "./skill-trajectory-pipeline.js";
 export * from "./organ-admission.js";
 export * from "./specialist-admission.js";

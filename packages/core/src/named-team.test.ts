@@ -59,6 +59,20 @@ describe("runNamedTeam", () => {
     }
   });
 
+  it("derives roster roles without a serial role-proposal call", async () => {
+    const { runNamedTeam } = await api();
+    const f = fixture();
+    const planner = { ...f.options.planner.decompositionProvider, id: "planner-model" };
+    const result = await runNamedTeam(f.team.id, TASK, {
+      ...f.options,
+      planner: { decompositionProvider: planner },
+    });
+
+    expect(f.generate).toHaveBeenCalledTimes(1);
+    const society = result.trace.events.find((event) => event.kind === "agent.society.formed")?.society;
+    expect(society?.members.map((member) => member.role)).toEqual(["Researcher", "Implementer", "Critic"]);
+  });
+
   it("plans dependent subtasks, invokes the selected members and returns one integrated answer with a trace", async () => {
     const { runNamedTeam } = await api();
     const f = fixture();

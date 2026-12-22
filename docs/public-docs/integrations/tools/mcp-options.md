@@ -41,6 +41,8 @@ A `notifications/tools/list_changed` notification from the current connection in
 | `args` | `string[]` | No | — | Arguments for `command`. |
 | `cwd` | `string` | No | — | Working directory of the server process. When absent, the current one. |
 | `env` | `Record<string, string>` | No | — | Explicit child environment grants, added to a fixed minimal execution environment. |
+| `spawn` | `(request) => …` | No | — | Optional process launcher, used by callers that add an OS-level confinement boundary. |
+| `dispose` | `() => Promise<void> \| void` | No | — | Called when this client closes so an external process boundary can release resources. |
 | `protocolVersion` | `string` | No | `"2025-06-18"` | MCP protocol version sent in `initialize`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
 | `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
@@ -212,7 +214,7 @@ its stderr: Error: Cannot find module
 chatty server: Invalid MCP JSON-RPC message
 ```
 
-`close()` stops the process and rejects any pending request with `MCP stdio client closed.` The next request after `close()` starts a new process, so call `close()` when you are done, or the child keeps your program running.
+`close()` stops the process and rejects any pending request with `MCP stdio client closed.` The next request after `close()` starts a new process, so call `close()` when you are done, or the child keeps your program running. `dispose`, when given, runs at the end of every `close()`, connected or not, so a launcher passed as `spawn` can release what it set up around the process; an error it throws rejects `close()`.
 
 <details><summary>Source</summary>
 

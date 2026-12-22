@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { collectSkillInventory, renderSkillInventory } from "./skill-inventory.js";
+import { writeSkillLock } from "./chat/skill-files.js";
 import {
   createEd25519SkillVerifier,
   createSecretPatternSkillScan,
@@ -36,6 +37,9 @@ import {
 export interface SkillCommandIo {
   readonly stdout?: Pick<NodeJS.WriteStream, "write">;
   readonly stderr?: Pick<NodeJS.WriteStream, "write">;
+  /** Workspace and environment seams for the lock command. */
+  readonly cwd?: string;
+  readonly env?: NodeJS.ProcessEnv;
   /** Optional injected signature verifier (for testing). When absent the presence-only check applies. */
   readonly verifySignature?: OmegaSkillVerificationOptions["verifySignature"];
 }
@@ -45,13 +49,18 @@ function hasFlag(args: readonly string[], flag: string): boolean {
 }
 
 const HELP = [
-  "omega skill <list|verify>",
+  "omega skill <list|lock|verify>",
   "",
   "omega skill list [--capability-pack-store <path>] [--learning-skill-store <path>] [--json]",
   "",
   "  Lists every skill this install can see: skills carried by installed capability packs,",
   "  skills recorded in the skill store, and skills this project declares in",
   "  omega.capabilities.json. Sources that are absent are named as absent, never hidden.",
+  "",
+  "omega skill lock [--json]",
+  "",
+  "  Records the current project SKILL.md folders in skills-lock.json (version 2).",
+  "  Later loads compare every locked folder with its computedHash and withhold drift.",
   "",
   "omega skill verify <artifact.json> [--public-key <publisher.pem>] [--no-require-signature] [--allow-unverified] [--json]",
   "",
@@ -96,6 +105,22 @@ async function skillList(args: readonly string[], out: Pick<NodeJS.WriteStream, 
   return 0;
 }
 
+async function skillLock(args: readonly string[], io: SkillCommandIo, out: Pick<NodeJS.WriteStream, "write">, err: Pick<NodeJS.WriteStream, "write">): Promise<number> {
+  try {
+    const result = await writeSkillLock({ workspaceRoot: io.cwd ?? process.cwd() });
+    if (hasFlag(args, "--json")) {
+      out.write(`${JSON.stringify({ version: 2, file: result.file, skills: result.skills, skipped: result.skipped }, null, 2)}\n`);
+    } else {
+      out.write(`✓ recorded ${result.skills} skill${result.skills === 1 ? "" : "s"} in ${result.file}\n`);
+      for (const skip of result.skipped) out.write(`  not recorded ${skip.name || "(unnamed)"}: ${skip.reason}\n`);
+    }
+    return 0;
+  } catch (error) {
+    err.write(`skill lock: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 2;
+  }
+}
+
 export async function skillCommand(
   args: readonly string[],
   io: SkillCommandIo = {}
@@ -114,9 +139,13 @@ export async function skillCommand(
     return await skillList(args.slice(1), out);
   }
 
+  if (sub === "lock") {
+    return await skillLock(args.slice(1), io, out, err);
+  }
+
   if (sub !== "verify") {
     const target = sub.toLowerCase();
-    const candidates = ["list", "verify", "help"] as const;
+    const candidates = ["list", "lock", "verify", "help"] as const;
     let best: string | undefined;
     let bestDist = 3;
     for (const candidate of candidates) {
@@ -136,7 +165,7 @@ export async function skillCommand(
       }
     }
     const hint = best !== undefined ? ` Did you mean "${best}"?` : "";
-    err.write(`Unknown skill subcommand: ${maskEchoedSpan(sub)}.${hint} Try: omega skill list · omega skill verify <artifact.json>\n`);
+    err.write(`Unknown skill subcommand: ${maskEchoedSpan(sub)}.${hint} Try: omega skill list · omega skill lock · omega skill verify <artifact.json>\n`);
     return 1;
   }
 

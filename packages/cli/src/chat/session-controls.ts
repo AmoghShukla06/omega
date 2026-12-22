@@ -10,6 +10,7 @@ import type {
   MessageRole
 } from "@omega/core";
 import type { ChatPinnedContext } from "./context-files.js";
+import type { BackgroundBestOfAttemptSummary, BackgroundBestOfMetadata, BackgroundVerification } from "./background-best-of-n.js";
 import {
   parseBackgroundTaskOrigin,
   sanitizeBackgroundTaskOrigin,
@@ -129,6 +130,8 @@ export interface ChatSessionBackgroundArtifact {
   readonly origin?: ChatBackgroundTaskOrigin;
   readonly worktree?: ChatSessionBackgroundWorktree;
   readonly mergeReceipts?: readonly ChatSessionBackgroundMergeReceipt[];
+  /** Best-of-N selection evidence carried with the one mergeable artifact. */
+  readonly bestOf?: BackgroundBestOfMetadata;
   /** True when the lane ran without an isolated worktree and could only propose changes. */
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
@@ -177,6 +180,8 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
   readonly worktreeUnavailableReason?: string;
+  /** Best-of-N group/attempt metadata used to recover the selected diff. */
+  readonly bestOf?: BackgroundBestOfMetadata;
   /** The lane's own capped conversation (lane-transcript.ts); never the parent chat history. */
   readonly transcript?: ChatBackgroundLaneTranscript;
   /** A saved-workflow lane's run reference (background-workflow-ref.ts). */
@@ -1173,6 +1178,7 @@ function normalizeBackgroundArtifacts(
     seen.add(artifact.id);
     const worktree = parseBackgroundWorktree(ownField(artifact, "worktree"));
     const mergeReceipts = parseBackgroundMergeReceipts(backgroundArrayField(artifact, "mergeReceipts"));
+    const bestOf = parseBackgroundBestOfMetadata(ownField(artifact, "bestOf"));
     const normalizedArtifact: ChatSessionBackgroundArtifact = {
       id: artifact.id,
       taskId: artifact.taskId,
@@ -1196,6 +1202,7 @@ function normalizeBackgroundArtifacts(
       ...(origin !== undefined ? { origin } : {}),
       ...(worktree !== undefined ? { worktree } : {}),
       ...(mergeReceipts !== undefined ? { mergeReceipts } : {}),
+      ...(bestOf !== undefined ? { bestOf } : {}),
       ...(artifact.artifactOnly === true ? { artifactOnly: true } : {}),
       ...(artifact.worktreeUnavailableReason !== undefined
         ? { worktreeUnavailableReason: artifact.worktreeUnavailableReason }
@@ -1222,6 +1229,7 @@ function parseBackgroundArtifact(value: unknown): ChatSessionBackgroundArtifact 
   const origin = parseBackgroundTaskOrigin(entry.origin);
   const worktree = parseBackgroundWorktree(ownField(entry, "worktree"));
   const mergeReceipts = parseBackgroundMergeReceipts(backgroundArrayField(entry, "mergeReceipts"));
+  const bestOf = parseBackgroundBestOfMetadata(ownField(entry, "bestOf"));
   const worktreeUnavailableReason = stringField(entry, "worktreeUnavailableReason");
   const executionStatus = entry.executionStatus;
   if (
@@ -1251,8 +1259,68 @@ function parseBackgroundArtifact(value: unknown): ChatSessionBackgroundArtifact 
     ...(origin !== undefined ? { origin } : {}),
     ...(worktree !== undefined ? { worktree } : {}),
     ...(mergeReceipts !== undefined ? { mergeReceipts } : {}),
+    ...(bestOf !== undefined ? { bestOf } : {}),
     ...(booleanField(entry, "artifactOnly") === true ? { artifactOnly: true } : {}),
     ...(worktreeUnavailableReason !== undefined ? { worktreeUnavailableReason } : {})
+  };
+}
+
+function parseBackgroundBestOfMetadata(value: unknown): BackgroundBestOfMetadata | undefined {
+  const entry = objectRecord(value);
+  if (entry === undefined) return undefined;
+  const groupId = stringField(entry, "groupId");
+  const role = entry.role === "group" || entry.role === "attempt" ? entry.role : undefined;
+  const tries = numberField(entry, "tries");
+  const verifyCommand = stringField(entry, "verifyCommand");
+  if (groupId === undefined || role === undefined || tries === undefined || !Number.isSafeInteger(tries) || tries < 1 || tries > 3 || verifyCommand === undefined) {
+    return undefined;
+  }
+  const attempt = numberField(entry, "attempt");
+  const rank = numberField(entry, "rank");
+  const verificationEntry = objectRecord(entry.verification);
+  let verification: BackgroundVerification | undefined;
+  if (verificationEntry !== undefined) {
+    const command = stringField(verificationEntry, "command");
+    const passed = booleanField(verificationEntry, "passed");
+    const exitCode = verificationEntry.exitCode === null ? null : numberField(verificationEntry, "exitCode");
+    const durationMs = numberField(verificationEntry, "durationMs");
+    const output = stringField(verificationEntry, "output");
+    if (command === undefined || passed === undefined || exitCode === undefined || durationMs === undefined) return undefined;
+    verification = { command, passed, exitCode, durationMs, ...(output !== undefined ? { output } : {}) };
+  }
+  const rawAttempts = entry.attempts;
+  let attempts: readonly BackgroundBestOfAttemptSummary[] | undefined;
+  if (rawAttempts !== undefined) {
+    if (!Array.isArray(rawAttempts)) return undefined;
+    const parsed: BackgroundBestOfAttemptSummary[] = [];
+    for (const raw of rawAttempts) {
+      const candidate = objectRecord(raw);
+      const id = candidate === undefined ? undefined : stringField(candidate, "id");
+      const candidateAttempt = candidate === undefined ? undefined : numberField(candidate, "attempt");
+      const candidateStatus = candidate === undefined ? undefined : stringField(candidate, "status");
+      const status = candidateStatus === "done" || candidateStatus === "failed" || candidateStatus === "cancelled" ? candidateStatus : undefined;
+      const candidatePassed = candidate === undefined ? undefined : booleanField(candidate, "passed");
+      const diffSize = candidate?.diffSize === null ? null : candidate === undefined ? undefined : numberField(candidate, "diffSize");
+      if (id === undefined || candidateAttempt === undefined || status === undefined || candidatePassed === undefined || diffSize === undefined) return undefined;
+      parsed.push({ id, attempt: candidateAttempt, status, passed: candidatePassed, diffSize });
+    }
+    attempts = parsed;
+  }
+  const winnerId = stringField(entry, "winnerId");
+  const winner = booleanField(entry, "winner");
+  const hidden = booleanField(entry, "hidden");
+  return {
+    groupId,
+    role,
+    tries,
+    verifyCommand,
+    ...(attempt !== undefined ? { attempt } : {}),
+    ...(verification !== undefined ? { verification } : {}),
+    ...(winnerId !== undefined ? { winnerId } : {}),
+    ...(rank !== undefined ? { rank } : {}),
+    ...(winner !== undefined ? { winner } : {}),
+    ...(hidden !== undefined ? { hidden } : {}),
+    ...(attempts !== undefined ? { attempts } : {})
   };
 }
 
@@ -1335,6 +1403,7 @@ function normalizeBackgroundTaskRecords(
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
     const scriptLane = parseBackgroundScriptLaneRef(ownField(record, "scriptLane"));
+    const bestOf = parseBackgroundBestOfMetadata(ownField(record, "bestOf"));
     normalized.push({
       id: record.id,
       target: record.target,
@@ -1355,7 +1424,8 @@ function normalizeBackgroundTaskRecords(
         : {}),
       ...(transcript !== undefined ? { transcript } : {}),
       ...(workflowRun !== undefined ? { workflowRun } : {}),
-      ...(scriptLane !== undefined ? { scriptLane } : {})
+      ...(scriptLane !== undefined ? { scriptLane } : {}),
+      ...(bestOf !== undefined ? { bestOf } : {})
     });
   }
   return normalized;
@@ -1384,6 +1454,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const transcript = parseLaneTranscript(ownField(entry, "transcript"));
   const workflowRun = parseBackgroundWorkflowRunRef(ownField(entry, "workflowRun"));
   const scriptLane = parseBackgroundScriptLaneRef(ownField(entry, "scriptLane"));
+  const bestOf = parseBackgroundBestOfMetadata(ownField(entry, "bestOf"));
   if (
     id === undefined ||
     target === undefined ||
@@ -1412,7 +1483,8 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(worktreeUnavailableReason !== undefined ? { worktreeUnavailableReason } : {}),
     ...(transcript !== undefined ? { transcript } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
-    ...(scriptLane !== undefined ? { scriptLane } : {})
+    ...(scriptLane !== undefined ? { scriptLane } : {}),
+    ...(bestOf !== undefined ? { bestOf } : {})
   };
 }
 

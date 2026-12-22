@@ -173,6 +173,10 @@ describe("decideGoalStop — failure wins, then completion signals and budgets",
     expect(decideGoalStop({ outcome: "met", turnFailed: true, iterationsCompleted: 1, maxIterations: 5, tokensSpent: 0 })).toBe("turn-failed");
   });
 
+  it("stops on a detected stall before spending the remaining budget", () => {
+    expect(decideGoalStop({ outcome: "continue", stalled: true, iterationsCompleted: 2, maxIterations: 5, tokensSpent: 20000, maxTokens: 50000 })).toBe("stalled");
+  });
+
   it("stops at the token budget when set and reached", () => {
     expect(decideGoalStop({ outcome: "continue", iterationsCompleted: 2, maxIterations: 5, tokensSpent: 20000, maxTokens: 20000 })).toBe("token-budget");
     expect(decideGoalStop({ outcome: "continue", iterationsCompleted: 2, maxIterations: 5, tokensSpent: 19999, maxTokens: 20000 })).toBeUndefined();
@@ -217,6 +221,29 @@ describe("createGoalLoop — bounded state machine, real turns, receipted per it
     expect(r2?.iteration.tokensSpent).toBe(800);
     expect(r2?.action).toBe("continue");
     expect(loop.isActive()).toBe(true);
+  });
+
+  it("auto-stops after two consecutive no-tool iterations with a stalled receipt", () => {
+    const loop = createGoalLoop();
+    loop.start({ objective: "obj", budget: { maxIterations: 10, maxIterationsDefaulted: false }, tokensAtStart: 0 });
+
+    const first = loop.recordSettledIteration({ assistantText: "Still considering the same step.", toolCalls: 0, tokensNow: 100 });
+    expect(first?.action).toBe("continue");
+
+    const second = loop.recordSettledIteration({ assistantText: "Still considering the same step.", toolCalls: 0, tokensNow: 200 });
+    expect(second?.action).toBe("stop");
+    expect(second?.iteration.stopReason).toBe("stalled");
+    expect(second?.stop?.stopReason).toBe("stalled");
+    expect(loop.isActive()).toBe(false);
+  });
+
+  it("stops on near-identical replies even when the turn made a tool call", () => {
+    const loop = createGoalLoop();
+    loop.start({ objective: "obj", budget: { maxIterations: 10, maxIterationsDefaulted: false }, tokensAtStart: 0 });
+    const reply = "I checked the same pending state and still cannot identify a concrete next step for this objective.";
+    expect(loop.recordSettledIteration({ assistantText: reply, toolCalls: 1, tokensNow: 100 })?.action).toBe("continue");
+    const result = loop.recordSettledIteration({ assistantText: reply, toolCalls: 1, tokensNow: 200 });
+    expect(result?.stop?.stopReason).toBe("stalled");
   });
 
   it("auto-stops at the iteration cap with a stop receipt and goes inactive", () => {
@@ -415,6 +442,9 @@ describe("receipt formatting is plain, true, and legible", () => {
     expect(
       formatGoalLoopStop({ protocol: GOAL_LOOP_PROTOCOL, kind: "stop", objective: "x", iterationsCompleted: 3, tokensSpent: 9000, stopReason: "interrupted" })
     ).toContain("after 3 iterations");
+    expect(
+      formatGoalLoopStop({ protocol: GOAL_LOOP_PROTOCOL, kind: "stop", objective: "x", iterationsCompleted: 2, tokensSpent: 1200, stopReason: "stalled" })
+    ).toContain("stalled — no measurable progress");
   });
 
   it("not-running, status, and start-error copy teach the exact usage", () => {
@@ -753,7 +783,7 @@ describe("current correlated goal acceptance", () => {
     // This named wiring check complements the runtime settle tests above without importing the TUI.
     expect(source).toContain("let turnError: unknown;\n      let out: RunOutput | void = undefined;");
     expect(source).not.toContain("          let out: RunOutput | void;");
-    expect(source).toContain("advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal }, out || undefined);");
+    expect(source).toContain("advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal, toolCalls: turnToolsUsed }, out || undefined);");
     const settle = source.slice(source.indexOf("  const advanceGoalLoopOnSettle ="), source.indexOf("  const controller: ChatTuiController ="));
     expect(settle).toContain("runOutput?: RunOutput");
     expect(settle).toContain("goalLoop.recordSettledIteration({");

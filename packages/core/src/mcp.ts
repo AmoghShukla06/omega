@@ -36,6 +36,14 @@ export interface McpClientInfo {
   readonly version: string;
 }
 
+/** What a {@link McpStdioClientOptions.spawn} launcher starts: the command, its arguments and directory, and the minimal environment. */
+export interface McpStdioSpawnRequest {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly cwd?: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
 /**
  * How `McpStdioClient` starts a local MCP server process.
  *
@@ -52,6 +60,10 @@ export interface McpStdioClientOptions {
   readonly cwd?: string;
   /** Explicit child environment grants, added to a fixed minimal execution environment. */
   readonly env?: Record<string, string>;
+  /** Optional process launcher, used by callers that add an OS-level confinement boundary. */
+  readonly spawn?: (request: McpStdioSpawnRequest) => Promise<ChildProcessWithoutNullStreams>;
+  /** Called when this client closes so an external process boundary can release resources. */
+  readonly dispose?: () => Promise<void> | void;
   /**
    * MCP protocol version sent in `initialize`.
    *
@@ -1611,6 +1623,7 @@ export class McpStdioClient implements McpClient {
    */
   async close(): Promise<void> {
     if (!this.child) {
+      await this.options.dispose?.();
       return;
     }
 
@@ -1627,6 +1640,7 @@ export class McpStdioClient implements McpClient {
     this.rejectAll(new Error("MCP stdio client closed."));
     // Embedder abort listeners may synchronously reconnect; old requests must already be settled.
     this.abortElicitations(child);
+    await this.options.dispose?.();
   }
 
   private async connect(): Promise<void> {
@@ -1638,7 +1652,7 @@ export class McpStdioClient implements McpClient {
     }
 
     this.connecting = (async () => {
-      this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
+      await this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
       const child = this.child;
       const initialized = await this.requestRaw("initialize", {
         protocolVersion: this.protocolVersion,
@@ -1672,7 +1686,7 @@ export class McpStdioClient implements McpClient {
     }
   }
 
-  private start(): void {
+  private async start(): Promise<void> {
     if (this.child) {
       return;
     }
@@ -1687,7 +1701,14 @@ export class McpStdioClient implements McpClient {
       env,
       ...(plan.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {})
     };
-    const child = spawn(plan.command, [...plan.args], spawnOptions);
+    const child = this.options.spawn !== undefined
+      ? await this.options.spawn({
+          command: this.options.command,
+          args: [...(this.options.args ?? [])],
+          ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
+          env: spawnOptions.env ?? {}
+        })
+      : spawn(plan.command, [...plan.args], spawnOptions);
     this.child = child;
     this.stdoutBuffer = "";
 

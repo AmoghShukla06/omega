@@ -4,8 +4,9 @@
  * turn per iteration toward the objective, receipted per iteration, and auto-stops the moment the
  * objective is met, the model reports itself blocked, or a budget is exhausted. CONSENT-GATED (never
  * arms itself — only an explicit `/goal run`; every stop visible), BOUNDED (a missing
- * `--max-iterations` defaults to a small cap, so it can never run unbounded), HONEST (receipts carry
- * the REAL per-turn + cumulative token spend the caller feeds from provider usage — 0 when none).
+ * `--max-iterations` defaults to a small cap, so it can never run unbounded), STALL-SAFE (repeated
+ * no-work turns stop with a visible receipt), HONEST (receipts carry the REAL per-turn + cumulative
+ * token spend the caller feeds from provider usage — 0 when none).
  *
  * Pure state + transitions + formatting (no Ink/io/timers). The live controller owns the wiring: it
  * submits `nextIterationPrompt()` through the SAME turn path a typed message uses (respecting
@@ -17,6 +18,8 @@ export const GOAL_LOOP_PROTOCOL = "omega-chat-goal-loop/v0";
 export const GOAL_LOOP_DEFAULT_MAX_ITERATIONS = 5;
 /** Absolute ceiling for `--max-iterations` so a fat-fingered N can't turn a standing loop into a runaway. */
 export const GOAL_LOOP_MAX_ITERATIONS = 50;
+/** Consecutive no-tool iterations that prove a loop is not making operational progress. */
+export const GOAL_LOOP_STALL_ITERATIONS = 2;
 /** Sentinels the iteration prompt asks the model to end with; detection is tolerant (also plain phrases). */
 export const GOAL_LOOP_DONE_SENTINEL = "[[goal-met]]";
 export const GOAL_LOOP_BLOCKED_SENTINEL = "[[goal-blocked]]";
@@ -37,6 +40,7 @@ export type GoalLoopStopReason =
   | "blocked"
   | "max-iterations"
   | "token-budget"
+  | "stalled"
   | "turn-failed"
   | "stopped"
   | "interrupted";
@@ -61,8 +65,10 @@ export interface GoalLoopStartInput {
 }
 
 export interface GoalLoopSettleInput {
-  /** The just-settled iteration's reply (drives met/blocked detection). */
+  /** The just-settled iteration's reply (drives met/blocked/stall detection). */
   readonly assistantText: string;
+  /** Number of tool calls made by this turn; omitted means the caller cannot assess no-work stalls. */
+  readonly toolCalls?: number;
   /** Session-cumulative token total now — delta from the baseline is the loop's spend. */
   readonly tokensNow: number;
   /** True when the iteration's turn errored — the loop stops rather than re-fail into the budget. */
@@ -304,7 +310,26 @@ interface MutableGoalState {
   iterationsCompleted: number;
   tokensBaseline: number;
   tokensSpent: number;
+  consecutiveZeroToolCalls: number;
+  previousReply?: string;
   stopReason?: GoalLoopStopReason;
+}
+
+function normalizeStallReply(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** Conservative similarity check: only substantial replies can trip the near-identical guard. */
+function nearIdenticalReplies(previous: string | undefined, current: string): boolean {
+  const normalized = normalizeStallReply(current);
+  if (previous === undefined || normalized.length === 0 || previous.length === 0) return false;
+  if (previous === normalized) return true;
+  if (normalized.length < 80 || previous.length < 80) return false;
+  const previousWords = new Set(previous.split(" "));
+  const currentWords = new Set(normalized.split(" "));
+  const overlap = [...previousWords].filter((word) => currentWords.has(word)).length;
+  const union = new Set([...previousWords, ...currentWords]).size;
+  return union > 0 && overlap / union >= 0.92;
 }
 
 export function createGoalLoop(): GoalLoop {
@@ -335,7 +360,14 @@ export function createGoalLoop(): GoalLoop {
     isActive: () => state !== undefined && state.stopReason === undefined,
     snapshot,
     start(input) {
-      state = { objective: input.objective, budget: input.budget, iterationsCompleted: 0, tokensBaseline: input.tokensAtStart, tokensSpent: 0 };
+      state = {
+        objective: input.objective,
+        budget: input.budget,
+        iterationsCompleted: 0,
+        tokensBaseline: input.tokensAtStart,
+        tokensSpent: 0,
+        consecutiveZeroToolCalls: 0
+      };
       return { protocol: GOAL_LOOP_PROTOCOL, kind: "start", objective: input.objective, budget: input.budget };
     },
     nextIterationPrompt() {
@@ -361,6 +393,16 @@ export function createGoalLoop(): GoalLoop {
       // Provider-reported delta since the loop started; never negative (a reset/echo backend ⇒ 0).
       s.tokensSpent = Math.max(previousSpent, input.tokensNow - s.tokensBaseline);
       const tokensThisIteration = Math.max(0, s.tokensSpent - previousSpent);
+      const repeatedReply = input.turnFailed !== true && input.toolCalls !== undefined
+        && nearIdenticalReplies(s.previousReply, input.assistantText);
+      const normalizedReply = normalizeStallReply(input.assistantText);
+      if (normalizedReply.length > 0) s.previousReply = normalizedReply;
+      else delete s.previousReply;
+      s.consecutiveZeroToolCalls = input.turnFailed !== true && input.toolCalls === 0
+        ? s.consecutiveZeroToolCalls + 1
+        : 0;
+      const stalled = input.turnFailed !== true
+        && (s.consecutiveZeroToolCalls >= GOAL_LOOP_STALL_ITERATIONS || repeatedReply);
       let outcome = input.turnFailed ? "continue" : detectGoalOutcome(input.assistantText);
       if (outcome === "met") {
         const output = input.runOutput;
@@ -375,6 +417,7 @@ export function createGoalLoop(): GoalLoop {
       const reason = decideGoalStop({
         outcome,
         turnFailed: input.turnFailed === true,
+        stalled,
         iterationsCompleted: s.iterationsCompleted,
         maxIterations: s.budget.maxIterations,
         tokensSpent: s.tokensSpent,
@@ -414,11 +457,12 @@ export function createGoalLoop(): GoalLoop {
 }
 
 // The stop decision for a completed iteration. A failed turn wins; only a correlated verified claim
-// is met. Unverified completion stops explicitly; otherwise the budgets bite (iteration
-// cap first — always present — then the optional token budget).
+// is met. Unverified completion and detected stalls stop explicitly; otherwise the budgets bite
+// (iteration cap first — always present — then the optional token budget).
 export function decideGoalStop(input: {
   readonly outcome: GoalIterationOutcome;
   readonly turnFailed?: boolean;
+  readonly stalled?: boolean;
   readonly iterationsCompleted: number;
   readonly maxIterations: number;
   readonly tokensSpent: number;
@@ -428,6 +472,7 @@ export function decideGoalStop(input: {
   if (input.outcome === "met") return "objective-met";
   if (input.outcome === "unverified") return "objective-unverified";
   if (input.outcome === "blocked") return "blocked";
+  if (input.stalled === true) return "stalled";
   if (input.iterationsCompleted >= input.maxIterations) return "max-iterations";
   if (input.maxTokens !== undefined && input.tokensSpent >= input.maxTokens) return "token-budget";
   return undefined;

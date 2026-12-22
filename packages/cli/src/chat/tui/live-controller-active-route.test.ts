@@ -118,13 +118,13 @@ describe("/config, /doctor and /status read the live route after a /model switch
     const { controller, c } = await createController();
     await controller.start(c.handlers);
 
-    expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+echo$/u);
+    expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+echo(?: \[source: [^\]]+\])?$/u);
     expect(await doctorProvider(controller, c)).toMatch(/✓ provider\s+echo \//u);
 
     const switched = await controller.switchModel!("route-local", "route-local-model");
     expect(switched).toMatchObject({ ok: true });
 
-    expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+route-local$/u);
+    expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+route-local(?: \[source: [^\]]+\])?$/u);
     const doctor = await doctorProvider(controller, c);
     expect(doctor).toMatch(/✓ provider\s+route-local \//u);
     expect(doctor).toContain("route-local-model");
@@ -132,12 +132,12 @@ describe("/config, /doctor and /status read the live route after a /model switch
     expect(status).toContain("model: route-local-model");
     // The provider field names the provider, never the model id.
     expect(status).toMatch(/· provider: route-local$/u);
-    expect(await configModelProvider(controller, c)).toMatch(/:\s+route-local-model \/ route-local$/u);
+    expect(await configModelProvider(controller, c)).toMatch(/:\s+route-local-model \/ route-local(?: \[source: [^\]]+\])?$/u);
 
     // A failed switch leaves the committed route — and so every diagnostic — where it was.
     const failed = await controller.switchModel!("no-such-provider", "no-such-model");
     expect(failed.ok).toBe(false);
-    expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+route-local$/u);
+    expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+route-local(?: \[source: [^\]]+\])?$/u);
     expect(await doctorProvider(controller, c)).toMatch(/✓ provider\s+route-local \//u);
     expect(await statusAgent(controller, c)).toMatch(/· provider: route-local$/u);
   }, 120_000);
@@ -146,7 +146,7 @@ describe("/config, /doctor and /status read the live route after a /model switch
     const { controller, c } = await createController(["--backend", "route-local", "--model", "route-local-model"]);
     await controller.start(c.handlers);
 
-    expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+route-local$/u);
+    expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+route-local(?: \[source: [^\]]+\])?$/u);
     expect(await doctorProvider(controller, c)).toMatch(/✓ provider\s+route-local \//u);
     expect(await statusAgent(controller, c)).toMatch(/· provider: route-local$/u);
   }, 120_000);

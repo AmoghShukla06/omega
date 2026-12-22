@@ -407,12 +407,14 @@ Every rule above (`packages/core/src/plugin-manifest.ts:131-137`, `packages/core
 | `reservedServerNames` | `string[]` | No | — | Server names already claimed by operator-configured `mcpServers`. A plugin never overwrites one: shadowing an operator's server is how a plugin would silently intercept their tools. |
 | `joinPath` | `(root: string, relative: string) => string` | Yes | — | Join a plugin root with a relative path. Injected so this module stays platform-pure. |
 | `env` | `Readonly<Record<string, string \| undefined>>` | Yes | — | — |
+| `configOf` | `(plugin) => …` | No | — | Resolve persisted plugin settings for one plugin. Environment values remain the fallback. |
 | `omegaVersion` | `string` | Yes | — | — |
 | `integrityOf` | `(plugin: InstalledOmegaPlugin) => OmegaPluginIntegrityCheck` | No | — | Re-digest of the plugin on disk, injected so this module stays pure. When ABSENT, integrity is not consulted — the caller is stating it has not checked, and nothing here pretends otherwise. |
 
 <!-- /fields -->
 
 - **`env`** supplies the declared `config` variables. A required one that is missing or blank makes the plugin `needs-config`; only declared variables are read, and only into the places the manifest uses them.
+- **`configOf(plugin)`** returns one plugin's settings, such as values saved when it was enabled. When it is given, its answer is read in place of `env` for that plugin, so include any environment fallback in it (the CLI's does); a missing required value still makes the plugin `needs-config`.
 - **`omegaVersion`** is compared with `engines.omega`; a version outside the range makes it `engine-mismatch`.
 - **`integrityOf(plugin)`** re-digests the plugin on disk. When it answers `drifted` or `unreadable`, the plugin is not started. Without it, nothing checks the files: the CLI passes its own digest, and your code must pass one to get the same refusal.
 - **`reservedServerNames`** are server names already configured; a plugin server with one of them is skipped, not substituted.
@@ -543,7 +545,7 @@ Plugin failures (`packages/cli/src/plugin-command.ts:357-460`, `packages/core/sr
 > - Plugins install from local directories or reviewed Hub references only; there is no download from an arbitrary URL.
 > - A plugin contributes MCP servers and prompt commands and nothing else; hooks and providers are recorded, not loaded.
 > - Only `omega chat` starts installed plugins by itself. `omega run` and the SDK start them only through your own code.
-> - A plugin's stdio server is an ordinary process with your user's permissions. Omega limits its environment and gates its tool calls, not what the process itself does.
+> - A plugin's stdio server runs in the local sandbox: it writes only to its own state folder and has no network unless its manifest lists hosts in `network`. With `"confine": false` it is an ordinary process with your user's permissions; Omega then limits its environment and gates its tool calls, not what the process itself does.
 > - A capability pack's fingerprint depends on its path, so a fingerprint from another checkout does not match.
 
 ## Related

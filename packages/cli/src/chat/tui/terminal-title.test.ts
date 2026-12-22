@@ -201,6 +201,9 @@ describe("composeTerminalTitle", () => {
     expect(composeTerminalTitle({ label: "work", busy: true })).toBe(
       `${TERMINAL_TITLE_BUSY_MARKER}omega · work`,
     );
+    expect(composeTerminalTitle({ label: "work", backgroundAttention: { needsYou: 1, readyToReview: 2, working: 0, waitingOnAgents: 0, failed: 0, landed: 0 } })).toBe(
+      "omega · work · 1 needs you · 2 ready to review",
+    );
   });
 
   it("clips a long label", () => {

@@ -1081,6 +1081,27 @@ describe("capability chat surface", () => {
     }));
   });
 
+  it("shows configured hooks and explains when an untrusted folder skips them", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-chat-hooks-status-"));
+    tempRoots.push(workspaceRoot);
+    mkdirSync(path.join(workspaceRoot, ".omega"), { recursive: true });
+    writeFileSync(path.join(workspaceRoot, ".omega", "hooks.json"), JSON.stringify({
+      hooks: {
+        PreToolUse: [{ name: "guard-danger", matcher: "danger_*", command: "printf ok" }]
+      }
+    }));
+    const { commands, out } = capabilityCommands({ workspaceRoot, env: { OMEGA_HOME: path.join(workspaceRoot, ".omega-home") } });
+    await expect(dispatchCapabilityCommand(commands, "/hooks --json")).resolves.toBe(true);
+    const parsed = parseOnlyJsonLine(out.text()) as { hooks: {
+      skipped?: string;
+      hooks: Array<{ name: string; event: string; matcher: string; skipReason?: string }>;
+    } };
+    expect(parsed.hooks).toMatchObject({
+      skipped: "folder not trusted",
+      hooks: [{ name: "guard-danger", event: "PreToolUse", matcher: "danger_*", skipReason: "folder not trusted" }]
+    });
+  });
+
   it("adds read-only file-backed skill inventory without reading markdown bodies or activating skills", async () => {
     const workspaceRoot = tempWorkspace();
     const skillRoot = path.join(workspaceRoot, ".omega", "skills");

@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -80,6 +80,19 @@ const signedDirty: OmegaSkillArtifact = defineSkillArtifact(
 // ---------------------------------------------------------------------------
 
 describe("omega skill verify CLI", () => {
+  it("skill lock records project SKILL.md folders as v2 computed hashes", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-skill-lock-"));
+    const skillDir = path.join(dir, ".claude", "skills", "release-notes");
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(path.join(skillDir, "SKILL.md"), "---\nname: release-notes\ndescription: Release notes.\n---\nSummarize the release.\n", "utf8");
+    const c = cap();
+    expect(await skillCommand(["lock"], { ...c.io, cwd: dir, env: {} })).toBe(0);
+    const lock = JSON.parse(await readFile(path.join(dir, "skills-lock.json"), "utf8")) as { version: number; skills: Record<string, { computedHash: string }> };
+    expect(lock.version).toBe(2);
+    expect(lock.skills[".claude/skills/release-notes"]?.computedHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(c.get()).toContain("recorded 1 skill");
+  });
+
   it("help exits 0 and prints usage", async () => {
     const c = cap();
     const code = await skillCommand(["help"], c.io);

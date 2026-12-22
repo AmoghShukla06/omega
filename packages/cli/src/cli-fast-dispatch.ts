@@ -297,6 +297,18 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
     return true;
   }
 
+  if (command === "config") {
+    hardenIntrinsicsFast();
+    const { configCommand } = await import("./config-command.js");
+    process.exitCode = await configCommand(rest, {
+      stdout: process.stdout,
+      stderr: stderrProxy,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return true;
+  }
+
   if (command === "model" || command === "models") {
     const hasSubcommand = rest.some((arg) => !arg.startsWith("-"));
     if (!hasSubcommand && rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {

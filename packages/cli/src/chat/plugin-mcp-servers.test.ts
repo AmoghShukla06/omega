@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,7 +13,8 @@ import {
 } from "@omega/core";
 
 import { installedPluginRecord, loadPluginFromDirectory } from "../plugin-store.js";
-import { mergePluginMcpServers, pluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
+import { loadChatMcpTools, pluginMcpSandboxHint, readPluginMcpSandboxReceipt, writePluginMcpSandboxReceipt } from "./mcp-bridge.js";
+import { mergePluginMcpServers, pluginMcpSandboxReceiptPath, pluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
 
 function installed(overrides: Record<string, unknown> = {}, record: Partial<InstalledOmegaPlugin> = {}): InstalledOmegaPlugin {
   const parsed = parseOmegaPluginManifest({
@@ -64,14 +65,15 @@ describe("pluginMcpServers", () => {
       readRegistry: () => registryOf(installed()), integrityOf: intact
     });
     expect(result.contributed).toEqual(["acme.wordcount"]);
-    expect(result.servers[0]).toEqual({
+    expect(result.servers[0]).toMatchObject({
       name: "acme.wordcount.wordcount",
       command: "node",
       args: [path.resolve("/plugins/acme", "./server.mjs")],
       env: { ACME_TOKEN: "t" },
       trusted: false,
       enabled: true,
-      pluginId: "acme.wordcount"
+      pluginId: "acme.wordcount",
+      pluginSandbox: { confine: true, network: [] }
     });
   });
 
@@ -81,7 +83,7 @@ describe("pluginMcpServers", () => {
       readRegistry: () => registryOf(installed()), integrityOf: intact
     });
     expect(result.servers).toEqual([]);
-    expect(pluginMcpSkipNotes(result)).toEqual(["plugin acme.wordcount: needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat)"]);
+    expect(pluginMcpSkipNotes(result)).toEqual(["plugin acme.wordcount: needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat, or run omega plugins enable <id> to save them)"]);
   });
 
   it("returns empty for an empty registry without touching the resolver", () => {
@@ -146,6 +148,52 @@ describe("mergePluginMcpServers", () => {
     });
     expect(merged.servers.every((server) => server.trusted === false)).toBe(true);
   });
+
+  it("projects the plugin stdio sandbox declaration into an isolated state path", () => {
+    const plugin = installed({
+      contributes: {
+        mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"], env: { ACME_TOKEN: "${config:ACME_TOKEN}" }, network: ["api.example.com"], confine: false }]
+      }
+    });
+    const result = pluginMcpServers({
+      env: { ACME_TOKEN: "t", OMEGA_HOME: "/omega-home" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(plugin), integrityOf: intact
+    });
+    expect(result.servers[0]?.pluginSandbox).toMatchObject({
+      network: ["api.example.com"],
+      confine: false,
+      root: "/omega-home/mcp-state/acme.wordcount.wordcount",
+      receiptPath: "/omega-home/mcp-receipts/acme.wordcount.wordcount.json"
+    });
+  });
+
+  it("writes a receipt by replacing a planted link, never through it", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-plugin-receipt-"));
+    try {
+      const receiptPath = pluginMcpSandboxReceiptPath("acme.wordcount", "wordcount", { OMEGA_HOME: home } as NodeJS.ProcessEnv);
+      const victim = path.join(home, "victim.txt");
+      writeFileSync(victim, "keep me\n");
+      mkdirSync(path.dirname(receiptPath), { recursive: true });
+      symlinkSync(victim, receiptPath);
+      expect(readPluginMcpSandboxReceipt(receiptPath)).toBeUndefined();
+      const receipt = {
+        protocol: "omega-plugin-mcp-sandbox/v1" as const,
+        server: "acme.wordcount.wordcount",
+        confined: true,
+        optOut: false,
+        managedForced: false,
+        network: [],
+        egressDenials: [],
+        updatedAt: new Date(0).toISOString()
+      };
+      writePluginMcpSandboxReceipt(receiptPath, receipt);
+      expect(readFileSync(victim, "utf8")).toBe("keep me\n");
+      expect(lstatSync(receiptPath).isSymbolicLink()).toBe(false);
+      expect(readPluginMcpSandboxReceipt(receiptPath)).toEqual(receipt);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
 });
 
 /**
@@ -153,6 +201,45 @@ describe("mergePluginMcpServers", () => {
  * gate existed: a plugin whose `server.mjs` was edited after `omega plugins add` still bridged its
  * tools into a live `omega chat` session, with no warning on any surface.
  */
+describe("a confined plugin server that needs the network", () => {
+  const server = (pluginSandbox: { network: string[]; confine: boolean }) => ({
+    name: "acme.wordcount.wordcount",
+    command: "node",
+    trusted: false,
+    enabled: true,
+    pluginId: "acme.wordcount",
+    pluginSandbox: { root: "/tmp/state", receiptPath: "/tmp/receipt.json", ...pluginSandbox }
+  });
+
+  it("names the plugin, what it may reach and how to declare hosts or opt out", () => {
+    const env = { OMEGA_HOME: mkdtempSync(path.join(tmpdir(), "omega-plugin-hint-")) };
+    expect(pluginMcpSandboxHint(server({ network: [], confine: true }), env)).toBe(
+      "Plugin acme.wordcount: MCP server 'acme.wordcount.wordcount' runs in the sandbox with no network; if it needs more, add \"network\": [\"<host>\"] or \"confine\": false to this server in the plugin's manifest, then run omega plugins add again."
+    );
+    expect(pluginMcpSandboxHint(server({ network: ["api.acme.example"], confine: true }), env)).toContain("network only to api.acme.example");
+    expect(pluginMcpSandboxHint(server({ network: [], confine: false }), env)).toBeUndefined();
+    expect(pluginMcpSandboxHint({ name: "own", command: "node" }, env)).toBeUndefined();
+  });
+
+  it("puts that line on a failed start and on a failed call", async () => {
+    const env = { OMEGA_HOME: mkdtempSync(path.join(tmpdir(), "omega-plugin-hint-")) };
+    const failed = await loadChatMcpTools([server({ network: [], confine: true })], {
+      env,
+      mcpClientFactory: () => { throw new Error("spawn failed: sandbox could not start"); }
+    });
+    expect(failed.notes.join("\n")).toContain("Plugin acme.wordcount: MCP server 'acme.wordcount.wordcount' runs in the sandbox with no network");
+
+    const client = {
+      listTools: async () => [{ name: "count", description: "Count words.", inputSchema: { type: "object" } }],
+      callTool: async () => ({ isError: true, content: [{ type: "text", text: "getaddrinfo ENOTFOUND api.acme.example" }] }),
+      close: async () => undefined
+    };
+    const loaded = await loadChatMcpTools([server({ network: [], confine: true })], { env, mcpClientFactory: () => client as never });
+    const tool = loaded.tools[0]!;
+    await expect(Promise.resolve().then(() => tool.execute({}, {} as never))).rejects.toThrow(/ENOTFOUND[\s\S]*Plugin acme\.wordcount: .*no network/u);
+  });
+});
+
 describe("integrity gate on the real filesystem", () => {
   const writePlugin = (root: string, body: string): void => {
     mkdirSync(root, { recursive: true });

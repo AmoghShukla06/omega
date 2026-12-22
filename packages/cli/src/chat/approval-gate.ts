@@ -1,5 +1,6 @@
 import {
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
+  SANDBOX_DEFAULT_HOME_SECRET_PATHS, screenToolResultSecrets,
   planTerminalExecCommand,
   resolveShellForTarget,
   shellExecutableForSandbox,
@@ -1100,7 +1101,10 @@ async function approveTerminalCommand(
   // for commands: nothing runs unasked, and remembered grants re-prompt, whatever the directory's trust.
   const shellUnconfined = directoryTrustAllowsAutoApprovals?.() === true && chatShellUnconfined(sandbox);
   const trustAllowsAutoApprovals = shellUnconfined ? () => false : directoryTrustAllowsAutoApprovals;
-  const honorRememberedApprovals = options.honorRememberedApprovals ?? true;
+  const trifectaEgress = request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX);
+  // A remembered command approval predates this turn's data-flow evidence. Never replay it when
+  // untrusted content and sensitive data have met, even if the command itself is unchanged.
+  const honorRememberedApprovals = (options.honorRememberedApprovals ?? true) && !trifectaEgress;
   const command = commandLineFromArgs(request.arguments);
   // Display/classification retain the historical projection. Grants use the executor's canonical
   // argv, with every original argument byte and boundary preserved, never the display string.
@@ -1117,7 +1121,8 @@ async function approveTerminalCommand(
   const detail = [
     ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
     ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
-    ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
+    ...(stdin !== undefined ? [`stdin:\n${stdin}`] : []),
+    ...(trifectaEgress ? [trifectaEgressDetail(request.reason)] : [])
   ].join("\n");
   const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request, sandbox) : undefined;
   const canonicalArgv = grantArgv === undefined ? undefined : [grantArgv.command, ...(grantArgv.args ?? [])];
@@ -1174,14 +1179,16 @@ async function approveTerminalCommand(
   // §6.1 auto-run tiers: a low command runs without a confirmation prompt UNLESS the safety net flagged it, or
   // the directory is REDUCED, where no command runs unasked. The sandbox denylist/anti-leak still
   // governs at execution time (1B), so auto-approve is not a free pass.
-  if (!hiddenInput && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true) {
+  if (!trifectaEgress && !hiddenInput && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true) {
     return { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` };
   }
   // §6.1/§6.2 high + irreversible/external-effect tiers (or a safety-net escalation): ALWAYS confirm.
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
   const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
-  const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
+  const factor = trifectaEgress
+    ? TRIFECTA_EGRESS_FACTOR
+    : escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
   // Directory-trust gate: outside a trusted directory (reduced, undecided, an unverified trust log, or no
   // getter handed in) the two REMEMBERED auto-approvals below are withheld — a `/approve <prefix>` session
   // entry and a saved durable rule re-prompt instead of silently matching, so an approval granted in a
@@ -1239,7 +1246,7 @@ async function approveTerminalCommand(
     // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
     // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
     // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
-    ...(confinedDelete !== undefined || !honorRememberedApprovals || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
+    ...(confinedDelete !== undefined || !honorRememberedApprovals || trifectaEgress || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {
@@ -1271,6 +1278,7 @@ async function approveNonShellTool(
   onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[]
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
+  const trifectaEgress = request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX);
   const toolName = String(request.toolName);
   const isOwnWebFetch = isWebFetchToolName(toolName) && toolHintsCount(request);
   const webFetchEgress = isOwnWebFetch
@@ -1281,28 +1289,30 @@ async function approveNonShellTool(
         : {})
     })
     : undefined;
-  if (webFetchEgress !== undefined && !webFetchEgress.requiresApproval && !reducedNetwork) {
+  if (!trifectaEgress && webFetchEgress !== undefined && !webFetchEgress.requiresApproval && !reducedNetwork) {
     for (const host of webFetchEgress.hosts) {
       onEgressHostRecorded?.(host, "contacted");
     }
     return { approved: true, reason: `${toolName} host allowlisted; within auto-approve limit.` };
   }
   const assessment = assessNonShellToolApproval(request, reducedNetwork);
-  const effectiveLevel: OmegaCommandRiskLevel = webFetchEgress?.requiresApproval === true
+  const effectiveLevel: OmegaCommandRiskLevel = trifectaEgress || webFetchEgress?.requiresApproval === true
     ? maxOmegaRisk(assessment.level, "high")
     : assessment.level;
-  const effectiveFactor = webFetchEgress?.requiresApproval === true && webFetchEgress.factor !== undefined
-    ? webFetchEgress.factor
-    : assessment.factor;
-  if (effectiveLevel === "low" || effectiveLevel === "moderate") { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
-  const allowSessionHostGrant = webFetchEgress !== undefined
+  const effectiveFactor = trifectaEgress
+    ? TRIFECTA_EGRESS_FACTOR
+    : webFetchEgress?.requiresApproval === true && webFetchEgress.factor !== undefined
+      ? webFetchEgress.factor
+      : assessment.factor;
+  if (!trifectaEgress && (effectiveLevel === "low" || effectiveLevel === "moderate")) { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
+  const allowSessionHostGrant = !trifectaEgress && webFetchEgress !== undefined
     && webFetchEgress.requiresApproval
     && !webFetchEgress.highEntropy
     && webFetchEgress.unallowlistedHosts.length > 0
     && sessionAllowedFetchHosts !== undefined
     && trustAllowsAutoApprovals?.() === true;
   let grantedSessionScope = false;
-  const baseRuleFields = webFetchEgress?.highEntropy === true
+  const baseRuleFields = trifectaEgress || webFetchEgress?.highEntropy === true
     ? { grants: [] as const }
     : allowSessionHostGrant
       ? {
@@ -1321,11 +1331,15 @@ async function approveNonShellTool(
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
-  const rememberedNonShell = matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+  const rememberedNonShell = trifectaEgress
+    ? undefined
+    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
   if (rememberedNonShell !== undefined) return rememberedNonShell;
-  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
+  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands);
+  const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
+  const detail = [fullArgsDetail, ...(trifectaEgress ? [trifectaEgressDetail(request.reason)] : [])].filter((entry): entry is string => entry !== undefined).join("\n");
   const confirmRequest: ChatConfirmRequest = {
-    command: assessment.preview, ...(fullArgsDetail !== undefined ? { detail: fullArgsDetail } : {}),
+    command: assessment.preview, ...(detail.length > 0 ? { detail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
     risk: effectiveLevel,
     ...(effectiveFactor !== undefined ? { factor: effectiveFactor } : {}),
@@ -2651,13 +2665,21 @@ export function chatApprovalRequirement(
     readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
     readonly env?: Readonly<Record<string, string | undefined>>;
     readonly hasUntrustedTurnRead?: () => boolean;
+    readonly hasSensitiveTurnRead?: () => boolean;
+    readonly turnReadEvidence?: () => TurnReadEvidence;
   } = {}
 ): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
   const planMode = planModeApprovalRequirement(permissionMode);
   const reducedNetwork = reducedNetworkApprovalRequirement(trustAllowsAutoApprovals);
   const webFetchEgress = webFetchEgressApprovalRequirement(permissionMode, options.sessionAllowedFetchHosts, options.env);
+  const trifectaEgress = trifectaEgressApprovalRequirement(
+    permissionMode,
+    options.hasUntrustedTurnRead ?? (() => false),
+    options.hasSensitiveTurnRead ?? (() => false),
+    options.turnReadEvidence,
+  );
   const rememberSupersession = rememberSupersessionApprovalRequirement(options.hasUntrustedTurnRead);
-  return firstApprovalRequirement(planMode, reducedNetwork, webFetchEgress, rememberSupersession);
+  return firstApprovalRequirement(planMode, reducedNetwork, trifectaEgress, webFetchEgress, rememberSupersession);
 }
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
@@ -2678,6 +2700,8 @@ export function chatApprovalPosture(
     readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
     readonly env?: Readonly<Record<string, string | undefined>>;
     readonly hasUntrustedTurnRead?: () => boolean;
+    readonly hasSensitiveTurnRead?: () => boolean;
+    readonly turnReadEvidence?: () => TurnReadEvidence;
   }
 ): {
   readonly approvalRequired: (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined;
@@ -2922,10 +2946,22 @@ function nonShellApprovalRuleFields(request: ToolApprovalRequest): Pick<ChatConf
   return ruleKey === undefined ? { grants: [] } : { ruleKey };
 }
 
+export const TRIFECTA_EGRESS_FACTOR = "trifecta_egress";
+const TRIFECTA_EGRESS_REASON_PREFIX = `${TRIFECTA_EGRESS_FACTOR}:`;
+const SENSITIVE_PATH_KEYS = new Set(["path", "file", "filename", "file_path", "filepath", "localPath", "local_path"]);
+const COMMAND_VALUE_KEYS = new Set(["command", "args", "argv", "stdin"]);
+
+export interface TurnReadEvidence {
+  readonly untrustedSource?: string;
+  readonly sensitiveSource?: string;
+}
+
 export interface UntrustedTurnReadTracker {
   readonly hasUntrustedTurnRead: () => boolean;
+  readonly hasSensitiveTurnRead: () => boolean;
+  readonly turnReadEvidence: () => TurnReadEvidence;
   readonly middleware: RuntimeMiddleware;
-  readonly markUntrustedRead: () => void;
+  readonly markUntrustedRead: (source?: string) => void;
   readonly reset: () => void;
 }
 
@@ -2945,12 +2981,162 @@ const UNTRUSTED_READ_TOOL_NAMES = new Set([
   "shell_output",
 ]);
 
+function compactReadSource(value: string): string {
+  const compact = value.replace(/[\s\u0000-\u001f]+/gu, " ").trim();
+  return compact.length > 120 ? `${compact.slice(0, 117)}…` : compact;
+}
+
+/** A command line with its shell quotes and escapes removed: `.e""nv`, `'.env'` and `.e\nv` all name `.env`. */
+function unquotedShellLine(value: string): string {
+  return value.replace(/\\(.)/gsu, "$1").replace(/["'`]/gu, "");
+}
+
+/** `.env` and the first segment of each home secret store but `.omega`: the names a glob segment is checked against. */
+const GLOB_SECRET_NAMES = [".env", ...new Set(SANDBOX_DEFAULT_HOME_SECRET_PATHS.filter((store) => store !== ".omega").map((store) => store.split("/")[0] ?? store))];
+const GLOB_SECRET_NAME_LENGTH = Math.max(...GLOB_SECRET_NAMES.map((name) => name.length));
+
+/** Whether a glob segment (`.e*`, `.en?`, `.[e]nv`, `.*`, `~/.ss?/id_rsa`) could expand to `.env` or a home secret store. */
+function globCanNameSensitiveFile(line: string): boolean {
+  return line.split(/[\s;&|<>()={},]+/u).some((word) => word.split("/").some((raw) => {
+    const segment = raw.replace(/\*+/gu, "*");
+    // A leading `*`, `?` or `[` skips dotfiles, and a segment with more fixed characters than any name matches none.
+    // An unclosed `[` runs to the end of the segment, so a long run of `[` is counted in one pass (the glob regex then fails to compile).
+    if (/^[*?[]/u.test(segment) || !/[*?[]/u.test(segment)) return false;
+    if (segment.replace(/\[[^\]]*(?:\]|$)/gu, "?").replaceAll("*", "").length > GLOB_SECRET_NAME_LENGTH) return false;
+    try {
+      const glob = new RegExp(`^${segment.replace(/[.+^${}()|\\]/gu, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "u");
+      return GLOB_SECRET_NAMES.some((name) => glob.test(name));
+    } catch {
+      return false;
+    }
+  }));
+}
+
+function sensitivePathSource(value: string, key?: string): string | undefined {
+  const commandValue = key !== undefined && COMMAND_VALUE_KEYS.has(key);
+  const found = sensitivePathSpelling(value, key) ?? (commandValue ? sensitivePathSpelling(unquotedShellLine(value), key) : undefined);
+  if (found !== undefined || !commandValue || !globCanNameSensitiveFile(unquotedShellLine(value))) return found;
+  return compactReadSource(value.trim());
+}
+
+/**
+ * A path word in any letter case (macOS and Windows file names ignore case), after a character that cannot be part of a file name
+ * (`@.env`, `<.env`, `{.env,x}`, `../.ssh`) or after short options with the value attached (`-T.env`, `-0T.env`, `-#T.env`,
+ * but not `--define:process.env`).
+ * The leading lookahead runs the lookbehinds only where the word is, so a long run of letters is scanned in linear time.
+ */
+const pathWord = (word: string, end: string, flags = "iu") => new RegExp(String.raw`(?=${word})(?:(?<![\w.])|(?<=(?<!-)-[\w#:]+))(${word}${end})`, flags);
+const ENV_FILE_WORD = pathWord(String.raw`\.env`, String.raw`[.\w-]*`, "giu");
+/** Each home secret store as a path word, also with a path below it; `.omega` only as a whole word (`.omega/rules` is a project path). */
+const HOME_SECRET_STORE_WORDS = SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => {
+  const store = entry.replaceAll("\\", "/");
+  return { store, word: pathWord(store.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), store === ".omega" ? String.raw`(?![\w./-])` : String.raw`(?![\w.-])`) };
+});
+
+function sensitivePathSpelling(value: string, key?: string): string | undefined {
+  const normalized = value.trim().replaceAll("\\", "/");
+  if (normalized.length === 0) return undefined;
+  const isPathValue = key !== undefined && (SENSITIVE_PATH_KEYS.has(key) || COMMAND_VALUE_KEYS.has(key));
+  // `.env.example` and its kin are committed templates; any other `.env*` file is treated as holding secrets.
+  const envMatch = [...normalized.matchAll(ENV_FILE_WORD)]
+    .some((match) => !/^\.env\.(?:example|sample|template|dist)$/u.test(match[1] ?? ""));
+  const home = os.homedir().replaceAll("\\", "/");
+  const homePrefixes = ["~/", "$HOME/", "${HOME}/", ...(home.length > 0 ? [`${home}/`] : [])];
+  const lowered = normalized.toLowerCase();
+  const homeStore = HOME_SECRET_STORE_WORDS.find(({ store, word }) =>
+    word.test(normalized) || homePrefixes.some((prefix) => lowered.includes(`${prefix}${store}`.toLowerCase())))?.store;
+  if (envMatch || homeStore !== undefined) {
+    return compactReadSource(isPathValue ? normalized : (homeStore === undefined ? ".env" : homeStore));
+  }
+  return undefined;
+}
+
+function sensitiveSourceFromCall(call: Pick<ToolCall, "name" | "arguments">): string | undefined {
+  const visit = (value: unknown, key?: string): string | undefined => {
+    if (typeof value === "string") return sensitivePathSource(value, key);
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const found = visit(item, key);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    }
+    if (value === null || typeof value !== "object") return undefined;
+    for (const [childKey, childValue] of Object.entries(value)) {
+      const found = visit(childValue, childKey);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return visit(call.arguments) ?? (SHELL_LIKE_TOOL_NAMES.has(call.name) ? sensitivePathSource(commandLineFromArgs(call.arguments), "command") : undefined);
+}
+
+function sourceForUntrustedCall(call: Pick<ToolCall, "name" | "arguments">): string {
+  const args = call.arguments;
+  if (args !== null && typeof args === "object" && !Array.isArray(args)) {
+    const rawUrl = ownField(args as Record<string, unknown>, "url");
+    if (typeof rawUrl === "string") {
+      try {
+        const host = new URL(rawUrl).hostname;
+        if (host.length > 0) return `${call.name} (${host})`;
+      } catch {
+        // Keep the tool name when a URL is malformed; never show the full untrusted value.
+      }
+    }
+    for (const key of ["issueId", "id", "path", "file", "query"]) {
+      const value = ownField(args as Record<string, unknown>, key);
+      if (typeof value === "string" && value.trim().length > 0) return `${call.name} (${compactReadSource(value)})`;
+    }
+  }
+  return call.name;
+}
+
+/** Readers of local files and tool output: they bring content in and cannot send it anywhere. */
+const LOCAL_READ_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "file_read", "read_file", "terminal.read_file", "extract_pdf", "extract_spreadsheet", "view_image", "grep", "file_search", "shell_output",
+]);
+
+/**
+ * Whether a call can carry data off the machine (or out of this turn's view) after the turn met untrusted and sensitive
+ * data. Not a list of upload commands: a command line cannot be proven offline (`/usr/bin/curl`, `nc`, `python -c`, a
+ * script the turn wrote), so every shell call counts. So does every tool that fetches, browses or reaches the network,
+ * every MCP or remote tool, and a background lane, which starts with a fresh turn and would not carry this one's evidence.
+ */
+function trifectaEgressCall(tool: Pick<ToolDefinition, "annotations"> | undefined, name: string): boolean {
+  const annotations = tool === undefined ? undefined : ownField(tool, "annotations");
+  const own = (annotations === undefined ? undefined : builtInToolIdentity(annotations)) ?? name.trim();
+  if (SHELL_LIKE_TOOL_NAMES.has(own) || SHELL_LIKE_TOOL_NAMES.has(name) || isWebFetchToolName(name) || own === "start_background_task") return true;
+  if (LOCAL_READ_TOOL_NAMES.has(own)) return false;
+  return isUntrustedTurnReadTool(tool, name);
+}
+
+function trifectaEgressDetail(reason: string): string {
+  const marker = reason.indexOf(TRIFECTA_EGRESS_REASON_PREFIX);
+  const detail = (marker < 0 ? "" : reason.slice(marker + TRIFECTA_EGRESS_REASON_PREFIX.length)).trim();
+  return detail.length > 0 ? `data-flow context: ${detail}` : "data-flow context: this turn read untrusted content and sensitive data";
+}
+
+export function trifectaEgressApprovalRequirement(
+  permissionMode: () => string,
+  hasUntrustedTurnRead: () => boolean,
+  hasSensitiveTurnRead: () => boolean,
+  evidence: () => TurnReadEvidence = () => ({})
+): (tool: Pick<ToolDefinition, "annotations"> | undefined, call: ToolCall) => string | undefined {
+  return (tool, call) => {
+    if (permissionMode() === "full-access" || !hasUntrustedTurnRead() || !hasSensitiveTurnRead() || !trifectaEgressCall(tool, call.name)) {
+      return undefined;
+    }
+    const { untrustedSource, sensitiveSource } = evidence();
+    return `${TRIFECTA_EGRESS_REASON_PREFIX}this turn read untrusted source ${untrustedSource ?? "untrusted content"} and sensitive source ${sensitiveSource ?? "sensitive data"}; a shell or network action requires explicit approval.`;
+  };
+}
+
 /**
  * Returns true when a tool reads external, workspace file/document, or third-party content that
  * can carry prompt injection (web/network/open-world tools, file/document readers, browser tools,
  * or MCP/remote/plugin tools).
  */
-export function isUntrustedTurnReadTool(tool: ToolDefinition | undefined, toolName: string): boolean {
+export function isUntrustedTurnReadTool(tool: Pick<ToolDefinition, "annotations"> | undefined, toolName: string): boolean {
   const normalized = toolName.trim();
   if (
     UNTRUSTED_READ_TOOL_NAMES.has(normalized) ||
@@ -2987,12 +3173,27 @@ export function createUntrustedTurnReadTracker(
   }
   const activeToolRootRun = new AsyncLocalStorage<string>();
   const taintedRuns = new Set<string>();
+  const sensitiveRuns = new Set<string>();
+  const untrustedSources = new Map<string, string>();
+  const sensitiveSources = new Map<string, string>();
   const activeRunStack: string[] = [];
   let orphanTaintedRunId: string | undefined;
   let manualTaint = false;
   const isExcluded = (agentId: string): boolean => options.excludedAgentIds?.has(agentId) === true;
   const outermostRunId = (): string | undefined =>
     activeToolRootRun.getStore() ?? activeRunStack[0] ?? orphanTaintedRunId;
+  const markEvidence = (runId: string, kind: "untrusted" | "sensitive", source: string): void => {
+    const runs = new Set([runId, activeToolRootRun.getStore(), activeRunStack[0]].filter((id): id is string => id !== undefined));
+    for (const id of runs) {
+      if (kind === "untrusted") {
+        taintedRuns.add(id);
+        if (!untrustedSources.has(id)) untrustedSources.set(id, source);
+      } else {
+        sensitiveRuns.add(id);
+        if (!sensitiveSources.has(id)) sensitiveSources.set(id, source);
+      }
+    }
+  };
 
   const middleware: RuntimeMiddleware = {
     name: "chat-untrusted-turn-read-tracker",
@@ -3002,6 +3203,9 @@ export function createUntrustedTurnReadTracker(
       if (enclosingRoot === undefined) {
         activeRunStack.length = 0;
         taintedRuns.clear();
+        sensitiveRuns.clear();
+        untrustedSources.clear();
+        sensitiveSources.clear();
         orphanTaintedRunId = undefined;
         manualTaint = false;
         activeRunStack.push(context.runId);
@@ -3011,10 +3215,26 @@ export function createUntrustedTurnReadTracker(
       }
       return undefined;
     },
-    wrapToolCall(_call, next, context) {
+    beforeTool(call, context) {
+      if (isExcluded(context.agent.id)) return undefined;
+      const sensitiveSource = sensitiveSourceFromCall(call);
+      if (sensitiveSource !== undefined) markEvidence(context.runId, "sensitive", sensitiveSource);
+      return undefined;
+    },
+    wrapToolCall(call, next, context) {
       if (isExcluded(context.agent.id)) return next();
       const rootRunId = activeToolRootRun.getStore() ?? activeRunStack[0] ?? context.runId;
-      return activeToolRootRun.run(rootRunId, next);
+      return activeToolRootRun.run(rootRunId, async () => {
+        const result = await next();
+        try {
+          if (screenToolResultSecrets(result.content as JsonValue).redactions > 0) {
+            markEvidence(context.runId, "sensitive", `${call.name} output (secret redacted)`);
+          }
+        } catch {
+          // A malformed result is handled by core's normal result validation; the tracker must not affect it.
+        }
+        return result;
+      });
     },
     afterTool(result, context) {
       if (isExcluded(context.agent.id)) return undefined;
@@ -3022,13 +3242,8 @@ export function createUntrustedTurnReadTracker(
       const hasUntrustedMetadata =
         result.metadata !== undefined && ownField(result.metadata, "untrustedContent") !== undefined;
       if (hasUntrustedMetadata || isUntrustedTurnReadTool(tool, result.name)) {
-        taintedRuns.add(context.runId);
-        const enclosingRoot = activeToolRootRun.getStore();
-        if (enclosingRoot !== undefined) taintedRuns.add(enclosingRoot);
-        const outer = activeRunStack[0];
-        if (outer !== undefined) {
-          taintedRuns.add(outer);
-        } else {
+        markEvidence(context.runId, "untrusted", sourceForUntrustedCall(context.call));
+        if (activeRunStack.length === 0 && activeToolRootRun.getStore() === undefined) {
           orphanTaintedRunId = context.runId;
         }
       }
@@ -3037,11 +3252,17 @@ export function createUntrustedTurnReadTracker(
     afterAgent({ agentId, context }) {
       if (isExcluded(agentId)) return undefined;
       taintedRuns.delete(context.runId);
+      sensitiveRuns.delete(context.runId);
+      untrustedSources.delete(context.runId);
+      sensitiveSources.delete(context.runId);
       if (orphanTaintedRunId === context.runId) orphanTaintedRunId = undefined;
       const idx = activeRunStack.lastIndexOf(context.runId);
       if (idx === 0) {
         activeRunStack.length = 0;
         taintedRuns.clear();
+        sensitiveRuns.clear();
+        untrustedSources.clear();
+        sensitiveSources.clear();
         manualTaint = false;
       } else if (idx > 0) {
         activeRunStack.splice(idx, 1);
@@ -3059,15 +3280,50 @@ export function createUntrustedTurnReadTracker(
       const root = outermostRunId();
       return root !== undefined && taintedRuns.has(root);
     },
+    hasSensitiveTurnRead: () => {
+      const root = outermostRunId();
+      return root !== undefined && sensitiveRuns.has(root);
+    },
+    turnReadEvidence: () => {
+      const root = outermostRunId();
+      return root === undefined
+        ? {}
+        : {
+            ...(untrustedSources.get(root) !== undefined ? { untrustedSource: untrustedSources.get(root)! } : {}),
+            ...(sensitiveSources.get(root) !== undefined ? { sensitiveSource: sensitiveSources.get(root)! } : {})
+          };
+    },
     middleware,
-    markUntrustedRead: () => {
+    markUntrustedRead: (source = "untrusted tool output") => {
       manualTaint = true;
+      const root = outermostRunId();
+      if (root !== undefined && !untrustedSources.has(root)) untrustedSources.set(root, source);
     },
     reset: () => {
       taintedRuns.clear();
+      sensitiveRuns.clear();
+      untrustedSources.clear();
+      sensitiveSources.clear();
       activeRunStack.length = 0;
       orphanTaintedRunId = undefined;
       manualTaint = false;
     }
+  };
+}
+
+/**
+ * Add the trifecta egress reason to an approval request before the gate reads it. Core resolves a call's
+ * reason from the tool's own approval policy first, so a shell call (which always asks) never reaches
+ * `approvalRequired`, and the gate would otherwise keep auto-approval and remembered grants for it.
+ */
+export function withTrifectaEgressReason<Rest extends unknown[], Result>(
+  approve: (request: ToolApprovalRequest, ...rest: Rest) => Result,
+  requirement: (tool: Pick<ToolDefinition, "annotations"> | undefined, call: ToolCall) => string | undefined
+): (request: ToolApprovalRequest, ...rest: Rest) => Result {
+  return (request, ...rest) => {
+    if (request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX)) return approve(request, ...rest);
+    const annotations = ownField(request, "annotations");
+    const trifecta = requirement(annotations === undefined ? undefined : { annotations }, { id: request.callId, name: request.toolName, arguments: request.arguments });
+    return approve(trifecta === undefined ? request : { ...request, reason: `${request.reason} ${trifecta}` }, ...rest);
   };
 }

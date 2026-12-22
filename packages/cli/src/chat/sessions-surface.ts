@@ -3,7 +3,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { CHAT_SESSION_LIST_DEFAULT_LIMIT, formatSessionList } from "./session-controls.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
-import { formatLiveSessions, listLiveSessions } from "./live-sessions.js";
+import { formatLiveSessions, listLiveSessions, liveSessionListing } from "./live-sessions.js";
 import { resolveChatColor } from "./theme.js";
 import { chatOutputColumns } from "./terminal-io.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
@@ -32,7 +32,7 @@ export function createSessionsSlashCommand<Ctx>(input: SessionsSlashCommandInput
       const parsed = parseJsonOnlySessionsArgs(line, input.json);
       if (parsed.ok && parsed.live) {
         const entries = listLiveSessions({ env: input.env ?? input.io.env ?? process.env });
-        writeOut(input.io, parsed.json ? `${JSON.stringify({ liveSessions: entries })}\n` : formatLiveSessions(entries, { currentPid: process.pid }));
+        writeOut(input.io, parsed.json ? `${JSON.stringify({ liveSessions: entries.map(liveSessionListing) })}\n` : formatLiveSessions(entries, { currentPid: process.pid }));
         return;
       }
       if (!parsed.ok) {

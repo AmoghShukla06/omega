@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, singleTurnInput } from "./launch-args.js";
 
 describe("chatPromptArgument", () => {
   it("collects the positional tokens into one prompt and keeps the flags", () => {
@@ -58,6 +58,16 @@ describe("chatAttachmentArguments", () => {
           { kind: "image", path: "two.webp" },
         ],
       });
+  });
+});
+
+
+describe("pluginDirectoriesFromChatArgs", () => {
+  it("resolves repeatable plugin directories against the workspace", () => {
+    expect(pluginDirectoriesFromChatArgs(["--plugin-dir", "plugins/demo", "--plugin-dir=/tmp/dev"], "/workspace")).toEqual([
+      "/workspace/plugins/demo",
+      "/tmp/dev"
+    ]);
   });
 });
 

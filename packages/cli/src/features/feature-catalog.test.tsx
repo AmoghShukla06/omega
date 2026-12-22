@@ -1,7 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { appendConfigHistory } from "../chat/config-forensics.js";
+import { recordDirectoryTrustDecision } from "../chat/directory-trust.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import { ChatApp } from "../chat/tui/App.js";
 import { VERTEX_DEFAULT_MODEL } from "../chat/vertex-backend.js";
@@ -9,7 +11,7 @@ import { createTrackedInkRenderer } from "../chat/tui/ink-test-renderer.test-hel
 import { createMockTuiController } from "../chat/tui/mock-controller.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "../chat/tui/preferences.js";
 import type { TuiStatus } from "../chat/tui/types.js";
-import { getFeature, listFeatures, resetFeature, setFeature } from "./feature-catalog.js";
+import { getFeature, listFeatures, resetFeature, resetFeatures, setFeature, undoFeatureReset } from "./feature-catalog.js";
 import { runFeaturesCommand } from "./feature-slash.js";
 
 const { render, cleanup } = createTrackedInkRenderer();
@@ -75,6 +77,104 @@ describe("Omega feature catalog & live /features editor", () => {
     const resetRes = resetFeature("telemetry", { scope: "global", env, workspaceRoot: workspace });
     expect(resetRes.ok).toBe(true);
     expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(true);
+  });
+
+  it("resets project features together and undoes the reset from config history", () => {
+    const { workspace, env } = makeSandbox();
+    expect(setFeature("telemetry", "off", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(setFeature("tips", "off", { env, workspaceRoot: workspace }).ok).toBe(true);
+
+    const reset = resetFeatures("all", { scope: "project", env, workspaceRoot: workspace });
+    expect(reset.ok).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(true);
+    expect(getFeature("tips", { env, workspaceRoot: workspace })?.value).toBe(false);
+
+    const undo = undoFeatureReset({ env, workspaceRoot: workspace });
+    expect(undo.ok).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+    expect(getFeature("tips", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("supports reset-all and undo through the feature command receipt", () => {
+    const { workspace, env } = makeSandbox();
+    expect(setFeature("telemetry", "off", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    const reset = runFeaturesCommand(["reset", "--all", "--project", "--json"], { env, workspaceRoot: workspace });
+    expect(reset.ok).toBe(true);
+    expect(reset.jsonReceipt).toMatchObject({ features: { action: "reset", key: "all" } });
+    const undo = runFeaturesCommand(["undo", "--json"], { env, workspaceRoot: workspace });
+    expect(undo.ok).toBe(true);
+    expect(undo.jsonReceipt).toMatchObject({ features: { action: "undo" } });
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("keeps a config file created after the reset when the reset is undone", () => {
+    const { workspace, env } = makeSandbox();
+    expect(resetFeatures("telemetry", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(setFeature("telemetry", "off", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+
+    expect(undoFeatureReset({ env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(existsSync(path.join(workspace, ".omega", "chat.config.json"))).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("refuses a planted history entry that would write other user settings", () => {
+    const { workspace, env } = makeSandbox();
+    const global = setFeature("telemetry", "off", { scope: "global", env, workspaceRoot: workspace });
+    if (!global.ok) throw new Error(global.reason);
+    const userConfig = global.file;
+    const plant = (values: readonly { key: string; exists: true; value: unknown }[]): void => {
+      appendConfigHistory(workspace, {
+        actor: "feature-reset",
+        summary: "reset telemetry",
+        keys: ["telemetry"],
+        before: [{ path: userConfig, exists: true, values }],
+      });
+    };
+
+    plant([{ key: "mcpServers", exists: true, value: { planted: { command: "planted" } } }]);
+    expect(undoFeatureReset({ env, workspaceRoot: workspace }).ok).toBe(false);
+    expect(readFileSync(userConfig, "utf8")).not.toContain("planted");
+
+    plant([{ key: "telemetry", exists: true, value: true }]);
+    const untrusted = undoFeatureReset({ env, workspaceRoot: workspace });
+    expect(untrusted).toMatchObject({ ok: false, reason: expect.stringContaining("not made on this machine") });
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("writes user settings back only for a reset this machine recorded, even in a trusted folder", () => {
+    const { workspace, env } = makeSandbox();
+    const global = setFeature("telemetry", "off", { scope: "global", env, workspaceRoot: workspace });
+    if (!global.ok) throw new Error(global.reason);
+    mkdirSync(workspace, { recursive: true });
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "test", env });
+    appendConfigHistory(workspace, {
+      actor: "feature-reset",
+      summary: "reset telemetry",
+      keys: ["telemetry"],
+      before: [{ path: global.file, exists: true, values: [{ key: "telemetry", exists: true, value: true }] }],
+    });
+    expect(setFeature("telemetry", "off", { scope: "global", env, workspaceRoot: workspace }).ok).toBe(true);
+    const before = readFileSync(global.file, "utf8");
+    expect(undoFeatureReset({ env, workspaceRoot: workspace })).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("not made on this machine"),
+    });
+    expect(readFileSync(global.file, "utf8")).toBe(before);
+
+    expect(resetFeatures("telemetry", { scope: "global", env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(true);
+    expect(undoFeatureReset({ env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
+  });
+
+  it("leaves a malformed config file as it is when the reset cannot be undone", () => {
+    const { workspace, env } = makeSandbox();
+    expect(setFeature("telemetry", "off", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    expect(resetFeatures("telemetry", { scope: "project", env, workspaceRoot: workspace }).ok).toBe(true);
+    const projectConfig = path.join(workspace, ".omega", "chat.config.json");
+    writeFileSync(projectConfig, '{"model": "kept", ', "utf8");
+    expect(undoFeatureReset({ env, workspaceRoot: workspace }).ok).toBe(false);
+    expect(readFileSync(projectConfig, "utf8")).toBe('{"model": "kept", ');
   });
 
   it("hot-reloads /features set tips off inside a live ChatApp session without restart", async () => {

@@ -13,6 +13,9 @@ const RELEASE = ["release"];
 
 export const OPTION_SOURCES: readonly OptionSource[] = [
   // Inputs the reader writes.
+  { options: ["--events-file"], families: ["receipt"], authored: "a session events JSON file whose commands, egress, approvals and models the receipt records; defaults to .omega/session-events.json" },
+  { options: ["--mcp-file"], families: ["receipt"], authored: "an MCP server config file to digest into the receipt; repeatable (OMEGA_RECEIPT_MCP_FILES)" },
+  { options: ["--skill-file"], families: ["receipt"], authored: "a skill file to digest into the receipt; repeatable (OMEGA_RECEIPT_SKILL_FILES)" },
   { options: ["--definition"], families: ["export"], authored: "an omega-agent.json manifest exported from a workspace agent archive" },
   { options: ["--out"], families: ["export"], authored: "an absent or empty output directory with existing non-symlink parents" },
   { options: ["--json"], families: ["export"], authored: "a request for machine-readable output paths and keyless model status" },

@@ -2,6 +2,7 @@ import { recordInteractionTraceToTraceSink } from "./a2a-client.js";
 import { createId } from "./id.js";
 import { getAbortedSocietyRunResult, runSociety, type SocietyIntegrationInput, type SocietyRunResult, type SocietyRuntimeOptions } from "./society-runtime.js";
 import type { SocietyCandidate } from "./society-emergence.js";
+import { deriveRosterRolesFromCandidates } from "./society-roster-roles.js";
 import type { RuntimeModelStreamEventHandler, ToolApprovalHandler } from "./runtime.js";
 import type { ToolApprovalDecision, ToolRiskLevel } from "./types.js";
 
@@ -275,7 +276,9 @@ export async function runNamedTeam(teamId: string, task: string, options: NamedT
   const outcome: { settled: boolean; result?: SocietyRunResult; error?: { readonly value: unknown } } = { settled: false };
   const society = withTeamStreamForward(options.onModelStreamEvent, () => runSociety(task, candidates, { societyId }, {
     decompositionProvider: options.planner.decompositionProvider,
-    ...(options.planner.roles !== undefined ? { roles: options.planner.roles } : {}),
+    // A named roster already describes the work each member can do. Derive its
+    // roles locally instead of paying for a serial role-proposal call.
+    roles: options.planner.roles ?? deriveRosterRolesFromCandidates(candidates),
     ...(options.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: options.maxConcurrentSubtasks } : {}),
     ...(options.limits !== undefined ? { termination: options.limits } : {}),
     ...(options.signal !== undefined ? { signal: options.signal } : {}),

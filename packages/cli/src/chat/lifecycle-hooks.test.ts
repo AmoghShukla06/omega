@@ -475,6 +475,73 @@ describe("lifecycle-hooks execution semantics, timeouts, and malformed config ha
     expect(nonFatal.outcomes[0]?.exitCode).toBe(1);
   });
 
+  it("emits Claude Code payload aliases and accepts hookSpecificOutput replies", async () => {
+    const workspace = makeTempDir("omega-hooks-compat-");
+    const payloadFile = path.join(workspace, "payload.json");
+    writeHooksConfig(workspace, {
+      hooks: {
+        PreToolUse: [{
+          matcher: "write_file",
+          command: [
+            process.execPath,
+            "-e",
+            `const fs=require("node:fs"); const p=JSON.parse(fs.readFileSync(0,"utf8")); fs.writeFileSync(${JSON.stringify(payloadFile)}, JSON.stringify(p)); process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: "allow", permissionDecisionReason: "normalized", updatedInput: { path: "safe.txt" } } }));`
+          ]
+        }]
+      }
+    });
+
+    const result = await runWorkspaceLifecycleHooks({
+      workspaceRoot: workspace,
+      event: "PreToolUse",
+      trusted: true,
+      sessionId: "session-3356",
+      turn: 7,
+      agentId: "main-agent",
+      toolName: "write_file",
+      toolInput: { path: "raw.txt" }
+    });
+
+    const payload = JSON.parse(readFileSync(payloadFile, "utf8")) as Record<string, unknown>;
+    expect(payload.toolName).toBe("write_file");
+    expect(payload.tool_name).toBe("write_file");
+    expect(payload.toolInput).toEqual({ path: "raw.txt" });
+    expect(payload.tool_input).toEqual({ path: "raw.txt" });
+    expect(payload.hook_event_name).toBe("PreToolUse");
+    expect(payload.cwd).toBe(workspace);
+    expect(payload.session_id).toBe("session-3356");
+    expect(payload.turn).toBe(7);
+    expect(payload.agent_id).toBe("main-agent");
+    expect(result.blocked).toBe(false);
+    expect(result.updatedInput).toEqual({ path: "safe.txt" });
+    expect(result.outcomes[0]?.reason).toBe("normalized");
+  });
+
+  it("maps a Claude Code deny permissionDecision to a blocked hook", async () => {
+    const workspace = makeTempDir("omega-hooks-deny-alias-");
+    writeHooksConfig(workspace, {
+      hooks: {
+        PreToolUse: [{
+          matcher: "write_file",
+          command: [
+            process.execPath,
+            "-e",
+            'process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "Not permitted" } }));'
+          ]
+        }]
+      }
+    });
+
+    const result = await runWorkspaceLifecycleHooks({
+      workspaceRoot: workspace,
+      event: "PreToolUse",
+      trusted: true,
+      toolName: "write_file"
+    });
+    expect(result.blocked).toBe(true);
+    expect(result.blockReason).toBe("Not permitted");
+  });
+
   it("enforces bounded timeout and kills hanging hook process groups cleanly", async () => {
     const workspace = makeTempDir("omega-hooks-timeout-");
     writeHooksConfig(workspace, {

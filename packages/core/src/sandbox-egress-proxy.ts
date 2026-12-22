@@ -39,6 +39,8 @@ export const DEFAULT_SANDBOX_EGRESS_ALLOWED_PORTS: ReadonlySet<number> = new Set
 
 /** Options for {@link SandboxEgressProxy}. */
 export interface SandboxEgressProxyOptions {
+  /** Receives each allow/deny decision without changing proxy behavior. */
+  readonly onDecision?: (decision: SandboxEgressDecision) => void;
   /** Test seam: resolves a name to every address. Defaults to `dns.lookup(name, { all: true })`. */
   readonly resolve?: (host: string) => Promise<readonly string[]>;
   /**
@@ -58,7 +60,7 @@ export class SandboxEgressProxy {
   private readonly allowedPorts: ReadonlySet<number>;
 
   /** A proxy that admits what `allowlist` admits; nothing listens until {@link start}. */
-  constructor(private readonly allowlist: SandboxEgressAllowlist, options: SandboxEgressProxyOptions = {}) {
+  constructor(private readonly allowlist: SandboxEgressAllowlist, private readonly options: SandboxEgressProxyOptions = {}) {
     this.resolve = ownField(options, "resolve") ?? (async (host) => (await lookup(host, { all: true, verbatim: true })).map((entry) => entry.address));
     const configuredPorts = ownField(options, "allowedPorts");
     if (configuredPorts !== undefined) {
@@ -125,6 +127,11 @@ export class SandboxEgressProxy {
   private record(decision: SandboxEgressDecision): void {
     this.recent.push(decision);
     if (this.recent.length > EGRESS_DECISION_LIMIT) this.recent.shift();
+    try {
+      this.options.onDecision?.(decision);
+    } catch {
+      // A receipt sink is observational and cannot change the network decision.
+    }
   }
 
   private track(socket: Duplex): void {

@@ -9,11 +9,12 @@
  * The harness's own fixtures from `skills.test.ts` are the first three rows.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { freshChatRoot } from "./chat-forge-scripted.test-helper.js";
-import { SKILL_FILE_GUIDANCE_LINE, SKILL_FILE_LIMITS, SKILL_FILE_PERMISSION_KEYS, discoverSkillFiles, parseSkillFileMirror } from "./skill-files.js";
+import { pluginCommand } from "../plugin-command.js";
+import { SKILL_FILE_GUIDANCE_LINE, SKILL_FILE_LIMITS, SKILL_FILE_PERMISSION_KEYS, SKILL_FILE_ROOTS, computeSkillFolderHash, discoverSkillFiles, parseSkillFileMirror, writeSkillLock } from "./skill-files.js";
 
 const disposers: (() => void)[] = [];
 afterEach(() => {
@@ -127,6 +128,13 @@ describe("skill-files mirror: parse and limits", () => {
     expect(SKILL_FILE_LIMITS).toEqual({ maxSkills: 32, maxEntriesPerDirectory: 256, maxFileBytes: 32_000, maxInstructionChars: 16_000, maxTotalChars: 64_000 });
     expect([...SKILL_FILE_PERMISSION_KEYS].sort()).toEqual(["allowed-tools", "allowed_tools", "approval", "approvals", "network", "permissions", "shell", "tools"]);
     expect(SKILL_FILE_GUIDANCE_LINE).toBe("This skill is guidance only. It grants no tool, approval or permission.");
+    expect(SKILL_FILE_ROOTS.map((root) => root.folder)).toEqual([
+      "$OMEGA_HOME/skills",
+      "$CLAUDE_CONFIG_DIR/skills",
+      "<project>/.omega/skills",
+      "<project>/.claude/skills",
+      "<project>/.agents/skills",
+    ]);
   });
 
   it("reads homes only from the env it is given: with no HOME, OMEGA_HOME or CLAUDE_CONFIG_DIR only project roots are read", async () => {
@@ -144,5 +152,95 @@ describe("skill-files mirror: parse and limits", () => {
 
   it("does not throw when the workspace does not exist", async () => {
     await expect(discoverSkillFiles({ workspaceRoot: "/nonexistent/omega-dx1-workspace", env: {}, projectAllowed: true })).resolves.toEqual({ entries: [], skipped: [] });
+  });
+
+  it("withholds a changed folder when skills-lock.json v2 no longer matches", async () => {
+    const root = freshChatRoot("dx1-lock-");
+    disposers.push(() => root.dispose());
+    const folder = path.join(root.project, ".agents", "skills", "locked-skill");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, "SKILL.md"), md("locked-skill", "Locked skill.", "Follow the locked instructions."));
+    writeFileSync(path.join(folder, "notes.txt"), "v1\r\n");
+    const hash = await computeSkillFolderHash(folder);
+    writeFileSync(path.join(root.project, "skills-lock.json"), JSON.stringify({ version: 2, skills: { "locked-skill": { source: "local", sourceType: "local", computedHash: hash } } }));
+
+    const loaded = await discoverSkillFiles({ workspaceRoot: root.project, env: {}, projectAllowed: true });
+    expect(loaded.entries.map((entry) => entry.name)).toEqual(["locked-skill"]);
+
+    writeFileSync(path.join(folder, "notes.txt"), "changed\n");
+    const drifted = await discoverSkillFiles({ workspaceRoot: root.project, env: {}, projectAllowed: true });
+    expect(drifted.entries).toEqual([]);
+    expect(drifted.skipped).toMatchObject([{ name: "locked-skill", reason: expect.stringContaining("skill lock: does not match skills-lock.json") }]);
+  });
+
+  it("keeps a vercel lock's entries and does not withhold hand-written skills it does not list", async () => {
+    const root = freshChatRoot("dx1-vercel-lock-");
+    disposers.push(() => root.dispose());
+    const installed = path.join(root.project, ".agents", "skills", "find-skills");
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(path.join(installed, "SKILL.md"), md("find-skills", "Find skills.", "Search the registry."));
+    const own = path.join(root.project, ".claude", "skills", "team-notes");
+    mkdirSync(own, { recursive: true });
+    writeFileSync(path.join(own, "SKILL.md"), md("team-notes", "Team notes.", "Read the team notes."));
+    const vercelEntry = { source: "vercel-labs/skills", sourceType: "github", ref: "main", commit: "0123456789abcdef", computedHash: await computeSkillFolderHash(installed) };
+    const lockFile = path.join(root.project, "skills-lock.json");
+    writeFileSync(lockFile, JSON.stringify({ version: 2, skills: { "find-skills": vercelEntry } }));
+
+    const loaded = await discoverSkillFiles({ workspaceRoot: root.project, env: {}, projectAllowed: true });
+    expect(loaded.entries.map((entry) => entry.name).sort()).toEqual(["find-skills", "team-notes"]);
+
+    await writeSkillLock({ workspaceRoot: root.project });
+    const lock = JSON.parse(readFileSync(lockFile, "utf8")) as { version: number; skills: Record<string, unknown> };
+    expect(lock.skills["find-skills"]).toEqual(vercelEntry);
+    expect(lock.skills[".claude/skills/team-notes"]).toMatchObject({ source: ".claude/skills/team-notes", sourceType: "local" });
+  });
+
+  it("ignores a v1 lock when loading and leaves it untouched when asked to lock", async () => {
+    const root = freshChatRoot("dx1-v1-lock-");
+    disposers.push(() => root.dispose());
+    const folder = path.join(root.project, ".agents", "skills", "old-skill");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, "SKILL.md"), md("old-skill", "Old.", "Old body."));
+    const lockFile = path.join(root.project, "skills-lock.json");
+    const v1 = JSON.stringify({ version: 1, skills: { "old-skill": { source: "acme/skills" } } });
+    writeFileSync(lockFile, v1);
+    const loaded = await discoverSkillFiles({ workspaceRoot: root.project, env: {}, projectAllowed: true });
+    expect(loaded.entries.map((entry) => entry.name)).toEqual(["old-skill"]);
+    await expect(writeSkillLock({ workspaceRoot: root.project })).rejects.toThrow(/left as it is/);
+    expect(readFileSync(lockFile, "utf8")).toBe(v1);
+  });
+
+  it("never records an installed plugin's skills in the project lock", async () => {
+    const root = freshChatRoot("dx1-plugin-lock-");
+    disposers.push(() => root.dispose());
+    const plugin = path.join(root.root, "review-plugin");
+    mkdirSync(path.join(plugin, ".claude-plugin"), { recursive: true });
+    writeFileSync(path.join(plugin, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Review Tools", version: "1.0.0", description: "Review" }));
+    mkdirSync(path.join(plugin, "skills", "plugin-review"), { recursive: true });
+    writeFileSync(path.join(plugin, "skills", "plugin-review", "SKILL.md"), md("plugin-review", "Review.", "Review it."));
+    expect(await pluginCommand(["add", plugin, "--yes"], { env: { HOME: root.env.HOME }, stdout: () => undefined, confirm: async () => true })).toBe(0);
+    const own = path.join(root.project, ".claude", "skills", "release-notes");
+    mkdirSync(own, { recursive: true });
+    writeFileSync(path.join(own, "SKILL.md"), md("release-notes", "Notes.", "Write notes."));
+
+    const result = await writeSkillLock({ workspaceRoot: root.project });
+    const text = readFileSync(result.file, "utf8");
+    expect(Object.keys((JSON.parse(text) as { skills: Record<string, unknown> }).skills)).toEqual([".claude/skills/release-notes"]);
+    expect(text).not.toContain("plugin-review");
+    expect(text).not.toContain(root.env.HOME);
+  });
+  it("replaces a link planted at skills-lock.json instead of writing through it", async () => {
+    const root = freshChatRoot("dx1-lock-link-");
+    disposers.push(() => root.dispose());
+    const own = path.join(root.project, ".claude", "skills", "notes");
+    mkdirSync(own, { recursive: true });
+    writeFileSync(path.join(own, "SKILL.md"), md("notes", "Notes.", "Write notes."));
+    const target = path.join(root.root, "planted-target.json");
+    const lockFile = path.join(root.project, "skills-lock.json");
+    symlinkSync(target, lockFile);
+    await writeSkillLock({ workspaceRoot: root.project });
+    expect(existsSync(target)).toBe(false);
+    expect(lstatSync(lockFile).isSymbolicLink()).toBe(false);
+    expect(Object.keys((JSON.parse(readFileSync(lockFile, "utf8")) as { skills: Record<string, unknown> }).skills)).toEqual([".claude/skills/notes"]);
   });
 });

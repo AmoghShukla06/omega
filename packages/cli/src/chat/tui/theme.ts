@@ -1,4 +1,7 @@
-import { DESIGNER_THEME_IDS, resolveDesignerTheme } from "./themes.js";
+import { resolveCustomTheme, resolveDesignerTheme } from "./themes.js";
+import { TUI_THEME_NAMES } from "./theme-catalog.js";
+
+export { TUI_THEME_NAMES, TUI_THEME_COUNT } from "./theme-catalog.js";
 
 /**
  * Shared palette for the Ink chat TUI. Color strings are whatever Ink's <Text color=…> accepts
@@ -256,21 +259,6 @@ export type TuiThemeName =
   | "paper-light"
   | "color" | "dark" | "auto" | "light" | "plain" | "nebula" | "matrix" | "ice" | "forge";
 
-/** Every selectable `/theme` name (single-sourced so the slash command + help + picker stay in sync). */
-export const TUI_THEME_NAMES: readonly string[] = [
-  ...DESIGNER_THEME_IDS,
-  "color",
-  "dark",
-  "auto",
-  "light",
-  "plain",
-  "forge",
-  "nebula",
-  "matrix",
-  "ice"
-];
-/** Single-source total count of TUI themes selectable via /theme and omega theme. */
-export const TUI_THEME_COUNT = TUI_THEME_NAMES.length;
 
 /**
  * The theme a launch with no saved `theme` opens on (X02): `auto`, which measures the terminal's
@@ -330,6 +318,8 @@ function onGround(palette: TuiTheme, ground: "light" | "dark"): TuiTheme {
  * `ice`. Bar forge, its hues never change; its fill is dropped only on a known other ground ({@link TuiTheme.panel}).
  */
 export function resolveTuiTheme(name: string): TuiTheme {
+  const custom = resolveCustomTheme(name);
+  if (custom !== undefined) return custom;
   const designer = resolveDesignerTheme(name);
   if (designer !== undefined) {
     return designer;

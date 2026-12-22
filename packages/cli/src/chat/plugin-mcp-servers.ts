@@ -12,8 +12,11 @@ import path from "node:path";
 
 import { resolveOmegaPluginMcpServers, type OmegaPluginSkip } from "@omega/core";
 
-import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
+import { connectHomeDir } from "../connect/store.js";
+import { installedPluginRecord, loadPluginFromDirectory, omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
+import { resolvePluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
+import { ownField } from "../own-fields.js";
 
 export interface PluginMcpServersResult {
   readonly servers: readonly ChatMcpServerConfig[];
@@ -29,10 +32,29 @@ export const EMPTY_PLUGIN_MCP_SERVERS: PluginMcpServersResult = Object.freeze({
   contributed: Object.freeze([]) as readonly string[]
 });
 
+const pluginSandboxStateName = (serverName: string): string => serverName.replace(/[^A-Za-z0-9_.-]/gu, "_");
+
+/** Stable per-server state directory under the active Omega home. */
+export function pluginMcpSandboxStatePath(pluginId: string, serverName: string, env: NodeJS.ProcessEnv = process.env): string {
+  const qualifiedName = serverName.startsWith(`${pluginId}.`) ? serverName : `${pluginId}.${serverName}`;
+  return path.join(connectHomeDir(env), "mcp-state", pluginSandboxStateName(qualifiedName));
+}
+
+/**
+ * Stable receipt path used by chat and `omega plugins inspect`. It sits outside the state directory, which is
+ * the confined server's writable root, so the server cannot forge its own receipt or plant a link there.
+ */
+export function pluginMcpSandboxReceiptPath(pluginId: string, serverName: string, env: NodeJS.ProcessEnv = process.env): string {
+  const qualifiedName = serverName.startsWith(`${pluginId}.`) ? serverName : `${pluginId}.${serverName}`;
+  return path.join(connectHomeDir(env), "mcp-receipts", `${pluginSandboxStateName(qualifiedName)}.json`);
+}
+
 export interface PluginMcpServersOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Server names the operator already configured; a plugin never shadows one. */
   readonly configuredServerNames?: readonly string[];
+  /** Explicit session-only plugin directories from `omega chat --plugin-dir`. */
+  readonly pluginDirectories?: readonly string[];
   /** Test seam — inject a registry instead of reading `<omega home>/plugins.json`. */
   readonly readRegistry?: typeof readPluginRegistry;
   /** Test seam — inject the on-disk integrity re-digest instead of walking the plugin tree. */
@@ -66,11 +88,19 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
   try {
     const registry = (options.readRegistry ?? readPluginRegistry)(env, reportRegistryFailure);
     const skipped = registryFailure === undefined ? [] : [registryFailure];
-    if (registry.plugins.length === 0) {
+    const devPlugins = (options.pluginDirectories ?? []).flatMap((root) => {
+      const loaded = loadPluginFromDirectory(root);
+      if (!loaded.ok) return [];
+      return [installedPluginRecord({ root, manifest: loaded.manifest, integrity: loaded.integrity, enabled: true, now: new Date().toISOString() })];
+    });
+    // An explicit dev directory wins over an installed copy for this session only.
+    const plugins = [...devPlugins, ...registry.plugins];
+    if (plugins.length === 0) {
       return skipped.length === 0 ? EMPTY_PLUGIN_MCP_SERVERS : { servers: [], skipped, contributed: [] };
     }
-    const resolution = resolveOmegaPluginMcpServers(registry.plugins, {
+    const resolution = resolveOmegaPluginMcpServers(plugins, {
       env: env as Record<string, string | undefined>,
+      configOf: (plugin) => resolvePluginSettings(plugin, env).values,
       omegaVersion: omegaCliVersion(),
       // The install-time approval binds HERE. A plugin whose files no longer digest to the fingerprint
       // the operator approved is not started, and the reason reaches the startup notes.
@@ -88,7 +118,17 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       trusted: false,
       enabled: true,
       pluginId: server.pluginId,
-      ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {})
+      ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {}),
+      ...(server.command !== undefined
+        ? {
+            pluginSandbox: {
+              root: pluginMcpSandboxStatePath(server.pluginId, server.name, env),
+              receiptPath: pluginMcpSandboxReceiptPath(server.pluginId, server.name, env),
+              network: [...(ownField(server, "network") ?? [])],
+              confine: server.confine !== false
+            }
+          }
+        : {})
     }));
     return {
       servers,

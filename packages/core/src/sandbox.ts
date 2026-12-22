@@ -60,7 +60,7 @@ import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type Remot
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
 import { copyFileInside, mkdirInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
 import { routeWslProcess } from "./wsl.js";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import {
   accessSync,
   constants as fsConstants,
@@ -175,7 +175,7 @@ import {
   LINUX_EGRESS_BRIDGE_SOURCE
 } from "./sandbox-network-confinement.js";
 import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
-import { SandboxEgressProxy } from "./sandbox-egress-proxy.js";
+import { SandboxEgressProxy, type SandboxEgressDecision } from "./sandbox-egress-proxy.js";
 import { copyReadOnlyPath, restoreReadOnlyPath, SANDBOX_READ_ONLY_COPY_LIMIT_BYTES, type SandboxReadOnlyCopy } from "./sandbox-read-only-restore.js";
 import type {
   ObservedDockerExecutedVerificationAttempt,
@@ -395,7 +395,10 @@ export type LocalSandboxPolicy = SandboxPolicy & {
    * @remarks Security: the path checks on the file tools are reliable; the scan of command strings is
    * best-effort, because a shell command cannot be resolved to every path it touches.
    */
-  readonly antiLeak?: SandboxAntiLeakPolicy; readonly egressAllowedPorts?: readonly number[];
+  readonly antiLeak?: SandboxAntiLeakPolicy;
+  readonly egressAllowedPorts?: readonly number[];
+  /** Receives egress proxy decisions for a receipt or audit surface. */
+  readonly egressDecisionSink?: (decision: SandboxEgressDecision) => void;
   /**
    * Optional risk-graded command approval enforced before execution (opt-in; default off).
    * When set, each command is graded by {@link createOmegaWorkerCommandApproval}, every simple
@@ -889,6 +892,47 @@ export class LocalSandbox implements Sandbox {
   }
 
   /**
+   * Starts an interactive stdio child through the same preflight and kernel confinement as `run`.
+   * The caller owns the returned pipes and must eventually call {@link dispose}; this is intended for
+   * long-lived protocols such as a local MCP server, not for captured command output.
+   */
+  async spawn(command: SandboxRunCommand): Promise<ChildProcessWithoutNullStreams> {
+    const normalized = ownRunCommand(command);
+    const { cwd, env, shell, proxyPort } = await this.preflightCommand(normalized, true);
+    if (!shell.active) throw sandboxShellConfinementUnavailableError(shell);
+    const confined = this.confineCommand(shell, proxyPort, normalized.command, normalized.args ?? [], env);
+    let watchdog: LinuxMountSocketWatchdog | undefined;
+    try {
+      watchdog = confined.watchSockets === undefined ? undefined : watchLinuxMountExposedSockets(confined.watchSockets);
+      const detached = process.platform !== "win32";
+      const child = spawn(confined.command, [...confined.args], {
+        cwd,
+        env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) }),
+        stdio: this.network.egressBridge === undefined ? "pipe" : ["pipe", "pipe", "pipe", "pipe"],
+        detached
+      }) as ChildProcessWithoutNullStreams;
+      if (this.network.egressBridge !== undefined && child.stdio[3] !== undefined && child.stdio[3] !== null && this.egressProxy !== undefined) {
+        this.egressProxy.serveChannel(child.stdio[3] as Duplex);
+      }
+      const groupSettled = detached && child.pid !== undefined
+        ? trackLocalSandboxCommandGroup(this, child.pid, normalized.command, [normalized.command, ...(normalized.args ?? [])].join(" "))
+        : undefined;
+      if (this.network.mechanism === "linux-network-namespace") child.once("exit", () => terminateChild(child.pid, detached, "SIGKILL"));
+      watchdog?.onTrip(() => terminateChild(child.pid, detached, "SIGKILL"));
+      const cleanup = (): void => {
+        watchdog?.close();
+        groupSettled?.();
+      };
+      child.once("error", cleanup);
+      child.once("close", cleanup);
+      return child;
+    } catch (error) {
+      watchdog?.close();
+      throw error;
+    }
+  }
+
+  /**
    * What `run(command)` would do, without spawning: the refusal it would throw, verbatim, or — for a
    * command it would start — what the shell-line guard could not resolve statically. The same
    * {@link preflightCommand} both paths call, so an approval gate that asks this first can never
@@ -976,7 +1020,13 @@ export class LocalSandbox implements Sandbox {
    */
   private async applyEgressProxy(env: NodeJS.ProcessEnv): Promise<number | undefined> {
     if (this.network.requested !== "egress" || this.network.enforcement !== "enforced") return undefined;
-    this.egressProxy ??= new SandboxEgressProxy(parseSandboxEgressAllowlist(this.network.egressAllowlist ?? []), ownField(this.policy, "egressAllowedPorts") !== undefined ? { allowedPorts: ownField(this.policy, "egressAllowedPorts")! } : {});
+    this.egressProxy ??= new SandboxEgressProxy(
+      parseSandboxEgressAllowlist(this.network.egressAllowlist ?? []),
+      {
+        ...(ownField(this.policy, "egressAllowedPorts") !== undefined ? { allowedPorts: ownField(this.policy, "egressAllowedPorts")! } : {}),
+        ...(ownField(this.policy, "egressDecisionSink") !== undefined ? { onDecision: ownField(this.policy, "egressDecisionSink")! } : {})
+      }
+    );
     // Linux: no listener on the host at all. The bridge in the command's own namespace reaches the proxy over a descriptor
     // `run` hands that command alone (`serveChannel`), so nothing else can name the proxy.
     const port = this.network.egressBridge === undefined ? await this.egressProxy.start() : undefined;

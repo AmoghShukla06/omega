@@ -217,6 +217,18 @@ export const COMPLETION_SPEC: CompletionSpec = {
     { name: "society", summary: "run a society of agents" },
     { name: "subagent", summary: "run and replay subagent sessions" },
     { name: "skill", summary: "manage skills", aliases: ["skills"] },
+    { name: "hooks", summary: "add, test and import lifecycle hooks", subcommands: [
+      { name: "add", summary: "add a command hook to .omega/hooks.json" },
+      { name: "test", summary: "dry-run matching hooks and show the decision" },
+      { name: "import", summary: "import Claude Code command hooks" }
+    ] },
+    { name: "config", summary: "reset and undo saved feature settings", subcommands: [
+      { name: "reset", summary: "reset one setting or all of them" },
+      { name: "undo", summary: "undo the last reset" }
+    ] },
+    { name: "receipt", summary: "create and verify signed change receipts", aliases: ["receipts"], subcommands: [
+      { name: "verify", summary: "verify a receipt file" }
+    ] },
     { name: "context", summary: "capture and diff run contexts", aliases: ["contexts"] },
     { name: "prompt", summary: "version and render prompts", aliases: ["prompts"], subcommands: [
       { name: "version", summary: "store a new prompt version" },

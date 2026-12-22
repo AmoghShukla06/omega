@@ -16,8 +16,12 @@ export const FEATURES_COMMANDS: FamilyCommandInventory = {
       detail: "Set an Omega feature in global (~/.omega/) or project (.omega/) configuration.",
     },
     {
-      usage: "omega features reset <key> [--global|--project] [--json]",
-      detail: "Reset an Omega feature back to its built-in default.",
+      usage: "omega features reset <key|--all> [--global|--project] [--json]",
+      detail: "Reset one or all Omega features back to their built-in defaults.",
+    },
+    {
+      usage: "omega features undo [--json]",
+      detail: "Restore the values captured before the most recent feature reset.",
     },
   ],
 };

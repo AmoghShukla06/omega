@@ -48,6 +48,7 @@ import {
   terminalProfileKey,
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
+import { configureCustomThemes } from "./themes.js";
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
@@ -636,6 +637,8 @@ export async function prepareChatTuiLaunch(
   // project when a user passed `--workspace <dir>` (QA-confirmed 2026-07-02).
   const workspaceRoot = resolveTuiWorkspaceRoot(args, io.workspace);
   const demo = args.includes("--demo");
+  // Load user and enabled-plugin themes before any launch seed or slash catalog is built.
+  configureCustomThemes(io.env ?? process.env);
   // An `.omega/` left without its self-ignoring `.gitignore` (older Omega, or a non-chat writer) gets
   // one before this session adds transcripts to it, so `git status` never advertises private state.
   if (!demo) {
@@ -964,7 +967,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
 }
 
 // (appended so no line above moves): the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "../live-sessions.js";
+import { liveSessionMessagingEnabled, registerLiveSession } from "../live-sessions.js";
 import { createOperatorChannel, operatorSocketPath, type OperatorChannel } from "./operator-channel.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";
@@ -986,7 +989,12 @@ function relaunchChatAfterTuiExit(): number | undefined {
  */
 export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv): void {
   const controlSocket = operatorSocketPath(env);
-  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket });
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env, controlSocket, messaging: liveSessionMessagingEnabled(env) });
+  live.onMessage((message) => {
+    // The path for text from outside the composer: it shows the message in the chat. What it refuses goes to submit, which says why.
+    const text = `[message from session ${message.fromSessionId}]\n${message.text}`;
+    if (controller.submitExternal?.(text).accepted !== true) controller.submit(text);
+  });
   tuiLiveSession = live;
   const operatorChannel: OperatorChannel | undefined = controller.submitExternal === undefined
     ? undefined
@@ -1004,6 +1012,11 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
   const start = controller.start.bind(controller);
   controller.start = (handlers) => start({
     ...handlers,
+    onMessage: (message) => {
+      handlers.onMessage(message);
+      if (message.role === "user") live.update({ lastPrompt: message.text });
+      if (message.role === "assistant" && message.text.length > 0) live.update({ lastReply: message.text });
+    },
     onStatus: (status) => {
       handlers.onStatus(status);
       live.update({

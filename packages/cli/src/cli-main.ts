@@ -686,6 +686,7 @@ let {
   permissionsCliCommand
 } = {} as typeof import("./permissions-command.js");
 let { proofCommand } = {} as typeof import("./proof-command.js");
+let { receiptCommand } = {} as typeof import("./receipt-command.js");
 let { portableCommand } = {} as typeof import("./portable-command.js");
 let { realtimeCommand } = {} as typeof import("./realtime-command.js");
 let { osCommand } = {} as typeof import("./os-command.js");
@@ -1092,6 +1093,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "receipt" || command === "receipts") {
+    ({ receiptCommand } = await import("./receipt-command.js")); process.exitCode = await receiptCommand(args.slice(1));
+    return;
+  }
+
   if (command === "portable" || command === "pcl") {
     ({ portableCommand } = await import("./portable-command.js")); process.exitCode = await portableCommand(args.slice(1));
     return;
@@ -1149,6 +1155,12 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   if (command === "skill" || command === "skills") {
     ({ skillCommand } = await import("./skill-command.js")); process.exitCode = await skillCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "hooks") {
+    const { hooksCommand } = await import("./hooks-command.js");
+    process.exitCode = await hooksCommand(args.slice(1), { workspace: process.cwd(), env: process.env, stdout: process.stdout, stderr: process.stderr });
     return;
   }
 
@@ -1228,6 +1240,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   if (command === "features" || command === "feature") {
     const { featuresCommand } = await import("./features-command.js");
     process.exitCode = await featuresCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return;
+  }
+
+  if (command === "config") {
+    const { configCommand } = await import("./config-command.js");
+    process.exitCode = await configCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
@@ -10253,6 +10276,9 @@ ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu
   omega proof validate .omega/proofs/builder-command-brief/proof-receipt.json [--require-passed] [--json]
   omega proof save .omega/proofs/builder-command-brief/proof-receipt.json [--source builder] [--tag command-brief] [--json]
   omega proof list [--source builder] [--tag command-brief] [--json]
+  omega receipt [--last] [--out .omega/session-receipt.json] [--events-file .omega/session-events.json] [--json]
+  omega receipt verify .omega/session-receipt.json [--json]
+  omega receipt create [--last] [--out .omega/session-receipt.json] [--json]   (the same as a bare omega receipt)
   omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
   omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
   omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]
@@ -10268,7 +10294,12 @@ ${renderFamilyHelp(SCHEMA_COMMANDS)}
   omega capability-packs install <path> --source-version git:<sha> --expected-fingerprint <sha256> --permission-reviewed --memory-reviewed --run-doctor|--doctor-report <file> --run-eval|--eval-report <file> --rollback-ref <ref> [--apply]
   omega skill list [--capability-pack-store .omega/skillpacks/installations.json] [--learning-skill-store .omega/learning-skills.json] [--capabilities omega.capabilities.json] [--json]
       Every skill this install can see: capability-pack skills, stored skills, and the project's own. Absent sources are named.
+  omega skill lock [--json]
   omega skill verify <artifact.json> [--no-require-signature] [--json]
+  omega hooks add <event> --command <command> [--matcher <pattern>] [--name <name>] [--json]
+  omega hooks test <event> [--tool <name>] [--reason <text>] [--json]
+  omega hooks import <.claude/settings.json> [--yes] [--json]
+      Manage, dry-run and import trusted .omega/hooks.json lifecycle hooks.
   omega capability-packs list [--store .omega/skillpacks/installations.json] [--json]
   omega capability-packs verify <installId> [--store .omega/skillpacks/installations.json] [--workspace .] [--json]
   omega capability-packs journal [--store .omega/skillpacks/installations.json] [--journal .omega/skillpacks/journal.jsonl] [--json]
@@ -10295,6 +10326,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega chat send --session <id> [--json] "<prompt>"   submit a prompt to a running local TUI session
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
+  omega sessions inspect <session-id> [--workspace <dir>] [--json]
+  omega sessions message <session-id> --text <message> [--workspace <dir>] [--json]
   omega web [--backend echo|gateway|<vendor> [--model <id>]] [--port <n>]   (local web chat GUI)
   omega completions <bash|zsh|fish>   print a shell completion script (omega completions install for setup)
   omega completions install [shell]   per-shell instructions for loading that script
@@ -10304,6 +10337,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega plugins search <words> [--registry url] [--json]   (find reviewed community plugins)
   omega plugins add <dir|hub:publisher/name> [--registry url] [--yes]   (install a local or reviewed omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
+  omega plugins new <publisher.name> [dir]   (scaffold a manifest, example MCP server and skill)
+  omega plugins validate <dir> [--json]   (parse and lint a plugin without installing it)
   omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
   omega acp [--echo-test]   (start the bundled Agent Client Protocol stdio server)
   omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
@@ -10326,6 +10361,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega subscribe [--plan <tier>] [--offline] [--json]
   omega theme [list|set <name>|reset] [--json]
 ${renderFamilyReference(FEATURES_COMMANDS)}
+  omega config reset <key|--all> [--project|--local|--user] [--json]
+  omega config undo [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [--json]
   omega evolve status [--state <evolution-state.json>] [--json]

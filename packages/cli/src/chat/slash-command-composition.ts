@@ -561,6 +561,7 @@ export function createChatSlashComposition(
   const configSafetySlashCommands = createConfigSafetySlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
+    launchArgs: input.cfgArgs,
     buildConfigStatus: () => ({
       json: input.json,
       model: input.getModel(),

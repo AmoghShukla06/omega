@@ -55,7 +55,7 @@ export const CHAT_TEAM_COMMAND_REFERENCE: ChatTeamCommandReference = {
   statusCommands: ["/agents --json", "/society --json"],
   foregroundCommands: ["/delegate <agent> <task> [--json]"],
   backgroundCommands: [
-    "/background [agent] <task> [--json]",
+    "/background [agent] [--tries 1..3] <task> [--json]",
     "/tasks --json",
     "/task <id> --json",
     "/resume-task <id> --json",

@@ -16,7 +16,7 @@ export const FAMILY_HELP_ALIASES: Readonly<Record<string, string>> = {
   prompts: "prompt", contexts: "context", releases: "release", deployments: "deployment", frameworks: "framework",
   traces: "trace", proofs: "proof", "runtime-adapters": "runtime-adapter", skills: "skill", upgrade: "update", providers: "provider",
   connect: "setup", onboarding: "setup", onboard: "setup", "web-chat": "web", gui: "web", skillpacks: "capability-packs", plugin: "plugins",
-  "durable-tasks": "durable-task", completion: "completions",
+  "durable-tasks": "durable-task", completion: "completions", receipts: "receipt",
   prototypes: "prototype", firstrun: "first-run", "speech-providers": "speech-provider", speech: "speech-provider", pcl: "portable",
   "runtime-sessions": "runtime-session", "worker-runtimes": "worker-runtime", "worker-engine": "worker-runtime", codeworker: "code-worker",
   coder: "code-worker", orchestration: "orchestrate", mailbox: "agent-mailbox", mailboxes: "agent-mailbox", "agent-bus": "agent-mailbox",

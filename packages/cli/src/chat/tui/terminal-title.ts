@@ -34,6 +34,7 @@ import {
   sanitizeExternalTerminalText,
 } from "../terminal-text-sanitizer.js";
 import type { ChatTuiController } from "./types.js";
+import { formatLaneAttentionSummary, type LaneAttentionSummary } from "../lane-attention.js";
 
 const ESC = "\u001b";
 const BEL = "\u0007";
@@ -237,12 +238,14 @@ export function deriveTaskHeading(message: string): string | undefined {
 export function composeTerminalTitle(input: {
   readonly label?: string | undefined;
   readonly busy?: boolean;
+  readonly backgroundAttention?: LaneAttentionSummary;
 }): string {
   const label =
     input.label === undefined
       ? ""
       : clipChars(sanitizeTitleText(input.label), TERMINAL_TITLE_LABEL_MAX_CHARS);
-  return `${input.busy === true ? TERMINAL_TITLE_BUSY_MARKER : ""}${TERMINAL_TITLE_NAME}${label.length > 0 ? `${SEPARATOR}${label}` : ""}`;
+  const attention = input.backgroundAttention === undefined ? undefined : formatLaneAttentionSummary(input.backgroundAttention);
+  return `${input.busy === true ? TERMINAL_TITLE_BUSY_MARKER : ""}${TERMINAL_TITLE_NAME}${label.length > 0 ? `${SEPARATOR}${label}` : ""}${attention !== undefined ? `${SEPARATOR}${attention}` : ""}`;
 }
 
 function ownEnv(env: NodeJS.ProcessEnv, name: string): string | undefined {
@@ -284,6 +287,8 @@ export interface TerminalTitle {
   /** The session's own title (`/title`, a resumed session's), which wins over the heading; undefined for none. */
   noteSessionTitle(title: string | undefined): void;
   noteBusy(busy: boolean): void;
+  /** Background lanes waiting for the operator or review, shared with the tray. */
+  noteBackgroundAttention(attention: LaneAttentionSummary | undefined): void;
   /** A notification set its own title: write nothing until {@link repaint}. */
   hold(): void;
   /** The notification is over: write the current title again. */
@@ -346,6 +351,7 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
   let heading: string | undefined;
   let sessionTitle: string | undefined;
   let busy = false;
+  let backgroundAttention: LaneAttentionSummary | undefined;
   let held = false;
   let opened = false;
   let closed = false;
@@ -354,7 +360,11 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
   let timer: unknown;
 
   const current = (): string =>
-    composeTerminalTitle({ label: sessionTitle ?? heading ?? project, busy });
+    composeTerminalTitle({
+      label: sessionTitle ?? heading ?? project,
+      busy,
+      ...(backgroundAttention !== undefined ? { backgroundAttention } : {}),
+    });
   const write = (title: string, prefix = ""): void => {
     lastWritten = title;
     lastWriteAt = now();
@@ -416,6 +426,12 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
     noteBusy(next) {
       if (next === busy) return;
       busy = next;
+      update();
+    },
+    noteBackgroundAttention(next) {
+      const changed = JSON.stringify(next) !== JSON.stringify(backgroundAttention);
+      if (!changed) return;
+      backgroundAttention = next;
       update();
     },
     hold() {
@@ -490,6 +506,7 @@ export function attachTerminalTitle(controller: ChatTuiController, title: Termin
         handlers.onStatus(status);
         guarded(() => {
           if (typeof status.busy === "boolean") title.noteBusy(status.busy);
+          if (status.backgroundAttention !== undefined) title.noteBackgroundAttention(status.backgroundAttention);
           title.noteSessionTitle(controller.sessionTitle?.());
         });
       },

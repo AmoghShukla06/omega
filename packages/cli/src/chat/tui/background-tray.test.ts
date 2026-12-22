@@ -209,6 +209,24 @@ describe("trayView", () => {
   });
 });
 
+describe("persistent lane attention", () => {
+  it("keeps needs-you and review counts after finished rows leave the tray", () => {
+    const observed = trayEntriesFromProcesses([
+      {
+        ...lane("done"),
+        attention: { state: "ready-to-review", needsYou: false, readyToReview: true, priority: 1 },
+      },
+      {
+        ...lane("running", { id: "bg-2" }),
+        attention: { state: "needs-you", needsYou: true, readyToReview: false, priority: 0 },
+      },
+    ], T0);
+    const state = advanceTray(EMPTY_TRAY, observed, T0);
+    expect(state.attention).toEqual({ needsYou: 1, readyToReview: 1 });
+    expect(trayView({ entries: [], ...(state.attention !== undefined ? { attention: state.attention } : {}) }, T0, 80).attention).toBe("1 needs you · 1 ready to review");
+  });
+});
+
 describe("createBackgroundActivity", () => {
   it("passes the promise through and records start and finish", async () => {
     let now = T0;

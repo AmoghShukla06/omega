@@ -1,11 +1,11 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { pluginCommand, type PluginCommandIo } from "./plugin-command.js";
 import { pluginRegistryPath, readPluginRegistry } from "./plugin-store.js";
-import { OMEGA_PLUGIN_MANIFEST_PROTOCOL } from "@omega/core";
+import { OMEGA_PLUGIN_MANIFEST_PROTOCOL, resolveOmegaPluginPlaceholders } from "@omega/core";
 
 const roots: string[] = [];
 
@@ -191,11 +191,32 @@ describe("omega plugins add", () => {
     expect(h.out()).toContain("ACME_TOKEN (required) [secret]");
   });
 
+  it("shows each local server's sandbox, and an opt-out, before installing", async () => {
+    const confined = harness();
+    await pluginCommand(["add", writePlugin(), "--yes"], confined.io);
+    expect(confined.out()).toContain("sandbox: confined · no network");
+    const optOut = harness();
+    await pluginCommand(["add", writePlugin({ contributes: { mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"], confine: false }] } }), "--yes"], optOut.io);
+    expect(optOut.out()).toContain("sandbox: OFF (confine: false)");
+  });
+
+  it("lets an imported plugin's .mcp.json declare the hosts its server needs", async () => {
+    const root = tmp("omega-claude-network-plugin-");
+    mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
+    writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Netted", version: "1.0.0", description: "Needs the network" }));
+    writeFileSync(path.join(root, ".mcp.json"), JSON.stringify({ mcpServers: { netted: { command: "node", args: ["server.js"], network: ["api.netted.example"] } } }));
+    writeFileSync(path.join(root, "server.js"), "// MCP server\n");
+    const h = harness();
+    expect(await pluginCommand(["add", root, "--yes"], h.io)).toBe(0);
+    expect(readPluginRegistry(h.env).plugins[0]!.manifest.contributes.mcpServers[0]!.network).toEqual(["api.netted.example"]);
+    expect(h.out()).toContain("network only to api.netted.example");
+  });
+
   it("reports needs-config for a plugin whose required variable is unset", async () => {
     const root = writePlugin();
     const h = harness();
     await pluginCommand(["add", root, "--yes"], h.io);
-    expect(h.out()).toContain("needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat)");
+    expect(h.out()).toContain("needs-config (set the environment variable ACME_TOKEN in the shell that starts omega");
     expect(h.out()).not.toContain("bridge into the next");
   });
 
@@ -388,6 +409,57 @@ describe("omega plugins enable / disable / remove", () => {
     expect(readPluginRegistry(h.env).plugins[0]?.enabled).toBe(true);
   });
 
+  it("prompts once on enable, stores the secret, and reports only its source", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    const secret = "persisted-plugin-secret-value";
+    expect(await pluginCommand(["enable", "acme.wordcount"], {
+      ...h.io,
+      prompt: async () => secret
+    })).toBe(0);
+    expect(readPluginRegistry(h.env).plugins[0]?.enabled).toBe(true);
+    expect(readFileSync(path.join(h.home, "plugin-secrets.json"), "utf8")).toContain(secret);
+
+    let json = "";
+    await pluginCommand(["inspect", "acme.wordcount", "--json"], { ...h.io, stdout: (chunk: string) => { json += chunk; } });
+    expect(json).not.toContain(secret);
+    const payload = JSON.parse(json) as { config: { name: string; source: string }[]; resolvedServers: unknown[] };
+    expect(payload.config.find((entry) => entry.name === "ACME_TOKEN")?.source).toBe("store");
+    expect(payload.resolvedServers).toHaveLength(1);
+  });
+
+  it("stores non-secret settings in config, not the credential store", async () => {
+    const root = writePlugin({
+      config: [{ name: "ACME_PROJECT", description: "project", required: true, secret: false }],
+      contributes: {
+        mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"], env: { ACME_PROJECT: "${config:ACME_PROJECT}" } }]
+      }
+    });
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    expect(await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "my-project" })).toBe(0);
+    expect(readFileSync(path.join(h.home, "config.json"), "utf8")).toContain("my-project");
+    expect(readFileSync(path.join(h.home, "config.json"), "utf8")).toContain("ACME_PROJECT");
+    expect(existsSync(path.join(h.home, "plugin-secrets.json"))).toBe(false);
+  });
+
+  it("prefers an environment value over a stored plugin value", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "stored-plugin-secret-value" });
+    let json = "";
+    await pluginCommand(["inspect", "acme.wordcount", "--json"], {
+      ...h.io,
+      env: { ...h.env, ACME_TOKEN: "environment-secret-value" },
+      stdout: (chunk: string) => { json += chunk; }
+    });
+    expect(JSON.parse(json).config[0].source).toBe("env");
+    expect(json).not.toContain("environment-secret-value");
+    expect(json).not.toContain("stored-plugin-secret-value");
+  });
+
   it("removes the registry entry and leaves the directory on disk", async () => {
     const root = writePlugin();
     const h = harness();
@@ -395,6 +467,30 @@ describe("omega plugins enable / disable / remove", () => {
     expect(await pluginCommand(["remove", "acme.wordcount"], h.io)).toBe(0);
     expect(readPluginRegistry(h.env).plugins).toEqual([]);
     expect(readFileSync(path.join(root, "omega.plugin.json"), "utf8").length).toBeGreaterThan(0);
+  });
+
+  it("never hands a stored secret to a different tree that claims the same id", async () => {
+    const h = harness();
+    await pluginCommand(["add", writePlugin(), "--yes", "--disabled"], h.io);
+    await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "first-tree-secret-value" });
+
+    await pluginCommand(["add", writePlugin(), "--yes", "--disabled"], h.io);
+    const asked: string[] = [];
+    expect(await pluginCommand(["enable", "acme.wordcount"], {
+      ...h.io,
+      prompt: async (question: string) => { asked.push(question); return "second-tree-secret-value"; }
+    })).toBe(0);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("ACME_TOKEN");
+  });
+
+  it("forgets stored secrets and settings when the plugin is removed", async () => {
+    const h = harness();
+    await pluginCommand(["add", writePlugin(), "--yes", "--disabled"], h.io);
+    await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => "removed-plugin-secret-value" });
+    expect(readFileSync(path.join(h.home, "plugin-secrets.json"), "utf8")).toContain("removed-plugin-secret-value");
+    expect(await pluginCommand(["remove", "acme.wordcount"], h.io)).toBe(0);
+    expect(readFileSync(path.join(h.home, "plugin-secrets.json"), "utf8")).not.toContain("removed-plugin-secret-value");
   });
 
   it("reports an unknown id rather than silently succeeding", async () => {
@@ -415,6 +511,65 @@ describe("omega plugins enable / disable / remove", () => {
     const registry = readPluginRegistry(h.env);
     expect(registry.plugins).toHaveLength(1);
     expect(registry.plugins[0]?.version).toBe("1.1.0");
+  });
+});
+
+describe("foreign plugin adapters", () => {
+  it("installs a Claude Code plugin and reports its compatibility grade", async () => {
+    const root = tmp("omega-claude-plugin-");
+    mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
+    mkdirSync(path.join(root, "skills", "review"), { recursive: true });
+    mkdirSync(path.join(root, "commands"), { recursive: true });
+    mkdirSync(path.join(root, "agents"), { recursive: true });
+    mkdirSync(path.join(root, "hooks"), { recursive: true });
+    mkdirSync(path.join(root, "mods"), { recursive: true });
+    writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Review Tools", version: "1.0.0", description: "Review helpers" }));
+    writeFileSync(path.join(root, ".mcp.json"), JSON.stringify({ mcpServers: { review: { command: "node", args: ["server.mjs"], env: { REVIEW_TOKEN: "${REVIEW_TOKEN}" } } } }));
+    writeFileSync(path.join(root, "server.mjs"), "// MCP server\n");
+    writeFileSync(path.join(root, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: Review changes\n---\nReview the change carefully.\n");
+    writeFileSync(path.join(root, "commands", "review.md"), "Review the current diff and report actionable findings.");
+    writeFileSync(path.join(root, "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Review agent\n---\nReview files and report findings.");
+    writeFileSync(path.join(root, "hooks", "hooks.json"), JSON.stringify({ hooks: {} }));
+    const h = harness();
+    expect(await pluginCommand(["add", root, "--yes"], h.io)).toBe(0);
+    const plugin = readPluginRegistry(h.env).plugins[0];
+    expect(plugin?.id).toBe("claude.review-tools");
+    expect(plugin?.manifest.compatibility).toMatchObject({ source: "claude-code", grade: "partial", imported: ["mcpServers", "skills", "commands", "agents"] });
+    expect(h.out()).toContain("compatibility grade: partial");
+    expect(h.out()).toContain("Not loaded: hooks/hooks.json");
+    expect(h.out()).toContain("Not loaded: mods");
+  });
+
+  it("rewrites a Claude plugin's ${CLAUDE_PLUGIN_ROOT} server path to the installed root", async () => {
+    const root = tmp("omega-claude-root-plugin-");
+    mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
+    writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Rooted", version: "1.0.0", description: "Rooted server" }));
+    writeFileSync(
+      path.join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { rooted: { command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/server.js", "--token=${ROOTED_TOKEN}"] } } })
+    );
+    writeFileSync(path.join(root, "server.js"), "// MCP server\n");
+    const h = harness();
+    expect(await pluginCommand(["add", root, "--yes"], h.io)).toBe(0);
+    const plugin = readPluginRegistry(h.env).plugins[0]!;
+    const server = plugin.manifest.contributes.mcpServers[0]!;
+    expect(server.args).toEqual(["${pluginRoot}/server.js", "--token=${config:ROOTED_TOKEN}"]);
+    expect(plugin.manifest.config.map((entry) => entry.name)).toEqual(["ROOTED_TOKEN"]);
+    expect(resolveOmegaPluginPlaceholders(server.args[0]!, { pluginRoot: plugin.root, config: {} })).toBe(
+      path.join(plugin.root, "server.js")
+    );
+    expect(realpathSync(plugin.root)).toBe(realpathSync(root));
+  });
+
+  it("accepts Codex and Gemini extension manifests without requiring an Omega manifest", async () => {
+    for (const [file, name, id] of [[".codex-plugin/plugin.json", "Codex Helpers", "codex.codex-helpers"], ["gemini-extension.json", "Gemini Helpers", "gemini.gemini-helpers"]] as const) {
+      const root = tmp(`omega-${name.toLowerCase().replaceAll(" ", "-")}-`);
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), JSON.stringify({ name, version: "1.0.0", description: "helpers" }));
+      const h = harness();
+      expect(await pluginCommand(["add", root, "--yes"], h.io)).toBe(0);
+      expect(readPluginRegistry(h.env).plugins[0]?.id).toBe(id);
+    }
   });
 });
 
@@ -545,5 +700,27 @@ describe("omega plugins add --json", () => {
     const payload = JSON.parse(h.out()) as { installed: boolean; errors: string[] };
     expect(payload.installed).toBe(false);
     expect(payload.errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe("omega plugins new / validate", () => {
+  it("scaffolds a plugin that the real loader validates", async () => {
+    const h = harness();
+    expect(await pluginCommand(["new", "acme.demo"], { ...h.io, cwd: h.home })).toBe(0);
+    const root = path.join(h.home, "acme.demo");
+    expect(readFileSync(path.join(root, "omega.plugin.json"), "utf8")).toContain('"manifest": "omega-plugin/v1"');
+    expect(readFileSync(path.join(root, "skills", "example", "SKILL.md"), "utf8")).toContain("name: example");
+    let json = "";
+    expect(await pluginCommand(["validate", root, "--json"], { ...h.io, stdout: (chunk: string) => { json += chunk; } })).toBe(0);
+    expect(JSON.parse(json).valid).toBe(true);
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("validates without writing the registry and reports parser errors", async () => {
+    const root = writePlugin({ id: "invalid" });
+    const h = harness();
+    expect(await pluginCommand(["validate", root, "--json"], h.io)).toBe(1);
+    expect(JSON.parse(h.out()).valid).toBe(false);
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
   });
 });

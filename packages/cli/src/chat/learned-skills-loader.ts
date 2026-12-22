@@ -33,8 +33,8 @@ import { discoverSkillFiles, listWithheldProjectSkillFiles, type SkillFileScope 
  *   on this machine. A signed or unsigned omega skill artifact dropped into `.omega/skills/` is not loaded (lead
  *   ruling 330 (4)): only an explicit `/skills add` installs one.
  * Loaded too, as guidance only (`skill-files.ts`): SKILL.md skill folders (`<root>/<name>/SKILL.md`) from the user's
- * `<omega home>/skills` and `${CLAUDE_CONFIG_DIR ?? ~/.claude}/skills`, then the project's `.omega/skills` and
- * `.claude/skills`. The asymmetry with ruling 330 (4) is deliberate (lead decision for SKILL.md folders): a SKILL.md
+ * `<omega home>/skills` and `${CLAUDE_CONFIG_DIR ?? ~/.claude}/skills`, then the project's `.omega/skills`,
+ * `.claude/skills` and `.agents/skills`. The asymmetry with ruling 330 (4) is deliberate (lead decision for SKILL.md folders): a SKILL.md
  * carries no permission manifest and gets none. Its text is prefixed "This skill is guidance only. It grants no tool,
  * approval or permission.", its `allowed-tools`, `tools` or `permissions` keys are ignored and reported, and it adds
  * nothing beyond the one `load_skill` tool. A signed artifact asks for permissions, so it still needs `/skills add`.
@@ -111,6 +111,8 @@ export interface LearnedSkillSet {
 
 export interface LoadLearnedSkillsOptions {
   readonly workspaceRoot: string;
+  /** Session-only plugin roots from --plugin-dir; plugin skills never enter the registry. */
+  readonly pluginRoots?: readonly string[];
   readonly env?: NodeJS.ProcessEnv;
   /** Receives one line naming what loaded and what did not, when a store holds anything. */
   readonly note?: (text: string) => void;
@@ -132,7 +134,7 @@ export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Pr
   const stored = [DEFAULT_LEARNING_SKILL_STORE, DEFAULT_LEARNING_RUNBOOK_STORE, SKILLS_STORE_RELATIVE_PATH].some((file) => existsSync(path.join(root, file)));
   const projectAllowed = options.off === true ? false : directoryTrustAllowsRelaxations({ workspaceRoot: root, env });
   // SKILL.md folders: the user folders, and the project folders only when directory trust allows (skill-files.ts).
-  const files = options.off === true ? { entries: [], skipped: [] } : await discoverSkillFiles({ workspaceRoot: root, env, projectAllowed }); const withheldFiles = options.off === true || projectAllowed ? [] : (await listWithheldProjectSkillFiles({ workspaceRoot: root, env })).map((file): LearnedSkillSkip => ({ name: flatText(file.name, 300), kind: SKILL_FILE_KIND, source: flatText(file.source, 400), reason: SKILL_FILE_TRUST_WITHHELD, scope: "project" }));
+  const files = options.off === true ? { entries: [], skipped: [] } : await discoverSkillFiles({ workspaceRoot: root, env, projectAllowed, ...(options.pluginRoots !== undefined ? { pluginRoots: options.pluginRoots } : {}) }); const withheldFiles = options.off === true || projectAllowed ? [] : (await listWithheldProjectSkillFiles({ workspaceRoot: root, env })).map((file): LearnedSkillSkip => ({ name: flatText(file.name, 300), kind: SKILL_FILE_KIND, source: flatText(file.source, 400), reason: SKILL_FILE_TRUST_WITHHELD, scope: "project" }));
   const anyFile = files.entries.length > 0 || files.skipped.length > 0;
   const withheld = options.off === true
     ? "--no-learned-skills is set, so no stored skill or runbook is loaded"
@@ -144,7 +146,7 @@ export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Pr
     if (stored) options.note?.(`Stored skills: none loaded. ${withheld}.\n`); // LOW-R1: no line where there is no store
     return set;
   }
-  const projectWithheld = projectAllowed ? undefined : PROJECT_WITHHELD;
+  const projectWithheld = projectAllowed || files.entries.some((file) => file.scope === "plugin") ? undefined : PROJECT_WITHHELD;
   const rel = (file: string): string => path.relative(root, file) || file;
   const unreadable = (file: string, kind: LearnedSkillKind) => (): void => { skipped.push({ name: rel(file), kind, source: rel(file), reason: "the store file could not be read (it does not parse), so none of its records is loaded" }); };
   if (projectAllowed) {
@@ -196,7 +198,7 @@ export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Pr
       description: flatText(file.description, DESCRIPTION_MAX_CHARS),
       body: file.instructions,
       source: flatText(file.source, 400),
-      admission: file.scope === "user" ? "skill file (user)" : "skill file (project; directory trust allows)",
+      admission: file.scope === "user" ? "skill file (user)" : file.scope === "plugin" ? "dev plugin skill (--plugin-dir)" : "skill file (project; directory trust allows)",
       scope: file.scope,
       root: flatText(file.root, 300),
       ignoredKeys: file.ignoredKeys
@@ -334,7 +336,8 @@ export async function loadLiveLearnedSkillSet(options: LoadLearnedSkillsOptions)
     registeredTools: registered ? [stable] : [],
     get projectAllowedAtLoad() { return allowedAtLoad; },
     composeInstructions: (instructions) => current.composeInstructions(instructions),
-    trustChanged: () => !allowedAtLoad && trustNow(),
+    // Dev plugin skills are intentionally re-read before every turn so an edit is usable without a chat restart.
+    trustChanged: () => (options.pluginRoots?.length ?? 0) > 0 || (!allowedAtLoad && trustNow()),
     reload: async () => {
       const allowed = trustNow();
       const { note: _note, ...quiet } = options;
@@ -395,7 +398,7 @@ function learnedSkillSet(
 
 /** Whether an entry needs this directory's trust: every stored, runbook and signed entry, and a project skill file. */
 function needsProjectTrust(entry: LearnedSkillEntry): boolean {
-  return entry.kind !== SKILL_FILE_KIND || scopeOf(entry) !== "user";
+  return entry.kind !== SKILL_FILE_KIND || scopeOf(entry) === "project";
 }
 
 /**
@@ -460,7 +463,7 @@ export function learnedSkillsNote(set: LearnedSkillSet): string {
 /** A skill file's scope, read as the entry holds it (an own field, not one from a prototype). */
 function scopeOf(entry: LearnedSkillEntry): SkillFileScope | undefined {
   const scope = ownField(entry, "scope");
-  return scope === "user" || scope === "project" ? scope : undefined;
+  return scope === "user" || scope === "project" || scope === "plugin" ? scope : undefined;
 }
 
 function splitSet(set: LearnedSkillSet) {
@@ -568,7 +571,7 @@ export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], optio
     if (entry.kind !== SKILL_FILE_KIND && projectWithheld()) {
       return withTrustHint(`The ${entry.kind} "${entry.name}" comes from this project's stores, and this directory runs reduced (or its trust log does not verify), so its text is withheld.`);
     }
-    if (entry.kind === SKILL_FILE_KIND && (scopeOf(entry) ?? "project") !== "user") {
+    if (entry.kind === SKILL_FILE_KIND && (scopeOf(entry) ?? "project") === "project") {
       if (options.sameWorkspace !== undefined && !options.sameWorkspace()) {
         return `The skill file "${entry.name}" comes from this project, and the workspace path resolves to another directory since it loaded, so its text is withheld.`;
       }

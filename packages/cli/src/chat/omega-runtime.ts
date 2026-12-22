@@ -1283,7 +1283,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         ]
       : [])
   ];
-  const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const app = createOmega({
+  const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = untrustedTurnRead === undefined ? undefined : trifectaEgressApprovalRequirement(options.permissionMode ?? (() => "default"), untrustedTurnRead.hasUntrustedTurnRead, untrustedTurnRead.hasSensitiveTurnRead, untrustedTurnRead.turnReadEvidence); const gateApproveTool = approvalOptions.approveTool === undefined || trifectaEgress === undefined ? approvalOptions.approveTool : withTrifectaEgressReason(approvalOptions.approveTool, trifectaEgress); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
     ...runtimeWiring,
     ...(forgeWiring === undefined ? {} : {
       toolForgeEngine: forgeWiring.forge,
@@ -1318,8 +1318,12 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     // A key a user pastes or a tool prints must not reach memory, nor the model's next turn, unmasked.
     memoryWriteGate: true,
     redactToolResultSecrets: true,
-    ...(approvalOptions.approveTool === undefined ? {} : { approveTool: chatRuntimeApproveTool({ ...options, approveTool: forgeWiring?.approveTool(approvalOptions.approveTool) ?? approvalOptions.approveTool }, toolForgeEngine, reducedRunStop) }),
-    ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired, rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead)) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
+    ...(gateApproveTool === undefined ? {} : { approveTool: chatRuntimeApproveTool({ ...options, approveTool: forgeWiring?.approveTool(gateApproveTool) ?? gateApproveTool }, toolForgeEngine, reducedRunStop) }),
+    ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(
+      forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired,
+      trifectaEgress ?? (() => undefined), // for a tool with no policy of its own (web_fetch); the approve handler covers the rest
+      rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead),
+    ) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
     trace: options.trace,
     maxTurns: chatMaxTurns,
     ...(options.unboundedTurns === true ? { unboundedTurns: true } : {}),
@@ -1446,7 +1450,7 @@ import {
   createRewindCheckpointStore,
   type RewindCheckpointStore
 } from "./rewind-checkpoints.js";
-import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement } from "./approval-gate.js";
+import { createUntrustedTurnReadTracker, rememberSupersessionApprovalRequirement, trifectaEgressApprovalRequirement, withTrifectaEgressReason } from "./approval-gate.js";
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
 
 const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([

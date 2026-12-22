@@ -53,6 +53,8 @@ export interface ManagedMcpPolicy {
   readonly denylist?: readonly string[];
   readonly allowedTransports?: readonly ("stdio" | "http" | "sse")[];
   readonly allowManagedOnly?: boolean;
+  /** Pin MCP tool/prompt surfaces and refuse discovery when the HMAC ledger is unavailable. */
+  readonly pinSurface?: boolean;
   readonly servers?: readonly ChatMcpServerConfig[];
 }
 
@@ -82,6 +84,8 @@ export interface ManagedModePolicy {
 
 export interface ManagedSandboxPolicy {
   readonly confineShell?: SandboxShellConfinementMode;
+  /** Force installed plugin stdio servers through LocalSandbox, including manifest opt-outs. */
+  readonly confineMcp?: boolean;
   readonly network?: SandboxNetworkPolicy;
   readonly egressAllowlist?: readonly string[];
 }
@@ -309,6 +313,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       (t): t is "stdio" | "http" | "sse" => t === "stdio" || t === "http" || t === "sse",
     );
     const allowManagedOnly = readBool(rawMcp, "allowManagedOnly");
+    const pinSurface = readBool(rawMcp, "pinSurface");
     const rawServers = ownField(rawMcp, "servers");
     const servers = Array.isArray(rawServers)
       ? (rawServers.filter((s) => isPlainObject(s)) as unknown as ChatMcpServerConfig[])
@@ -318,6 +323,7 @@ export function parseManagedSettingsObject(raw: unknown): {
       ...(denylist !== undefined ? { denylist } : {}),
       ...(allowedTransports !== undefined ? { allowedTransports } : {}),
       ...(allowManagedOnly !== undefined ? { allowManagedOnly } : {}),
+      ...(pinSurface !== undefined ? { pinSurface } : {}),
       ...(servers !== undefined ? { servers } : {}),
     };
   }
@@ -389,10 +395,12 @@ export function parseManagedSettingsObject(raw: unknown): {
       rawConfine === "auto" || rawConfine === "required" || rawConfine === "off"
         ? rawConfine
         : undefined;
+    const confineMcp = readBool(rawSandbox, "confineMcp");
     const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
+      ...(confineMcp !== undefined ? { confineMcp } : {}),
       ...(network !== undefined ? { network } : {}),
       ...(egressAllowlist !== undefined ? { egressAllowlist } : {}),
     };
@@ -533,18 +541,21 @@ function mergeManagedSettingsRestrictive(
     base.mcp?.allowedTransports !== undefined && extra.mcp?.allowedTransports !== undefined
       ? base.mcp.allowedTransports.filter((t) => extra.mcp!.allowedTransports!.includes(t))
       : (base.mcp?.allowedTransports ?? extra.mcp?.allowedTransports);
+  const mcpPinSurface = base.mcp?.pinSurface === true || extra.mcp?.pinSurface === true ? true : undefined;
   const mcpServers = base.mcp?.servers ?? extra.mcp?.servers;
   const mcp: ManagedMcpPolicy | undefined =
     mcpAllow !== undefined ||
     mcpDeny !== undefined ||
     mcpManagedOnly !== undefined ||
     mcpTransports !== undefined ||
+    mcpPinSurface !== undefined ||
     mcpServers !== undefined
       ? {
           ...(mcpAllow !== undefined ? { allowlist: mcpAllow } : {}),
           ...(mcpDeny !== undefined ? { denylist: mcpDeny } : {}),
           ...(mcpTransports !== undefined ? { allowedTransports: mcpTransports } : {}),
           ...(mcpManagedOnly !== undefined ? { allowManagedOnly: mcpManagedOnly } : {}),
+          ...(mcpPinSurface !== undefined ? { pinSurface: mcpPinSurface } : {}),
           ...(mcpServers !== undefined ? { servers: mcpServers } : {}),
         }
       : undefined;
@@ -616,11 +627,13 @@ function mergeManagedSettingsRestrictive(
     extra.sandbox ? ownField(extra.sandbox, "network") : undefined,
   );
   const sbxConfine = stricterConfine(base.sandbox?.confineShell, extra.sandbox?.confineShell);
+  const sbxConfineMcp = base.sandbox?.confineMcp === true || extra.sandbox?.confineMcp === true ? true : undefined;
   const sbxEgress = intersectStrings(base.sandbox?.egressAllowlist, extra.sandbox?.egressAllowlist);
   const sandbox: ManagedSandboxPolicy | undefined =
-    sbxNet !== undefined || sbxConfine !== undefined || sbxEgress !== undefined
+    sbxNet !== undefined || sbxConfine !== undefined || sbxConfineMcp !== undefined || sbxEgress !== undefined
       ? {
           ...(sbxConfine !== undefined ? { confineShell: sbxConfine } : {}),
+          ...(sbxConfineMcp !== undefined ? { confineMcp: sbxConfineMcp } : {}),
           ...(sbxNet !== undefined ? { network: sbxNet } : {}),
           ...(sbxEgress !== undefined ? { egressAllowlist: sbxEgress } : {}),
         }

@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { randomBytes } from "node:crypto";
 import {
-  closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync
+  closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, writeFileSync
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,11 +30,13 @@ import {
   type OmegaPluginIntegrity,
   type OmegaPluginIntegrityCheck,
   type OmegaPluginManifest,
+  type OmegaPluginManifestParse,
   type OmegaPluginRegistry,
   withFileLock
 } from "@omega/core";
 
 import { connectHomeDir } from "./connect/store.js";
+import { adaptExternalPlugin, readExternalPluginSource } from "./plugin-import.js";
 
 /**
  * Directories the file walk never enters. `dist/` and `build/` ARE walked: a server built there is the
@@ -374,16 +376,26 @@ export function recomputePluginIntegrity(
   return loadPlugin(root, options.legacyWalk === true, options.legacyDigest === true, options.withoutDependencies !== true);
 }
 
-function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, withDependencies = true, options: PluginLoadOptions = {}): PluginLoadResult {
+function readPluginManifest(root: string): OmegaPluginManifestParse {
   const manifestPath = path.join(root, OMEGA_PLUGIN_MANIFEST_FILE);
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(manifestPath, "utf8"));
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    return { ok: false, errors: [`cannot read ${manifestPath}: ${reason}`] };
+  if (existsSync(manifestPath)) {
+    try {
+      return parseOmegaPluginManifest(JSON.parse(readFileSync(manifestPath, "utf8")));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      return { ok: false, errors: [`cannot read ${manifestPath}: ${reason}`] };
+    }
   }
-  const parsed = parseOmegaPluginManifest(raw);
+  const external = readExternalPluginSource(root);
+  if (external !== undefined) return adaptExternalPlugin(root, external);
+  return {
+    ok: false,
+    errors: [`cannot read ${manifestPath}: no omega.plugin.json or supported Claude Code, Codex or Gemini CLI manifest was found`]
+  };
+}
+
+function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, withDependencies = true, options: PluginLoadOptions = {}): PluginLoadResult {
+  const parsed = readPluginManifest(root);
   if (!parsed.ok) return { ok: false, errors: parsed.errors };
 
   const walked = walkPluginFiles(root, legacyWalk ? LEGACY_SKIPPED_DIRS : SKIPPED_DIRS);

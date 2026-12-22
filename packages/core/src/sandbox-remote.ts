@@ -255,6 +255,7 @@ export const REMOTE_COMMAND_APPROVAL_FIELDS = {
 export const REMOTE_LOCAL_ONLY_POLICY_FIELDS = {
   antiLeak: "enforced",
   egressAllowedPorts: "refuse",
+  egressDecisionSink: "refuse",
   commandApproval: "enforced",
   commandApprover: "enforced",
   confineShell: "refuse",

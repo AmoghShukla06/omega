@@ -1,7 +1,9 @@
 import { constants } from "node:fs";
-import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, mkdir, open, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ownField, regExpTest } from "../own-fields.js";
+import { installedPluginRoots } from "../plugin-runtime-roots.js";
 
 /**
  * SKILL.md skill folders (the Agent Skills layout: `<root>/<name>/SKILL.md`) for `omega chat` and `omega run`.
@@ -13,11 +15,8 @@ import { ownField, regExpTest } from "../own-fields.js";
  * guidance-only prefix. Where the harness throws on a cap, this module does not: a capped folder or skill is listed as
  * skipped with the cap as its reason, because the loader that calls it must not throw.
  *
- * Roots, in precedence order (the first of a name wins; a later one is reported as shadowed):
- * 1. user: `<omega home>/skills` (`$OMEGA_HOME`, else `$HOME/.omega`);
- * 2. user: `${CLAUDE_CONFIG_DIR ?? $HOME/.claude}/skills`;
- * 3. project: `<workspace>/.omega/skills`;
- * 4. project: `<workspace>/.claude/skills`.
+ * Roots, in precedence order (the first of a name wins; a later one is reported as shadowed). The canonical list is
+ * exported below so the implementation, docs and self-description cannot drift.
  * User folders come first so a cloned repository cannot shadow the operator's own skill. Homes are read only from the
  * `env` passed in. A project folder must resolve inside the workspace. A user folder that resolves inside the workspace
  * counts as a project folder, so it follows directory trust. Project skills load only when `projectAllowed`.
@@ -34,7 +33,36 @@ export const SKILL_FILE_PERMISSION_KEYS: ReadonlySet<string> = new Set(["allowed
 /** The line every loaded skill text carries after its `[Skill: name] description` line. */
 export const SKILL_FILE_GUIDANCE_LINE = "This skill is guidance only. It grants no tool, approval or permission.";
 
-export type SkillFileScope = "user" | "project";
+/** The skill-folder roots, in precedence order. Keep this list as the source for code, docs and self-awareness. */
+export const SKILL_FILE_ROOTS = [
+  { folder: "$OMEGA_HOME/skills", fallback: "~/.omega/skills", scope: "user" },
+  { folder: "$CLAUDE_CONFIG_DIR/skills", fallback: "~/.claude/skills", scope: "user" },
+  { folder: "<project>/.omega/skills", fallback: undefined, scope: "project" },
+  { folder: "<project>/.claude/skills", fallback: undefined, scope: "project" },
+  { folder: "<project>/.agents/skills", fallback: undefined, scope: "project" },
+] as const;
+
+export function skillFileRootLabel(root: (typeof SKILL_FILE_ROOTS)[number]): string {
+  return root.fallback === undefined ? root.folder : `${root.folder}, else ${root.fallback}`;
+}
+
+export type SkillFileScope = "user" | "project" | "plugin";
+
+/** The portable lock format used by vercel-labs/skills. */
+export const SKILLS_LOCK_VERSION = 2 as const;
+export const SKILLS_LOCK_FILENAME = "skills-lock.json" as const;
+
+export interface SkillLockEntry {
+  readonly source?: string;
+  readonly sourceType?: string;
+  readonly computedHash: string;
+  readonly [key: string]: unknown;
+}
+
+export interface SkillLockFile {
+  readonly version: number;
+  readonly skills: Readonly<Record<string, SkillLockEntry>>;
+}
 
 /** One SKILL.md that loaded. */
 export interface DiscoveredSkillFile {
@@ -69,6 +97,12 @@ export interface DiscoverSkillFilesOptions {
   readonly env: NodeJS.ProcessEnv;
   /** Directory trust for this workspace: false withholds every project-scope folder (it is not read). */
   readonly projectAllowed: boolean;
+  /** Explicit session-only plugin roots; their `skills/` folders are read without changing the registry. */
+  readonly pluginRoots?: readonly string[];
+  /** Used only by `omega skill lock` to hash the current files before replacing the lock. */
+  readonly ignoreLock?: boolean;
+  /** Read installed plugins' skill folders (default true); `omega skill lock` turns it off. */
+  readonly installedPlugins?: boolean;
 }
 
 /** Parse `---\nkey: value\n---\nbody`, exactly as the harness's `parseSkillFile`; fields have no prototype. */
@@ -137,9 +171,209 @@ export function skillFileInstructions(name: string, description: string, body: s
   return `[Skill: ${name}] ${description}\n${SKILL_FILE_GUIDANCE_LINE}\n${body}`;
 }
 
+const LOCK_EXCLUDED_FILES = new Set(["metadata.json"]);
+const LOCK_EXCLUDED_DIRECTORIES = new Set([".git", "__pycache__", "__pypackages__"]);
+const LOCK_HASH_RE = /^[a-f0-9]{64}$/;
+const MAX_LOCK_FILES = 4096;
+
+export interface SkillFileHashInput {
+  readonly path: string;
+  readonly content: Buffer;
+}
+
+function normalizeLockContent(content: Buffer): Buffer {
+  if (content.includes(0) || !content.includes("\r\n")) return content;
+  return Buffer.from(content.toString("latin1").replaceAll("\r\n", "\n"), "latin1");
+}
+
+/** Vercel skills-lock.json v2's portable folder hash. */
+export function hashSkillFiles(files: readonly SkillFileHashInput[]): string {
+  const normalized = files.map((file) => ({
+    path: Buffer.from(file.path.replaceAll("\\", "/"), "utf8"),
+    content: normalizeLockContent(file.content)
+  }));
+  normalized.sort((a, b) => Buffer.compare(a.path, b.path));
+  const hash = createHash("sha256");
+  for (const file of normalized) {
+    hash.update(file.path);
+    hash.update(Buffer.from([0]));
+    hash.update(String(file.content.length), "ascii");
+    hash.update(Buffer.from([0]));
+    hash.update(file.content);
+  }
+  return hash.digest("hex");
+}
+
+/** Hash the files in one skill folder, using the v2 exclusions and symlink rules. */
+export async function computeSkillFolderHash(skillFolder: string): Promise<string> {
+  const root = await realpath(skillFolder);
+  const files: SkillFileHashInput[] = [];
+  const visited = new Set<string>();
+  const collect = async (current: string, relativeRoot: string): Promise<void> => {
+    const currentReal = await realpath(current);
+    if (!inside(root, currentReal) || visited.has(currentReal)) return;
+    visited.add(currentReal);
+    const children = await readdir(current, { withFileTypes: true });
+    for (const child of children) {
+      const relativePath = relativeRoot.length > 0 ? `${relativeRoot}/${child.name}` : child.name;
+      if (LOCK_EXCLUDED_FILES.has(child.name)) continue;
+      if (child.isDirectory() || child.isSymbolicLink() && (await stat(path.join(current, child.name)).catch(() => undefined))?.isDirectory()) {
+        if (LOCK_EXCLUDED_DIRECTORIES.has(child.name)) continue;
+        await collect(path.join(current, child.name), relativePath);
+        continue;
+      }
+      if (!child.isFile() && !child.isSymbolicLink()) continue;
+      const full = path.join(current, child.name);
+      const fileReal = await realpath(full).catch(() => undefined);
+      if (fileReal === undefined || !inside(root, fileReal)) continue;
+      const content = await readFile(full);
+      files.push({ path: relativePath, content });
+      if (files.length > MAX_LOCK_FILES) throw new Error(`skill folder has more than ${MAX_LOCK_FILES} files`);
+    }
+  };
+  await collect(root, "");
+  return hashSkillFiles(files);
+}
+
+interface LoadedSkillLock {
+  readonly file: string;
+  readonly entries: Readonly<Record<string, SkillLockEntry>>;
+  readonly error?: string;
+  /** A v1 lock (older vercel-labs/skills) has no portable hashes: it neither verifies nor withholds anything. */
+  readonly legacy?: true;
+}
+
+function lockKeyVariants(workspaceRoot: string, folder: string, name: string): string[] {
+  const relativeFolder = path.relative(workspaceRoot, folder).split(path.sep).join("/");
+  return [relativeFolder, `./${relativeFolder}`, `${relativeFolder}/SKILL.md`, name, path.basename(folder)];
+}
+
+function readLockEntry(lock: LoadedSkillLock, workspaceRoot: string, folder: string, name: string): SkillLockEntry | undefined {
+  for (const key of lockKeyVariants(workspaceRoot, folder, name)) {
+    const entry = lock.entries[key];
+    if (entry !== undefined) return entry;
+  }
+  return undefined;
+}
+
+async function readSkillLock(file: string): Promise<LoadedSkillLock | undefined> {
+  const raw = await readFile(file, "utf8").catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (raw === undefined) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as { readonly version?: unknown; readonly skills?: unknown };
+    if (parsed.version === 1) return { file, entries: {}, legacy: true };
+    if (parsed.version !== SKILLS_LOCK_VERSION || parsed.skills === null || typeof parsed.skills !== "object" || Array.isArray(parsed.skills)) {
+      return { file, entries: {}, error: `unsupported or malformed lock (expected version ${SKILLS_LOCK_VERSION})` };
+    }
+    const entries: Record<string, SkillLockEntry> = {};
+    for (const [key, value] of Object.entries(parsed.skills)) {
+      if (value === null || typeof value !== "object" || Array.isArray(value) || typeof (value as { computedHash?: unknown }).computedHash !== "string") {
+        return { file, entries: {}, error: `entry '${key}' has no computedHash` };
+      }
+      entries[key] = value as SkillLockEntry;
+    }
+    return { file, entries };
+  } catch {
+    return { file, entries: {}, error: "the file is not valid JSON" };
+  }
+}
+
+async function readSkillLocks(files: readonly string[]): Promise<readonly LoadedSkillLock[]> {
+  const locks: LoadedSkillLock[] = [];
+  for (const file of files) {
+    const lock = await readSkillLock(file);
+    if (lock !== undefined && lock.legacy !== true) locks.push(lock);
+  }
+  return locks;
+}
+
+async function lockPathsFor(workspaceRoot: string, candidate: RootCandidate): Promise<readonly string[]> {
+  if (candidate.scope === "project") {
+    return [path.join(workspaceRoot, ".omega", SKILLS_LOCK_FILENAME), path.join(workspaceRoot, SKILLS_LOCK_FILENAME)];
+  }
+  return [path.join(path.dirname(candidate.dir), SKILLS_LOCK_FILENAME), path.join(candidate.dir, SKILLS_LOCK_FILENAME)];
+}
+
+async function checkSkillLock(
+  locks: readonly LoadedSkillLock[],
+  workspaceRoot: string,
+  folder: string,
+  name: string
+): Promise<string | undefined> {
+  if (locks.length === 0) return undefined;
+  const invalid = locks.find((lock) => lock.error !== undefined);
+  if (invalid !== undefined) return `${path.basename(invalid.file)} is invalid: ${invalid.error}`;
+  const matching = locks.find((lock) => readLockEntry(lock, workspaceRoot, folder, name) !== undefined);
+  if (matching === undefined) {
+    // A lock lists what its tool installed into `.agents/skills`; hand-written folders elsewhere are not its business.
+    return lockGovernsUnlisted(folder) ? `not listed in ${path.basename(locks[0]!.file)}; run \`omega skill lock\` to record it` : undefined;
+  }
+  const entry = readLockEntry(matching, workspaceRoot, folder, name)!;
+  if (!LOCK_HASH_RE.test(entry.computedHash)) return `${path.basename(matching.file)} has an invalid computedHash`;
+  const actual = await computeSkillFolderHash(folder);
+  return actual === entry.computedHash
+    ? undefined
+    : `does not match ${path.basename(matching.file)} (expected ${entry.computedHash.slice(0, 12)}…, found ${actual.slice(0, 12)}…)`;
+}
+
+export interface SkillLockWriteResult {
+  readonly file: string;
+  readonly skills: number;
+  readonly skipped: readonly SkillFileSkip[];
+}
+
+/** Folders under `.agents/skills`, where skills CLIs install, are the ones a lock must list. */
+function lockGovernsUnlisted(folder: string): boolean {
+  const parent = path.dirname(folder);
+  return path.basename(parent) === "skills" && path.basename(path.dirname(parent)) === ".agents";
+}
+
+/** An entry `omega skill lock` wrote: a local entry whose source is the project skill folder itself. */
+function isOmegaLockEntry(entry: SkillLockEntry): boolean {
+  return entry.sourceType === "local" && typeof entry.source === "string"
+    && SKILL_FILE_ROOTS.some((root) => root.scope === "project" && entry.source!.startsWith(`${root.folder.replace("<project>/", "")}/`));
+}
+
+/**
+ * Record the current project skill folders in the project's v2 lock. Entries another tool wrote (vercel-labs/skills
+ * name-keyed installs with their source, ref and commit) are kept as they are; Omega adds and refreshes its own.
+ */
+export async function writeSkillLock(options: { readonly workspaceRoot: string }): Promise<SkillLockWriteResult> {
+  const workspaceRoot = path.resolve(options.workspaceRoot);
+  const file = path.join(workspaceRoot, SKILLS_LOCK_FILENAME);
+  const existing = await readSkillLock(file);
+  if (existing?.error !== undefined || existing?.legacy === true) {
+    throw new Error(`${SKILLS_LOCK_FILENAME} is not a v2 lock this can update (${existing.error ?? "version 1"}); it was left as it is`);
+  }
+  const foreign = Object.fromEntries(Object.entries(existing?.entries ?? {}).filter(([, entry]) => !isOmegaLockEntry(entry)));
+  // A project lock must never copy a user's ambient skill paths, or installed plugins, into a repository file.
+  const discovered = await discoverSkillFiles({ workspaceRoot, env: {}, projectAllowed: true, ignoreLock: true, installedPlugins: false });
+  const skills: Record<string, SkillLockEntry> = { ...foreign };
+  const foreignLock: LoadedSkillLock = { file, entries: foreign };
+  let recorded = 0;
+  for (const entry of discovered.entries.filter((candidate) => candidate.scope === "project")) {
+    const folder = path.dirname(path.resolve(workspaceRoot, entry.source));
+    if (readLockEntry(foreignLock, workspaceRoot, folder, entry.name) !== undefined) continue;
+    const source = path.relative(workspaceRoot, folder).split(path.sep).join("/");
+    skills[lockGovernsUnlisted(folder) ? entry.name : source] = { source, sourceType: "local", computedHash: await computeSkillFolderHash(folder) };
+    recorded += 1;
+  }
+  await mkdir(workspaceRoot, { recursive: true });
+  // Written beside and renamed into place, so a link a repository planted at the lock path is replaced, not written through.
+  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  await writeFile(temporary, `${JSON.stringify({ version: SKILLS_LOCK_VERSION, skills }, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+  await rename(temporary, file);
+  return { file, skills: recorded, skipped: discovered.skipped };
+}
+
 interface RootCandidate {
   readonly scope: SkillFileScope;
   readonly dir: string;
+  /** Explicit --plugin-dir roots are opt-in and are not gated by workspace trust. */
+  readonly explicit?: boolean;
 }
 
 function inside(parent: string, child: string): boolean {
@@ -153,29 +387,35 @@ function absoluteHome(env: NodeJS.ProcessEnv): string | undefined {
   return home && path.isAbsolute(home) ? home : undefined;
 }
 
-/** The four roots from `env` alone (not `os.homedir()`), and a skip for a relative CLAUDE_CONFIG_DIR. */
-function rootCandidates(workspaceRoot: string, env: NodeJS.ProcessEnv): { readonly roots: readonly RootCandidate[]; readonly skipped: readonly SkillFileSkip[] } {
-  const roots: RootCandidate[] = [];
+/** The roots from `env` alone (not `os.homedir()`), and a skip for a relative CLAUDE_CONFIG_DIR. */
+function rootCandidates(workspaceRoot: string, env: NodeJS.ProcessEnv, pluginRoots: readonly string[] = [], installedPlugins = true): { readonly roots: readonly RootCandidate[]; readonly skipped: readonly SkillFileSkip[] } {
+  const roots: RootCandidate[] = pluginRoots.map((root) => ({ scope: "plugin" as const, dir: path.join(path.resolve(root), "skills"), explicit: true }));
   const skipped: SkillFileSkip[] = [];
   const home = absoluteHome(env);
+  const skillFolder = SKILL_FILE_ROOTS[0].folder.split("/").at(-1)!;
   const omegaHome = env["OMEGA_HOME"]?.trim();
   const isolatedOmegaHome = Boolean(omegaHome)
     && (home === undefined || path.resolve(omegaHome!) !== path.resolve(home, ".omega"));
-  if (omegaHome) roots.push({ scope: "user", dir: path.join(path.resolve(omegaHome), "skills") });
-  else if (home !== undefined) roots.push({ scope: "user", dir: path.join(home, ".omega", "skills") });
+  if (omegaHome) roots.push({ scope: SKILL_FILE_ROOTS[0].scope, dir: path.join(path.resolve(omegaHome), skillFolder) });
+  else if (home !== undefined) roots.push({ scope: SKILL_FILE_ROOTS[0].scope, dir: path.join(home, ".omega", skillFolder) });
   const claudeConfig = env["CLAUDE_CONFIG_DIR"]?.trim();
   if (claudeConfig) {
-    if (path.isAbsolute(claudeConfig)) roots.push({ scope: "user", dir: path.join(claudeConfig, "skills") });
+    if (path.isAbsolute(claudeConfig)) roots.push({ scope: SKILL_FILE_ROOTS[1].scope, dir: path.join(claudeConfig, skillFolder) });
     else skipped.push({ name: "CLAUDE_CONFIG_DIR", scope: "user", source: `CLAUDE_CONFIG_DIR=${claudeConfig.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 120)}`, reason: "CLAUDE_CONFIG_DIR is not an absolute path, so its skills folder is not read" });
   } else if (home !== undefined && !isolatedOmegaHome) {
     // M10K-008 / SC-015 — when OMEGA_HOME is explicitly pointed at an isolated directory (outside
     // $HOME/.omega), do not leak the host user's ambient ~/.claude/skills into the session unless
     // CLAUDE_CONFIG_DIR was explicitly provided.
-    roots.push({ scope: "user", dir: path.join(home, ".claude", "skills") });
+    roots.push({ scope: SKILL_FILE_ROOTS[1].scope, dir: path.join(home, ".claude", skillFolder) });
   }
-  roots.push({ scope: "project", dir: path.join(workspaceRoot, ".omega", "skills") });
-  roots.push({ scope: "project", dir: path.join(workspaceRoot, ".claude", "skills") });
-  roots.push({ scope: "project", dir: path.join(workspaceRoot, ".agents", "skills") });
+  // Installed foreign plugins are already fingerprint-verified by `omega plugins add`; their skill
+  // folders use the same guidance-only loader as native SKILL.md files, without repository trust.
+  for (const plugin of installedPlugins ? installedPluginRoots(env, { includeNeedsConfig: true }) : []) {
+    roots.push({ scope: "user", dir: path.join(plugin.root, "skills") });
+  }
+  for (const root of SKILL_FILE_ROOTS.slice(2)) {
+    roots.push({ scope: root.scope, dir: path.join(workspaceRoot, root.folder.replace("<project>/", "")) });
+  }
   return { roots, skipped };
 }
 
@@ -185,7 +425,7 @@ function errorCode(error: unknown): string | undefined {
 }
 
 /**
- * Find and parse the SKILL.md folders of the four roots. It does not throw: an unreadable root, entry or file, and every
+ * Find and parse the SKILL.md folders of the configured roots. It does not throw: an unreadable root, entry or file, and every
  * cap, is a skip with its reason. A dot-folder, a plain file in a root and a folder with no SKILL.md are passed over
  * without a line, as the harness does.
  */
@@ -212,7 +452,7 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
     }
     return home !== undefined && inside(home, dir) && dir !== home ? `~/${path.relative(home, dir).split(path.sep).join("/")}` : dir;
   };
-  const candidates = rootCandidates(workspace, options.env);
+  const candidates = rootCandidates(workspace, options.env, options.pluginRoots, options.installedPlugins !== false);
   skipped.push(...candidates.skipped);
   const owner = new Map<string, string>();
   const seenRoots = new Set<string>();
@@ -221,7 +461,7 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
 
   for (const candidate of candidates.roots) {
     // A project folder is not looked at while directory trust withholds the project.
-    if (candidate.scope === "project" && !options.projectAllowed) continue;
+    if (candidate.scope === "project" && !options.projectAllowed && candidate.explicit !== true) continue;
     const early = shown(candidate.scope, candidate.dir);
     let info;
     try {
@@ -244,8 +484,9 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
     }
     // A user folder inside the workspace is the repository's: it follows directory trust like a project folder.
     const scope: SkillFileScope = candidate.scope === "user" && inside(workspaceReal, real) ? "project" : candidate.scope;
-    if (scope === "project" && !options.projectAllowed) continue;
+    if (scope === "project" && !options.projectAllowed && candidate.explicit !== true) continue;
     const label = shown(scope, candidate.dir);
+    const locks = options.ignoreLock === true ? [] : await readSkillLocks(await lockPathsFor(workspace, candidate));
     const skipRoot = (reason: string): void => { skipped.push({ name: label, scope, source: label, reason }); };
     if (candidate.scope === "project" && !inside(workspaceReal, real)) { skipRoot("the folder resolves outside this workspace (through a link), so it is not read"); continue; }
     if (seenRoots.has(real)) continue;
@@ -291,6 +532,15 @@ async function discoverInto(options: DiscoverSkillFilesOptions, entries: Discove
       if (!checked.ok) { skip(checked.reason); continue; }
       const first = owner.get(checked.name);
       if (first !== undefined) { skip(`shadowed by ${first}`); continue; }
+      if (locks.length > 0) {
+        let lockReason: string | undefined;
+        try {
+          lockReason = await checkSkillLock(locks, workspace, folder, checked.name);
+        } catch (error) {
+          lockReason = `could not verify ${SKILLS_LOCK_FILENAME} (${errorCode(error) ?? "unreadable skill files"})`;
+        }
+        if (lockReason !== undefined) { skip(`skill lock: ${lockReason}`); continue; }
+      }
       if (capReason === undefined && entries.length >= SKILL_FILE_LIMITS.maxSkills) capReason = `more than ${SKILL_FILE_LIMITS.maxSkills} skills`;
       if (capReason === undefined && totalChars + checked.body.length > SKILL_FILE_LIMITS.maxTotalChars) capReason = `skills exceed ${SKILL_FILE_LIMITS.maxTotalChars} instruction characters in total`;
       if (capReason !== undefined) { skip(capReason); continue; }

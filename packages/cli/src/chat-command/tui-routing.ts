@@ -47,7 +47,7 @@ export function shouldRouteToChatTui(
  */
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--continue", "--image", "--attach",
-  "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
+  "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store", "--plugin-dir",
   "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
   "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
   "--input-format", "--output-schema",

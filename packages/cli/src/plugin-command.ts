@@ -11,7 +11,7 @@
  *     the same availability rule connectors use for an unconfigured provider.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
 
@@ -27,6 +27,9 @@ import {
   type InstalledOmegaPlugin
 } from "@omega/core";
 
+import { pluginMcpSandboxReceiptPath } from "./chat/plugin-mcp-servers.js";
+import { ownField, regExpTest } from "./own-fields.js";
+
 import {
   installedPluginRecord,
   isLegacyDependencyRecord,
@@ -40,11 +43,14 @@ import {
   updatePluginRegistry,
   recomputePluginIntegrity,
 } from "./plugin-store.js";
+import { forgetPluginSettings, resolvePluginSettings, savePluginSetting, type PluginSettingSource } from "./plugin-settings.js";
 
 export const OMEGA_PLUGINS_LIST_PROTOCOL = "omega-plugins-list/v1" as const;
 export const OMEGA_PLUGINS_ADD_PROTOCOL = "omega-plugins-add/v1" as const;
 export const OMEGA_PLUGINS_INSPECT_PROTOCOL = "omega-plugins-inspect/v1" as const;
 export const OMEGA_PLUGINS_VERIFY_PROTOCOL = "omega-plugins-verify/v1" as const;
+export const OMEGA_PLUGINS_NEW_PROTOCOL = "omega-plugins-new/v1" as const;
+export const OMEGA_PLUGINS_VALIDATE_PROTOCOL = "omega-plugins-validate/v1" as const;
 
 export interface PluginCommandIo {
   readonly stdout?: (text: string) => void;
@@ -52,6 +58,8 @@ export interface PluginCommandIo {
   readonly env?: NodeJS.ProcessEnv;
   /** Test/non-TTY seam for the install confirmation. Absent ⇒ a real readline prompt. */
   readonly confirm?: (question: string) => Promise<boolean>;
+  /** Test seam for plugin configuration prompts. Absent ⇒ a real readline prompt on a TTY. */
+  readonly prompt?: (question: string) => Promise<string>;
   readonly now?: () => string;
   readonly isTty?: boolean;
   /** Test seam for registry-backed search and install. */
@@ -63,6 +71,8 @@ export interface PluginCommandIo {
 const ADD_FLAGS = ["--yes", "--disabled", "--json", "--registry"] as const;
 const READ_FLAGS = ["--json"] as const;
 const VERIFY_FLAGS = ["--json", "--repin"] as const;
+const NEW_FLAGS = ["--json"] as const;
+const VALIDATE_FLAGS = ["--json"] as const;
 const TOGGLE_FLAGS: readonly string[] = [];
 const HUB_PLUGIN_REFERENCE = /^(?:hub:)?[a-z][a-z0-9-]{1,38}\/[a-z][a-z0-9-]{2,39}(?:@[0-9]+\.[0-9]+\.[0-9]+)?$/u;
 
@@ -210,8 +220,10 @@ async function addHubPlugin(target: string, args: readonly string[], io: PluginC
  * reassurance we cannot back, and it is the reading an operator would act on.
  */
 function availabilityOf(plugin: InstalledOmegaPlugin, io: PluginCommandIo) {
+  const env = io.env ?? process.env;
   return resolveOmegaPluginAvailability(plugin, {
-    env: (io.env ?? process.env) as Record<string, string | undefined>,
+    env: env as Record<string, string | undefined>,
+    configOf: (entry) => resolvePluginSettings(entry, env).values,
     omegaVersion: omegaCliVersion(),
     integrityOf: io.integrityOf ?? pluginIntegrityCheck
   });
@@ -227,17 +239,38 @@ function contributedCommandNames(plugin: InstalledOmegaPlugin): string[] {
   return plugin.manifest.contributes.commands.map((command) => `/plugin:${plugin.id}:${command.name}`);
 }
 
+
+/** What the install approval must show about a local server's sandbox: an opt-out runs with the user's full access. */
+function pluginSandboxPreview(server: { readonly network?: readonly string[]; readonly confine?: boolean }): string {
+  if (ownField(server, "confine") === false) return "sandbox: OFF (confine: false) - runs with your full access unless managed policy confines it";
+  const network = ownField(server, "network") ?? [];
+  return `sandbox: confined · ${network.length > 0 ? `network only to ${maskForDisplay(network.join(", "))}` : "no network"}`;
+}
+
+function pluginSandboxReceipt(pluginId: string, serverName: string, env: NodeJS.ProcessEnv): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(readFileSync(pluginMcpSandboxReceiptPath(pluginId, serverName, env), "utf8"));
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const record = value as Record<string, unknown>;
+    return record.protocol === "omega-plugin-mcp-sandbox/v1" ? record : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function usage(): string {
   return [
     "omega plugins — install and manage third-party extensions",
     "",
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
     "  omega plugins search <words> [--registry url] [--json]  find reviewed community plugins",
-    "  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--json]  install a local or reviewed plugin",
+    "  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--json]  install a local (native, Claude Code, Codex or Gemini) or reviewed plugin",
+    "  omega plugins new <publisher.name> [dir]  scaffold a manifest, example MCP server and skill",
+    "  omega plugins validate <dir> [--json]     parse and lint a plugin without installing it",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
     "  omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;",
     "                                            --repin re-records a pre-dist/ fingerprint that still matches",
-    "  omega plugins enable|disable <id>         toggle without uninstalling",
+    "  omega plugins enable|disable <id>         enable prompts for missing declared config values",
     "  omega plugins remove <id>                 uninstall",
     "",
     "A plugin can contribute tools through an MCP server, or safe prompt commands.",
@@ -267,6 +300,8 @@ export async function pluginCommand(args: readonly string[], io: PluginCommandIo
   }
   if (sub === "search") return searchPlugins(rest, io, out);
   if (sub === "add" || sub === "install") return addPlugin(rest, io, out);
+  if (sub === "new" || sub === "create") return newPlugin(rest, io, out);
+  if (sub === "validate" || sub === "check") return validatePlugin(rest, io, out);
   if (sub === "inspect" || sub === "get") return inspectPlugin(rest, io, out);
   if (sub === "verify") return verifyPlugins(rest, io, out);
   if (sub === "enable" || sub === "disable") return togglePlugin(sub === "enable", rest, io, out);
@@ -293,7 +328,8 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     availability: availabilityOf(plugin, io),
     servers: contributedServerNames(plugin),
     commands: contributedCommandNames(plugin),
-    unsupportedContributions: plugin.manifest.unsupportedContributions
+    unsupportedContributions: plugin.manifest.unsupportedContributions,
+    ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {})
   }));
   if (args.includes("--json")) {
     out(`${JSON.stringify({
@@ -315,11 +351,96 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
     out(`    ${row.name} — ${row.root}\n`);
     out(`    servers: ${row.servers.join(", ")}\n`);
     if (row.commands.length > 0) out(`    commands: ${row.commands.join(", ")}\n`);
+    if (row.compatibility !== undefined) {
+      out(`    imported from ${row.compatibility.source}; compatibility: ${row.compatibility.grade}\n`);
+    }
     if (row.unsupportedContributions.length > 0) {
       out(`    declared, NOT loaded: ${row.unsupportedContributions.join(", ")}\n`);
     }
   }
   out("\n");
+  return 0;
+}
+
+const PLUGIN_ID = /^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]+)+$/u;
+
+function pluginScaffoldManifest(id: string): string {
+  const name = id.split(".").at(-1)!.replace(/[-_]+/gu, " ").replace(/\b\w/gu, (letter) => letter.toUpperCase());
+  return `${JSON.stringify({
+    manifest: "omega-plugin/v1",
+    id,
+    name,
+    version: "0.1.0",
+    description: "An Omega plugin.",
+    engines: { omega: "^1.0.0" },
+    contributes: { mcpServers: [{ name: "example", command: "node", args: ["./server.mjs"] }] }
+  }, null, 2)}\n`;
+}
+
+function newPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {
+  const unknown = unknownFlags(args, NEW_FLAGS);
+  if (unknown.length > 0) {
+    out(`Nothing was scaffolded: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${NEW_FLAGS.join(", ")}\n`);
+    return 2;
+  }
+  const values = positional(args);
+  const id = values[0];
+  if (id === undefined || !regExpTest(PLUGIN_ID, id)) {
+    out("Usage: omega plugins new <publisher.name> [dir]\nThe id must be namespaced, for example acme.my-plugin.\n");
+    return 2;
+  }
+  if (values.length > 2) {
+    out("Usage: omega plugins new <publisher.name> [dir]\n");
+    return 2;
+  }
+  const root = path.resolve(io.cwd ?? process.cwd(), values[1] ?? id);
+  if (existsSync(root)) {
+    out(`Nothing was scaffolded: ${maskEchoedSpan(root)} already exists.\n`);
+    return 1;
+  }
+  try {
+    mkdirSync(path.join(root, "skills", "example"), { recursive: true, mode: 0o755 });
+    writeFileSync(path.join(root, "omega.plugin.json"), pluginScaffoldManifest(id), { mode: 0o644 });
+    writeFileSync(path.join(root, "server.mjs"), "// Replace this file with your MCP server. It runs out of process during omega chat.\n", { mode: 0o644 });
+    writeFileSync(path.join(root, "skills", "example", "SKILL.md"), "---\nname: example\ndescription: Explain what this plugin does.\n---\nDescribe the plugin's workflow here. This text is guidance only.\n", { mode: 0o644 });
+  } catch (error) {
+    out(`Nothing was scaffolded: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+  if (args.includes("--json")) {
+    out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_NEW_PROTOCOL, created: true, id, root })}\n`);
+  } else {
+    out(`Created plugin scaffold ${id} at ${root}.\nValidate it with: omega plugins validate ${root}\n`);
+  }
+  return 0;
+}
+
+function validatePlugin(args: readonly string[], _io: PluginCommandIo, out: (t: string) => void): number {
+  const unknown = unknownFlags(args, VALIDATE_FLAGS);
+  if (unknown.length > 0) {
+    out(`Nothing was validated: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. Supported: ${VALIDATE_FLAGS.join(", ")}\n`);
+    return 2;
+  }
+  const target = positional(args)[0];
+  if (target === undefined || positional(args).length > 1) {
+    out("Usage: omega plugins validate <dir> [--json]\n");
+    return 2;
+  }
+  const root = path.resolve(_io.cwd ?? process.cwd(), target);
+  const loaded = loadPluginFromDirectory(root);
+  if (!loaded.ok) {
+    if (args.includes("--json")) out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_VALIDATE_PROTOCOL, valid: false, root, errors: loaded.errors })}\n`);
+    else {
+      out(`Invalid plugin at ${root}:\n`);
+      for (const error of loaded.errors) out(`  - ${maskEchoedSpan(error)}\n`);
+    }
+    return 1;
+  }
+  if (args.includes("--json")) {
+    out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_VALIDATE_PROTOCOL, valid: true, root, id: loaded.manifest.id, version: loaded.manifest.version, servers: loaded.manifest.contributes.mcpServers.map((server) => `${loaded.manifest.id}.${server.name}`) })}\n`);
+  } else {
+    out(`Valid plugin ${loaded.manifest.id}@${loaded.manifest.version} at ${root}.\n`);
+  }
   return 0;
 }
 
@@ -429,6 +550,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
         ? maskForDisplay(`${server.command} ${server.args.join(" ")}`).trim() // the preview is masked before trimming; the manifest's command and args are unchanged (review R32S12/S13-OPS-PLUGIN-*)
         : `HTTP ${server.url ?? ""}`;
       out(`    ${manifest.id}.${server.name}:  ${where}\n`);
+      if (server.command !== undefined) out(`      ${pluginSandboxPreview(server)}\n`);
       out(`      tools bridge as ${`${manifest.id}.${server.name}`.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
     }
     if (manifest.contributes.commands.length > 0) {
@@ -443,6 +565,11 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
         out(`    ${entry.name}${entry.required ? " (required)" : " (optional)"}${entry.secret ? " [secret]" : ""}`);
         out(entry.description.length > 0 ? ` — ${entry.description}\n` : "\n");
       }
+    }
+    if (manifest.compatibility !== undefined) {
+      out(`\n  Imported from ${manifest.compatibility.source}; compatibility grade: ${manifest.compatibility.grade}\n`);
+      if (manifest.compatibility.imported.length > 0) out(`  Loaded through Omega adapters: ${manifest.compatibility.imported.join(", ")}\n`);
+      for (const item of manifest.compatibility.notLoaded) out(`  Not loaded: ${item.path} — ${item.reason}\n`);
     }
     if (manifest.unsupportedContributions.length > 0) {
       out(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${manifest.unsupportedContributions.join(", ")}\n`);
@@ -462,6 +589,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   const env = io.env ?? process.env;
   const now = io.now?.() ?? new Date().toISOString();
   const record = installedPluginRecord({ root, manifest, integrity, enabled: !args.includes("--disabled"), now });
+  if (record.enabled && !args.includes("--yes") && !(await promptPluginConfig(record, io, out))) return 1;
   try {
     await updatePluginRegistry(env, (current) => ({ registry: upsertOmegaPlugin(current, record), result: undefined }));
   } catch (error) {
@@ -485,7 +613,8 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       servers: contributedServerNames(record),
       commands: contributedCommandNames(record),
       config: manifest.config.map((c) => ({ name: c.name, required: c.required, secret: c.secret })),
-      unsupportedContributions: manifest.unsupportedContributions
+      unsupportedContributions: manifest.unsupportedContributions,
+      ...(manifest.compatibility !== undefined ? { compatibility: manifest.compatibility } : {})
     })}\n`);
     return 0;
   }
@@ -515,6 +644,57 @@ async function askConfirm(io: PluginCommandIo, question: string): Promise<boolea
   }
 }
 
+async function promptPluginConfig(
+  plugin: InstalledOmegaPlugin,
+  io: PluginCommandIo,
+  out: (t: string) => void
+): Promise<boolean> {
+  const env = io.env ?? process.env;
+  const settings = resolvePluginSettings(plugin, env);
+  for (const entry of plugin.manifest.config) {
+    const current = settings.values[entry.name];
+    if (typeof current === "string" && current.trim().length > 0) continue;
+    const value = await askValue(io, `${entry.name}${entry.description.length > 0 ? ` (${entry.description})` : ""}${entry.required ? "" : " [optional, press Enter to skip]"}: `, entry.secret);
+    if (value.trim().length === 0) {
+      if (entry.required) {
+        out(`Cannot enable ${plugin.id}: ${entry.name} is required.\n`);
+        return false;
+      }
+      continue;
+    }
+    try {
+      await savePluginSetting(plugin, entry, value, env);
+    } catch (error) {
+      out(`Cannot save ${entry.name}: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
+      return false;
+    }
+  }
+  return true;
+}
+
+async function askValue(io: PluginCommandIo, question: string, masked: boolean): Promise<string> {
+  if (io.prompt !== undefined) return io.prompt(question);
+  const tty = io.isTty ?? process.stdin.isTTY === true;
+  if (!tty) {
+    (io.stdout ?? ((t: string) => process.stdout.write(t)))(
+      "Refusing to enable a plugin with missing configuration off a TTY. Re-run it interactively or set the variables in the environment.\n"
+    );
+    return "";
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  try {
+    const answer = rl.question(question);
+    if (masked) {
+      (rl as unknown as { _writeToOutput(value: string): void })._writeToOutput = (value: string) => {
+        if (/^\r?\n$/u.test(value)) process.stdout.write(value);
+      };
+    }
+    return await answer;
+  } finally {
+    rl.close();
+  }
+}
+
 function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {
   const unknown = unknownFlags(args, READ_FLAGS);
   if (unknown.length > 0) {
@@ -533,10 +713,12 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
     return 1;
   }
   const availability = availabilityOf(plugin, io);
+  const settings = resolvePluginSettings(plugin, env);
   // The resolution is the REAL one the chat runtime uses, so `inspect` reports what would actually
   // start — not a re-description of the manifest.
   const resolution = resolveOmegaPluginMcpServers([plugin], {
     env: env as Record<string, string | undefined>,
+    configOf: (entry) => resolvePluginSettings(entry, env).values,
     omegaVersion: omegaCliVersion(),
     // Integrity included, exactly as startup applies it. Without this, `inspect` would list a server
     // as "would start now" for a plugin the runtime is in fact refusing — the one lie this command exists to prevent.
@@ -551,7 +733,18 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
     // Names only. A resolved env VALUE can be a live secret and never leaves this process.
     envKeys: Object.keys(server.env ?? {}).sort(),
     trusted: server.trusted,
-    ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {})
+    ...(server.enabledTools !== undefined ? { enabledTools: server.enabledTools } : {}),
+    ...(server.command !== undefined
+      ? {
+          sandbox: {
+            requested: server.confine === false ? "opt-out" as const : "confined" as const,
+            network: [...(ownField(server, "network") ?? [])],
+            ...(pluginSandboxReceipt(plugin.id, server.name, env) !== undefined
+              ? { receipt: pluginSandboxReceipt(plugin.id, server.name, env) }
+              : {})
+          }
+        }
+      : {})
   }));
 
   if (args.includes("--json")) {
@@ -566,12 +759,19 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
       availability,
       engines: plugin.manifest.engines,
       omegaVersion: omegaCliVersion(),
-      config: plugin.manifest.config.map((c) => ({ name: c.name, required: c.required, secret: c.secret, description: c.description })),
+      config: plugin.manifest.config.map((c) => ({
+        name: c.name,
+        required: c.required,
+        secret: c.secret,
+        description: c.description,
+        source: settings.sources[c.name] as PluginSettingSource
+      })),
       declaredServers: contributedServerNames(plugin),
       declaredCommands: contributedCommandNames(plugin),
       resolvedServers: servers,
       skipped: resolution.skipped,
       unsupportedContributions: plugin.manifest.unsupportedContributions,
+      ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
       integrity: { algorithm: plugin.integrity.algorithm, fingerprint: plugin.integrity.fingerprint, files: plugin.integrity.files.length }
     })}\n`);
     return 0;
@@ -582,10 +782,23 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
   out(`  root: ${plugin.root}\n  installed: ${plugin.installedAt}\n`);
   out(`  status: ${describeOmegaPluginAvailability(availability)}\n`);
   out(`  integrity: sha256:${cutShaped(plugin.integrity.fingerprint, 16, HEX_SHAPE)} over ${plugin.integrity.files.length} file(s)\n`);
+  if (plugin.manifest.config.length > 0) {
+    out("\n  Configuration sources (values never shown):\n");
+    for (const entry of plugin.manifest.config) out(`    ${entry.name}: ${settings.sources[entry.name] ?? "missing"}${entry.secret ? " [secret]" : ""}\n`);
+  }
   out(`\n  Servers that WOULD start now (${servers.length}):\n`);
   for (const server of servers) {
     out(`    ${server.name} [${server.transport}] ${server.command ?? server.url ?? ""} ${(server.args ?? []).join(" ")}\n`);
     if (server.envKeys.length > 0) out(`      env: ${server.envKeys.join(", ")}\n`);
+    if (server.sandbox !== undefined) {
+      const receipt = server.sandbox.receipt;
+      const receiptRecord = receipt !== undefined && typeof receipt === "object" && !Array.isArray(receipt)
+        ? receipt as Record<string, unknown>
+        : undefined;
+      const denials = receiptRecord?.["egressDenials"];
+      out(`      sandbox: ${server.sandbox.requested}${server.sandbox.network.length > 0 ? ` · network ${server.sandbox.network.join(", ")}` : " · network none"}\n`);
+      if (Array.isArray(denials) && denials.length > 0) out(`      egress denials recorded: ${denials.length}\n`);
+    }
   }
   for (const skip of resolution.skipped) out(`    (not starting) ${skip.note}\n`);
   if (plugin.manifest.contributes.commands.length > 0) {
@@ -593,6 +806,10 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
     for (const command of plugin.manifest.contributes.commands) {
       out(`    /plugin:${plugin.id}:${command.name}:  ${command.summary}\n`);
     }
+  }
+  if (plugin.manifest.compatibility !== undefined) {
+    out(`\n  Imported from ${plugin.manifest.compatibility.source}; compatibility grade: ${plugin.manifest.compatibility.grade}\n`);
+    for (const item of plugin.manifest.compatibility.notLoaded) out(`    not loaded: ${item.path} — ${item.reason}\n`);
   }
   if (plugin.manifest.unsupportedContributions.length > 0) {
     out(`\n  Declared, NOT loaded: ${plugin.manifest.unsupportedContributions.join(", ")}\n`);
@@ -720,6 +937,12 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     return 2;
   }
   const env = io.env ?? process.env;
+  const currentPlugin = readPluginRegistry(env).plugins.find((plugin) => plugin.id === id);
+  if (currentPlugin === undefined) {
+    out(`No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
+    return 1;
+  }
+  if (enable && !(await promptPluginConfig(currentPlugin, io, out))) return 1;
   let found: boolean;
   try {
     found = await updatePluginRegistry(env, (current) => {
@@ -764,7 +987,13 @@ async function removePlugin(args: readonly string[], io: PluginCommandIo, out: (
     out(`No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
     return 1;
   }
-  out(`Removed ${id}. The plugin directory on disk was not touched.\n`);
+  try {
+    await forgetPluginSettings(id, env);
+  } catch (error) {
+    out(`Removed ${id}, but its stored settings could not be cleared: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
+    return 1;
+  }
+  out(`Removed ${id} and its stored settings. The plugin directory on disk was not touched.\n`);
   return 0;
 }
 

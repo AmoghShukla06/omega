@@ -33,7 +33,7 @@ export function BackgroundTray({
   onTick,
 }: BackgroundTrayProps) {
   const [now, setNow] = useState(() => Date.now());
-  const active = tray.entries.length > 0;
+  const active = tray.entries.length > 0 || (tray.attention?.needsYou ?? 0) > 0 || (tray.attention?.readyToReview ?? 0) > 0;
   useEffect(
     () =>
       subscribeMotion({
@@ -51,9 +51,12 @@ export function BackgroundTray({
   );
   if (!active) return null;
   const view = trayView(tray, Math.max(now, Date.now()), columns);
-  if (view.rows.length === 0) return null;
+  if (view.rows.length === 0 && view.attention === undefined) return null;
   return (
     <Box flexDirection="column">
+      {view.attention !== undefined ? (
+        <Text color={theme.warn} wrap="truncate-end">{`  ${view.attention}`}</Text>
+      ) : null}
       {view.rows.map((row) => (
         <Text key={row.id} wrap="truncate-end">
           <Text

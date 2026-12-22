@@ -80,6 +80,7 @@ export type TuiSlashAction =
   | { readonly kind: "mcpAdd"; readonly argv: readonly string[] }
   | { readonly kind: "mcpReconnect"; readonly target?: string }
   | { readonly kind: "mcpTools"; readonly target: string }
+  | { readonly kind: "mcpTrust"; readonly target: string }
   | { readonly kind: "mcpToggle"; readonly enable: boolean; readonly target: string }
   | { readonly kind: "mcpKey"; readonly envVar: string }
   | { readonly kind: "schedule"; readonly argv: readonly string[] }
@@ -984,6 +985,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         const target = parts[2]?.trim();
         return target !== undefined && target.length > 0 ? { kind: "mcpReconnect", target } : { kind: "mcpReconnect" };
       }
+      // Surface admission is explicit: a changed tool/prompt response is never silently trusted.
+      if (parts[1]?.toLowerCase() === "trust" && parts[2] !== undefined && parts[2].length > 0) {
+        return { kind: "mcpTrust", target: parts[2] };
+      }
       // W1-08 — `/mcp enable|disable <name>`: a REAL live toggle (config kept either way) — disable
       // unloads the server's bridged tools from this session, enable hot re-bridges them (no restart).
       // Bare (no name) stays on the backend capability surface, which lists the configured names.
@@ -1149,6 +1154,8 @@ export interface TuiSubmitHandlers {
   readonly mcpReconnect: (target: string | undefined) => void;
   /** Open the per-tool MCP selection checklist for one configured server. */
   readonly mcpTools?: (target: string) => void;
+  /** Admit a changed MCP response surface and re-bridge its server. */
+  readonly mcpTrust?: (target: string) => void;
   /**
    * W1-08 — `/mcp enable|disable <name>`: flip the server's `enabled` config flag (kept, never removed)
    * and apply it to THIS session (disable unloads its tools live; enable hot re-bridges). Optional like
@@ -1238,6 +1245,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "mcpAdd": handlers.mcpAdd(action.argv); return "mcpAdd";
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
     case "mcpTools": if (handlers.mcpTools !== undefined) handlers.mcpTools(action.target); else handlers.backendSlash(`/mcp tools ${action.target}`); return "mcpTools";
+    case "mcpTrust": handlers.mcpTrust?.(action.target); return "mcpTrust";
     case "mcpToggle": handlers.mcpToggle?.(action.enable, action.target); return "mcpToggle";
     case "mcpKey": handlers.mcpKey(action.envVar); return "mcpKey";
     case "schedule": handlers.schedule(action.argv); return "schedule";
@@ -1545,7 +1553,7 @@ function tuiNativeUsage(name: string): string {
     case "/hardware-cursor":
       return "/ime on | off | status";
     case "/mcp":
-      return "/mcp add <name> <command...> | /mcp tools <name> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp enable|disable <name>";
+      return "/mcp add <name> <command...> | /mcp tools <name> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp trust <name>|--reset | /mcp enable|disable <name>";
     case "/schedule":
       return "/schedule in 5m <prompt> | every 1h <prompt> | list | cancel <id>";
     case "/import":

@@ -24,7 +24,7 @@ import {
   resolveTuiTheme,
   type TuiTheme,
 } from "./theme.js";
-import { resolveDesignerTheme } from "./themes.js";
+import { configureCustomThemes, resolveDesignerTheme } from "./themes.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
 
@@ -103,6 +103,7 @@ function resolveOmegaDir(env: NodeJS.ProcessEnv): string {
 }
 
 function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): FastBootSeed {
+  configureCustomThemes(env);
   const demo = args.includes("--demo");
   const fullscreen = args.includes("--fullscreen");
   const plain = args.includes("--plain");

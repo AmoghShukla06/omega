@@ -40,9 +40,9 @@ const STOP_VETO_REASON_KEY = "omega.lifecycle-hooks.stop-veto-reason";
 
 const FORBIDDEN_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const ALLOWED_ROOT_META_KEYS = new Set(["hooks", "version", "$schema"]);
-const ALLOWED_RULE_KEYS = new Set(["matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
-const ALLOWED_FLAT_RULE_KEYS = new Set(["event", "matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
-const ALLOWED_INNER_HOOK_KEYS = new Set(["type", "command", "args", "timeoutMs", "timeout", "enabled"]);
+const ALLOWED_RULE_KEYS = new Set(["name", "matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
+const ALLOWED_FLAT_RULE_KEYS = new Set(["event", "name", "matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
+const ALLOWED_INNER_HOOK_KEYS = new Set(["name", "type", "command", "args", "timeoutMs", "timeout", "enabled"]);
 const REGEX_LITERAL_PATTERN = /^\/(.+)\/([imsu]*)$/u;
 const REGEX_FLAG_CHAR_PATTERN = /^[imsu]*$/u;
 const GLOB_ESCAPE_PATTERN = /[.+^${}()|[\]\\]/gu;
@@ -78,6 +78,7 @@ export type LifecycleHookSkipReason =
 
 export interface ParsedLifecycleHook {
   readonly event: LifecycleHookEvent;
+  readonly name?: string;
   readonly matchers: readonly string[];
   readonly command: string | readonly string[];
   readonly args?: readonly string[];
@@ -140,6 +141,50 @@ export interface LifecycleHookAuditRecord {
   readonly blocked: boolean;
   readonly blockReason?: string;
   readonly errors?: readonly string[];
+  /** The last matching hook outcome, retained for the live `/hooks` receipt. */
+  readonly lastOutcome?: Pick<LifecycleHookExecutionOutcome, "event" | "outcome" | "elapsedMs" | "decision" | "reason"> & { readonly matcher?: string };
+}
+
+const latestLifecycleHookAudits = new Map<string, LifecycleHookAuditRecord>();
+
+function emitLifecycleHookAudit(
+  workspaceRoot: string,
+  audit: LifecycleHookAuditRecord,
+  onAudit?: (audit: LifecycleHookAuditRecord) => void
+): void {
+  const key = canonicalWorkspaceRoot(workspaceRoot);
+  const previous = latestLifecycleHookAudits.get(key);
+  latestLifecycleHookAudits.set(key, audit.lastOutcome === undefined && previous?.lastOutcome !== undefined
+    ? { ...audit, lastOutcome: previous.lastOutcome }
+    : audit);
+  onAudit?.(audit);
+}
+
+/** Return the most recent lifecycle-hook audit for a workspace in this chat process. */
+export function latestLifecycleHookAudit(workspaceRoot: string): LifecycleHookAuditRecord | undefined {
+  return latestLifecycleHookAudits.get(canonicalWorkspaceRoot(workspaceRoot));
+}
+
+function lastOutcomeField(
+  lastOutcome: LifecycleHookAuditRecord["lastOutcome"] | undefined
+): { readonly lastOutcome?: NonNullable<LifecycleHookAuditRecord["lastOutcome"]> } {
+  return lastOutcome !== undefined ? { lastOutcome } : {};
+}
+
+function hookAuditOutcome(
+  outcome: LifecycleHookExecutionOutcome | undefined,
+  matcher?: string
+): LifecycleHookAuditRecord["lastOutcome"] | undefined {
+  return outcome === undefined
+    ? undefined
+    : {
+        event: outcome.event,
+        outcome: outcome.outcome,
+        elapsedMs: outcome.elapsedMs,
+        ...(outcome.decision !== undefined ? { decision: outcome.decision } : {}),
+        ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}),
+        ...(matcher !== undefined ? { matcher } : {})
+      };
 }
 
 export interface RunLifecycleHooksResult {
@@ -169,6 +214,10 @@ export interface RunWorkspaceLifecycleHooksInput {
   readonly toolResult?: unknown;
   readonly reason?: string;
   readonly message?: string;
+  /** Runtime identity copied into the hook payload for Claude Code-compatible scripts. */
+  readonly sessionId?: string;
+  readonly turn?: number;
+  readonly agentId?: string;
   readonly now?: () => Date;
   readonly onAudit?: (audit: LifecycleHookAuditRecord) => void;
 }
@@ -425,6 +474,11 @@ function parseRuleListForEvent(
         errors.push(`${entryLabel} contains unsupported field "${key}".`);
       }
     }
+    const rawName = ownKeyValue(entry, "name");
+    if (rawName !== undefined && (typeof rawName !== "string" || rawName.trim().length === 0 || rawName.length > 120)) {
+      errors.push(`${entryLabel}.name must be a non-empty string up to 120 characters.`);
+    }
+    const name = typeof rawName === "string" ? rawName : undefined;
     const matchers = parseMatchers(ownKeyValue(entry, "matcher"), entryLabel, errors);
     const outerEnabledRaw = ownKeyValue(entry, "enabled");
     if (outerEnabledRaw !== undefined && typeof outerEnabledRaw !== "boolean") {
@@ -457,6 +511,11 @@ function parseRuleListForEvent(
             errors.push(`${subLabel} contains unsupported field "${key}".`);
           }
         }
+        const innerNameRaw = ownKeyValue(sub, "name");
+        if (innerNameRaw !== undefined && (typeof innerNameRaw !== "string" || innerNameRaw.trim().length === 0 || innerNameRaw.length > 120)) {
+          errors.push(`${subLabel}.name must be a non-empty string up to 120 characters.`);
+        }
+        const innerName = typeof innerNameRaw === "string" ? innerNameRaw : undefined;
         const innerEnabledRaw = ownKeyValue(sub, "enabled");
         if (innerEnabledRaw !== undefined && typeof innerEnabledRaw !== "boolean") {
           errors.push(`${subLabel}.enabled must be a boolean.`);
@@ -467,6 +526,7 @@ function parseRuleListForEvent(
         if (outerValid && errors.length === subErrorStart && matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
           target.push({
             event,
+            ...(innerName !== undefined ? { name: innerName } : name !== undefined ? { name } : {}),
             matchers,
             command: cmd.command,
             ...(cmd.args !== undefined ? { args: cmd.args } : {}),
@@ -483,6 +543,7 @@ function parseRuleListForEvent(
     if (errors.length === entryErrorStart && matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
       target.push({
         event,
+        ...(name !== undefined ? { name } : {}),
         matchers,
         command: cmd.command,
         ...(cmd.args !== undefined ? { args: cmd.args } : {}),
@@ -902,6 +963,29 @@ export function loadWorkspaceLifecycleHooks(input: {
 }
 
 /**
+ * Read hook metadata for a status surface without executing hooks. Untrusted workspaces keep
+ * their normal skip result, while a trusted parse supplies names and matchers for inventory.
+ */
+export function inspectWorkspaceLifecycleHooks(input: {
+  readonly workspaceRoot: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly trusted?: boolean;
+}): LoadWorkspaceHooksResult {
+  const actual = loadWorkspaceLifecycleHooks(input);
+  if (actual.skipped !== "untrusted_workspace") {
+    return actual;
+  }
+  const parsed = loadWorkspaceLifecycleHooks({ ...input, trusted: true });
+  return {
+    ...actual,
+    totalHooks: parsed.totalHooks,
+    ...(parsed.hooksByEvent !== undefined ? { hooksByEvent: parsed.hooksByEvent } : {}),
+    ...(parsed.errors !== undefined ? { errors: parsed.errors } : {}),
+    ...(parsed.partial !== undefined ? { partial: parsed.partial } : {})
+  };
+}
+
+/**
  * Construct a strict secret-scrubbed environment for hook subprocesses.
  * Copies ONLY allowlisted safe shell/system keys plus `OMEGA_HOOK_EVENT` and `OMEGA_WORKSPACE_ROOT`.
  */
@@ -1021,6 +1105,11 @@ interface ParsedHookStdoutDecision {
   readonly updatedInput?: Record<string, unknown>;
 }
 
+function stringField(record: Record<string, unknown>, key: string): string | undefined {
+  const value = ownKeyValue(record, key);
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
 function parseHookStdoutDecision(stdout: string, event: LifecycleHookEvent): ParsedHookStdoutDecision | undefined {
   const trimmed = stdout.trim();
   if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
@@ -1035,15 +1124,24 @@ function parseHookStdoutDecision(stdout: string, event: LifecycleHookEvent): Par
   if (!isPlainRecord(parsed) || hasForbiddenKeys(parsed)) {
     return undefined;
   }
-  const decisionRaw = ownKeyValue(parsed, "decision");
-  const decision = decisionRaw === "allow" || decisionRaw === "block" || decisionRaw === "deny"
-    ? decisionRaw
+  const hookSpecificOutput = ownKeyValue(parsed, "hookSpecificOutput");
+  const hookOutput = isPlainRecord(hookSpecificOutput) && !hasForbiddenKeys(hookSpecificOutput)
+    ? hookSpecificOutput
     : undefined;
-  const reasonRaw = ownKeyValue(parsed, "reason");
-  const reason = typeof reasonRaw === "string" && reasonRaw.trim().length > 0 ? reasonRaw.trim() : undefined;
-  const messageRaw = ownKeyValue(parsed, "message");
-  const message = typeof messageRaw === "string" && messageRaw.trim().length > 0 ? messageRaw.trim() : undefined;
-  const updatedRaw = event === "PreToolUse" ? ownKeyValue(parsed, "updatedInput") : undefined;
+  const decisionRaw = ownKeyValue(parsed, "decision");
+  const permissionDecision = hookOutput === undefined ? undefined : ownKeyValue(hookOutput, "permissionDecision");
+  const decisionValue = decisionRaw ?? permissionDecision;
+  const decision = decisionValue === "allow" || decisionValue === "block" || decisionValue === "deny"
+    ? decisionValue
+    : decisionValue === "ask"
+      ? "block"
+      : undefined;
+  const reason = stringField(parsed, "reason")
+    ?? (hookOutput === undefined ? undefined : stringField(hookOutput, "permissionDecisionReason"));
+  const message = stringField(parsed, "message");
+  const updatedRaw = event === "PreToolUse"
+    ? ownKeyValue(parsed, "updatedInput") ?? (hookOutput === undefined ? undefined : ownKeyValue(hookOutput, "updatedInput"))
+    : undefined;
   const updatedInput = updatedRaw !== undefined ? sanitizeJsonObject(updatedRaw) : undefined;
   return {
     ...(decision !== undefined ? { decision } : {}),
@@ -1291,7 +1389,7 @@ export async function runWorkspaceLifecycleHooks(
       hooksExecuted: 0,
       blocked: false
     };
-    input.onAudit?.(audit);
+    emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
     return {
       event: input.event,
       trusted: false,
@@ -1314,7 +1412,7 @@ export async function runWorkspaceLifecycleHooks(
       blocked: false,
       ...(loaded.errors !== undefined ? { errors: loaded.errors } : {})
     };
-    input.onAudit?.(audit);
+    emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
     return {
       event: input.event,
       trusted: true,
@@ -1340,7 +1438,7 @@ export async function runWorkspaceLifecycleHooks(
       blocked: false,
       ...auditConfigErrors
     };
-    input.onAudit?.(audit);
+    emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
     return {
       event: input.event,
       trusted: true,
@@ -1359,14 +1457,29 @@ export async function runWorkspaceLifecycleHooks(
   let updatedInput: Readonly<Record<string, unknown>> | undefined;
   let lastMessage: string | undefined;
   const outcomes: LifecycleHookExecutionOutcome[] = [];
+  const sessionId = ownField(input, "sessionId") ?? "unknown";
+  const turn = Number.isFinite(input.turn) ? Math.max(0, Math.trunc(input.turn!)) : 0;
+  const agentId = ownField(input, "agentId") ?? "main";
 
   for (const hook of matching) {
+    const scrubbedToolInput = currentToolInput === undefined ? undefined : scrubHookValue(currentToolInput, secretValues);
+    const scrubbedToolResult = input.toolResult === undefined ? undefined : scrubHookValue(input.toolResult, secretValues);
     const payload: Record<string, unknown> = {
+      // Keep Omega's original names and emit the Claude Code-compatible aliases together.
       event: input.event,
+      hookEventName: input.event,
+      hook_event_name: input.event,
       workspaceRoot: canonicalRoot,
-      ...(input.toolName !== undefined ? { toolName: input.toolName } : {}),
-      ...(currentToolInput !== undefined ? { toolInput: scrubHookValue(currentToolInput, secretValues) } : {}),
-      ...(input.toolResult !== undefined ? { toolResult: scrubHookValue(input.toolResult, secretValues) } : {}),
+      cwd: canonicalRoot,
+      workspace_root: canonicalRoot,
+      sessionId,
+      session_id: sessionId,
+      turn,
+      agentId,
+      agent_id: agentId,
+      ...(input.toolName !== undefined ? { toolName: input.toolName, tool_name: input.toolName } : {}),
+      ...(scrubbedToolInput !== undefined ? { toolInput: scrubbedToolInput, tool_input: scrubbedToolInput } : {}),
+      ...(scrubbedToolResult !== undefined ? { toolResult: scrubbedToolResult, tool_result: scrubbedToolResult } : {}),
       ...(input.reason !== undefined ? { reason: scrubHookValue(input.reason, secretValues) } : {}),
       ...(input.message !== undefined ? { message: scrubHookValue(input.message, secretValues) } : {}),
       timestamp: now().toISOString()
@@ -1392,9 +1505,10 @@ export async function runWorkspaceLifecycleHooks(
         hooksExecuted: outcomes.length,
         blocked: true,
         blockReason,
+        ...lastOutcomeField(hookAuditOutcome(outcome, hook.matchers.join(", "))),
         ...auditConfigErrors
       };
-      input.onAudit?.(audit);
+      emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
       return {
         event: input.event,
         trusted: true,
@@ -1420,9 +1534,10 @@ export async function runWorkspaceLifecycleHooks(
     hooksEvaluated: eventHooks.length,
     hooksExecuted: outcomes.length,
     blocked: false,
+    ...lastOutcomeField(hookAuditOutcome(outcomes[outcomes.length - 1], matching[matching.length - 1]?.matchers.join(", "))),
     ...auditConfigErrors
   };
-  input.onAudit?.(audit);
+  emitLifecycleHookAudit(input.workspaceRoot, audit, input.onAudit);
   return {
     event: input.event,
     trusted: true,
@@ -1469,6 +1584,9 @@ export function createChatLifecycleHooksMiddleware(
         ...(options.trusted !== undefined ? { trusted: options.trusted } : {}),
         toolName: call.name,
         toolInput,
+        sessionId: context.sessionId,
+        turn: context.turn,
+        agentId: context.agent.id,
         ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
       });
       if (result.blocked) {
@@ -1501,6 +1619,9 @@ export function createChatLifecycleHooksMiddleware(
           content: result.content,
           ...(result.error !== undefined ? { error: result.error } : {})
         },
+        sessionId: context.sessionId,
+        turn: context.turn,
+        agentId: context.agent.id,
         ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
       });
       return undefined;
@@ -1540,6 +1661,9 @@ export function createChatLifecycleHooksMiddleware(
         ...(options.trusted !== undefined ? { trusted: options.trusted } : {}),
         reason: "end_turn",
         message: messageText,
+        sessionId: context.sessionId,
+        turn: context.turn,
+        agentId: context.agent.id,
         ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
       });
       if (result.blocked) {

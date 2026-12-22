@@ -3,6 +3,8 @@ import path from "node:path";
 import { parseAgentSpec } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
+import { installedPluginRoots } from "../plugin-runtime-roots.js";
+import { regExpTest } from "../own-fields.js";
 
 /**
  * Workspace subagents: the valid `.omega/agents/*.json` AgentSpecs in a workspace become delegable
@@ -41,20 +43,34 @@ export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubag
   const dir = path.join(workspaceRoot, WORKSPACE_AGENTS_DIR);
   const readDir = io.readDir ?? ((d: string) => readdirSync(d));
   const readFile = io.readFile ?? ((f: string) => readFileSync(f, "utf8"));
-  let names: readonly string[];
+  const admitted: ChatSubAgentDescriptor[] = [];
+  const taken = new Set(CHAT_SUBAGENTS.map((agent) => agent.id));
+  let names: readonly string[] = [];
   try {
     names = [...readDir(dir)].filter((name) => name.toLowerCase().endsWith(".json")).sort();
   } catch {
-    return [];
+    // A missing project agent directory is normal.
   }
-  if (names.length === 0 || !directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })) return [];
-  const taken = new Set(CHAT_SUBAGENTS.map((agent) => agent.id));
-  const admitted: ChatSubAgentDescriptor[] = [];
-  for (const name of names) {
-    const descriptor = readWorkspaceSubagent(path.join(dir, name), readFile);
-    if (descriptor === undefined || taken.has(descriptor.id)) continue;
-    taken.add(descriptor.id);
-    admitted.push({ ...descriptor, path: path.join(WORKSPACE_AGENTS_DIR, name) });
+  if (names.length > 0 && directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })) {
+    for (const name of names) {
+      const descriptor = readWorkspaceSubagent(path.join(dir, name), readFile);
+      if (descriptor === undefined || taken.has(descriptor.id)) continue;
+      taken.add(descriptor.id);
+      admitted.push({ ...descriptor, path: path.join(WORKSPACE_AGENTS_DIR, name) });
+    }
+  }
+  // Imported plugin agents are already trust-approved by the plugin install fingerprint. Their
+  // instructions remain subject to the normal subagent tool scope, never a plugin-provided grant.
+  for (const plugin of installedPluginRoots(io.env ?? process.env, { includeNeedsConfig: true })) {
+    const pluginDir = path.join(plugin.root, "agents");
+    let pluginNames: readonly string[] = [];
+    try { pluginNames = [...readDir(pluginDir)].filter((name) => name.toLowerCase().endsWith(".md")).sort(); } catch { continue; }
+    for (const name of pluginNames) {
+      const descriptor = readPluginMarkdownAgent(path.join(pluginDir, name), plugin.id, readFile);
+      if (descriptor === undefined || taken.has(descriptor.id)) continue;
+      taken.add(descriptor.id);
+      admitted.push({ ...descriptor, path: path.join(pluginDir, name) });
+    }
   }
   return admitted;
 }
@@ -62,6 +78,27 @@ export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubag
 /** The built-in subagents followed by the workspace's admitted ones. */
 export function chatSubagentsFor(workspaceRoot: string, io: WorkspaceSubagentIo = {}): readonly ChatSubAgentDescriptor[] {
   return [...CHAT_SUBAGENTS, ...loadWorkspaceSubagents(workspaceRoot, io)];
+}
+
+function readPluginMarkdownAgent(file: string, pluginId: string, readFile: (file: string) => string): ChatSubAgentDescriptor | undefined {
+  try {
+    const raw = readFile(file);
+    if (raw.length > MAX_SPEC_BYTES) return undefined;
+    const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/u.exec(raw.replace(/\r\n/g, "\n"));
+    const fields = new Map<string, string>();
+    for (const line of match?.[1]?.split("\n") ?? []) {
+      const pair = /^([A-Za-z][A-Za-z0-9_-]{0,63}):\s*(.*)$/u.exec(line);
+      if (pair !== null) fields.set(pair[1]!.toLowerCase(), pair[2]!.trim().replace(/^(?:["'])(.*)\1$/u, "$1"));
+    }
+    const name = fields.get("name") ?? path.basename(file, path.extname(file));
+    const id = `${pluginId}:${name}`;
+    if (!regExpTest(AGENT_ID, name) || !regExpTest(AGENT_ID, pluginId.replace(/[^A-Za-z0-9_-]/gu, "-"))) return undefined;
+    const instructions = match?.[2]?.trim();
+    if (!instructions) return undefined;
+    return { id, name, instructions, source: "workspace", scope: "read-only" };
+  } catch {
+    return undefined;
+  }
 }
 
 function readWorkspaceSubagent(file: string, readFile: (file: string) => string): ChatSubAgentDescriptor | undefined {

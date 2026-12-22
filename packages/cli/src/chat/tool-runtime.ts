@@ -107,6 +107,8 @@ export interface CreateChatToolRuntimeOptions {
    */
   readonly browserOriginPolicy?: ChatBrowserOriginPolicy;
   readonly workspaceRoot: string;
+  /** Session-only plugin roots from --plugin-dir; never merged into the persistent registry. */
+  readonly pluginDirectories?: readonly string[];
   readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm">;
   readonly json: boolean;
   readonly isTty: boolean; /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */ readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
@@ -1362,7 +1364,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   // isolation contributes NOTHING (identical to configured servers): an isolated run must not inherit
   // whatever happens to be installed on the machine.
   const pluginServers = benchmarkIsolation === undefined
-    ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv })
+    ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv, ...(options.pluginDirectories !== undefined ? { pluginDirectories: options.pluginDirectories } : {}) })
     : undefined;
   // Every client the startup bridge opens, kept so `dispose()` can stop the stdio children.
   const openMcpClients = new Set<McpClient>();
