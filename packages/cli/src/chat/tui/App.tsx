@@ -326,6 +326,9 @@ export interface ChatAppProps {
   /** R3 — full-screen app mode: a contained alt-screen layout (fixed header, bounded auto-scroll transcript,
    *  pinned composer + status) instead of native scrollback. Opt-in (`--fullscreen`); default stays scrollback. */
   readonly fullscreen?: boolean; readonly plain?: boolean;
+  /** The host turned bracketed paste and enhanced keyboard on before the first frame (entry.tsx), so the
+   *  mount must not write them again mid-frame. The unmount still turns them off. */
+  readonly inputModesEnabled?: boolean;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** Backend slash-command bridge (real registry). Injectable for tests; defaults to the live bridge. */
@@ -581,7 +584,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash, resumeCommand = (sessionId) => chatSessionResumeCommand([], sessionId) }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, inputModesEnabled = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash, resumeCommand = (sessionId) => chatSessionResumeCommand([], sessionId) }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -1486,7 +1489,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out);
+    // Fast boot leaves these to the mount while its frame may still be queued on the stream: they go through
+    // that stream (no fd, so no direct TTY write), after the frame. The output mask releases a held tail on the next write.
+    if (!inputModesEnabled) { out.write(BRACKETED_PASTE_ENABLE); enableKeyboardEnhance({ isTTY: true, write: (value) => out.write(value) }); }
     return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
   }, []);
 
@@ -2138,6 +2143,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // the exit still goes ahead
     }
   };
+  // The one place the exit hint shows: a HUD row for the exit window, never a transcript line, so
+  // repeated presses do not pile copies of it into the transcript.
+  const showCtrlCExitHint = (): void => {
+    setCtrlCExitHint(true);
+    clearTimeout(ctrlCExitHintTimerRef.current);
+    ctrlCExitHintTimerRef.current = setTimeout(() => setCtrlCExitHint(false), IDLE_CTRL_C_EXIT_WINDOW_MS);
+  };
   const exitSession = (): void => {
     cancelBridgedCommands();
     preserveDraftOnExit();
@@ -2148,11 +2160,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     exitWindowMs: IDLE_CTRL_C_EXIT_WINDOW_MS,
     onExit: exitSession,
     onArmed: () => {
-      // Idle at the prompt the global handler prints its own hint; everywhere else, say it here.
+      // Idle at the prompt the global handler decides (a draft clears instead of arming); everywhere else, say it here.
       if (!overlayActive && !state.status.busy) { return; }
-      setCtrlCExitHint(true);
-      clearTimeout(ctrlCExitHintTimerRef.current);
-      ctrlCExitHintTimerRef.current = setTimeout(() => setCtrlCExitHint(false), IDLE_CTRL_C_EXIT_WINDOW_MS);
+      showCtrlCExitHint();
     },
     onMouse: (event) => {
       if (!fullscreenWheel) { return false; }
@@ -2238,15 +2248,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // the card as `[<65;10;5M` text and landed in the draft that is sent to the model.
   const mouseOverlayActive = !approvalShown && (pagerOpen || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
   mouseOverlayActiveRef.current = mouseOverlayActive;
+  // Set by the first cleanup React runs on unmount (effects clean up in declaration order), so the mouse
+  // effect below can tell an overlay closing from the app going away.
+  const unmountingRef = useRef(false);
+  useEffect(() => () => { unmountingRef.current = true; }, []);
   useEffect(() => {
-    // Write the mode-set sequences straight to process.stdout (the same channel entry.tsx uses for the
-    // alt-screen enter/exit), NOT Ink's stdout — routing them through Ink would splice them into the
-    // rendered frame. Guarded on a real TTY so non-tty runs (tests, pipes) stay untouched. The cleanup
-    // fires on both close and unmount, so the pointer is never left captured at the prompt.
+    // Mid-session both writes go through the stdout stream, so they stay in order with the frame of the
+    // same commit (a writeSync to the fd could land inside a frame still queued on the stream). On
+    // unmount the disable goes to the TTY itself: the stream's output mask can hold back its trailing
+    // `l`, which then lands after the exit restore, on the main screen. Guarded on a real TTY so non-tty
+    // runs (tests, pipes) stay untouched. The cleanup fires on both close and unmount.
     const out = process.stdout;
     if (!mouseOverlayActive || out.isTTY !== true) { return; }
     out.write(MOUSE_ENABLE);
-    return () => { out.write(MOUSE_DISABLE); };
+    return () => {
+      if (unmountingRef.current) writeTtyControlSequence(out, MOUSE_DISABLE);
+      else out.write(MOUSE_DISABLE);
+    };
   }, [mouseOverlayActive]);
   // Leaving the wizard (finish or exit) prints a one-line recap of what remains, so "setup closed"
   // never silently strands a keyless user in front of a chat that can't answer.
@@ -2713,6 +2731,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (draft.length > 0) {
           lastIdleCtrlCRef.current = 0;
           inputGuard.disarmCtrlCExit();
+          clearTimeout(ctrlCExitHintTimerRef.current);
+          setCtrlCExitHint(false);
           // Undoable too: the Composer records the replaced draft, so ⌃Z brings it back.
           clearComposerDraft();
           setMessageDraft(undefined);
@@ -2725,7 +2745,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           exitSession();
         } else {
           lastIdleCtrlCRef.current = now;
-          dispatch({ type: "system", text: "press Ctrl-C again to exit (or type /exit)." });
+          showCtrlCExitHint();
         }
       }
       return;
@@ -3100,7 +3120,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     // `!cmd` quick-shell (Gemini CLI / Claude Code parity): run through the governed sandbox.
-    if (line.startsWith("!") && line.length > 1) {
+    // A bare `!` runs nothing and shows the quick-shell help, as in line mode; it is never a model turn.
+    if (line.startsWith("!")) {
       const cmd = full.slice(1).trim();
       dispatch({ type: "localEcho", text: line });
       if (controller.runShell !== undefined) {

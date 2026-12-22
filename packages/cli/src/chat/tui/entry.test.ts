@@ -8,6 +8,7 @@ import {
   createManagedTuiClientForHealthyEndpoint,
   createTerminalBenchReleaseLifecycleObserver,
   createTuiSimulationLifecycleObserver,
+  enterTuiTerminalModes,
   hasManagedTuiDaemonConfiguration,
   installTuiLifecycleCleanup,
   installTuiUnhandledRejectionHandler,
@@ -457,6 +458,29 @@ describe("managed TUI transport selection", () => {
     ).resolves.toBeUndefined();
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(createClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("enterTuiTerminalModes (terminal modes before the first frame)", () => {
+  it("turns on alt screen, bracketed paste and enhanced keyboard in order, before any frame, and says so", () => {
+    consumeKeyboardEnhanceRestore();
+    const writes: string[] = [];
+    const output = { isTTY: true, write: (value: string) => { writes.push(value); return true; } };
+    try {
+      expect(enterTuiTerminalModes(output, true)).toBe(true);
+      expect(writes.join("")).toBe("\x1b[?1049h\x1b[H\x1b[?2004h\x1b[>4;1m\x1b[>1u");
+      expect(isKeyboardEnhanceActive()).toBe(true);
+    } finally {
+      disableKeyboardEnhance(output);
+    }
+  });
+
+  it("off a terminal it writes no input modes, so the App does not count on them", () => {
+    consumeKeyboardEnhanceRestore();
+    const writes: string[] = [];
+    expect(enterTuiTerminalModes({ isTTY: false, write: (value: string) => { writes.push(value); return true; } }, false)).toBe(false);
+    expect(writes).toEqual([]);
+    expect(isKeyboardEnhanceActive()).toBe(false);
   });
 });
 
