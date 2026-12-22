@@ -16,13 +16,16 @@ afterEach(async () => {
 const ROWS = Array.from({ length: 2_000 }, (_, row) => `row-${row},value`).join("\n");
 
 function newFilesLane(): LaneMergeProvider {
-  const readRows = (checkout: string) => [{ name: "file_read", arguments: { path: `${checkout}/data/rows.csv`, offset: 1_990 } }];
+  const readRows = (checkout: string) => [
+    { name: "file_read", arguments: { path: `${checkout}/data/rows.csv`, offset: 1_990 } },
+  ];
   return new LaneMergeProvider({
-    lane: (checkout) => writeFiles(checkout, {
-      "a.txt": "changed by the lane\n",
-      "data/rows.csv": `${ROWS}\n`,
-      "data/logo.bin": Uint8Array.from([0, 1, 2, 0, 255]),
-    }),
+    lane: (checkout) =>
+      writeFiles(checkout, {
+        "a.txt": "changed by the lane\n",
+        "data/rows.csv": `${ROWS}\n`,
+        "data/logo.bin": Uint8Array.from([0, 1, 2, 0, 255]),
+      }),
     merge: readRows,
     other: readRows,
   });
@@ -34,10 +37,14 @@ function expectMergeTurnRead(provider: LaneMergeProvider): void {
   expect(provider.mergePrompt).toContain("?? data/logo.bin");
   expect(provider.mergePrompt).toContain("+row-0,value");
   expect(provider.mergePrompt).toMatch(/This turn can read the files under that path/);
-  expect(provider.results.filter((result) => result.turn === "merge").at(-1)?.text).toContain("row-1995,value");
+  expect(provider.results.filter((result) => result.turn === "merge").at(-1)?.text).toContain(
+    "row-1995,value",
+  );
   // The turn after it cannot: the grant ends with the merge turn.
   expect(provider.results.filter((result) => result.turn === "other").at(-1)?.text).toBeDefined();
-  expect(provider.results.filter((result) => result.turn === "other").at(-1)?.text).not.toContain("row-1995,value");
+  expect(provider.results.filter((result) => result.turn === "other").at(-1)?.text).not.toContain(
+    "row-1995,value",
+  );
 }
 
 describe("/merge-task: the merge turn reads the lane's new files from its checkout", () => {
@@ -52,8 +59,17 @@ describe("/merge-task: the merge turn reads the lane's new files from its checko
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
-      stdin: (async function* () { for (const line of ["/background coder make the data files", "/tasks", "/merge-task bg-1", "read the rows again", "/exit"]) yield line; })(),
-      confirm: async () => true
+      stdin: (async function* () {
+        for (const line of [
+          "/background coder make the data files",
+          "/tasks",
+          "/merge-task bg-1",
+          "read the rows again",
+          "/exit",
+        ])
+          yield line;
+      })(),
+      confirm: async () => true,
     });
     expectMergeTurnRead(provider);
   }, 60_000);
@@ -67,28 +83,56 @@ describe("/merge-task: the merge turn reads the lane's new files from its checko
     const controller = createLiveTuiController({
       io: { provider, memory: new InMemoryMemoryStore(), workspace },
       args: ["--model", "fixture", "--no-society-auto", "--lean"],
-      workspaceRoot: workspace
+      workspaceRoot: workspace,
     });
     controllers.push(controller);
     const handlers: TuiEventHandlers = {
-      onMessage: (message) => { messages.push(message); },
-      onStreamDelta: () => {}, onStreamEnd: () => {}, onTool: () => {}, onThinking: () => {}, onStatus: (status) => { busy = status.busy ?? busy; },
-      onApproval: (request) => { controller.resolveApproval(request.id, "once"); },
-      onModelOptions: () => {}, onSocietyTree: () => {}, onExit: () => {}
+      onMessage: (message) => {
+        messages.push(message);
+      },
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: (status) => {
+        busy = status.busy ?? busy;
+      },
+      onApproval: (request) => {
+        controller.resolveApproval(request.id, "once");
+      },
+      onModelOptions: () => {},
+      onSocietyTree: () => {},
+      onExit: () => {},
     };
     await controller.start(handlers);
     controller.setWorkflowMode?.("direct");
     controller.dispatchSlash!("/background coder make the data files");
     // A command is not taken while the previous one still holds the composer.
-    await vi.waitFor(() => {
-      expect(controller.listProcesses?.().some((entry) => entry.kind === "background-task" && entry.status === "done")).toBe(true);
-      expect(busy).toBe(false);
-    }, { timeout: 15_000 });
+    await vi.waitFor(
+      () => {
+        expect(
+          controller
+            .listProcesses?.()
+            .some((entry) => entry.kind === "background-task" && entry.status === "done"),
+        ).toBe(true);
+        expect(busy).toBe(false);
+      },
+      { timeout: 15_000 },
+    );
     controller.dispatchSlash!("/merge-task bg-1");
-    await vi.waitFor(() => expect(messages.some((message) => message.text.includes("merge receipt: merge-bg-1-"))).toBe(true), { timeout: 15_000 });
+    await vi.waitFor(
+      () =>
+        expect(
+          messages.some((message) => message.text.includes("merge receipt: merge-bg-1-")),
+        ).toBe(true),
+      { timeout: 15_000 },
+    );
     await vi.waitFor(() => expect(busy).toBe(false), { timeout: 15_000 });
     controller.submit("read the rows again");
-    await vi.waitFor(() => expect(provider.results.some((result) => result.turn === "other")).toBe(true), { timeout: 15_000 });
+    await vi.waitFor(
+      () => expect(provider.results.some((result) => result.turn === "other")).toBe(true),
+      { timeout: 15_000 },
+    );
     expectMergeTurnRead(provider);
   }, 60_000);
 });

@@ -1,16 +1,32 @@
 import { existsSync, rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { gitWorkspace, LaneMergeProvider, laneRuntime, runLane, writeFiles } from "./background-merge.test-helper.js";
-import { appendBackgroundMergeReceipt, formatBackgroundArtifact, formatBackgroundTasks, type ChatBackgroundArtifact } from "./background-tasks.js";
+import {
+  gitWorkspace,
+  LaneMergeProvider,
+  laneRuntime,
+  runLane,
+  writeFiles,
+} from "./background-merge.test-helper.js";
+import {
+  appendBackgroundMergeReceipt,
+  formatBackgroundArtifact,
+  formatBackgroundTasks,
+  type ChatBackgroundArtifact,
+} from "./background-tasks.js";
 import { removeBackgroundWorktree } from "./background-worktrees.js";
 
 const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
 
 async function laneWithoutCheckout(files: Readonly<Record<string, string | Uint8Array>>) {
   const workspace = gitWorkspace({ "a.txt": "base\n" });
   roots.push(workspace);
-  const { runtime } = await laneRuntime(workspace, new LaneMergeProvider({ lane: (checkout) => writeFiles(checkout, files) }));
+  const { runtime } = await laneRuntime(
+    workspace,
+    new LaneMergeProvider({ lane: (checkout) => writeFiles(checkout, files) }),
+  );
   const task = await runLane(runtime);
   const worktree = task.worktree!;
   await removeBackgroundWorktree({ workspaceRoot: workspace, worktree });
@@ -22,7 +38,10 @@ async function laneWithoutCheckout(files: Readonly<Record<string, string | Uint8
 
 describe("a task whose checkout is gone", () => {
   it("routes from the recorded diff and does not send the turn to a folder or branch that is gone", async () => {
-    const { task, worktree, routed } = await laneWithoutCheckout({ "a.txt": "lane\n", "new.txt": "new\n" });
+    const { task, worktree, routed } = await laneWithoutCheckout({
+      "a.txt": "lane\n",
+      "new.txt": "new\n",
+    });
     expect(routed.prompt).not.toContain(worktree.path);
     expect(routed.prompt).not.toContain(worktree.branch);
     expect(routed.prompt).toContain("checkout no longer exists");
@@ -38,7 +57,10 @@ describe("a task whose checkout is gone", () => {
 
   it("says which content the recorded diff does not hold", async () => {
     const { routed } = await laneWithoutCheckout({
-      "a.txt": "lane\n", "big.txt": "x\n".repeat(5_000), "logo.bin": Uint8Array.from([0, 1, 2]), "zz.txt": "last\n"
+      "a.txt": "lane\n",
+      "big.txt": "x\n".repeat(5_000),
+      "logo.bin": Uint8Array.from([0, 1, 2]),
+      "zz.txt": "last\n",
     });
     expect(routed.prompt).toContain("incomplete");
     expect(routed.prompt).toMatch(/do not recreate/i);
@@ -48,15 +70,37 @@ describe("a task whose checkout is gone", () => {
   it("offers no merge once everything is merged", async () => {
     const { workspace, runtime, task } = await laneWithoutCheckout({ "a.txt": "lane\n" });
     writeFiles(workspace, { "a.txt": "lane\n" });
-    await runtime.recordMergeReceipt({ taskId: task.id, artifactId: task.artifact!.id, turn: 1, deltas: [{ path: "a.txt", before: "base\n", after: "lane\n" }] });
+    await runtime.recordMergeReceipt({
+      taskId: task.id,
+      artifactId: task.artifact!.id,
+      turn: 1,
+      deltas: [{ path: "a.txt", before: "base\n", after: "lane\n" }],
+    });
     expect(formatBackgroundArtifact(task, false)).toContain("merged    : merge-bg-1-1");
     expect(formatBackgroundArtifact(task, false)).not.toContain("/merge-task");
     expect(formatBackgroundTasks([task], false)).not.toContain("/merge-task");
   });
 
   it("gives every merge receipt its own id when a resumed chat counts turns from the start again", () => {
-    const artifact: ChatBackgroundArtifact = { id: "artifact-bg-1", taskId: "bg-1", agent: "coder", scope: "all", task: "t", result: "r", createdAt: "x", carriedTurns: 0 };
-    const twice = appendBackgroundMergeReceipt(appendBackgroundMergeReceipt(appendBackgroundMergeReceipt(artifact, 1, []), 1, []), 1, []);
-    expect(twice.mergeReceipts?.map((receipt) => receipt.id)).toEqual(["merge-bg-1-1", "merge-bg-1-1-2", "merge-bg-1-1-3"]);
+    const artifact: ChatBackgroundArtifact = {
+      id: "artifact-bg-1",
+      taskId: "bg-1",
+      agent: "coder",
+      scope: "all",
+      task: "t",
+      result: "r",
+      createdAt: "x",
+      carriedTurns: 0,
+    };
+    const twice = appendBackgroundMergeReceipt(
+      appendBackgroundMergeReceipt(appendBackgroundMergeReceipt(artifact, 1, []), 1, []),
+      1,
+      [],
+    );
+    expect(twice.mergeReceipts?.map((receipt) => receipt.id)).toEqual([
+      "merge-bg-1-1",
+      "merge-bg-1-1-2",
+      "merge-bg-1-1-3",
+    ]);
   });
 });
