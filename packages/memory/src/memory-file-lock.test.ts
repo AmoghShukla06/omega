@@ -17,9 +17,10 @@ let directorySyncError: string | undefined;
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const wrappedOpen = async (...args: Parameters<typeof actual.open>) => {
     const handle = await actual.open(...args);
-    const target = String(args[0]);
+    const target = storePathOf(args[0]);
     const originalSync = handle.sync.bind(handle);
     handle.sync = async () => {
       events.push(`sync:${path.basename(target)}`);
