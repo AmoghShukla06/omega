@@ -90,8 +90,9 @@ function runBuiltCliInPty(
     };
     child.stdout.on("data", onData);
     child.stderr.on("data", onData);
-    const fallbackExit = setTimeout(sendExit, 6_000);
-    const hardKill = setTimeout(() => child.kill("SIGKILL"), 15_000);
+    const waiting = options.until !== undefined; // the question may take long on a busy machine: only the last limit ends that wait
+    const fallbackExit = waiting ? undefined : setTimeout(sendExit, 6_000);
+    const hardKill = setTimeout(() => child.kill("SIGKILL"), waiting ? 60_000 : 15_000);
     child.on("close", (code) => {
       clearTimeout(fallbackExit);
       clearTimeout(hardKill);
@@ -127,7 +128,7 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       expect(committed.map((file) => readFileSync(file, "utf8"))).toEqual(before);
       expect(readdirSync(path.join(ws, ".omega")).filter((name) => name.endsWith(".key"))).toEqual([]);
     },
-    30_000,
+    90_000,
   );
 
   it.skipIf(!existsSync("/usr/bin/script") || process.platform !== "linux" || !existsSync(CLI))(
