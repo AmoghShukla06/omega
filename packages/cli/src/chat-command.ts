@@ -2635,7 +2635,7 @@ async function runChatCommand(
     // Hand the test (or SIGINT wiring) a trigger bound to THIS turn's controller.
     io.onTurnStart?.(turn, () => controller.abort());
 
-    let lastCallContextTokens = 0;
+    let lastCallContextTokens = 0; const callUsage: ModelUsage[] = [], lostUsage: ModelUsage[] = []; // each answered call of the running attempt, and of the attempts that failed
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
     const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const oneShotPidController = oneShot
@@ -2699,7 +2699,7 @@ async function runChatCommand(
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
-          let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          lostUsage.push(...callUsage.splice(0)); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           for (;;) {
             const output = await turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
@@ -2717,7 +2717,7 @@ async function runChatCommand(
           signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
-            lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
+            lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0); if (response.usage !== undefined) callUsage.push(response.usage);
           },
           onModelStreamEvent: hooks.onModelStreamEvent,
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
@@ -2784,7 +2784,7 @@ async function runChatCommand(
       signalTurnController = undefined;
       turnSignalOwned = false;
     }
-    let { output, attempt, events, toolCalls, toolResults, streamed, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; // a stop a nested run caught still ends the turn
+    let { output, attempt, events, toolCalls, toolResults, streamed, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; sessionSpend.add(sumUsage(output === undefined ? [...lostUsage, ...callUsage] : lostUsage)); /* no finished run reports these calls */ // a stop a nested run caught still ends the turn
     const phase1ElapsedMs = Math.max(0, Date.now() - phase1StartedAtMs);
     let clthFusionTelemetry: ClthFusionTelemetry | undefined;
     if (
@@ -2955,7 +2955,7 @@ async function runChatCommand(
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
-      const message = runError instanceof Error ? runError.message : String(runError);
+      const noAnswer = turnWithoutAnswer(runError, cfgArgs); const message = noAnswer?.detail ?? (runError instanceof Error ? runError.message : String(runError));
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -2976,7 +2976,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(noAnswer !== undefined ? { noAnswer } : {}), canRetry: io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3675,13 +3675,20 @@ async function applyChatWorktreeLaunch(
 /** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */
 function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[]): RunOutput {
   if (earlier.length === 0) return output;
-  const usage: Record<string, unknown> = { ...output.usage };
-  for (const attempt of earlier) {
-    for (const [key, value] of Object.entries(attempt.usage ?? {})) {
-      if (typeof value === "number") usage[key] = (typeof usage[key] === "number" ? (usage[key] as number) : 0) + value;
-    }
-  }
+  const usage = sumUsage([output, ...earlier].map((attempt) => attempt.usage ?? {}));
   const contractVerification = [...earlier, output].map((attempt) => attempt.metadata?.contractVerification).filter((value) => value !== undefined).at(-1);
-  return { ...output, usage: usage as NonNullable<RunOutput["usage"]>, ...(contractVerification !== undefined ? { metadata: { ...output.metadata, contractVerification } } : {}) };
+  return { ...output, usage: usage!, ...(contractVerification !== undefined ? { metadata: { ...output.metadata, contractVerification } } : {}) };
 }
+
+/** The token counts of several calls or attempts added up; every other field is the first one's. Undefined for none. */
+function sumUsage([first, ...rest]: readonly ModelUsage[]): ModelUsage | undefined {
+  if (first === undefined) return undefined;
+  const usage: Record<string, unknown> = { ...first };
+  for (const [key, value] of rest.flatMap((other) => Object.entries(other))) {
+    if (typeof value === "number") usage[key] = (typeof usage[key] === "number" ? (usage[key] as number) : 0) + value;
+  }
+  return usage as ModelUsage;
+}
+
 import { contractVerificationFailure } from "./chat/contract-verification-failure.js";
+import { turnWithoutAnswer } from "./chat/turn-without-answer.js"; import type { ModelUsage } from "@omega/core";
