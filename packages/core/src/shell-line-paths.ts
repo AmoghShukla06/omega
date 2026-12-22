@@ -8,7 +8,8 @@
  *   each static `cd`/`pushd` target earlier in the line (both branches of `&&`/`||` count) — both
  *   lexically and the way the kernel resolves `..` through a symlink; each result goes through the
  *   sandbox's own protected-path matcher (which realpaths it). A path glued to an option counts too:
- *   `--file=.env`, `-f.env`; so does one after `@` or `:`, and the source of a volume mapping.
+ *   `--file=.env`, `-f.env`; so does one after `@` or `:`, the source of a volume mapping, and what
+ *   stands before the first wildcard of a quoted pattern (`find -name '.env*'`).
  * - A glob is expanded against the disk with bash's rules and every match is checked like a literal;
  *   independently, a pattern that could name a protected path by its spelling is
  *   treated as naming it (`.en?` names `.env`; `s?crets` names `secrets`).
@@ -165,12 +166,13 @@ export class ShellPathTracker {
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
       const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued];
       const pattern = options.opened !== true && /[*?[]/.test(field.literal);
-      for (const candidate of new Set(candidates.flatMap(namedPlaces).filter((entry) => entry.length > 0))) {
+      const named = pattern && options.excluded !== true ? candidates.map(patternName) : [];
+      for (const candidate of new Set([...named, ...candidates.flatMap(namedPlaces)].filter((entry) => entry.length > 0))) {
         for (const absolute of await this.resolve(candidate)) {
           if (!this.spend(1)) return;
           const matched = await protectedPathOf(absolute);
           if (matched === undefined) continue;
-          if (pattern && !(await lstat(absolute).then(() => true, () => false))) {
+          if (pattern && !named.includes(candidate) && !(await lstat(absolute).then(() => true, () => false))) {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
             continue;
           }
@@ -388,6 +390,15 @@ export function namedPlaces(word: string): string[] {
   const mapped = word.indexOf(":/");
   if (mapped > 0) out.push(word.slice(0, mapped));
   return out.filter((place) => place === word || (place.length <= 4_096 && !/[^/]{256}/.test(place))); // no file has a longer path or name
+}
+
+/**
+ * What a quoted pattern that a tool expands (`find -name '.env*'`) names: the text before its first wildcard, as a word on its
+ * own would. Not `.git`, since `.git*` is mostly `.gitignore`; a folder's contents (`.ssh/*`) are read by the check itself.
+ */
+function patternName(word: string): string {
+  const name = word.slice(0, Math.max(0, word.search(/[*?[]/))).replace(/\.$/, "");
+  return /(?:^|\/)\.git$|\/$/.test(name) ? "" : name;
 }
 
 const PLAIN_CD_OPTIONS = new Set(["-L", "-P", "--"]);
