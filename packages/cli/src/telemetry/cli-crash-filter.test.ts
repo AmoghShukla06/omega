@@ -1,4 +1,4 @@
-import { type AgentSpec, ToolRegistry, assertAgentContractReady, assertAgentSpec, assertAgentWorkflow, createAgentContract } from "@omega/core";
+import { type AgentSpec, ToolRegistry, assertAgentContractPolicy, assertAgentContractReady, assertAgentSpec, assertAgentWorkflow, createAgentContract } from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
 import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
@@ -96,9 +96,19 @@ describe("isExpectedCliUserError", () => {
         [invalidSpec({ id: "demo", name: "Demo", acmeKey: 1 }), "Invalid AgentSpec"],
         [blockedContract("acme_tool"), "Agent contract blocked"],
         [thrownBy(() => assertAgentWorkflow({ id: "demo", acmeKey: 1 })), "Invalid AgentWorkflow"],
+        [
+          thrownBy(() =>
+            assertAgentContractPolicy({
+              status: "failed",
+              policyId: "acme\nreview",
+              effectiveIssues: [{ severity: "error", code: "policy.x", path: "$.tools", message: "acme" }],
+            } as never),
+          ),
+          "Agent contract policy",
+        ],
       ];
       for (const [error, heading] of refusals) {
-        expect(error.message.startsWith(`${heading}:\n`)).toBe(true);
+        expect(error.message.startsWith(heading)).toBe(true);
         for (const reported of [error, new Error(`Worker died: ${error.message}`), new TypeError(error.message)]) {
           const report = buildScrubbedCrashReport(reported);
           const prefix = reported.message.slice(0, reported.message.indexOf(heading));

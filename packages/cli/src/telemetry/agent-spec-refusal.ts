@@ -4,10 +4,10 @@ const AGENT_SPEC_REFUSAL = /^(?:Agent contract blocked|Invalid AgentSpec):\n/u;
 const INVALID_AGENT_SPEC = "Invalid AgentSpec:\n";
 /**
  * A heading of core's that a list of reasons follows (`Invalid AgentSpec`, `Invalid AgentWorkflow`, `Agent contract
- * blocked` and the like), and the reasons.
+ * blocked` and the like), and the reasons. The id that `Agent contract policy '<id>' failed` quotes counts as a reason.
  */
 const REFUSAL_REASONS =
-  /(Agent contract blocked|Agent contract policy '[^'\n]{0,200}' failed|Invalid [A-Za-z][A-Za-z ]{0,60}):\n[\s\S]*/u;
+  /(Agent contract policy(?= ')|(?:Agent contract blocked|Invalid [A-Za-z][A-Za-z ]{0,60})(?=:\n))[\s\S]*/u;
 /** How the CLI starts the error for a run record from a server whose agent spec is invalid (omega-server-client.ts). */
 export const SERVER_RECORD_SPEC_REFUSAL =
   "Omega server returned a run record with an invalid agent spec: ";
