@@ -52,7 +52,8 @@ export interface AgentMailboxRoutesOptions {
 }
 
 export interface AgentMailboxRoutes {
-  readonly store: AgentMailboxStore;
+  /** The mailbox store, opened on first use. */
+  store(): AgentMailboxStore;
   matches(pathname: string): boolean;
   handle(context: ServeMountContext): Promise<void>;
   close(): void;
@@ -207,19 +208,22 @@ export function createAgentMailboxRoutes(
   options: AgentMailboxRoutesOptions = {},
 ): AgentMailboxRoutes {
   const now = options.now ?? Date.now;
-  const store: AgentMailboxStore =
-    options.store ??
-    (options.postgres !== undefined
-      ? new PostgresAgentMailboxStore({ streamId: MAILBOX_STREAM, ...options.postgres })
-      : options.databasePath !== undefined
-        ? new PostgresAgentMailboxStore({
-            streamId: MAILBOX_STREAM,
-            eventStore: createWorkQueueSqliteEventStore({
-              databasePath: options.databasePath,
+  // Opened on the first mailbox request, so a server that never uses mailboxes opens no connection and creates no table.
+  let opened: AgentMailboxStore | undefined;
+  const store = (): AgentMailboxStore =>
+    (opened ??=
+      options.store ??
+      (options.postgres !== undefined
+        ? new PostgresAgentMailboxStore({ streamId: MAILBOX_STREAM, ...options.postgres })
+        : options.databasePath !== undefined
+          ? new PostgresAgentMailboxStore({
               streamId: MAILBOX_STREAM,
-            }),
-          })
-        : new InMemoryAgentMailboxStore());
+              eventStore: createWorkQueueSqliteEventStore({
+                databasePath: options.databasePath,
+                streamId: MAILBOX_STREAM,
+              }),
+            })
+          : new InMemoryAgentMailboxStore()));
   const maxInbox =
     Number.isSafeInteger(options.maxInboxSize) && options.maxInboxSize! > 0
       ? options.maxInboxSize!
@@ -274,7 +278,7 @@ export function createAgentMailboxRoutes(
 
   /** A non-operator principal sees and uses only sessions that list it. */
   const session = async (caller: Caller, id: string): Promise<AgentMailboxSession> => {
-    const found = await store.getSession(id);
+    const found = await store().getSession(id);
     if (
       found === undefined ||
       (caller.self !== undefined &&
@@ -338,7 +342,7 @@ export function createAgentMailboxRoutes(
       );
     const deliveryId = typeof body.id === "string" ? body.id : undefined;
     // A resend (same id, sender, recipient and content) gets the stored delivery back, spending no rate or inbox room.
-    const stored = deliveryId === undefined ? undefined : await store.getDelivery(deliveryId);
+    const stored = deliveryId === undefined ? undefined : await store().getDelivery(deliveryId);
     if (stored !== undefined) {
       if (
         stored.sessionId !== sessionId ||
@@ -351,14 +355,14 @@ export function createAgentMailboxRoutes(
       return;
     }
     consumeRate(from.id);
-    const held = await store.listDeliveries({
+    const held = await store().listDeliveries({
       toId: to.id,
       statuses: ["queued", "claimed"],
       limit: maxInbox,
     });
     if (held.length >= maxInbox)
       throw new MailboxHttpError("inbox_full", 429, "The recipient's inbox is full.");
-    const delivery = await store.appendDelivery(
+    const delivery = await store().appendDelivery(
       {
         sessionId,
         message,
@@ -389,7 +393,7 @@ export function createAgentMailboxRoutes(
     const claimer =
       caller.self ??
       (body.claimer === undefined ? recipient : referenceOf(body.claimer, "claimer"));
-    const delivery = await store.claimNextDelivery(
+    const delivery = await store().claimNextDelivery(
       {
         sessionId,
         toId: recipient.id,
@@ -418,10 +422,21 @@ export function createAgentMailboxRoutes(
 
   const acknowledge = async (context: ServeMountContext, caller: Caller, deliveryId: string) => {
     const body = await readBody(context.req);
-    const current = await store.getDelivery(deliveryId);
+    const current = await store().getDelivery(deliveryId);
     if (current === undefined)
       throw new MailboxHttpError("not_found", 404, "Agent mailbox delivery not found.");
     await session(caller, current.sessionId);
+    // A principal acknowledges only mail addressed to it or claimed by it.
+    if (
+      caller.self !== undefined &&
+      current.message.to.id !== caller.self.id &&
+      current.claimedBy?.id !== caller.self.id
+    )
+      throw new MailboxHttpError(
+        "agent_mailbox_peer_not_allowed",
+        403,
+        "Only the recipient or the claimant may acknowledge this delivery.",
+      );
     const by =
       caller.self ??
       (body.by === undefined ? (current.claimedBy ?? OPERATOR) : referenceOf(body.by, "by"));
@@ -437,7 +452,7 @@ export function createAgentMailboxRoutes(
       ...listOf("artifactRefs", body.artifactRefs),
       ...(objectOf(body.metadata) === undefined ? {} : { metadata: body.metadata as JsonObject }),
     };
-    const delivery = await store.acknowledgeDelivery(deliveryId, acknowledgement, { caller: by });
+    const delivery = await store().acknowledgeDelivery(deliveryId, acknowledgement, { caller: by });
     publish(delivery);
     context.sendJson(200, { delivery }, false, headersOf(context));
   };
@@ -445,7 +460,7 @@ export function createAgentMailboxRoutes(
   const events = async (context: ServeMountContext, caller: Caller, sessionId: string) => {
     context.req.resume();
     await session(caller, sessionId);
-    const snapshot = await store.snapshot(sessionId);
+    const snapshot = await store().snapshot(sessionId);
     const header = context.req.headers["last-event-id"];
     const after = typeof header === "string" && /^\d+$/u.test(header) ? Number(header) : -1;
     context.res.writeHead(200, {
@@ -473,7 +488,7 @@ export function createAgentMailboxRoutes(
       const { method, pathname } = context;
       if (pathname === "/agent-mailboxes" && method === "POST") {
         const body = await readBody(context.req);
-        const created = await store.saveSession(body as unknown as CreateAgentMailboxSessionInput);
+        const created = await store().saveSession(body as unknown as CreateAgentMailboxSessionInput);
         context.sendJson(201, { agentMailbox: created }, false, headersOf(context));
         return;
       }
@@ -490,7 +505,7 @@ export function createAgentMailboxRoutes(
         await session(caller, snapshotId);
         context.sendJson(
           200,
-          { snapshot: await store.snapshot(snapshotId) },
+          { snapshot: await store().snapshot(snapshotId) },
           false,
           headersOf(context),
         );
@@ -524,7 +539,7 @@ export function createAgentMailboxRoutes(
       for (const listeners of subscribers.values())
         for (const response of listeners) response.end();
       subscribers.clear();
-      if (options.store === undefined) store.close?.();
+      if (options.store === undefined) opened?.close?.();
     },
   };
 }

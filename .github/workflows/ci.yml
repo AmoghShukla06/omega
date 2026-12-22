@@ -498,8 +498,9 @@ jobs:
           retention-days: 30
 
   # The PostgreSQL work-queue event store against a real server. The unit tests stand in for the client;
-  # this job runs packages/core/src/harness-os-process-queue.postgres.integration.test.ts, which is
-  # skipped wherever OMEGA_TEST_POSTGRES_URL is unset. psql comes with the ubuntu-24.04 image.
+  # this job runs packages/core/src/harness-os-process-queue.postgres.integration.test.ts and
+  # agent-mailbox.postgres.integration.test.ts, which are skipped wherever OMEGA_TEST_POSTGRES_URL is
+  # unset. psql comes with the ubuntu-24.04 image.
   postgres:
     runs-on: ubuntu-24.04
     permissions:
@@ -544,7 +545,7 @@ jobs:
       - name: Run the work-queue Postgres store against PostgreSQL
         env:
           OMEGA_TEST_POSTGRES_URL: postgresql://postgres:omega-ci@localhost:5432/postgres?sslmode=disable
-        run: pnpm --filter @omega/core exec vitest run src/harness-os-process-queue.postgres.integration.test.ts src/harness-os-process-queue-writers.test.ts
+        run: pnpm --filter @omega/core exec vitest run src/harness-os-process-queue.postgres.integration.test.ts src/harness-os-process-queue-writers.test.ts src/agent-mailbox.postgres.integration.test.ts
 
   # The container sandbox tests skip themselves without a Docker daemon and a dedicated test uid, so
   # the verify job above never runs them. This job gives them both on the runner's Docker, then
