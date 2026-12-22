@@ -397,7 +397,7 @@ export function createTelegramPoller(options: TelegramPollerOptions): TelegramPo
       void loop();
       return true;
     },
-    async stop(graceMs?: number): Promise<number> { running = false; calls.closePoll(); const unsettled = (await concurrent?.finish(graceMs)) ?? 0; if (graceMs !== undefined) calls.closeDeliveries(); return unsettled; }
+    async stop(graceMs?: number): Promise<number> { running = false; calls.closePoll(); const unsettled = (await concurrent?.finish(graceMs)) ?? 0; if (graceMs !== undefined) { calls.closeDeliveries(); concurrent?.releaseUndelivered(); } return unsettled; } // released only now: until its call is closed, a reply can still be accepted
   };
 }
 
@@ -435,7 +435,7 @@ function concurrentPollCycle(deps: {
   readonly sleep: (ms: number) => Promise<void>;
   readonly deliver: (event: MessageEvent) => Promise<void>; readonly release: (event: MessageEvent) => void;
   readonly onDispatchError?: (event: MessageEvent, error: unknown) => void;
-}): { cycle(): Promise<void>; finish(graceMs?: number): Promise<number> } {
+}): { cycle(): Promise<void>; finish(graceMs?: number): Promise<number>; releaseUndelivered(): void } {
   const inFlight = new Map<number, Promise<void>>(), undelivered = new Map<number, MessageEvent>();
   const started = new Set<number>();
   let next = 0, confirmed = 0; const unconfirmed = (): number => inFlight.size > 0 ? Math.min(...inFlight.keys()) : next;
@@ -473,7 +473,7 @@ function concurrentPollCycle(deps: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([Promise.all(inFlight.values()), new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
     clearTimeout(timer);
-    const unsettled = inFlight.size, offset = unconfirmed(); for (const event of undelivered.values()) deps.release(event); // Telegram sends these again
+    const unsettled = inFlight.size, offset = unconfirmed();
     if (offset > confirmed) {
       // Only the next getUpdates confirms a settled message. Without this last one, Telegram sends an answered message again.
       const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&limit=1&timeout=0&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;
@@ -481,7 +481,7 @@ function concurrentPollCycle(deps: {
     }
     return unsettled;
   };
-  return { cycle, finish };
+  return { cycle, finish, releaseUndelivered: () => { for (const event of undelivered.values()) deps.release(event); } };
 }
 
 /** How long the last `getUpdates` of a stop may take. */

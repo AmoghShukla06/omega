@@ -66,7 +66,9 @@ async function startWorld() {
   const sent: string[] = [];
   const asked: string[] = [];
   const held: ServerResponse[] = [];
-  const holdSends = { on: false };
+  const holdSends = { on: false, waiting: [] as Array<() => void> };
+  /** A stop's last getUpdates takes 0.9 s, and the sends still held are accepted `acceptAfterMs` into it. */
+  const lastConfirmation = { acceptAfterMs: undefined as number | undefined, seen: 0 };
   const model = { answers: false, waiting: [] as Array<() => void> };
   const telegram = createServer(
     (req, res) =>
@@ -89,6 +91,16 @@ async function startWorld() {
             },
           }));
           signal.changed();
+          if (
+            lastConfirmation.acceptAfterMs !== undefined &&
+            url.searchParams.get("limit") === "1"
+          ) {
+            lastConfirmation.seen += 1;
+            setTimeout(() => {
+              for (const accept of holdSends.waiting.splice(0)) accept();
+            }, lastConfirmation.acceptAfterMs);
+            await new Promise((done) => setTimeout(done, 900));
+          }
           if (result.length > 0 || url.searchParams.get("timeout") === "0")
             return json(res, { ok: true, result });
           held.push(res);
@@ -102,8 +114,9 @@ async function startWorld() {
         if (url.pathname.endsWith("/sendMessage")) {
           sent.push((JSON.parse(body) as { text: string }).text);
           signal.changed();
-          if (holdSends.on) return; // never answered
-          return json(res, { ok: true, result: { message_id: 1 } });
+          const accept = (): void => json(res, { ok: true, result: { message_id: 1 } });
+          if (holdSends.on) return void holdSends.waiting.push(accept); // not answered until a test accepts it
+          return accept();
         }
         return json(res, { ok: true, result: true });
       })().catch(() => res.destroy()),
@@ -166,6 +179,7 @@ async function startWorld() {
     asked,
     held,
     holdSends,
+    lastConfirmation,
     model,
     until: signal.until,
     /** What a second copy of this bot does when it runs message `id`: it records it in the store both copies use. */
@@ -388,6 +402,35 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     next.kill("SIGTERM");
     expect(await next.exit()).toEqual({ code: 0, signal: null });
   });
+
+  it.each([100, 300, 600])(
+    "answers once when Telegram accepts a reply %i ms into the last confirmation",
+    { timeout: 180_000 },
+    async (acceptAfterMs) => {
+      const w = (world = await startWorld());
+      w.model.answers = true;
+      w.holdSends.on = true;
+      w.lastConfirmation.acceptAfterMs = acceptAfterMs;
+      w.message(1, "one");
+      w.message(2, "two");
+      const bot = await w.start();
+      await w.until("both replies on their way", () => w.holdSends.waiting.length === 2);
+      bot.kill("SIGTERM");
+      await new Promise((done) => setTimeout(done, 500));
+      w.holdSends.waiting.shift()!(); // the first is accepted in time, so the stop has something to confirm
+      expect(await bot.exit()).toEqual({ code: 0, signal: null });
+      expect(w.lastConfirmation.seen).toBe(1);
+      expect(w.holdSends.waiting).toEqual([]);
+
+      w.holdSends.on = false;
+      w.lastConfirmation.acceptAfterMs = undefined;
+      const next = await w.start();
+      await w.until("both messages settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual(["re:one", "re:two"]);
+      next.kill("SIGTERM");
+      expect(await next.exit()).toEqual({ code: 0, signal: null });
+    },
+  );
 
   it("leaves a message alone that a second copy of the bot already ran", {
     timeout: 180_000,
