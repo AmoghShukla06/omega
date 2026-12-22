@@ -494,15 +494,19 @@ describe("each way to a model reads the policy at that moment", () => {
     ["every model while the settings cannot be read", "{ not json"],
   ];
 
-  it.each(cases)("/model in the full-screen chat refuses %s", async (_name, policy) => {
-    const chat = world({});
-    const { controller, said } = await chat.tui(["--backend", "corp"]);
-    chat.setPolicy(policy);
-    controller.dispatchSlash!("/model corp-other");
-    await vi.waitFor(() => expect(said()).toMatch(blocked), { timeout: 10_000 });
-    expect(said()).not.toMatch(/status\s*: switched/u);
-    expect(chat.sent).not.toContain(OTHER);
-  }, 60_000);
+  it.each(cases)(
+    "/model in the full-screen chat refuses %s",
+    async (_name, policy) => {
+      const chat = world({});
+      const { controller, said } = await chat.tui(["--backend", "corp"]);
+      chat.setPolicy(policy);
+      controller.dispatchSlash!("/model corp-other");
+      await vi.waitFor(() => expect(said()).toMatch(blocked), { timeout: 10_000 });
+      expect(said()).not.toMatch(/status\s*: switched/u);
+      expect(chat.sent).not.toContain(OTHER);
+    },
+    60_000,
+  );
 
   const lineSwitch = async (backend: string, target: string, policy?: object | string) => {
     const chat = world({});
@@ -521,12 +525,16 @@ describe("each way to a model reads the policy at that moment", () => {
     expect(models, out).toContain("other-model");
   }, 60_000);
 
-  it.each(cases)("/model in line mode refuses %s", async (_name, policy) => {
-    const { out, models } = await lineSwitch("together", "other-model", policy);
-    expect(out).toMatch(blocked);
-    expect(models).toContain(SLASH_MODEL);
-    expect(models).not.toContain("other-model");
-  }, 60_000);
+  it.each(cases)(
+    "/model in line mode refuses %s",
+    async (_name, policy) => {
+      const { out, models } = await lineSwitch("together", "other-model", policy);
+      expect(out).toMatch(blocked);
+      expect(models).toContain(SLASH_MODEL);
+      expect(models).not.toContain("other-model");
+    },
+    60_000,
+  );
 
   it("/model in line mode never switches a custom provider, whatever the policy", async () => {
     const { out, models } = await lineSwitch("corp", "corp-other");
@@ -535,35 +543,55 @@ describe("each way to a model reads the policy at that moment", () => {
     expect(models).not.toContain("corp-other");
   }, 60_000);
 
-  it.each(cases)("--model at launch refuses %s", async (_name, policy) => {
-    const chat = world(policy);
-    const { code, out } = await chat.line(["--backend", "corp", "--model", "corp-other"]);
-    expect(code, out).toBe(2);
-    expect(out).toMatch(blocked);
-    expect(chat.sent).toEqual([]);
-  }, 60_000);
+  it.each(cases)(
+    "--model at launch refuses %s",
+    async (_name, policy) => {
+      const chat = world(policy);
+      const { code, out } = await chat.line(["--backend", "corp", "--model", "corp-other"]);
+      expect(code, out).toBe(2);
+      expect(out).toMatch(blocked);
+      expect(chat.sent).toEqual([]);
+    },
+    60_000,
+  );
 
-  it.each(cases)("omega setup on a local server refuses %s and saves nothing", async (_name, policy) => {
-    const chat = world(policy, { TOGETHER_API_KEY: "" });
-    const { code, out, saved } = await chat.setup();
-    expect(code, out).not.toBe(0);
-    expect(out).toMatch(blocked);
-    expect(saved).toBe(false);
-  }, 60_000);
+  it.each(cases)(
+    "omega setup on a local server refuses %s and saves nothing",
+    async (_name, policy) => {
+      const chat = world(policy, { TOGETHER_API_KEY: "" });
+      const { code, out, saved } = await chat.setup();
+      expect(code, out).not.toBe(0);
+      expect(out).toMatch(blocked);
+      expect(saved).toBe(false);
+    },
+    60_000,
+  );
 
   const failOver = async (policy?: object | string) => {
-    const chat = world({}, {
-      OPENROUTER_API_KEY: "openrouter-stub",
-      TOGETHER_API_KEY: "",
-      OLLAMA_HOST: "http://127.0.0.1:9",
-    });
-    const { controller, said, settled } = await chat.tui(["--backend", "corp", "--max-retries", "2"]);
+    const chat = world(
+      {},
+      {
+        OPENROUTER_API_KEY: "openrouter-stub",
+        TOGETHER_API_KEY: "",
+        OLLAMA_HOST: "http://127.0.0.1:9",
+      },
+    );
+    const { controller, said, settled } = await chat.tui([
+      "--backend",
+      "corp",
+      "--max-retries",
+      "2",
+    ]);
     controller.setWorkflowMode?.("direct");
     if (policy !== undefined) chat.setPolicy(policy);
     chat.down.host = "corp.test";
     controller.submit("hello");
     await vi.waitFor(() => expect(settled(), said()).toBe(true), { timeout: 40_000 });
-    return { said, sent: chat.sent, other: chat.sent.filter((call) => !call.startsWith("corp.test|")) };
+    return {
+      said,
+      sent: chat.sent,
+      other: chat.sent.filter((call) => !call.startsWith("corp.test|")),
+    };
   };
 
   it("a provider that fails hands the turn to another when the policy allows it", async () => {
@@ -572,10 +600,14 @@ describe("each way to a model reads the policy at that moment", () => {
     expect(said()).toContain("switched to OpenRouter");
   }, 60_000);
 
-  it.each(cases)("a provider that fails never hands the turn to %s", async (_name, policy) => {
-    const { said, sent, other } = await failOver(policy);
-    expect(sent.length, said()).toBeGreaterThan(0);
-    expect(other).toEqual([]);
-    expect(said()).not.toContain("switched to");
-  }, 60_000);
+  it.each(cases)(
+    "a provider that fails never hands the turn to %s",
+    async (_name, policy) => {
+      const { said, sent, other } = await failOver(policy);
+      expect(sent.length, said()).toBeGreaterThan(0);
+      expect(other).toEqual([]);
+      expect(said()).not.toContain("switched to");
+    },
+    60_000,
+  );
 });
