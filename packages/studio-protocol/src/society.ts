@@ -7,7 +7,7 @@
 //
 // Browser-safe: no Node or `@omega/core` imports at runtime (core types only).
 
-import type { Charter, RunSocietyTreeOptions, SocietyCandidate, SocietyTreeResult } from "@omega/core";
+import type { Charter, RunSocietyTreeOptions, SocietyCandidate, SocietyTreeResult, SocietyTreeStreamEvent } from "@omega/core";
 import { isJsonObject, type JsonObject } from "./json.js";
 
 export const STUDIO_SOCIETY_ENTRY_KIND = "society";
@@ -78,6 +78,52 @@ export interface StudioSocietyEndFrame extends FrameBase {
 }
 
 export type StudioSocietyFrame = StudioSocietyStartFrame | StudioSocietyEventFrame | StudioSocietyBidFrame | StudioSocietyFormedFrame | StudioSocietyEndFrame;
+
+/** Metadata shared by the incremental board and the canonical society stream. */
+export interface SocietyBoardEventMetadata extends JsonObject {
+  readonly memberId?: string;
+  readonly agentId?: string;
+  readonly taskId?: string;
+  readonly subtaskId?: string;
+  readonly objective?: string;
+  readonly role?: string;
+  readonly team?: string;
+  readonly squad?: string;
+  readonly text?: string;
+  readonly line?: string;
+  readonly summary?: string;
+  readonly detail?: string;
+  readonly note?: string;
+  readonly reason?: string;
+  readonly action?: string;
+  readonly control?: string;
+  readonly placement?: string;
+  readonly driver?: string;
+  readonly host?: string;
+  readonly steerId?: string;
+  readonly attempt?: number;
+  readonly tokens?: number;
+  readonly tokensDelta?: number;
+  readonly tokenDelta?: number;
+  readonly usd?: number;
+  readonly usdDelta?: number;
+  readonly costUsd?: number;
+  readonly spendUsd?: number;
+  readonly budgetUsd?: number;
+  readonly spendCapUsd?: number;
+  readonly capUsd?: number;
+  readonly ok?: boolean;
+  readonly success?: boolean;
+  readonly awaitingApproval?: boolean;
+  readonly overBudget?: boolean;
+  readonly budgetExceeded?: boolean;
+}
+
+/** A board accepts the canonical event plus the control kind introduced by the board protocol. */
+export type SocietyBoardEvent = Omit<SocietyTreeStreamEvent, "kind" | "metadata"> & {
+  readonly kind: string;
+  readonly metadata?: SocietyBoardEventMetadata | null;
+};
 
 /** The society step's output: how the society ended. */
 export interface StudioSocietyResult {
@@ -222,27 +268,137 @@ export interface StudioSocietyFold {
   readonly reason: string | null;
 }
 
-type MutableMember = { -readonly [K in keyof StudioSocietyMemberFold]: StudioSocietyMemberFold[K] };
-type MutableNode = { -readonly [K in keyof StudioSocietyNodeFold]: StudioSocietyNodeFold[K] };
+interface MutableMember {
+  memberId: string;
+  name: string | null;
+  role: string | null;
+  roles: Array<{ nodeId: string; role: string }>;
+  bids: StudioSocietyBid[];
+  holding: Array<{ nodeId: string; subtaskId: string | null; objective: string | null }>;
+  messages: StudioSocietyMessage[];
+  tasks: { given: number; completed: number; failed: number };
+  outputCharacters: number;
+}
+
+interface MutableNode {
+  nodeId: string;
+  parentId: string | null;
+  goal: string | null;
+  depthRemaining: number | null;
+  status: "active" | "contracted";
+  verified: boolean | null;
+  members: Array<{ memberId: string; role: string }> | null;
+  firstFrame: number;
+  lastFrame: number;
+}
+
+interface FoldSnapshot {
+  readonly position: number;
+  readonly society: string | null;
+  /** Shares each member's append-only `messages` array with the live state; `messageLengths` marks its end here. */
+  readonly state: FoldState;
+  readonly messageLengths: ReadonlyMap<string, number>;
+}
+
+/** How a society fold model keeps checkpoints for the scrubber. */
+export interface StudioSocietyFoldModelOptions {
+  /** Checkpoint interval for scrubber restores. Larger values use less memory. */
+  readonly snapshotEvery?: number;
+  /**
+   * Maximum number of checkpoints retained, in addition to the live state. A full set thins to every other checkpoint
+   * and doubles the interval, so the checkpoints always span the whole log.
+   */
+  readonly maxSnapshots?: number;
+}
+
+/**
+ * Incremental society fold shared by the live screen and scrubber.
+ *
+ * Appending frames applies only the new frames. Scrubbing restores the closest retained checkpoint and
+ * replays its short suffix, rather than folding the complete prefix on every slider movement.
+ */
+export class StudioSocietyFoldModel {
+  private readonly firstSnapshotEvery: number;
+  private snapshotEvery: number;
+  private readonly maxSnapshots: number;
+  private items: readonly StudioSocietyFrame[] = [];
+  private applied = 0;
+  private society: string | null = null;
+  private state: FoldState = freshState();
+  private snapshots: FoldSnapshot[] = [];
+
+  public constructor(options: StudioSocietyFoldModelOptions = {}) {
+    this.firstSnapshotEvery = Math.max(1, Math.floor(options.snapshotEvery ?? 256));
+    this.snapshotEvery = this.firstSnapshotEvery;
+    this.maxSnapshots = Math.max(1, Math.floor(options.maxSnapshots ?? 64));
+  }
+
+  public get size(): number { return this.applied; }
+
+  public setItems(items: readonly StudioSocietyFrame[]): this {
+    const changedPrefix = this.items.length > 0 &&
+      (items.length < this.applied || items[0] !== this.items[0] || items[this.applied - 1] !== this.items[this.applied - 1]);
+    if (changedPrefix) this.reset();
+    this.items = items;
+    for (let index = this.applied; index < items.length; index += 1) {
+      this.apply(items[index]!);
+      this.applied = index + 1;
+      if (this.applied % this.snapshotEvery === 0) this.saveSnapshot();
+    }
+    return this;
+  }
+
+  public at(position: number): StudioSocietyFold {
+    const target = Math.max(0, Math.min(this.applied, Math.floor(position)));
+    if (target === this.applied) return foldOf(this.society, this.state);
+    const checkpoint = [...this.snapshots].reverse().find((entry) => entry.position <= target);
+    let state = checkpoint === undefined ? freshState() : cloneState(checkpoint.state, checkpoint.messageLengths);
+    let society = checkpoint?.society ?? null;
+    const start = checkpoint?.position ?? 0;
+    for (let index = start; index < target; index += 1) {
+      const frame = this.items[index]!;
+      if (frame.society !== society) { society = frame.society; state = freshState(); }
+      if (frame.frame <= state.lastFrame) continue;
+      state.lastFrame = frame.frame;
+      state.frames += 1;
+      applyFrame(state, frame);
+    }
+    return foldOf(society, state);
+  }
+
+  private apply(frame: StudioSocietyFrame): void {
+    if (frame.society !== this.society) { this.society = frame.society; this.state = freshState(); }
+    if (frame.frame <= this.state.lastFrame) return;
+    this.state.lastFrame = frame.frame;
+    this.state.frames += 1;
+    applyFrame(this.state, frame);
+  }
+
+  private saveSnapshot(): void {
+    // Messages are append-only, so a checkpoint keeps each member's array by reference and its length, not a copy:
+    // 64 checkpoints of a 5,000-member run cost 64 small maps, not 64 copies of every message.
+    const messageLengths = new Map([...this.state.members].map(([id, member]) => [id, member.messages.length] as const));
+    this.snapshots.push({ position: this.applied, society: this.society, state: cloneState(this.state, "share"), messageLengths });
+    if (this.snapshots.length > this.maxSnapshots) {
+      this.snapshots = this.snapshots.filter((_, index) => index % 2 === 1);
+      this.snapshotEvery *= 2;
+    }
+  }
+
+  private reset(): void {
+    this.items = [];
+    this.applied = 0;
+    this.society = null;
+    this.state = freshState();
+    this.snapshots = [];
+    this.snapshotEvery = this.firstSnapshotEvery;
+  }
+}
 
 /** Folds society frames in order. A frame of a new execution starts over; one already folded is skipped. */
 export function foldStudioSociety(frames: Iterable<StudioSocietyFrame>): StudioSocietyFold {
-  let society: string | null = null;
-  let state = freshState();
-  for (const frame of frames) {
-    if (frame.society !== society) { society = frame.society; state = freshState(); }
-    if (frame.frame <= state.lastFrame) continue;
-    state.lastFrame = frame.frame;
-    state.frames += 1;
-    applyFrame(state, frame);
-  }
-  const roots = [...state.nodes.values()].filter((node) => node.parentId === null);
-  return {
-    society, goal: state.goal, rootNodeId: state.rootNodeId ?? roots[0]?.nodeId ?? null,
-    nodes: [...state.nodes.values()], members: [...state.members.values()], roles: state.roles,
-    frames: state.frames, events: state.events, lastSequence: state.lastSequence, contiguous: state.contiguous,
-    ended: state.end !== undefined, succeeded: state.end?.succeeded ?? null, reason: state.end?.reason ?? null
-  };
+  const items = [...frames];
+  return new StudioSocietyFoldModel({ snapshotEvery: Math.max(items.length, 1) }).setItems(items).at(items.length);
 }
 
 function freshState() {
@@ -254,6 +410,62 @@ function freshState() {
 }
 type FoldState = ReturnType<typeof freshState>;
 
+/** A copy of the fold state. Messages are shared (`"share"`, for a checkpoint) or cut to a checkpoint's lengths. */
+function cloneState(source: FoldState, messages: "share" | ReadonlyMap<string, number>): FoldState {
+  const nodes = new Map<string, MutableNode>();
+  for (const [id, nodeValue] of source.nodes) {
+    nodes.set(id, { ...nodeValue, members: nodeValue.members?.map((item) => ({ ...item })) ?? null });
+  }
+  const members = new Map<string, MutableMember>();
+  for (const [id, memberValue] of source.members) {
+    members.set(id, {
+      ...memberValue,
+      roles: memberValue.roles.map((item) => ({ ...item })),
+      bids: memberValue.bids.map((item) => ({ ...item })),
+      holding: memberValue.holding.map((item) => ({ ...item })),
+      messages: messages === "share" ? memberValue.messages : memberValue.messages.slice(0, messages.get(id) ?? memberValue.messages.length),
+      tasks: { ...memberValue.tasks }
+    });
+  }
+  return {
+    ...source,
+    nodes,
+    members,
+    roles: [...source.roles],
+    end: source.end === undefined ? undefined : { ...source.end }
+  };
+}
+
+function foldOf(society: string | null, state: FoldState): StudioSocietyFold {
+  const roots = [...state.nodes.values()].filter((nodeValue) => nodeValue.parentId === null);
+  return {
+    society,
+    goal: state.goal,
+    rootNodeId: state.rootNodeId ?? roots[0]?.nodeId ?? null,
+    nodes: [...state.nodes.values()].map((nodeValue) => ({
+      ...nodeValue,
+      members: nodeValue.members?.map((item) => ({ ...item })) ?? null
+    })),
+    members: [...state.members.values()].map((memberValue) => ({
+      ...memberValue,
+      roles: memberValue.roles.map((item) => ({ ...item })),
+      bids: memberValue.bids.map((item) => ({ ...item })),
+      holding: memberValue.holding.map((item) => ({ ...item })),
+      // Message objects are never changed after they are folded, so the view shares them.
+      messages: memberValue.messages.slice(),
+      tasks: { ...memberValue.tasks }
+    })),
+    roles: [...state.roles],
+    frames: state.frames,
+    events: state.events,
+    lastSequence: state.lastSequence,
+    contiguous: state.contiguous,
+    ended: state.end !== undefined,
+    succeeded: state.end?.succeeded ?? null,
+    reason: state.end?.reason ?? null
+  };
+}
+
 function applyFrame(state: FoldState, frame: StudioSocietyFrame): void {
   if (frame.type === "start") {
     state.goal = frame.goal;
@@ -263,13 +475,15 @@ function applyFrame(state: FoldState, frame: StudioSocietyFrame): void {
   } else if (frame.type === "bid") {
     const { nodeId, role, outcome, fitScore, rationale } = frame;
     const bidder = member(state, frame.memberId);
-    bidder.bids = [...bidder.bids, { frame: frame.frame, nodeId, role, outcome, fitScore, rationale }];
+    bidder.bids.push({ frame: frame.frame, nodeId, role, outcome, fitScore, rationale });
   } else if (frame.type === "formed") {
-    node(state, frame.nodeId, frame.frame).members = frame.members;
+    node(state, frame.nodeId, frame.frame).members = frame.members.map((item) => ({ ...item }));
     for (const { memberId, role } of frame.members) {
       const formed = member(state, memberId);
       formed.role = role;
-      formed.roles = [...formed.roles.filter((item) => item.nodeId !== frame.nodeId), { nodeId: frame.nodeId, role }];
+      const previous = formed.roles.findIndex((item) => item.nodeId === frame.nodeId);
+      if (previous >= 0) formed.roles[previous] = { nodeId: frame.nodeId, role };
+      else formed.roles.push({ nodeId: frame.nodeId, role });
       if (!state.roles.includes(role)) state.roles.push(role);
     }
   } else if (frame.type === "end") {
@@ -300,14 +514,14 @@ function applyEvent(state: FoldState, frame: StudioSocietyEventFrame): void {
   const subtaskId = typeof meta.subtaskId === "string" ? meta.subtaskId : null;
   const message = (who: string, kind: string, words: string | null, ok: boolean | null, counterpart: string) => {
     const m = member(state, who);
-    m.messages = [...m.messages, { frame: frame.frame, sequence: frame.sequence, kind, nodeId: frame.nodeId, subtaskId, text: words, ok, counterpart }];
+    m.messages.push({ frame: frame.frame, sequence: frame.sequence, kind, nodeId: frame.nodeId, subtaskId, text: words, ok, counterpart });
     return m;
   };
   if (frame.kind === "agent.task.delegated" && memberId !== undefined) {
     const objective = typeof meta.objective === "string" ? meta.objective : null;
     const m = message(memberId, frame.kind, objective, null, frame.nodeId);
-    m.holding = [...m.holding, { nodeId: frame.nodeId, subtaskId, objective }];
-    m.tasks = { ...m.tasks, given: m.tasks.given + 1 };
+    m.holding.push({ nodeId: frame.nodeId, subtaskId, objective });
+    m.tasks.given += 1;
   } else if (frame.kind === "agent.task.delegated" && typeof meta.fromId === "string") {
     message(meta.fromId, frame.kind, typeof meta.goal === "string" ? meta.goal : at.goal, null, frame.nodeId);
   } else if (frame.kind === "agent.task.progress" && memberId !== undefined) {
@@ -317,8 +531,12 @@ function applyEvent(state: FoldState, frame: StudioSocietyEventFrame): void {
   } else if (frame.kind === "agent.task.completed" && memberId !== undefined) {
     const ok = typeof meta.ok === "boolean" ? meta.ok : null;
     const m = message(memberId, frame.kind, typeof meta.summary === "string" ? meta.summary : null, ok, frame.nodeId);
-    m.holding = m.holding.filter((held) => held.nodeId !== frame.nodeId || held.subtaskId !== subtaskId);
-    m.tasks = { ...m.tasks, completed: m.tasks.completed + (ok === false ? 0 : 1), failed: m.tasks.failed + (ok === false ? 1 : 0) };
+    for (let index = m.holding.length - 1; index >= 0; index -= 1) {
+      const held = m.holding[index]!;
+      if (held.nodeId === frame.nodeId && held.subtaskId === subtaskId) m.holding.splice(index, 1);
+    }
+    if (ok === false) m.tasks.failed += 1;
+    else m.tasks.completed += 1;
   } else if (frame.kind === "agent.mesh.message" && typeof meta.from === "string" && typeof meta.to === "string") {
     const words = typeof meta.content === "string" ? meta.content : null;
     message(meta.from, frame.kind, words, null, meta.to);
