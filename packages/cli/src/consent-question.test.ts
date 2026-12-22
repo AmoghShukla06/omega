@@ -102,7 +102,8 @@ function expectReadable(
   return { shown, warned };
 }
 
-describe("the question under a list of commands", () => {
+// Each case is drawn at 88 sizes, which takes longer than the default limit on a busy machine.
+describe("the question under a list of commands", { timeout: 100_000 }, () => {
   const list = ({ id = "acme.fmt", prompts = 0, servers: all }: Case): ConsentCommandList => ({
     prompts: Array.from({ length: prompts }, (_, i) => promptLine(id, i)),
     heading: "Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:",
