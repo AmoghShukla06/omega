@@ -23,6 +23,7 @@ describe("sandbox paths that start with ~", () => {
     );
     expect(existsSync(path.join(root, "~"))).toBe(false);
     await expect(sandbox.readFile("~/probe.txt")).rejects.toThrow(/"~" is not expanded/);
+    await expect(sandbox.readFileBytes("~/probe.txt")).rejects.toThrow(/"~" is not expanded/);
     await expect(sandbox.deleteFile("~")).rejects.toThrow(/"~" is not expanded/);
   });
 
