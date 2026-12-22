@@ -9,6 +9,7 @@ import {
   createForkedSession,
   formatForkReceipt,
   adoptLoadedTranscript,
+  loadedSessionRoute,
   loadSessionTranscript,
   orderedChatSessionIds,
   persistSessionTitle,
@@ -41,6 +42,7 @@ import {
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
 import { sessionOpenElsewhereNote } from "./live-sessions.js";
+import { sessionRouteChangeNote, type ChatSessionRoute } from "./session-route.js";
 import { answerCaveatOf } from "./answer-caveat.js";
 import { writeOut } from "./utils.js";
 import {
@@ -53,6 +55,8 @@ import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
 
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
+  /** The provider and model the next message goes to; `/resume` says when the session last used another one. */
+  readonly getRoute?: () => ChatSessionRoute;
   readonly json: boolean;
   readonly sessionStore: DurableRunStore;
   readonly agent: AgentSpec;
@@ -329,6 +333,9 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
+      const current = parsed.json ? undefined : input.getRoute?.();
+      const routeNote = current === undefined ? undefined : sessionRouteChangeNote(loadedSessionRoute(loaded), current);
+      if (routeNote !== undefined) writeOut(input.io, `${routeNote}\n`);
       const openElsewhere = switched && !parsed.json ? sessionOpenElsewhereNote(target, input.io.env ?? process.env) : undefined;
       if (openElsewhere !== undefined) writeOut(input.io, `${openElsewhere}\n`);
     }

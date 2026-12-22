@@ -221,6 +221,8 @@ export interface ChatResumeRecord {
   readonly uncountedSummaries?: number;
   /** The transcript ends in a message with no saved answer: the chat closed or the turn stopped first. */
   readonly lastMessageUnanswered?: true;
+  /** The provider and model the session's last message went to, when this chat runs on another one. */
+  readonly previousRoute?: { readonly provider: string; readonly model: string };
   readonly durableRunId: string;
 }
 

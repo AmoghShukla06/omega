@@ -24,6 +24,7 @@ import {
   restoreChatUsageAccounting,
   type ChatUsageAccounting
 } from "./session-controls.js";
+import type { ChatSessionRoute } from "./session-route.js";
 import { sessionNotSavedNotice } from "./save-failure.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
@@ -116,6 +117,10 @@ export interface RenderChatSessionStartOptions {
   readonly keylessFallback?: boolean;
   /** The restored transcript ends in a message nobody answered (session-saves.ts `unansweredMessageNote`). */
   readonly unansweredNote?: string | undefined;
+  /** The session last ran on another provider or model (session-route.ts `sessionRouteChangeNote`). */
+  readonly routeNote?: string | undefined;
+  /** That provider and model, for the `--json` resume record; given only with `routeNote`. */
+  readonly previousRoute?: ChatSessionRoute | undefined;
   /** Another running chat has this session open (live-sessions.ts `sessionOpenElsewhereNote`). */
   readonly openElsewhereNote?: string | undefined;
   /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
@@ -391,6 +396,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
     }
     if (options.openElsewhereNote !== undefined) writeOut(options.io, `  ${options.openElsewhereNote}\n`);
     if (resumedSomething(options)) {
+      if (options.routeNote !== undefined) writeOut(options.io, `  ${options.routeNote}\n`);
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));
       if (options.unansweredNote !== undefined) writeOut(options.io, `  ${options.unansweredNote}\n\n`);
     }
@@ -414,6 +420,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
       sessionId: options.sessionId,
       restoredTurns: options.restoredTurns,
       ...summarizedTurnsFields(resumeTurnCount(options)),
+      ...(options.routeNote !== undefined && options.previousRoute !== undefined ? { previousRoute: options.previousRoute } : {}),
       ...(options.unansweredNote !== undefined ? { lastMessageUnanswered: true as const } : {}),
       durableRunId: options.durableRunId
     };

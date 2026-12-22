@@ -593,6 +593,8 @@ export interface ChatTuiController {
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
   loadSessionTranscript?(id: string): Promise<readonly TuiMessage[]>;
+  /** The command the exit line gives to reopen this session. */
+  resumeHint?(session: { readonly sessionId: string; readonly recordId: string }): string;
   /** Attach this controller to an existing remote session and replay its governed event stream. */
   attachSession?(id: string): Promise<void>;
   /** Select a durable managed conversation, restore its state, and resume its stream when active. */

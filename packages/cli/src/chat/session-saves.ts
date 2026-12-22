@@ -3,6 +3,7 @@
  * from a write that succeeded and never from what the screen shows.
  */
 import type { Message } from "@omega/core";
+import { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { sessionNotSavedExitLine } from "./save-failure.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -53,6 +54,15 @@ export function sessionExitLine(input: { readonly recordId: string; readonly res
   if (state === undefined || (state.failure === undefined && state.messages > 0)) return `session saved — ${input.resume}\n`;
   if (state.messages === 0) return `session not saved — ${state.failure ?? "the chat closed before its first message was written"}, so there is nothing to resume\n`;
   return `session saved only up to an earlier message (${state.failure}) — ${input.resume}\n`;
+}
+
+/** The launch named its provider or model, so a bare `--continue` would reopen the session on the saved default instead. */
+export function resumeHint(input: { readonly launchArgs: readonly string[]; readonly launchModel: string; readonly model: string; readonly sessionId: string; readonly recordId: string }): string {
+  const named = input.launchArgs.some((arg) => /^--(?:backend|model)(?:=|$)/u.test(arg)) && input.model === input.launchModel
+    ? oneShotFailureContext(input.launchArgs, input.model, input.sessionId, input.recordId).resume
+    : undefined;
+  const flags = named?.slice(`omega chat --session ${input.sessionId}`.length) ?? "";
+  return `resume: omega chat --continue${flags} (or --session ${input.sessionId}${flags})`;
 }
 
 /**

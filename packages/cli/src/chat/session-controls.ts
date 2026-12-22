@@ -36,6 +36,7 @@ import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-stor
 import { answerCaveatOf, validAnswerCaveat, withAnswerCaveat } from "./answer-caveat.js";
 import { decorateTurnError } from "./auth-error-hint.js";
 import { noteTranscriptNotSaved, noteTranscriptOnDisk, noteTurnsFromAnotherWindow } from "./session-saves.js";
+import { savedSessionRoute, sessionRouteMetadata, type ChatSessionRoute } from "./session-route.js";
 import { mergeTranscript, type TranscriptSync } from "./transcript-merge.js";
 import { noteSessionStoreAvailable, noteSessionStoreUnavailable, saveFailureReason } from "./save-failure.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
@@ -452,7 +453,7 @@ export async function persistTranscriptToRecord(
   const saves = transcriptSaves(store, recordId);
   const run = saves.queue.then(async () => {
     if (options?.replace === true) saves.sync = undefined;
-    const result = await writeTranscript(store, recordId, transcript, usage, saves);
+    const result = await writeTranscript(store, recordId, transcript, usage, saves, options?.route);
     if (result.saved) noteTranscriptOnDisk(recordId, transcript);
     else noteTranscriptNotSaved(recordId, result.warning ?? "write failed");
     return result;
@@ -464,6 +465,8 @@ export async function persistTranscriptToRecord(
 export interface TranscriptPersistOptions {
   /** Write exactly this history, without rows another window added (`/delete confirm`). */
   readonly replace?: boolean;
+  /** Where the message being saved is about to go (session-route.ts); given only by a save that a send follows. */
+  readonly route?: ChatSessionRoute;
 }
 
 interface TranscriptSaves {
@@ -548,12 +551,13 @@ async function writeTranscript(
   recordId: string,
   transcript: readonly PersistedTranscriptMessage[],
   usage: ChatUsageAccounting | undefined,
-  saves: TranscriptSaves
+  saves: TranscriptSaves,
+  route: ChatSessionRoute | undefined
 ): Promise<TranscriptPersistResult> {
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      await storeTranscript(store, recordId, transcript, usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}, saves);
+      await storeTranscript(store, recordId, transcript, { ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}), ...sessionRouteMetadata(route) }, saves);
       return { saved: true };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
@@ -1837,6 +1841,12 @@ export async function loadSessionTranscript(
   };
   loadedRecords.set(loaded, record);
   return loaded;
+}
+
+/** The route a loaded session last sent to, read before this chat's own saves replace it. */
+export function loadedSessionRoute(loaded: ChatSessionLoadResult): ChatSessionRoute | undefined {
+  const record = loadedRecords.get(loaded);
+  return record === undefined ? undefined : savedSessionRoute(record);
 }
 
 const loadedRecords = new WeakMap<ChatSessionLoadResult, DurableRunRecord>();

@@ -513,7 +513,8 @@ import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
 import { withAnswerCaveat } from "../answer-caveat.js";
 import { sessionOpenElsewhereNote } from "../live-sessions.js";
-import { canSaveSubmittedMessage, takeSharedSessionNotice, unansweredMessageNote } from "../session-saves.js";
+import { savedSessionRoute, sessionRouteChangeNote, type ChatSessionRoute } from "../session-route.js";
+import { canSaveSubmittedMessage, resumeHint, takeSharedSessionNotice, unansweredMessageNote } from "../session-saves.js";
 import { sessionNotSavedNotice, sessionStoreUnavailableReason } from "../save-failure.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
@@ -664,6 +665,7 @@ import {
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
+  type TranscriptPersistOptions,
   FAILED_TURN_NOTE,
   chatFailedTurnOf,
   failedTurnCard,
@@ -3196,6 +3198,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastHudLabel: string | undefined;
   let ready = false;
   let model = "echo"; let requestedModel: ChatRequestedModel | undefined; // the name typed for `model`
+  let launchModel = "echo";
   let activeProviderId = "echo";
   let activeBackend = "echo";
   // The launch-requested backend name (`--backend codex` stays "codex" even though the catalog
@@ -4295,7 +4298,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // D1 — hoisted accessor: runTurn can't see the session-scoped `refreshSessionCost` const directly, so
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
   let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
-  let checkpointUsageFn: () => void = () => {};
+  let checkpointUsageFn: (options?: TranscriptPersistOptions) => void = () => {};
+  const liveRoute = (): ChatSessionRoute => ({ provider: activeProvider, model });
   let lastSaveWarning: string | undefined;
   /** Save the transcript and say on screen when it did not land: once per distinct reason, not on every turn. */
   const saveTranscript = async (...args: Parameters<typeof persistTranscriptToRecord>): Promise<void> => {
@@ -5995,7 +5999,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const extra = pluginMcpServersRef.filter((sv) => !seen.has(sv.name.toLowerCase()));
           return extra.length > 0 ? [...base, ...extra] : base;
         };
-        model = rt.model; requestedModel = chatRequestedModel(rt.requestedModel, rt.model);
+        model = rt.model; launchModel = rt.model; requestedModel = chatRequestedModel(rt.requestedModel, rt.model);
         activeProviderId = rt.activeProviderId;
         // A strict task cap cannot attest a closed tool surface while the in-process forge can
         // synthesize new executors. Force the forge posture off even when argv/config requested it.
@@ -7513,13 +7517,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           sentinel.reset();
         };
         currentUsageAccountingFn = readCurrentUsageAccounting;
-        checkpointUsageFn = () => {
+        checkpointUsageFn = (persistOptions) => {
           if (sessionStore === undefined || sessionRecordId === undefined) return;
           const checkpointStore = sessionStore;
           const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
           const checkpointHistory = [...history];
           const checkpointUsage = currentUsageAccountingFn();
-          void postTurnWork.run(() => saveTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage));
+          void postTurnWork.run(() => saveTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage, persistOptions));
         };
         // SOC-S2 — lanes' calls reach the session's tokens as they finish, and the next turn's sentinel reading.
         const sessionSpend = createChatSessionSpend({
@@ -8931,6 +8935,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           for (const message of shown) {
             h.onMessage(message);
           }
+          const routeNote = sessionRouteChangeNote(savedSessionRoute(session.sessionRecord), liveRoute());
+          if (routeNote !== undefined) h.onMessage({ id: `sys-route-${createIdentifierSuffix()}`, role: "system", text: routeNote });
           const unanswered = unansweredMessageNote(session.history);
           if (unanswered !== undefined) h.onMessage({ id: `sys-unanswered-${createIdentifierSuffix()}`, role: "system", text: unanswered });
         } else if (requestedSessionId !== undefined) {
@@ -9207,7 +9213,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       });
       appendHistory(withChatTurnAuthor(isRuntimeSteeringText(persistedTurnText) ? { role: "user", content: persistedTurnText, metadata: { omegaSyntheticTurn: "steering" } } : { role: "user", content: persistedTurnText }, userId));
       // Saved before the model call: a kill, a hang-up or a closed terminal mid-turn keeps what the user asked.
-      if (canSaveSubmittedMessage(lastWorkflowReceipt)) checkpointUsageFn();
+      if (canSaveSubmittedMessage(lastWorkflowReceipt)) checkpointUsageFn({ route: liveRoute() });
       h.onStatus({
         busy: true,
         // Plain-verb working label — never route/classifier narration ("organism candidate",
@@ -9641,7 +9647,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 { failClosed: true, isCurrent: ownsTurn },
               );
               turnTranscriptCheckpointAllowed = true;
-              checkpointUsageFn();
+              checkpointUsageFn({ route: liveRoute() });
               if (signal.aborted || !ownsTurn()) return;
             }
           }
@@ -14221,6 +14227,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return listSessionsFn();
     },
     currentSessionId: () => currentSessionId(), // the live view (`omega sessions --live`) names the session
+
+    resumeHint(session) {
+      return resumeHint({ launchArgs: options.args, launchModel, model, ...session });
+    },
 
     async loadSessionTranscript(id: string) {
       return loadTranscriptFn(id);

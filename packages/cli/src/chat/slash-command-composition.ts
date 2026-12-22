@@ -1051,6 +1051,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
+    getRoute: () => ({ provider: liveRouteProvider(), model: input.getModel() }),
     recordFileUndo,
     io: io,
     json: input.json,

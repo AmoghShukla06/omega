@@ -505,11 +505,11 @@ const BASE = {
   sessionMetadata: '{"chatSessionId":"s-base","transcript":[],"chatSessionProtocol":"omega-chat-session-transcript/v0","projectId":"acme"}',
   sessionInput: '{"input":"","sessionId":"s-base","workspaceId":"acme"}',
   lineRunInput: '{"input":"hello there","sessionId":"base-line","workspaceId":"acme"}',
-  lineSessionKeys: "chatSessionId,chatSessionProtocol,projectId,transcript,workflowReceipt",
+  lineSessionKeys: "chatRoute,chatSessionId,chatSessionProtocol,projectId,transcript,workflowReceipt",
   tuiRunInput: '{"input":"hello there","sessionId":"base-tui","workspaceId":"acme"}',
   tuiPreSearch: '{"text":"hello there","scopes":["workspace"],"workspaceId":"acme"}',
   tuiRuntimeRecallPrefix: '{"text":"hello there","scopes":["session","workspace"],"workspaceId":"acme","agentId":"omega-chat","sessionId":"base-tui","retrieval":',
-  tuiSessionKeys: "backgroundArtifacts,backgroundTasks,chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,projectId,transcript,workflowReceipt"
+  tuiSessionKeys: "backgroundArtifacts,backgroundTasks,chatRoute,chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,projectId,transcript,workflowReceipt"
 } as const;
 
 describe("(vi) without --user the chat builds what BASE built (byte-compare)", () => {

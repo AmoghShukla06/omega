@@ -1794,7 +1794,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
         if (hasSavedTurn) {
-          parts.push(sessionExitLine({ recordId: liveSession.recordId, resume: `resume: omega chat --continue (or --session ${liveSession.sessionId})` }));
+          parts.push(sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }));
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }
@@ -2332,6 +2332,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // stderr line over the frame). Now: a pending note if it is not instant, a slow note if it
       // stalls, and exactly one outcome line.
       const target = modelId ?? vendor;
+      const providerBefore = state.status.vendor;
       const pendingNote = setTimeout(() => dispatch({ type: "system", text: `switching model → ${target}…` }), MODEL_SWITCH_PENDING_NOTE_MS);
       const slowNote = setTimeout(() => dispatch({
         type: "system",
@@ -2343,7 +2344,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
           dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
-          dispatch({ type: "system", text: `✓ model → ${result.model}${result.savedForProject === true ? " (saved for this project)" : ""}` });
+          dispatch({ type: "system", text: `✓ model → ${result.model}${providerBefore !== undefined && providerBefore !== vendor ? ` on ${vendor}` : ""}${result.savedForProject === true ? " (saved for this project)" : ""}` });
         }
       }).catch((error: unknown) => {
         dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", error) });

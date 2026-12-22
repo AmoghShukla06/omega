@@ -23,7 +23,7 @@ test("one echo turn in line mode answers offline and says how to resume", async 
     "omega",
     "  Echo: hello there",
     "session chat-<id> ended (1 turn).",
-    "session saved — resume: omega chat --continue (or --session chat-<id>)"
+    "session saved — resume: omega chat --continue --backend echo (or --session chat-<id> --backend echo)"
   ]) {
     assert.ok(lines.includes(expected), `missing line: ${expected}\n${transcript}`);
   }

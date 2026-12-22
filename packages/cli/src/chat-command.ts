@@ -248,8 +248,9 @@ import {
   usageTokenCount
 } from "./chat/stream-records.js";
 import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
+import { savedSessionRoute, sessionRouteChangeNote, type ChatSessionRoute } from "./chat/session-route.js";
 import { withCaveatsForModel } from "./chat/answer-caveat.js";
-import { canSaveSubmittedMessage, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
+import { canSaveSubmittedMessage, resumeHint, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
 import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { openSocietyBrain } from "./society/brain-store.js";
@@ -728,6 +729,8 @@ async function runChatCommand(
   // `model` is the session's model: the id the backend resolved (`claude-fable-5-1` for `--model fable`), which prices turns;
   // `requestedModel` keeps the name typed for it. Turns route through `activeProviderId`, so an echo session can show a name it never registers.
   let { model, activeProviderId } = startup.runtime;
+  const launchModel = model;
+  const liveRoute = (): ChatSessionRoute => ({ provider: chatVendor ?? activeProviderId, model });
   let requestedModel = startup.runtime.requestedModel !== undefined ? { name: startup.runtime.requestedModel, model } : undefined;
   let autoModelMode = startup.runtime.autoModel === true;
   let activeProvider = startupProvider;
@@ -1745,6 +1748,8 @@ async function runChatCommand(
     keylessFallback,
     notSavedReason: sessionStoreUnavailableReason(sessionStore),
     unansweredNote: unansweredMessageNote(history),
+    routeNote: sessionRouteChangeNote(savedSessionRoute(sessionRecord), liveRoute()),
+    previousRoute: savedSessionRoute(sessionRecord),
     ...(oneShot ? {} : { openElsewhereNote: sessionOpenElsewhereNote(sessionId, io.env ?? process.env) })
   });
   if (!json && isTty && restoredTurns === 0 && io.oneShot !== true) {
@@ -2571,7 +2576,7 @@ async function runChatCommand(
     // Saved before the model call: a kill, a hang-up or a closed terminal mid-turn keeps what the user asked.
     // `history` gets the message with its answer, at the turn's own checkpoint.
     if (canSaveSubmittedMessage(lastWorkflowReceipt)) {
-      await persistTranscript(sessionStore, sessionRecord.id, [...history, withChatTurnAuthor({ role: "user", content: prompt }, userId)]);
+      await persistTranscript(sessionStore, sessionRecord.id, [...history, withChatTurnAuthor({ role: "user", content: prompt }, userId)], undefined, { route: liveRoute() });
       const sharedNotice = json || oneShot ? undefined : takeSharedSessionNotice(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecord.id));
       if (sharedNotice !== undefined) writeOut(io, `  ${sharedNotice}\n`);
     }
@@ -3395,7 +3400,7 @@ async function runChatCommand(
       const oneShotResume = io.oneShot === true ? oneShotFailureContext(cfgArgs, model, finalSessionId, sessionRecord.id).resume : undefined;
       writeOut(io, sessionExitLine({
         recordId: liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id,
-        resume: oneShotResume !== undefined ? `continue it: ${oneShotResume}` : `resume: omega chat --continue (or --session ${finalSessionId})`
+        resume: oneShotResume !== undefined ? `continue it: ${oneShotResume}` : resumeHint({ launchArgs: args, launchModel, model, sessionId: finalSessionId, recordId: sessionRecord.id })
       }));
     }
   }
