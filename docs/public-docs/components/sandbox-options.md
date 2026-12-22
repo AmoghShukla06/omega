@@ -169,11 +169,11 @@ The root default (`packages/core/src/sandbox.ts:587-589`) and the lexical and re
 
 These three decide which environment variables a command sees. In `local` mode they are built in this order: the base, then `env`, then `secretEnv`, then the command's own `env`, each overriding the one before.
 
-- `inheritEnv` picks the base. It defaults to `false` in both modes. In `local` mode the base is then only `PATH`, `HOME`, `TMPDIR`, `TMP` and `TEMP` (plus `SystemRoot` and `WINDIR` on Windows), and `true` makes it the whole environment of your process, API keys included. In `docker` mode `true` passes your host variables to the container, except provider credentials (name those in `secretEnv`) and exported bash functions that span several lines. Their values never appear in the `docker` command's arguments.
+- `inheritEnv` picks the base. It defaults to `false` in both modes. In `local` mode the base is then only `PATH`, `HOME`, `TMPDIR`, `TMP` and `TEMP` (plus `SystemRoot` and `WINDIR` on Windows), and `true` makes it the environment of your process without the provider credentials Omega knows, such as `OPENAI_API_KEY`; any other secret in it is passed on. In `docker` mode `true` passes the same variables to the container, except one that steers the Docker CLI or runs code (`DOCKER_*`, `PS1`, an exported bash function) when its value spans several lines. No value from the host appears in the `docker` command's arguments. To pass a provider credential, name it in `secretEnv`.
 - `env` sets fixed values for every command.
 - `secretEnv` names host variables to copy in even when `inheritEnv` is `false`. A name the host does not set is skipped. Because it comes after `env`, a host value wins over an `env` entry of the same name. In `docker` mode it is the other way round: `env` and the command's `env` win over any host value of the same name.
 
-Keep the default for any agent that runs commands, and list in `secretEnv` exactly what those commands need. `inheritEnv: true` hands every credential in your shell to every command the model writes.
+Keep the default for any agent that runs commands, and list in `secretEnv` exactly what those commands need. `inheritEnv: true` hands every other secret in your shell, such as a database password, to every command the model writes.
 
 `inheritEnv`, `secretEnv` and `root` apply only to `local` and `docker` mode. A remote machine gets none of the host's environment, its variables or a host folder under any setting, so a `remote` policy that sets one of them is refused, naming the field:
 

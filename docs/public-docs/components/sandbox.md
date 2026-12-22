@@ -719,7 +719,7 @@ The messages are thrown in `packages/core/src/sandbox.ts:1619-1660`, `packages/c
 > - Where neither Landlock nor Seatbelt is active, the shell-line guard is the only check of the denylist and protected paths, and a child process can reach what the line does not name.
 > - A line the guard cannot resolve runs in a bare `LocalSandbox` without a `commandAllowlist`; only a gate that calls `inspectCommand` asks first.
 > - `.env` and `secrets/` are readable by a command that does not name them.
-> - `inheritEnv: true` passes the whole host environment, API keys included; without it a `LocalSandbox` command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`. The temp variables are the host's unless [`tempDirectory`](sandbox-options.md#tempdirectory) is `"private"`.
+> - `inheritEnv: true` passes the host environment except known provider credentials; without it a `LocalSandbox` command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`. The temp variables are the host's unless [`tempDirectory`](sandbox-options.md#tempdirectory) is `"private"`.
 > - Locally, `network: "egress"` holds on macOS only. See [Known issues](../help/known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host).
 > - Without a `commandApprover`, a line `commandApproval` grades `requires_approval` is refused unless `ask: "approveTool"` is set.
 > - Where kernel write confinement is inactive, a write to a protected path is reported after the command: a read-only path is put back.
