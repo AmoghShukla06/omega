@@ -1,7 +1,7 @@
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { PREVIEW_KEY_PROSE_MS, TRUST_OPTIONS, TRUST_TYPING_PAUSED, TRUST_TYPING_PAUSED_COMPACT, TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, trustDefaultIndex, trustPromptAction, trustRememberLine,
+import { PREVIEW_KEY_PROSE_MS, TRUST_OPTIONS, TRUST_REMEMBER_UNSURE, TRUST_TYPING_PAUSED, TRUST_TYPING_PAUSED_COMPACT, TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, trustDefaultIndex, trustPromptAction, trustRememberLine,
   trustSafeIndex, type TrustPromptChoice
 } from "./TrustPrompt.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
@@ -409,7 +409,7 @@ describe("TrustPrompt render", () => {
     }
   });
 
-  it.each(["trusted", "reduced"] as const)("p and Space still work as keys on a card that opens on %s: Enter saves that row", async (opensOn) => {
+  it.each(["trusted", "reduced"] as const)("p, Space, Enter on a card that opens on %s takes that row, and saves it only when it is run reduced", async (opensOn) => {
     const clock = testClock();
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
@@ -426,7 +426,52 @@ describe("TrustPrompt render", () => {
     stdin.write("\r");
     await sleep(SETTLE);
     expect(onStrayInput).not.toHaveBeenCalled();
-    expect(onDecide.mock.calls).toEqual([[{ kind: "decide", decision: opensOn, remember: true }]]);
+    expect(onDecide.mock.calls).toEqual([[{ kind: "decide", decision: opensOn, remember: opensOn === "reduced" }]]);
+  });
+
+  it.each([
+    ["p, Space, Up, Enter", ["p", " ", UP, "\r"], false],
+    ["p, Space, Up, Space, Enter", ["p", " ", UP, " ", "\r"], true],
+    ["p, Up, Space, Enter", ["p", UP, " ", "\r"], true],
+    ["Space, Up, Enter", [" ", UP, "\r"], true],
+  ] as const)("a saved trust needs a Space that cannot be text: %s", async (_name, keys, remember) => {
+    const clock = testClock();
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin, lastFrame } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn="reduced" onDecide={onDecide} onStrayInput={onStrayInput} now={clock.now} />
+    );
+    await sleep(SETTLE);
+    clock.advance(CONSENT_SHORTCUT_ARM_MS * 10);
+    for (const key of keys) {
+      if (key === "\r") expect((lastFrame() ?? "").includes(TRUST_REMEMBER_UNSURE)).toBe(!remember);
+      stdin.write(key);
+      await sleep(SETTLE);
+      clock.advance(120);
+    }
+    expect(onStrayInput).not.toHaveBeenCalled();
+    expect(onDecide.mock.calls).toEqual([[{ kind: "decide", decision: "trusted", remember }]]);
+  });
+
+  it("p, a pause, then Space is a clear choice to remember", async () => {
+    const clock = testClock();
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin, lastFrame } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={onStrayInput} now={clock.now} />
+    );
+    await sleep(SETTLE);
+    clock.advance(CONSENT_SHORTCUT_ARM_MS * 10);
+    stdin.write("p");
+    await sleep(SETTLE);
+    clock.advance(PREVIEW_KEY_PROSE_MS);
+    stdin.write(" ");
+    await sleep(SETTLE);
+    expect(lastFrame() ?? "").not.toContain(TRUST_REMEMBER_UNSURE);
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onStrayInput).not.toHaveBeenCalled();
+    expect(onDecide.mock.calls).toEqual([[{ kind: "decide", decision: "trusted", remember: true }]]);
   });
 
   it("text typed a second after p and Space leaves them out", async () => {

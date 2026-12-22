@@ -249,6 +249,8 @@ export const TRUST_TYPING_PAUSED = "Enter is paused; your typing is kept for you
 export const TRUST_TYPING_PAUSED_COMPACT = "Enter paused; text kept for next message";
 /** Letters that follow a `p` this soon make it the start of a sentence ("please ..."), not the preview key. */
 export const PREVIEW_KEY_PROSE_MS = 1_000;
+/** A Space right after a `p` may be text, so it never saves "trust this directory": the person presses it again. */
+export const TRUST_REMEMBER_UNSURE = "remember is off; press space to save";
 
 export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
@@ -271,6 +273,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   /** "remember" — a REF for the decision, mirrored in state for the render. */
   const rememberRef = useRef(false);
   const [remember, setRemember] = useState(false);
+  /** "remember" was turned on by a Space right after a `p`: enough to save `reduced`, never enough to save trust. */
+  const rememberUnsureRef = useRef(false);
   /** Anything typed or pasted has reached the card: Space is text for its lifetime (prose never saves). */
   const strayRef = useRef(false);
   const [locked, setLocked] = useState(false);
@@ -336,11 +340,17 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     } else if (action.kind === "later") {
       decide({ kind: "later" });
     } else if (action.kind === "toggleRemember") {
-      rememberRef.current = !rememberRef.current;
-      setRemember(rememberRef.current);
-      setRefusal(undefined);
+      const unsure = heldText !== "" && !heldText.endsWith(" ");
       // "p value is wrong": this Space may be the one after a first word "p", so letters that follow bring both back.
       if (heldText !== "") previewKeysRef.current = { text: heldText + input, at: now() };
+      if (unsure && !rememberRef.current && TRUST_OPTIONS[selRef.current] === "trusted") {
+        setRefusal(TRUST_REMEMBER_UNSURE);
+        return;
+      }
+      rememberRef.current = !rememberRef.current;
+      rememberUnsureRef.current = unsure && rememberRef.current;
+      setRemember(rememberRef.current);
+      setRefusal(undefined);
     } else if (action.kind === "disarm") {
       // T4b · rule 6 — spend this key on handing the keyboard back; the highlight does NOT move.
       typedRef.current = false; onKeyState?.("unlocked");
@@ -353,6 +363,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       const next = Math.min(Math.max(0, selRef.current + action.delta), TRUST_OPTIONS.length - 1);
       selRef.current = next;
       setSel(next);
+      if (rememberUnsureRef.current && TRUST_OPTIONS[next] === "trusted") {
+        rememberUnsureRef.current = false;
+        rememberRef.current = false;
+        setRemember(false);
+        setRefusal(TRUST_REMEMBER_UNSURE);
+      }
     } else if (action.kind === "text") {
       // Hand back what the user SAID, not what the terminal wrapped it in: a chunk of nothing but paste markers or
       // escape bytes is not typing, so it is never kept and never pauses Enter.
