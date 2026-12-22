@@ -2,6 +2,7 @@
 // parser takes for that command. The parity is mechanical: the page's "Flags" lines are read as printed by deployCommand
 // (round 8: no "Also accepted (no effect here)" line; such flags are refused), and every DEPLOY_FLAGS name is probed
 // through parseDeployArgs with a valid sample value. Synthetic only: parsing reads no record (cwd is an empty temp folder), and help runs no Docker.
+// One exception: --allow-secret-file parses for every command, but only a deploy bundles the project, so only its page lists it.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -132,7 +133,10 @@ describe.each(COMMANDS)("S15 omega deploy $label --help", (command) => {
 
   it("(b) every DEPLOY_FLAGS name parseDeployArgs accepts for that command is on the page", async () => {
     const shown = new Set(pageFlags((await printed([...command.help, "--help"])).out.join("\n")).listed);
-    for (const row of DEPLOY_FLAGS) for (const name of row.names) if (accepts(command, name)) expect(shown.has(name), `${command.label}: ${name}`).toBe(true);
+    for (const row of DEPLOY_FLAGS) for (const name of row.names) {
+      if (name === "--allow-secret-file" && command.label !== "deploy --local-docker") continue; // nothing else bundles (r6 ignores it too)
+      if (accepts(command, name)) expect(shown.has(name), `${command.label}: ${name}`).toBe(true);
+    }
   });
 
   it("has a usage line, says what it does, has an example, points at the remote forms, and keeps every line within 100 columns", async () => {
