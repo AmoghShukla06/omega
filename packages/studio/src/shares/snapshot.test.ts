@@ -157,4 +157,45 @@ describe("run share snapshot: a secret name masks every string below it", () => 
       "public.key": "fake-public",
     });
   });
+
+  it("keeps a name masked when folding it would read it as a reference to a secret", () => {
+    const spellings = [
+      "secret(ref)",
+      "secret-ref.",
+      "secretref\u200B",
+      "api_key[ref]",
+      "password ref!",
+    ];
+    const tree = Object.fromEntries(spellings.map((name) => [name, KEY]));
+    const masked = Object.fromEntries(spellings.map((name) => [name, R]));
+    expect(shared(tree)).toEqual(masked);
+    expect(servedSnapshot(redactedSnapshot(tree, undefined), undefined)).toEqual(masked);
+    expect(shared({ "secret(ref)": [KEY, { inner: KEY }], "secret-ref.": 42 })).toEqual({
+      "secret(ref)": [R, { inner: R }],
+      "secret-ref.": R,
+    });
+    expect(
+      shared({ args: ["--secret(ref)", KEY], vars: [{ name: "api_key[ref]", value: KEY }] }),
+    ).toEqual({
+      args: ["--secret(ref)", R],
+      vars: [{ name: "api_key[ref]", value: R }],
+    });
+    const references = {
+      secretRef: "vault-entry",
+      secret_ref: "vault-entry",
+      SECRET_REF: "vault-entry",
+      "secret.ref": "vault-entry",
+      apiKeyRef: "vault-entry",
+      credentialRefs: ["vault-entry"],
+    };
+    expect(shared(references)).toEqual(references);
+  });
+
+  it("reads a name through a combining mark", () => {
+    expect(shared({ "password\u0307": [KEY, 7], "secret\u0301": 7 })).toEqual({
+      "password\u0307": [R, R],
+      "secret\u0301": R,
+    });
+    expect(shared({ "password\u0307": 7 })).toEqual({ "password\u0307": R });
+  });
 });

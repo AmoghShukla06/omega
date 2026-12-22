@@ -16,24 +16,36 @@ const SECRET_NOUN = /(?:secrets?|passwords?|passphrases?|passwd|apikeys?|credent
 const STRINGS = 1, NUMBERS = 2;
 
 /**
- * A field name as the rules here read it: compatibility forms folded, then every character that is not a letter or digit
- * dropped, so `private.key`, `user_email`, a full-width `ｐａｓｓｗｏｒｄ` or a name split by a zero-width space is the plain name.
+ * A field name as the rules here read it: compatibility forms decomposed, then every character that is not a letter or digit
+ * (a combining mark too) dropped, so `private.key`, `user_email`, a full-width `ｐａｓｓｗｏｒｄ` or a name split by a zero-width
+ * space is the plain name.
  */
 function fold(name: string): string {
-  return regExpReplace(name.normalize("NFKC"), /[^\p{L}\p{N}]/gu, "").toLowerCase();
+  return regExpReplace(name.normalize("NFKD"), /[^\p{L}\p{N}]/gu, "").toLowerCase();
 }
 
-/** The mask a folded field name puts on everything below it. */
-function maskOf(folded: string | undefined): number {
-  if (folded === undefined || !isSensitiveSecretFieldName(folded)) return 0;
-  return regExpTest(SECRET_NOUN, folded) ? STRINGS | NUMBERS : STRINGS;
+/**
+ * Whether a rule holds for a name as written or as folded. Folding must only ever add a match: the punctuation it drops can be
+ * what keeps a name (`secret(ref)`, `secret-ref.`) off core's `…ref` reference exemption, so the name as written still counts.
+ */
+function either(rule: (form: string) => boolean, name: string): boolean {
+  return rule(name) || rule(fold(name));
+}
+
+const withheld = (form: string): boolean => regExpTest(WITHHELD, form);
+const neverNumber = (form: string): boolean => regExpTest(NEVER_NUMBER, form);
+
+/** The mask a field name puts on everything below it. */
+function maskOf(name: string | undefined): number {
+  if (name === undefined || !either(isSensitiveSecretFieldName, name)) return 0;
+  return regExpTest(SECRET_NOUN, fold(name)) ? STRINGS | NUMBERS : STRINGS;
 }
 
 /** The mask a pair puts on its `value`: that of every name it gives, `{ name, value }` or `{ key, value }` in any case. */
 function pairMask(record: Record<string, unknown>): number {
   if (!Object.keys(record).some((field) => field.toLowerCase() === "value")) return 0;
   return Object.entries(record).reduce((mask, [field, item]) =>
-    regExpTest(/^(?:name|key)$/i, field) && typeof item === "string" ? mask | maskOf(fold(item)) : mask, 0);
+    regExpTest(/^(?:name|key)$/i, field) && typeof item === "string" ? mask | maskOf(item) : mask, 0);
 }
 
 /**
@@ -43,19 +55,18 @@ function pairMask(record: Record<string, unknown>): number {
  * of a `[name, value]` tuple, and the item after a `--flag` in an argument list.
  */
 function scrub(value: unknown, name?: string, above = 0): JsonValue | undefined {
-  const key = name === undefined ? undefined : fold(name);
-  if (key !== undefined && WITHHELD.test(key)) return undefined;
-  const mask = above | maskOf(key);
+  if (name !== undefined && either(withheld, name)) return undefined;
+  const mask = above | maskOf(name);
   if (typeof value === "string") return mask & STRINGS ? REDACTED_PLACEHOLDER : redactSecretsInText(value);
   if (typeof value === "number" || typeof value === "boolean" || value === null) {
     // A count named after tokens (inputTokens) is public data; a number that is a secret by name is not.
-    return typeof value === "number" && (mask & NUMBERS || (key !== undefined && NEVER_NUMBER.test(key))) ? REDACTED_PLACEHOLDER : value;
+    return typeof value === "number" && (mask & NUMBERS || (name !== undefined && either(neverNumber, name))) ? REDACTED_PLACEHOLDER : value;
   }
   if (Array.isArray(value)) {
     return value.map((item, index) => {
       const before: unknown = value[index - 1];
       const named = typeof before === "string" && ((value.length === 2 && index === 1) || before.startsWith("-"));
-      return scrub(item, undefined, mask | (named ? maskOf(fold(before)) : 0)) ?? null;
+      return scrub(item, undefined, mask | (named ? maskOf(before) : 0)) ?? null;
     });
   }
   if (typeof value === "object" && value !== undefined) {
