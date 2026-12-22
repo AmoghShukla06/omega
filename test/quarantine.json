@@ -509,35 +509,7 @@
       "tests": [
         "the generative bare-cut census every candidate is classified, with its count; none is new"
       ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: the generative bare-cut census every candidate is classified, with its count; none is new: AssertionError: expected [ …(22) ] to deeply equal []",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/echo-boundary-mask.test.ts",
-      "tests": [
-        "every spelling output can show, and one store read for both streams a typed stored key percent-encoded with lower-case hex is masked; both streams echo it and the store is read once",
-        "a candidate run reads the store at the boundary a saved key that was never typed (read from a file, say) is masked; the store is read once",
-        "a candidate run reads the store at the boundary (b) the read is local and non-interactive: one stat and one read of connect.json, no child process, no network",
-        "r17: zero touch through runMain, and the read at true termination at true termination, a digitless start of a saved key is [redacted]; an ordinary last word prints unchanged; one read each",
-        "r32 at the boundary: the display-cut helper's store reads and notice ordinary words, dates and short hashes cut for display read no store; a candidate run reads it and masks a saved key's start",
-        "r32 round 14: byte floor for normalized forms; linear sanitizer; argv triggers stay encodings a long argument whose normalized form is a short ordinary word is not a read trigger"
-      ],
-      "reason": "Fails on main (6 of 342 tests fail). First failure: every spelling output can show, and one store read for both streams a typed stored key percent-encoded with lower-case hex is masked; both streams echo it and the store is read once: AssertionError: expected [] to have a length of 1 but ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/echo-store-read-scope.test.ts",
-      "tests": [
-        "commands that print no typed value read no connect store first-run's --secret=NAME refusal goes through the bin's error mask and reads nothing (OMSTR F1-B10)",
-        "commands that print no typed value read no connect store an echo of a typed value reads the store once, as the line is written (positive control)"
-      ],
-      "reason": "Fails on main (2 of 4 tests fail). First failure: commands that print no typed value read no connect store first-run's --secret=NAME refusal goes through the bin's error mask and reads nothing (OMSTR F1-B10): AssertionError: expected 1 to be +0 // Object.is equality",
+      "reason": "Fails on main (1 of 11 tests fail): the census lists 8 bare cuts of typed or read text that reach output without the display helper (chat-command.ts failed-turn lesson, connect/model-registry-import.ts x3, models-registry-command.ts --header, startup-fast-path.ts x3); each needs cutForDisplay or a masked sink before it can be classified.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

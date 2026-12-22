@@ -841,7 +841,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "deploy-control-plane.ts",
-"if (!parsed.json) io.print(output.text(`Deploying ${name} to ${parsed.controlPlane} (${bundle.files.length} files, sha256 ${bundle.sha256.slice(0, 12)})`));",
+"`Deploying ${name} to ${parsed.controlPlane} (${bundle.files.length} files, sha256 ${bundle.sha256.slice(0, 12)})`,",
 "internal-ncr",
 1,
 [
@@ -1096,15 +1096,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 1,
 [
 "BC-126"
-]
-],
-[
-"hub/hub-source.ts",
-"write(wanted([hubDirName]), (rel) => rel.split(\"/\").slice(0, 2).join(\"/\"));",
-"not-display",
-1,
-[
-"BC-127"
 ]
 ],
 [
@@ -2089,11 +2080,11 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // connect/token-error-body.ts:151: a start of a request secret's spelling, only compared with endsWith in the screen's withhold check (connect/token-error-body.ts:152); never shown.
 ["connect/token-error-body.ts", "const start = folded.slice(0, length);", "not-display", 1, ["BC-269"]],
 // deploy-command.ts:658: an array slice: the first five container names from the teardown report, each whole; no text is cut (lines masked by output.text at deploy-command.ts:559).
-["deploy-command.ts", "const named = (items: readonly string[]) => `${items.length} removed (${items.slice(0, 5).join(\", \")}${items.length > 5 ? ` and ${items.length - 5} more` : \"\"})`;", "not-display", 1, ["BC-270"]],
+["deploy-command.ts", "`${items.length} removed (${items.slice(0, 5).join(\", \")}${items.length > 5 ? ` and ${items.length - 5} more` : \"\"})`;", "not-display", 1, ["BC-270"]],
 // deploy-command.ts:659: a short id of a removed untagged docker image: a sha256 hex digest validated by the local docker teardown (packages/agent-server/src/deploy/local-docker-ops.ts:189, returned as untaggedImages at :984), never free text.
 ["deploy-command.ts", "const untagged = report.untaggedImages.map((id) => id.replace(/^sha256:/, \"\").slice(0, 12));", "internal-ncr", 1, ["BC-271"]],
 // deploy-command.ts:695: a short id of an untagged docker image in the teardown preview: a sha256 hex digest the local docker inventory validates before it keeps the image (packages/agent-server/src/deploy/local-docker-ops.ts:191, kept at :202, returned as untaggedImageIds at :990), not free text; the preview lines are masked by output.text and printed (deploy-command.ts:569) or thrown as the refusal printed at :679 (deploy-command.ts:567).
-["deploy-command.ts", ".map((id) => String(id).replace(/^sha256:/u, \"\").slice(0, 12));", "internal-ncr", 1, ["BC-294"]],
+["deploy-command.ts", ".slice(0, 12),", "internal-ncr", 1, ["BC-294"]],
 // deploy-env.ts:360: an array slice: every name of notSet but the last, joined whole for a name list; no text is cut.
 ["deploy-env.ts", "const names = notSet.length === 1 ? `${notSet[0]} is` : `${notSet.slice(0, -1).join(\", \")} and ${notSet.at(-1)} are`;", "not-display", 1, ["BC-272"]],
 // deploy-release.ts:169: an array slice: every printable secret name to export but the last (mayBePrinted, deploy-release.ts:167), joined whole for a name list; no text is cut.
@@ -2181,7 +2172,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // census sync: auth/provider-backing.ts non-display/bounded cut.
 ["auth/provider-backing.ts", "const raw = (explicitProvider ?? (modelId.includes(\"/\") ? modelId.slice(0, modelId.indexOf(\"/\")) : \"\")).toLowerCase();", "not-display", 1, ["BC-316"]],
 // census sync: auth-command.ts non-display/bounded cut.
-["auth-command.ts", "const flag = eq > 0 ? arg.slice(0, eq) : arg;", "not-display", 1, ["BC-317"]],
+["auth-command.ts", "const flag = eq > 0 ? arg.slice(0, eq) : arg;", "not-display", 2, ["BC-317"]],
 // census sync: chat-command/orchestration-chip-line.ts non-display/bounded cut.
 ["chat-command/orchestration-chip-line.ts", "const indent = \"  \".slice(0, Math.max(0, columns ?? 2));", "not-display", 1, ["BC-318"]],
 // census sync: chat-command/tui-routing.ts non-display/bounded cut.
@@ -2241,7 +2232,105 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // sandbox-command.ts: parseMetadataPair splits a --metadata key=value; the key is validated and sent, never shown cut.
 ["sandbox-command.ts", "const key = eq > 0 ? raw.slice(0, eq) : \"\", value = eq > 0 ? raw.slice(eq + 1) : \"\";", "not-display", 1, ["BC-350"]],
 // census sync: society/member-copies.ts non-display/bounded cut.
-["society/member-copies.ts", ": `node-${Buffer.from(nodeId).toString(\"hex\").slice(0, 64)}`;", "not-display", 1, ["BC-349"]]
+["society/member-copies.ts", ": `node-${Buffer.from(nodeId).toString(\"hex\").slice(0, 64)}`;", "not-display", 1, ["BC-349"]],
+// agent-mailbox-command.ts:593: splits --peer-edge sender->recipient to read the sender id; the id is validated, never printed cut.
+["agent-mailbox-command.ts", "const fromId = value.slice(0, separator).trim();", "not-display", 1, ["BC-353"]],
+// auth-command.ts:592: the project backend name is masked whole (maskEchoedSpan) before the 64-character cut.
+["auth-command.ts", "const safeBackend = maskEchoedSpan(projectBackend.replace(/[\\p{Cc}\\p{Cf}]/gu, \"\")).slice(0, 64);", "masked-before-cut", 1, ["BC-354"]],
+// chat-command.ts:3071: keeps the first three verify findings for the trajectory lessons; slices an array to whole items; no text is cut.
+["chat-command.ts", "? verifyTreeReceipt.findings.slice(0, 3).map((f) => `${f.code}: ${f.message}`)", "not-display", 1, ["BC-356"]],
+// chat-command.ts:3089: keeps the first two verify findings for the trajectory lessons; slices an array to whole items; no text is cut.
+["chat-command.ts", "? verifyTreeReceipt.findings.slice(0, 2).map((f) => f.message)", "not-display", 1, ["BC-357"]],
+// cli-main.ts:1892: reads the vendor prefix of a spec model id to pick its key variables; never printed.
+["cli-main.ts", "const vendor = model.slice(0, model.indexOf(\":\")).trim().toLowerCase();", "not-display", 1, ["BC-358"]],
+// connect/model-registry-import.ts:170: samples the first 50 top-level values of a catalog body to detect its format; slices an array to whole items; no text is cut.
+["connect/model-registry-import.ts", ".slice(0, 50)", "not-display", 1, ["BC-359"]],
+// connect/model-registry-import.ts:294: names the first six provider ids of the catalog in the refusal; slices an array to whole items; no text is cut.
+["connect/model-registry-import.ts", "? `models.dev lists ${ids.length} providers; pick one with --source-provider <id> (for example ${ids.slice(0, 6).join(\", \")})`", "not-display", 1, ["BC-360"]],
+// connect/model-registry-import.ts:378: names the first six LiteLLM provider ids in the refusal; slices an array to whole items; no text is cut.
+["connect/model-registry-import.ts", "error: `LiteLLM lists ${providers.length} providers; pick one with --source-provider <litellm_provider> (for example ${providers.slice(0, 6).join(\", \")})`,", "not-display", 1, ["BC-361"]],
+// connect/model-registry-overlay.ts:1165: compares a model reference's provider prefix with the wanted provider; never printed.
+["connect/model-registry-overlay.ts", "if (at > 0 && text.slice(0, at).toLowerCase() === wanted.toLowerCase()) {", "not-display", 1, ["BC-362"]],
+// connect/model-registry-overlay.ts:1173: checks a model reference's provider prefix against the provider id shape; never printed.
+["connect/model-registry-overlay.ts", "if (colon > 0 && regExpTest(PROVIDER_ID_SHAPE, text.slice(0, colon))) {", "not-display", 1, ["BC-363"]],
+// connect/model-registry-overlay.ts:1174: splits a provider:model reference for lookup; never printed.
+["connect/model-registry-overlay.ts", "const prefixed = byVendor(text.slice(0, colon), text.slice(colon + 1));", "not-display", 1, ["BC-364"]],
+// connect/model-registry-overlay.ts:1179: splits a provider/model reference for lookup; never printed.
+["connect/model-registry-overlay.ts", "const qualified = byVendor(text.slice(0, slash), text.slice(slash + 1));", "not-display", 1, ["BC-365"]],
+// connect/oauth-flow.ts:316: parses the pasted code#state callback into its code; never printed.
+["connect/oauth-flow.ts", "const code = trimmed.slice(0, hashIdx).trim();", "not-display", 1, ["BC-366"]],
+// deploy-command.ts:2622: the short sha256 of the bundle this CLI built and hashed (deployed.bundle.sha256), hex only, never free text.
+["deploy-command.ts", "`  Bundle          ${deployed.bundle.files} files, sha256 ${deployed.bundle.sha256.slice(0, 12)}`,", "internal-ncr", 1, ["BC-367"]],
+// docs-urls.ts:13: splits a docs path from its #anchor to build a docs URL; never cut for display.
+["docs-urls.ts", "const rawPath = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;", "not-display", 1, ["BC-368"]],
+// doctor/doctor-command.ts:504: the sandbox probe's error is masked whole (maskEchoedSpan) before the 120-character cut.
+["doctor/doctor-command.ts", "measured: `could not be checked: ${maskEchoedSpan(error instanceof Error ? error.message : String(error)).slice(0, 120)}`,", "masked-before-cut", 1, ["BC-369"]],
+// features/feature-slash.ts:213: splits a typed argument at its separator to read a flag, key or name; the part is matched or validated, never printed cut.
+["features/feature-slash.ts", "rawKey = arg1.slice(0, eq);", "not-display", 1, ["BC-370"]],
+// features/feature-slash.ts:221: splits a typed argument at its separator to read a flag, key or name; the part is matched or validated, never printed cut.
+["features/feature-slash.ts", "rawKey = parsed.positional[0]!.slice(0, eq);", "not-display", 1, ["BC-371"]],
+// framework-command.ts:66: drops the .omega/framework tail of a manifest path's parts; slices an array to whole items; no text is cut.
+["framework-command.ts", "return parts.slice(0, omegaIdx).join(path.sep) || path.sep;", "not-display", 1, ["BC-372"]],
+// hub/hub-command.ts:177: keeps the arguments before --; slices an array to whole items; no text is cut.
+["hub/hub-command.ts", "const own = rest.includes(\"--\") ? rest.slice(0, rest.indexOf(\"--\")) : rest;", "not-display", 1, ["BC-373"]],
+// memory-command.ts:692: applies --limit to the recalled rows; slices an array to whole items; no text is cut.
+["memory-command.ts", "const results = asOfMs !== undefined && limit !== undefined ? filteredResults.slice(0, limit) : filteredResults;", "not-display", 1, ["BC-374"]],
+// memory-command.ts:3964: names up to three whole block ids that match an ambiguous prefix; slices an array to whole items; no text is cut.
+["memory-command.ts", "const shown = matches.slice(0, 3).map((block) => block.id).join(\", \");", "not-display", 1, ["BC-375"]],
+// models-registry-command.ts:341: checks a provider/model id's provider prefix against the known providers; never printed.
+["models-registry-command.ts", "if (slash > 0 && knownProviderIds(registry, env).has(id.slice(0, slash).toLowerCase())) {", "not-display", 1, ["BC-376"]],
+// models-registry-command.ts:342: splits a provider/model id into provider and model; never cut for display.
+["models-registry-command.ts", "return { provider: id.slice(0, slash).toLowerCase(), id: id.slice(slash + 1) };", "not-display", 1, ["BC-377"]],
+// models-registry-command.ts:360: checks a provider:model or provider/model id's prefix against the known providers; never printed.
+["models-registry-command.ts", "if (at > 0 && at < id.length - 1 && known.has(id.slice(0, at).toLowerCase()))", "not-display", 1, ["BC-378"]],
+// models-registry-command.ts:361: splits a provider-qualified model id into provider and model; never cut for display.
+["models-registry-command.ts", "return { provider: id.slice(0, at).toLowerCase(), id: id.slice(at + 1) };", "not-display", 1, ["BC-379"]],
+// models-registry-command.ts:377: reads a model id's provider prefix to test it against the known providers; never printed.
+["models-registry-command.ts", "const prefix = id.slice(0, at).toLowerCase();", "not-display", 1, ["BC-380"]],
+// models-registry-command.ts:852: prints the first five skipped entries whole, then a count of the rest; slices an array to whole items; no text is cut.
+["models-registry-command.ts", "for (const skip of mapped.skipped.slice(0, 5)) out.line(`  skipped ${skip.id}: ${skip.reason}`);", "not-display", 1, ["BC-381"]],
+// models-registry-command.ts:1031: drops the top-level domain label of a base URL host; slices an array to whole items; no text is cut.
+["models-registry-command.ts", "const core = labels.length > 1 ? labels.slice(0, -1) : labels;", "not-display", 1, ["BC-382"]],
+// models-registry-command.ts:1037: caps a provider id slug made of [a-z0-9._-] from the base URL host at 48 characters; an identifier, not a cut of shown text.
+["models-registry-command.ts", ".slice(0, 48) || \"custom\";", "not-display", 1, ["BC-383"]],
+// models-registry-command.ts:1086: splits a --header Name=Value at = to read the header name; never printed cut.
+["models-registry-command.ts", "const name = value.slice(0, eq).trim();", "not-display", 1, ["BC-384"]],
+// project-archive.ts:248: caps the archived sessions at MAX_SESSIONS; slices an array to whole items; no text is cut.
+["project-archive.ts", ".slice(0, MAX_SESSIONS)", "not-display", 1, ["BC-385"]],
+// run-mcp.ts:392: rewrites a <server>__<tool> name to <server>_<tool> to look it up; no text is dropped.
+["run-mcp.ts", "const candidate = `${name.slice(0, separator)}_${name.slice(separator + 2)}`;", "not-display", 1, ["BC-386"]],
+// runs-command.ts:518: names up to three whole run ids that match an ambiguous prefix; slices an array to whole items; no text is cut.
+["runs-command.ts", "const shown = matches.slice(0, 3).map((run) => run.id).join(\", \");", "not-display", 1, ["BC-387"]],
+// sandbox-command.ts:648: keeps the arguments before --; slices an array to whole items; no text is cut.
+["sandbox-command.ts", "const head = stopAt === -1 ? args : args.slice(0, stopAt);", "not-display", 1, ["BC-388"]],
+// sandbox-command.ts:674: keeps the arguments before -- to look for --help; slices an array to whole items; no text is cut.
+["sandbox-command.ts", "const headForHelp = sep === -1 ? args : args.slice(0, sep);", "not-display", 1, ["BC-389"]],
+// telemetry/client.ts:97: caps TERM_PROGRAM as a telemetry terminal-kind property; never printed.
+["telemetry/client.ts", "if (termProgram) return termProgram.slice(0, 48);", "not-display", 1, ["BC-390"]],
+// telemetry/client.ts:99: caps TERM as a telemetry terminal-kind property; never printed.
+["telemetry/client.ts", "if (term) return term.slice(0, 48);", "not-display", 1, ["BC-391"]],
+// telemetry/crash-scrub.ts:121: keeps the text before an absolute path the scrubber replaces; never printed.
+["telemetry/crash-scrub.ts", "const prefix = full.slice(0, full.length - absPath.length);", "not-display", 1, ["BC-392"]],
+// telemetry/crash-scrub.ts:165: bounds a crash message before the crash scrubber reads it (scrubCrashText on the next line); telemetry only, never printed.
+["telemetry/crash-scrub.ts", ").slice(0, MAX_RAW_CHARS);", "not-display", 1, ["BC-393"]],
+// telemetry/crash-scrub.ts:166: caps the scrubbed crash message for the telemetry event; never printed.
+["telemetry/crash-scrub.ts", "const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);", "not-display", 1, ["BC-394"]],
+// telemetry/crash-scrub.ts:168: bounds a crash stack before the crash scrubber reads it (scrubCrashText at the next statement); telemetry only, never printed.
+["telemetry/crash-scrub.ts", "const rawStack = (errObj?.stack ?? `${errorName}: ${rawMessage}`).slice(0, MAX_RAW_CHARS);", "not-display", 1, ["BC-395"]],
+// telemetry/crash-scrub.ts:172: keeps the first scrubbed stack lines; slices an array to whole items; no text is cut.
+["telemetry/crash-scrub.ts", ").slice(0, MAX_STACK_LINES);", "not-display", 1, ["BC-396"]],
+// telemetry/crash-scrub.ts:173: caps the scrubbed stack for the telemetry event; never printed.
+["telemetry/crash-scrub.ts", "const stackTrace = scrubbedLines.join(\"\\n\").slice(0, MAX_STACK_CHARS);", "not-display", 1, ["BC-397"]],
+// telemetry/crash-scrub.ts:177: keeps the top three scrubbed stack frames for the crash fingerprint; slices an array to whole items; no text is cut.
+["telemetry/crash-scrub.ts", ".slice(0, 3)", "not-display", 1, ["BC-398"]],
+// telemetry/crash-scrub.ts:179: hashes the start of the scrubbed message into the crash fingerprint; never printed.
+["telemetry/crash-scrub.ts", "const fpSource = `${errorName}|${topFrames.length > 0 ? topFrames.join(\"|\") : errorMessage.slice(0, 80)}`;", "not-display", 1, ["BC-399"]],
+// telemetry/schema.ts:482: caps a telemetry stack_trace or error_message property; never printed.
+["telemetry/schema.ts", "return trimmed.slice(0, key === \"stack_trace\" ? MAX_STACK_LEN : 320);", "not-display", 1, ["BC-400"]],
+// telemetry/schema.ts:492: caps a telemetry string property after its URL, path and secret-shape checks; never printed.
+["telemetry/schema.ts", "return trimmed.slice(0, MAX_STRING_LEN);", "not-display", 1, ["BC-401"]],
+// update/package-manager-update.ts:104: rebuilds a Homebrew Cellar path from its parts; slices an array to whole items; no text is cut.
+["update/package-manager-update.ts", "const cellar = parts.slice(0, i + 1).join(\"/\");", "not-display", 1, ["BC-402"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 4,

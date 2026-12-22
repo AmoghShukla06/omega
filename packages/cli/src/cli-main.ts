@@ -957,7 +957,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     command === "doctor" ||
     command === "mcp" ||
     command === "first-run" ||
-    command === "firstrun" ||
+    command === "firstrun" || !/^[a-z-]/u.test(command) || // a first word no command spells (not a flag) is refused as unknown below: do not read ~/.omega first
     command === "logout" ||
     (command === "auth" && args[1] === "logout") ||
     (command === "memory" && (args[1] === "key" || args[1] === "keys"));
