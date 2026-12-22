@@ -24,6 +24,9 @@
  * Line 1 names the matched records by kind, from the fields `omega chat` writes (no record text): chat turns, remembered facts,
  * summaries, learned conventions and other (memoryEraseRecordKind); a selection of only unknown kinds keeps the plain line.
  *
+ * The original file an ingest saved in `.omega/media-vault` is erased with the last memory that uses it (memory-erase-media.ts). A
+ * file that stays is named, and the receipts of its records read `verified: false`.
+ *
  * The screen is value-free: ids, the keyed digest prefix, counts and verdicts; no record's text.
  *
  * No existence oracle (refusal spec r3): an empty selection gives one neutral answer, MEMORY_ERASE_NO_RECORDS with the same cause
@@ -47,6 +50,7 @@ import {
   type JsonObject,
   type MemoryRecord
 } from "@omega/core";
+import { eraseMediaFiles, type ErasedMediaFile } from "./memory-erase-media.js";
 import { MEMORY_ERASE_USAGE } from "./memory-erase-usage.js";
 import { maskEchoedValue } from "./environment-variable-name.js";
 import { parseStrictFlags, refuseStrictFlags, type StrictFlagTable } from "./strict-flags.js";
@@ -201,10 +205,11 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     : `erase: ${ids.length} record${ids.length === 1 ? "" : "s"}${withBlocks ? `, ${blocks.length} block${blocks.length === 1 ? "" : "s"}` : ""} and ${transcriptWords(transcripts.records.length)} match (${words}) in ${storeNames} and ${shown(path.basename(transcripts.storePath))}${memoryEraseKindWords(records)}`;
   if (dryRun) {
     const shown = verbose ? ids : ids.slice(0, SHOWN);
-    output(io, json, { ...storeBody, selection, dryRun: true, matched: ids.length, erased: 0, verified: 0, receiptDir, receipts: [], ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: 0, blocksVerified: 0, blockReceipts: [] } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, []) : {}) }, [
+    const media = await eraseSelectedMedia(targets, last("--store"), true);
+    output(io, json, { ...storeBody, selection, dryRun: true, matched: ids.length, erased: 0, verified: 0, receiptDir, receipts: [], ...mediaBody(media), ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: 0, blocksVerified: 0, blockReceipts: [] } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, []) : {}) }, [
       header,
       ...shown.map((id) => `  ${id}`), ...moreLine(ids.length - shown.length), ...(verbose ? blocks : blocks.slice(0, SHOWN)).map((block) => `  ${block.id}`), ...moreLine(verbose ? 0 : blocks.length - SHOWN),
-      ...(transcripts?.matches ?? []).map((match) => `  ${transcripts!.module.chatSessionMatchLine(match, shownValue)}`),
+      ...(transcripts?.matches ?? []).map((match) => `  ${transcripts!.module.chatSessionMatchLine(match, shownValue)}`), ...mediaLines(media, verbose),
       "nothing erased (--dry-run)"
     ]);
     return 0;
@@ -238,14 +243,17 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     const recheck = await recheckUnverified(target.store, target.records, firstPasses.get(target)!, { reason, requestedBy }, elsewhere);
     results.push({ recheck, receipts: firstPasses.get(target)!.map((first) => ({ first, recheck, receipt: recheck.verified.get(first.recordId) ?? heldElsewhereReceipt(first, recheck) })) });
   }
-  const entries = results.flatMap((result) => result.receipts);
+  // The original files of the erased records: a file that stays keeps the receipts of its records at verified=false.
+  const media = await eraseSelectedMedia(targets, last("--store"), false);
+  const kept = new Set(media.filter((file) => !file.erased).flatMap((file) => file.recordIds));
+  const entries = results.flatMap((result) => result.receipts).map((entry) => (kept.has(entry.receipt.recordId) ? { ...entry, receipt: { ...entry.receipt, verified: false } } : entry));
   const firstPass = entries.map((entry) => entry.first);
   const receipts = entries.map((entry) => entry.receipt);
-  const receiptJson = entries.map(({ receipt, recheck }) => recheck.verified.has(receipt.recordId)
-    ? { ...memoryDeletionReceiptToJson(receipt), recheck: true }
-    : memoryDeletionReceiptToJson(receipt));
-  for (const receipt of receiptJson) {
-    const file = receiptFile(String(receipt.recordId));
+  const receiptJson = entries.map(({ receipt, recheck }) => ({
+    ...memoryDeletionReceiptToJson(receipt), ...(recheck.verified.has(receipt.recordId) ? { recheck: true } : {}), ...mediaBody(media.filter((file) => file.recordIds.includes(receipt.recordId)))
+  }));
+  for (const [index, receipt] of receiptJson.entries()) {
+    const file = receiptFile(entries[index]!.receipt.recordId);
     await writeFile(file, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: "utf8", mode: 0o644 });
     await chmod(file, 0o644);
   }
@@ -256,23 +264,25 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const lines = entries.flatMap(({ first, receipt, recheck }, index) => {
     const show = verbose || index < SHOWN || (!receipt.verified && unverifiedShown++ < SHOWN_UNVERIFIED);
     if (!show) return [];
-    return [recheck.verified.has(receipt.recordId) ? `  ${recheckedLine(first)}` : `  ${summarizeMemoryDeletionReceipt(receipt)}`];
+    return [recheck.verified.has(receipt.recordId) ? `  ${recheckedLine(first, receipt.verified)}` : `  ${summarizeMemoryDeletionReceipt(receipt)}`];
   });
   const held = receipts.length - lines.length;
   const checked = results.reduce((sum, { recheck }) => sum + recheck.checked, 0), recheckVerified = results.reduce((sum, { recheck }) => sum + recheck.verified.size, 0);
   const recheckBody = checked > 0
     ? { recheck: { checked, verified: recheckVerified, heldBy: Object.fromEntries(results.flatMap(({ recheck }) => [...recheck.heldBy])) as JsonObject } }
     : {};
-  output(io, json, { ...storeBody, selection, dryRun: false, matched: ids.length, erased, verified, receiptDir, receipts: receiptJson, ...recheckBody, ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: blockReceipts.filter((receipt) => receipt.found).length, blocksVerified: blockReceipts.filter((receipt) => receipt.verified).length, blockReceipts } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, sessionReceipts) : {}) }, [
+  output(io, json, { ...storeBody, selection, dryRun: false, matched: ids.length, erased, verified, receiptDir, receipts: receiptJson, ...mediaBody(media), ...recheckBody, ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: blockReceipts.filter((receipt) => receipt.found).length, blocksVerified: blockReceipts.filter((receipt) => receipt.verified).length, blockReceipts } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, sessionReceipts) : {}) }, [
     header,
     ...lines, ...blockReceipts.map((receipt, index) => `  ${summarizeMemoryBlockErasure(receipt, blocks[index])}`),
     ...sessionReceipts.map((receipt) => `  ${transcripts!.module.summarizeChatSessionErasure(receipt, shownValue)}`),
     ...(held > 0 ? [`  … ${held} more receipts in ${shownDir}`] : []),
     ...(checked > 0 ? [`re-checked ${checked} receipt(s) after the set: ${recheckVerified} verified`] : []),
     ...entries.filter(({ first, recheck }) => recheck.unverified.includes(first.recordId)).map(({ first, recheck }) => `  ${heldByLine(first.recordId, recheck.heldBy.get(first.recordId) ?? [], recheck.derived.includes(first.recordId), first)}`),
+    ...mediaLines(media, verbose),
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
     ...results.flatMap((result) => unverifiedHints(result.receipts.map((entry) => entry.receipt), result.recheck)), // one line per cause, from each receipt's own cause; nothing about another owner's records
-    notErasedHereLine(withBlocks, transcripts !== undefined)
+    ...(kept.size > 0 ? [`${kept.size} receipt(s) read verified=false: an original file named above is kept; erase the memory that uses it, or delete the file yourself when nothing needs it`] : []),
+    notErasedHereLine(withBlocks, transcripts !== undefined, kept.size > 0)
   ]);
   return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) ? 0 : ERASE_EXIT_UNVERIFIED;
 }
@@ -378,13 +388,13 @@ function holdsErasedText(record: MemoryRecord, target: MemoryRecord): boolean {
   return samePlace(record, target) && held.some((value) => value.includes(text));
 }
 
-/** The receipt line of a re-check that verified: the first pass's id and keyed digest prefix, then the verdict. */
-function recheckedLine(first: Awaited<ReturnType<typeof verifiablyDeleteMemory>>): string {
+/** The receipt line of a re-check that verified: the first pass's id and keyed digest prefix, then the verdict (failed when an original file is kept). */
+function recheckedLine(first: Awaited<ReturnType<typeof verifiablyDeleteMemory>>, verified = true): string {
   return [
     `memory ${first.recordId} ${first.deleted ? "erased" : "NOT erased"}`,
     ...(first.contentSha256 !== undefined ? [`sha256=${first.contentSha256.slice(0, 12)}…`] : []),
     "re-checked after the set",
-    "verified ✓"
+    verified ? "verified ✓" : "VERIFY FAILED ✗"
   ].join(" · ");
 }
 
@@ -648,12 +658,11 @@ function transcriptsBody(transcripts: SelectedTranscripts, receipts: ReadonlyArr
 export const MEMORY_ERASE_USER_DATA_DOCS = omegaDocsUrl("how-to/memory/erase-a-users-data");
 
 /** The trailing line: what this erase leaves, by what it was asked to erase. */
-function notErasedHereLine(blocks: boolean, transcripts: boolean): string {
-  if (blocks && transcripts) return "not erased here: nothing";
-  if (transcripts) return `not erased here: memory blocks (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
-  return blocks
-    ? `not erased here: chat transcripts (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`
-    : `not erased here: memory blocks and chat transcripts (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
+function notErasedHereLine(blocks: boolean, transcripts: boolean, files: boolean): string {
+  const kept = files ? "the original files named above" : "";
+  if (blocks && transcripts) return `not erased here: ${kept || "nothing"}`;
+  const left = blocks ? "chat transcripts" : transcripts ? "memory blocks" : "memory blocks and chat transcripts";
+  return `not erased here: ${kept && `${kept}, `}${left} (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
 }
 
 // ---- the verified=false lines come from each receipt's own cause ----
@@ -773,4 +782,35 @@ function mergeRechecks(results: readonly MemoryDeletionReceiptRecheck[]): Memory
     physicalResidual: results.some((result) => result.physicalResidual),
     verified: results.every((result) => result.verified)
   };
+}
+
+// ---- the original files an ingest saved ----
+
+/**
+ * Erases (or, in a dry run, lists) the original files of the selected records. Whether another memory uses one is read from the
+ * default stores too when `--store` names one store, because they share the vault.
+ */
+function eraseSelectedMedia(targets: readonly EraseTarget[], explicit: string | undefined, dryRun: boolean): Promise<readonly ErasedMediaFile[]> {
+  const records = targets.flatMap((target) => target.records);
+  return eraseMediaFiles({
+    records,
+    storePaths: targets.map((target) => target.storePath),
+    stores: async () => [...targets, ...(explicit !== undefined ? await openEraseStores(undefined) : [])].map(({ store }) => store),
+    mayName: (record) => records.some((target) => couldOwn(record, target)),
+    dryRun
+  });
+}
+
+/** The `mediaFiles` field of the `--json` answer and of a receipt, or nothing when no original file belongs to the records. */
+function mediaBody(files: readonly ErasedMediaFile[]): { readonly mediaFiles?: JsonObject[] } {
+  return files.length > 0 ? { mediaFiles: files.map((media) => ({ ...media, recordIds: [...media.recordIds] })) } : {};
+}
+
+/** The original files on the screen, each `erased`, `NOT erased: <why>` or, in a dry run, `would be erased`: every kept one, and the first three others. */
+function mediaLines(files: readonly ErasedMediaFile[], verbose: boolean): string[] {
+  const rows = files.filter((media, index) => verbose || index < SHOWN || media.reason !== undefined);
+  return [
+    ...rows.map(({ file, erased, reason }) => `  original file ${erased ? "in " : ""}${shown(file)} ${erased ? "erased" : reason !== undefined ? `NOT erased: ${reason}` : "would be erased"}`),
+    ...(files.length > rows.length ? [`  … ${files.length - rows.length} more original files (all with --verbose)`] : [])
+  ];
 }
