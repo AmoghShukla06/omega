@@ -32,6 +32,7 @@ import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
+import { noteTranscriptNotSaved, noteTranscriptOnDisk } from "./session-saves.js";
 import { noteSessionStoreAvailable, noteSessionStoreUnavailable, saveFailureReason } from "./save-failure.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
@@ -435,6 +436,18 @@ export async function persistTranscriptToRecord(
   usage?: ChatUsageAccounting
 ): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
+  const result = await writeTranscript(store, recordId, transcript, usage);
+  if (result.saved) noteTranscriptOnDisk(recordId, transcript);
+  else noteTranscriptNotSaved(recordId, result.warning ?? "write failed");
+  return result;
+}
+
+async function writeTranscript(
+  store: DurableRunStore,
+  recordId: string,
+  transcript: readonly PersistedTranscriptMessage[],
+  usage: ChatUsageAccounting | undefined
+): Promise<TranscriptPersistResult> {
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {

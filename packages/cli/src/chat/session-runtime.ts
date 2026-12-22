@@ -24,6 +24,7 @@ import {
   type ChatUsageAccounting
 } from "./session-controls.js";
 import { sessionNotSavedNotice } from "./save-failure.js";
+import { noteTranscriptOnDisk } from "./session-saves.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
   latestAssistantMessageText,
@@ -113,6 +114,8 @@ export interface RenderChatSessionStartOptions {
   readonly setupConfigured?: boolean;
   /** True only for the implicit keyless echo fallback; the welcome model chip then says "no model yet". */
   readonly keylessFallback?: boolean;
+  /** The restored transcript ends in a message nobody answered (session-saves.ts `unansweredMessageNote`). */
+  readonly unansweredNote?: string | undefined;
   /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
   readonly notSavedReason?: string | undefined;
 }
@@ -125,6 +128,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     ?? openChatSessionStore(options.args, options.workspaceRoot);
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
   const restored = restoreTranscript(sessionRecord);
+  noteTranscriptOnDisk(sessionRecord.id, restored);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
@@ -385,6 +389,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
     }
     if (resumedSomething(options)) {
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));
+      if (options.unansweredNote !== undefined) writeOut(options.io, `  ${options.unansweredNote}\n\n`);
     }
     return;
   }
@@ -406,6 +411,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
       sessionId: options.sessionId,
       restoredTurns: options.restoredTurns,
       ...summarizedTurnsFields(resumeTurnCount(options)),
+      ...(options.unansweredNote !== undefined ? { lastMessageUnanswered: true as const } : {}),
       durableRunId: options.durableRunId
     };
     writeOut(options.io, `${JSON.stringify(resumeRecord)}\n`);

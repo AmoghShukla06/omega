@@ -219,6 +219,8 @@ export interface ChatResumeRecord {
   readonly summarizedTurns?: number;
   /** Summary rows saved without a turn count; present only when there is one. */
   readonly uncountedSummaries?: number;
+  /** The transcript ends in a message with no saved answer: the chat closed or the turn stopped first. */
+  readonly lastMessageUnanswered?: true;
   readonly durableRunId: string;
 }
 

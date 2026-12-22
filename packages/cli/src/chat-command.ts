@@ -46,6 +46,7 @@ import {
   persistWorkflowReceipt,
   resolveSessionStorePath,
   restorePinnedContexts,
+  withChatTurnAuthor,
   restoreRealtimeAttachment,
   restoreTaskTreeReceipts,
   restoreWorkflowReceipt
@@ -247,7 +248,8 @@ import {
   usageTokenCount
 } from "./chat/stream-records.js";
 import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
-import { saveFailureReason, sessionNotSavedExitLine, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
+import { canSaveSubmittedMessage, sessionExitLine, unansweredMessageNote } from "./chat/session-saves.js";
+import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { openSocietyBrain } from "./society/brain-store.js";
 import type { SocietyBrain } from "./society/brain.js";
@@ -1740,7 +1742,8 @@ async function runChatCommand(
     mcpNotes,
     setupConfigured: setupCompleted,
     keylessFallback,
-    notSavedReason: sessionStoreUnavailableReason(sessionStore)
+    notSavedReason: sessionStoreUnavailableReason(sessionStore),
+    unansweredNote: unansweredMessageNote(history)
   });
   if (!json && isTty && restoredTurns === 0 && io.oneShot !== true) {
     // Fresh startup, before the first command: one Sandbox: line, only where chat's own shell runs here without a mount
@@ -2563,6 +2566,11 @@ async function runChatCommand(
       history, workspaceRoot,
     });
     const { runInput } = workflowRun;
+    // Saved before the model call: a kill, a hang-up or a closed terminal mid-turn keeps what the user asked.
+    // `history` gets the message with its answer, at the turn's own checkpoint.
+    if (canSaveSubmittedMessage(lastWorkflowReceipt)) {
+      await persistTranscript(sessionStore, sessionRecord.id, [...history, withChatTurnAuthor({ role: "user", content: prompt }, userId)]);
+    }
 
     // S5 Glass Mind — PER-RUN TRACE SINK (item 2): snapshot the shared trace event count BEFORE the
     // run. After the run completes, we slice from this index to produce a per-turn InMemoryTraceSink
@@ -3376,14 +3384,13 @@ async function runChatCommand(
     const sessionRefusals = reducedRunStop.refusals ?? [];
     writeOut(io, `\nsession ${finalSessionId} ended (${turn} ${turn === 1 ? "turn" : "turns"}` +
       `${sessionRefusals.length > 0 ? `; refused, and did not run: ${refusedToolNames(sessionRefusals)}` : ""}).\n`);
-    if (turn > 0 && !sessionRecord.id.startsWith("chat-ephemeral-")) {
+    if (turn > 0) {
       // A one-shot names its own --backend and --model: a bare --continue reopens on the configured default backend.
       const oneShotResume = io.oneShot === true ? oneShotFailureContext(cfgArgs, model, finalSessionId, sessionRecord.id).resume : undefined;
-      writeOut(io, oneShotResume !== undefined
-        ? `session saved — continue it: ${oneShotResume}\n`
-        : `session saved — resume: omega chat --continue (or --session ${finalSessionId})\n`);
-    } else if (turn > 0) {
-      writeOut(io, sessionNotSavedExitLine(sessionRecord.id));
+      writeOut(io, sessionExitLine({
+        recordId: liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id,
+        resume: oneShotResume !== undefined ? `continue it: ${oneShotResume}` : `resume: omega chat --continue (or --session ${finalSessionId})`
+      }));
     }
   }
   } catch (error) {
