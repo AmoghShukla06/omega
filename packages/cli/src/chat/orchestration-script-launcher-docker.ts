@@ -229,7 +229,10 @@ export function orchestrationSeccompProfile(arch: string = process.arch): Orches
   };
 }
 
-/** Resolve a Docker-compatible CLI, preferring Docker and falling back to Podman. */
+/**
+ * The Docker-compatible CLI in the system directories; its resolved file must be owned by root or the current user and not
+ * be group- or world-writable. With `auto`, Podman is used only where no Docker CLI is installed: a refused one selects nothing.
+ */
 export function findDockerCli(): string | undefined {
   return findContainerCli(containerRuntimePreference());
 }
@@ -237,17 +240,23 @@ export function findDockerCli(): string | undefined {
 export function findContainerCli(preference: "docker" | "podman" | "auto"): string | undefined {
   const names = preference === "auto" ? ["docker", "podman"] : [preference];
   for (const name of names) {
+    let refused = false;
     for (const dir of ORCHESTRATION_DOCKER_SEARCH_DIRS) {
       const candidate = path.join(dir, name);
       try {
         const stat = statSync(candidate);
-        if (!stat.isFile() || (stat.mode & 0o022) !== 0 || (stat.uid !== 0 && stat.uid !== process.getuid?.())) continue;
+        if (!stat.isFile()) continue;
+        if ((stat.mode & 0o022) !== 0 || (stat.uid !== 0 && stat.uid !== process.getuid?.())) {
+          refused = true;
+          continue;
+        }
         accessSync(candidate, fsConstants.X_OK);
         return candidate;
       } catch {
         continue;
       }
     }
+    if (refused) return undefined;
   }
   return undefined;
 }
@@ -583,7 +592,7 @@ export async function probeDockerOrchestrationLauncher(options: { readonly signa
   if (orchestrationSeccompProfile() === undefined) return { ok: false, message: `the docker launcher supports x64 and arm64, not ${process.arch}` };
   const docker = findDockerCli();
   if (docker === undefined) {
-    return { ok: false, message: `no Docker or Podman CLI in ${ORCHESTRATION_DOCKER_SEARCH_DIRS.join(", ")}; install Docker, Podman or bubblewrap to run orchestration scripts` };
+    return { ok: false, message: `no usable Docker or Podman CLI in ${ORCHESTRATION_DOCKER_SEARCH_DIRS.join(", ")} (it must belong to root or to you, and be writable only by its owner); install Docker, Podman or bubblewrap to run orchestration scripts` };
   }
   const env = dockerOrchestrationClientEnv();
   await sweepExpiredOrchestrationContainers(docker, env, options.signal);

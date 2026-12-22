@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORCHESTRATION_CHILD_WALL_CLOCK_MS } from "./orchestration-script-limits.js";
 import {
   ORCHESTRATION_DOCKER_DEADLINE_LABEL,
@@ -34,12 +34,18 @@ vi.mock("node:child_process", async (importOriginal) => {
   return { ...actual, spawn: vi.fn(actual.spawn) };
 });
 
-const fakeCli = vi.hoisted(() => ({ file: undefined as string | undefined }));
+/** The file each container CLI name resolves to in every search directory; while set, a name left out is not installed. */
+const fakeCli = vi.hoisted(() => ({ files: undefined as { readonly docker?: string; readonly podman?: string } | undefined }));
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
-  const redirect = <T,>(file: T): T | string => fakeCli.file !== undefined && typeof file === "string"
-    && ORCHESTRATION_DOCKER_SEARCH_DIRS.some((dir) => path.join(dir, "docker") === file) ? fakeCli.file : file;
+  const redirect = <T,>(file: T): T | string => {
+    if (fakeCli.files === undefined || typeof file !== "string") return file;
+    for (const name of ["docker", "podman"] as const) {
+      if (ORCHESTRATION_DOCKER_SEARCH_DIRS.some((dir) => path.join(dir, name) === file)) return fakeCli.files[name] ?? "/nonexistent/container-cli";
+    }
+    return file;
+  };
   return {
     ...actual,
     rmSync: vi.fn(actual.rmSync),
@@ -57,21 +63,51 @@ afterEach(() => {
   vi.mocked(childProcess.spawn).mockClear();
 });
 
-describe("Docker CLI discovery", () => {
-  it.runIf(process.platform !== "win32").each([0o775, 0o757])("rejects a writable Docker CLI with mode %i", (mode) => {
-    const dir = mkdtempSync(path.join(tmpdir(), "omega-docker-cli-"));
-    const fixture = path.join(dir, "docker");
-    try {
-      writeFileSync(fixture, "");
-      fakeCli.file = fixture;
-      chmodSync(fixture, 0o755);
-      expect(findDockerCli()).toBe(path.join(ORCHESTRATION_DOCKER_SEARCH_DIRS[0]!, "docker"));
-      chmodSync(fixture, mode);
-      expect(findDockerCli()).toBeUndefined();
-    } finally {
-      fakeCli.file = undefined;
-      rmSync(dir, { recursive: true, force: true });
-    }
+describe.runIf(process.platform !== "win32")("container CLI discovery", () => {
+  const found = (name: string): string => path.join(ORCHESTRATION_DOCKER_SEARCH_DIRS[0]!, name);
+  let dir: string;
+  const cli = (name: string, mode = 0o755): string => {
+    const file = path.join(dir, name);
+    writeFileSync(file, "");
+    chmodSync(file, mode);
+    return file;
+  };
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-container-cli-"));
+    vi.stubEnv("OMEGA_CONTAINER_RUNTIME", undefined);
+  });
+  afterEach(() => {
+    fakeCli.files = undefined;
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("prefers Docker, and uses Podman where no Docker CLI is installed", () => {
+    fakeCli.files = { docker: cli("docker"), podman: cli("podman") };
+    expect(findDockerCli()).toBe(found("docker"));
+    fakeCli.files = { podman: cli("podman") };
+    expect(findDockerCli()).toBe(found("podman"));
+    fakeCli.files = {};
+    expect(findDockerCli()).toBeUndefined();
+  });
+
+  it.each([0o775, 0o757])("rejects a writable Docker CLI with mode %i, and does not use Podman instead", (mode) => {
+    fakeCli.files = { docker: cli("docker", mode), podman: cli("podman") };
+    expect(findDockerCli()).toBeUndefined();
+    vi.stubEnv("OMEGA_CONTAINER_RUNTIME", "podman");
+    expect(findDockerCli()).toBe(found("podman"));
+  });
+
+  it.each([0o775, 0o757])("rejects a writable Podman CLI with mode %i", (mode) => {
+    fakeCli.files = { podman: cli("podman", mode) };
+    expect(findDockerCli()).toBeUndefined();
+    vi.stubEnv("OMEGA_CONTAINER_RUNTIME", "podman");
+    expect(findDockerCli()).toBeUndefined();
+  });
+
+  it("names the ownership rule when no CLI is usable", async () => {
+    fakeCli.files = { docker: cli("docker", 0o777), podman: cli("podman") };
+    expect(await probeDockerOrchestrationLauncher()).toMatchObject({ ok: false, message: expect.stringContaining("writable only by its owner") });
   });
 });
 
