@@ -429,8 +429,9 @@ The identity of a run decides which tenant-bound records it may recall and whose
 <!-- /fields -->
 
 - `recallText` (default unset): bare query (non-blank, `<= 12,000` chars) used for memory recall and the support gate when `input` wraps a prompt template; invalid values are ignored (`recallTextIgnored`).
+- `memoryText` (default unset): the user's own words when `input` also carries context for this turn only (attached file bodies); memory stores them instead of the whole `input`. A blank value, or one not found verbatim in the turn, is ignored and `input` is stored.
 
-`RunInput.traceParent` joins an existing caller trace using its `traceId` and parents exported root spans to its `spanId`, without changing memory scopes or tenant identity. It has no default context; omit it to generate a new trace id, or supply a validated W3C context when a request handler should connect this run to an upstream span. Its `sampled` flag and optional `traceState` are forwarded in outgoing tool trace headers, but the flag does not override the trace sink's sampling policy. The SDK run path trusts this object rather than validating W3C syntax, so malformed ids can reach recorded or exported context instead of producing an immediate validation error; validate inbound context before supplying it.
+`RunInput.traceParent` joins a caller trace by its `traceId` and parents exported root spans to its `spanId`, without changing memory scopes or tenant identity. Omit it to generate a new trace id; supply it when a request handler should connect this run to an upstream span. Its `sampled` flag and optional `traceState` are forwarded in outgoing tool trace headers, but the flag does not override the trace sink's sampling policy. The SDK run path does not validate W3C syntax, so malformed ids reach recorded or exported context: validate inbound context first.
 
 <details><summary>Source</summary>
 
@@ -472,8 +473,7 @@ Recall also passes the agent's own id, so `agent` records bound to another agent
 A run answers on the wall-clock day by default: the memory answer policy prints `Current date (UTC): <day>.`, and a question such as "what did I start last week?" resolves against that day. A replay, a backfill or an eval of a past conversation needs the day the conversation took place. Set `currentDate` on the run input (or in `run` for `runAgent`, or in the options of `app.run`) to choose it:
 
 - The value is a calendar day, `"2023-06-27"`, or an ISO 8601 timestamp with `Z` or a UTC offset. A timestamp is read as its UTC day, so `"2023-06-27T22:10:00-05:00"` answers on `2023-06-28`.
-- Absent, the line shows the wall-clock day, as before.
-- Any other value (`"27/06/2023"`, an empty string, a number, a timestamp with no offset) rejects the run with `InvalidRunCurrentDateError` before any memory access or model call. The error does not carry the value, and the run does not fall back to another day.
+- Any other value (`"27/06/2023"`, an empty string, a number, a timestamp with no offset) rejects the run with `InvalidRunCurrentDateError` before any memory access or model call. The error omits the value, and the run does not fall back to another day.
 - A value that only `Object.prototype` holds is not the run's. A run reads `currentDate` as an own field, as it reads `userId` and `sessionId`.
 - The line appears where it already did: when the answer policy is on and the run recalled evidence. `currentDate` does not add the line to a run that had none.
 - A routed handoff target answers on the same day. An agent team (`createAgentTeam`) refuses `currentDate` rather than dropping it. `app.resumeHandoff` takes `currentDate` from its own options.

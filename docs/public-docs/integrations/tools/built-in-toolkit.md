@@ -415,6 +415,8 @@ export async function main() {
 
 `terminalApproval`, `shellApproval`, `fileWriteApproval`, `fileDeleteApproval`, `editApproval` and `networkApproval` replace change-making tools' approval policies. In `createFullAccessAgentToolkit` they apply only with `fullAccess: false`: the default profile sets each to `never`, whatever you pass. The smaller factories apply them whenever supplied. Omitted, each tool keeps its `on-risk` policy.
 
+`fileMutationGuard` is a host check that runs under the file's mutation lock just before `file_write` writes or `edit_file` reads the file. It gets the tool name, the path and the tool call id; returning a reason string refuses the call and nothing is written, and returning `undefined` lets it go on. It is unset by default, so no check runs. Set it when an approval must hold for the content the approver saw: `omega chat` uses it to refuse an approved edit when the file changed after its approval card was shown. The guard must not take the same file's lock again.
+
 <!-- include: examples/docs/integrations/tools/it1/toolkit/options/approvals.ts#L5-L27 -->
 ```ts
 const always: ToolApprovalPolicy = { mode: "always", reason: "A person checks every one." };
