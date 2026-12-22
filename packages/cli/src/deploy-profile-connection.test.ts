@@ -277,7 +277,7 @@ describe("profile connections across remote deploy surfaces", () => {
           code: 1,
           out: [],
           err: [
-            "omega deploy cron needs a deployment: --control-plane <url> --name <name>, or --url <served url> --token-file <path>.",
+            `omega deploy ${args[0] === "cron" ? "cron" : args.join(" ")} needs a deployment: --control-plane <url> --name <name>, or --url <served url> --token-file <path>.`,
           ],
         });
         expect(f.seen).toEqual([]);
