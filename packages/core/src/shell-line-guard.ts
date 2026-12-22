@@ -35,7 +35,7 @@
  * values (a literal `x=5` is bound from there on), loop values, functions.
  */
 import path from "node:path";
-import { ownField } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
@@ -540,7 +540,7 @@ class ShellLineWalk implements ShellProgramHost {
   private mentions(fields: readonly ShellFieldInfo[], certain: boolean, opened: readonly ShellFieldInfo[]): ReadonlyMap<number, ShellMention> {
     const words = fields.map((field) => field.literal);
     this.renamed ||= /^(?:alias|hash|enable)$/.test(words.find((word) => word !== "command" && word !== "builtin") ?? "");
-    if (this.renamed || this.functionNames().size > 0 || /[<>]\(|\bcoproc\b|\bPATH=/.test(this.rawAll)) return new Map();
+    if (this.renamed || this.functionNames().size > 0 || regExpTest(/[<>]\(|\bcoproc\b|\bPATH=/, this.rawAll)) return new Map();
     const shown = this.subDepth === 0 && ((certain && this.depth === 0) || !this.piped);
     return mentionedWords(words, { shown, listed: shown && !this.kept && opened.every((target) => target.literal === "/dev/null"), reused: this.written.some((file) => this.namedAgain(file)) });
   }
