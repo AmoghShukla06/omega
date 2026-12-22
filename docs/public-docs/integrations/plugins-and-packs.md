@@ -125,7 +125,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `check`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:259-553`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:555-571`); availability, in order: disabled, drifted or unreadable, engine or plugin API mismatch, missing configuration (`packages/core/src/plugin-registry.ts:91-145`); the fingerprint (`packages/core/src/plugin-manifest.ts:547-567`, `packages/cli/src/plugin-store.ts:113-354`).
+`add`, `list`, `check`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:259-825`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:555-571`); availability, in order: disabled, drifted or unreadable, engine or plugin API mismatch, missing configuration (`packages/core/src/plugin-registry.ts:91-145`); the fingerprint (`packages/core/src/plugin-manifest.ts:547-567`, `packages/cli/src/plugin-store.ts:113-354`).
 
 </details>
 

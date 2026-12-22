@@ -91,6 +91,12 @@ export interface ShellLineGuardPolicy {
    * `unresolved`: a sandbox that must know whether there was any (an allowlist) cannot rely on that capped list.
    */
   readonly onUnresolvableConstruct?: (detail: string) => void;
+  /**
+   * Further paths a word may hold for the program that is given it, which reads it again: `-v SRC:DST`, `xargs`
+   * unquoting its input, a `file:` URL. Each is checked like the word itself, from every directory in `directories`.
+   * With this set, the text a here-document, a here-string or `stdin` feeds the line is read too (`input` is true).
+   */
+  readonly pathsInWord?: (word: string, directories: readonly string[], input: boolean) => readonly string[];
   /** Optional standard input payload passed to the spawned process (`command.stdin`). */
   readonly stdin?: string;
 }
@@ -194,6 +200,7 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
     if (scan.command !== undefined) {
       const text = argv[scan.command]!;
       if (shell !== "zsh" && !readsLikeTheLexer(shell)) walk.unresolve("unresolvable_shell_construct", `${shell} does not read command lines the way bash does`);
+      if (processStdin !== undefined) await walk.input([literalShellField(processStdin)]);
       await walk.line(text, argv.slice(scan.command + 1));
       if (shell === "zsh") {
         await walk.zshOnlyConstructs(text);
@@ -377,6 +384,7 @@ class ShellLineWalk implements ShellProgramHost {
     const fields = event.words.flatMap((word) => expandShellWord(word, scope).map(shellFieldInfo));
     const excluded = exclusionOperands(fields);
     const opened: ShellFieldInfo[] = [];
+    const input: ShellFieldInfo[] = [];
     let stdin: string | undefined;
     for (const redirect of event.redirects) {
       if (redirect.heredoc !== undefined) {
@@ -387,12 +395,15 @@ class ShellLineWalk implements ShellProgramHost {
           else if (part.kind === "complex-param" || part.kind === "arith") nested.push(...part.nested);
         }
         stdin = texts.join("");
+        // The body is one text: no splitting, no globs. Its substitutions are walked above.
+        const body: ShellWord = { kind: "word", parts: redirect.heredoc.map((part) => ({ ...part, quoted: true })) };
+        input.push(...expandShellWord(body, { ...scope, nested: () => undefined, unresolved: () => undefined }).map(shellFieldInfo));
         continue;
       }
       if (redirect.target === undefined) continue;
       this.inspectQuoted(redirect.target);
       const targets = expandShellWord(redirect.target, scope).map(shellFieldInfo);
-      if (redirect.op === "<<<") { stdin = targets.map((target) => target.literal ?? "").join(" "); continue; }
+      if (redirect.op === "<<<") { stdin = targets.map((target) => target.literal ?? "").join(" "); input.push(...targets); continue; }
       if ((redirect.op === "<&" || redirect.op === ">&") && targets.every((target) => /^(?:\d+-?|-)$/.test(target.literal ?? "x"))) continue;
       opened.push(...targets);
     }
@@ -401,6 +412,7 @@ class ShellLineWalk implements ShellProgramHost {
     for (const field of pathFields) await this.checkPath(field);
     for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field) });
     for (const field of opened) await this.checkPath(field, { opened: true });
+    await this.input(input);
     this.paths.leaveCommand();
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
     const outer = this.gitIsCommand;
@@ -571,6 +583,11 @@ class ShellLineWalk implements ShellProgramHost {
     if (factor === "unresolvable_shell_construct") this.policy.onUnresolvableConstruct?.(detail);
     const key = `${factor}:${detail}`;
     if (!this.unresolved.has(key) && this.unresolved.size < MAX_UNRESOLVED) this.unresolved.set(key, { factor, detail });
+  }
+
+  /** Text a program of the line reads: its here-document, here-string or standard input. */
+  async input(fields: readonly ShellFieldInfo[]): Promise<void> {
+    for (const field of fields) if (this.denied === undefined) await this.paths.checkInput(field);
   }
 
   private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean }): Promise<void> {

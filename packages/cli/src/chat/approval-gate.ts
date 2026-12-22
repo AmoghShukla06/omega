@@ -745,20 +745,22 @@ function makeChatApproveToolBase(
     const toolCommandLine = commandLineFromArgs(request.arguments);
     const toolTargetLine = toolCommandLine ?? stringField(request.arguments, "path") ?? undefined;
     const requestCwd = stringField(request.arguments, "cwd");
+    const requestStdin = stringField(request.arguments, "stdin");
     const policyContext = {
       workspaceRoot,
       ...(requestCwd !== undefined ? { cwd: requestCwd } : {}),
       paths: managedPathArguments(request.arguments),
-      mentions: managedArgumentMentions(request.arguments)
+      mentions: managedArgumentMentions(request.arguments),
+      ...(requestStdin !== undefined ? { stdin: requestStdin } : {})
     };
-    const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine, policyContext);
+    const managedToolDecision = await evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine, policyContext);
     if (managedToolDecision.decision === "deny") {
       return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}` };
     }
     const mode = resolveManagedMode(managedSettings, requestedMode).mode;
     const activeProfile = io.getPermissionProfile?.();
     const profileToolDecision = activeProfile?.tools !== undefined
-      ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine, policyContext)
+      ? await evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine, policyContext)
       : undefined;
     const profileToolEffect = profileToolDecision?.decision === "deny" || profileToolDecision?.decision === "ask"
       ? profileToolDecision.decision

@@ -56,6 +56,8 @@ export interface ShellPathPolicy {
   readonly signal?: AbortSignal;
   /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace, and reads each `..`, through the links the container follows. */
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
+  /** Further paths in a word: see `ShellLineGuardPolicy.pathsInWord`. */
+  readonly pathsInWord?: (word: string, directories: readonly string[], input: boolean) => readonly string[];
 }
 
 type Report = (factor: SandboxCommandUnresolved["factor"], detail: string) => void;
@@ -153,21 +155,8 @@ export class ShellPathTracker {
       if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
       const equals = field.literal.indexOf("=");
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
-      const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued];
-      const pattern = options.opened !== true && /[*?[]/.test(field.literal);
-      for (const candidate of candidates.filter((entry) => entry.length > 0)) {
-        for (const absolute of await this.resolve(candidate)) {
-          if (!this.spend(1)) return;
-          const matched = await protectedPathOf(absolute);
-          if (matched === undefined) continue;
-          if (pattern && !(await lstat(absolute).then(() => true, () => false))) {
-            if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
-            continue;
-          }
-          this.hit = { matched };
-          return;
-        }
-      }
+      const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued, ...this.within(field.literal)];
+      if (await this.checkPaths(candidates, protectedPathOf, options.opened !== true && /[*?[]/.test(field.literal), options.excluded)) return;
       if (this.commandCwds.length === 0) this.checked.add(seen);
       return;
     }
@@ -181,6 +170,42 @@ export class ShellPathTracker {
       for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf)) return;
       if (this.hit !== undefined) return;
     }
+    // What the glob matches is checked above; a word it matches nothing for reaches the program as written.
+    await this.checkPaths(this.within(knownText(field.field)), protectedPathOf);
+  }
+
+  /** Check the text a here-document, a here-string or stdin feeds the line, when the policy reads words. */
+  async checkInput(field: ShellFieldInfo): Promise<void> {
+    const protectedPathOf = this.policy.protectedPathOf;
+    if (this.policy.pathsInWord === undefined || protectedPathOf === undefined || this.hit !== undefined) return;
+    if (field.unknown) this.report("unresolvable_path_shape", "input text whose value is known only when the line runs");
+    await this.checkPaths(this.within(knownText(field.field), true), protectedPathOf);
+  }
+
+  /** The further paths the policy finds in a word, or in the line's input. */
+  private within(text: string, input = false): readonly string[] {
+    return this.policy.pathsInWord?.(text, [...this.cwds, ...this.commandCwds], input) ?? [];
+  }
+
+  /**
+   * Check paths as they are spelled, from every directory the line may be in; `pattern`: the word they are from holds a
+   * quoted wildcard. True when nothing more of the word needs checking.
+   */
+  private async checkPaths(candidates: readonly string[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, pattern = false, excluded = false): Promise<boolean> {
+    for (const candidate of candidates.filter((entry) => entry.length > 0)) {
+      for (const absolute of await this.resolve(candidate)) {
+        if (!this.spend(1)) return true;
+        const matched = await protectedPathOf(absolute);
+        if (matched === undefined) continue;
+        if (pattern && !(await lstat(absolute).then(() => true, () => false))) {
+          if (!excluded) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
+          continue;
+        }
+        this.hit = { matched };
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -337,6 +362,11 @@ export class ShellPathTracker {
     if (onHost !== undefined) out.add(onHost);
     return [...out];
   }
+}
+
+/** The text of a field, without the parts only the shell knows. */
+function knownText(field: ShellField): string {
+  return field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join("");
 }
 
 const FIND_NAME_TESTS = new Set(["-path", "-ipath", "-name", "-iname", "-wholename", "-iwholename", "-regex", "-iregex"]);

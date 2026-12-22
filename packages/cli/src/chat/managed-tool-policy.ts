@@ -3,7 +3,6 @@
  * tool call. Kept apart from `managed-settings.ts` because reading a command line needs `@omega/core`,
  * and `loadManagedSettings` is on the CLI's fast help path, which must never load core.
  */
-import os from "node:os";
 import path from "node:path";
 import {
   classifyOmegaCommandRisk,
@@ -15,10 +14,18 @@ import {
 import { regExpTest } from "../own-fields.js";
 import { matchesPolicyPattern, type ManagedToolPolicy } from "./managed-settings.js";
 import {
-  pathArgumentTargets,
-  pathGlobMatches,
-  resolvePathArgument,
-} from "./tool-argument-validators.js";
+  compileManagedPathRule,
+  expandHome,
+  FILE_URL_LEAD,
+  fileUrlPaths,
+  managedLineHit,
+  managedLineOperands,
+  managedPathHit,
+  placesFrom,
+  urlInput,
+  type ManagedPathHit,
+} from "./managed-path-rules.js";
+import { pathArgumentTargets, pathGlobMatches } from "./tool-argument-validators.js";
 
 export type ManagedPolicyDecision =
   | { readonly decision: "deny"; readonly reason: string }
@@ -40,31 +47,17 @@ export interface ManagedToolPolicyContext {
   readonly paths?: readonly string[];
   /** Every other one-word string the call carries: a deny reads each as a path too, an allow never. */
   readonly mentions?: readonly string[];
+  /** The standard input the call gives its command. */
+  readonly stdin?: string;
   readonly platform?: NodeJS.Platform;
 }
 
 /** Words that make an argument name a path one (`path`, `file_path`, `filePath`, `uris`, `targetDir`). */
 const PATH_KEY_WORD =
   /^(?:paths?|pathnames?|files?|filenames?|filepaths?|dirs?|directory|directories|folders?|uris?|urls?|src|sources?|dest|destinations?|targets?|locations?|from|to)$/u;
-/**
- * What a reader peels off before a `file:` URL: Unicode spaces (Python strips U+0085, which `\s` leaves
- * out), an opening `<` or quote, and `URL:` or an outer scheme (`view-source:`, `git+`).
- */
-const FILE_URL_LEAD = /^(?:[\s\u0085<"']|url:(?=\s)|[a-z][a-z0-9.-]*[:+](?!\s))*?(?=file:)/iu;
 const OTHER_URL = /^[a-z][a-z0-9+.-]*:\/\//iu;
 /** A C0 control or DEL left in an argument after URL input normalisation: no path rule can read it. */
 const CONTROL = /[\u0000-\u001f\u007f]/u;
-
-/**
- * An argument as a URL parser reads it: C0 controls and spaces trimmed from both ends, then every
- * tab, carriage return and line feed dropped, so ` file:…`, `fi\tle:…` and `.\t.` read as it does.
- */
-function urlInput(text: string): string {
-  // The lookbehind tries each run of spaces once, so a long run inside a file's text costs no time.
-  return text
-    .replace(/^[\u0000-\u0020]+|(?<![\u0000-\u0020])[\u0000-\u0020]+$/gu, "")
-    .replace(/[\t\n\r]/gu, "");
-}
 
 /**
  * The paths a tool call's arguments name: every string, or list of strings, under a path-like key at
@@ -138,47 +131,6 @@ function pathOfArgument(text: string): string[] {
   return [...new Set([value, value.replace(/^["']+|(?<!["'])["']+$/gu, "")])];
 }
 
-/**
- * Every path a reader may take from a `file:` URL; none for any other text. A deny covers any of them,
- * an allow must cover them all, because readers disagree on three things:
- * - the authority: `file://build/x` is `build/x` in the workspace to a reader that cuts `file://` off,
- *   and `/x` to one that takes the host for this machine, as `127.0.0.1` or its own name is;
- * - dot segments: the URL parser drops `..` and `%2E%2E` by spelling, a reader of the raw path leaves
- *   them for the kernel to walk (`link/../x`);
- * - the query: part of the name to a reader that cuts off only the last fragment, as Python's does.
- */
-function fileUrlPaths(text: string): string[] {
-  const input = urlInput(text);
-  const lead = FILE_URL_LEAD.exec(input)?.[0];
-  if (lead === undefined) return [];
-  const tail = /[<"']/u.test(lead)
-    ? /(?<![\s\u0085>"'])[\s\u0085>"']+$/u
-    : /(?<![\s\u0085])[\s\u0085]+$/u;
-  const url = input.slice(lead.length).replace(tail, "");
-  const rest = url.slice("file:".length);
-  const authority = /^\/\/[^/?#]*/u.exec(rest)?.[0] ?? "";
-  const readings = [rest.replace(/[?#].*$/su, ""), rest.replace(/#[^#]*$/u, "")].flatMap(
-    (spelled) => [spelled.slice(authority.length), spelled.replace(/^\/\//u, "")],
-  );
-  if (URL.canParse(url)) {
-    const { host, pathname } = new URL(url);
-    readings.push(pathname, `${host}${pathname}`);
-  }
-  const paths = readings.map((reading) => {
-    const decoded = decodeEscapes(reading);
-    const drive = process.platform === "win32" && /^\/[A-Za-z]:(?:[\\/]|$)/u.test(decoded);
-    return drive ? decoded.slice(1) : decoded;
-  });
-  return [...new Set(paths)].filter((reading) => reading.length > 0);
-}
-
-/** Decode every run of valid escapes, as a lenient decoder does: one bad `%` keeps only itself. */
-function decodeEscapes(text: string): string {
-  return text.replace(/(?:%[0-9A-Fa-f]{2})+/gu, (run) =>
-    Buffer.from(run.replaceAll("%", ""), "hex").toString("utf8"),
-  );
-}
-
 /** A name's lower-case words: `searchAndReplace`, `search_and_replace` and `search-and-replace` alike. */
 function nameWords(name: string): string[] {
   return name
@@ -197,46 +149,54 @@ const MUTATING_WORD =
   /^(?:replace|reset|kill|merge|drop|exec|execute|run|set|apply|commit|push|move|rename|restart|stop|start|install|uninstall|approve|reject|close|cancel|clear|add|save|sync|deploy|revert|restore|invoke|call|trigger|spawn|launch|publish|modify|change|assign|archive|lock|unlock|enable|disable|grant|revoke|transfer|submit|write|edit|create|update|upsert|insert|patch|upload|send|post|put|mutate|delete|remove|destroy|truncate|purge|rm)$/u;
 /** What an allow may add after the command it names: plain operands, never an option or assignment. */
 const PLAIN_OPERAND = /^(?!-)(?!.*::)[\w./@:+^~,]+$/u;
-const SHELL_BREAK = /[\s;&|<>()]/u;
+
+const PATH_RULE = /^path:/iu;
+const isPathRule = (rule: string): boolean => regExpTest(PATH_RULE, rule.trim());
 
 /** Evaluate managed tool allow/deny/ask rules. Precedence: deny > ask > allow > defer. */
-export function evaluateManagedToolPolicy(
+export async function evaluateManagedToolPolicy(
   policy: ManagedToolPolicy | undefined,
   toolName: string,
   commandLine?: string,
   context: ManagedToolPolicyContext = {},
-): ManagedPolicyDecision {
+): Promise<ManagedPolicyDecision> {
   if (policy === undefined) return { decision: "defer" };
   const line = commandLine?.trim() ?? "";
   const targets = line.length > 0 ? [toolName, `${toolName}:${line}`, line] : [toolName];
   const segments = line.length === 0 ? [] : omegaShellCommandSegments(line);
-  const paths = pathArguments(toolName, line, context);
+  const paths = new CallPaths(toolName, line, context);
   const scoped = [
     ...targets,
     ...operationCandidates(toolName, line.length === 0 ? undefined : line),
     ...(line.length === 0 ? [] : [`risk:${classifyOmegaCommandRisk(line).level}`]),
   ];
-  const covers = (
-    pattern: string,
-    candidates: readonly string[],
-    mode: Mode,
-    withPaths: boolean,
-  ): boolean => {
-    const rule = pattern.trim();
-    if (/^path:/i.test(rule))
-      return withPaths && paths.length > 0 && pathRuleMatches(rule.slice(5), paths, mode, context);
-    return candidates.some((candidate) => matchesCommandPolicyPattern(rule, candidate, mode));
+  const covers = (rule: string, candidates: readonly string[], mode: Mode): boolean =>
+    !isPathRule(rule) &&
+    candidates.some((candidate) => matchesCommandPolicyPattern(rule.trim(), candidate, mode));
+  const matchesAny = async (
+    rules: readonly string[] | undefined,
+  ): Promise<ManagedPathHit | undefined> => {
+    const rule = rules?.find((each) => covers(each, [...scoped, ...segments], "deny"));
+    return rule !== undefined ? { rule } : paths.hit(rules?.filter(isPathRule) ?? []);
   };
-  const matchesAny = (patterns: readonly string[] | undefined): string | undefined =>
-    patterns?.find((pattern) => covers(pattern, [...scoped, ...segments], "deny", true));
-  const matchesAllow = (patterns: readonly string[] | undefined): readonly string[] | undefined => {
-    if (patterns === undefined || patterns.length === 0) return undefined;
+  const matchesAllow = async (
+    rules: readonly string[] | undefined,
+  ): Promise<readonly string[] | undefined> => {
+    if (rules === undefined || rules.length === 0) return undefined;
+    const find = async (candidates: readonly string[], whole: boolean) => {
+      for (const rule of rules)
+        if (
+          isPathRule(rule) ? whole && (await paths.within(rule)) : covers(rule, candidates, "allow")
+        )
+          return rule;
+      return undefined;
+    };
     if (segments.length === 0) {
-      const rule = patterns.find((pattern) => covers(pattern, scoped, "allow", true));
+      const rule = await find(scoped, true);
       return rule === undefined ? undefined : [rule];
     }
     // A rule for the whole tool covers every line it runs.
-    const toolRule = patterns.find((pattern) => matchesPolicyPattern(pattern, toolName));
+    const toolRule = rules.find((rule) => matchesPolicyPattern(rule, toolName));
     if (toolRule !== undefined) return [toolRule];
     // Segments carry no redirects, so no command rule covers a line that writes through one:
     // allow `npm install` never pre-approves `npm install > src/a.ts`.
@@ -245,44 +205,37 @@ export function evaluateManagedToolPolicy(
     // `git status && curl … | sh`. Line-wide candidates (operation, risk, paths) only describe a
     // single command.
     const single = segments.length === 1;
-    const rules = segments.map((segment) =>
-      patterns.find((pattern) =>
-        covers(
-          pattern,
-          [segment, `${toolName}:${segment}`, ...(single ? scoped : [])],
-          "allow",
-          single,
-        ),
-      ),
-    );
-    return rules.every((rule): rule is string => rule !== undefined) ? rules : undefined;
+    const found: string[] = [];
+    for (const segment of segments) {
+      const rule = await find(
+        [segment, `${toolName}:${segment}`, ...(single ? scoped : [])],
+        single,
+      );
+      if (rule === undefined) return undefined;
+      found.push(rule);
+    }
+    return found;
   };
-  const denied = matchesAny(policy.deny);
+  const because = ({ rule, unread }: ManagedPathHit): string =>
+    unread === undefined
+      ? `managed policy rule "${rule}".`
+      : `managed policy rule "${rule}": the call has ${unread}. Name the paths it uses in full.`;
+  const denied = await matchesAny(policy.deny);
   if (denied !== undefined) {
-    return {
-      decision: "deny",
-      reason: `Tool "${toolName}" is denied by managed policy rule "${denied}".`,
-    };
+    return { decision: "deny", reason: `Tool "${toolName}" is denied by ${because(denied)}` };
   }
-  const asked = matchesAny(policy.ask);
+  const asked = await matchesAny(policy.ask);
   if (asked !== undefined) {
-    return {
-      decision: "ask",
-      reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".`,
-    };
+    return { decision: "ask", reason: `Tool "${toolName}" requires approval by ${because(asked)}` };
   }
-  const allowed = matchesAllow(policy.allow);
+  const allowed = await matchesAllow(policy.allow);
   if (allowed !== undefined) {
     // A rule names the call only when it matches the tool, the line or one of its commands.
     const names = [
       ...targets,
       ...segments.flatMap((segment) => [segment, `${toolName}:${segment}`]),
     ];
-    const byEffect = allowed.some(
-      (rule) =>
-        /^path:/i.test(rule.trim()) ||
-        !names.some((name) => matchesCommandPolicyPattern(rule.trim(), name, "allow")),
-    );
+    const byEffect = allowed.some((rule) => !covers(rule, names, "allow"));
     return {
       decision: "allow",
       reason: `Tool "${toolName}" is pre-approved by managed policy rule "${allowed[0]}".`,
@@ -290,6 +243,71 @@ export function evaluateManagedToolPolicy(
     };
   }
   return { decision: "defer" };
+}
+
+/** The paths a call names: its literal path arguments, and those of the command line it runs. */
+class CallPaths {
+  private readonly options: { readonly workspaceRoot: string; readonly platform?: NodeJS.Platform };
+  /** The command's directory as it is spelled and, through a symlink, where it really is. */
+  private readonly starts: readonly string[] | undefined;
+  /** Whether the line is a file tool's one path argument rather than only a command. */
+  private readonly lineIsPath: boolean;
+  private operands: Promise<readonly (readonly string[] | undefined)[]> | undefined;
+
+  constructor(
+    toolName: string,
+    private readonly line: string,
+    private readonly context: ManagedToolPolicyContext,
+  ) {
+    const workspaceRoot = path.resolve(context.workspaceRoot ?? process.cwd());
+    const { platform } = context;
+    this.options = { workspaceRoot, ...(platform !== undefined ? { platform } : {}) };
+    this.starts = pathArgumentTargets(workspaceRoot, context.cwd ?? ".");
+    this.lineIsPath = line.length > 0 && regExpTest(PATH_TOOL, toolName);
+  }
+
+  /** The first deny or ask rule that covers a path the call names, or that must because it is unknown. */
+  async hit(patterns: readonly string[]): Promise<ManagedPathHit | undefined> {
+    if (patterns.length === 0) return undefined;
+    const rules = patterns.map((pattern) => compileManagedPathRule(pattern, this.options));
+    const mentioned = this.places(this.context.mentions);
+    const literal = managedPathHit(rules, [...this.named(), ...mentioned], this.options);
+    if (literal !== undefined || this.line.length === 0) return literal;
+    if (this.lineIsPath && (this.context.paths ?? []).includes(this.line)) return undefined;
+    const { line, starts } = this;
+    const { stdin } = this.context;
+    const command = { line, starts, ...(stdin !== undefined ? { stdin } : {}) };
+    return managedLineHit(rules, command, this.options);
+  }
+
+  /** Whether an allow rule covers every path operand, with `*` kept inside one segment. */
+  async within(pattern: string): Promise<boolean> {
+    const glob = expandHome(pattern.trim().slice("path:".length).trim());
+    const operands = [...this.named()];
+    if (this.line.length > 0 && !this.lineIsPath) {
+      this.operands ??= managedLineOperands({ line: this.line, starts: this.starts }, this.options);
+      operands.push(...(await this.operands));
+    }
+    return (
+      operands.length > 0 &&
+      operands.every((at) => at?.every((place) => pathGlobMatches(glob, place, this.options)))
+    );
+  }
+
+  /** What the call's own path arguments name; a file tool's line is one when it has no other. */
+  private named(): (readonly string[] | undefined)[] {
+    const named = this.places(this.context.paths);
+    return named.length === 0 && this.lineIsPath ? this.places([this.line]) : named;
+  }
+
+  /** Where literal values resolve. A control character makes a path unknown: a deny covers it, no allow does. */
+  private places(values: readonly string[] = []): (readonly string[] | undefined)[] {
+    return values
+      .filter((value) => value.length > 0)
+      .map((value) =>
+        regExpTest(CONTROL, value) ? undefined : placesFrom(this.starts, expandHome(value)),
+      );
+  }
 }
 
 /**
@@ -364,236 +382,4 @@ function namesOnlyARead(toolName: string): boolean {
 
 function provablyReadOnly(command: string): boolean {
   return shellWriteEffectsAreKnown(command) && shellCommandWriteTargets(command).length === 0;
-}
-
-/** A path a call names: where it resolves (from every directory the line may `cd` into), or unknown. */
-interface PathArgument {
-  /** Absolute candidates; `undefined` when only the shell knows (an expansion, a glob, an unknown `cd`). */
-  readonly at: readonly string[] | undefined;
-  /** A whole argument an allow must cover: not the program word, not a plain flag, not a split-off value. */
-  readonly operand: boolean;
-}
-
-const MAX_BASES = 16;
-const PLAIN_FLAG = /^--?[A-Za-z0-9][\w-]*$/u;
-
-/**
- * The paths a call names. A file tool's path arguments are literal paths; a command line it runs is
- * also read word by word, for a deny only. A command line is read word by word with shell quoting,
- * including the value after `=`, `:`, `@` or `,` and a value attached anywhere in a short-option group
- * (`--out=f`, `HEAD:f`, `@f`, `-ff`, `-0af`), then again without any quoting left inside the word.
- * Relative words resolve from the start directory and from every directory a `cd`/`pushd` on the line
- * names.
- */
-function pathArguments(
-  toolName: string,
-  line: string,
-  context: ManagedToolPolicyContext,
-): readonly PathArgument[] {
-  const root = path.resolve(context.workspaceRoot ?? process.cwd());
-  // The command's directory as it is spelled and, through a symlink, where it really is.
-  const starts = pathArgumentTargets(root, context.cwd ?? ".");
-  // A control character makes the path unknown: every path deny covers it, no allow does.
-  const literal = (value: string, operand: boolean): PathArgument => ({
-    at: regExpTest(CONTROL, value) ? undefined : targetsFrom(starts, expandHome(value)),
-    operand,
-  });
-  const named = (context.paths ?? [])
-    .filter((value) => value.length > 0)
-    .map((value) => literal(value, true));
-  const mentioned = (context.mentions ?? [])
-    .filter((value) => value.length > 0)
-    .map((value) => literal(value, false));
-  if (line.length === 0) return [...named, ...mentioned];
-  if (!regExpTest(PATH_TOOL, toolName))
-    return [...named, ...mentioned, ...commandPaths(line, starts)];
-  return [
-    ...(named.length > 0 ? named : [literal(line, true)]),
-    ...mentioned,
-    ...((context.paths ?? []).includes(line)
-      ? []
-      : commandPaths(line, starts).map((entry) => ({ ...entry, operand: false }))),
-  ];
-}
-
-/**
- * Where `value` may resolve from each base, by spelling and as the kernel walks it (`link/../x` is
- * beside the link's target); undefined when any is unknown.
- */
-function targetsFrom(bases: readonly string[] | undefined, value: string): string[] | undefined {
-  const found = new Set<string>();
-  for (const base of bases ?? []) {
-    const targets = pathArgumentTargets(base, value);
-    if (targets === undefined) return undefined;
-    for (const target of targets) found.add(target);
-  }
-  return bases === undefined ? undefined : [...found];
-}
-
-function commandPaths(line: string, starts: readonly string[] | undefined): PathArgument[] {
-  const words = shellWords(line);
-  const bases = [...(starts ?? [])];
-  let lostBase = starts === undefined;
-  words.forEach((word, index) => {
-    if (word !== "cd" && word !== "pushd" && word !== "popd") return;
-    // `cd` alone, `cd -`, `popd` and a computed target go somewhere this does not know. Order is not
-    // tracked (`(cd x); cat y`), so every word resolves from every directory the line names.
-    const target = words
-      .slice(index + 1)
-      .find((next) => next === undefined || !/^(?:-[LPe@]+|--)$/u.test(next));
-    // `cd` is logical by default and physical with `-P`: both directories count.
-    const reached =
-      word === "popd" || target === undefined || target === "-" || bases.length > MAX_BASES
-        ? undefined
-        : targetsFrom(bases, expandHome(target));
-    if (reached === undefined) lostBase = true;
-    else bases.push(...reached);
-  });
-  return words.flatMap((word, index): PathArgument[] => {
-    if (word === undefined) return [{ at: undefined, operand: true }];
-    return [...new Set(rereadings(word).flatMap(attachedValues))].flatMap((value, valueIndex) => {
-      const operand = valueIndex === 0 && index > 0 && !PLAIN_FLAG.test(value);
-      // A `file:` URL names its decoded path (`curl file:///x/%73ecrets`).
-      return [value, ...fileUrlPaths(value)]
-        .filter((reading) => reading.length > 0)
-        .map((reading) => {
-          const expanded = expandHome(reading);
-          const absolute = path.isAbsolute(expanded);
-          return {
-            at: !absolute && lostBase ? undefined : targetsFrom(absolute ? ["/"] : bases, expanded),
-            operand,
-          };
-        });
-    });
-  });
-}
-
-/**
- * A word as the shell passes it, then as a program that unquotes it again may take it: `xargs` drops
- * quotes and backslashes (`"a/b"`, `a/"b"`, `a/\b`), and a curl config line, a curl list of whole URLs
- * (`{file:///a,file:///b}`) and a `printf` escape hold a value between their marks (`url="a/b"\n`).
- */
-function rereadings(word: string): string[] {
-  return [word, word.replace(/["'\\]/gu, ""), ...word.split(/["'{},]|\\./su)];
-}
-
-/** A word and every value attached inside it: after `=`, `:`, `@` or `,`, from `file:`, or in a short-option group. */
-function attachedValues(word: string): string[] {
-  const values = [
-    word,
-    ...[...word.matchAll(/[=:@,]|(?=file:)/giu)].map((match) =>
-      word.slice(match.index + match[0].length),
-    ),
-  ];
-  // A short option's value may follow any letter of its group: `-abuild/x`, `-0abuild/x`, `-rtdir`.
-  if (/^-[A-Za-z0-9]/u.test(word))
-    for (let at = 2; at < word.length && /[A-Za-z0-9]/u.test(word[at - 1]!); at += 1)
-      values.push(word.slice(at));
-  return values;
-}
-
-/**
- * A deny covers a call naming any path the glob matches with `*` crossing `/` (so `*.pem` covers
- * `keys/a.pem` and `build/secrets/*` covers `build/secrets/sub/key`), anything under such a path, the
- * directory the glob protects (`cd build/secrets`, `grep -r x build/secrets`), or any path only the
- * shell can know. An allow covers a call only when every operand is known and matches, with `*`
- * kept inside one segment. Both sides resolve against
- * the workspace and through symlinks, so `./build/secrets/x`, `build/x/../secrets/x` and
- * `build//secrets/x` read alike, and a `..` after a symlink is read both by spelling and from the
- * link's target (`link/../build/secrets/x`), as the kernel walks it. Not a filesystem sandbox: a program that finds the file itself
- * (`grep -r token` with no path, an interpreter building the name) is the sandbox's to stop.
- */
-function pathRuleMatches(
-  rawGlob: string,
-  paths: readonly PathArgument[],
-  mode: Mode,
-  context: ManagedToolPolicyContext,
-): boolean {
-  const glob = expandHome(rawGlob.trim());
-  const options = {
-    workspaceRoot: path.resolve(context.workspaceRoot ?? process.cwd()),
-    ...(context.platform !== undefined ? { platform: context.platform } : {}),
-  };
-  const matches = (candidate: string): boolean => pathGlobMatches(glob, candidate, options);
-  if (mode === "allow") {
-    const operands = paths.filter((entry) => entry.operand);
-    return (
-      operands.length > 0 &&
-      operands.every((entry) => entry.at !== undefined && entry.at.every(matches))
-    );
-  }
-  const wide = glob.replace(/\*+/gu, "**").replace(/\/+$/u, "");
-  const denied = (candidate: string): boolean =>
-    pathGlobMatches(wide, candidate, options) || pathGlobMatches(`${wide}/**`, candidate, options);
-  const wildcard = glob.indexOf("*");
-  const split = glob.lastIndexOf("/", wildcard);
-  // The directory a glob protects; none when the wildcard is in its first segment (`**/secrets/*`).
-  const base = wildcard < 0 ? glob : split > 0 ? glob.slice(0, split) : undefined;
-  const protectedBase = base === undefined ? undefined : resolvePathArgument(base, options);
-  const platform = options.platform ?? process.platform;
-  const fold = (text: string): string =>
-    platform === "win32" || platform === "darwin" ? text.toLowerCase() : text;
-  const isBase = (candidate: string): boolean =>
-    protectedBase !== undefined &&
-    fold(resolvePathArgument(candidate, options)) === fold(protectedBase);
-  return paths.some(
-    (entry) =>
-      entry.at === undefined ||
-      entry.at.some((candidate) => denied(candidate) || isBase(candidate)),
-  );
-}
-
-function expandHome(value: string): string {
-  return value === "~" || value.startsWith("~/") ? path.join(os.homedir(), value.slice(1)) : value;
-}
-
-/**
- * The words of a command line after quote removal; `undefined` for a word only the shell can know
- * (`$…`, a backtick, an unquoted glob or brace, `~user`, a backslash, an unterminated quote). A
- * quoted word that is itself a script (`sh -c 'cd x && cat y'`, `eval "…"`) is read again.
- */
-function shellWords(line: string, depth = 0): (string | undefined)[] {
-  const words: (string | undefined)[] = [];
-  let word = "";
-  let active = false;
-  let unknown = false;
-  let quote: "'" | '"' | undefined;
-  const end = (): void => {
-    if (active) {
-      words.push(unknown ? undefined : word);
-      if (!unknown && depth < 4 && SHELL_BREAK.test(word))
-        words.push(...shellWords(word, depth + 1));
-    }
-    word = "";
-    active = false;
-    unknown = false;
-  };
-  for (let index = 0; index < line.length; index += 1) {
-    const char = line[index]!;
-    if (quote === "'") {
-      if (char === "'") quote = undefined;
-      else word += char;
-    } else if (quote === '"') {
-      if (char === '"') quote = undefined;
-      else {
-        if (char === "$" || char === "`" || char === "\\") unknown = true;
-        word += char;
-      }
-    } else if (char === "'" || char === '"') {
-      quote = char;
-      active = true;
-    } else if (SHELL_BREAK.test(char)) {
-      end();
-    } else {
-      const next = line[index + 1];
-      const homeTilde =
-        char === "~" && !active && (next === undefined || next === "/" || SHELL_BREAK.test(next));
-      if (/[$`\\*?[{]/u.test(char) || (char === "~" && !active && !homeTilde)) unknown = true;
-      word += char;
-      active = true;
-    }
-  }
-  if (quote !== undefined) unknown = true;
-  end();
-  return words;
 }

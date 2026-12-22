@@ -359,11 +359,18 @@ export function pathGlobMatches(
   value: string,
   options: ToolArgumentValidationOptions,
 ): boolean {
+  return pathGlobMatcher(glob, options)(resolvePathArgument(value, options));
+}
+
+/** {@link pathGlobMatches} for many paths: resolves the glob once, and takes paths already resolved. */
+export function pathGlobMatcher(
+  glob: string,
+  options: ToolArgumentValidationOptions,
+): (resolved: string) => boolean {
   const platform = options.platform ?? process.platform;
   const root = path.resolve(options.workspaceRoot ?? process.cwd());
   const slashes = (text: string): string =>
     platform === "win32" ? text.replaceAll("\\", "/") : text;
-  const target = resolvePathArgument(value, options);
   const wildcard = glob.indexOf("*");
   const split =
     wildcard < 0
@@ -388,9 +395,11 @@ export function pathGlobMatches(
             : part.replace(/[.+?^${}()|[\]\\]/gu, "\\$&"),
     )
     .join("");
-  return new RegExp(`^${source}$`, platform === "win32" || platform === "darwin" ? "iu" : "u").test(
-    target,
+  const matcher = new RegExp(
+    `^${source}$`,
+    platform === "win32" || platform === "darwin" ? "iu" : "u",
   );
+  return (resolved) => matcher.test(resolved);
 }
 
 function sameJsonValue(left: unknown, right: unknown): boolean {

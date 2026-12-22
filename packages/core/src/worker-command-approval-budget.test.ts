@@ -58,6 +58,8 @@ const SHAPES: Readonly<Record<string, (bytes: number) => string>> = {
   "a run of opening parentheses": (bytes) => fill(bytes, "echo ", "(", "a"),
   "opening parentheses, then commands": (bytes) =>
     fill(bytes, "(".repeat(Math.floor(bytes / 2)), "a;"),
+  "a truncation repeated": (bytes) => fill(bytes, "truncate", " truncate", " x"),
+  "a clean repeated": (bytes) => fill(bytes, "git clean", " git clean", " x"),
   "option values that end in a program name": (bytes) => fill(bytes, "git", " -c a/git", " status"),
 };
 

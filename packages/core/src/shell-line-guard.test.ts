@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
+import { guardShellCommand } from "./shell-line-guard.js";
 import { resolveShell } from "./shell-resolution.js";
 
 const DENIED = ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"];
@@ -640,5 +641,54 @@ describe("shell-line guard — a git write aimed at another repository is left t
 
   it("a submodule whose .git file points into the protected .git is still refused", async () => {
     expect((await line("git -C vendored commit -m x")).refusal).toBe("Sandbox command is denied by policy: git (git commit writes .git, which this sandbox protects)");
+  });
+});
+
+describe("shell-line guard — paths the policy finds inside a word", () => {
+  const guard = async (text: string, options: { readonly reads?: boolean; readonly stdin?: string } = {}) => {
+    const words: string[] = [];
+    const result = await guardShellCommand(["bash", "-c", text], {
+      root,
+      cwd: root,
+      env: { D: "a" },
+      deniedProgram: () => false,
+      denylist: [],
+      protectedPathOf: async (absolute) => (absolute === path.join(root, "secrets", "key") ? "secrets" : undefined),
+      ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
+      ...(options.reads === false
+        ? {}
+        : {
+            pathsInWord: (word: string, directories: readonly string[], input: boolean) => {
+              words.push(`${input ? "input" : "word"}:${word.trim()}@${directories.map((directory) => path.relative(root, directory)).join(",")}`);
+              return word.split(/[:\s]/);
+            }
+          })
+    });
+    return { result, words };
+  };
+
+  it.each([
+    ["a value beside another", "tool -v secrets/key:/s"],
+    ["a value beside another, after a move", "cd sub && tool ../secrets/key:/s"],
+    ["a here-string", "xargs cat <<< secrets/key"],
+    ["a here-document", "xargs cat <<'E'\nnotes.txt\nsecrets/key\nE"]
+  ])("%s", async (_name, text) => {
+    expect((await guard(text)).result.protectedPath, text).toMatchObject({ matched: "secrets" });
+    // Without the hook the word is one path, as a sandbox reads it.
+    expect((await guard(text, { reads: false })).result.protectedPath, text).toBeUndefined();
+  });
+
+  it("reads standard input the same way, and passes what the shell settled with the directory it is read from", async () => {
+    expect((await guard("xargs cat", { stdin: "notes.txt\nsecrets/key\n" })).result.protectedPath).toBeDefined();
+    expect((await guard("xargs cat", { stdin: "notes.txt\n" })).result.protectedPath).toBeUndefined();
+    const { result, words } = await guard("cd sub && tool \"$D\"'b':x <<< y");
+    expect(result.protectedPath).toBeUndefined();
+    // A line that moves is read from both places: whether the `cd` works is only known when it runs.
+    expect(words).toEqual(expect.arrayContaining(["word:ab:x@,sub", "input:y@,sub"]));
+  });
+
+  it("a glob word is also passed as it is written, for a line whose glob matches nothing", async () => {
+    const { words } = await guard("tool none*:x");
+    expect(words.some((word) => word.startsWith("word:none*:x@"))).toBe(true);
   });
 });
