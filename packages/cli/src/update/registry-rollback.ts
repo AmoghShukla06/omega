@@ -20,7 +20,8 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { regExpTest } from "../own-fields.js";
-import { installStagedNpm, type StagedInstallSeams } from "./staged-install.js";
+import { withAutoUpdateLock } from "./auto-update.js";
+import { installStagedNpm, lockRefusal, npmLowSpaceReason, type StagedInstallSeams } from "./staged-install.js";
 
 const HISTORY_FILE = "registry-install-history.json";
 const MAX_ENTRIES = 5;
@@ -212,7 +213,8 @@ export async function rollbackRegistryInstall(input: {
   const entry = target.entry;
   if (!yes) return { kind: "dry-run", entry };
   if (process.platform === "win32") return { kind: "unsupported-platform", entry };
-  const result = await installStagedNpm({
+  // The lock `omega update` and the background update take, so none of them replaces the copy another one installs.
+  const locked = await withAutoUpdateLock(env, () => installStagedNpm({
     prefix: entry.prefix,
     packageName: entry.packageName,
     env,
@@ -226,7 +228,12 @@ export async function rollbackRegistryInstall(input: {
         return error instanceof Error ? error.message : "npm was not run";
       }
     }
-  });
+  }));
+  if (!locked.acquired) {
+    const line = lockRefusal(env, locked.writeError, () => npmLowSpaceReason(entry.prefix, entry.packageName, env, input.seams?.freeBytes));
+    return { kind: "refused", entry, line, oldCopyKept: true };
+  }
+  const result = locked.value;
   if (!result.ok) return { kind: result.npmFailed ? "npm-failed" : "refused", entry, line: result.reason, oldCopyKept: result.oldCopyKept };
   if (result.version !== entry.version) return { kind: "refused", entry, line: `npm installed ${result.version}, not ${entry.version}`, oldCopyKept: true };
   return { kind: "rolled-back", entry };
