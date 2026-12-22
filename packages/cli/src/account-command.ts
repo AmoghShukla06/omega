@@ -325,7 +325,7 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
     return 1;
   }
 
-  let parsed: { readonly operation: "list" | "invite" | "role" | "remove"; readonly email?: string; readonly accountId?: string; readonly role?: OrganizationMemberRole };
+  let parsed: { readonly operation: "list" | "invite" | "role" | "remove"; readonly email?: string; readonly accountId?: string; readonly role?: OrganizationMemberRole; readonly yes?: boolean };
   try {
     parsed = parseOrganizationMembersOperation(operation, operationArgs);
   } catch (error) {
@@ -370,9 +370,23 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
         write(io, `Invite token: ${result.token}\n`);
         break;
       case "role":
+        if (!parsed.yes) {
+          writeErr(
+            io,
+            `Refused: changing role of ${parsed.accountId!} to ${parsed.role!} in ${attachment.org.name} (${attachment.org.id}) revokes role-incompatible organization keys and requires --yes; nothing was sent.\n`
+          );
+          return 2;
+        }
         result = await client.organizations.updateMemberRole(attachment.org.id, parsed.accountId!, { role: parsed.role! });
         break;
       case "remove":
+        if (!parsed.yes) {
+          writeErr(
+            io,
+            `Refused: removing ${parsed.accountId!} from ${attachment.org.name} (${attachment.org.id}) revokes their organization keys and requires --yes; nothing was sent.\n`
+          );
+          return 2;
+        }
         result = await client.organizations.removeMember(attachment.org.id, parsed.accountId!);
         break;
     }
@@ -413,11 +427,16 @@ function governanceErrorMessage(error: unknown): string {
 function parseOrganizationMembersOperation(
   operation: string,
   args: readonly string[]
-): { readonly operation: "list" | "invite" | "role" | "remove"; readonly email?: string; readonly accountId?: string; readonly role?: OrganizationMemberRole } {
+): { readonly operation: "list" | "invite" | "role" | "remove"; readonly email?: string; readonly accountId?: string; readonly role?: OrganizationMemberRole; readonly yes?: boolean } {
   let roleFlag: string | undefined;
+  let yes = false;
   const positionals: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const value = args[index]!;
+    if (value === "--yes") {
+      yes = true;
+      continue;
+    }
     if (value === "--role") {
       if (roleFlag !== undefined) throw new Error("`--role` may only be specified once.");
       index += 1;
@@ -432,24 +451,24 @@ function parseOrganizationMembersOperation(
   const role = roleFlag === undefined ? undefined : parseOrganizationMemberRole(roleFlag);
   switch (operation) {
     case "list":
-      if (positionals.length !== 0 || role !== undefined) throw new Error("Usage: `omega account org members list`.");
+      if (positionals.length !== 0 || role !== undefined || yes) throw new Error("Usage: `omega account org members list`.");
       return { operation };
     case "invite": {
       const email = positionals[0]?.trim() ?? "";
-      if (positionals.length !== 1 || email.length === 0) throw new Error("Usage: `omega account org members invite EMAIL [--role owner|admin|member]`.");
+      if (positionals.length !== 1 || email.length === 0 || yes) throw new Error("Usage: `omega account org members invite EMAIL [--role owner|admin|member]`.");
       return { operation, email, role: role ?? "member" };
     }
     case "role": {
       const accountId = positionals[0]?.trim() ?? "";
-      if (positionals.length !== 2 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members role ACCOUNT_ID ROLE`.");
+      if (positionals.length !== 2 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members role ACCOUNT_ID ROLE --yes`.");
       if (accountId === "." || accountId === "..") throw new Error("Invalid account id: `.` and `..` are not allowed.");
-      return { operation, accountId, role: parseOrganizationMemberRole(positionals[1]!) };
+      return { operation, accountId, role: parseOrganizationMemberRole(positionals[1]!), yes };
     }
     case "remove": {
       const accountId = positionals[0]?.trim() ?? "";
-      if (positionals.length !== 1 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members remove ACCOUNT_ID`.");
+      if (positionals.length !== 1 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members remove ACCOUNT_ID --yes`.");
       if (accountId === "." || accountId === "..") throw new Error("Invalid account id: `.` and `..` are not allowed.");
-      return { operation, accountId };
+      return { operation, accountId, yes };
     }
     default:
       throw new Error(`Unknown members operation: ${operation}. Use list, invite, role, or remove.`);
@@ -743,8 +762,8 @@ function helpText(): string {
     "  omega account usage      this period's spend on the ledger you bill to, by model",
     "  omega account org members [list]",
     "  omega account org members invite EMAIL [--role owner|admin|member]",
-    "  omega account org members role ACCOUNT_ID ROLE",
-    "  omega account org members remove ACCOUNT_ID",
+    "  omega account org members role ACCOUNT_ID ROLE --yes",
+    "  omega account org members remove ACCOUNT_ID --yes",
     "  omega account logout     forget the stored session; environment sessions remain active",
     "OMEGA_ACCOUNT_TOKEN + OMEGA_SERVER_URL use an existing session without a session-file write; bare login verifies it. Explicit --email/--code/--password credentials authenticate and replace the stored session; the environment session still takes precedence for other commands until you unset OMEGA_ACCOUNT_TOKEN. Logout cannot unset the parent environment.",
     "`omega login` is a different command: it connects a MODEL VENDOR (e.g. your Anthropic key).",

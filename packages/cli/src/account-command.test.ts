@@ -392,8 +392,8 @@ describe("omega account org members", () => {
 
     expect(await accountCommand(["org", "members"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
     expect(await accountCommand(["org", "members", "invite", "bob@example.test", "--role", "admin"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
-    expect(await accountCommand(["org", "members", "role", "acct-bob", "member"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
-    expect(await accountCommand(["org", "members", "remove", "acct-bob"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
+    expect(await accountCommand(["org", "members", "role", "acct-bob", "member", "--yes"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
+    expect(await accountCommand(["org", "members", "remove", "acct-bob", "--yes"], { stdout: out.stream, store, fetch: server.impl })).toBe(0);
 
     const governanceCalls = server.seen.filter((request) => request.url.includes("/auth/orgs/org-team/"));
     expect(governanceCalls.map((request) => [request.method, request.url, request.body])).toEqual([
@@ -406,6 +406,39 @@ describe("omega account org members", () => {
     expect(out.text()).toContain("Invitation created");
     expect(out.text()).toContain("Invite token: one-time-invite-secret");
     expect(out.text()).toContain("shown once");
+  });
+
+  it("refuses role change and member removal without --yes, sending no mutation and naming target account and org", async () => {
+    const server = governanceServer();
+    const store = await (async () => {
+      const value = tempStore();
+      await value.save({
+        version: 1,
+        serverUrl: "http://omega.test",
+        token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"),
+        accountId: "acct-alice",
+        email: "alice@example.test",
+        loggedInAt: "2026-07-27T00:00:00.000Z"
+      });
+      return value;
+    })();
+    const roleErr = collector();
+    const removeErr = collector();
+
+    expect(await accountCommand(["org", "members", "role", "acct-bob", "owner"], { stdout: collector().stream, stderr: roleErr.stream, store, fetch: server.impl })).toBe(2);
+    expect(roleErr.text()).toContain("--yes");
+    expect(roleErr.text()).toContain("acct-bob");
+    expect(roleErr.text()).toContain("Alice team");
+    expect(roleErr.text()).toContain("org-team");
+
+    expect(await accountCommand(["org", "members", "remove", "acct-bob"], { stdout: collector().stream, stderr: removeErr.stream, store, fetch: server.impl })).toBe(2);
+    expect(removeErr.text()).toContain("--yes");
+    expect(removeErr.text()).toContain("acct-bob");
+    expect(removeErr.text()).toContain("Alice team");
+    expect(removeErr.text()).toContain("org-team");
+
+    const mutations = server.seen.filter((request) => request.method !== "GET");
+    expect(mutations).toEqual([]);
   });
 
   it("lets the server deny a non-admin instead of guessing authorization locally", async () => {

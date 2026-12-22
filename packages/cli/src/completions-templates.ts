@@ -96,6 +96,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "run", summary: "run a turn on the server under this attachment" },
       { name: "watch", summary: "pick a running turn back up by conversation id" },
       { name: "usage", summary: "this period's spend on the attached ledger" },
+      { name: "org", summary: "manage organization members (list, invite, role, remove)" },
       { name: "logout", summary: "forget the session on this machine" }
     ] },
     { name: "login", summary: "store a model API key", flags: [
