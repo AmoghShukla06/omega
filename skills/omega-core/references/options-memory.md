@@ -842,7 +842,7 @@ Fields: `kind`, `actorAgentId`, `actorUserId`, `memoryId`, `blockId`, `linkId`, 
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/types.ts`; reached from `seed type`.
 
-Fields: `workingMemory`, `enabled`, `scopes`, `kinds`, `namespace`, `sharedBlockIds`, `sharedBlockEditors`, `unboundBlockEdits`, `topK`, `contextBudget`, `budgetFirstRecall`, `retrieval`, `proceduralInstructions`, `proceduralLearning`, `writeScope`, `writeUserMessages`, `writeAssistantMessages`, `sourceTimestamps`, `tags`, `extractionModel (from MemoryPolicy)`.
+Fields: `workingMemory`, `enabled`, `scopes`, `kinds`, `namespace`, `sharedBlockIds`, `sharedBlockEditors`, `unboundBlockEdits`, `topK`, `contextBudget`, `budgetFirstRecall`, `retrieval`, `proceduralInstructions`, `proceduralLearning`, `writeScope`, `writeUserMessages`, `writeAssistantMessages`, `sourceTimestamps`, `tags`, `extractionModel (from MemoryPolicy)`, `recallPlacement (from MemoryPolicy)`, `alwaysKinds (from MemoryPolicy)`.
 
 ## MemoryPostgresEventStoreOptions
 

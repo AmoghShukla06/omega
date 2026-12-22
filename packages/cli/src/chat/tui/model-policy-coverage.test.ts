@@ -85,6 +85,7 @@ function world(policy: object | string, extraEnv: Record<string, string> = {}, s
     ...extraEnv,
   } as NodeJS.ProcessEnv;
   const sent: string[] = [];
+  const down: { host?: string } = {}; // a host that answers 503 to every model call
   const fetchStub = (async (target: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(target instanceof Request ? target.url : String(target));
     if (url.pathname.endsWith("/api/tags"))
@@ -92,6 +93,8 @@ function world(policy: object | string, extraEnv: Record<string, string> = {}, s
     if (typeof init?.body !== "string") return Response.json({ data: [] });
     const { model, stream } = JSON.parse(init.body) as { model: string; stream?: boolean };
     sent.push(`${url.host}|${model}`);
+    if (url.host === down.host)
+      return Response.json({ error: { message: "overloaded" } }, { status: 503 });
     const message = { role: "assistant", content: "STUB" };
     return stream === true
       ? new Response(
@@ -103,7 +106,7 @@ function world(policy: object | string, extraEnv: Record<string, string> = {}, s
   vi.stubGlobal("fetch", fetchStub);
 
   /** `omega chat` in line mode: one prompt, or typed lines when `lines` is given. */
-  const line = async (args: readonly string[], lines?: readonly string[], prompt = "hello") => {
+  const line = async (args: readonly string[], lines?: Iterable<string>, prompt = "hello") => {
     const out: string[] = [];
     async function* stdin() {
       yield* lines ?? [];
@@ -123,13 +126,16 @@ function world(policy: object | string, extraEnv: Record<string, string> = {}, s
   };
   const tui = async (args: readonly string[]) => {
     const messages: string[] = [];
+    const busy: boolean[] = [];
     const handlers: TuiEventHandlers = {
       onMessage: (message) => void messages.push(message.text),
       onStreamDelta: () => {},
       onStreamEnd: () => {},
       onTool: () => {},
       onThinking: () => {},
-      onStatus: () => {},
+      onStatus: (status) => {
+        if (status.busy !== undefined) busy.push(status.busy);
+      },
       onApproval: () => {},
       onModelOptions: () => {},
       onSocietyTree: () => {},
@@ -142,7 +148,8 @@ function world(policy: object | string, extraEnv: Record<string, string> = {}, s
     });
     controllers.push(controller);
     await controller.start(handlers);
-    return { controller, said: () => messages.join("\n") };
+    const settled = () => busy.includes(true) && busy.at(-1) === false;
+    return { controller, said: () => messages.join("\n"), settled };
   };
   const setup = async () => {
     const out: string[] = [];
@@ -161,7 +168,10 @@ function world(policy: object | string, extraEnv: Record<string, string> = {}, s
   };
   const project = (): unknown =>
     existsSync(configFile) ? JSON.parse(readFileSync(configFile, "utf8")) : undefined;
-  return { env, root, workspaceRoot, sent, line, tui, setup, project };
+  /** What the administrator's file says from now on. */
+  const setPolicy = (next: object | string) =>
+    writeFileSync(policyFile, typeof next === "string" ? next : JSON.stringify(next));
+  return { env, root, workspaceRoot, sent, down, line, tui, setup, project, setPolicy };
 }
 
 describe("provider-wide model rules", () => {
@@ -474,4 +484,130 @@ describe("choosing a provider saves nothing the policy refuses", () => {
       saved: true,
     });
   }, 60_000);
+});
+
+describe("each way to a model reads the policy at that moment", () => {
+  const OTHER = "corp.test|corp-other";
+  const blocked = /managed policy|managed settings failed closed/iu;
+  const cases: [string, object | string][] = [
+    ["a denied model", deny("corp-other", "other-model", "openrouter/*", "ollama/*")],
+    ["every model while the settings cannot be read", "{ not json"],
+  ];
+
+  it.each(cases)(
+    "/model in the full-screen chat refuses %s",
+    async (_name, policy) => {
+      const chat = world({});
+      const { controller, said } = await chat.tui(["--backend", "corp"]);
+      chat.setPolicy(policy);
+      controller.dispatchSlash!("/model corp-other");
+      await vi.waitFor(() => expect(said()).toMatch(blocked), { timeout: 10_000 });
+      expect(said()).not.toMatch(/status\s*: switched/u);
+      expect(chat.sent).not.toContain(OTHER);
+    },
+    60_000,
+  );
+
+  const lineSwitch = async (backend: string, target: string, policy?: object | string) => {
+    const chat = world({});
+    function* typed() {
+      yield "hello";
+      if (policy !== undefined) chat.setPolicy(policy);
+      yield `/model ${target}`;
+      yield "hello again";
+    }
+    const { out } = await chat.line(["--backend", backend], typed());
+    return { out, models: chat.sent.map((call) => call.slice(call.indexOf("|") + 1)) };
+  };
+
+  it("/model in line mode switches when the policy allows it", async () => {
+    const { out, models } = await lineSwitch("together", "other-model");
+    expect(models, out).toContain("other-model");
+  }, 60_000);
+
+  it.each(cases)(
+    "/model in line mode refuses %s",
+    async (_name, policy) => {
+      const { out, models } = await lineSwitch("together", "other-model", policy);
+      expect(out).toMatch(blocked);
+      expect(models).toContain(SLASH_MODEL);
+      expect(models).not.toContain("other-model");
+    },
+    60_000,
+  );
+
+  it("/model in line mode never switches a custom provider, whatever the policy", async () => {
+    const { out, models } = await lineSwitch("corp", "corp-other");
+    expect(out).toMatch(/not-switchable/u);
+    expect(models).toContain("corp-default");
+    expect(models).not.toContain("corp-other");
+  }, 60_000);
+
+  it.each(cases)(
+    "--model at launch refuses %s",
+    async (_name, policy) => {
+      const chat = world(policy);
+      const { code, out } = await chat.line(["--backend", "corp", "--model", "corp-other"]);
+      expect(code, out).toBe(2);
+      expect(out).toMatch(blocked);
+      expect(chat.sent).toEqual([]);
+    },
+    60_000,
+  );
+
+  it.each(cases)(
+    "omega setup on a local server refuses %s and saves nothing",
+    async (_name, policy) => {
+      const chat = world(policy, { TOGETHER_API_KEY: "" });
+      const { code, out, saved } = await chat.setup();
+      expect(code, out).not.toBe(0);
+      expect(out).toMatch(blocked);
+      expect(saved).toBe(false);
+    },
+    60_000,
+  );
+
+  const failOver = async (policy?: object | string) => {
+    const chat = world(
+      {},
+      {
+        OPENROUTER_API_KEY: "openrouter-stub",
+        TOGETHER_API_KEY: "",
+        OLLAMA_HOST: "http://127.0.0.1:9",
+      },
+    );
+    const { controller, said, settled } = await chat.tui([
+      "--backend",
+      "corp",
+      "--max-retries",
+      "2",
+    ]);
+    controller.setWorkflowMode?.("direct");
+    if (policy !== undefined) chat.setPolicy(policy);
+    chat.down.host = "corp.test";
+    controller.submit("hello");
+    await vi.waitFor(() => expect(settled(), said()).toBe(true), { timeout: 40_000 });
+    return {
+      said,
+      sent: chat.sent,
+      other: chat.sent.filter((call) => !call.startsWith("corp.test|")),
+    };
+  };
+
+  it("a provider that fails hands the turn to another when the policy allows it", async () => {
+    const { said, other } = await failOver();
+    expect(other.join(), said()).toContain("openrouter.ai|");
+    expect(said()).toContain("switched to OpenRouter");
+  }, 60_000);
+
+  it.each(cases)(
+    "a provider that fails never hands the turn to %s",
+    async (_name, policy) => {
+      const { said, sent, other } = await failOver(policy);
+      expect(sent.length, said()).toBeGreaterThan(0);
+      expect(other).toEqual([]);
+      expect(said()).not.toContain("switched to");
+    },
+    60_000,
+  );
 });
