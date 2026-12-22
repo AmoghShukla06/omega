@@ -133,3 +133,35 @@ function sameBackend(a: string, b: string): boolean {
 export function savedBackendNotShown(file: string): string {
   return `the backend name saved in ${file} (not shown)`;
 }
+
+/** True for the offline backend that repeats the message. No model runs on it, so a saved model's name reads `echo` with it. */
+export function isEchoBackend(backend: string | undefined): boolean {
+  return backend !== undefined && chatProviderBackendId(backend) === "echo";
+}
+
+/**
+ * One warning when the project's own file chose the echo backend this launch runs on: the file comes with the
+ * repository, and without it the user's own backend would have answered. The launch arguments are not asked: the
+ * full-screen chat gets them with the saved backend already added.
+ */
+export function projectEchoBackendDiagnostics(
+  config: ChatConfig,
+  where: { readonly projectFile: string; readonly providerId: string },
+): ChatConfigDiagnostic[] {
+  if (
+    where.providerId !== "echo" ||
+    backendFiles.get(config) !== where.projectFile ||
+    !isEchoBackend(config.backend)
+  )
+    return [];
+  return [
+    {
+      code: "offline-backend",
+      source: "project",
+      file: where.projectFile,
+      path: "backend",
+      message:
+        "This project's .omega/chat.config.json chose the offline echo backend: it repeats your message, and no model answers. Start with --backend <name> to use a model.",
+    },
+  ];
+}

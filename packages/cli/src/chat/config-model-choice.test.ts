@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { augmentArgsWithConfig, loadChatConfigWithDiagnostics } from "./config.js";
+import { resolveChatStartupRuntime } from "./startup-runtime.js";
 
 let root: string;
 let workspace: string;
@@ -106,5 +107,53 @@ describe("a saved model stays with the backend it was saved for", () => {
     expect(launch([])).toEqual(["--backend", "my-proxy", "--model", "my-model"]);
     saveProject({ model: "project-model" });
     expect(launch([])).toEqual(["--backend", "my-proxy", "--model", "project-model"]);
+  });
+});
+
+describe("the echo backend chosen by a config file", () => {
+  async function launch(args: readonly string[] = []) {
+    const startup = await resolveChatStartupRuntime(args, {
+      workspace,
+      env,
+      stdin: (async function* () {})(),
+      stdout: { write: () => true },
+    });
+    if (!startup.ok) throw new Error("the launch was refused");
+    const { model, activeProviderId, configDiagnostics } = startup.runtime;
+    return {
+      model,
+      activeProviderId,
+      warnings: configDiagnostics.filter(({ code }) => code === "offline-backend"),
+    };
+  }
+
+  it.each([{ backend: "echo" }, { backend: "echo", model: "gpt-5-mini" }])(
+    "%j in the project file: the session is named echo, and one warning says who chose it",
+    async (project) => {
+      saveUser({ backend: "ollama", model: "qwen3" });
+      saveProject(project);
+      const { model, activeProviderId, warnings } = await launch();
+      expect({ model, activeProviderId }).toEqual({ model: "echo", activeProviderId: "echo" });
+      expect(warnings).toEqual([
+        expect.objectContaining({
+          source: "project",
+          path: "backend",
+          message: expect.stringContaining("chose the offline echo backend"),
+        }),
+      ]);
+    },
+  );
+
+  it("the user's own file or flag: no warning, because the user chose it", async () => {
+    saveUser({ backend: "echo", model: "gpt-5-mini" });
+    expect(await launch()).toMatchObject({ model: "echo", warnings: [] });
+    saveUser({ backend: "ollama", model: "qwen3" });
+    expect(await launch(["--backend", "echo"])).toMatchObject({ model: "echo", warnings: [] });
+  });
+
+  it("a launch that names another backend gets no warning and no echo", async () => {
+    saveUser({ backend: "ollama", model: "qwen3" });
+    saveProject({ backend: "echo", model: "gpt-5-mini" });
+    expect(await launch(["--backend", "ollama"])).toMatchObject({ model: "qwen3", warnings: [] });
   });
 });

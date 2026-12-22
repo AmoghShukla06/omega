@@ -20,6 +20,7 @@ afterEach(async () => {
 async function start(
   project: Record<string, unknown>,
   provider?: ModelProvider,
+  args: readonly string[] = [],
 ): Promise<string[]> {
   root = mkdtempSync(path.join(tmpdir(), "omega-config-note-"));
   const workspace = path.join(root, "project");
@@ -33,7 +34,7 @@ async function start(
       env: { HOME: root, OMEGA_HOME: path.join(root, "home") },
       ...(provider !== undefined ? { provider } : {}),
     },
-    args: ["--no-society-auto"],
+    args: ["--no-society-auto", ...args],
     workspaceRoot: workspace,
   });
   const events: TuiEventHandlers = {
@@ -64,6 +65,17 @@ describe("the full-screen chat's launch notes about the project's chat config", 
   it("names the run settings an untrusted directory withholds, once", async () => {
     const system = await start({ maxRetries: 1_000_000, verifyMode: "off" }, fixture);
     expect(system.filter((text) => text.includes("maxRetries, verifyMode not used"))).toHaveLength(
+      1,
+    );
+  }, 45_000);
+
+  it("says that the project chose the offline echo backend", async () => {
+    // The launcher adds the saved backend to the arguments before it makes the controller (tui/entry.tsx).
+    const system = await start({ backend: "echo", model: "gpt-5-mini" }, undefined, [
+      "--backend",
+      "echo",
+    ]);
+    expect(system.filter((text) => text.includes("chose the offline echo backend"))).toHaveLength(
       1,
     );
   }, 45_000);

@@ -148,7 +148,7 @@ export interface ChatConfig {
   };
 }
 
-export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
+export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld" | "offline-backend";
 
 /**
  * The project config's `setup` fields, every one of which applies only in a trusted directory
@@ -814,7 +814,7 @@ export function augmentArgsWithConfig(launchArgs: readonly string[], config: Cha
     config.backend === undefined
     || valueAfter(args, "--backend") === undefined
     || chatProviderBackendId(valueAfter(args, "--backend")) === chatProviderBackendId(config.backend);
-  const savedModel = savedBackendStillInForce ? config.model : userModelForBackend(config, valueAfter(args, "--backend"));
+  const saved = savedBackendStillInForce ? config.model : userModelForBackend(config, valueAfter(args, "--backend")), savedModel = saved !== undefined && isEchoBackend(valueAfter(out, "--backend")) ? "echo" : saved;
   if (savedModel !== undefined && valueAfter(args, "--model") === undefined) out.push("--model", savedModel);
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
     out.push("--max-retries", String(config.maxRetries));
@@ -1375,4 +1375,4 @@ export function persistUserChatTrajectDbConfig(
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { addedProviderModelArgs } from "./added-provider-model.js";
 import { projectRunSettingsToWithhold, withholdProjectRunSettings } from "./project-run-settings.js";
-import { configNameDiagnostics, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";
+import { configNameDiagnostics, isEchoBackend, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";

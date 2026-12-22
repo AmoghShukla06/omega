@@ -516,7 +516,7 @@ export async function resolveChatStartupRuntime(
       json,
       workspaceRoot,
       config,
-      configDiagnostics: configLoad.diagnostics,
+      configDiagnostics: [...configLoad.diagnostics, ...projectEchoBackendDiagnostics(config, { projectFile: projectChatConfigPath(workspaceRoot), providerId: provider.id })],
       cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
       rich,
       usingReadline,
@@ -738,8 +738,9 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
 import { chatBackendNames } from "../backend-name-refusal.js";
+import { projectChatConfigPath } from "./config.js";
 import { addedProviderChoices, addedProviders } from "./added-provider-model.js";
-import { savedBackendFile, savedBackendNotShown } from "./config-model-choice.js";
+import { projectEchoBackendDiagnostics, savedBackendFile, savedBackendNotShown } from "./config-model-choice.js";
 
 /** The card for a `--model` with no backend, when the user added providers: which one lists it, and the flags to use. */
 function addedProviderModelCard(model: string, added: NonNullable<ReturnType<typeof addedProviderChoices>>): ChatStartupActionableFailure {

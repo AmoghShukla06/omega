@@ -58,12 +58,15 @@ export function withholdProjectRunSettings(
 }
 
 /**
- * The full-screen chat's launch message for what a project file asked for and did not get, or `undefined`. The `setup`
- * block is left out: a saved setup is there on every launch of an undecided directory, and `/instructions` lists it.
+ * The full-screen chat's launch message for what a project file asked for and did not get, and for an offline backend it
+ * chose, or `undefined`. The `setup` block is left out: a saved setup is there on every launch of an undecided directory, and `/instructions` lists it.
  */
 export function launchConfigNote(diagnostics: readonly ChatConfigDiagnostic[]): string | undefined {
   const notes = diagnostics
-    .filter(({ code, path }) => code === "trust-withheld" && path !== "setup")
+    .filter(
+      ({ code, path }) =>
+        (code === "trust-withheld" && path !== "setup") || code === "offline-backend",
+    )
     .map((note) => note.message);
   return notes.length > 0 ? notes.join("\n") : undefined;
 }
