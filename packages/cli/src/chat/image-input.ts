@@ -1,3 +1,4 @@
+import { typedTextOf } from "./tui/paste-collapse.js";
 import { constants as fsConstants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { basename } from "node:path";
@@ -143,8 +144,15 @@ export function detectLocalImageAttachmentRefs(text: string): readonly ImageRef[
  * public/logo.png`) is the user's words, not an upload, and stays in the prompt verbatim (f0014: it
  * used to be lifted out, so the model received "optimize and"). Quoted local mentions and URLs are
  * matched before bare paths so neither can be split or double-counted as an ordinary file token.
+ * `pasted` are the collapsed pastes in `text`: nothing in them is an attachment, and they come back unchanged.
  */
-export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: string } {
+export function detectImageRefs(text: string, pasted: readonly string[] = []): { refs: ImageRef[]; cleanedText: string } {
+  const message = typedTextOf(text, pasted);
+  const found = detectTypedImageRefs(message.typed);
+  return { refs: found.refs, cleanedText: message.restore(found.cleanedText) };
+}
+
+function detectTypedImageRefs(text: string): { refs: ImageRef[]; cleanedText: string } {
   const refs: ImageRef[] = [];
   const consumed: Array<{ start: number; end: number }> = [];
   const isConsumed = (start: number, end: number): boolean =>

@@ -169,6 +169,24 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     expect(turnQueue.snapshot().items[0]?.input).toBe(head + tail);
   });
 
+  it("Ctrl+S on a pasted draft that waits for the next turn tells the controller what was pasted", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const noted: string[][] = [];
+    const controller = Object.assign(createSteeringController(turnQueue), {
+      canSteerNow: () => false,
+      notePastedText: (payloads: readonly string[]) => { noted.push([...payloads]); }
+    });
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await goBusy(stdin, lastFrame);
+    const pasted = Array.from({ length: 12 }, (_, i) => `line ${i} @notes.txt`).join("\n");
+    stdin.write(pasted);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[pasted 12 lines"));
+    stdin.write("\u0013");
+    await vi.waitFor(() => expect(turnQueue.size()).toBe(1));
+    expect(turnQueue.snapshot().items[0]?.input).toBe(pasted);
+    expect(noted).toEqual([[pasted]]);
+  });
+
   it("the Esc flush restores the live draft AHEAD of a pending steer, instead of overwriting it", async () => {
     const turnQueue = createTuiTurnQueue();
     const { lastFrame, stdin } = render(

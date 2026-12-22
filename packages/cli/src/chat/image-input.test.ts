@@ -43,6 +43,14 @@ afterAll(async () => {
 });
 
 describe("detectImageRefs", () => {
+  it("reads no attachment from pasted text, and gives it back unchanged", () => {
+    const pasted = "GET https://h.test/a.png  200\n    open /var/log/shot.png :  failed\nlast line";
+    expect(detectImageRefs(`why? ${pasted}`, [pasted])).toEqual({ refs: [], cleanedText: `why? ${pasted}` });
+    const typed = detectImageRefs(`look at @mine.png ${pasted}`, [pasted]);
+    expect(typed.refs).toEqual([{ kind: "file", value: "mine.png" }]);
+    expect(typed.cleanedText).toBe(`look at ${pasted}`);
+  });
+
   it("finds an @-mention, a rooted bare path, and an http url, stripping them from cleanedText", () => {
     const text = "look at @assets/logo.png and ./shots/diagram.jpeg plus https://cdn.example.com/pic.webp please";
     const { refs, cleanedText } = detectImageRefs(text);

@@ -767,6 +767,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // `rememberInputLine`), keyed by the exact line. ↑/⌃R/double-Esc give back the short token, so the
   // payload must come back with it or "sent in full" would be a lie on the second send.
   const recalledPastesRef = useRef(new Map<string, readonly CollapsedPaste[]>());
+  /** The line with every paste token expanded, after telling the controller which parts of it were pasted. */
+  const expandForController = (line: string): { readonly full: string; readonly pasted: readonly CollapsedPaste[] } => {
+    const ledger = composerDraft.pastes();
+    const expansion = expandPastePlaceholders(line, ledger);
+    const pasted = expansion.expanded > 0 ? ledger.filter((entry) => line.includes(entry.placeholder)) : [];
+    if (pasted.length > 0) controller.notePastedText?.(pasted.map((entry) => entry.payload));
+    return { full: expansion.text, pasted };
+  };
   /**
    * Remember one line in the ↑ history and the durable store, and return what it stands for with every
    * paste token expanded. In THIS session the line is remembered as it was on screen: a big paste
@@ -775,13 +783,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
    * the expanded text, so a later session still recalls the whole paste.
    */
   const rememberInputLine = (line: string): string => {
-    const ledger = composerDraft.pastes();
-    const expansion = expandPastePlaceholders(line, ledger);
-    const full = expansion.text;
-    if (expansion.expanded > 0) {
+    const { full, pasted } = expandForController(line);
+    if (pasted.length > 0) {
       const recalled = recalledPastesRef.current;
       recalled.delete(line);
-      recalled.set(line, ledger.filter((entry) => line.includes(entry.placeholder)));
+      recalled.set(line, pasted);
       while (recalled.size > RECALLED_PASTE_LINES_MAX) {
         const oldest = recalled.keys().next().value;
         if (oldest === undefined) { break; }
@@ -2786,7 +2792,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       const payload = draft.trim().length > 0
-        ? expandPastePlaceholders(draft, composerDraft.pastes()).text
+        ? expandForController(draft).full
         : display;
       const disposition = resolveSteerDisposition({
         busy: state.status.busy,

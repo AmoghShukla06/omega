@@ -452,6 +452,12 @@ export interface ChatTuiController {
   start(handlers: TuiEventHandlers): void | Promise<void>;
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
+  /**
+   * The text behind the paste tokens of the line about to be submitted (now, or later from the queue). A controller
+   * that attaches `@path` files or images reads them from the rest of the line only. Optional: absent, the whole line
+   * is read as typed.
+   */
+  notePastedText?(payloads: readonly string[]): void;
   /** Ctrl-C / interrupt the active turn. Remote controllers may wait for server acknowledgement. */
   interrupt(): void | Promise<void>;
   /** RESUME-AFTER-CANCEL: re-run the most-recently-cancelled turn (e.g. a society run stopped by Esc).

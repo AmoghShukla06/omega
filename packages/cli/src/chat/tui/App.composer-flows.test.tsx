@@ -174,6 +174,20 @@ describe("two pastes of the same size", () => {
     expect(submitted).toEqual([log("first")]);
   });
 
+  it("tells the controller which part of the line was pasted, before the line is sent", async () => {
+    const { controller, submitted } = recordingController();
+    const noted: string[][] = [];
+    controller.notePastedText = (payloads) => { noted.push([...payloads]); expect(submitted).toHaveLength(noted.length - 1); };
+    const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+    view.stdin.write("why: ");
+    await pause();
+    await paste(view, log("first"));
+    await send(view, submitted);
+    expect(noted).toEqual([[log("first")]]);
+    expect(submitted).toEqual([`why: ${log("first")}`]);
+  });
+
   it("pasting the same text again keeps the plain token", async () => {
     const { view, submitted } = await mount();
     for (let turn = 0; turn < 2; turn += 1) {
