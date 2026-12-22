@@ -9,7 +9,7 @@ import {
   agentMailboxDeliveryToJson,
   omegaDelegatedWorkArtifactRecordToJson,
 } from "@omega/core";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const limit = vi.hoisted(() => ({ settleMs: 60_000 }));
 vi.mock("./delegated-work-mailbox-control.js", async (original) => ({
@@ -191,6 +191,37 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       stderr.mockRestore();
     }
   }
+  /** The same with a local mailbox: `stored` is what the mailbox holds after the work itself. */
+  async function runLocal(
+    script: string,
+    ...extra: string[]
+  ): Promise<Awaited<ReturnType<typeof runIn>> & { stored: unknown[]; summary?: string }> {
+    const file = path.join(dir, "mailbox.json");
+    const where = ["--mailbox-store", file, "--store", path.join(dir, "work.json")];
+    expect(ack, "the hosted run of this test has already handled the work").toBeUndefined();
+    const result = await runIn(where, script, extra);
+    const [work, ...rest] = (await new FileAgentMailboxStore(file).snapshot(SESSION)).deliveries;
+    const summary = work?.acknowledgement?.summary;
+    return {
+      ...result,
+      stored: rest.map((delivery) => delivery.message.content),
+      ...(summary !== undefined ? { summary } : {}),
+    };
+  }
+  /** Makes the local mailbox refuse the turns of one kind. */
+  function refuseLocally(kind: string): void {
+    const append = FileAgentMailboxStore.prototype.appendDelivery;
+    const spy = vi
+      .spyOn(FileAgentMailboxStore.prototype, "appendDelivery")
+      .mockImplementation(function (this: FileAgentMailboxStore, ...input) {
+        return input[0].message.metadata?.workerTurnKind === kind
+          ? Promise.reject(new Error("the disk is full"))
+          : append.apply(this, input);
+      });
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
+  }
   const slowEvents = (ms: number) => (pathname: string) =>
     pathname.endsWith("/deliveries") ? ms : 0;
 
@@ -275,18 +306,8 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
 
   it("waits for a slow answer command with a local mailbox too", async () => {
     limit.settleMs = 600;
-    const mailboxFile = path.join(dir, "mailbox.json");
-    const { code, err } = await runIn(
-      ["--mailbox-store", mailboxFile, "--store", path.join(dir, "work.json")],
-      askAndEnd,
-      answerAfter(1_500),
-    );
-    const { deliveries } = await new FileAgentMailboxStore(mailboxFile).snapshot(SESSION);
-    expect(deliveries.slice(1).map((delivery) => delivery.message.content)).toEqual([
-      "which one?",
-      "this one",
-      "the final answer",
-    ]);
+    const { code, err, stored } = await runLocal(askAndEnd, ...answerAfter(1_500));
+    expect(stored).toEqual(["which one?", "this one", "the final answer"]);
     expect(err).toBe("");
     expect(code).toBe(0);
   }, 30_000);
@@ -311,6 +332,34 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     },
     30_000,
   );
+
+  it("does not report success when a local mailbox refuses the final answer", async () => {
+    refuseLocally("result");
+    const { code, out, err, stored, summary } = await runLocal(worker(0, 0), "--json");
+    expect(stored).toEqual(["working"]);
+    expect(code).toBe(1);
+    expect(JSON.parse(out).stoppedReason).toBe("failure");
+    expect(JSON.parse(out).results[0]).toMatchObject({
+      workerEvents: 2,
+      workerEventsUndelivered: 1,
+    });
+    expect(err).toContain(
+      "1 worker event was not confirmed as delivered. The first: worker event delivery failed: the disk is full",
+    );
+    expect(summary).toContain("1 worker event was not confirmed as delivered.");
+  }, 30_000);
+
+  it("does not report success when a local mailbox refuses the answer to a question", async () => {
+    refuseLocally("answer");
+    const { code, out, err, stored, summary } = await runLocal(askAndEnd, ...answerAfter(0));
+    expect(stored).toEqual(["which one?", "the final answer"]);
+    expect(code).toBe(1);
+    expect(JSON.parse(out).results[0]).toMatchObject({ workerAnswersUndelivered: 1 });
+    expect(err).toContain(
+      "1 answer to the worker was not confirmed as delivered. The first: worker answer delivery failed: the disk is full",
+    );
+    expect(summary).toContain("1 answer to the worker was not confirmed as delivered.");
+  }, 30_000);
 
   it("gives up on a silent server, names what was not confirmed and does not report success", async () => {
     limit.settleMs = 600;
