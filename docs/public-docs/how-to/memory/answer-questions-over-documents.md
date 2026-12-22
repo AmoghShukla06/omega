@@ -144,7 +144,7 @@ export async function main(question = "Do I need approval for a 700 EUR expense?
 
 <details><summary>Source</summary>
 
-The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:251`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:13193-13198`).
+The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:250`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:13193-13198`).
 
 </details>
 <!-- /steps -->
