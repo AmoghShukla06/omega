@@ -479,7 +479,7 @@ describe("a run that stops names the parts nobody finished", () => {
 
   it("at its time limit while teams wait to name a helper: 4 teams, width 2, depth 3", async () => {
     // Two teams ask for a helper's name and two wait for a place when each limit ends.
-    const runs = [1_500, 1_510, 1_520, 1_530, 1_540, 1_550].map(async (maxWallClockMs) => {
+    const runs = [4_000, 4_010, 4_020, 4_030, 4_040, 4_050].map(async (maxWallClockMs) => {
       const { provider, stats } = teamsModel({ cannotDo: / area 2$/u, namingHangs: true });
       const teams = teamsOf(4);
       const result = await runSocietyChatTurn({

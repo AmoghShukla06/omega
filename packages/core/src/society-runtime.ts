@@ -8686,7 +8686,7 @@ export interface SocietyRuntimeOptions {
    * `maxConcurrentSubtasks` members at once on a limit of its own, as before, which a society its member starts does not
    * share. A society started from inside a member's work takes that member's run's admission (`getWorkBlockReason`),
    * and, on a run-wide limiter, that limiter: it plans on the member's turn (several started at once plan side by side on
-   * that one turn, the one way a run can pass `n`) and gives it back while its members work.
+   * that one turn, so more than `n` calls can run then) and gives it back while its members work.
    */
   readonly runLimiter?: SocietyRunLimiter;
 }

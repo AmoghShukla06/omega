@@ -11,7 +11,7 @@ Fixed: in `omega chat`, a model call of a society that the provider refuses with
 
 Fixed: a society stopped by its budget or time limit names the parts nobody finished, under the partial result and as `unfinished` in `omega society run --json`.
 
-Fixed: `runSocietyTree` keeps every node's finished work when the budget is spent or the time is up just before a helper is named, or, with a spent budget, before a helper's proof (`specialistAdmission`). Only the helper is skipped or refused; before, the whole run was rejected with nothing. A cancel still ends the run.
+Fixed: `runSocietyTree` keeps every node's finished work when the time is up while a helper is named, when the budget is spent while a hold keeps a helper from being named, and when it is spent before a helper's proof (`specialistAdmission`). Only the helper is skipped or refused; before, the run could be rejected with nothing. A cancel still ends the run.
 
 Added: `SocietyRunResult.planningFailure` says why the planning call failed, when the run used its own fallback lanes for that reason.
 

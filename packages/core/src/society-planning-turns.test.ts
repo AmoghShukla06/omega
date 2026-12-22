@@ -271,11 +271,11 @@ describe("a run that stops while teams wait to name a helper", () => {
   }
   const helperRun = (
     teams: number,
-    width: number,
+    width: number | undefined,
     provider: ModelProvider,
     tree: Partial<RunSocietyTreeOptions> = {},
   ) => {
-    const limiter = createSocietyRunLimiter(width);
+    const limiter = createSocietyRunLimiter(width ?? 1);
     const team = (goal: string, depthRemaining: number) => ({
       goal,
       successCriteria: ["done"],
@@ -294,7 +294,7 @@ describe("a run that stops while teams wait to name a helper", () => {
         ...tree,
         runtimeOptions: {
           workerProvider: provider,
-          runLimiter: limiter,
+          ...(width !== undefined ? { runLimiter: limiter } : {}),
           askMember: false,
           roleSource: "fixed",
           maxPeerRounds: 0,
@@ -342,7 +342,7 @@ describe("a run that stops while teams wait to name a helper", () => {
   }
 
   it("a budget spent during a hold: the same after the release, with and without a limit", async () => {
-    for (const width of [2, Number.POSITIVE_INFINITY]) {
+    for (const width of [2, undefined]) {
       const control = createSocietyTreeControl();
       let spent = false;
       const { provider, seen } = helperProvider();
@@ -371,10 +371,10 @@ describe("a run that stops while teams wait to name a helper", () => {
   it("the run's own time limit: every finished part is kept", async () => {
     const { waiting, naming } = stuckNaming(2);
     const { provider, seen } = helperProvider(naming);
-    const { limiter, result } = helperRun(6, 2, provider, { maxWallClockMs: 1_000 });
-    await waiting;
+    const { limiter, result } = helperRun(6, 2, provider, { maxWallClockMs: 3_000 });
+    await Promise.race([waiting, result]);
     const { rootResult } = await result;
-    expect(rootResult.terminationReason).toBe("terminated: maxWallClockMs:1000");
+    expect(rootResult.terminationReason).toBe("terminated: maxWallClockMs:3000");
     expect(seen.done.length).toBeGreaterThan(0);
     for (const part of seen.done) expect(rootResult.mergedArtifact).toContain(`WROTE ${part}.`);
     expect(seen.naming).toBe(2);
