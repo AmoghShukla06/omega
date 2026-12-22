@@ -20,13 +20,16 @@
  *   A redirect target is opened by bash itself as written, so it is always checked as a plain path.
  * - A word whose value is unknown, or a relative path after a `cd` whose target is not static: reported
  *   as `unresolvable_path_shape` for the approval gate.
+ * - A path or glob through a process's `/proc/P/root` or `/proc/P/cwd` link is also checked as the
+ *   path it names from `/` or from the cwd (`/proc/self/root/w/.env` as `/w/.env`), which a container
+ *   path does not reach through the host's own `/proc`.
  * - The guard looks at a bounded number of paths and directories per line. Past that, the rest of the
  *   line was never checked, so with protected paths set it counts as naming one: the line is refused.
  */
 import { access, constants, lstat, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ShellField } from "./shell-line-expand.js";
-import { expandGlobOnDisk, fieldGlobSegments, normalizeGlobSegments, patternCouldReference, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
+import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export interface ShellFieldInfo {
@@ -51,6 +54,8 @@ export interface ShellPathPolicy {
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
   readonly signal?: AbortSignal;
+  /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace, and reads each `..`, through the links the container follows. */
+  readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
 }
 
 type Report = (factor: SandboxCommandUnresolved["factor"], detail: string) => void;
@@ -93,7 +98,7 @@ export class ShellPathTracker {
   private readonly budget: GlobBudget;
 
   constructor(private readonly policy: ShellPathPolicy, private readonly report: Report) {
-    this.budget = { entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}) };
+    this.budget = { entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) };
   }
 
   /** The rest of the line goes unchecked: report it, and refuse it when there are paths to protect (fail closed). */
@@ -126,8 +131,13 @@ export class ShellPathTracker {
     if (this.cwds.size >= MAX_DIRECTORIES) { this.giveUp("more directory changes than the guard follows"); return; }
     if (!this.spend(1)) return;
     this.cwds.add(directory);
-    const real = await realpath(directory).catch(() => undefined);
-    if (real !== undefined) this.cwds.add(real);
+    for (const real of await this.realDirectories(directory)) this.cwds.add(real);
+  }
+
+  /** Where a directory really is: through the host's links, and through the links a container follows. */
+  private async realDirectories(directory: string): Promise<string[]> {
+    const real = [await realpath(directory).catch(() => undefined), await this.policy.directoryOnHost?.(directory)];
+    return real.filter((each) => each !== undefined);
   }
 
   /**
@@ -164,17 +174,39 @@ export class ShellPathTracker {
     const glob = fieldGlobSegments(field.field.pieces);
     if (glob === undefined) return;
     if (!glob.absolute && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
-    for (const base of glob.absolute ? ["/"] : [...this.cwds, ...this.commandCwds]) {
-      const matches = await this.expand(base, glob.segments); // a match costs no more than the entry it was read from
-      if (matches !== "overflow") for (const match of matches) {
-        const matched = await protectedPathOf(path.resolve(match));
-        if (matched !== undefined) { this.hit = { matched }; return; }
-      }
-      const pattern = normalizeGlobSegments(base, glob.segments);
-      const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
-      if (target !== undefined) this.hit = { matched: target.matched };
-      if (target !== undefined || matches === "overflow") return;
+    const cwds = [...this.cwds, ...this.commandCwds];
+    for (const base of glob.absolute ? ["/"] : cwds) {
+      if (await this.checkGlob(base, glob.segments, protectedPathOf)) return;
+      const absolute = glob.absolute ? glob.segments : [...literalSegments(base), ...glob.segments];
+      for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf)) return;
+      if (this.hit !== undefined) return;
     }
+  }
+
+  /**
+   * Check the glob, expanded from `base` and read as a pattern, for a protected path (recorded as the hit). True when
+   * nothing more of the word needs checking: it names one, or it is too large to expand.
+   */
+  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>): Promise<boolean> {
+    const matches = await this.expand(base, segments); // a match costs no more than the entry it was read from
+    if (matches !== "overflow") for (const match of matches) {
+      for (const absolute of await this.physical(match)) {
+        const matched = await protectedPathOf(absolute);
+        if (matched !== undefined) { this.hit = { matched }; return true; }
+      }
+      if (this.hit !== undefined) return true;
+    }
+    const pattern = normalizeGlobSegments(base, segments);
+    const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
+    if (target !== undefined) this.hit = { matched: target.matched };
+    return target !== undefined || matches === "overflow";
+  }
+
+  /** What a path or glob also names through `/proc` links, each at a step of the budget; past it the guard gives up. */
+  private linked<T>(spellings: T[] | "overflow"): T[] {
+    if (spellings !== "overflow") return spellings.length === 0 || this.spend(spellings.length) ? spellings : [];
+    this.giveUp("a path through more /proc links than the guard follows");
+    return [];
   }
 
   /** The values `for x in WORD` gives `x`: the literal, or what bash's glob expands to. */
@@ -186,7 +218,7 @@ export class ShellPathTracker {
     const matches = await this.expand(base, glob.segments);
     if (matches === "overflow") return undefined;
     if (matches.length === 0) return [field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join("")];
-    return matches.map((match) => (glob.absolute ? match : path.relative(base, match)));
+    return matches.map((match) => (glob.absolute ? match : match.slice(base.length + (base.endsWith(path.sep) ? 0 : 1))));
   }
 
   /**
@@ -224,17 +256,17 @@ export class ShellPathTracker {
         value = short[2]!.length > 0 ? literalShellField(short[2]!) : fields[++i];
       } else continue;
       if (value?.literal === undefined) continue; // a word known only when the line runs is reported when it is checked
-      if (bases.length * 3 > MAX_DIRECTORIES) { // a hop can add two directories per base
+      if (bases.length * 3 > MAX_DIRECTORIES) { // a hop can add a few directories per base
         this.giveUp("more directory changes in one command than the guard follows");
         return false;
       }
       if (!this.spend(bases.length)) return false;
       const next = new Set(bases);
       for (const base of bases) {
-        const directory = path.resolve(base, value.literal);
-        next.add(directory);
-        const real = await realpath(directory).catch(() => undefined);
-        if (real !== undefined) next.add(real);
+        for (const directory of await this.physical(fromDirectory(base, value.literal))) {
+          next.add(directory);
+          for (const real of await this.realDirectories(directory)) next.add(real);
+        }
       }
       bases = [...next];
     }
@@ -268,9 +300,10 @@ export class ShellPathTracker {
     const text = target === undefined ? home : target.literal;
     if (text === undefined || cdPathSet) this.cwdUnknown = true;
     if (text === undefined) return;
-    for (const base of [...this.cwds]) await this.addCwd(path.resolve(base, text));
+    for (const base of [...this.cwds]) for (const directory of await this.physical(fromDirectory(base, text))) await this.addCwd(directory);
     const options = fields.slice(1, i).map((field) => field.literal ?? "");
     if (!first || !plain || name !== "cd" || fields.length !== i + 1 || !options.every((option) => PLAIN_CD_OPTIONS.has(option))) return;
+    if (this.policy.directoryOnHost !== undefined) return; // whether a container's cd succeeds is not read from the host
     const base = [...this.cwds][0]!; // the line's own directory: nothing ran before this cd
     if (!(await enters(path.resolve(base, text)))) return; // the cd fails and the shell stays
     this.only = [];
@@ -279,15 +312,29 @@ export class ShellPathTracker {
     }
   }
 
-  /** Every absolute path a word can name: from each possible cwd, lexically and through symlinked `..`. */
+  /** Every absolute path a word can name: from each possible cwd, lexically, through symlinked `..` and through `/proc` links. */
   private async resolve(candidate: string): Promise<string[]> {
     if (!path.isAbsolute(candidate) && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const out = new Set<string>();
-    const parents = candidate.split("/").filter((segment) => segment === "..").length; // `physical` reads one real path per `..`
-    for (const base of path.isAbsolute(candidate) ? ["/"] : [...this.cwds, ...this.commandCwds]) {
-      out.add(path.resolve(base, candidate));
-      if (parents > 0 && this.spend(parents)) out.add(await physical(base, candidate));
+    const cwds = [...this.cwds, ...this.commandCwds];
+    for (const base of path.isAbsolute(candidate) ? ["/"] : cwds) {
+      const spelling = fromDirectory(base, candidate);
+      for (const each of [spelling, ...this.linked(procLinkPaths(spelling, cwds))]) for (const absolute of await this.physical(each)) out.add(absolute);
     }
+    return [...out];
+  }
+
+  /**
+   * Where an absolute, unnormalised spelling can lead: lexically and, when it has a `..`, as the kernel resolves it (`..`
+   * leaves the REAL parent of a symlink) and as the sandbox's process does ({@link ShellPathPolicy.directoryOnHost}).
+   */
+  private async physical(spelling: string): Promise<string[]> {
+    const out = new Set([path.resolve(spelling)]);
+    const parents = spelling.split(SEPARATOR).filter((segment) => segment === "..").length; // each reads a real path
+    if (parents === 0 || !this.spend(parents)) return [...out];
+    out.add(await kernelPath(spelling));
+    const onHost = await this.policy.directoryOnHost?.(spelling);
+    if (onHost !== undefined) out.add(onHost);
     return [...out];
   }
 }
@@ -327,10 +374,23 @@ async function enters(directory: string): Promise<boolean> {
   return isDirectory && (await access(directory, constants.X_OK).then(() => true, () => false));
 }
 
-/** Resolve `candidate` from `base` the way the kernel does: `..` leaves the REAL parent of a symlink. */
-export async function physical(base: string, candidate: string): Promise<string> {
-  let current = path.isAbsolute(candidate) ? path.parse(candidate).root : base;
-  for (const segment of candidate.split("/")) {
+const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;
+
+/** The absolute, unnormalised spelling of `candidate` seen from `base`: its `..` are kept for {@link kernelPath}. */
+function fromDirectory(base: string, candidate: string): string {
+  return path.isAbsolute(candidate) ? candidate : `${base}/${candidate}`;
+}
+
+/** Resolve `candidate` from `base` the way the kernel does ({@link kernelPath}). */
+export function physical(base: string, candidate: string): Promise<string> {
+  return kernelPath(fromDirectory(base, candidate));
+}
+
+/** Resolve an absolute spelling the way the kernel does: `..` leaves the REAL parent of a symlink. */
+async function kernelPath(spelling: string): Promise<string> {
+  const { root } = path.parse(spelling);
+  let current = root;
+  for (const segment of spelling.slice(root.length).split(SEPARATOR)) {
     if (segment === "" || segment === ".") continue;
     if (segment === "..") current = path.dirname(await realpath(current).catch(() => current));
     else current = path.join(current, segment);

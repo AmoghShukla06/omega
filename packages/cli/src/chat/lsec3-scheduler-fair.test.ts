@@ -117,12 +117,13 @@ it("gives buffered operator input and exit a turn between recurring scheduled su
   expect(run.output).toMatch(/ended \(3 turns\)/);
 }, 30_000);
 
-it("sanitizes the firing banner without changing the scheduled model prompt", async () => {
+it("sanitizes the firing banner; the model gets the prompt through the shared user-message sanitizer", async () => {
   const prompt = "fixture \u001b[2K text";
   const run = await runLineChat({ tasks: [oneShot(prompt, 1)] });
   expect(run.output).not.toContain(prompt);
   expect(run.output).toContain("scheduled task firing: fixture  text");
-  expect(run.requests).toEqual([prompt]);
+  // The runtime boundary removes the control byte and keeps the rest; the banner's escaping never reaches the model.
+  expect(run.requests).toEqual(["fixture [2K text"]);
 }, 30_000);
 
 it("preserves a one-shot that becomes due at the operator quit boundary", async () => {

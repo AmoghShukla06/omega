@@ -75,7 +75,7 @@ function flatten(list) {
   return list.flatMap((c) => [c, ...flatten(c.subcommands ?? [])]);
 }
 
-test("EE and experimental badges equal the data files; omega web carries its 14 routes", { skip }, () => {
+test("EE and experimental badges equal the data files; omega web carries its 17 routes", { skip }, () => {
   const ee = JSON.parse(readFileSync(path.join(REPO, "scripts/docs/cli-ee-families.json"), "utf8"));
   const exp = JSON.parse(readFileSync(path.join(REPO, "scripts/docs/cli-experimental-families.json"), "utf8"));
   const omega = run.shards.find((s) => s.package.slug === "omega");
@@ -89,7 +89,7 @@ test("EE and experimental badges equal the data files; omega web carries its 14 
   const eeSubs = Object.entries(ee.subcommands).filter(([name]) => published(name));
   assert.ok(eeSubs.length > 0, "a public family with hosted-only subcommands");
   for (const [name, subs] of eeSubs) for (const sub of Object.keys(subs)) assert.ok(sym(name).doc.markdown.includes(`omega ${name} ${sub}`), `${name} ${sub}`);
-  assert.equal(sym("web").cli.localEndpoints.length, 14);
+  assert.equal(sym("web").cli.localEndpoints.length, 17);
   assert.equal(sym("mcp").cli.subcommands.find((s) => s.path === "omega mcp serve").flags.some((f) => f.name === "--http"), true);
 });
 

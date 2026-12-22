@@ -5,7 +5,7 @@
     "docs/public-docs/components/tools.md": {
       "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
       "packages/core/src/framework.ts:5515-5527": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
-      "packages/core/src/mcp.ts:4417-4460": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "d10b7038319b" }],
+      "packages/core/src/mcp.ts:4469-4512": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "d10b7038319b" }],
       "packages/core/src/openapi.ts:2065-2089": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],
       "packages/core/src/openapi.ts:384-395": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "f3d76cb5271c" }],
       "packages/core/src/runtime.ts:7139-7166": [{ "text": "finalizationPending = true;", "sha": "3084c3bcf2a8" }],

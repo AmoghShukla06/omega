@@ -52,6 +52,11 @@ describe("a program that changes directory before it opens its operands", () => 
     "git -C config diff --no-index master.key other.txt",
     "git -C . -C config diff --no-index master.key other.txt",
     "flock /tmp/l env -C config cat master.key",
+    "env -C nested/link/.. cat config/master.key",
+    "tar -C nested/link/../config -cf - master.key",
+    "env -C config cat /proc/self/cwd/master.key",
+    "env -C config cat /proc/self/cwd/mast*",
+    "env -C /proc/self/cwd/config cat master.key",
   ])("%s is refused", async (text) => {
     expect((await inspect(guarded(), text)).refusal).toContain("config/master.key");
   });
@@ -87,6 +92,36 @@ describe("`--` ends a wrapper's options, not its assignments or operands", () =>
   ])("%s → denied rm", async (text) => {
     expect((await inspect(box(), text)).refusal).toContain("denied by policy: rm");
   });
+});
+
+describe("a shell under another name or version", () => {
+  const unresolved = async (command: string) =>
+    (await box().inspectCommand({ command, args: ["-c", "echo a"] })).unresolved ?? [];
+
+  it.each(["bash", "rbash", "bash5.2", "/bin/dash", "sh"])(
+    "%s reads the line as checked",
+    async (shell) => {
+      expect(await unresolved(shell)).toEqual([]);
+    },
+  );
+
+  it.each(["pwsh", "nu", "zsh-5.9", "ksh93"])(
+    "%s may not, so the line is asked about",
+    async (shell) => {
+      expect(JSON.stringify(await unresolved(shell))).toContain(
+        "does not read command lines the way bash does",
+      );
+    },
+  );
+
+  it.each(["rbash", "bash5.2", "pwsh", "zsh-5.9"])(
+    "a denied program in a %s line is refused",
+    async (command) => {
+      expect((await box().inspectCommand({ command, args: ["-c", "rm f"] })).refusal).toContain(
+        "rm",
+      );
+    },
+  );
 });
 
 describe("a launcher in front of a program with structure of its own", () => {

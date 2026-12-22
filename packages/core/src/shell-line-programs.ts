@@ -13,13 +13,12 @@
  * are reported as `unresolvable_shell_construct` — and every word that could still be the program is
  * checked against the denylist anyway.
  */
-import path from "node:path";
 import { arithmeticHasSideEffects } from "./shell-line-expand.js";
 import { checkGitLauncher } from "./shell-line-git.js";
 import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
-import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, stdinProgramGrammar } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -122,7 +121,7 @@ export async function checkShellPrograms(
       return;
     }
     const program = field.literal;
-    const name = path.basename(program);
+    const name = shellProgramName(program);
     if (host.deniedProgram(program)) { host.deny(program); return; }
     if (host.functionNames().has(program)) {
       // `f() { "$@"; }; f rm x`: a function can run its arguments. Its body is checked on its own.
@@ -312,7 +311,7 @@ const examinedByLaunchers = new WeakMap<readonly ShellFieldInfo[], { readonly ex
  * the loop that met one already examines every later word.
  */
 function startsProgramsOfItsOwn(host: ShellProgramHost, word: string): boolean {
-  const name = path.basename(word);
+  const name = shellProgramName(word);
   return ["git", "find", "xargs", "eval", "source", ".", "trap", "alias", "enable", "hash"].includes(name)
     || isShellProgram(name) || Object.hasOwn(COMMAND_WRAPPERS, name) || host.functionNames().has(word);
 }

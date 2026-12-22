@@ -15,7 +15,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LocalSandbox,
   MACOS_SEATBELT_EXECUTABLE,
@@ -38,6 +38,9 @@ import { sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 
 const provider: ModelProvider = { id: "fake-provider", supports: ["text"], generate: async () => ({ content: "" }) };
+
+beforeEach(() => vi.stubEnv("OMEGA_SHELL", "bash"));
+afterEach(() => vi.unstubAllEnvs());
 
 function chatTerminalExec(): ToolDefinition {
   return chatTools(provider).find((tool) => tool.name === "terminal_exec")!;
