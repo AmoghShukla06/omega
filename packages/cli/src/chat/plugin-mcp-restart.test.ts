@@ -20,6 +20,7 @@ import {
 import type { ChatMcpServerConfig } from "./config.js";
 import { createChatMcpClient, loadChatMcpTools, resetMcpLiveGateForTests } from "./mcp-bridge.js";
 import { mergePluginMcpServers } from "./plugin-mcp-servers.js";
+import { formatMcpToolOutage } from "./status-formatters.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { TuiEventHandlers } from "./tui/types.js";
 
@@ -137,6 +138,17 @@ describe("a plugin server that starts again during a chat", () => {
     await expect(call("note")).rejects.toThrow(/plugin acme\.notes: disabled/u);
     writePluginRegistry({ protocol: OMEGA_PLUGIN_REGISTRY_PROTOCOL, plugins: [] }, env);
     await expect(call("note")).rejects.toThrow(/plugin acme\.notes: no longer installed/u);
+  });
+
+  it("needs a new chat once its server is dead", () => {
+    const line = formatMcpToolOutage({
+      server: "acme.notes.notes",
+      state: "dead",
+      withheldTools: ["acme.notes.notes_note"],
+      pluginId: "acme.notes",
+    });
+    expect(line).toMatch(/: dead — .*Start a new chat/u);
+    expect(line).not.toContain("/mcp reconnect");
   });
 
   it("is shown by /mcp with the reason, and starts again once the files are approved", async () => {

@@ -141,10 +141,12 @@ export interface ChatSubAgentStatusDescriptor {
 export const AGENT_CONTROL_PROTOCOL = "omega-chat-agent-control/v0";
 
 export function formatMcpToolOutage({ server, state, withheldTools, pluginId, refusal }: ChatMcpToolOutage): string {
-  const next = refusal ?? (pluginId === undefined
+  const next = pluginId === undefined
     ? `/mcp reconnect ${server} retries the connection in full-screen chat.`
-    : `The chat starts the server of plugin ${pluginId} again with your next messages.`);
-  return `MCP ${server}: ${refusal === undefined ? state : "stopped"} — withheld tools: ${withheldTools.join(", ") || "none"}. ${next}`;
+    : state === "dead"
+      ? `Start a new chat to start the server of plugin ${pluginId} again.`
+      : refusal ?? `The chat starts the server of plugin ${pluginId} again with your next messages.`;
+  return `MCP ${server}: ${state === "dead" || refusal === undefined ? state : "stopped"} — withheld tools: ${withheldTools.join(", ") || "none"}. ${next}`;
 }
 
 export function formatToolsInventory(
