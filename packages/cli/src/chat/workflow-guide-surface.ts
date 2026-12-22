@@ -34,7 +34,7 @@ import {
   formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
-import { firstTaskLines, readWorkspaceCensus } from "./first-task-guide.js";
+import { firstTaskLines, isDocumentWorkspace, readWorkspaceCensus } from "./first-task-guide.js";
 import { workflowLaneApprovalLabel } from "./workflow-lane-approval-label.js";
 import { workflowLaneSettledSteps } from "./workflow-lane-progress.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -275,12 +275,10 @@ function makeFirstTaskGuide(starterTasks: readonly string[]): ChatWorkflowGuide 
   };
 }
 
-const FIRST_TASK_GUIDE = makeFirstTaskGuide(firstTaskLines(undefined));
-
+/** A folder of documents gets starter tasks for its files; a code repo and every other folder get the coding guide. */
 function firstTaskGuideForWorkspace(workspaceRoot: string | undefined): ChatWorkflowGuide {
-  return workspaceRoot === undefined
-    ? FIRST_TASK_GUIDE
-    : makeFirstTaskGuide(firstTaskLines(readWorkspaceCensus(workspaceRoot)));
+  const census = workspaceRoot === undefined ? undefined : readWorkspaceCensus(workspaceRoot);
+  return isDocumentWorkspace(census) ? makeFirstTaskGuide(firstTaskLines(census)) : CONTEXT_TO_DIFF_GUIDE;
 }
 
 const M1_ACCEPTANCE_GUIDE: ChatWorkflowGuide = {

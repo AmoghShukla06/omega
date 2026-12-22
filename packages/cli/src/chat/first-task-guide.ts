@@ -19,12 +19,6 @@ export interface WorkspaceCensus {
   readonly images: number;
 }
 
-export const DEFAULT_FIRST_TASKS = [
-  "documents → compare them in one table — shows the plan first",
-  "spreadsheets → merge + summary sheet — shows the plan first",
-  "notes → turn them into a weekly report — shows the plan first",
-] as const;
-
 const PDF_EXTENSIONS = new Set([".pdf"]);
 const SPREADSHEET_EXTENSIONS = new Set([".csv", ".tsv", ".xls", ".xlsx"]);
 const NOTE_EXTENSIONS = new Set([".doc", ".docx", ".md", ".ppt", ".pptx", ".rtf", ".txt"]);
@@ -96,9 +90,8 @@ function countLabel(count: number, singular: string, plural = `${singular}s`): s
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-/** Three short, reusable starter lines. Welcome and `/first-task` deliberately share this output. */
-export function firstTaskLines(census: WorkspaceCensus | undefined): readonly string[] {
-  if (!isDocumentWorkspace(census)) return DEFAULT_FIRST_TASKS;
+/** Three short starter lines for a document folder. Welcome and `/first-task` deliberately share this output. */
+export function firstTaskLines(census: WorkspaceCensus): readonly string[] {
   const pdfLine =
     census.pdfs > 0
       ? `${countLabel(census.pdfs, "PDF")} → compare them in one table — shows the plan first`

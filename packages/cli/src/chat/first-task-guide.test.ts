@@ -62,7 +62,7 @@ describe("first-task workspace census", () => {
       ]);
       const census = readWorkspaceCensus(root);
       expect(isDocumentWorkspace(census)).toBe(true);
-      expect(firstTaskLines(census)[0]).toContain("1 PDF");
+      expect(firstTaskLines(census!)[0]).toContain("1 PDF");
 
       await mkdir(path.join(root, ".git"));
       expect(isDocumentWorkspace(readWorkspaceCensus(root))).toBe(false);
