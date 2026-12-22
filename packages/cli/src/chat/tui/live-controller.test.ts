@@ -13869,7 +13869,7 @@ describe("live TUI controller — tool-result event source (Phase V.3b)", () => 
     }, { timeout: 5_000 });
 
     expect(fired).toEqual(["start the scheduled tool"]);
-    expect(c.messages.some((message) => message.role === "system" && message.text.includes("coordination cycle paused"))).toBe(true);
+    expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
   }, 30000);
 });
 
@@ -14161,7 +14161,7 @@ describe("live TUI controller — agent-callable background task tool (task dist
     }
     await tick(500);
     expect(fired).toEqual(["start a background researcher on the docs"]);
-    expect(c.messages.some((message) => message.role === "system" && message.text.includes("coordination cycle paused"))).toBe(true);
+    expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
   }, 45000);
 
   it("fires scheduled task-tree continuation through drive_task_tree instead of replanning", async () => {

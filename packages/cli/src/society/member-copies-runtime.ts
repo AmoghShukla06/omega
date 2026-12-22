@@ -61,9 +61,8 @@ interface SocietyRunToolRuntimeInput {
 }
 
 /** The runtime a run's members share: the named chat tools, the chat's sandbox policy and its approval gate. */
-function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: readonly string[], instructions: string) {
+function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: readonly string[], instructions: string, sessionId: string) {
   const { provider, workspaceRoot, io, isTty } = input;
-  const sessionId = input.sessionId ?? createPrefixedIdentifier("society-run");
   const laneEnvironmentFor = (root: string): Readonly<Record<string, string>> =>
     createLaneEnvironment({ laneId: `${sessionId}/${root}` }).variables;
   const tools = chatTools(provider).filter((tool) => toolNames.includes(tool.name));
@@ -89,7 +88,7 @@ function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: rea
     approveTool,
   });
   const baseAgent: AgentSpec = { id: "omega-society-run", name: "Omega Society", instructions, model: provider.id, tools: tools.map((tool) => tool.name) };
-  return { runtime: runtimeFor(provider), runtimeFor, tools, baseAgent, sessionId, laneEnvironmentFor };
+  return { runtime: runtimeFor(provider), runtimeFor, tools, baseAgent, laneEnvironmentFor };
 }
 
 /**
@@ -97,7 +96,8 @@ function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: rea
  * terminal (`isTty`) is asked, and with neither every write, command and the end-of-run card is refused.
  */
 export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput): SocietyRunMemberCopies {
-  const { runtime, tools, baseAgent, sessionId, laneEnvironmentFor } = societyRunToolRuntime(input, SOCIETY_MEMBER_COPY_TOOL_NAMES, SOCIETY_RUN_MEMBER_INSTRUCTIONS);
+  const sessionId = input.sessionId ?? createPrefixedIdentifier("society-run");
+  const { runtime, tools, baseAgent, laneEnvironmentFor } = societyRunToolRuntime(input, SOCIETY_MEMBER_COPY_TOOL_NAMES, SOCIETY_RUN_MEMBER_INSTRUCTIONS, sessionId);
   const workerExecutor = createToolCapableSocietyMemberRunner({
     runtime,
     baseAgent,
@@ -115,8 +115,8 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput):
 
 /** Builds the members of an elastic run: omega chat's elastic member runner, reading and searching the workspace. */
 export function createSocietyRunElasticMembers(input: SocietyRunToolRuntimeInput): ElasticMemberRunner {
-  const { runtimeFor, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_RUN_ELASTIC_TOOL_NAMES, SOCIETY_RUN_ELASTIC_INSTRUCTIONS);
   const sessionId = createPrefixedIdentifier("society-run");
+  const { runtimeFor, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_RUN_ELASTIC_TOOL_NAMES, SOCIETY_RUN_ELASTIC_INSTRUCTIONS, sessionId);
   const runnerFor = (model: ModelProvider) => createToolCapableElasticMemberRunner({ runtime: runtimeFor(model), baseAgent, tools, sessionId, workspaceId: input.workspaceRoot });
   const fallback = runnerFor(input.provider);
   // A member given its own provider calls the model through it, and the turn's ledger counts every call there, the
