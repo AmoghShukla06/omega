@@ -352,7 +352,7 @@ export interface DefineAgentOptions extends DefineAgentToolAccessOption {
   /**
    * How many of this agent's read-only tool calls may run at the same time within one turn, copied to
    * the spec. It overrides the runtime's `toolConcurrency` for this agent. When absent, the runtime's
-   * value applies (1 unless you set it). Tools that need approval, tools not annotated `readOnly` and
+   * value applies (4 by default, 1 with `approvalRequired`). Tools that need approval, tools not annotated `readOnly` and
    * the handoff tool always run one at a time.
    */
   readonly toolConcurrency?: number;

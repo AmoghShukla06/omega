@@ -122,7 +122,7 @@ export function describeDatabase(path: string) {
 
 <!-- annotations -->
 1. No arguments. The model calls the tool bare.
-2. `readOnly: true` tells the runtime the call changes nothing, so it may run beside other reads when `toolConcurrency` is above its default of 1. With no `risk`, `destructive` or `approval` annotation, the tool asks for no approval by itself.
+2. `readOnly: true` tells the runtime the call changes nothing, so it may run beside other reads while `toolConcurrency` is above 1 (its default is 4). With no `risk`, `destructive` or `approval` annotation, the tool asks for no approval by itself.
 3. The connection itself is read-only. The tool could not change the file even if its code tried.
 
 The `CREATE TABLE` statement is the most useful schema you can hand a model: it names every column and its type, and the `CHECK` constraint lists the allowed order statuses. The row counts tell the model how large a result to expect.
@@ -170,7 +170,7 @@ The step's test checks what the model read back: three tables, with 4, 4 and 8 r
 
 <details><summary>Source</summary>
 
-A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:11726-11759`, `packages/core/src/runtime.ts:10848`. A call to a tool without `readOnly: true` runs alone, and calls run one at a time unless `toolConcurrency` is above 1: `packages/core/src/runtime.ts:8660-8709`, `packages/core/src/runtime.ts:8711-8717`, `packages/core/src/runtime.ts:1910`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2989-2999`.
+A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:11726-11759`, `packages/core/src/runtime.ts:10848`. A call to a tool without `readOnly: true` runs alone, and read-only calls run up to `toolConcurrency` at once (4 by default, 1 with `approvalRequired`): `packages/core/src/runtime.ts:9076-9093`, `packages/core/src/runtime.ts:9095-9101`, `packages/core/src/runtime.ts:1951-1962`, `packages/core/src/runtime.ts:2466`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2989-2999`.
 
 </details>
 

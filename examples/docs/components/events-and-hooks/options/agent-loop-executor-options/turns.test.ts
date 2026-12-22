@@ -17,7 +17,7 @@ test("two working turns, then a final request with tools turned off", async (t) 
   assert.equal(requests.length, 3);
   assert.equal(requests[2]!.body["tool_choice"], "none");
   assert.equal(result.outcome.kind, "completed");
-  assert.equal(result.receipts[0]!.identity.scheduling.tools.defaultConcurrency, 1);
+  assert.equal(result.receipts[0]!.identity.scheduling.tools.defaultConcurrency, 4);
   assert.ok((await result.trace.list()).some((event) => event.kind === "run.finished"), "trace got the run's events");
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
     "request for turn 0: 1 tool offered",

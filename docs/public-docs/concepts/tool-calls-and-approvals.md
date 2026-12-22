@@ -129,7 +129,7 @@ The run goes on after a refusal. The model can fix its arguments, try something 
 
 **Who asks whom.** `approveTool` and `approvalRiskThreshold` (default `"high"`) are options of `runAgent`, `createOmega` and the runtime, not of the tool. `approvalRequired` can add an approval step to any call but cannot remove one. While a handler waits for a person to answer, the run is paused; [Approvals and human in the loop](../components/approvals-and-hitl.md) covers approval requests and grants written to a configured store.
 
-**Order within a turn.** Calls that need approval run one at a time, in the order the model wrote them, so two approval prompts cannot race. Read-only calls that need no approval may run together, up to `toolConcurrency`.
+**Order within a turn.** Calls that need approval run one at a time, in the order the model wrote them, so two approval prompts cannot race. Read-only calls that need no approval may run together, up to `toolConcurrency`. A runtime with an `approvalRequired` callback defaults `toolConcurrency` to 1, so the callback is read once per call, in order; if you set it above 1, the runtime also reads the callback while it schedules the turn, so the callback must give the same answer for the same call.
 
 <details><summary>Source</summary>
 

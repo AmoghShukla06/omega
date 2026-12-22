@@ -7534,7 +7534,7 @@ async function benchRun(args: string[]): Promise<number> {
     providers: new ProviderRegistry().register(provider.provider),
     tools: registerTerminalTools(),
     memory: new InMemoryMemoryStore(),
-    maxTurns: optionalInt(args, "--max-turns") ?? 12,
+    maxTurns: optionalInt(args, "--max-turns") ?? 12, toolConcurrency: 1, // one call at a time, so scores stay comparable with runs made before the default became 4
     sandboxFactory: () => managed.sandbox
   });
 
@@ -7631,7 +7631,7 @@ async function benchRepair(args: string[]): Promise<number> {
     providers: new ProviderRegistry().register(provider.provider),
     tools: registerTerminalTools(),
     memory: new InMemoryMemoryStore(),
-    maxTurns: optionalInt(args, "--max-turns") ?? 6,
+    maxTurns: optionalInt(args, "--max-turns") ?? 6, toolConcurrency: 1, // one call at a time, so scores stay comparable with runs made before the default became 4
     sandboxFactory: () => managed!.sandbox
   });
   const sandbox = safe?.sandbox ?? managed!.sandbox;
@@ -7835,7 +7835,7 @@ async function benchSmoke(args: string[]): Promise<number> {
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider),
       tools: registerTerminalTools(),
-      maxTurns: 4,
+      maxTurns: 4, toolConcurrency: 1, // one call at a time, so scores stay comparable with runs made before the default became 4
       sandboxFactory: () => sandbox
     });
     const output = await runtime.run(plan.agent, {

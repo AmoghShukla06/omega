@@ -2385,7 +2385,7 @@ describe("OmegaRuntime", () => {
     expect(output.content).toBe("Final answer after three bounded calls.");
   });
 
-  it("runs independent read-only tool calls SEQUENTIALLY by default (toolConcurrency unset = 1)", async () => {
+  it("FANS OUT independent read-only tool calls by default (toolConcurrency unset = 4)", async () => {
     const state = { inFlight: 0, maxObserved: 0, entryOrder: [] as string[] };
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(
@@ -2399,9 +2399,9 @@ describe("OmegaRuntime", () => {
     });
 
     const output = await runtime.run(probeAgent("seq-batch"), { input: "go" });
-
-    expect(state.maxObserved).toBe(1); // never more than one at a time
-    expect(state.entryOrder).toEqual(["a", "b", "c"]); // strict input order
+    expect(runtime.toolConcurrency).toBe(4);
+    expect(state.maxObserved).toBe(3); // all three reads overlap
+    expect([...state.entryOrder].sort()).toEqual(["a", "b", "c"]); // each ran once
     expect(output.toolResults.map((r) => (r.content as { tag: string }).tag)).toEqual(["a", "b", "c"]);
   });
 

@@ -5,7 +5,7 @@ import {
 } from "./index.js";
 
 const invalidValues = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-const finiteCases = [[undefined, 1], [1, 1], [3, 3], [0, 1], [-3, 1], [0.5, 1], [2.75, 2]] as const;
+const finiteCases = [[undefined, 4], [1, 1], [3, 3], [0, 1], [-3, 1], [0.5, 1], [2.75, 2]] as const;
 const answerer: AgentSpec = { id: "answerer", name: "Answerer", instructions: "Answer.", model: "counting" };
 
 function expectInvalid(make: () => unknown, name: string, value: number): void {
@@ -116,7 +116,7 @@ describe("finite toolConcurrency configuration (L01-F6)", () => {
       const configured = scope === "agent" ? option : {};
       const defined = agent({ ...answerer, tools: [lookup], ...configured });
       // A finite agent override must take precedence over a different runtime default.
-      const runtimeOption = scope === "runtime" ? option : { toolConcurrency: value === undefined ? 1 : 4 };
+      const runtimeOption = scope === "runtime" || value === undefined ? option : { toolConcurrency: 4 }; // unset on both: the default 4
       const app = createOmega({ autoTracing: false, providers: [provider], agents: [defined], ...runtimeOption });
       const output = await app.run("go");
       expect(output.content).toBe("done");

@@ -230,7 +230,7 @@ export async function runResearch({ model = createModel(), question = QUESTION, 
 }
 ```
 
-`toolConcurrency` on `createOmega` is the runtime default for every agent. It defaults to 1, which runs every call in order, and an agent spec's own `toolConcurrency` overrides it. Values are rounded down and raised to at least 1.
+`toolConcurrency` on `createOmega` is the runtime default for every agent. It defaults to 4, or to 1 when the app sets `approvalRequired`; 1 runs every call in order, and an agent spec's own `toolConcurrency` overrides it. Values are rounded down and raised to at least 1.
 
 `maxToolCalls` belongs to one runtime run, and it must be a positive integer. It counts the calls the model planned, across all turns, whether or not they would have succeeded. A call past the cap:
 
@@ -244,7 +244,7 @@ Once the cap is reached, the next model request has `toolChoice: "none"`, so the
 
 <details><summary>Source</summary>
 
-The runtime option and its default of 1: `packages/core/src/runtime.ts:1899-1910`, `packages/core/src/runtime.ts:2414`. The agent override: `packages/core/src/types.ts:1155-1162`, applied at `packages/core/src/runtime.ts:8714-8717`. `maxToolCalls`: documented at `packages/core/src/runtime.ts:1480-1485`, checked at `packages/core/src/runtime.ts:2821-2823`, counted per plan at `packages/core/src/runtime.ts:6743-6751`, skipped calls at `packages/core/src/runtime.ts:6893-6941`, the answer turn at `packages/core/src/runtime.ts:6806-6825` and `packages/core/src/runtime.ts:5287-5291`. `app.run()` forwards the run options: `packages/core/src/framework.ts:1889-1893`, `packages/core/src/framework.ts:5227-5233`, and ends in `runtime.run()`: `packages/core/src/canonical-agent-controller.ts:173`.
+The runtime option and its default of 4 (1 with `approvalRequired`): `packages/core/src/runtime.ts:1951-1962`, `packages/core/src/runtime.ts:2466`. The agent override: `packages/core/src/types.ts:1155-1162`, applied at `packages/core/src/runtime.ts:9098-9101`. `maxToolCalls`: documented at `packages/core/src/runtime.ts:1480-1485`, checked at `packages/core/src/runtime.ts:2821-2823`, counted per plan at `packages/core/src/runtime.ts:6743-6751`, skipped calls at `packages/core/src/runtime.ts:6893-6941`, the answer turn at `packages/core/src/runtime.ts:6806-6825` and `packages/core/src/runtime.ts:5287-5291`. `app.run()` forwards the run options: `packages/core/src/framework.ts:1889-1893`, `packages/core/src/framework.ts:5227-5233`, and ends in `runtime.run()`: `packages/core/src/canonical-agent-controller.ts:173`.
 
 </details>
 

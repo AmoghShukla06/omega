@@ -1949,15 +1949,15 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
    */
   readonly audioPartTranscription?: OmegaAudioPartTranscription;
   /**
-   * How many of a turn's read-only tool calls may run at the same time. Tools that need approval,
-   * tools not annotated `readOnly`, tools marked for serial execution and the handoff tool run
-   * one at a time, in order.
+   * How many of a turn's read-only tool calls may run at the same time. Tools that need approval, tools
+   * not annotated `readOnly`, `repeatPolicy` or serial tools, the handoff tool and, while results are
+   * screened, URL fetchers and reads of risk `high` or more run one at a time, in order.
    *
-   * Raise it (for example to 4) so independent read-only calls overlap: a turn then takes about as
-   * long as its slowest call instead of the sum of all of them. An agent's own `toolConcurrency`
-   * overrides it.
+   * Defaults to 4, so independent read-only calls overlap and a turn takes about as long as its
+   * slowest call; a runtime with `approvalRequired` defaults to 1. Set 1 to run every call in turn.
+   * An agent's own `toolConcurrency` overrides it.
    *
-   * @default 1
+   * @default 4
    */
   readonly toolConcurrency?: number;
   /**
@@ -2463,7 +2463,7 @@ export class OmegaRuntime {
     this.routePolicyStore = options.routePolicyStore;
     this.speechProvider = options.speechProvider;
     this.audioPartTranscription = options.audioPartTranscription ?? "utterance";
-    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? 1, "toolConcurrency")));
+    this.toolConcurrency = Math.max(1, Math.floor(finiteRuntimeLimit(options.toolConcurrency ?? (this.approvalRequired === undefined ? 4 : 1), "toolConcurrency")));
     this.rotDetector = options.rotDetector;
     this.onContextWindowExceeded = contextWindowMode(ownField(options, "onContextWindowExceeded"), "OmegaRuntime") ?? "error";
     this.preActionAuthorizer = runtimeGateOption(options, "preActionAuthorizer");

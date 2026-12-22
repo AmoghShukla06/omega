@@ -60,16 +60,16 @@ test("agent() accepts toolConcurrency, so the agent's read-only calls run in par
     }
   };
   const options = { id: "orders", name: "Orders", instructions: "Look up orders.", model: model.id, tools: [lookup] };
-  const viaAgent = agent({ ...options, toolConcurrency: 3 } satisfies DefineAgentOptions);
-  assert.equal(viaAgent.spec.toolConcurrency, 3);
+  const viaAgent = agent({ ...options, toolConcurrency: 2 } satisfies DefineAgentOptions);
+  assert.equal(viaAgent.spec.toolConcurrency, 2);
 
   const peakOf = async (orders: typeof viaAgent) => {
     peak = 0;
     await createOmega({ providers: [model], agents: [orders] }).run("orders", "Where are A-1, A-2 and A-3?");
     return peak;
   };
-  assert.equal(await peakOf(viaAgent), 3);
-  assert.equal(await peakOf(agent(options)), 1, "without it, the runtime default of 1 applies");
+  assert.equal(await peakOf(viaAgent), 2);
+  assert.equal(await peakOf(agent(options)), 3, "without it, the runtime default of 4 applies");
 });
 
 test("fixed: a file part sent to OpenAI carries a filename and a data URL", async () => {

@@ -282,7 +282,7 @@ describe("PPOLL-ANNOT clean-prototype digests (recorded at 706c56c75)", () => {
         providers: new ProviderRegistry().register(scriptedModel([names.map((name, n) => ({ id: `v${n}`, name, arguments: {} })), "done"], runLines)),
         tools: verifyTools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
         approveTool: () => ({ approved: true }),
-        maxTurns: 4,
+        maxTurns: 4, toolConcurrency: 1, // recorded at the old default of 1; repeatAndConcurrency fuzzes fan-out
         adversarialVerify: { verifier: { verify: async (input) => (seen.push(input), { protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL, verdict: "likely_correct", accept: true }) } }
       }).run(spec(names), { input: "Go.", sessionId: "fuzz-verify" }));
       lines.push(normalize({ index, spend, verify, events, requests: runLines, toolCalls: seen.map((input) => input.toolCalls) }));
@@ -304,7 +304,7 @@ describe("PPOLL-ANNOT clean-prototype digests (recorded at 706c56c75)", () => {
         tools: tools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
         approveTool: () => ({ approved: true }),
         unannotatedTools: pick(rand, ["allow", "ask"] as const),
-        trace
+        trace, toolConcurrency: 1 // recorded at the old default of 1; repeatAndConcurrency fuzzes fan-out
       }).run(spec(names), { input: "Go." }));
       const traced = trace.events
         .filter((event) => event.kind === "tool.started" || event.kind === "tool.approval.requested")

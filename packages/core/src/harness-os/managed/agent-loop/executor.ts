@@ -412,7 +412,7 @@ export interface AgentLoopExecutorOptions {
   /**
    * How many read-only tool calls may run at the same time, unless an agent sets its own.
    *
-   * @default 1
+   * @default 4
    */
   readonly toolConcurrency?: number;
   /**
@@ -564,7 +564,7 @@ export function createAgentLoopExecutor(options: AgentLoopExecutorOptions): Agen
   const commandPlan = createCommandPlanExecutor();
   const buildAgentSpec = options.buildAgentSpec ?? defaultBuildAgentSpec;
   const maxTurns = positiveSafeInteger(options.maxTurns ?? DEFAULT_MAX_TURNS, "maxTurns");
-  const toolConcurrency = positiveSafeInteger(options.toolConcurrency ?? 1, "toolConcurrency");
+  const toolConcurrency = positiveSafeInteger(options.toolConcurrency ?? 4, "toolConcurrency");
   const maxUnreservedTaskTokens = options.maxUnreservedTaskTokens === undefined
     ? undefined
     : positiveSafeInteger(options.maxUnreservedTaskTokens, "maxUnreservedTaskTokens");

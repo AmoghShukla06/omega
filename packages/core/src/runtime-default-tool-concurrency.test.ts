@@ -1,0 +1,451 @@
+import { describe, expect, it } from "vitest";
+import {
+  OmegaRuntime,
+  ProviderRegistry,
+  ToolRegistry,
+  createOmega,
+  defineTool,
+  type ModelProvider,
+  type ModelResponse,
+  type ToolAnnotations,
+  type ToolApprovalRequest,
+  type ToolCall,
+} from "./index.js";
+
+// The runtime default for `toolConcurrency` is 4: one response's read-only calls overlap, and every
+// other call (not read-only, approval-gated, or with no annotations at all) runs alone, in order.
+// A runtime with an `approvalRequired` callback defaults to 1, so the callback is read once per call,
+// in order, by the approval check alone.
+
+type Span = { readonly id: string; readonly start: number; readonly end: number };
+
+/**
+ * Tool bodies that wait until a whole window of calls is waiting, then release it in reverse start
+ * order (later calls finish first). `windows` lists the expected window sizes in turn, so overlap is
+ * proven by counting, never by timing: a window that never fills times the test out.
+ */
+function harness(
+  options: {
+    readonly toolConcurrency?: number;
+    readonly approveTool?: boolean;
+    readonly screenUntrustedToolResults?: boolean;
+  } = {},
+) {
+  let now = 0;
+  let inFlight = 0;
+  let peak = 0;
+  let windows: number[] = [];
+  const spans: Span[] = [];
+  const started: string[] = [];
+  const waiting = new Map<string, () => void>();
+  const releaseIfFull = (): void => {
+    if (waiting.size < (windows[0] ?? 1)) return;
+    windows = windows.slice(1);
+    const window = [...waiting.entries()].reverse();
+    waiting.clear();
+    // After the last caller has started awaiting, so the reverse order holds for every call.
+    queueMicrotask(() => {
+      for (const [, release] of window) release();
+    });
+  };
+  const body = async (input: { id: string }): Promise<{ id: string }> => {
+    const start = ++now;
+    started.push(input.id);
+    peak = Math.max(peak, ++inFlight);
+    await new Promise<void>((resolve) => {
+      waiting.set(input.id, resolve);
+      releaseIfFull();
+    });
+    inFlight -= 1;
+    spans.push({ id: input.id, start, end: ++now });
+    return { id: input.id };
+  };
+  const tool = (name: string, annotations: ToolAnnotations | undefined) =>
+    defineTool({
+      name,
+      description: `${name} probe`,
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "string" } },
+        required: ["id"],
+        additionalProperties: false,
+      },
+      ...(annotations !== undefined ? { annotations } : {}),
+      execute: body,
+    });
+  const tools = new ToolRegistry()
+    .register(tool("read", { readOnly: true, risk: "low" }))
+    .register(tool("write", { readOnly: false, risk: "low", approval: { mode: "never" } }))
+    .register(tool("gated_read", { readOnly: true, risk: "low", approval: { mode: "always" } }))
+    .register(tool("risky_read", { readOnly: true, risk: "high", approval: { mode: "never" } }))
+    .register(tool("unknown", undefined));
+  const run = async (calls: readonly ToolCall[], expectedWindows: readonly number[]) => {
+    windows = [...expectedWindows];
+    let turns = 0;
+    const provider: ModelProvider = {
+      id: "default-concurrency-model",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        turns += 1;
+        return turns === 1 ? { content: "Working.", toolCalls: [...calls] } : { content: "Done." };
+      },
+    };
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools,
+      ...(options.toolConcurrency !== undefined
+        ? { toolConcurrency: options.toolConcurrency }
+        : {}),
+      ...(options.approveTool === true ? { approveTool: () => ({ approved: true }) } : {}),
+      ...(options.screenUntrustedToolResults !== undefined
+        ? { screenUntrustedToolResults: options.screenUntrustedToolResults }
+        : {}),
+      unannotatedTools: "allow",
+    });
+    const output = await runtime.run(
+      {
+        id: "probe",
+        name: "Probe",
+        instructions: "Probe.",
+        model: provider.id,
+        tools: ["read", "write", "gated_read", "risky_read", "unknown"],
+        sandbox: { mode: "none" },
+      },
+      { input: "go" },
+    );
+    const toolMessageOrder = output.messages
+      .filter((message) => message.role === "tool")
+      .map((message) => message.toolCallId);
+    return { runtime, output, toolMessageOrder };
+  };
+  const span = (id: string): Span => spans.find((entry) => entry.id === id)!;
+  return {
+    run,
+    span,
+    started,
+    get peak() {
+      return peak;
+    },
+  };
+}
+
+const call = (name: string, id: string): ToolCall => ({ id, name, arguments: { id } });
+
+describe("default toolConcurrency 4", () => {
+  it("runs one response's read-only calls together and returns results in call order", async () => {
+    const probe = harness();
+    const { runtime, output, toolMessageOrder } = await probe.run(
+      [call("read", "r0"), call("read", "r1"), call("read", "r2")],
+      [3],
+    );
+    expect(runtime.toolConcurrency).toBe(4);
+    expect(probe.peak).toBe(3);
+    // Released in reverse, so r2 finished first; the model still reads r0, r1, r2.
+    expect(probe.span("r2").end).toBeLessThan(probe.span("r0").end);
+    expect(output.toolResults.map((result) => result.id)).toEqual(["r0", "r1", "r2"]);
+    expect(toolMessageOrder).toEqual(["r0", "r1", "r2"]);
+    expect(output.content).toBe("Done.");
+  });
+
+  it("caps a batch of read-only calls at 4", async () => {
+    const probe = harness();
+    const ids = ["r0", "r1", "r2", "r3", "r4", "r5"];
+    const { output } = await probe.run(
+      ids.map((id) => call("read", id)),
+      [4, 2],
+    );
+    expect(probe.peak).toBe(4);
+    expect(output.toolResults.map((result) => result.id)).toEqual(ids);
+  });
+
+  it("keeps an explicit toolConcurrency of 1 fully serial, in call order", async () => {
+    const probe = harness({ toolConcurrency: 1 });
+    const { runtime, output } = await probe.run(
+      [call("read", "r0"), call("read", "r1"), call("read", "r2")],
+      [1, 1, 1],
+    );
+    expect(runtime.toolConcurrency).toBe(1);
+    expect(probe.peak).toBe(1);
+    expect(probe.started).toEqual(["r0", "r1", "r2"]);
+    expect(output.toolResults.map((result) => result.id)).toEqual(["r0", "r1", "r2"]);
+  });
+
+  it("makes a write a barrier: read, write, read runs one at a time in order", async () => {
+    const probe = harness();
+    const { output, toolMessageOrder } = await probe.run(
+      [call("read", "r0"), call("write", "w1"), call("read", "r2")],
+      [1, 1, 1],
+    );
+    expect(probe.peak).toBe(1);
+    expect(probe.started).toEqual(["r0", "w1", "r2"]);
+    expect(probe.span("w1").start).toBeGreaterThan(probe.span("r0").end);
+    expect(probe.span("r2").start).toBeGreaterThan(probe.span("w1").end);
+    expect(output.toolResults.map((result) => result.id)).toEqual(["r0", "w1", "r2"]);
+    expect(toolMessageOrder).toEqual(["r0", "w1", "r2"]);
+  });
+
+  it("overlaps the reads on each side of a write but never across it", async () => {
+    const probe = harness();
+    const ids = ["r0", "r1", "w2", "r3", "r4"];
+    const { output, toolMessageOrder } = await probe.run(
+      ids.map((id) => call(id.startsWith("w") ? "write" : "read", id)),
+      [2, 1, 2],
+    );
+    expect(probe.peak).toBe(2);
+    const before = Math.max(probe.span("r0").end, probe.span("r1").end);
+    expect(probe.span("w2").start).toBeGreaterThan(before);
+    expect(Math.min(probe.span("r3").start, probe.span("r4").start)).toBeGreaterThan(
+      probe.span("w2").end,
+    );
+    expect(probe.span("r1").start).toBeLessThan(probe.span("r0").end); // r0 and r1 overlapped
+    expect(probe.span("r4").start).toBeLessThan(probe.span("r3").end); // r3 and r4 overlapped
+    expect(output.toolResults.map((result) => result.id)).toEqual(ids);
+    expect(toolMessageOrder).toEqual(ids);
+  });
+
+  it("runs read-only calls that need approval one at a time", async () => {
+    const probe = harness({ approveTool: true });
+    const { output } = await probe.run(
+      [call("gated_read", "g0"), call("gated_read", "g1"), call("gated_read", "g2")],
+      [1, 1, 1],
+    );
+    expect(probe.peak).toBe(1);
+    expect(probe.started).toEqual(["g0", "g1", "g2"]);
+    expect(output.toolResults.map((result) => [result.id, result.ok])).toEqual([
+      ["g0", true],
+      ["g1", true],
+      ["g2", true],
+    ]);
+  });
+
+  it("runs tools with no annotations one at a time", async () => {
+    const probe = harness();
+    const { output } = await probe.run(
+      [call("unknown", "u0"), call("unknown", "u1"), call("read", "r2")],
+      [1, 1, 1],
+    );
+    expect(probe.peak).toBe(1);
+    expect(probe.started).toEqual(["u0", "u1", "r2"]);
+    expect(output.toolResults.map((result) => [result.id, result.ok])).toEqual([
+      ["u0", true],
+      ["u1", true],
+      ["r2", true],
+    ]);
+  });
+
+  it("runs read-only calls of risk high one at a time while tool results are screened", async () => {
+    // Screening is on by default: a flagged result would escalate the run by the read's declared
+    // risk, so such a read is checked after every earlier call of its turn.
+    const probe = harness();
+    const { runtime, output } = await probe.run(
+      [call("risky_read", "h0"), call("risky_read", "h1"), call("risky_read", "h2")],
+      [1, 1, 1],
+    );
+    expect(runtime.toolConcurrency).toBe(4);
+    expect(probe.peak).toBe(1);
+    expect(probe.started).toEqual(["h0", "h1", "h2"]);
+    expect(output.toolResults.map((result) => [result.id, result.ok])).toEqual([
+      ["h0", true],
+      ["h1", true],
+      ["h2", true],
+    ]);
+  });
+
+  it("overlaps the same risk-high reads once tool-result screening is turned off", async () => {
+    const probe = harness({ screenUntrustedToolResults: false });
+    const { output } = await probe.run(
+      [call("risky_read", "h0"), call("risky_read", "h1"), call("risky_read", "h2")],
+      [3],
+    );
+    expect(probe.peak).toBe(3);
+    expect(output.toolResults.map((result) => result.id)).toEqual(["h0", "h1", "h2"]);
+  });
+});
+
+function scriptedModel(calls: readonly ToolCall[]): ModelProvider {
+  let turns = 0;
+  return {
+    id: "approval-model",
+    supports: ["text"],
+    async generate(): Promise<ModelResponse> {
+      turns += 1;
+      return turns === 1 ? { content: "", toolCalls: [...calls] } : { content: "Done." };
+    },
+  };
+}
+
+const keyedReadTool = (name: string, execute: (input: { k: string }) => Promise<{ k: string }>) =>
+  defineTool({
+    name,
+    description: `${name} probe`,
+    inputSchema: {
+      type: "object",
+      properties: { k: { type: "string" } },
+      required: ["k"],
+      additionalProperties: false,
+    },
+    annotations: { readOnly: true, risk: "low", approval: { mode: "never" } },
+    execute,
+  });
+
+const approvalAgent = (tool: string) => ({
+  id: "approval-probe",
+  name: "Approval probe",
+  instructions: "Probe.",
+  model: "approval-model",
+  tools: [tool],
+  sandbox: { mode: "none" as const },
+});
+
+const keyedCalls = (name: string, keys: readonly string[]): ToolCall[] =>
+  keys.map((k, n) => ({ id: `c${n}`, name, arguments: { k } }));
+
+describe("default toolConcurrency with a host approvalRequired", () => {
+  it("is 1 when approvalRequired is set, and an explicit value keeps its meaning", () => {
+    const approvalRequired = (): string | undefined => undefined;
+    expect(new OmegaRuntime({}).toolConcurrency).toBe(4);
+    expect(new OmegaRuntime({ approvalRequired }).toolConcurrency).toBe(1);
+    expect(new OmegaRuntime({ approvalRequired, toolConcurrency: 4 }).toolConcurrency).toBe(4);
+    expect(createOmega({}).runtime.toolConcurrency).toBe(4);
+    expect(createOmega({ approvalRequired }).runtime.toolConcurrency).toBe(1);
+  });
+
+  it("asks approveTool when an ask-on-first-use callback flags a call", async () => {
+    const ran: string[] = [];
+    const asked: string[] = [];
+    const policyReads: string[] = [];
+    const seen = new Set<string>();
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scriptedModel(keyedCalls("read_secret", ["a", "b"])),
+      ),
+      tools: new ToolRegistry().register(
+        keyedReadTool("read_secret", async (input) => {
+          ran.push(input.k);
+          return { k: input.k };
+        }),
+      ),
+      streaming: "off",
+      approvalRequired: (tool, call) => {
+        policyReads.push(call.id);
+        const name = tool?.name ?? "unknown";
+        if (seen.has(name)) return undefined;
+        seen.add(name);
+        return "First use of this tool.";
+      },
+      approveTool: (request: ToolApprovalRequest) => {
+        asked.push(request.callId);
+        return { approved: false, reason: "Denied by the reviewer." };
+      },
+    });
+    const output = await runtime.run(approvalAgent("read_secret"), { input: "go" });
+    expect(asked).toEqual(["c0"]);
+    expect(ran).toEqual(["b"]);
+    expect(policyReads).toEqual(["c0", "c1"]);
+    expect(runtime.toolConcurrency).toBe(1);
+    expect(output.toolResults.map((result) => [result.id, result.ok])).toEqual([
+      ["c0", false],
+      ["c1", true],
+    ]);
+  });
+
+  it("keeps approvals serial when the callback's answer changes during a turn", async () => {
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const keys = ["c0", "c1", "c2", "c3", "c4", "c5"];
+    const started: string[] = [];
+    const asked: string[] = [];
+    let tainted = false;
+    let running = 0;
+    let approvalsInFlight = 0;
+    let peakApprovalsInFlight = 0;
+    let peakRunningDuringApproval = 0;
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(scriptedModel(keyedCalls("fetch_page", keys))),
+      tools: new ToolRegistry().register(
+        keyedReadTool("fetch_page", async (input) => {
+          running += 1;
+          started.push(input.k);
+          await tick();
+          if (input.k === "c0") tainted = true; // c0 read untrusted content
+          running -= 1;
+          return { k: input.k };
+        }),
+      ),
+      streaming: "off",
+      approvalRequired: () => (tainted ? "Untrusted content was read in this turn." : undefined),
+      approveTool: async (request: ToolApprovalRequest) => {
+        approvalsInFlight += 1;
+        peakApprovalsInFlight = Math.max(peakApprovalsInFlight, approvalsInFlight);
+        peakRunningDuringApproval = Math.max(peakRunningDuringApproval, running);
+        asked.push(request.callId);
+        await tick();
+        approvalsInFlight -= 1;
+        return { approved: true };
+      },
+    });
+    const output = await runtime.run(approvalAgent("fetch_page"), { input: "go" });
+    expect(asked).toEqual(["c1", "c2", "c3", "c4", "c5"]);
+    expect(peakApprovalsInFlight).toBe(1);
+    expect(peakRunningDuringApproval).toBe(0);
+    expect(started).toEqual(keys);
+    expect(output.toolResults.map((result) => result.id)).toEqual(keys);
+  });
+});
+
+describe("default toolConcurrency with a fail_fast reliability policy", () => {
+  // A failed read latches fail_fast, but sibling reads already running when it fails still run and
+  // settle. Under the default of 4 the three reads start together, so all three execute; at 1 the
+  // siblings never start and are paired with a not-run result.
+  const failFast = async (toolConcurrency: number | undefined) => {
+    const tick = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const executed: string[] = [];
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scriptedModel(keyedCalls("lookup", ["k0", "k1", "k2"])),
+      ),
+      tools: new ToolRegistry().register(
+        keyedReadTool("lookup", async (input) => {
+          executed.push(input.k);
+          if (input.k === "k0") {
+            await tick(0);
+            throw new Error("lookup failed");
+          }
+          await tick(5);
+          return { k: input.k };
+        }),
+      ),
+      streaming: "off",
+      ...(toolConcurrency !== undefined ? { toolConcurrency } : {}),
+    });
+    const output = await runtime.run(
+      { ...approvalAgent("lookup"), reliabilityPolicy: { default: "fail_fast" } },
+      { input: "go" },
+    );
+    return { executed, output };
+  };
+
+  it("lets sibling reads that already started settle under the default", async () => {
+    const { executed, output } = await failFast(undefined);
+    expect([...executed].sort()).toEqual(["k0", "k1", "k2"]);
+    expect(output.toolResults.map((result) => [result.id, result.ok])).toEqual([
+      ["c0", false],
+      ["c1", true],
+      ["c2", true],
+    ]);
+    expect(output.reliabilitySignals?.[0]?.disposition).toBe("fail_fast");
+  });
+
+  it("does not start the siblings at toolConcurrency 1", async () => {
+    const { executed, output } = await failFast(1);
+    expect(executed).toEqual(["k0"]);
+    expect(output.toolResults.map((result) => [result.id, result.ok])).toEqual([
+      ["c0", false],
+      ["c1", false],
+      ["c2", false],
+    ]);
+    expect(output.toolResults[1]?.metadata).toMatchObject({
+      runtimeNotRun: "reliability_fail_fast",
+      failedToolCallId: "c0",
+    });
+  });
+});

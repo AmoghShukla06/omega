@@ -1,5 +1,5 @@
 // RunAgentOptions: `toolConcurrency`, and the AgentSpec field of the same name. How many of one
-// turn's read-only tool calls run at once. The default is 1: calls run one after another.
+// turn's read-only tool calls run at once. The default is 4; 1 runs calls one after another.
 import { agent, runAgent, tool } from "@omega/core";
 
 export async function main(toolConcurrency?: number, perAgent?: number) {

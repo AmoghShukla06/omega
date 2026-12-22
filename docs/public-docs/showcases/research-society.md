@@ -167,7 +167,7 @@ export const readSource = tool({
 ```
 
 <!-- annotations -->
-1. `risk: "low"` is below the approval threshold (`high` by default), so the runtime runs these calls without asking anyone. `readOnly` says a call changes nothing. When you raise `toolConcurrency` above its default of 1, the runtime may run several such calls of one turn at the same time.
+1. `risk: "low"` is below the approval threshold (`high` by default), so the runtime runs these calls without asking anyone. `readOnly` says a call changes nothing. With `toolConcurrency` above 1, the runtime may run several such calls of one turn at the same time. The researcher's run sets `approvalRequired` (section 4), so its `toolConcurrency` stays at 1 unless you set it.
 2. A thrown error becomes a failed tool result that the model reads, so a researcher that guesses a URL learns it is wrong.
 
 In your app, back the same two tools with your search provider and your page fetcher. The maker's page ranks first for a plain winter query, as a product page written for search often does. That is what round 1 of the winter facet runs into.

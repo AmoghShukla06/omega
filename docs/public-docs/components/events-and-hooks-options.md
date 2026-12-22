@@ -686,7 +686,7 @@ The task fields (`packages/core/src/harness-os/managed/types.ts:392-394`) and th
 | `resolveSkills` | `ManagedSkillsResolver` | No | — | Exact per-drive skill resolver. Nonempty allowedSkills without a resolver fails closed. |
 | `completionInstructions` | `string` | No | — | Optional profile-owned completion contract applied once to every root and nested runtime agent. |
 | `maxTurns` | `number` | No | `16` | The most model calls one task may make, counted across approvals, restarts and nested agents. |
-| `toolConcurrency` | `number` | No | `1` | How many read-only tool calls may run at the same time, unless an agent sets its own. |
+| `toolConcurrency` | `number` | No | `4` | How many read-only tool calls may run at the same time, unless an agent sets its own. |
 | `maxConcurrentNestedRuns` | `number` | No | `4` | How many nested agent runs may share the provider route at the same time. Set it to 1 when the route cannot handle concurrent calls or cancel them independently. |
 | `maxUnreservedTaskTokens` | `number` | No | — | Optional post-response safety fuse for providers that cannot participate in hard pre-dispatch budgeting. It is shared by root and nested calls and resumes from durable task usage. Omit it for an unrestricted route. |
 | `trace` | `TraceSink` | No | — | Optional trace sink. Defaults to a fresh in-memory sink per drive. |
@@ -821,7 +821,7 @@ The options (`packages/core/src/harness-os/managed/agent-loop/executor.ts:279-36
 ### Turns and concurrency: maxTurns, toolConcurrency and maxConcurrentNestedRuns
 
 - **`maxTurns`** (default 16) gives each root or member run that many working turns, then one tool-free answer request. The task-wide model-call limit is `maxTurns` plus 2, shared across root, members and earlier drives. Exceeding it fails with `budget_exceeded`: "Managed task exhausted its task-wide N-model-call limit." Raise it for tasks that delegate.
-- **`toolConcurrency`** (default 1) is how many read-only tool calls may run at once, but an agent's own `toolConcurrency` wins, and `defaultBuildAgentSpec` sets 4. So with the default agent spec this option changes nothing; it applies when your `buildAgentSpec` leaves the agent's `toolConcurrency` unset. A call to a tool that is not read-only, or that needs approval, runs alone.
+- **`toolConcurrency`** (default 4) is how many read-only tool calls may run at once, but an agent's own `toolConcurrency` wins, and `defaultBuildAgentSpec` sets 4. So with the default agent spec this option changes nothing; it applies when your `buildAgentSpec` leaves the agent's `toolConcurrency` unset. A call to a tool that is not read-only, or that needs approval, runs alone.
 - **`maxConcurrentNestedRuns`** (default 4, at most 32) is how many member runs of one drive may run at once; the others wait in order. Set 1 when the provider cannot take concurrent calls or cancel them one by one.
 
 All three, and `maxUnreservedTaskTokens`, must be positive whole numbers; anything else throws a `TypeError` from `createAgentLoopExecutor`, as does a `maxConcurrentNestedRuns` above 32.

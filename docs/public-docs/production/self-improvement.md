@@ -847,7 +847,7 @@ no fasterModel            no change
 fasterModel is current    no change
 ```
 
-**`toolConcurrencyThreshold`** and **`targetToolConcurrency`** raise `toolConcurrency` when `toolCallsPerTurn` reaches the threshold (`adjust_tool_concurrency`). The target is 4 when omitted. The change only raises: a spec at or above the target gets nothing, and the target alone proposes nothing. Only read-only tool calls that need no approval run side by side, so a higher value helps an agent whose turns make several independent lookups ([`toolConcurrency`](../components/agents-options.md#concurrency-toolconcurrency)).
+**`toolConcurrencyThreshold`** and **`targetToolConcurrency`** raise `toolConcurrency` when `toolCallsPerTurn` reaches the threshold (`adjust_tool_concurrency`). The target is 4 when omitted. The change only raises: a spec at or above the target gets nothing, and the target alone proposes nothing. The rule reads only the spec, so an unset value counts as below the target: on a runtime at the default of 4, `unset -> 4` changes nothing, and on a runtime with `approvalRequired` (default 1) it lets that agent's read-only calls overlap. Only read-only tool calls that need no approval run side by side, so a higher value helps an agent whose turns make several independent lookups ([`toolConcurrency`](../components/agents-options.md#concurrency-toolconcurrency)).
 
 <!-- include: examples/docs/production/self-improvement/options/AgentSpecModificationCriteria/tool-concurrency.ts#L5-L18 -->
 ```ts

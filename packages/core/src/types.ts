@@ -1154,7 +1154,7 @@ export interface AgentSpec extends AgentSpecToolAccess {
   readonly tools?: ToolName[];
   /**
    * How many of this agent's read-only tool calls may run at the same time within one turn. When it
-   * is absent, the runtime's `toolConcurrency` applies (1 unless you set it). `agent()` copies its
+   * is absent, the runtime's `toolConcurrency` applies (4, or 1 with `approvalRequired`). `agent()` copies its
    * `toolConcurrency` option here.
    * Tools that need approval, tools not annotated `readOnly` and the handoff tool run one at a
    * time, in order. Values are rounded down and raised to at least 1.

@@ -33,7 +33,7 @@ test("with toolConcurrency 4 the two read-only calls overlap; the serial read an
   ]);
 });
 
-test("with the default toolConcurrency 1 every call runs in turn", async () => {
+test("with toolConcurrency 1 every call runs in turn", async () => {
   const { result } = await withReplay({ exchanges: recorded() }, () => main(1));
   assert.deepEqual(result, [
     "start get_price SKU-1",

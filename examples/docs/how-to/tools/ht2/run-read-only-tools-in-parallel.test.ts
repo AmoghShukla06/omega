@@ -36,7 +36,7 @@ test("the check prints the three fetches overlapping, the save after them, and r
   ]);
 });
 
-test("toolConcurrency 4 runs three fetches at once; the default of 1 runs one at a time", async (t) => {
+test("toolConcurrency 4 runs three fetches at once; toolConcurrency 1 runs one at a time", async (t) => {
   t.mock.method(console, "log", () => {});
   const four = await withReplayOf(4);
   const one = await withReplayOf(1);
