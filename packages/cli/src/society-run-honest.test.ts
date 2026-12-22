@@ -176,6 +176,15 @@ describe("omega society run --route elastic reports what its members did", () =>
     }
   });
 
+  it("members that cannot see any files to review are not delivered", async () => {
+    const { code, err, report } = await run(
+      scripted(() => "I cannot see any files in the workspace."),
+    );
+    expect(code, err).toBe(1);
+    expect(report.deliverable).toBe(false);
+    expect(report.members.map((member) => member.status)).toEqual(["failed", "failed", "failed"]);
+  });
+
   it("a provider's content refusal, sent as a 500, is not run again: one round, stopped, naming the refusal", async () => {
     const model = scripted((part) =>
       part === PARTS[2] ? new Error(REFUSAL) : `${part}: no bugs found.`,

@@ -43,6 +43,13 @@ describe("societyMemberOutputConcern", () => {
       "I could not see the code you named.",
       "I cannot see any of the files you listed.",
       "We could not view the source directory.",
+      // "Cannot see" followed by what the member had no access to, not by what it found.
+      "I cannot see any files in the workspace.",
+      "I can't see any code to review.",
+      "I am unable to view any source files.",
+      "I can't see a repository or any files here.",
+      "I can't see anything in the workspace.",
+      "I cannot see what files you mean.",
     ]) {
       expect(societyMemberOutputConcern(output, 0), output).toMatch(
         /^said it could not do its part: "/u,
@@ -72,6 +79,7 @@ describe("societyMemberOutputConcern", () => {
       "We can't see a bug in this code.",
       "I could not see any defect in the source.",
       "I cannot see why this code would fail.",
+      "We can't see any obvious security issues in the source.",
     ]) {
       expect(societyMemberOutputConcern(output, 0), output).toBeUndefined();
     }
