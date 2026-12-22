@@ -628,6 +628,34 @@ describe("chatCommand (Connect --backend fail-closed)", () => {
     }
   });
 
+  it("a start that lacks a model says to restart with one, and the setup answers file leaves the model out", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-chat-no-model-"));
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const start = async (args: readonly string[], lines: readonly string[]): Promise<string> => {
+      const out = capture();
+      await chatCommand(args, { stdout: out.stdout, isTty: false, env, workspace: home, stdin: scriptedLines([...lines, "/exit"]) });
+      return out.text();
+    };
+    try {
+      const text = await start(["--backend", "bedrock"], ["say hi"]);
+      expect(text).toContain("--backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0.");
+      expect(text.match(/Fix: \/exit, then omega chat --backend bedrock --model <id>$/gmu)).toHaveLength(2);
+      expect(text).not.toContain("omega setup` in another terminal");
+
+      const json = await start(["--backend", "bedrock", "--json"], ["say hi", "/login --json", "/quickstart --json", "/setup next --json", "/setup bootstrap --write --yes --json"]);
+      expect(json).toContain("omega chat --backend bedrock --model <id>");
+      expect(json).not.toMatch(/--model '?bedrock|"model":"bedrock"|omega login bedrock/u);
+      const saved = JSON.parse(readFileSync(path.join(home, ".omega", "setup.answers.json"), "utf8"));
+      expect(saved.backend).toBe("bedrock");
+      expect(saved).not.toHaveProperty("model");
+
+      // The other start that only new flags can fix.
+      expect(await start(["--model", "gpt-4o-mini"], [])).toContain("Fix: /exit, then start again with --model <vendor>:gpt-4o-mini");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("json startup remediation emits only parseable JSON lines", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-chat-backend-json-"));
     const saved = {

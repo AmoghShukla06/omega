@@ -1551,6 +1551,7 @@ function formatBlockedModelTurn(line: string, json: boolean, fixLine = "  Fix: r
 
 function startupCredentialFixCommands(context: ChatStartupFailureContext): readonly string[] {
   const credentialEnv = chatProviderCredentialEnv(context.backend);
+  if (context.model === CHAT_MODEL_PLACEHOLDER) return [`omega chat --backend ${context.backend} --model ${context.model}`];
   return [
     "omega setup",
     `omega login ${context.backend} --api-key`,
@@ -1561,12 +1562,16 @@ function startupCredentialFixCommands(context: ChatStartupFailureContext): reado
 
 /**
  * The startup shell's one fix. The gateway's fix is its endpoint, and a variable set in another terminal does not
- * reach this chat, so it says to leave and start again; every other backend gets `omega setup` and /retry-start.
+ * reach this chat, so it says to leave and start again; so does a start that needs other flags (a `next` fix). Every
+ * other backend gets `omega setup` and /retry-start.
  */
 function startupFixLine(actionable: ChatStartupActionableFailure | undefined): string {
-  return (actionable?.fixes ?? []).some((fix) => fix.text === GATEWAY_ENDPOINT_FIX)
+  const fixes = actionable?.fixes ?? [];
+  if (fixes[0]?.label === "next") return `  Fix: /exit, then ${fixes[0].text}`;
+  return fixes.some((fix) => fix.text === GATEWAY_ENDPOINT_FIX)
     ? `  Fix: /exit, then ${GATEWAY_ENDPOINT_FIX} and start omega chat again.`
     : "  Fix: run `omega setup` in another terminal, then type /retry-start here.";
 }
 
 import { GATEWAY_ENDPOINT_FIX } from "./startup-runtime.js";
+import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js";
