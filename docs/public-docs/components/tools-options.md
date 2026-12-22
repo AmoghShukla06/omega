@@ -1193,6 +1193,7 @@ A media budget is an object with two methods. `createToolMediaAdmissionBudget(li
 | --- | --- | --- | --- | --- |
 | `maxParts` | `number` | Yes | — | The most media parts the budget holds at once, across every emission that shares it. |
 | `maxEncodedBytes` | `number` | Yes | — | The most bytes the held parts may take as JSON (a base64 image counts at its encoded size). |
+| `evictToParts` | `number` | No | — | Opt-in batched eviction: a reservation that does not fit releases the oldest replaceable reservations until at most this many parts, and the same share of `maxEncodedBytes`, stay held besides the new emission. Left out, it releases only what it needs, one at a time. |
 
 <!-- /fields -->
 
@@ -1224,8 +1225,9 @@ export function main() {
 
 - **`maxParts`** is the most media parts the budget admits in total, across every emission that shares it. It is checked first, so a refusal on the count measures no bytes.
 - **`maxEncodedBytes`** is the most bytes the admitted parts may take as JSON, which is how they are kept in the tool result and sent back to the model. A base64 image counts at its encoded size.
+- **`evictToParts`** is optional and matters only for a budget created with `onEvict`. Left out, a reservation that does not fit evicts just enough of the oldest replaceable media, so once the budget is full every new screenshot moves one old one out. That changes an early message before every request, and the provider's prompt cache stops matching from there on. With `evictToParts` set, a reservation that does not fit evicts the oldest replaceable media until at most `evictToParts` parts, and the same share of `maxEncodedBytes`, stay besides the new emission. The early messages then change once per batch. With 16 parts and `evictToParts: 8`, a one-image screenshot tool keeps 9 to 16 screenshots and evicts 8 at a time. The model sees fewer screenshots between batches. The mark counts media that cannot be evicted too: when that alone reaches it, each overflow evicts every older replaceable reservation. A finite value is rounded down and kept within 0 to `maxParts`; a value that is not a finite number is ignored.
 
-Both are required when you pass `limits`. Omit `limits` altogether for the runtime's default values, 16 parts and 16 MiB, exported as the constants `OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN` and `OMEGA_TOOL_MEDIA_MAX_ENCODED_BYTES_PER_RUN`. Both limits are rounded down, and a limit that is not a finite number becomes 0, which refuses every part. Your limits apply only to the calls you pass this budget to as `mediaAdmission`; an agent run's budget takes its limits from the runtime's `toolMediaBudget` option ([Runtime options](runtime-and-context-options.md#tool-media-toolmediabudget)).
+`maxParts` and `maxEncodedBytes` are required when you pass `limits`. Omit `limits` altogether for the runtime's default values, 16 parts and 16 MiB, exported as the constants `OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN` and `OMEGA_TOOL_MEDIA_MAX_ENCODED_BYTES_PER_RUN`. Both limits are rounded down, and a limit that is not a finite number becomes 0, which refuses every part. Your limits apply only to the calls you pass this budget to as `mediaAdmission`; an agent run's budget takes its limits from the runtime's `toolMediaBudget` option ([Runtime options](runtime-and-context-options.md#tool-media-toolmediabudget)).
 
 <!-- fields: ToolMediaAdmissionBudget -->
 

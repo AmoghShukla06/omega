@@ -8210,7 +8210,7 @@ Fields: `onEvict`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/tools.ts`; reached from `createToolMediaAdmissionBudget(limits) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxParts`, `maxEncodedBytes`.
+Fields: `maxParts`, `maxEncodedBytes`, `evictToParts (from ToolMediaAdmissionLimits)`.
 
 ## ToolMediaReserveOptions
 

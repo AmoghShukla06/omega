@@ -99230,6 +99230,11 @@ export interface ToolMediaAdmissionLimits {
 }
 
 // @public (undocumented)
+export interface ToolMediaAdmissionLimits {
+    readonly evictToParts?: number;
+}
+
+// @public (undocumented)
 export type ToolMediaAdmissionReservation = {
     readonly accepted: true;
     readonly parts: number;
