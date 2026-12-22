@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   canUseStartupFastPath,
@@ -343,5 +345,49 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     const text = formatFastAuthStatus(report);
     expect(text).toContain("kept in quarantine");
     expect(text).toContain("omega chat --backend claude-code");
+  });
+});
+
+/** Every static import of `entry`, followed through this package: the chain to `@omega/core`, or undefined when none leads there. */
+function staticChainToCore(entry: string): string | undefined {
+  const base = fileURLToPath(new URL(".", import.meta.url));
+  const seen = new Set<string>([entry]);
+  const queue: string[][] = [[entry]];
+  for (let chain = queue.shift(); chain !== undefined; chain = queue.shift()) {
+    const file = chain[chain.length - 1]!;
+    // Transpiled as the build does it, so a type-only import is gone; an awaited import() is not a static one.
+    const js = ts.transpileModule(readFileSync(path.join(base, file), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+      fileName: file
+    }).outputText;
+    for (const found of js.matchAll(/^(?:import|export)\b(?:[^;"']*?\bfrom)?\s*["']([^"']+)["']/gmu)) {
+      const specifier = found[1]!;
+      if (specifier === "@omega/core" || specifier.startsWith("@omega/core/")) return [...chain, specifier].join(" -> ");
+      if (!specifier.startsWith(".")) continue;
+      const target = path.posix.join(path.posix.dirname(file), specifier).replace(/\.js$/u, "");
+      const next = [`${target}.ts`, `${target}.tsx`, `${target}.js`].find((candidate) => existsSync(path.join(base, candidate)));
+      expect(next, `${file} imports ${specifier}`).toBeDefined();
+      if (!seen.has(next!)) {
+        seen.add(next!);
+        queue.push([...chain, next!]);
+      }
+    }
+  }
+  return undefined;
+}
+
+describe("the chat help page and the stores it reads start without @omega/core", () => {
+  it.each([
+    ["omega chat --help", "chat/help-text.ts"],
+    ["the check before the first screen", "user-data-migration-probe.ts"],
+    ["the dispatcher that starts them", "cli-fast-dispatch.ts"],
+    ["the connect store", "connect/store.ts"],
+    ["the provider store", "providers/provider-store.ts"]
+  ])("%s: no static import leads to @omega/core", (_what, entry) => {
+    expect(staticChainToCore(entry)).toBeUndefined();
+  });
+
+  it("control: the full app, loaded after the first screen, does reach it", () => {
+    expect(staticChainToCore("chat/tui/entry.tsx")).toMatch(/^chat\/tui\/entry\.tsx -> .*@omega\/core/u);
   });
 });

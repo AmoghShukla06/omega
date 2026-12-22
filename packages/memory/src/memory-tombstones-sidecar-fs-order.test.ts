@@ -14,13 +14,14 @@ import { mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { storePathOf } from "./held-directory.test-support.js";
 import { FileMemoryStore } from "./stores/memory.js";
 
 const recorded: string[] = [];
 const state = { on: false, dir: "" };
 const fds = new Map<number, string>();
 const shown = (file: unknown): string => {
-  const name = path.relative(state.dir, String(file)) || ".";
+  const name = path.relative(state.dir, storePathOf(file)) || ".";
   return name.replace(/\.[0-9a-f]{16}$/, ".<temp>");
 };
 vi.mock("node:fs", async (importOriginal) => {

@@ -1,0 +1,458 @@
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createBaselineBashTools } from "./baseline-bash-tools.js";
+import { allowedGrepOutput } from "./protected-search.js";
+import { ProviderRegistry } from "./models.js";
+import { OmegaRuntime } from "./runtime.js";
+import { DockerSandbox, LocalSandbox, type LocalSandboxPolicy } from "./sandbox.js";
+import { ToolRegistry } from "./tools.js";
+import type { JsonObject, ModelProvider, Sandbox } from "./types.js";
+
+// Every case starts many real searches or git commands, which a busy machine runs slowly.
+vi.setConfig({ testTimeout: 60_000 });
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+function tempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-protected-search-"));
+  dirs.push(dir);
+  return dir;
+}
+function which(program: string): string | undefined {
+  try {
+    return execFileSync("which", [program], { encoding: "utf8" }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+const realRipgrep = which("rg");
+
+/** A PATH with only the programs the search needs, and `rg` when given. */
+function binDir(ripgrep?: string): string {
+  const dir = tempDir();
+  for (const program of ["bash", "sh", "find", "xargs", "grep", "head", "cat"]) {
+    const found = which(program);
+    if (found !== undefined) symlinkSync(found, path.join(dir, program));
+  }
+  if (ripgrep !== undefined) symlinkSync(ripgrep, path.join(dir, "rg"));
+  return dir;
+}
+
+/** Files hold `NEEDLE <own path>`, so a shown line says which file it came from. */
+function workspace(): { root: string; files: string[] } {
+  const root = tempDir();
+  const files = [
+    ".env",
+    ".ssh/id",
+    "secrets/deep/key.txt",
+    "vault/real.txt",
+    ".omega/state.json", // protected
+    ".env.example",
+    "a.txt",
+    "docs/secrets.md",
+    "src/secrets/x.ts",
+    "src/.env",
+    "src/app.ts",
+    ".github/ci.yml",
+    "-dash/x.txt",
+    "odd [name]*/f.txt",
+  ];
+  for (const file of files) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), `first\nNEEDLE ${file}\nlast {}\n`);
+  }
+  symlinkSync("vault/real.txt", path.join(root, "vault-link"));
+  symlinkSync(".env", path.join(root, "env-link"));
+  symlinkSync(".ssh", path.join(root, "ssh-link"));
+  symlinkSync(".", path.join(root, "self-link"));
+  return { root, files };
+}
+const PROTECTED = [".git", ".env", ".ssh", "secrets", ".omega", "vault-link"];
+const ALL = { includeHidden: true, includeIgnored: true };
+
+function sandboxFor(
+  root: string,
+  bin: string,
+  policy: Partial<LocalSandboxPolicy> = {},
+): LocalSandbox {
+  return new LocalSandbox({
+    mode: "local",
+    root,
+    env: { PATH: bin },
+    antiLeak: { forbiddenPaths: PROTECTED },
+    ...policy,
+  });
+}
+type Search = {
+  exitCode?: number;
+  engine: string;
+  matches?: string;
+  matchCount?: number;
+  paths?: string[];
+  truncated: boolean;
+  protectedPathsSkipped?: string[];
+  stderr?: string;
+};
+async function search(
+  name: "grep" | "find_files",
+  input: JsonObject,
+  sandbox: Sandbox,
+): Promise<Search> {
+  const tool = createBaselineBashTools({ loginShell: false }).find(
+    (candidate) => candidate.name === name,
+  )!;
+  return (await tool.execute(input, { sandbox } as never)) as unknown as Search;
+}
+/** The files the lines of a content search came from, by what they hold. */
+function filesShown(matches: string): string[] {
+  return [...new Set([...matches.matchAll(/NEEDLE (.+)$/gmu)].map((match) => match[1]!))].sort();
+}
+
+for (const engine of ["ripgrep", "grep"] as const) {
+  describe.skipIf(engine === "ripgrep" && realRipgrep === undefined)(
+    `search with protected paths (${engine})`,
+    () => {
+      const bin = (): string => binDir(engine === "ripgrep" ? realRipgrep : undefined);
+
+      it("shows exactly the files a file read allows, in every mode", async () => {
+        const { root, files } = workspace();
+        const sandbox = sandboxFor(root, bin());
+        const readable: string[] = [];
+        for (const file of files)
+          if (
+            await sandbox.readFileBytes(file).then(
+              () => true,
+              () => false,
+            )
+          )
+            readable.push(file);
+        expect(readable).not.toContain(".env");
+        expect(readable).toContain("src/.env");
+        readable.sort();
+
+        const content = await search("grep", { pattern: "NEEDLE", ...ALL }, sandbox);
+        expect(content.engine).toBe(engine);
+        expect(content.exitCode).toBe(0);
+        expect(filesShown(content.matches!)).toEqual(readable);
+        expect(content.matchCount).toBe(readable.length);
+        expect(content.matches).toContain("./a.txt:2:NEEDLE a.txt\n");
+        expect(content.protectedPathsSkipped).toEqual([
+          ".env",
+          ".omega",
+          ".ssh",
+          "secrets",
+          "vault-link",
+        ]);
+
+        const context = await search("grep", { pattern: "NEEDLE", context: 1, ...ALL }, sandbox);
+        expect(filesShown(context.matches!)).toEqual(readable);
+        expect(context.matches).toContain(
+          "./a.txt-1-first\n./a.txt:2:NEEDLE a.txt\n./a.txt-3-last {}\n",
+        );
+        expect(context.matches!.split("\n").filter((line) => line === "--")).toHaveLength(
+          readable.length - 1,
+        );
+
+        const listed = readable.map((file) => `./${file}`);
+        expect(
+          (await search("grep", { pattern: "NEEDLE", mode: "files", ...ALL }, sandbox))
+            .matches!.trim()
+            .split("\n")
+            .sort(),
+        ).toEqual([...listed].sort());
+        expect(
+          (await search("grep", { pattern: "NEEDLE", mode: "count", ...ALL }, sandbox))
+            .matches!.trim()
+            .split("\n")
+            .sort(),
+        ).toEqual(listed.map((file) => `${file}:1`).sort());
+
+        const names = await search("find_files", { name: "*", ...ALL }, sandbox);
+        expect([...names.paths!].sort()).toEqual([...listed].sort());
+        expect(names.protectedPathsSkipped).toEqual([
+          ".env",
+          ".omega",
+          ".ssh",
+          "secrets",
+          "vault-link",
+        ]);
+      });
+
+      it("keeps the rule when a glob names the file, and under every spelling of the search path", async () => {
+        const { root } = workspace();
+        const sandbox = sandboxFor(root, bin());
+        expect(
+          filesShown(
+            (await search("grep", { pattern: "NEEDLE", glob: "*.env", ...ALL }, sandbox)).matches!,
+          ),
+        ).toEqual(["src/.env"]);
+        expect(
+          filesShown(
+            (await search("grep", { pattern: "NEEDLE", glob: "*.env" }, sandbox)).matches!,
+          ),
+        ).toEqual(["src/.env"]);
+        expect((await search("find_files", { name: "*.env", ...ALL }, sandbox)).paths).toEqual([
+          "./src/.env",
+        ]);
+        const whole = filesShown(
+          (await search("grep", { pattern: "NEEDLE", ...ALL }, sandbox)).matches!,
+        );
+        for (const spelling of [
+          "./",
+          root,
+          `${root}/`,
+          "src/..",
+          "self-link",
+          "self-link/self-link/",
+        ]) {
+          expect(
+            filesShown(
+              (await search("grep", { pattern: "NEEDLE", path: spelling, ...ALL }, sandbox))
+                .matches!,
+            ),
+            spelling,
+          ).toEqual(whole);
+        }
+        // The target of a protected link is protected too, below any search path.
+        const vault = await search("grep", { pattern: "NEEDLE", path: "vault", ...ALL }, sandbox);
+        expect(vault.matches).toBe("");
+        expect(vault.protectedPathsSkipped).toEqual(["vault-link"]);
+      });
+
+      it("refuses a search path that a file read refuses, with the same words", async () => {
+        const { root } = workspace();
+        const sandbox = sandboxFor(root, bin());
+        for (const [target, name] of [
+          [".env", ".env"],
+          ["env-link", ".env"],
+          [".ssh", ".ssh"],
+          ["ssh-link", ".ssh"],
+          ["ssh-link/id", ".ssh"],
+          ["secrets/deep", "secrets"],
+          ["self-link/.ssh", ".ssh"],
+          ["vault/real.txt", "vault-link"],
+          [`${root}/.env`, ".env"],
+        ] as const) {
+          const message = `Sandbox anti-leak policy forbids read of protected path: ${name}`;
+          await expect(sandbox.readFileBytes(target), target).rejects.toThrow(message);
+          await expect(
+            search("grep", { pattern: "NEEDLE", path: target, ...ALL }, sandbox),
+            target,
+          ).rejects.toThrow(message);
+          await expect(
+            search("find_files", { name: "*", path: target, ...ALL }, sandbox),
+            target,
+          ).rejects.toThrow(message);
+        }
+      });
+
+      it("runs under a policy that also refuses the protected names as command text", async () => {
+        const { root } = workspace();
+        const sandbox = sandboxFor(root, bin(), {
+          antiLeak: { forbiddenPaths: PROTECTED, forbiddenCommandTokens: PROTECTED },
+          commandApproval: {},
+        });
+        const found = await search("grep", { pattern: "NEEDLE", ...ALL }, sandbox);
+        expect(filesShown(found.matches!)).toContain("a.txt");
+        expect(filesShown(found.matches!)).not.toContain(".env");
+        expect(
+          (await search("find_files", { name: "*.ts", ...ALL }, sandbox)).paths!.sort(),
+        ).toEqual(["./src/app.ts", "./src/secrets/x.ts"]);
+      });
+
+      it("matches the case the disk matches", async () => {
+        const { root } = workspace();
+        const sandbox = sandboxFor(root, bin(), {
+          antiLeak: { forbiddenPaths: [".ENV", "SECRETS"] },
+        });
+        const refused = await sandbox.readFileBytes(".env").then(
+          () => false,
+          () => true,
+        );
+        const shown = filesShown(
+          (await search("grep", { pattern: "NEEDLE", ...ALL }, sandbox)).matches!,
+        );
+        expect(shown.includes(".env")).toBe(!refused);
+        expect(shown.includes("secrets/deep/key.txt")).toBe(!refused);
+      });
+
+      it("does not spend the line cap on protected files", async () => {
+        const { root } = workspace();
+        writeFileSync(path.join(root, ".omega/state.json"), "NEEDLE noise\n".repeat(5_000));
+        const found = await search(
+          "grep",
+          { pattern: "NEEDLE", maxMatches: 50, ...ALL },
+          sandboxFor(root, bin()),
+        );
+        expect(filesShown(found.matches!)).toContain("src/app.ts");
+        expect(found.truncated).toBe(false);
+      });
+
+      it("keeps what a search prints for one file, a literal with braces, a miss, a cap, an odd name and a bad pattern", async () => {
+        const { root } = workspace();
+        const sandbox = sandboxFor(root, bin());
+        const plain = new LocalSandbox({ mode: "local", root, env: { PATH: bin() } });
+        for (const input of [
+          { pattern: "NEEDLE", path: "a.txt" },
+          { pattern: "NEEDLE", path: "a.txt", context: 1 },
+          { pattern: "NEEDLE", path: "a.txt", mode: "count" },
+          { pattern: "last {}", literal: true, path: "a.txt" },
+          { pattern: "NEEDLE", path: "src/secrets", glob: "*.ts" },
+          { pattern: "NEEDLE", path: "odd [name]*" },
+          { pattern: "absent-everywhere", path: "src" },
+        ]) {
+          const [guarded, unguarded] = [
+            await search("grep", input, sandbox),
+            await search("grep", input, plain),
+          ];
+          expect(
+            { matches: guarded.matches, count: guarded.matchCount, exit: guarded.exitCode },
+            JSON.stringify(input),
+          ).toEqual({
+            matches: unguarded.matches,
+            count: unguarded.matchCount,
+            exit: unguarded.exitCode,
+          });
+        }
+        const capped = await search("grep", { pattern: "NEEDLE", maxMatches: 2, ...ALL }, sandbox);
+        expect(capped).toMatchObject({ exitCode: 0, truncated: true, matchCount: 2 });
+        const bad = await search("grep", { pattern: "\\(", ...ALL }, sandbox);
+        const badPlain = await search("grep", { pattern: "\\(", ...ALL }, plain);
+        expect(bad.exitCode).toBe(badPlain.exitCode);
+        expect((bad.stderr ?? "") === "").toBe((badPlain.stderr ?? "") === "");
+        writeFileSync(path.join(root, "two\nlines.txt"), "NEEDLE two lines\n");
+        expect((await search("grep", { pattern: "two lines", ...ALL }, sandbox)).matches).toBe(
+          "./two\nlines.txt:1:NEEDLE two lines\n",
+        );
+      });
+
+      it("searches a sandbox without protected paths as before", async () => {
+        const { root, files } = workspace();
+        const found = await search(
+          "grep",
+          { pattern: "NEEDLE", ...ALL },
+          new LocalSandbox({ mode: "local", root, env: { PATH: bin() } }),
+        );
+        expect(filesShown(found.matches!)).toEqual([...files].sort());
+        expect(found).not.toHaveProperty("protectedPathsSkipped");
+      });
+    },
+  );
+}
+
+describe("the check of each result", () => {
+  it("drops a protected result an engine prints anyway", async () => {
+    const { root } = workspace();
+    const bin = binDir();
+    // An engine that ignores every exclusion, as a config file with `--follow` or a wrapper script could make it.
+    writeFileSync(
+      path.join(bin, "rg"),
+      `#!/bin/sh
+case " $* " in
+  *" --files "*|*" --files-with-matches "*) printf './.env\\n./env-link\\nself-link/.ssh/id\\n./a.txt\\n' ;;
+  *) printf './.env\\0002:NEEDLE .env\\n--\\n./env-link\\0002:NEEDLE .env\\n--\\nself-link/.ssh/id\\0002:NEEDLE .ssh/id\\n./.env: binary file matches (found "\\\\0" byte around offset 1)\\n./a.txt\\0002:NEEDLE a.txt\\n' ;;
+esac
+`,
+    );
+    chmodSync(path.join(bin, "rg"), 0o755);
+    const sandbox = sandboxFor(root, bin);
+    const content = await search("grep", { pattern: "NEEDLE" }, sandbox);
+    expect(content.engine).toBe("ripgrep");
+    expect(content.matches).toBe("./a.txt:2:NEEDLE a.txt\n");
+    expect((await search("grep", { pattern: "NEEDLE", mode: "files" }, sandbox)).matches).toBe(
+      "./a.txt\n",
+    );
+    expect((await search("find_files", { name: "*", ...ALL }, sandbox)).paths).toEqual(["./a.txt"]);
+  });
+
+  it("drops text whose file cannot be told", async () => {
+    const seen: string[] = [];
+    const allows = async (file: string): Promise<boolean> => {
+      seen.push(file);
+      return file !== "p";
+    };
+    const shown = (output: string, cut = false): Promise<string> =>
+      allowedGrepOutput(output, "content", ".", allows, cut);
+    expect(await shown("a\x001:x\nno name here\n")).toBe("a:1:x\n");
+    expect(
+      await shown("p\x001:hidden\n…dropped…\nrest of a hidden line\nb\x002:y\nc\x003:z\n", true),
+    ).toBe("c:3:z\n");
+    expect(await shown("p\x001:hidden\n--\np\x002:hidden\n--\na\x001:x\n--\nb\x001:y\n")).toBe(
+      "a:1:x\n--\nb:1:y\n",
+    );
+    expect(await shown("a:b\x001:12:x\n")).toBe("a:b:1:12:x\n");
+    expect(seen).not.toContain(".");
+  });
+});
+
+describe("Sandbox.searchProtection", () => {
+  it("answers for a Docker sandbox from its host workspace, and is absent of rules without protected paths", async () => {
+    const { root } = workspace();
+    const docker = new DockerSandbox({
+      mode: "docker",
+      image: "unused:test",
+      root,
+      dockerExecutable: process.execPath,
+      antiLeak: { forbiddenPaths: PROTECTED },
+    });
+    const protection = await docker.searchProtection("src/..");
+    expect(protection!.excluded.map((entry) => entry.fromRoot).sort()).toEqual([
+      ".env",
+      ".omega",
+      ".ssh",
+      "secrets",
+      "vault-link",
+      "vault/real.txt",
+    ]);
+    expect(await protection!.protectedPathOf("env-link")).toBe(".env");
+    expect(await protection!.protectedPathOf("src/.env")).toBeUndefined();
+    await expect(docker.searchProtection("secrets")).rejects.toThrow("protected path: secrets");
+    expect(await new LocalSandbox(root).searchProtection(".")).toBeUndefined();
+  });
+});
+
+describe("an agent run whose model asks for a search", () => {
+  it.each(["grep", "find_files"])("sends %s results back without protected paths", async (name) => {
+    const { root } = workspace();
+    const sent: string[] = [];
+    const provider: ModelProvider = {
+      id: "search-model",
+      supports: ["text"],
+      async generate(request) {
+        const results = request.messages.filter((message) => message.role === "tool");
+        sent.push(...results.map((message) => String(message.content)));
+        const input = name === "grep" ? { pattern: "NEEDLE", ...ALL } : { name: "*", ...ALL };
+        return results.length === 0
+          ? { content: "", toolCalls: [{ id: "c1", name, arguments: input }] }
+          : { content: "Done." };
+      },
+    };
+    const tools = new ToolRegistry();
+    for (const tool of createBaselineBashTools({ loginShell: false })) tools.register(tool);
+    const policy: LocalSandboxPolicy = {
+      mode: "local",
+      root,
+      env: { PATH: binDir() },
+      antiLeak: { forbiddenPaths: PROTECTED },
+    };
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools,
+      sandboxFactory: () => new LocalSandbox(policy),
+    });
+    const output = await runtime.run(
+      { id: "a", name: "A", instructions: "Search.", model: provider.id, tools: [name] },
+      { input: "Search." },
+    );
+    const shown = [...sent, JSON.stringify(output.toolResults)];
+    expect(sent.join("")).toContain("src/app.ts");
+    expect(sent.join("")).toContain("protectedPathsSkipped");
+    for (const text of shown)
+      expect(text).not.toMatch(/deep\/key|\.ssh\/id|NEEDLE \.env\b(?!\.example)|state\.json/u);
+  });
+});
