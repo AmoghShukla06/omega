@@ -100,6 +100,35 @@ const SECRET_RULES: readonly { readonly id: string; readonly pattern: RegExp; re
   }
 ];
 
+type PreflightTextEncoding = "utf8" | "utf16le" | "utf16be";
+
+/**
+ * How a file is read as text: UTF-8 when its first 8 KiB has no NUL byte, UTF-16 (either byte order) when it starts with
+ * a UTF-16 byte-order mark or has the NUL bytes of UTF-16 text there, and undefined for other binary data.
+ */
+function preflightTextEncoding(content: Buffer): PreflightTextEncoding | undefined {
+  const head = content.subarray(0, 8192);
+  if (!head.includes(0)) return "utf8";
+  if (head[0] === 0xff && head[1] === 0xfe) return "utf16le";
+  if (head[0] === 0xfe && head[1] === 0xff) return "utf16be";
+  // ASCII in UTF-16 puts a NUL in every other byte: the high byte of each unit, after it (LE) or before it (BE).
+  let low = 0, high = 0;
+  for (let at = 0; at + 1 < head.length; at += 2) {
+    if (head[at] === 0) high += 1;
+    if (head[at + 1] === 0) low += 1;
+  }
+  const units = Math.floor(head.length / 2);
+  if (low * 2 > units && high * 8 < units) return "utf16le";
+  if (high * 2 > units && low * 8 < units) return "utf16be";
+  return undefined;
+}
+
+function decodePreflightText(content: Buffer, encoding: PreflightTextEncoding): string {
+  if (encoding === "utf8") return content.toString("utf8");
+  const even = content.subarray(0, content.length - (content.length % 2));
+  return (encoding === "utf16le" ? even : Buffer.from(even).swap16()).toString("utf16le");
+}
+
 function isPlaceholderSecretValue(val: string): boolean {
   const trimmed = val.trim();
   if (trimmed.length < 6) return true;
@@ -207,7 +236,7 @@ function scanLargeFileChunked(
   const matchedRuleIds = new Set<string>();
   const fd = openSync(filePath, "r");
   let bytesReadTotal = 0;
-  let isBinary = false;
+  let encoding: PreflightTextEncoding | undefined;
   let carry = "";
   try {
     const buf = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
@@ -220,12 +249,11 @@ function scanLargeFileChunked(
       bytesReadTotal += n;
       if (firstChunk) {
         firstChunk = false;
-        if (slice.subarray(0, Math.min(n, 8192)).includes(0)) {
-          isBinary = true;
-        }
+        encoding = preflightTextEncoding(slice);
       }
-      if (!isBinary) {
-        const chunkText = slice.toString("utf8");
+      if (encoding !== undefined) {
+        // Chunks are an even number of bytes, so each one starts on a UTF-16 unit.
+        const chunkText = decodePreflightText(slice, encoding);
         const windowText = carry + chunkText;
         for (const rule of SECRET_RULES) {
           if (matchedRuleIds.has(rule.id)) continue;
@@ -452,9 +480,10 @@ export function runDeployPreflight(input: {
     digestHash.update(createHash("sha256").update(raw).digest("hex"), "utf8");
     digestHash.update("\n", "utf8");
 
-    // Skip binary files for text regex scan.
-    if (raw.includes(0)) continue;
-    const text = raw.toString("utf8");
+    // Text is read as UTF-8 or UTF-16; other binary files are not scanned.
+    const encoding = preflightTextEncoding(raw);
+    if (encoding === undefined) continue;
+    const text = decodePreflightText(raw, encoding);
     const matchedRules = new Set<string>();
     for (const rule of SECRET_RULES) {
       if (rule.pattern.test(text)) {

@@ -74,3 +74,4 @@ Installing the package puts these commands on the `PATH`:
 ## Documented in
 
 - [Code workers](../../integrations/tools/code-workers.md)
+- [Support matrix](../support-matrix.md)

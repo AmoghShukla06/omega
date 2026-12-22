@@ -9,6 +9,12 @@ import { main as failures } from "./failures.ts";
 import { main as handshake } from "./handshake.ts";
 import { main as processOptions } from "./process.ts";
 
+/** The proxy (a URL without credentials) and Windows variables a server also gets when this process has them set. */
+const MINIMAL_PROXY_AND_SYSTEM = [
+  ...["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"].flatMap((name) => [name, name.toLowerCase()]),
+  ...["USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot", "WINDIR", "ComSpec", "PATHEXT"]
+];
+
 test("cwd and env: the server writes its NOTES_FILE under cwd and sees only the granted variables", async () => {
   const dir = await mkdtemp(join(tmpdir(), "omega-mcp-cwd-"));
   process.env.DOCS_EXAMPLE_API_TOKEN = "do-not-leak";
@@ -18,7 +24,7 @@ test("cwd and env: the server writes its NOTES_FILE under cwd and sees only the 
     assert.ok(envNames.includes("NOTES_FILE"), "the explicit grant reaches the server");
     assert.ok(envNames.includes("PATH") && envNames.includes("HOME"), "the minimal environment is kept");
     assert.equal(envNames.includes("DOCS_EXAMPLE_API_TOKEN"), false, "nothing else from this process leaks");
-    const allowed = new Set(["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "NOTES_FILE"]);
+    const allowed = new Set(["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "NOTES_FILE", ...MINIMAL_PROXY_AND_SYSTEM]);
     // macOS adds __CF_USER_TEXT_ENCODING to every process it starts; nothing else is added.
     assert.deepEqual(envNames.filter((name) => !allowed.has(name) && !name.startsWith("__CF_")), []);
   } finally {

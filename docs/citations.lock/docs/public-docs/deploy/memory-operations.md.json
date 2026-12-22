@@ -8,7 +8,7 @@
       "packages/core/src/vertex-embedder.ts:72": [{ "text": "export const DEFAULT_VERTEX_EMBEDDING_DIM = 768 as const;", "sha": "3b0496703c82" }],
       "packages/memory/src/backends/memory-pgvector.ts:458-482": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/backends/memory-pgvector.ts:647-664": [{ "text": "/**", "sha": "3350268cab7e" }],
-      "packages/memory/src/memory-file-lock.ts:272-319": [{ "text": "if (Date.now() >= deadline) {", "sha": "7c65e71bd5f8" }],
+      "packages/memory/src/memory-file-lock.ts:272-319": [{ "text": "if (Date.now() >= deadline) {", "sha": "96fe5552219f" }],
       "packages/memory/src/memory-graph-recall.ts:187-209": [{ "text": "export async function resolveMemoryGraphSearchOptions(", "sha": "88100afcff65" }],
       "packages/memory/src/memory-lexical-recall.ts:239-261": [{ "text": "export function resolveMemoryLexicalSearchOptions(", "sha": "6ea6802f64d0" }],
       "packages/memory/src/memory-vector-capability.ts:231-264": [{ "text": "if (source === undefined) {", "sha": "63153a06e69c" }],

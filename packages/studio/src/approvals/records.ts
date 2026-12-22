@@ -8,14 +8,14 @@
 // edit values, keys stay). A tool call decided with edits shows the arguments it ran with.
 
 import { createHash } from "node:crypto";
-import { canonicalJson, type AgentWorkflow, type JsonObject } from "@omega/core";
+import { canonicalJson, type AgentWorkflow, type JsonObject, type WorkflowRunRecord } from "@omega/core";
 import {
   approvalEventOf, approvalSubjectForHash, toApprovalRecord, type ApprovalEvent, type ApprovalRecordOptions, type ApprovalRecordV1, type StudioInterrupt,
   type StudioInterruptEvent
 } from "@omega/studio-protocol";
 import type { StudioServerState } from "../routes/route.js";
 import { workflowOfRun } from "../interrupts/decisions.js";
-import { stepApproversOf, stepOnDenyOf } from "./approvers.js";
+import { approvalPathOf, stepApproversOf, stepOnDenyOf } from "./approvers.js";
 
 /** What building records reads, cached for one request (a list, a stream). */
 export interface StudioApprovalReader {
@@ -32,9 +32,17 @@ export function studioApprovalReader(state: StudioServerState, { displays = true
     if (found === undefined) { found = workflowOfRun(state, runId).catch(() => undefined); workflows.set(runId, found); }
     return found;
   };
+  const records = new Map<string, Promise<WorkflowRunRecord | undefined>>();
+  const recordOf = (runId: string) => {
+    let found = records.get(runId);
+    if (found === undefined) { found = state.devStore.runs.get(runId).catch(() => undefined); records.set(runId, found); }
+    return found;
+  };
   const options = async (interrupt: StudioInterrupt): Promise<ApprovalRecordOptions> => {
     const workflow = interrupt.kind === "approval" ? await workflowOf(interrupt.runId) : undefined;
-    const approvers = interrupt.kind === "approval" ? stepApproversOf(workflow, interrupt.nodeId) : undefined;
+    // A gate inside a subworkflow or map names the embedded step by its lifted path, read from the pending run.
+    const path = interrupt.kind === "approval" && interrupt.status === "pending" ? approvalPathOf(await recordOf(interrupt.runId), interrupt) : undefined;
+    const approvers = interrupt.kind === "approval" ? stepApproversOf(workflow, interrupt.nodeId, path) : undefined;
     const onDeny = interrupt.kind === "approval" ? stepOnDenyOf(workflow, interrupt.nodeId) : undefined;
     const display = !displays || interrupt.resolution === null ? undefined : state.controls.decisions.actorDisplayOf(interrupt.resolution.receiptId);
     return {

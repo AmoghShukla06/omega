@@ -159,7 +159,7 @@ export async function main(file = "order-status.skill.json") {
 
 <details><summary>Source</summary>
 
-`permissionManifestFromSkill` takes the declared tool names (`packages/core/src/skill-artifact.ts:93-99`). The signer signs a canonical SHA-256 fingerprint of the skill and permissions (`packages/core/src/skill-signing.ts:49-51`, `packages/core/src/skill-signing.ts:116-129`), and the verifier recomputes it before the HMAC check (`packages/core/src/skill-signing.ts:151-173`). Verification refuses a missing signature, a failed check and a failed scan (`packages/core/src/skill-artifact.ts:122-127`). The authorizer allows only `allowedTools` (`packages/core/src/skill-artifact.ts:131-165`), and the runtime asks it before each call (`packages/core/src/runtime.ts:7764-7821`).
+`permissionManifestFromSkill` takes the declared tool names (`packages/core/src/skill-artifact.ts:93-99`). The signer signs a canonical SHA-256 fingerprint of the skill and permissions (`packages/core/src/skill-signing.ts:49-51`, `packages/core/src/skill-signing.ts:116-129`), and the verifier recomputes it before the HMAC check (`packages/core/src/skill-signing.ts:151-173`). Verification refuses a missing signature, a failed check and a failed scan (`packages/core/src/skill-artifact.ts:122-127`). The authorizer allows only `allowedTools` (`packages/core/src/skill-artifact.ts:131-165`), and the runtime asks it before each call (`packages/core/src/runtime.ts:7766-7823`).
 
 </details>
 
@@ -205,7 +205,7 @@ The two listed tools ran. `cancel_order` was refused before its body ran, and th
 
 <details><summary>Source</summary>
 
-The permission list declares `allowExec`, `allowNetwork` and `memoryScopes` (`packages/core/src/skill-artifact.ts:20-38`); the artifact authorizer reads `allowedTools`, `allowExec` and `allowNetwork` (`packages/core/src/skill-artifact.ts:131-165`) and checks each tool's declared permissions (`packages/core/src/skill-capability-gate.ts:38-85`), tested in `packages/core/src/skill-artifact-permissions.test.ts`. The runtime reads only the `instructions` of the skills an agent names (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11033`). The artifact authorizer is a default-deny authorizer over `allowedTools`; it does not read a call's arguments (`packages/core/src/skill-capability-gate.ts:65-85`).
+The permission list declares `allowExec`, `allowNetwork` and `memoryScopes` (`packages/core/src/skill-artifact.ts:20-38`); the artifact authorizer reads `allowedTools`, `allowExec` and `allowNetwork` (`packages/core/src/skill-artifact.ts:131-165`) and checks each tool's declared permissions (`packages/core/src/skill-capability-gate.ts:38-85`), tested in `packages/core/src/skill-artifact-permissions.test.ts`. The runtime reads only the `instructions` of the skills an agent names (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11035`). The artifact authorizer is a default-deny authorizer over `allowedTools`; it does not read a call's arguments (`packages/core/src/skill-capability-gate.ts:65-85`).
 
 </details>
 

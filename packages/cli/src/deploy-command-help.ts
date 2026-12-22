@@ -87,6 +87,7 @@ export function localDeployHelp(): string {
       ["--reset-settings", "drop the settings set with env set; shows them and needs --yes;\nlimits are kept"],
       ["--release-command <cmd>", "run <cmd> in the new image before it takes traffic (recorded, reused)"],
       ["--release-timeout <seconds>", "release command's limit (1..3600, default 300); not the /health wait"],
+      ["--allow-secret-file <path>", "allow a project file past bundle secret scanning (repeatable)"],
       ["--no-release-command", "clear the recorded release command"],
       ["--timeout <seconds>", `wait for /health (default ${LOCAL_HEALTH_TIMEOUT_S}); not the release command's limit`],
       ["--yes", "confirm dropping a recorded secret, or the settings --reset-settings\ndrops"],

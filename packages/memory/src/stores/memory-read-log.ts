@@ -358,7 +358,7 @@ export class MemoryReadLogSidecar {
       mode: 0o600,
       beforeCommit: () => { refuseLinkedReadLog(file, owner); dir = lstatIdentity(path.dirname(file)); }, // refuses a link at the name, as seen before the rename
       afterCommit: (stats) => { temp = identityOf(stats); } // the temp's identity, taken on its descriptor before the rename
-    }); // a random exclusive no-follow temp, fsync, rename, fsync of the directory
+    }).catch((error: unknown) => { if (error instanceof StoreFileRefusedError && error.operation === "replace") unadoptedPublishes.add(error); throw error; }); // a random exclusive no-follow temp, fsync, rename, fsync of the directory; a rename that did not land here is not adopted either: the ids stay pending
     await refuseUnadoptedReadLogPublish(file, temp, dir, owner); // R6 R5-2: the name holds the temp this rewrite renamed, or the publish is not adopted
     if (owner !== undefined && temp !== undefined) { this.lines = entries.length; adoptReadLogFile(this, file, temp); }
   }

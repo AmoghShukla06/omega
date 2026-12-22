@@ -18,11 +18,12 @@ const hooks = vi.hoisted(() => ({
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const { storePathOf } = await import("../held-directory.test-support.js");
   return {
     ...actual,
     openSync: ((file: string, ...rest: unknown[]) => {
       const fd = (actual.openSync as (...a: unknown[]) => number)(file, ...rest);
-      hooks.fdPaths.set(fd, String(file));
+      hooks.fdPaths.set(fd, storePathOf(file));
       return fd;
     }) as typeof actual.openSync,
     fsyncSync: ((fd: number) => {
@@ -30,11 +31,12 @@ vi.mock("node:fs", async (importOriginal) => {
       return actual.fsyncSync(fd);
     }) as typeof actual.fsyncSync,
     renameSync: ((from: string, to: string) => {
-      const count = (hooks.renameCounts.get(String(to)) ?? 0) + 1;
-      hooks.renameCounts.set(String(to), count);
-      const failAt = hooks.renameFailures.get(String(to));
+      const target = storePathOf(to);
+      const count = (hooks.renameCounts.get(target) ?? 0) + 1;
+      hooks.renameCounts.set(target, count);
+      const failAt = hooks.renameFailures.get(target);
       if (failAt !== undefined && (failAt === count || (failAt < 0 && count >= -failAt))) throw Object.assign(new Error("injected rename failure"), { code: "EIO" });
-      hooks.trace.push(`rename:${to}`);
+      hooks.trace.push(`rename:${target}`);
       return actual.renameSync(from, to);
     }) as typeof actual.renameSync
   };
