@@ -317,6 +317,8 @@ describe("lead ruling 309 (1): --backend <unknown> of omega run, web and mcp ser
   it("controls: a vendor only @omega/core routes keeps its own message and exit 1, a vendor with no key exit 1, and echo runs", async () => {
     const cohere = await omega(["run", "--spec", "agent.json", "--backend", "cohere", "--input", "hi"]);
     expect([cohere.exit, cohere.stderr]).toEqual([1, "Provider unavailable: unknown custom provider: cohere. If it is a vendor Omega routes natively (cohere, bedrock, azure, ...), also pass --model <id>.\n"]);
+    const bedrockRun = await omega(["run", "--spec", "agent.json", "--backend", "bedrock", "--input", "hi"]);
+    expect([bedrockRun.exit, bedrockRun.stderr]).toEqual([1, "Provider unavailable: --backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0.\n"]);
     const cohereWeb = await omega(["web", "--backend", "cohere", "--port", "0"]);
     expect(cohereWeb.exit).toBe(1);
     expect(cohereWeb.stderr).toContain("(cohere, bedrock, azure, ... also need --model <id>)");
