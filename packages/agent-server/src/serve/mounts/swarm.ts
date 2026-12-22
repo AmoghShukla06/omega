@@ -40,8 +40,11 @@ import {
   type SwarmControlReceipt,
   type SwarmControlScope,
   type SwarmControlStatus,
+  type SwarmParking,
+  type SwarmSteerNote,
 } from "./swarm-control.js";
 import { createAgentMailboxRoutes, type AgentMailboxRoutesOptions } from "./swarm-mailbox.js";
+import { SwarmDatabase, SwarmResultStore, type SwarmSettledItem } from "./swarm-state.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
 export type {
@@ -49,6 +52,7 @@ export type {
   SwarmControlReceipt,
   SwarmControlScope,
   SwarmControlStatus,
+  SwarmSteerNote,
 } from "./swarm-control.js";
 
 export const SWARM_PROTOCOL = "omega-swarm/v1" as const;
@@ -68,8 +72,13 @@ const MAX_PROGRESS_MEMBERS = 50_000;
 const SWARM_META = "__omegaSwarm";
 const SWARM_AUTH_KIND = "swarm-auth";
 const SHARD_PREFIX = "swarm:";
-/** The worker id the hub leases a queued item under when a control must settle it. */
-const CONTROL_WORKER = "swarm-control";
+/** `lastError` of a member an operator stopped: its board row is the control event, not a failure. */
+const STOPPED = "stopped_by_operator";
+/** How often the hub sweeps the leases of its shards, so a dead worker is noticed while nobody polls. */
+const SWEEP_MS = 1_000;
+/** The queue drops its settled history (the results keep it) after this many, or after a minute with any history. */
+const CHECKPOINT_SETTLED = 1_000;
+const CHECKPOINT_MS = 60_000;
 
 export interface SwarmDispatchInput {
   readonly swarmId: string;
@@ -91,8 +100,8 @@ export interface SwarmWorkItem {
   readonly kind: string;
   readonly payload: JsonObject;
   readonly labels: Readonly<Record<string, string>>;
-  /** Operator steer notes for this member, handed over once with its lease. */
-  readonly steerNotes?: readonly string[];
+  /** Operator steer notes for this member. Each stays with the hub until a heartbeat acknowledges its id. */
+  readonly steerNotes?: readonly SwarmSteerNote[];
   readonly attempts: number;
   readonly maxAttempts: number;
   readonly state: WorkQueueItem["state"];
@@ -111,6 +120,10 @@ export interface SwarmLeaseRequest {
   readonly kind?: string;
   readonly labels?: Readonly<Record<string, string>>;
   readonly waitMs?: number;
+  /** False for a worker that cannot take a note once a member runs; the hub then refuses to steer that member. */
+  readonly steerable?: boolean;
+  /** Ends the wait when the caller has gone away, so no work is leased to nobody. */
+  readonly signal?: AbortSignal;
 }
 
 export interface SwarmLease {
@@ -142,8 +155,8 @@ export interface SwarmHeartbeat {
   readonly lost: number;
   /** Leases the worker no longer holds (stopped, retried, reassigned or expired): abort their members. */
   readonly lostLeases?: readonly string[];
-  /** Steer notes for live leases, by lease id: fold them into each member's next input. */
-  readonly steer?: Readonly<Record<string, readonly string[]>>;
+  /** Unacknowledged steer notes for live leases, by lease id: fold them into each member's next input, then ack them. */
+  readonly steer?: Readonly<Record<string, readonly SwarmSteerNote[]>>;
 }
 
 /** One operator verb. A member target is a subtask id, idempotency key or item id; a squad is `labels.squad` or the node. */
@@ -245,7 +258,12 @@ export interface SwarmHub {
   heartbeat(input: {
     readonly swarmId: string;
     readonly workerId: string;
-    readonly leases: readonly { readonly leaseId: string; readonly fence: number }[];
+    readonly leases: readonly {
+      readonly leaseId: string;
+      readonly fence: number;
+      /** Ids of the steer notes the member's input now holds. */
+      readonly ack?: readonly number[];
+    }[];
   }): SwarmHeartbeat;
   results(swarmId: string, after?: number): readonly SwarmResult[];
   appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
@@ -254,12 +272,18 @@ export interface SwarmHub {
   queryMembers(swarmId: string, query?: SwarmBoardMemberQuery): SwarmBoardMemberPage;
   /** Apply one operator verb to the swarm's leases; it emits `agent.control` and writes a chained receipt. */
   control(input: SwarmControlInput): SwarmControlResult;
+  /** The planner stopped waiting for this member: end it as `stop` does. False when it is not queued or running. */
+  cancel(swarmId: string, idempotencyKey: string): boolean;
   /** The swarm's `agent.control` events, for its board. */
   controlEvents(swarmId: string, after?: number): readonly SocietyTreeStreamEvent[];
   receipts(swarmId: string): readonly SwarmControlReceipt[];
   authorize(swarmId: string, token: string | undefined): boolean;
+  /** Whether any swarm has this token: enough to read a request's body, never enough to act on a swarm. */
+  knowsToken(token: string | undefined): boolean;
   /** Live queue pressure grouped by each item's `requires` labels, for the worker pool reconciler. */
   demand(swarmId: string): readonly SwarmDemandEntry[];
+  /** Workers that hold a live lease: a pool that shrinks must not end these. */
+  busyWorkers(swarmId: string): readonly string[];
   owns(swarmId: string, shard: number, fence?: number): boolean;
   /**
    * Record a worker's coalesced progress for a member it holds and show it on the board as one delta. A running update
@@ -387,33 +411,32 @@ function tokenDigest(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-function isLoopbackHost(value: string): boolean {
-  const host = value
-    .trim()
-    .toLowerCase()
-    .replace(/^\[|\]$/gu, "");
-  return (
-    host === "localhost" ||
-    host === "::1" ||
-    host === "::ffff:127.0.0.1" ||
-    /^127(?:\.\d{1,3}){3}$/u.test(host)
-  );
+function isLoopbackAddress(address: string | undefined): boolean {
+  return address !== undefined && (address === "::1" || /^(?:::ffff:)?127(?:\.\d{1,3}){3}$/u.test(address));
 }
 
-function swarmRequestIsSecure(req: IncomingMessage): boolean {
-  if ((req.socket as unknown as { readonly encrypted?: boolean } | undefined)?.encrypted === true)
-    return true;
+const FORWARDING_HEADERS = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"];
+
+/**
+ * Whether the bearer token crossed the network encrypted, as far as this server can prove it: TLS ended here, or the
+ * peer is this machine and no proxy stands in between, or the operator serves an `https:` public origin and its proxy
+ * says the client used https. The Host header proves nothing: the caller writes it.
+ */
+function swarmRequestIsSecure(req: IncomingMessage, publicOrigin: string | undefined): boolean {
+  const socket = req.socket as
+    | { readonly encrypted?: boolean; readonly remoteAddress?: string }
+    | undefined;
+  if (socket?.encrypted === true) return true;
   const headers = req.headers ?? {};
-  const hostHeader = Object.hasOwn(headers, "host") ? headers.host : undefined;
-  if (typeof hostHeader !== "string" || hostHeader.length === 0) return true;
-  const host = hostHeader.startsWith("[")
-    ? hostHeader.slice(1, hostHeader.indexOf("]") === -1 ? undefined : hostHeader.indexOf("]"))
-    : hostHeader.split(":", 1)[0];
-  return host === undefined || isLoopbackHost(host);
-}
-
-function idempotencyKey(input: SwarmDispatchInput): string {
-  return `${input.swarmId}/${input.nodeId}/${input.subtaskId}`;
+  if (!FORWARDING_HEADERS.some((name) => Object.hasOwn(headers, name)))
+    return isLoopbackAddress(socket?.remoteAddress);
+  return (
+    publicOrigin?.startsWith("https:") === true &&
+    Object.hasOwn(headers, "x-forwarded-proto") &&
+    String(headers["x-forwarded-proto"])
+      .split(",")
+      .every((hop) => hop.trim().toLowerCase() === "https")
+  );
 }
 
 function encodePayload(
@@ -467,7 +490,7 @@ function memberOf(meta: SwarmMeta): string {
   return `${meta.nodeId}/${meta.subtaskId}`;
 }
 
-function publicItem(item: WorkQueueItem, steerNotes: readonly string[] = []): SwarmWorkItem {
+function publicItem(item: WorkQueueItem, steerNotes: readonly SwarmSteerNote[] = []): SwarmWorkItem {
   const { meta, payload } = decodeItem(item);
   return {
     id: item.id,
@@ -518,7 +541,7 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function resultFromItem(item: WorkQueueItem, sequence: number, at: number): SwarmResult {
+function resultOf({ item, sequence, at }: SwarmSettledItem): SwarmResult {
   const { meta } = decodeItem(item);
   return {
     sequence,
@@ -560,15 +583,22 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     ownerId,
     clock: now,
   });
+  const database = new SwarmDatabase(databasePath);
+  const results = new SwarmResultStore(database);
   const tokens = new Map<string, string>();
   const authDigests = new Map<string, string>();
   const resultWaiters = new Map<string, Set<() => void>>();
-  const resultSequences = new Map<string, number>();
-  let nextResultSequence = 0;
-  const progressByItem = new Map<string, SwarmProgress>();
+  /** Settled items the queue still holds whose result is kept, so each is looked at once. */
+  const kept = new Set<string>();
+  let settledSinceCheckpoint = 0;
+  let checkpointAt = now();
+  /** Per member: its latest progress, and the running token total its current lease reported (the board adds growth). */
+  const progressByItem = new Map<
+    string,
+    { readonly progress: SwarmProgress; readonly leaseId: string; readonly tokens: number }
+  >();
   let artifactDir: string | undefined;
   let artifactStore = options.artifacts;
-  const transcripts = new Map<string, Map<string, Awaited<ReturnType<ArtifactFS["put"]>>>>();
   const artifacts = (): ArtifactFS => {
     if (artifactStore !== undefined) return artifactStore;
     const root =
@@ -579,19 +609,19 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   };
   // The lease a worker names must still be live, in its swarm, under the shard fence it was issued with.
   const heldLease = (
-    input: SwarmHeldLease,
+    input: Omit<SwarmHeldLease, "workerId">,
   ): { readonly item: WorkQueueItem; readonly meta: SwarmMeta } => {
     const id = swarmId(input.swarmId);
     const leaseId = text(input.leaseId, "leaseId");
     if (!Number.isInteger(input.fence))
       throw new SwarmHubError("invalid_request", 400, "fence must be an integer.");
-    const item = queue.list({ state: "leased" }).find((candidate) => candidate.leaseId === leaseId);
+    const item = queue.getByLease(leaseId);
     if (item === undefined) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
     const { meta } = decodeItem(item);
     if (meta.swarmId !== id) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+    assertOwned(id, shardForKey(meta.nodeId, shardCount), input.fence);
     if (item.leaseExpiresAt !== undefined && now() > item.leaseExpiresAt)
       throw new SwarmHubError("lease_expired", 409, "The swarm lease has expired.");
-    assertOwned(id, shardForKey(meta.nodeId, shardCount), input.fence);
     return { item, meta };
   };
   const boardDatabasePath =
@@ -603,19 +633,18 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     ...(boardDatabasePath === undefined ? {} : { databasePath: boardDatabasePath }),
   });
   // Control events are minted by the board, so they continue the swarm's one run and sequence with its task events.
-  const ledger = new SwarmControlLedger((input) => board.createEvent(input));
-  /** Per live lease: the running token total its worker last reported, so the board adds only the growth. */
-  const progressByLease = new Map<string, number>();
+  const ledger = new SwarmControlLedger(database, (input) => board.createEvent(input));
   const boardEvent = (
     swarm: string,
     kind: SocietyTreeStreamEvent["kind"],
     nodeId: string,
     metadata: JsonObject,
-  ): void => {
+  ): boolean => {
     try {
-      board.append(swarm, board.createEvent({ swarmId: swarm, kind, nodeId, metadata }));
+      return board.append(swarm, board.createEvent({ swarmId: swarm, kind, nodeId, metadata }));
     } catch {
       // The board is a view of the queue: a failed board write never undoes or fails the queue transition.
+      return false;
     }
   };
 
@@ -665,6 +694,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const rememberToken = (swarm: string, token: string): void => {
     const digest = tokenDigest(token);
     authDigests.set(swarm, digest);
+    results.setToken(swarm, digest);
     for (let shard = 0; shard < shardCount; shard += 1) {
       const key = shardKey(swarm, shard);
       if (!manager.isHeld(key)) continue;
@@ -705,12 +735,102 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       });
     });
   };
+  /** Show a settled member's end on the board; the hub's timer retries one whose write failed. */
+  const boardSettled = ({ sequence, item }: SwarmSettledItem): void => {
+    const { meta } = decodeItem(item);
+    const written = boardEvent(meta.swarmId, "agent.task.completed", meta.nodeId, {
+      memberId: memberOf(meta),
+      taskId: item.idempotencyKey,
+      ok: item.state === "done",
+      ...(item.state === "done" ? {} : { summary: (item.lastError ?? "failed").slice(0, 200) }),
+    });
+    if (written) results.boarded(sequence);
+  };
+  /**
+   * Keep what a settled member leaves behind: its result first, then its board row, so a crash in between shows it
+   * late, never not at all. Safe to repeat.
+   */
+  const settle = (item: WorkQueueItem): void => {
+    kept.add(item.id);
+    const { meta } = decodeItem(item);
+    const stopped = item.lastError === STOPPED;
+    const added = results.add({ ...meta, squad: squadOf(meta) }, item, now(), stopped);
+    if (added === undefined) return;
+    settledSinceCheckpoint += 1;
+    ledger.settle(meta.swarmId, item.idempotencyKey);
+    if (!stopped) boardSettled(added);
+    wake(meta.swarmId);
+  };
+  const shardOfTenant = (tenantId: string): { readonly swarm: string; readonly shard: number } => {
+    const at = tenantId.lastIndexOf("#");
+    return { swarm: tenantId.slice(SHARD_PREFIX.length, at), shard: Number(tenantId.slice(at + 1)) };
+  };
+  const ownsItem = (item: WorkQueueItem): boolean => {
+    if (item.tenantId?.startsWith(SHARD_PREFIX) !== true) return false;
+    const { swarm, shard } = shardOfTenant(item.tenantId);
+    return owned(swarm, shard);
+  };
+  /** Settled items of the shards this server owns whose result is not kept yet: a crash or another path left them. */
+  const settleUnkept = (tenantId?: string): void => {
+    const latest = new Map<string, WorkQueueItem>();
+    for (const state of ["done", "failed", "dead"] as const)
+      for (const item of queue.list({ state, ...(tenantId === undefined ? {} : { tenantId }) })) {
+        if (kept.has(item.id)) continue;
+        const key = JSON.stringify([item.tenantId, item.idempotencyKey]);
+        const other = latest.get(key);
+        // An older attempt's end says nothing about a member that ran again since.
+        if (queue.getLiveByIdempotencyKey(item.idempotencyKey, item.tenantId)?.id !== undefined && state !== "done")
+          kept.add(item.id);
+        else if (other === undefined || other.enqueueAt <= item.enqueueAt) {
+          if (other !== undefined) kept.add(other.id);
+          latest.set(key, item);
+        } else kept.add(item.id);
+      }
+    for (const item of latest.values()) if (ownsItem(item)) settle(item);
+  };
+  const boardRetry = (item: WorkQueueItem): void => {
+    const { meta } = decodeItem(item);
+    boardEvent(meta.swarmId, "agent.task.progress", meta.nodeId, {
+      memberId: memberOf(meta),
+      taskId: item.idempotencyKey,
+      attempt: item.attempts,
+      text: `retrying: ${(item.lastError ?? "").slice(0, 200)}`,
+    });
+  };
+  /**
+   * Take back the expired leases of one owned shard. Only its owner may: heartbeats live in the owner's memory, so to
+   * any other server every live lease looks expired.
+   */
+  const sweep = (swarm: string, shard: number): void => {
+    const swept = queue.expireLeases({ now: now(), tenantId: shardKey(swarm, shard) });
+    for (const item of swept) {
+      if (item.state === "dead") settle(item);
+      else boardRetry(item);
+    }
+    if (swept.length > 0) wake(swarm);
+  };
+  // Settled work leaves the queue once its result is kept, so its memory and its log follow the live work only.
+  const checkpoint = (): void => {
+    settleUnkept();
+    queue.checkpoint({ now: now(), keep: (item) => !kept.has(item.id) && !results.has(item.id) });
+    for (const id of kept) if (queue.get(id) === undefined) kept.delete(id);
+    settledSinceCheckpoint = 0;
+    checkpointAt = now();
+  };
+  const checkpointWhenDue = (): void => {
+    if (options.queue !== undefined) return; // the caller's queue: its owner compacts it
+    const settled =
+      settledSinceCheckpoint >= CHECKPOINT_SETTLED && 2 * settledSinceCheckpoint >= queue.size();
+    if (settled || (now() - checkpointAt >= CHECKPOINT_MS && queue.listEvents().length > 1))
+      checkpoint();
+  };
   const findCandidate = (
     request: SwarmLeaseRequest,
     shards: readonly number[],
   ):
     | { readonly item: WorkQueueItem; readonly shard: number; readonly fence: number }
     | undefined => {
+    let parking: SwarmParking | undefined;
     for (const shard of shards) {
       let fence: number;
       try {
@@ -719,17 +839,23 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         if (error instanceof SwarmHubError && error.code === "shard_not_owned") continue;
         throw error;
       }
+      sweep(request.swarmId, shard);
       const candidates = queue.list({
+        state: "queued",
         tenantId: shardKey(request.swarmId, shard),
         ...(request.kind === undefined ? {} : { kind: request.kind }),
       });
+      if (candidates.length === 0) continue;
+      parking ??= ledger.parking(request.swarmId);
+      if (parking.held || parking.stopped) return undefined;
+      const at = now();
       for (const item of candidates) {
-        if (item.state !== "queued") continue;
+        if (item.notBefore !== undefined && item.notBefore > at) continue;
         const { meta } = decodeItem(item);
         if (
-          meta.swarmId !== request.swarmId ||
           !labelsMatch(meta.labels, request.labels ?? {}) ||
-          ledger.parked(request.swarmId, { taskId: item.idempotencyKey, squad: squadOf(meta) })
+          parking.members.has(item.idempotencyKey) ||
+          parking.squads.has(squadOf(meta))
         )
           continue;
         return { item, shard, fence };
@@ -743,7 +869,16 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     readonly shard: number;
     readonly meta: SwarmMeta;
   }
-  // The newest item of each member the target names; a retried member keeps its old, settled items too.
+  /** Every queued or leased member of a swarm. */
+  const liveMembers = (swarm: string): readonly Located[] => {
+    const out: Located[] = [];
+    for (let shard = 0; shard < shardCount; shard += 1)
+      for (const state of ["queued", "leased"] as const)
+        for (const item of queue.list({ state, tenantId: shardKey(swarm, shard) }))
+          out.push({ item, shard, meta: decodeItem(item).meta });
+    return out;
+  };
+  // The newest item of each member the target names: its live one, else the one it settled with.
   // A member is named by its idempotency key, item id, or subtask id (with its node when two nodes share one).
   const locate = (
     swarm: string,
@@ -752,19 +887,21 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     nodeId?: string,
   ): readonly Located[] => {
     const latest = new Map<string, Located>();
-    for (let shard = 0; shard < shardCount; shard += 1) {
-      for (const item of queue.list({ tenantId: shardKey(swarm, shard) })) {
-        const { meta } = decodeItem(item);
-        const matches =
-          scope === "squad"
-            ? squadOf(meta) === target
-            : item.idempotencyKey === target ||
-              item.id === target ||
-              memberOf(meta) === target ||
-              (meta.subtaskId === target && (nodeId === undefined || meta.nodeId === nodeId));
-        if (meta.swarmId === swarm && matches)
-          latest.set(item.idempotencyKey, { item, shard, meta });
-      }
+    for (const { item } of results.find(swarm, scope, target, nodeId)) {
+      const { meta } = decodeItem(item);
+      latest.set(item.idempotencyKey, { item, shard: shardForKey(meta.nodeId, shardCount), meta });
+    }
+    for (const entry of liveMembers(swarm)) {
+      const { item, meta } = entry;
+      if (
+        scope === "squad"
+          ? squadOf(meta) === target
+          : item.idempotencyKey === target ||
+            item.id === target ||
+            memberOf(meta) === target ||
+            (meta.subtaskId === target && (nodeId === undefined || meta.nodeId === nodeId))
+      )
+        latest.set(item.idempotencyKey, entry);
     }
     const found = [...latest.values()];
     if (scope === "member" && found.length > 1)
@@ -775,93 +912,165 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       );
     return found;
   };
-  // Settle a live item as failed, never retryable: a leased one loses its lease (its worker sees that on its next
-  // heartbeat), and a queued one is claimed by the hub first. Under the shard fence, like every queue write.
-  const revoke = (swarm: string, entry: Located, reason: string): void => {
+  const isLive = ({ item }: Located): boolean => item.state === "queued" || item.state === "leased";
+  /** Whether the member can still take a steer note: a worker that runs it must have said it can. */
+  const steerable = ({ item }: Located): boolean => item.leaseFence?.steerable !== false;
+  // End a live member as failed, never retryable: a leased one loses its lease (its worker sees that on its next
+  // heartbeat). One queue event, under the shard fence, and an expired lease is no obstacle.
+  const stopMember = (swarm: string, entry: Located): void => {
     const fence = ensureOwnership(swarm, entry.shard);
-    const leaseId =
-      entry.item.state === "leased"
-        ? entry.item.leaseId
-        : queue.lease(CONTROL_WORKER, {
-            tenantId: shardKey(swarm, entry.shard),
-            idempotencyKey: entry.item.idempotencyKey,
-            now: Math.max(now(), entry.item.notBefore ?? 0),
-            fenceFor: () => ({ epoch: fence, shard: entry.shard }),
-          })?.leaseId;
-    if (leaseId === undefined) return;
-    queue.fail(leaseId, reason, { now: now(), retryable: false });
+    settle(queue.cancel(entry.item.id, STOPPED, { now: now() }));
     assertOwned(swarm, entry.shard, fence);
   };
-  // Enqueue the member again under its same idempotency key and node (so the same shard), optionally relabelled.
-  const requeue = (swarm: string, entry: Located, labels = entry.meta.labels): void => {
+  // Run the member again under its same idempotency key and node (so the same shard), optionally relabelled. A live
+  // member goes back to the queue as the same item in one event, so its planner keeps waiting for the one result; a
+  // settled one starts a new item.
+  const rerun = (
+    swarm: string,
+    entry: Located,
+    reason: string,
+    labels = entry.meta.labels,
+  ): void => {
     const fence = ensureOwnership(swarm, entry.shard);
-    const { payload } = decodeItem(entry.item);
-    queue.enqueue(
-      {
-        idempotencyKey: entry.item.idempotencyKey,
-        kind: entry.item.kind,
-        payload: encodePayload({ ...entry.meta, kind: entry.item.kind, payload }, labels),
-        tenantId: shardKey(swarm, entry.shard),
-        priority: entry.item.priority,
-        maxAttempts: entry.item.maxAttempts,
-      },
-      { now: now() },
-    );
+    const { payload: input } = decodeItem(entry.item);
+    const { idempotencyKey, kind, priority, maxAttempts } = entry.item;
+    const payload = encodePayload({ ...entry.meta, kind, payload: input }, labels);
+    if (isLive(entry)) queue.requeue(entry.item.id, reason, { now: now(), payload });
+    else {
+      results.forget(swarm, idempotencyKey);
+      queue.enqueue(
+        { idempotencyKey, kind, payload, tenantId: shardKey(swarm, entry.shard), priority, maxAttempts },
+        { now: now() },
+      );
+    }
     assertOwned(swarm, entry.shard, fence);
   };
-  // Apply one verb; answers its status and the members it reached.
-  const applyControl = (
+  /**
+   * What one verb will do: the members it reaches, what it parks (stored with its receipt), and its queue changes
+   * (made after the receipt).
+   */
+  const planControl = (
     swarm: string,
     input: SwarmControlInput,
     entries: readonly Located[],
-  ): { readonly status: SwarmControlStatus; readonly reached: readonly Located[] } => {
-    const live = entries.filter(({ item }) => item.state === "queued" || item.state === "leased");
-    const reached = (status: SwarmControlStatus, members: readonly Located[]) =>
-      members.length === 0
-        ? { status: "not_running" as const, reached: [] }
-        : { status, reached: members };
+  ): {
+    readonly status: SwarmControlStatus;
+    readonly reached: readonly Located[];
+    readonly park?: () => void;
+    readonly change?: (entry: Located) => void;
+  } => {
+    const live = entries.filter(isLive);
+    const reaching = (
+      members: readonly Located[],
+      plan: { readonly park?: () => void; readonly change?: (entry: Located) => void },
+      status: SwarmControlStatus = "delivered",
+    ) => (members.length === 0 ? { status: "not_running" as const, reached: [] } : { status, reached: members, ...plan });
     switch (input.action) {
       case "hold":
+        return { status: "delivered", reached: [], park: () => ledger.park(swarm, "held", "", true) };
       case "release":
-        ledger.hold(swarm, input.action === "hold");
-        return { status: "delivered", reached: [] };
+        return {
+          status: "delivered",
+          reached: [],
+          park: () => {
+            ledger.park(swarm, "held", "", false);
+            ledger.park(swarm, "stopped", "", false);
+          },
+        };
       case "pause":
       case "resume": {
         const on = input.action === "pause";
-        if (live.length > 0 && input.scope === "squad")
-          ledger.pause(swarm, "squad", input.targetId!, on);
-        else for (const { item } of live) ledger.pause(swarm, "member", item.idempotencyKey, on);
-        return reached("delivered", live);
+        return reaching(live, {
+          park: () => {
+            if (input.scope === "squad") ledger.park(swarm, "squad", input.targetId!, on);
+            else
+              for (const { item } of live) ledger.park(swarm, "member", item.idempotencyKey, on);
+          },
+        });
       }
-      case "stop":
-        for (const entry of live) revoke(swarm, entry, "stopped_by_operator");
-        return reached("delivered", live);
-      case "steer":
-        for (const { item } of live) ledger.queueSteer(swarm, item.idempotencyKey, input.note!);
-        return reached("queued", live);
+      case "stop": {
+        const change = (entry: Located): void => stopMember(swarm, entry);
+        if (input.scope !== "swarm") return reaching(live, { change });
+        // The stored stop refuses new work and new leases everywhere; a shard another server owns is emptied by it.
+        return {
+          status: "delivered",
+          reached: live,
+          park: () => ledger.park(swarm, "stopped", "", true),
+          change: (entry) => {
+            if (owned(swarm, entry.shard)) change(entry);
+          },
+        };
+      }
+      case "steer": {
+        const able = live.filter(steerable);
+        if (live.length > 0 && able.length === 0)
+          throw new SwarmHubError(
+            "steer_unsupported",
+            409,
+            "The worker running this member cannot take a steer note.",
+          );
+        return reaching(
+          able,
+          {
+            park: () => {
+              for (const { item } of able)
+                ledger.queueSteer(swarm, item.idempotencyKey, input.note!, input.actor);
+            },
+          },
+          "queued",
+        );
+      }
       case "retry":
       case "reassign": {
-        const settled = entries.filter(({ item }) => item.state !== "done");
-        for (const entry of settled) {
-          if (entry.item.state === "queued" && input.action === "retry") continue;
-          if (entry.item.state === "queued" || entry.item.state === "leased")
-            revoke(
-              swarm,
-              entry,
-              `${input.action === "retry" ? "retried" : "reassigned"}_by_operator`,
-            );
-          requeue(
-            swarm,
-            entry,
-            input.labels === undefined
-              ? entry.meta.labels
-              : { ...entry.meta.labels, ...input.labels },
-          );
-        }
-        return reached("delivered", settled);
+        const { action, labels } = input;
+        return reaching(
+          entries.filter(({ item }) => item.state !== "done"),
+          {
+            change: (entry) => {
+              if (entry.item.state === "queued" && action === "retry") return;
+              rerun(
+                swarm,
+                entry,
+                action === "retry" ? "retried_by_operator" : "reassigned_by_operator",
+                labels === undefined ? entry.meta.labels : { ...entry.meta.labels, ...labels },
+              );
+            },
+          },
+        );
       }
     }
   };
+
+  /**
+   * What no request does by itself: notice dead workers, finish a stop on this server's shards, keep results another
+   * path left behind, retry board rows, and compact the queue.
+   */
+  const tend = (): void => {
+    queue.refresh();
+    const tenants = new Set<string>();
+    for (const state of ["queued", "leased", "done", "failed", "dead"] as const)
+      for (const { id, tenantId } of queue.list({ state }))
+        if (tenantId?.startsWith(SHARD_PREFIX) === true && !kept.has(id)) tenants.add(tenantId);
+    for (const tenantId of tenants) {
+      const { swarm, shard } = shardOfTenant(tenantId);
+      if (!Number.isInteger(shard) || shard < 0 || shard >= shardCount) continue;
+      if (!owned(swarm, shard) && manager.tryAcquire(tenantId) === undefined) continue;
+      sweep(swarm, shard);
+      if (ledger.stopped(swarm))
+        for (const entry of liveMembers(swarm)) if (entry.shard === shard) stopMember(swarm, entry);
+    }
+    settleUnkept();
+    for (const row of results.unboarded()) if (ownsItem(row.item)) boardSettled(row);
+    checkpointWhenDue();
+  };
+  const tender = setInterval(() => {
+    try {
+      tend();
+    } catch {
+      // A busy database or a shard that moved: the next turn tries again.
+    }
+  }, SWEEP_MS);
+  tender.unref();
 
   for (let shard = 0; shard < shardCount; shard += 1) {
     // A server starts by attempting every shard. A second server can still acquire a shard after its
@@ -885,6 +1094,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
             : text(inputToken, "token", 512);
       tokens.set(id, token);
       board.ensure(id);
+      ledger.park(id, "stopped", "", false); // a new run of a stopped swarm starts open
       for (let shard = 0; shard < shardCount; shard += 1) manager.tryAcquire(shardKey(id, shard));
       rememberToken(id, token);
       return { swarmId: id, token };
@@ -908,9 +1118,17 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       const labels = labelsOf(input.labels);
       const shard = shardForKey(nodeId, shardCount);
       const fence = ensureOwnership(id, shard);
+      const idempotencyKey = `${id}/${nodeId}/${subtaskId}`;
+      // A done member stays done after the queue forgot it: the same key never runs twice.
+      const done = results.done(id, idempotencyKey);
+      if (done !== undefined) return { item: publicItem(done.item), deduped: true, shard };
+      if (ledger.stopped(id))
+        throw new SwarmHubError("swarm_stopped", 409, "This swarm is stopped; release it first.");
+      if (queue.getLiveByIdempotencyKey(idempotencyKey, shardKey(id, shard)) === undefined)
+        results.forget(id, idempotencyKey);
       const result = queue.enqueue(
         {
-          idempotencyKey: `${id}/${nodeId}/${subtaskId}`,
+          idempotencyKey,
           kind,
           payload: encodePayload(
             { ...input, swarmId: id, nodeId, subtaskId, kind, payload: input.payload },
@@ -943,15 +1161,11 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         request.shard === undefined
           ? Array.from({ length: shardCount }, (_, index) => index)
           : [shardOf(request.shard, shardCount)];
-      const deadline =
-        now() +
-        Math.min(
-          SWARM_LEASE_WAIT_MS,
-          Math.max(0, Math.floor(request.waitMs ?? SWARM_LEASE_WAIT_MS)),
-        );
-      while (true) {
-        // A lease whose worker stopped heartbeating goes back to the queue here, so it is leased again.
-        queue.expireLeases({ now: now() });
+      const waitMs = request.waitMs === undefined ? SWARM_LEASE_WAIT_MS : request.waitMs;
+      if (typeof waitMs !== "number" || !Number.isFinite(waitMs))
+        throw new SwarmHubError("invalid_request", 400, "waitMs must be a number.");
+      const deadline = now() + Math.min(SWARM_LEASE_WAIT_MS, Math.max(0, Math.floor(waitMs)));
+      while (request.signal?.aborted !== true) {
         const candidate = findCandidate({ ...request, swarmId: id, workerId }, wantedShards);
         if (candidate !== undefined) {
           const lease = queue.lease(workerId, {
@@ -959,7 +1173,12 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
             ...(request.kind === undefined ? {} : { kind: request.kind }),
             idempotencyKey: candidate.item.idempotencyKey,
             now: now(),
-            fenceFor: () => ({ epoch: candidate.fence, shard: candidate.shard }),
+            fenceFor: () => ({
+              epoch: candidate.fence,
+              shard: candidate.shard,
+              worker: workerId,
+              ...(request.steerable === false ? { steerable: false } : {}),
+            }),
           });
           if (lease !== undefined) {
             const { meta } = decodeItem(lease.item);
@@ -971,7 +1190,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
               text: `leased by ${workerId}`,
             });
             return {
-              item: publicItem(lease.item, ledger.takeSteer(id, lease.item.idempotencyKey)),
+              item: publicItem(lease.item, ledger.pendingSteer(id, lease.item.idempotencyKey)),
               leaseId: lease.leaseId,
               leaseExpiresAt: lease.item.leaseExpiresAt!,
               fence: candidate.fence,
@@ -984,90 +1203,44 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         if (remaining === 0) return undefined;
         await waitForWork(id, Math.min(remaining, 250));
       }
+      return undefined;
     },
 
     renew(input): WorkQueueItem {
-      const id = swarmId(input.swarmId);
-      // The shard is recovered from the leased item, so a caller never has to send an untrusted shard id.
-      const leased = queue
-        .list({ state: "leased" })
-        .find((candidate) => candidate.leaseId === input.leaseId);
-      if (leased === undefined)
-        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
-      const { meta } = decodeItem(leased);
-      if (meta.swarmId !== id)
-        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
-      const shard = shardForKey(meta.nodeId, shardCount);
-      assertOwned(id, shard, input.fence);
-      return queue.renewLease(input.leaseId, { now: now() });
+      const { item } = heldLease(input);
+      return queue.renewLease(item.leaseId!, { now: now() });
     },
 
     complete(input): WorkQueueItem {
-      const id = swarmId(input.swarmId);
-      const leased = queue
-        .list({ state: "leased" })
-        .find((candidate) => candidate.leaseId === input.leaseId);
-      if (leased === undefined)
-        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
-      const { meta } = decodeItem(leased);
-      if (meta.swarmId !== id)
-        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
-      const shard = shardForKey(meta.nodeId, shardCount);
-      assertOwned(id, shard, input.fence);
-      const done = queue.complete(input.leaseId, {
+      const { item } = heldLease(input);
+      const done = queue.complete(item.leaseId!, {
         now: now(),
         ...(input.result === undefined ? {} : { result: input.result }),
       });
-      progressByLease.delete(input.leaseId);
-      // The result stays in the queue; the board row only records the outcome.
-      boardEvent(id, "agent.task.completed", meta.nodeId, {
-        memberId: memberOf(meta),
-        taskId: leased.idempotencyKey,
-        ok: true,
-      });
-      wake(id);
+      settle(done);
+      checkpointWhenDue();
       return done;
     },
 
     fail(input): WorkQueueItem {
-      const id = swarmId(input.swarmId);
       const error = text(input.error, "error", 4096);
-      const leased = queue
-        .list({ state: "leased" })
-        .find((candidate) => candidate.leaseId === input.leaseId);
-      if (leased === undefined)
-        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
-      const { meta } = decodeItem(leased);
-      if (meta.swarmId !== id)
-        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
-      const shard = shardForKey(meta.nodeId, shardCount);
-      assertOwned(id, shard, input.fence);
+      const { item, meta } = heldLease(input);
       const retryable =
         input.retryable === true &&
         ["lease_expired", "worker_lost", "worker_revoked"].some((reason) => error.includes(reason));
-      const failed = queue.fail(input.leaseId, error, {
+      const failed = queue.fail(item.leaseId!, error, {
         now: now(),
         retryable,
         ...(input.retryInMs === undefined ? {} : { retryInMs: input.retryInMs }),
       });
-      progressByLease.delete(input.leaseId);
-      const line = error.slice(0, 200);
       // A retried attempt is still running work; only a settled failure fails the member.
-      if (failed.state === "queued")
-        boardEvent(id, "agent.task.progress", meta.nodeId, {
-          memberId: memberOf(meta),
-          taskId: leased.idempotencyKey,
-          attempt: failed.attempts,
-          text: `retrying: ${line}`,
-        });
-      else
-        boardEvent(id, "agent.task.completed", meta.nodeId, {
-          memberId: memberOf(meta),
-          taskId: leased.idempotencyKey,
-          ok: false,
-          summary: line,
-        });
-      wake(id);
+      if (failed.state === "queued") {
+        boardRetry(failed);
+        wake(meta.swarmId);
+      } else {
+        settle(failed);
+        checkpointWhenDue();
+      }
       return failed;
     },
 
@@ -1076,23 +1249,25 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       const workerId = text(input.workerId, "workerId");
       let renewed = 0;
       const lostLeases: string[] = [];
-      const steer: Record<string, readonly string[]> = {};
+      const steer: Record<string, readonly SwarmSteerNote[]> = {};
+      for (const lease of input.leases) {
+        if (
+          lease === null ||
+          typeof lease !== "object" ||
+          !Number.isInteger(lease.fence) ||
+          (lease.ack !== undefined &&
+            !(Array.isArray(lease.ack) && lease.ack.every((ack) => Number.isSafeInteger(ack))))
+        )
+          throw new SwarmHubError("invalid_request", 400, "Invalid lease in the heartbeat.");
+      }
       for (const lease of input.leases) {
         try {
-          const item = queue
-            .list({ state: "leased" })
-            .find((candidate) => candidate.leaseId === lease.leaseId);
-          if (item === undefined || decodeItem(item).meta.swarmId !== id) {
-            lostLeases.push(lease.leaseId);
-            continue;
-          }
-          const { meta } = decodeItem(item);
-          const shard = shardForKey(meta.nodeId, shardCount);
-          assertOwned(id, shard, lease.fence);
+          const { item } = heldLease({ swarmId: id, leaseId: lease.leaseId, fence: lease.fence });
           // Heartbeats stay in memory; a takeover gives live leases a fresh grace window instead.
           queue.heartbeat(lease.leaseId, { now: now() });
           renewed += 1;
-          const notes = ledger.takeSteer(id, item.idempotencyKey);
+          if (lease.ack !== undefined) ledger.ackSteer(id, item.idempotencyKey, lease.ack);
+          const notes = ledger.pendingSteer(id, item.idempotencyKey);
           if (notes.length > 0) steer[lease.leaseId] = notes;
         } catch {
           lostLeases.push(lease.leaseId);
@@ -1109,20 +1284,10 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     results(inputSwarmId, after = -1): readonly SwarmResult[] {
       const id = swarmId(inputSwarmId);
-      const out: SwarmResult[] = [];
-      for (let shard = 0; shard < shardCount; shard += 1) {
-        for (const item of queue.list({ tenantId: shardKey(id, shard) })) {
-          if (item.state !== "done" && item.state !== "failed" && item.state !== "dead") continue;
-          let sequence = resultSequences.get(item.id);
-          if (sequence === undefined) {
-            sequence = nextResultSequence++;
-            resultSequences.set(item.id, sequence);
-          }
-          if (sequence <= after) continue;
-          out.push(resultFromItem(item, sequence, now()));
-        }
-      }
-      return out;
+      if (!Number.isSafeInteger(after))
+        throw new SwarmHubError("invalid_request", 400, "after must be an integer.");
+      for (let shard = 0; shard < shardCount; shard += 1) settleUnkept(shardKey(id, shard));
+      return results.after(id, after).map(resultOf);
     },
 
     appendEvent(inputSwarmId, event): boolean {
@@ -1160,19 +1325,26 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       const actor = text(input.actor, "actor", 256);
       const nodeId =
         scope === "member" && input.nodeId !== undefined ? text(input.nodeId, "nodeId") : undefined;
+      // An expired lease nobody swept yet is not running: take it back first, so the verb acts on what is true now.
+      for (let shard = 0; shard < shardCount; shard += 1) if (owned(id, shard)) sweep(id, shard);
+      settleUnkept();
       const entries =
-        targetId === undefined ? [] : locate(id, scope as "member" | "squad", targetId, nodeId);
-      const { status, reached } = applyControl(
+        targetId === undefined
+          ? action === "stop"
+            ? liveMembers(id)
+            : []
+          : locate(id, scope as "member" | "squad", targetId, nodeId);
+      const { status, reached, park, change } = planControl(
         id,
         {
           ...input,
+          actor,
           ...(targetId === undefined ? {} : { targetId }),
           ...(note === undefined ? {} : { note }),
           ...(labels === undefined ? {} : { labels }),
         },
         entries,
       );
-      wake(id);
       const members: SwarmControlMember[] = reached.map(({ item, meta }) => ({
         memberId: memberOf(meta),
         subtaskId: meta.subtaskId,
@@ -1180,18 +1352,25 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         nodeId: meta.nodeId,
         squad: squadOf(meta),
       }));
-      const recorded = ledger.record({
-        swarmId: id,
-        scope,
-        action,
-        actor,
-        status,
-        ...(targetId === undefined ? {} : { targetId }),
-        members,
-        ...(reason === undefined ? {} : { reason }),
-        ...(note === undefined ? {} : { note }),
-        at: new Date(now()).toISOString(),
-      });
+      // A control that changes the queue needs the shard: refuse it before anything is written down.
+      if (change !== undefined && scope !== "swarm")
+        for (const entry of reached) ensureOwnership(id, entry.shard);
+      const recorded = ledger.record(
+        {
+          swarmId: id,
+          scope,
+          action,
+          actor,
+          status,
+          ...(targetId === undefined ? {} : { targetId }),
+          members,
+          ...(reason === undefined ? {} : { reason }),
+          ...(note === undefined ? {} : { note }),
+          at: new Date(now()).toISOString(),
+        },
+        park,
+      );
+      if (change !== undefined) for (const entry of reached) change(entry);
       for (const event of recorded.events) {
         try {
           board.append(id, event);
@@ -1199,6 +1378,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           // The receipt is the record of the control; a failed board write never fails it.
         }
       }
+      wake(id);
+      checkpointWhenDue();
       return {
         swarmId: id,
         scope,
@@ -1209,6 +1390,20 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         receipt: recorded.receipt,
         events: recorded.events,
       };
+    },
+
+    cancel(inputSwarmId, idempotencyKey): boolean {
+      const id = swarmId(inputSwarmId);
+      if (!liveMembers(id).some(({ item }) => item.idempotencyKey === idempotencyKey)) return false;
+      const { status } = this.control({
+        swarmId: id,
+        scope: "member",
+        action: "stop",
+        actor: "planner",
+        targetId: idempotencyKey,
+        reason: "the planner stopped waiting",
+      });
+      return status === "delivered";
     },
 
     controlEvents(inputSwarmId, after = -1): readonly SocietyTreeStreamEvent[] {
@@ -1222,6 +1417,10 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     authorize(inputSwarmId, token): boolean {
       const id = swarmId(inputSwarmId);
       return token !== undefined && authDigestFor(id) === tokenDigest(token);
+    },
+
+    knowsToken(token): boolean {
+      return token !== undefined && results.hasToken(tokenDigest(token));
     },
 
     demand(inputSwarmId): readonly SwarmDemandEntry[] {
@@ -1246,6 +1445,15 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       return [...groups.values()];
     },
 
+    busyWorkers(inputSwarmId): readonly string[] {
+      const id = swarmId(inputSwarmId);
+      const workers = new Set<string>();
+      for (let shard = 0; shard < shardCount; shard += 1)
+        for (const { leaseFence } of queue.list({ tenantId: shardKey(id, shard), state: "leased" }))
+          if (typeof leaseFence?.worker === "string") workers.add(leaseFence.worker);
+      return [...workers];
+    },
+
     owns(inputSwarmId, shard, fence): boolean {
       const id = swarmId(inputSwarmId);
       return shard >= 0 && shard < shardCount && owned(id, shard, fence);
@@ -1255,7 +1463,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       const { item, meta } = heldLease(input);
       if (!["running", "completed", "failed"].includes(input.status))
         throw new SwarmHubError("invalid_request", 400, "Invalid progress status.");
-      const previous = progressByItem.get(item.id);
+      const last = progressByItem.get(item.id);
+      const previous = last?.progress;
       const at = now();
       if (
         previous !== undefined &&
@@ -1294,20 +1503,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         ...(tokens === undefined ? {} : { tokens: { input: tokens.input, output: tokens.output } }),
         at,
       };
-      progressByItem.delete(item.id);
-      progressByItem.set(item.id, progress);
-      if (progressByItem.size > MAX_PROGRESS_MEMBERS)
-        progressByItem.delete(progressByItem.keys().next().value!);
       // Token counts are running totals for this lease; the board adds only their growth, so a retry adds its own spend.
-      const leaseId = text(input.leaseId, "leaseId");
-      const reported = progressByLease.get(leaseId) ?? 0;
+      const reported = last?.leaseId === input.leaseId ? last.tokens : 0;
       const total =
         tokens === undefined ? reported : Math.max(reported, tokens.input + tokens.output);
-      progressByLease.delete(leaseId);
-      progressByLease.set(leaseId, total);
-      // A lease that expires never completes; keep the map bounded by the live leases it can describe.
-      if (progressByLease.size > MAX_PROGRESS_MEMBERS)
-        progressByLease.delete(progressByLease.keys().next().value!);
+      progressByItem.delete(item.id);
+      progressByItem.set(item.id, { progress, leaseId: input.leaseId, tokens: total });
+      if (progressByItem.size > MAX_PROGRESS_MEMBERS)
+        progressByItem.delete(progressByItem.keys().next().value!);
       const line =
         progress.lastLine ??
         (progress.toolName === undefined ? undefined : `using ${progress.toolName}`);
@@ -1322,7 +1525,9 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     progressOf(inputSwarmId): readonly SwarmProgress[] {
       const id = swarmId(inputSwarmId);
-      return [...progressByItem.values()].filter((progress) => progress.swarmId === id);
+      return [...progressByItem.values()]
+        .map(({ progress }) => progress)
+        .filter((progress) => progress.swarmId === id);
     },
 
     async storeTranscript(input) {
@@ -1334,9 +1539,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         mediaType: "text/plain; charset=utf-8",
         label: "worker-transcript",
       });
-      const owned = transcripts.get(meta.swarmId) ?? new Map();
-      owned.set(ref.id, ref);
-      transcripts.set(meta.swarmId, owned);
+      results.addTranscript(meta.swarmId, ref);
       return {
         artifactId: ref.id,
         sha256: ref.sha256 ?? "",
@@ -1345,13 +1548,15 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     },
 
     async readTranscript(inputSwarmId, artifactId) {
-      const ref = transcripts.get(swarmId(inputSwarmId))?.get(artifactId);
+      const ref = results.transcript(swarmId(inputSwarmId), artifactId);
       return ref === undefined ? undefined : artifacts().getText(ref);
     },
 
     close(): void {
+      clearInterval(tender);
       manager.close();
       board.close();
+      database.close();
       if (options.queue === undefined) queue.close?.();
       if (options.leaseStore === undefined) leaseStore.close();
       if (artifactDir !== undefined) rmSync(artifactDir, { recursive: true, force: true });
@@ -1378,7 +1583,7 @@ function errorResponse(context: ServeMountContext, error: unknown): void {
 }
 
 const CONTROL_ROUTE =
-  /^\/swarm\/v1\/swarms\/([^/]+)\/(?:(members|squads)\/([^/]+)\/(pause|resume|stop|steer|retry|reassign)|(hold|release))$/u;
+  /^\/swarm\/v1\/swarms\/([^/]+)\/(?:(members|squads)\/([^/]+)\/(pause|resume|stop|steer|retry|reassign)|(hold|release|stop))$/u;
 const RECEIPTS_ROUTE = /^\/swarm\/v1\/swarms\/([^/]+)\/receipts$/u;
 
 /** The request's authenticated principal; an inherited one is never a caller. */
@@ -1416,15 +1621,16 @@ async function handleSwarm(
   context: ServeMountContext,
   hub: SwarmHub,
   operatorToken: string | undefined,
-  approvers: readonly string[] = [],
+  approvers: readonly string[],
+  publicOrigin: string | undefined,
 ): Promise<void> {
   const headers = { ...context.cors, "cache-control": "no-store" };
   try {
-    if (!swarmRequestIsSecure(context.req))
+    if (!swarmRequestIsSecure(context.req, publicOrigin))
       throw new SwarmHubError(
         "insecure_transport",
         400,
-        "Swarm requests require HTTPS off loopback.",
+        "Swarm requests need HTTPS off loopback. Behind a TLS proxy, set the server's public origin to its https:// URL and have the proxy send X-Forwarded-Proto.",
       );
     const demandMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/demand$/u.exec(context.pathname);
     if (demandMatch !== null && context.method === "GET") {
@@ -1432,7 +1638,7 @@ async function handleSwarm(
       if (!hub.authorize(id, bearer(context.req)))
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
-      jsonResponse(context, 200, { demand: hub.demand(id) });
+      jsonResponse(context, 200, { demand: hub.demand(id), busyWorkers: hub.busyWorkers(id) });
       return;
     }
     if (context.pathname === "/swarm/v1/swarms" && context.method === "POST") {
@@ -1500,10 +1706,8 @@ async function handleSwarm(
       if (!hub.authorize(id, bearer(context.req)))
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
-      const results = hub.results(
-        id,
-        Number(new URLSearchParams(context.search ?? "").get("after") ?? "-1"),
-      );
+      const after = new URLSearchParams(context.search ?? "").get("after");
+      const results = hub.results(id, after === null || after.trim() === "" ? -1 : Number(after));
       if (context.res.headersSent === false)
         context.res.writeHead(200, {
           ...headers,
@@ -1541,19 +1745,9 @@ async function handleSwarm(
       await writeSwarmBoardStream(context.res, headers, hub.subscribeEvents(id, view, after));
       return;
     }
-    if (!context.pathname.startsWith(`${SWARM_PREFIX}/`)) {
-      const body = await readJson(context.req);
-      const worker = typeof body.workerId === "string" ? body.workerId : "compat-worker";
-      if (principalOf(context)?.kind !== "token")
-        throw new SwarmHubError("unauthorized", 401, "The serve credential is required.");
-      const claimed = await hub.lease({
-        swarmId: typeof body.swarmId === "string" ? body.swarmId : "default",
-        workerId: worker,
-        waitMs: typeof body.waitMs === "number" ? body.waitMs : 0,
-      });
-      jsonResponse(context, 200, { record: claimed === undefined ? null : claimed.item.payload });
-      return;
-    }
+    // A caller without any swarm's token is refused before its body is read; the body then names the swarm.
+    if (!hub.knowsToken(bearer(context.req)))
+      throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
     const body = await readJson(
       context.req,
       context.pathname === "/swarm/v1/artifacts" ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES,
@@ -1562,9 +1756,13 @@ async function handleSwarm(
     if (typeof inputSwarm !== "string" || !hub.authorize(inputSwarm, bearer(context.req)))
       throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
     if (context.pathname === "/swarm/v1/lease" && context.method === "POST") {
+      const gone = new AbortController();
+      context.res.once("close", () => gone.abort());
       const lease = await hub.lease({
         swarmId: inputSwarm,
         workerId: body.workerId as string,
+        signal: gone.signal,
+        ...(body.steerable === false ? { steerable: false } : {}),
         ...(body.shard === undefined ? {} : { shard: body.shard as number }),
         ...(body.kind === undefined ? {} : { kind: body.kind as string }),
         ...(body.labels === undefined ? {} : { labels: labelsOf(body.labels) }),
@@ -1611,7 +1809,7 @@ async function handleSwarm(
       const heartbeat = hub.heartbeat({
         swarmId: inputSwarm,
         workerId: body.workerId as string,
-        leases: leases as { readonly leaseId: string; readonly fence: number }[],
+        leases: leases as unknown as Parameters<SwarmHub["heartbeat"]>[0]["leases"],
       });
       jsonResponse(context, 200, heartbeat);
       return;
@@ -1659,6 +1857,11 @@ export interface SwarmMountOptions extends SwarmHubOptions {
   readonly operatorToken?: string;
   /** Signed-in users who may control a swarm, besides the operator credential. */
   readonly approvers?: readonly string[];
+  /**
+   * The origin workers reach this server at, read per request. An `https:` one says a TLS proxy stands in front, and
+   * only then is that proxy's `X-Forwarded-Proto` believed. Without it, only loopback requests may be plain http.
+   */
+  readonly publicOrigin?: () => string | undefined;
   /** The /agent-mailboxes routes; their log defaults to the hub's SQLite file. */
   readonly mailbox?: AgentMailboxRoutesOptions;
 }
@@ -1676,17 +1879,20 @@ export function createSwarmMount(options: SwarmMountOptions = {}): {
   });
   const mount: ServeMount = {
     name: "swarm",
-    matches: ({ method, pathname }) =>
-      pathname.startsWith(`${SWARM_PREFIX}/`) ||
-      mailbox.matches(pathname) ||
-      (method === "POST" && pathname === "/runs/claim-next"),
-    // The mailbox routes and the compatibility run poll take the serve credential; the hub routes a swarm bearer.
-    access: ({ pathname }) =>
-      pathname === "/runs/claim-next" || mailbox.matches(pathname) ? "token" : "open",
+    matches: ({ pathname }) =>
+      pathname.startsWith(`${SWARM_PREFIX}/`) || mailbox.matches(pathname),
+    // The mailbox routes take the serve credential; the hub routes a swarm bearer.
+    access: ({ pathname }) => (mailbox.matches(pathname) ? "token" : "open"),
     handle: (context) =>
       mailbox.matches(context.pathname)
         ? mailbox.handle(context)
-        : handleSwarm(context, hub, options.operatorToken, options.approvers),
+        : handleSwarm(
+            context,
+            hub,
+            options.operatorToken,
+            options.approvers ?? [],
+            options.publicOrigin?.(),
+          ),
   };
   return {
     mount,

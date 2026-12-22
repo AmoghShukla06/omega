@@ -351,6 +351,8 @@ function createSocietyTreeControlState(state: SocietyTreeControlState): SocietyT
   };
   const stopAll = (reason = "stopped by user"): void => {
     emit("stopping", "swarm", undefined, reason);
+    // The hub ends every queued and running member and refuses new work; aborting here only stops the waiting.
+    if (state.active) void remote({ scope: "swarm", action: "stop", reason });
     state.abortAll?.(reason);
   };
   const steer = async (taskId: string, note: string): Promise<RunSteerOutcome | SocietyRemoteSteerOutcome> => {

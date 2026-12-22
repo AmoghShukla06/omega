@@ -1,7 +1,8 @@
 // The swarm hub's control ledger: what an operator asked of a remote swarm, kept apart from the queue it acts on.
-// The hub applies each verb to the members' leases (swarm.ts); this file holds the parked members, the steer inbox,
-// the board events and the hash-chained receipts. Steer text lives only in the inbox until a worker takes it: the
-// stream and the receipts carry its length and sha256, never the text.
+// The hub applies each verb to the members' leases (swarm.ts); this file keeps the parked members, the steer inbox,
+// the board events and the hash-chained receipts in the hub's database, so a restart never releases a held swarm.
+// Steer text lives only in the inbox until a worker acknowledges it: the stream and the receipts carry its length and
+// sha256, never the text.
 
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -11,6 +12,7 @@ import {
   type SocietyControlVerb,
   type SocietyTreeStreamEvent,
 } from "@omega/core";
+import type { SwarmDatabase } from "./swarm-state.js";
 
 export type SwarmControlAction = SocietyControlVerb;
 export type SwarmControlScope = "member" | "squad" | "swarm";
@@ -25,7 +27,11 @@ export const SWARM_MEMBER_ACTIONS: ReadonlySet<SwarmControlAction> = new Set([
   "retry",
   "reassign",
 ]);
-export const SWARM_SWARM_ACTIONS: ReadonlySet<SwarmControlAction> = new Set(["hold", "release"]);
+export const SWARM_SWARM_ACTIONS: ReadonlySet<SwarmControlAction> = new Set([
+  "hold",
+  "release",
+  "stop",
+]);
 
 /** What each verb shows on the board, in the batch-1 `agent.control` vocabulary. */
 const BOARD_ACTION: Readonly<Record<SwarmControlAction, SocietyControlAction>> = {
@@ -106,69 +112,147 @@ export type SwarmEventFactory = (input: {
   readonly timestamp?: string;
 }) => SocietyTreeStreamEvent;
 
-const memberKey = (swarm: string, id: string): string => `${swarm}\u0000${id}`;
+/** One steer note as a worker receives it. It stays in the inbox until the worker acknowledges its id. */
+export interface SwarmSteerNote {
+  readonly id: number;
+  readonly note: string;
+  readonly from: string;
+}
+
+/** What waits in one swarm: all of it (`held`, or `stopped`, which also refuses new work), some members or squads. */
+export interface SwarmParking {
+  readonly held: boolean;
+  readonly stopped: boolean;
+  readonly members: ReadonlySet<string>;
+  readonly squads: ReadonlySet<string>;
+}
 
 export class SwarmControlLedger {
-  private readonly held = new Set<string>();
-  private readonly pausedMembers = new Set<string>();
-  private readonly pausedSquads = new Set<string>();
-  private readonly inbox = new Map<string, string[]>();
-  private readonly receiptsBySwarm = new Map<string, SwarmControlReceipt[]>();
-  private readonly eventsBySwarm = new Map<string, SocietyTreeStreamEvent[]>();
+  constructor(
+    private readonly db: SwarmDatabase,
+    private readonly createEvent: SwarmEventFactory,
+  ) {}
 
-  constructor(private readonly createEvent: SwarmEventFactory) {}
+  parking(swarm: string): SwarmParking {
+    const of = { held: new Set<string>(), stopped: new Set<string>(), member: new Set<string>(), squad: new Set<string>() };
+    for (const row of this.db.all(
+      "SELECT kind, target FROM omega_swarm_parked WHERE swarm_id = ?",
+      swarm,
+    ))
+      of[row.kind as keyof typeof of].add(String(row.target));
+    return { held: of.held.size > 0, stopped: of.stopped.size > 0, members: of.member, squads: of.squad };
+  }
 
-  /** Whether a queued member must wait: its swarm is held, or it or its squad is paused. */
-  parked(swarm: string, member: Pick<SwarmControlMember, "taskId" | "squad">): boolean {
+  /** Swarms stopped as a whole, until a release or a new `createSwarm`. */
+  stopped(swarm: string): boolean {
     return (
-      this.held.has(swarm) ||
-      this.pausedMembers.has(memberKey(swarm, member.taskId)) ||
-      this.pausedSquads.has(memberKey(swarm, member.squad))
+      this.db.get(
+        "SELECT 1 AS found FROM omega_swarm_parked WHERE swarm_id = ? AND kind = 'stopped'",
+        swarm,
+      ) !== undefined
     );
   }
 
-  hold(swarm: string, on: boolean): void {
-    if (on) this.held.add(swarm);
-    else this.held.delete(swarm);
+  park(swarm: string, kind: "held" | "stopped" | "member" | "squad", target: string, on: boolean): void {
+    this.db.run(
+      on
+        ? "INSERT OR IGNORE INTO omega_swarm_parked (swarm_id, kind, target) VALUES (?, ?, ?)"
+        : "DELETE FROM omega_swarm_parked WHERE swarm_id = ? AND kind = ? AND target = ?",
+      swarm,
+      kind,
+      target,
+    );
   }
 
-  pause(swarm: string, scope: "member" | "squad", id: string, on: boolean): void {
-    const set = scope === "member" ? this.pausedMembers : this.pausedSquads;
-    if (on) set.add(memberKey(swarm, id));
-    else set.delete(memberKey(swarm, id));
+  queueSteer(swarm: string, taskId: string, note: string, actor: string): void {
+    this.db.run(
+      "INSERT INTO omega_swarm_steer (swarm_id, task_key, actor, note) VALUES (?, ?, ?, ?)",
+      swarm,
+      taskId,
+      actor,
+      note,
+    );
   }
 
-  queueSteer(swarm: string, taskId: string, note: string): void {
-    const key = memberKey(swarm, taskId);
-    this.inbox.set(key, [...(this.inbox.get(key) ?? []), note]);
+  /** The member's unacknowledged notes, oldest first. Handing them over does not remove them. */
+  pendingSteer(swarm: string, taskId: string): readonly SwarmSteerNote[] {
+    return this.db
+      .all(
+        "SELECT id, actor, note FROM omega_swarm_steer WHERE swarm_id = ? AND task_key = ? ORDER BY id",
+        swarm,
+        taskId,
+      )
+      .map((row) => ({ id: Number(row.id), note: String(row.note), from: String(row.actor) }));
   }
 
-  /** Hand the member's pending notes to the worker that asks, once. */
-  takeSteer(swarm: string, taskId: string): readonly string[] {
-    const key = memberKey(swarm, taskId);
-    const notes = this.inbox.get(key) ?? [];
-    this.inbox.delete(key);
-    return notes;
+  /** The worker folded these notes into the member's input: they are never handed over again. */
+  ackSteer(swarm: string, taskId: string, ids: readonly number[]): void {
+    for (const id of ids)
+      this.db.run(
+        "DELETE FROM omega_swarm_steer WHERE id = ? AND swarm_id = ? AND task_key = ?",
+        id,
+        swarm,
+        taskId,
+      );
+  }
+
+  /** A settled member waits for nothing: drop its pause and its undelivered notes. */
+  settle(swarm: string, taskId: string): void {
+    this.park(swarm, "member", taskId, false);
+    this.db.run(
+      "DELETE FROM omega_swarm_steer WHERE swarm_id = ? AND task_key = ?",
+      swarm,
+      taskId,
+    );
   }
 
   receipts(swarm: string): readonly SwarmControlReceipt[] {
-    return [...(this.receiptsBySwarm.get(swarm) ?? [])];
+    return this.db
+      .all("SELECT receipt_json FROM omega_swarm_receipts WHERE swarm_id = ? ORDER BY seq", swarm)
+      .map((row) => JSON.parse(String(row.receipt_json)) as SwarmControlReceipt);
   }
 
   events(swarm: string, after = -1): readonly SocietyTreeStreamEvent[] {
-    return (this.eventsBySwarm.get(swarm) ?? []).filter((event) => event.sequence > after);
+    return this.db
+      .all("SELECT events_json FROM omega_swarm_receipts WHERE swarm_id = ? ORDER BY seq", swarm)
+      .flatMap((row) => JSON.parse(String(row.events_json)) as SocietyTreeStreamEvent[])
+      .filter((event) => event.sequence > after);
   }
 
-  /** Write the receipt and the board events of one applied control. */
-  record(input: SwarmControlRecord): {
+  /**
+   * Store one control in a single transaction: its receipt, its board events and what `apply` parks or queues. The hub
+   * changes the queue only after this, so no applied control is ever missing from the receipts.
+   */
+  record(
+    input: SwarmControlRecord,
+    apply: () => void = () => undefined,
+  ): {
     readonly receipt: SwarmControlReceipt;
     readonly events: readonly SocietyTreeStreamEvent[];
   } {
-    const chain = this.receiptsBySwarm.get(input.swarmId) ?? [];
+    return this.db.transaction(() => {
+      const recorded = this.write(input);
+      apply();
+      return recorded;
+    }, true);
+  }
+
+  private write(input: SwarmControlRecord): {
+    readonly receipt: SwarmControlReceipt;
+    readonly events: readonly SocietyTreeStreamEvent[];
+  } {
+    const last = this.db.get(
+      "SELECT receipt_json FROM omega_swarm_receipts WHERE swarm_id = ? ORDER BY seq DESC LIMIT 1",
+      input.swarmId,
+    );
+    const previous =
+      last === undefined
+        ? undefined
+        : (JSON.parse(String(last.receipt_json)) as SwarmControlReceipt);
     const digest = input.note === undefined ? {} : noteDigest(input.note);
     const body: Omit<SwarmControlReceipt, "hash"> = {
       id: `swarm-receipt-${randomBytes(12).toString("hex")}`,
-      seq: chain.length + 1,
+      seq: (previous?.seq ?? 0) + 1,
       swarmId: input.swarmId,
       action: input.action,
       actor: input.actor,
@@ -179,11 +263,9 @@ export class SwarmControlLedger {
       ...(input.reason === undefined ? {} : { reason: input.reason }),
       ...digest,
       at: input.at,
-      previousHash: chain.at(-1)?.hash ?? null,
+      previousHash: previous?.hash ?? null,
     };
     const receipt: SwarmControlReceipt = { ...body, hash: swarmReceiptHash(body) };
-    chain.push(receipt);
-    this.receiptsBySwarm.set(input.swarmId, chain);
 
     const reason =
       input.note === undefined
@@ -198,9 +280,10 @@ export class SwarmControlLedger {
       receiptId: receipt.id,
       ...(input.action === "steer" ? { steerId: receipt.id, ...digest } : {}),
     };
-    // A member or squad control is shown on each member it reached; a swarm control is one swarm-wide line.
+    // A member or squad control is shown on each member it reached; a swarm control is one swarm-wide line,
+    // and a stopped swarm also ends each member it reached.
     const targets: readonly (SwarmControlMember | undefined)[] =
-      input.scope === "swarm" ? [undefined] : input.members;
+      input.scope === "swarm" ? [undefined, ...input.members] : input.members;
     const events = targets.map((member) =>
       this.createEvent({
         swarmId: input.swarmId,
@@ -220,10 +303,13 @@ export class SwarmControlLedger {
         },
       }),
     );
-    this.eventsBySwarm.set(input.swarmId, [
-      ...(this.eventsBySwarm.get(input.swarmId) ?? []),
-      ...events,
-    ]);
+    this.db.run(
+      "INSERT INTO omega_swarm_receipts (swarm_id, seq, receipt_json, events_json) VALUES (?, ?, ?, ?)",
+      input.swarmId,
+      receipt.seq,
+      JSON.stringify(receipt),
+      JSON.stringify(events),
+    );
     return { receipt, events };
   }
 }

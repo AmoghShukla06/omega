@@ -11,9 +11,13 @@ function context(
   body: JsonObject,
   principal: ServeMountContext["principal"] = { kind: "token" },
 ): ServeMountContext {
-  const req = Readable.from([JSON.stringify(body)]) as unknown as ServeMountContext["req"];
+  const req = Object.assign(Readable.from([JSON.stringify(body)]), {
+    headers: {},
+    socket: { remoteAddress: "127.0.0.1" },
+  }) as unknown as ServeMountContext["req"];
   const response = {
     headersSent: false,
+    once: () => undefined,
     writeHead: () => undefined,
     write: () => true,
     end: () => undefined,
@@ -150,25 +154,16 @@ describe("swarm hub", () => {
     hub.close();
   });
 
-  it("serves the existing run poll through the serve credential", async () => {
-    const { hub, mount, close } = createSwarmMount({ ownerId: "server-a" });
-    hub.enqueue({
-      swarmId: "default",
-      nodeId: "node-a",
-      subtaskId: "task-a",
-      kind: "run",
-      payload: { id: "run-1", status: "queued" },
-    });
-    const request = context("/runs/claim-next", { workerId: "worker-a" });
-    await mount.handle(request);
-    expect(request.answer).toEqual({ record: { id: "run-1", status: "queued" } });
+  it("does not take over the run poll: a member leased there could never be settled", () => {
+    const { mount, close } = createSwarmMount({ ownerId: "server-a" });
+    expect(mount.matches(context("/runs/claim-next", {}))).toBe(false);
     close();
   });
+
   it("creates a swarm only for the operator, also when the hub holds no operator token", async () => {
     const { hub, mount, close } = createSwarmMount();
     const create = async (principal: ServeMountContext["principal"]) => {
       const request = context("/swarm/v1/swarms", { swarmId: "alpha", token: "t" }, principal);
-      Object.assign(request.req, { headers: {} });
       await mount.handle(request);
       return hub.authorize("alpha", "t");
     };

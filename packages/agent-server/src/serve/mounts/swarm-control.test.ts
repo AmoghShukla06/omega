@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { createSwarmHubControl, type JsonObject } from "@omega/core";
 import { SocietyBoardModel, type SocietyBoardEvent } from "@omega/studio-protocol";
 import { swarmReceiptHash } from "./swarm-control.js";
-import { createSwarmMount, type SwarmHub, type SwarmLease } from "./swarm.js";
+import {
+  createSwarmMount,
+  type SwarmHub,
+  type SwarmLease,
+  type SwarmSteerNote,
+} from "./swarm.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
 const NOTE = "check the failing assertion first";
@@ -32,6 +37,7 @@ async function call(
       ...(caller.bearer === undefined ? {} : { authorization: `Bearer ${caller.bearer}` }),
       "x-omega-actor": "someone-else",
     },
+    socket: { remoteAddress: "127.0.0.1" },
   }) as unknown as ServeMountContext["req"];
   let answer: { status: number; body: Record<string, unknown> } = { status: 0, body: {} };
   await mount.handle({
@@ -39,7 +45,7 @@ async function call(
     pathname,
     studioPage: false,
     req,
-    res: { headersSent: false } as unknown as ServeMountContext["res"],
+    res: { headersSent: false, once: () => undefined } as unknown as ServeMountContext["res"],
     cors: {},
     tokenAccepted: true,
     principal: caller.principal,
@@ -91,7 +97,7 @@ function swarm(shardCount = 1): {
 const lease = (hub: SwarmHub, labels?: Record<string, string>): Promise<SwarmLease | undefined> =>
   hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0, ...(labels ? { labels } : {}) });
 
-const beat = (mount: ServeMount, held: SwarmLease) =>
+const beat = (mount: ServeMount, held: SwarmLease, ack?: readonly number[]) =>
   call(
     mount,
     "POST",
@@ -99,7 +105,9 @@ const beat = (mount: ServeMount, held: SwarmLease) =>
     {
       swarmId: "alpha",
       workerId: "worker-a",
-      leases: [{ leaseId: held.leaseId, fence: held.fence }],
+      leases: [
+        { leaseId: held.leaseId, fence: held.fence, ...(ack === undefined ? {} : { ack: [...ack] }) },
+      ],
     },
     WORKER,
   );
@@ -176,7 +184,7 @@ describe("swarm hub member controls", () => {
     close();
   });
 
-  it("a steer note reaches a running member's next input and a queued member's lease, once", async () => {
+  it("a steer note reaches a running member's next input and a queued member's lease, until the worker acks it", async () => {
     const { hub, mount, close, enqueue } = swarm();
     enqueue("member-a");
     enqueue("member-b");
@@ -189,17 +197,16 @@ describe("swarm hub member controls", () => {
 
     // The worker folds what its heartbeat hands over into the member's next model input.
     const handed = (await beat(mount, running)).body as {
-      readonly steer?: Record<string, readonly string[]>;
+      readonly steer?: Record<string, readonly SwarmSteerNote[]>;
     };
-    const nextInput = [
-      String(running.item.payload.objective),
-      ...(handed.steer?.[running.leaseId] ?? []),
-    ];
-    expect(nextInput).toEqual(["do member-a", NOTE]);
-    expect((await beat(mount, running)).body).toEqual({ renewed: 1, lost: 0 });
+    const notes = handed.steer?.[running.leaseId] ?? [];
+    expect(notes).toMatchObject([{ note: NOTE, from: "operator" }]);
+    // An answer lost on the way is no loss: the note comes again until the worker says it has it.
+    expect((await beat(mount, running)).body).toMatchObject({ steer: handed.steer });
+    expect((await beat(mount, running, [notes[0]!.id])).body).toEqual({ renewed: 1, lost: 0 });
 
     await call(mount, "POST", "/swarm/v1/swarms/alpha/members/member-b/steer", { note: NOTE });
-    expect((await lease(hub))?.item.steerNotes).toEqual([NOTE]);
+    expect((await lease(hub))?.item.steerNotes).toMatchObject([{ note: NOTE }]);
     close();
   });
 
@@ -343,6 +350,79 @@ describe("swarm hub member controls", () => {
     close();
   });
 
+  it("reassign and retry of a running member keep its one item, and the hub reports no failure", async () => {
+    const { hub, mount, close, enqueue } = swarm();
+    enqueue("member-a");
+    for (const [verb, body] of [
+      ["retry", {}],
+      ["reassign", { labels: { pool: "gpu" } }],
+    ] as const) {
+      const held = (await lease(hub, { pool: "gpu" }))!;
+      await call(mount, "POST", `/swarm/v1/swarms/alpha/members/member-a/${verb}`, body);
+      expect(hub.results("alpha")).toEqual([]);
+      expect((await beat(mount, held)).body).toMatchObject({ lostLeases: [held.leaseId] });
+    }
+    const moved = (await lease(hub, { pool: "gpu" }))!;
+    expect(moved.item).toMatchObject({ attempts: 0, labels: { pool: "gpu" } });
+    hub.complete({ swarmId: "alpha", leaseId: moved.leaseId, fence: moved.fence });
+    expect(hub.results("alpha")).toMatchObject([{ status: "done" }]);
+    close();
+  });
+
+  it("stopping the swarm ends every queued and running member and refuses new work until release", async () => {
+    const { hub, mount, close, enqueue } = swarm(4);
+    enqueue("running", { nodeId: "n1" });
+    const held = (await lease(hub))!;
+    enqueue("queued", { nodeId: "n2" });
+    const stopped = await call(mount, "POST", "/swarm/v1/swarms/alpha/stop");
+    expect(stopped.body).toMatchObject({ scope: "swarm", status: "delivered" });
+    expect([...(stopped.body.members as string[])].sort()).toEqual([
+      key("running", "n1"),
+      key("queued", "n2"),
+    ]);
+    expect((await beat(mount, held)).body).toMatchObject({ lostLeases: [held.leaseId] });
+    expect(await lease(hub)).toBeUndefined();
+    expect(hub.results("alpha").map((result) => result.error)).toEqual([
+      "stopped_by_operator",
+      "stopped_by_operator",
+    ]);
+    expect(hub.queryMembers("alpha").members.map((member) => member.status)).toEqual([
+      "stopped",
+      "stopped",
+    ]);
+    expect(() => enqueue("late")).toThrow(/stopped/u);
+    await call(mount, "POST", "/swarm/v1/swarms/alpha/release");
+    enqueue("late");
+    expect((await lease(hub))?.item.subtaskId).toBe("late");
+    close();
+  });
+
+  it("stops a member whose lease ran out before any sweep, with a receipt", async () => {
+    let now = 1_000;
+    const { hub, mount, close } = createSwarmMount({ operatorToken: "serve-token", now: () => now });
+    hub.createSwarm("alpha", "swarm-token");
+    hub.enqueue({ swarmId: "alpha", nodeId: "n", subtaskId: "m", kind: "k", payload: {} });
+    await lease(hub);
+    now += 40_000;
+    hub.createSwarm("alpha", "swarm-token");
+    const stopped = await call(mount, "POST", "/swarm/v1/swarms/alpha/members/m/stop");
+    expect(stopped).toMatchObject({ status: 200, body: { status: "delivered" } });
+    expect(hub.receipts("alpha")).toHaveLength(1);
+    expect(hub.results("alpha")).toMatchObject([{ status: "failed" }]);
+    close();
+  });
+
+  it("refuses to steer a member whose worker said it cannot take a note", async () => {
+    const { hub, mount, close, enqueue } = swarm();
+    enqueue("member-a");
+    await hub.lease({ swarmId: "alpha", workerId: "coder", waitMs: 0, steerable: false });
+    expect(
+      await call(mount, "POST", "/swarm/v1/swarms/alpha/members/member-a/steer", { note: NOTE }),
+    ).toMatchObject({ status: 409, body: { error: { code: "steer_unsupported" } } });
+    expect(hub.receipts("alpha")).toEqual([]);
+    close();
+  });
+
   it("names one member when two nodes share its subtask id", async () => {
     const { hub, mount, close, enqueue } = swarm();
     enqueue("first", { nodeId: "n1" });
@@ -358,7 +438,7 @@ describe("swarm hub member controls", () => {
       note: NOTE,
     });
     const next = await lease(hub);
-    expect(next?.item).toMatchObject({ nodeId: "n2", steerNotes: [NOTE] });
+    expect(next?.item).toMatchObject({ nodeId: "n2", steerNotes: [{ note: NOTE }] });
     expect(await lease(hub)).toBeUndefined();
     expect(hub.results("alpha")).toMatchObject([{ taskId: key("first", "n1"), status: "failed" }]);
     close();
@@ -427,10 +507,10 @@ describe("swarm hub member controls", () => {
     await expect(client("serve-token").control({ scope: "swarm", action: "hold" })).resolves.toBe(
       "delivered",
     );
-    expect((await beat(mount, held)).body).toEqual({
+    expect((await beat(mount, held)).body).toMatchObject({
       renewed: 1,
       lost: 0,
-      steer: { [held.leaseId]: [NOTE] },
+      steer: { [held.leaseId]: [{ note: NOTE }] },
     });
     expect(hub.receipts("alpha").map((receipt) => receipt.action)).toEqual(["steer", "hold"]);
     close();

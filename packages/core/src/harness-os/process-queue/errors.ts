@@ -19,6 +19,7 @@ export type WorkQueueErrorCode =
   | "unknown_lease"
   | "stale_lease"
   | "lease_expired"
+  | "not_live"
   | "corrupt_event_log"
   | "lock_timeout"
   | "append_conflict";

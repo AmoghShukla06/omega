@@ -507,7 +507,10 @@ function getContext(
   headers: Record<string, string>,
   response: EventEmitter = sseResponse(),
 ): ServeMountContext & { readonly answer?: unknown } {
-  const req = Object.assign(Readable.from([]), { headers }) as unknown as ServeMountContext["req"];
+  const req = Object.assign(Readable.from([]), {
+    headers,
+    socket: { remoteAddress: "127.0.0.1" },
+  }) as unknown as ServeMountContext["req"];
   let answer: unknown;
   const result = {
     method: "GET",

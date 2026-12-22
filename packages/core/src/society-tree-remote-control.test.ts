@@ -106,6 +106,41 @@ describe("society tree control with a remote hub", () => {
     ).toBe(true);
   });
 
+  it("stops the work on the hub when the whole tree is stopped", async () => {
+    const sent: SocietyRemoteControlRequest[] = [];
+    const control = createSocietyTreeControl({
+      remote: { control: async (request) => (sent.push(request), "delivered") },
+    });
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const pending = runSocietyTree(
+      charter,
+      candidates,
+      { societyId: "remote-run" },
+      {
+        runId: "remote-run",
+        control,
+        maxWallClockMs: 30_000,
+        runtimeOptions: {
+          roleSource: "fixed",
+          decompositionProvider: plan,
+          workerExecutor: ({ signal }) =>
+            new Promise((_resolve, reject) => {
+              markStarted();
+              signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+            }),
+        },
+      },
+    );
+    pending.catch(() => undefined);
+    await started;
+    control.stopAll("wrong plan");
+    await pending.catch(() => undefined);
+    expect(sent).toEqual([{ scope: "swarm", action: "stop", reason: "wrong plan" }]);
+  });
+
   it("answers not_running for retry on a local society and for a hub that refuses", async () => {
     await expect(createSocietyTreeControl().retry("any-task")).resolves.toBe("not_running");
     const control = createSocietyTreeControl({

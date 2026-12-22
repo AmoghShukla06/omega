@@ -63,7 +63,7 @@ export interface WorkQueueMutationEvent {
   readonly leaseId?: string;
   /** Present on `failed`/`dead_lettered`/`expired`: the failure message. */
   readonly error?: string;
-  /** Present on `rescheduled`/`expired`/`dead_lettered`: why (`budget_pressure`, `worker_deferred`, `lease_expired`, `retries_exhausted`). */
+  /** Present on `rescheduled`/`expired`/`dead_lettered`: why (`budget_pressure`, `worker_deferred`, `requeued`, `canceled`, `lease_expired`, `retries_exhausted`). */
   readonly reason?: string;
 }
 

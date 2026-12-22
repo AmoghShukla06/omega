@@ -160,14 +160,18 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
   }
 
   replace(events: readonly WorkQueueEvent[]): void {
-    const params: unknown[] = [this.streamId];
+    const params: unknown[] = [this.streamId, events[0]?.seq ?? Number.MAX_SAFE_INTEGER];
     const values = events.map((event) => {
       const offset = params.length;
       params.push(...insertParams(event, this.streamId));
       return `(${INSERT_VALUES.replace(/\$(\d+)/g, (_match, indexText: string) => `$${offset + Number(indexText)}`)})`;
     });
     const insert = values.length === 0 ? "" : ` INSERT INTO ${this.tableRef} (${INSERT_COLUMNS}) VALUES ${values.join(", ")};`;
-    this.client.query(`BEGIN; DELETE FROM ${this.tableRef} WHERE stream_id = $1;${insert} COMMIT;`, params);
+    try {
+      this.client.query(`BEGIN; DELETE FROM ${this.tableRef} WHERE stream_id = $1 AND event_seq < $2;${insert} COMMIT;`, params);
+    } catch (error) {
+      throw events[0] === undefined ? error : this.conflictOr(error, events[0]);
+    }
   }
 
   /**

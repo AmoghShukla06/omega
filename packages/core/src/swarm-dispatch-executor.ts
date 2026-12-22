@@ -82,6 +82,8 @@ export interface SwarmDispatchHubClient {
       "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey" | "signal"
     >,
   ): Promise<SwarmDispatchResult | string>;
+  /** The planner stopped waiting for this item: it must not start, and a worker already running it must stop. */
+  cancel?(request: Pick<SwarmDispatchRequest, "swarmId" | "idempotencyKey">): unknown;
   /** Routes the remote member's asks and delegations to `handler` until the returned function is called. */
   serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
 }
@@ -113,6 +115,31 @@ function createAdmission(limit: number): <T>(run: () => Promise<T>) => Promise<T
       else active -= 1;
     }
   };
+}
+
+/** One dispatched key and the callers that share its result. */
+interface SharedCall {
+  readonly result: Promise<string>;
+  readonly stop: AbortController;
+  waiting: number;
+}
+
+/** Waits for a shared call as one caller. The call itself is stopped only when its last caller has gone. */
+function join(call: SharedCall, signal: AbortSignal | undefined, abandoned: () => void): Promise<string> {
+  call.waiting += 1;
+  if (signal === undefined) return call.result;
+  return new Promise((resolve, reject) => {
+    const leave = (): void => {
+      reject(signal.reason);
+      call.waiting -= 1;
+      if (call.waiting > 0) return;
+      abandoned();
+      call.stop.abort(signal.reason);
+    };
+    if (signal.aborted) return leave();
+    signal.addEventListener("abort", leave, { once: true });
+    call.result.then(resolve, reject).finally(() => signal.removeEventListener("abort", leave));
+  });
 }
 
 /** The subtask id of this call: the first run keeps the plain id, a revision names its round. */
@@ -175,6 +202,7 @@ function relayHandlerOf(context: SocietyWorkerExecutorContext): SwarmMemberRelay
  *
  * Each call becomes one hub item, keyed `${swarmId}/${nodeId}/${subtaskId}`. A second call with the same key
  * shares the first call's result instead of enqueueing again; a key whose call failed may be tried again.
+ * A caller that aborts stops waiting; when the last one does, the item is cancelled on the hub too.
  * The in-process fan-out ceiling (32) does not apply: this executor's width is the `remote` profile.
  */
 export function createSwarmDispatchExecutor(
@@ -186,7 +214,7 @@ export function createSwarmDispatchExecutor(
       ? undefined
       : Math.min(options.maxInFlight, OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY);
   const admit = createAdmission(resolveRemoteFanOutConcurrency(width, "swarm maxInFlight"));
-  const calls = new Map<string, Promise<string>>();
+  const calls = new Map<string, SharedCall>();
 
   return (input) => {
     const swarmId = options.swarmId ?? input.societyId;
@@ -194,7 +222,10 @@ export function createSwarmDispatchExecutor(
     const subtaskId = effectIdOf(input);
     const idempotencyKey = `${swarmId}/${nodeId}/${subtaskId}`;
     const existing = calls.get(idempotencyKey);
-    if (existing !== undefined) return existing;
+    const abandoned = (): void => void calls.delete(idempotencyKey);
+    if (existing !== undefined) return join(existing, input.signal, abandoned);
+    if (input.signal?.aborted === true) return Promise.reject(input.signal.reason);
+    const stop = new AbortController();
 
     const request: SwarmDispatchRequest = {
       kind: SWARM_SUBTASK_KIND,
@@ -205,25 +236,38 @@ export function createSwarmDispatchExecutor(
       requires: options.requires?.(input) ?? { role: input.context.subtask.role },
       maxAttempts: SWARM_SUBTASK_MAX_ATTEMPTS,
       payload: payloadOf(input),
-      ...(input.signal !== undefined ? { signal: input.signal } : {}),
+      signal: stop.signal,
     };
-    const call = admit(async () => {
-      input.signal?.throwIfAborted();
+    const result = admit(async () => {
+      stop.signal.throwIfAborted();
       const stopRelay = hubClient.serveRelay?.(idempotencyKey, relayHandlerOf(input.context));
       try {
         await hubClient.enqueue(request);
         const result = await hubClient.waitForResult(request);
         return typeof result === "string" ? result : result.artifact;
+      } catch (error) {
+        if (stop.signal.aborted) await cancelOnHub(hubClient, request);
+        throw error;
       } finally {
         stopRelay?.();
       }
     });
+    const call: SharedCall = { result, stop, waiting: 0 };
     calls.set(idempotencyKey, call);
-    call.catch(() => {
+    result.catch(() => {
       if (calls.get(idempotencyKey) === call) calls.delete(idempotencyKey);
     });
-    return call;
+    return join(call, input.signal, abandoned);
   };
+}
+
+/** The caller's own abort is what it hears; a hub that cannot be reached now ends the item with its lease. */
+async function cancelOnHub(hub: SwarmDispatchHubClient, request: SwarmDispatchRequest): Promise<void> {
+  try {
+    await hub.cancel?.(request);
+  } catch {
+    // Nothing more this planner can do.
+  }
 }
 
 /** One entry of the hub's result stream (`GET /swarm/v1/swarms/{id}/results`). */
@@ -249,6 +293,8 @@ export interface SwarmHubPort {
   }): unknown;
   /** Settled items after `after` in sequence order. */
   results(swarmId: string, after?: number): readonly SwarmHubResult[];
+  /** End the queued or running item with this idempotency key; a settled one is left as it is. */
+  cancel?(swarmId: string, idempotencyKey: string): unknown;
 }
 
 /** A dispatch client on a hub, plus the entry point the hub uses to deliver a remote member's ask. */
@@ -335,6 +381,7 @@ export function createSwarmHubDispatchClient(
         maxAttempts: request.maxAttempts,
       });
       const reader = readerOf(request.swarmId);
+      reader.early.delete(request.idempotencyKey);
       reader.open.add(request.idempotencyKey);
       // A repeat of a key that already settled: its result may sit behind the cursor, so read from the start once.
       const { deduped, item } = (queued ?? {}) as { deduped?: boolean; item?: { state?: string } };
@@ -353,6 +400,7 @@ export function createSwarmHubDispatchClient(
       return new Promise<SwarmDispatchResult>((resolve, reject) => {
         const onAbort = (): void => {
           reader.waiters.delete(idempotencyKey);
+          reader.open.delete(idempotencyKey);
           reject(signal?.reason ?? new Error("The swarm subtask was stopped."));
         };
         if (signal?.aborted === true) return onAbort();
@@ -369,6 +417,8 @@ export function createSwarmHubDispatchClient(
         if (reader.timer === undefined) read(swarmId, reader);
       });
     },
+
+    cancel: ({ swarmId, idempotencyKey }) => hub.cancel?.(swarmId, idempotencyKey),
 
     serveRelay(idempotencyKey, handler) {
       relays.set(idempotencyKey, handler);

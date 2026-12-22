@@ -219,6 +219,17 @@ interface BoardState {
   readonly nextSequenceByRun: Map<string, number>;
   readonly subscribers: Set<BoardSubscriber>;
   latestId?: string;
+  /** Events stored since the last stored snapshot. */
+  logged: number;
+}
+
+/** What a restarted hub needs besides the newest events: the folded board up to `eventSeq`. */
+interface StoredBoard {
+  readonly eventSeq: number;
+  readonly snapshot: SocietyBoardSnapshot;
+  readonly appliedByRun: readonly (readonly [string, number])[];
+  readonly nextSequenceByRun: readonly (readonly [string, number])[];
+  readonly latestId?: string;
 }
 
 function snapshotForView(state: BoardState, view: SwarmBoardView): SocietyBoardSnapshot {
@@ -404,7 +415,14 @@ class BoardSubscriber implements SwarmBoardSubscription {
 
 interface BoardLog {
   append(swarmId: string, event: SocietyTreeStreamEvent): void;
-  load(): Iterable<{ readonly swarmId: string; readonly event: SocietyTreeStreamEvent }>;
+  boards(): Iterable<{ readonly swarmId: string; readonly board: StoredBoard }>;
+  events(): Iterable<{
+    readonly seq: number;
+    readonly swarmId: string;
+    readonly event: SocietyTreeStreamEvent;
+  }>;
+  /** Keep `board` for everything stored so far and drop all but the newest `keep` events. */
+  compact(swarmId: string, board: Omit<StoredBoard, "eventSeq">, keep: number): void;
   close(): void;
 }
 
@@ -424,6 +442,8 @@ function openBoardLog(databasePath: string): BoardLog {
     readonly DatabaseSync: new (path: string, options?: { timeout?: number }) => SqliteDatabase;
   };
   const db = new DatabaseSync(databasePath, { timeout: 5_000 });
+  // The board is a view the hub can redo from its results; it does not wait for the disk on every progress line.
+  db.exec("PRAGMA synchronous = NORMAL");
   db.exec(`CREATE TABLE IF NOT EXISTS omega_swarm_board_events (
     event_seq INTEGER PRIMARY KEY AUTOINCREMENT,
     swarm_id TEXT NOT NULL,
@@ -431,18 +451,47 @@ function openBoardLog(databasePath: string): BoardLog {
     sequence INTEGER NOT NULL,
     payload_json TEXT NOT NULL,
     UNIQUE (swarm_id, run_id, sequence)
-  )`);
+  );
+  CREATE INDEX IF NOT EXISTS omega_swarm_board_events_by_swarm ON omega_swarm_board_events (swarm_id, event_seq);
+  CREATE TABLE IF NOT EXISTS omega_swarm_board_snapshots (swarm_id TEXT PRIMARY KEY, board_json TEXT NOT NULL)`);
   const insert = db.prepare(
     "INSERT OR IGNORE INTO omega_swarm_board_events (swarm_id, run_id, sequence, payload_json) VALUES (?, ?, ?, ?)",
   );
   const all = db.prepare(
     "SELECT event_seq, swarm_id, payload_json FROM omega_swarm_board_events ORDER BY event_seq ASC",
   );
+  const newest = db.prepare(
+    "SELECT event_seq FROM omega_swarm_board_events WHERE swarm_id = ? ORDER BY event_seq DESC LIMIT 1 OFFSET ?",
+  );
+  const seqAt = (swarmId: string, back: number): number =>
+    Number((newest.all(swarmId, back)[0] as { event_seq?: number } | undefined)?.event_seq ?? 0);
   return {
     append(swarmId, event): void {
       insert.run(swarmId, event.runId, event.sequence, JSON.stringify(event));
     },
-    *load() {
+    *boards() {
+      for (const row of db
+        .prepare("SELECT swarm_id, board_json FROM omega_swarm_board_snapshots")
+        .all() as { swarm_id: string; board_json: string }[])
+        yield { swarmId: row.swarm_id, board: JSON.parse(row.board_json) as StoredBoard };
+    },
+    compact(swarmId, board, keep): void {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare(
+          "INSERT OR REPLACE INTO omega_swarm_board_snapshots (swarm_id, board_json) VALUES (?, ?)",
+        ).run(swarmId, JSON.stringify({ ...board, eventSeq: seqAt(swarmId, 0) }));
+        db.prepare("DELETE FROM omega_swarm_board_events WHERE swarm_id = ? AND event_seq <= ?").run(
+          swarmId,
+          seqAt(swarmId, keep),
+        );
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    *events() {
       for (const row of all.all() as {
         event_seq: number;
         swarm_id: string;
@@ -456,7 +505,11 @@ function openBoardLog(databasePath: string): BoardLog {
         }
         if (event === null || typeof event !== "object" || Array.isArray(event))
           throw new Error(`Corrupt swarm board event ${row.event_seq}.`);
-        yield { swarmId: row.swarm_id, event: event as SocietyTreeStreamEvent };
+        yield {
+          seq: row.event_seq,
+          swarmId: row.swarm_id,
+          event: event as SocietyTreeStreamEvent,
+        };
       }
     },
     close(): void {
@@ -481,6 +534,7 @@ export function createSwarmBoardStore(options: SwarmBoardStoreOptions = {}): Swa
       appliedByRun: new Map(),
       nextSequenceByRun: new Map(),
       subscribers: new Set(),
+      logged: 0,
     };
     boards.set(swarmId, state);
     return state;
@@ -501,9 +555,45 @@ export function createSwarmBoardStore(options: SwarmBoardStoreOptions = {}): Swa
     state.latestId = eventId(event);
     state.model.apply(event as SocietyBoardEvent);
     for (const subscriber of state.subscribers) subscriber.publish(event);
+    state.logged += 1;
+    // The log holds a snapshot and at most about two rings of events, however long the swarm runs. A large board waits
+    // for more events, so a snapshot's cost stays spread over the events that made it.
+    if (durable && log !== undefined && state.logged >= Math.max(ringSize, 2 * state.model.members.size))
+      compact(state, log);
     return true;
   };
-  for (const record of log?.load() ?? []) apply(stateFor(record.swarmId), record.event, false);
+  const compact = (state: BoardState, to: BoardLog): void => {
+    state.logged = 0;
+    try {
+      to.compact(
+        state.swarmId,
+        {
+          snapshot: state.model.snapshot(),
+          appliedByRun: [...state.appliedByRun],
+          nextSequenceByRun: [...state.nextSequenceByRun],
+          ...(state.latestId === undefined ? {} : { latestId: state.latestId }),
+        },
+        ringSize,
+      );
+    } catch {
+      // The events are all still stored; the next full ring compacts them.
+    }
+  };
+  const folded = new Map<string, number>();
+  for (const { swarmId, board } of log?.boards() ?? []) {
+    const state = stateFor(swarmId);
+    state.model.restore(board.snapshot);
+    for (const [run, sequence] of board.appliedByRun) state.appliedByRun.set(run, sequence);
+    for (const [run, sequence] of board.nextSequenceByRun) state.nextSequenceByRun.set(run, sequence);
+    if (board.latestId !== undefined) state.latestId = board.latestId;
+    folded.set(swarmId, board.eventSeq);
+  }
+  for (const { seq, swarmId, event } of log?.events() ?? []) {
+    const state = stateFor(swarmId);
+    // The snapshot already holds an older event: it only refills the ring that resumes viewers.
+    if (seq <= (folded.get(swarmId) ?? 0)) state.ring.push(event);
+    else apply(state, event, false);
+  }
 
   return {
     ensure(swarmId): void {

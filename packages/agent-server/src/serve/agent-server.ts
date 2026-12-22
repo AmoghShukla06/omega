@@ -491,7 +491,8 @@ async function startWithProjectAuth(
       databasePath: `${path.resolve(options.storePath)}.swarm.sqlite`,
       ownerId: `omega-serve-${process.pid}-${randomBytes(8).toString("hex")}`,
       ...(runStoreUrl === undefined ? {} : { mailbox: { postgres: { connectionString: runStoreUrl } } }),
-      ...(isServeTokenDigest(options.token) ? {} : { operatorToken: options.token })
+      ...(isServeTokenDigest(options.token) ? {} : { operatorToken: options.token }),
+      publicOrigin: () => front?.publicOrigin
     });
     const maxConcurrentRuns = resolveServeMaxConcurrentRuns(Object.hasOwn(options, "maxConcurrentRuns") ? options.maxConcurrentRuns : undefined, startEnv);
     const overloadRetryAfterSeconds = resolveServeOverloadRetryAfterSeconds(Object.hasOwn(options, "overloadRetryAfterSeconds") ? options.overloadRetryAfterSeconds : undefined, startEnv);

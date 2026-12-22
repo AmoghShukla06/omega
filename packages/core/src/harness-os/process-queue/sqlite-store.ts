@@ -134,23 +134,20 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
       this.db.exec("COMMIT;");
     } catch (error) {
       try { this.db.exec("ROLLBACK;"); } catch { /* preserve the append error */ }
-      if (/UNIQUE constraint failed|PRIMARY KEY/i.test(error instanceof Error ? error.message : String(error))) {
-        throw new WorkQueueError("append_conflict", `Work-queue event ${events[0]!.seq} was already stored by another writer.`, { seq: events[0]!.seq });
-      }
-      throw error;
+      throw conflictOr(error, events[0]);
     }
   }
 
   replace(events: readonly WorkQueueEvent[]): void {
     try {
       this.db.exec("BEGIN IMMEDIATE;");
-      const deleteStream = this.db.prepare("DELETE FROM omega_work_queue_events WHERE stream_id = ?");
-      deleteStream.run(this.streamId);
+      const deleteOlder = this.db.prepare("DELETE FROM omega_work_queue_events WHERE stream_id = ? AND event_seq < ?");
+      deleteOlder.run(this.streamId, events[0]?.seq ?? Number.MAX_SAFE_INTEGER);
       for (const event of events) this.insert(event);
       this.db.exec("COMMIT;");
     } catch (error) {
       try { this.db.exec("ROLLBACK;"); } catch { /* preserve the replace error */ }
-      throw error;
+      throw conflictOr(error, events[0]);
     }
   }
 
@@ -191,6 +188,12 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
       { databasePath: this.databasePath, rowIndex: index, eventSeq: String(seq ?? index) }
     );
   }
+}
+
+/** A sequence number another writer already stored is an `append_conflict`; any other error is itself. */
+function conflictOr(error: unknown, event: WorkQueueEvent | undefined): unknown {
+  if (event === undefined || !/UNIQUE constraint failed|PRIMARY KEY/i.test(error instanceof Error ? error.message : String(error))) return error;
+  return new WorkQueueError("append_conflict", `Work-queue event ${event.seq} was already stored by another writer.`, { seq: event.seq });
 }
 
 function setupWorkQueueEventSchema(db: WorkQueueSqliteDatabase): void {

@@ -220,6 +220,8 @@ export interface ListWorkFilter {
 export interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
   /** Keep settled snapshots newer than this age. Defaults to zero (only queued/leased survive). */
   readonly settledEventRetentionMs?: number;
+  /** Also keep a settled item this answers true for, whatever its age (say, one not yet copied elsewhere). */
+  readonly keep?: (item: WorkQueueItem) => boolean;
 }
 
 /** Construction options for `createWorkQueue`. */
@@ -313,7 +315,10 @@ export interface WorkQueueEventStore {
   appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
   /** Persist a bounded group atomically when the backend supports transactions. */
   appendBatch?(events: readonly WorkQueueEvent[]): void;
-  /** Replace one stream with a checkpoint and discard settled history atomically. */
+  /**
+   * Replace one stream with a checkpoint and discard settled history atomically. Remove only events older than the
+   * first replacement: when another writer already stored one at or after it, change nothing and throw `append_conflict`.
+   */
   replace?(events: readonly WorkQueueEvent[]): void;
   /** Release the backend's resources. */
   close?(): void;
@@ -329,7 +334,7 @@ export interface WorkQueue {
   /** Submit work. A duplicate (tenantId, `idempotencyKey`) against a LIVE item returns it with `deduped: true`. */
   enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
   /**
-   * Sweep expired leases, then grant the scheduler's pick to `workerId` under a visibility
+   * Sweep expired leases (only `options.tenantId`'s when it is given), then grant the scheduler's pick to `workerId` under a visibility
    * timeout. Throttled picks are rescheduled (durable `rescheduled` event) and the next
    * candidate is tried. Returns undefined when nothing is leasable right now.
    */
@@ -350,10 +355,20 @@ export interface WorkQueue {
    * such as human approval where the effect has not failed and the queue lease must not span human time.
    */
   defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
-  /** Return every over-deadline leased item to `queued` (attempts+1) or `dead`. Returns those affected. */
-  expireLeases(options?: WorkQueueTimeOptions): readonly WorkQueueItem[];
+  /**
+   * Put a queued or leased item back in the queue in ONE event, whoever holds it: its lease ends (the holder's next
+   * call throws `stale_lease`), no attempt is consumed, and it keeps its id, key and any backoff-free turn. `payload`
+   * replaces the item's data. An item that is not live throws `not_live`.
+   */
+  requeue(itemId: string, reason: string, options?: WorkQueueTimeOptions & { readonly payload?: JsonObject }): WorkQueueItem;
+  /** Settle a queued or leased item as `failed` in ONE event, whoever holds it, and release its key. Not live throws `not_live`. */
+  cancel(itemId: string, reason: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+  /** Return every over-deadline leased item (of `tenantId`, when given) to `queued` (attempts+1) or `dead`. Returns those affected. */
+  expireLeases(options?: WorkQueueTimeOptions & { readonly tenantId?: string }): readonly WorkQueueItem[];
   /** The item with this queue id, if any. */
   get(id: string): WorkQueueItem | undefined;
+  /** The item a lease currently holds, even past its deadline while no sweep has reclaimed it. */
+  getByLease(leaseId: string): WorkQueueItem | undefined;
   /**
    * The single live (queued/leased/done) item for a (tenantId, key) pair, if any. Dedup is
    * per-tenant: pass the SAME `tenantId` the submission carried, or omit it for untenanted work.
