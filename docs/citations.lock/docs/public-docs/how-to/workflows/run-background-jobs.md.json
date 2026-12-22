@@ -20,7 +20,7 @@
       "packages/core/src/runs.ts:581-744": [{ "text": "export class FileDurableRunStore implements DurableRunStore {", "sha": "2f6b0d1b8c0c" }],
       "packages/core/src/runs.ts:791-915": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "9835feb22765" }, { "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "9835feb22765" }],
       "packages/core/src/runs.ts:925-1226": [{ "text": "async dispatch(id: string, options: DurableRunDispatchOptions = {}): Promise<DurableRunRecord> {", "sha": "3efe5602d695" }],
-      "packages/core/src/sqlite.ts:1637-1648": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
+      "packages/core/src/sqlite.ts:1626-1637": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
     }
   }
 }

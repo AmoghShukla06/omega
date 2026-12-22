@@ -10,6 +10,7 @@
       "packages/core/src/cohere-chat.ts:127-134": [{ "text": "export class CohereChatProvider implements ModelProvider {", "sha": "5666b1543912" }],
       "packages/core/src/cohere-chat.ts:217-226": [{ "text": "private body(request: ModelRequest, stream: boolean, names: NativeToolNames): JsonObject {", "sha": "5668c265411e" }],
       "packages/core/src/cohere-chat.ts:217-248": [{ "text": "private body(request: ModelRequest, stream: boolean, names: NativeToolNames): JsonObject {", "sha": "31fce509a83e" }],
+      "packages/core/src/cohere-chat.ts:240-241": [{ "text": "...(request.temperature !== undefined ? { temperature: request.temperature } : {}),", "sha": "2ceb54911772" }],
       "packages/core/src/cohere-chat.ts:250-255": [{ "text": "private thinkingField(request: ModelRequest): JsonObject | undefined {", "sha": "af48456c394e" }],
       "packages/core/src/cohere-chat.ts:263-282": [{ "text": "/**", "sha": "9c78ed601b01" }, { "text": "/**", "sha": "9c78ed601b01" }],
       "packages/core/src/cohere-chat.ts:284-322": [{ "text": "/** One Omega message as a Cohere v2 message. */", "sha": "77fcfbcf3b0b" }],
@@ -25,7 +26,9 @@
       "packages/core/src/native-protocol-routes.ts:32-45": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "b2310df0ebb3" }],
       "packages/core/src/native-provider-support.ts:22-27": [{ "text": "export function nativeRequestSignal(callerSignal: AbortSignal | undefined, timeoutMs: number | undefined): AbortSignal | undefined {", "sha": "93df48bba1d3" }],
       "packages/core/src/native-provider-support.ts:40-66": [{ "text": "export function sanitizeNativeToolName(name: string): string {", "sha": "83fcdd19f2e2" }],
-      "packages/core/src/native-provider-support.ts:80-83": [{ "text": "/** The error a native provider throws for a non-2xx answer; `status` lets `isTransientModelError` read it. */", "sha": "2bc1beb5a0c7" }]
+      "packages/core/src/native-provider-support.ts:80-83": [{ "text": "/** The error a native provider throws for a non-2xx answer; `status` lets `isTransientModelError` read it. */", "sha": "2bc1beb5a0c7" }],
+      "packages/core/src/runtime.ts:5426-5428": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
+      "packages/core/src/runtime.ts:5439-5447": [{ "text": "...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),", "sha": "8eca873fa73b" }]
     }
   }
 }

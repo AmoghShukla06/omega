@@ -9,14 +9,15 @@
       "packages/core/src/contexts.ts:339-344": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "c6a7b3ace25d" }],
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
       "packages/core/src/framework.ts:2996-3002": [{ "text": "): Promise<RunOutput> {", "sha": "682f64ee7b57" }],
-      "packages/core/src/runtime.ts:2363": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
-      "packages/core/src/runtime.ts:2752": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9719-9768": [{ "text": "}", "sha": "062e5467b22d" }],
-      "packages/memory/src/stores/memory.ts:13154-13165": [{ "text": "", "sha": "749aced4c94a" }],
-      "packages/memory/src/stores/memory.ts:13201-13211": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }, { "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
-      "packages/memory/src/stores/memory.ts:4165-4169": [{ "text": "*/", "sha": "c83de44cf775" }],
-      "packages/memory/src/stores/memory.ts:4548-4554": [{ "text": "}", "sha": "d67f7da672c2" }],
-      "packages/memory/src/stores/memory.ts:5042-5053": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "56f8dadfa4aa" }]
+      "packages/core/src/runtime.ts:2417": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
+      "packages/core/src/runtime.ts:2754": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
+      "packages/core/src/runtime.ts:9721-9770": [{ "text": "}", "sha": "062e5467b22d" }],
+      "packages/memory/src/stores/memory.ts:13161-13172": [{ "text": "", "sha": "749aced4c94a" }],
+      "packages/memory/src/stores/memory.ts:13208-13218": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
+      "packages/memory/src/stores/memory.ts:13239-13249": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],
+      "packages/memory/src/stores/memory.ts:4203-4207": [{ "text": "this.recordOperation(\"record.put\", {", "sha": "7d29066c03f2" }],
+      "packages/memory/src/stores/memory.ts:4584-4590": [{ "text": "this.recordOperation(\"record.delete\", {", "sha": "3ece00b0f320" }],
+      "packages/memory/src/stores/memory.ts:5078-5085": [{ "text": "const document = {", "sha": "b989e274d116" }]
     }
   }
 }

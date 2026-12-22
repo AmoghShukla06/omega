@@ -106,7 +106,7 @@ The body also gets the call's id as an extra `callId` field in its input, which 
 
 <details><summary>Source</summary>
 
-The validator and the keywords it covers: `packages/core/src/tool-contract.ts:61-69`. The registry runs it before the body and returns `ok: false` with `Invalid input for <tool>: …` (`packages/core/src/tools.ts:631-665`), and the runtime calls that check before approval or execution (`packages/core/src/runtime.ts:7226-7244`). A failed result reaches the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7255-7264`). The body is called with `{ ...call.arguments, callId }` (`packages/core/src/runtime.ts:8281-8283`). Validation is on unless `validateToolInput` is `false` (`packages/core/src/runtime.ts:1634-1638`).
+The validator and the keywords it covers: `packages/core/src/tool-contract.ts:61-69`. The registry runs it before the body and returns `ok: false` with `Invalid input for <tool>: …` (`packages/core/src/tools.ts:631-665`), and the runtime calls that check before approval or execution (`packages/core/src/runtime.ts:7228-7246`). A failed result reaches the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7257-7266`). The body is called with `{ ...call.arguments, callId }` (`packages/core/src/runtime.ts:8283-8285`). Validation is on unless `validateToolInput` is `false` (`packages/core/src/runtime.ts:1633-1637`).
 
 </details>
 
@@ -183,7 +183,7 @@ export async function runPricingAgent({
 
 <details><summary>Source</summary>
 
-The option, its default and the final no-tools turn: `packages/core/src/runtime.ts:1694-1702`, `packages/core/src/runtime.ts:2381`, `packages/core/src/runtime.ts:4525-4527`. A tool call on the final turn is refused once, then the run fails (`packages/core/src/runtime.ts:6132-6145`). Usage is summed per field over the run's model calls (`packages/core/src/runtime.ts:4039-4050`).
+The option, its default and the final no-tools turn: `packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:2383`, `packages/core/src/runtime.ts:4527-4529`. A tool call on the final turn is refused once, then the run fails (`packages/core/src/runtime.ts:6134-6147`). Usage is summed per field over the run's model calls (`packages/core/src/runtime.ts:4041-4052`).
 
 </details>
 
@@ -207,7 +207,7 @@ The option, its default and the final no-tools turn: `packages/core/src/runtime.
 
 <details><summary>Source</summary>
 
-The validator's supported keywords: `packages/core/src/tool-contract.ts:61-69`. The validation option applies to newly created registries (`packages/core/src/runtime.ts:2102-2113`). `createOmega` normalizes the app's tools and adds agent tools to that registry (`packages/core/src/framework.ts:1757`, `packages/core/src/framework.ts:1818-1820`); arrays and live tool sources validate unless `validateToolInput` is `false`, while an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:5515-5527`).
+The validator's supported keywords: `packages/core/src/tool-contract.ts:61-69`. The validation option applies to newly created registries (`packages/core/src/runtime.ts:2104-2115`). `createOmega` normalizes the app's tools and adds agent tools to that registry (`packages/core/src/framework.ts:1757`, `packages/core/src/framework.ts:1818-1820`); arrays and live tool sources validate unless `validateToolInput` is `false`, while an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:5515-5527`).
 
 </details>
 

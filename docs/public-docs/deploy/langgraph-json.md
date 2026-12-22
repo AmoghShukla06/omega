@@ -189,8 +189,8 @@ The Python bridge's configured-graph path accepts only `graphs`, an optional str
 
 - Metadata import and HTTP options: `packages/studio/src/langgraph/config.ts:219-272`.
 - JavaScript launch settings: `packages/studio/src/project/foreign-sources.ts:351-387`.
-- Bundle exclusion and dotenv preflight: `packages/agent-server/src/deploy/bundle.ts:138-163`; `packages/agent-server/src/deploy/bundle.ts:358-359`; `packages/agent-server/src/deploy/bundle.test.ts:140-152`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
-- Shell precedence and bridge environment: `packages/studio/src/boundary/protected-project-loader.ts:474-486`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
+- Bundle exclusion and dotenv preflight: `packages/agent-server/src/deploy/bundle.ts:159-184`; `packages/agent-server/src/deploy/bundle.ts:340-341`; `packages/agent-server/src/deploy/bundle.test.ts:140-152`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
+- Shell precedence and bridge environment: `packages/studio/src/boundary/protected-project-loader.ts:478-490`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
 - HTTP settings parsing and refusals: `packages/studio/src/langgraph/http-config.ts:52-107`.
 - CORS and route groups: `packages/agent-server/src/serve/origin-policy.ts:36-90`; `packages/agent-server/src/serve/disabled-groups.ts:18-36`.
 - Header selection and Python-only forwarding: `packages/studio/src/threads/configurable-headers.ts:21-34`; `packages/studio-adapter-bridge/src/events.ts:220-232`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:54-65`.
