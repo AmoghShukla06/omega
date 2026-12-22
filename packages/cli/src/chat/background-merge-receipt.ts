@@ -1,8 +1,5 @@
 import type { ChatBackgroundRuntime } from "./background-runtime.js";
-import type {
-  ChatBackgroundArtifact,
-  ChatBackgroundMergeEditDelta
-} from "./background-tasks.js";
+import { formatMergePending, type ChatBackgroundArtifact, type ChatBackgroundMergeEditDelta } from "./background-tasks.js";
 
 export interface ChatPendingBackgroundMerge {
   readonly taskId: string;
@@ -41,5 +38,7 @@ export function formatChatBackgroundMergeReceiptNotice(
     return undefined;
   }
   const editCount = latestReceipt.edits.length;
-  return `merge receipt: ${latestReceipt.id} · ${latestReceipt.status} · ${editCount} file edit${editCount === 1 ? "" : "s"}`;
+  const pending = formatMergePending(latestReceipt);
+  const kept = pending.length > 0 ? `; the task's checkout is kept, run /merge-task ${latestReceipt.taskId} for them` : "";
+  return `merge receipt: ${latestReceipt.id} · ${latestReceipt.status} · ${editCount} file edit${editCount === 1 ? "" : "s"}${pending}${kept}`;
 }

@@ -20,6 +20,14 @@ import {
   type ChatSessionBackgroundTaskRecord
 } from "./session-controls.js";
 
+/** What a merge left out, for its receipt line; empty when it left nothing out. */
+export function formatMergePending(receipt: Pick<ChatBackgroundMergeReceipt, "pending">): string {
+  const pending = receipt.pending ?? [];
+  if (pending.length === 0) return "";
+  const shown = `${pending.slice(0, 5).join(", ")}${pending.length > 5 ? ` and ${pending.length - 5} more` : ""}`;
+  return ` · ${pending.length} file${pending.length === 1 ? "" : "s"} not merged yet (${shown})`;
+}
+
 export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
 export type ChatBackgroundTaskStatus = "running" | "done" | "failed" | "stale" | "cancelled";
@@ -70,6 +78,8 @@ export interface ChatBackgroundMergeReceipt {
   readonly turn: number;
   readonly status: "applied" | "no_changes";
   readonly edits: readonly ChatBackgroundMergeEdit[];
+  /** Files the lane changed that the workspace did not hold after this merge, from the repository root. */
+  readonly pending?: readonly string[];
 }
 
 export interface ChatBackgroundMergeEdit {
@@ -579,7 +589,9 @@ export function nextBackgroundTaskOrdinal(tasks: readonly ChatBackgroundTask[]):
 export function appendBackgroundMergeReceipt(
   artifact: ChatBackgroundArtifact,
   turn: number,
-  deltas: readonly ChatBackgroundMergeEditDelta[]
+  deltas: readonly ChatBackgroundMergeEditDelta[],
+  /** What the lane's files look like against the workspace, when they could be compared. */
+  outcome?: { readonly applied: boolean; readonly pending: readonly string[] }
 ): ChatBackgroundArtifact {
   const edits = deltas.map((delta) => {
     const diff = lineDiffCounts(delta.before ?? "", delta.after);
@@ -596,8 +608,9 @@ export function appendBackgroundMergeReceipt(
     taskId: artifact.taskId,
     mergedAt: new Date().toISOString(),
     turn,
-    status: edits.length > 0 ? "applied" : "no_changes",
-    edits
+    status: (outcome?.applied ?? edits.length > 0) ? "applied" : "no_changes",
+    edits,
+    ...(outcome !== undefined && outcome.pending.length > 0 ? { pending: outcome.pending } : {})
   };
   return {
     ...artifact,
@@ -704,7 +717,7 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
             const edits = receipt.edits.length === 0
               ? "no file edits"
               : receipt.edits.map((edit) => `${edit.path} (-${edit.removedLines} +${edit.addedLines})`).join(", ");
-            return `      ${receipt.id} · turn ${receipt.turn} · ${receipt.status} · ${edits}`;
+            return `      ${receipt.id} · turn ${receipt.turn} · ${receipt.status} · ${edits}${formatMergePending(receipt)}`;
           })
         ]
       : []),

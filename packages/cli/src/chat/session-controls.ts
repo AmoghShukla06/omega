@@ -202,6 +202,7 @@ export interface ChatSessionBackgroundMergeReceipt {
   readonly turn: number;
   readonly status: "applied" | "no_changes";
   readonly edits: readonly ChatSessionBackgroundMergeEdit[];
+  readonly pending?: readonly string[];
 }
 
 export interface ChatSessionBackgroundMergeEdit {
@@ -1497,6 +1498,7 @@ function parseBackgroundMergeReceipt(value: unknown): ChatSessionBackgroundMerge
   const turn = ownField(entry, "turn");
   const status = ownField(entry, "status");
   const edits = parseBackgroundMergeEdits(backgroundArrayField(entry, "edits"));
+  const pending = (backgroundArrayField(entry, "pending") ?? []).filter((file): file is string => typeof file === "string");
   if (id === undefined || artifactId === undefined || taskId === undefined || mergedAt === undefined ||
     typeof turn !== "number" || !Number.isFinite(turn) || (status !== "applied" && status !== "no_changes")) {
     return undefined;
@@ -1508,7 +1510,8 @@ function parseBackgroundMergeReceipt(value: unknown): ChatSessionBackgroundMerge
     mergedAt,
     turn: normalizeNonNegativeInt(turn),
     status,
-    edits
+    edits,
+    ...(pending.length > 0 ? { pending } : {})
   };
 }
 

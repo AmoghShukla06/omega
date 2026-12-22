@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { copyFile, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
@@ -238,6 +238,74 @@ async function newFilesDiff(checkout: string): Promise<{ readonly stat: string |
   } finally {
     await rm(scratchIndex, { force: true }).catch(() => undefined);
   }
+}
+
+/**
+ * Which files the lane changed since it started, committed or not, and which of them the workspace's repository does
+ * not hold yet. A file counts as merged when both sides are the same, or when merging the lane's version in would
+ * change nothing. Undefined when git cannot tell. Paths are from the repository root.
+ */
+export async function compareLaneWithWorkspace(input: {
+  readonly workspaceRoot: string;
+  readonly worktree: Pick<ChatBackgroundWorktree, "path" | "baseRef">;
+}): Promise<{
+  readonly changed: readonly string[];
+  readonly pending: readonly string[];
+  /** Whether a path, as this workspace's file tools name it, is one the lane changed. */
+  readonly edited: (file: string) => boolean;
+} | undefined> {
+  const { path: checkout, baseRef } = input.worktree;
+  const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  if (topLevel === undefined) return undefined;
+  const lines = async (args: readonly string[]): Promise<readonly string[]> =>
+    (await execGit(["-C", checkout, ...args], { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES })).split("\0").filter((file) => file.length > 0);
+  try {
+    const [tracked, added] = await Promise.all([
+      lines(["diff", "--name-only", "--no-renames", "-z", baseRef]),
+      lines(["ls-files", "--others", "--exclude-standard", "-z"])
+    ]);
+    const changed = [...new Set([...tracked, ...added])].sort();
+    const pending: string[] = [];
+    for (const file of changed) {
+      if (!(await workspaceHoldsLaneFile(checkout, baseRef, topLevel, file))) pending.push(file);
+    }
+    const workspace = realpathSync(input.workspaceRoot);
+    const top = realpathSync(topLevel);
+    return { changed, pending, edited: (file) => changed.includes(path.relative(top, path.resolve(workspace, file)).split(path.sep).join("/")) };
+  } catch {
+    return undefined;
+  }
+}
+
+async function workspaceHoldsLaneFile(checkout: string, baseRef: string, topLevel: string, file: string): Promise<boolean> {
+  const [lane, own] = await Promise.all([fileState(path.join(checkout, file)), fileState(path.join(topLevel, file))]);
+  if (lane === undefined || own === undefined) return lane === own;
+  if (lane.mode !== own.mode || lane.content === undefined || own.content === undefined) return false;
+  if (lane.content.equals(own.content)) return true;
+  if (lane.mode === "link" || lane.content.includes(0) || own.content.includes(0)) return false;
+  const scratch = path.join(tmpdir(), `omega-lane-merge-${createIdentifierSuffix()}`);
+  try {
+    await writeFile(scratch, await execGit(["-C", checkout, "show", `${baseRef}:${file}`], { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES }));
+    // It fails on a conflict, and `show` fails on a file that is new in the lane: neither is merged.
+    const merged = await execGit(["merge-file", "-p", path.join(topLevel, file), scratch, path.join(checkout, file)], { cwd: topLevel, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES });
+    return merged === own.content.toString("utf8");
+  } catch {
+    return false;
+  } finally {
+    await rm(scratch, { force: true }).catch(() => undefined);
+  }
+}
+
+/** Undefined when there is no such file; `content` is undefined for what is neither a file nor a link. */
+async function fileState(file: string): Promise<{ readonly mode: "file" | "executable" | "link" | "other"; readonly content: Buffer | undefined } | undefined> {
+  const stats = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+    throw error;
+  });
+  if (stats === undefined) return undefined;
+  if (stats.isSymbolicLink()) return { mode: "link", content: Buffer.from(await readlink(file)) };
+  if (!stats.isFile()) return { mode: "other", content: undefined };
+  return { mode: (stats.mode & 0o100) !== 0 ? "executable" : "file", content: await readFile(file) };
 }
 
 /** The real path of a lane's checkout, when it exists and is one of `bucketDir`'s: a stored record can name any path. */

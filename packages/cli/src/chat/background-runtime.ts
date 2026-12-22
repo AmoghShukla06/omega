@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { existsSync } from "node:fs";
 import { hasControlPromptTransport, withConfirmSignal } from "./terminal-io.js";
 import {
   LocalSandbox,
@@ -61,6 +62,7 @@ import {
 import {
   backgroundWorktreeBucket,
   backgroundWorktreeSessionDirName,
+  compareLaneWithWorkspace,
   laneCheckoutPath,
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
@@ -1396,12 +1398,24 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task === undefined || artifact === undefined || artifact.id !== receiptInput.artifactId) {
       return undefined;
     }
-    const receiptArtifact = appendBackgroundMergeReceipt(artifact, receiptInput.turn, receiptInput.deltas);
+    // What the turn edited does not say what it merged: compare the lane's files with the workspace. A checkout that is
+    // already gone has nothing to compare or to keep.
+    const lane = task.worktree !== undefined && existsSync(task.worktree.path)
+      ? await compareLaneWithWorkspace({ workspaceRoot: input.workspaceRoot, worktree: task.worktree })
+      : undefined;
+    const keepCheckout = task.worktree !== undefined && existsSync(task.worktree.path) && lane?.pending.length !== 0;
+    const receiptArtifact = appendBackgroundMergeReceipt(task.artifact ?? artifact, receiptInput.turn, receiptInput.deltas, lane === undefined || lane.changed.length === 0 ? undefined : {
+      applied: lane.pending.length === 0 || (receiptInput.deltas.length > 0 && (
+        lane.pending.length < lane.changed.length ||
+        receiptInput.deltas.some((delta) => lane.edited(delta.path))
+      )),
+      pending: lane.pending
+    });
     task.artifact = receiptArtifact;
     task.result = receiptArtifact.result;
     // A no-change review leaves the source payload unmerged; keep it available for another review.
-    // Only an applied receipt releases the checkout under the existing merge cleanup policy.
-    if (task.worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
+    // Only an applied receipt that left nothing out releases the checkout.
+    if (task.worktree !== undefined && !keepCheckout && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
       const released = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
       if (released) {
         delete task.worktree;

@@ -217,6 +217,8 @@ In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>
 
 `/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact, which names every changed and new file and holds the first 6,000 characters of the diff, and can read the files in the lane's checkout until that turn ends. It inspects the workspace and applies the change with the normal tools, so the approval gate and the sandbox decide what lands. The turn ends by answering your original request, not with the merge status alone.
 
+The merge receipt compares the lane's files with your workspace. While some are not merged yet, it names them (`2 files not merged yet (a.ts, b.png)`) and chat keeps the lane's checkout, so `/merge-task <id>` can finish the job. The checkout goes once every change is in your workspace.
+
 Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
 
 | Command | What you see and what to do |

@@ -2,7 +2,20 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent, ToolCall } from "@omega/core";
+import {
+  createOmega,
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
+  type AgentSpec,
+  type DurableRunStore,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+  type ToolCall
+} from "@omega/core";
+import { createChatBackgroundRuntime, type ChatBackgroundRuntime } from "./background-runtime.js";
+import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 
 const SKEPTIC = 'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}';
 
@@ -76,4 +89,37 @@ export class LaneMergeProvider implements ModelProvider {
     if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
     yield { kind: "model.stream.completed", response };
   }
+}
+
+/** A background runtime on `workspace`, on the session `store` already holds or on a new one, as a chat window opens it. */
+export async function laneRuntime(workspace: string, provider: ModelProvider, store: DurableRunStore = new InMemoryDurableRunStore()): Promise<{
+  readonly runtime: ChatBackgroundRuntime;
+  readonly store: DurableRunStore;
+}> {
+  const memory = new InMemoryMemoryStore();
+  const agent: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "fixture", model: provider.id, tools: [] };
+  const sessionId = "lane-session";
+  const sessionRecord = (await store.list())[0] ?? await store.create({
+    agent,
+    input: { input: "", sessionId, workspaceId: "lane-project" },
+    metadata: { chatSessionId: sessionId, projectId: "lane-project" }
+  });
+  const runtime = await createChatBackgroundRuntime({
+    browserOriginPolicy: browserOriginPolicyFromConfig({}),
+    app: createOmega({ providers: [provider], memory }),
+    provider, memory, tools: [], io: { stdout: { write: () => true } }, isTty: false, json: false,
+    sessionStore: store, sessionRecord, sessionId, projectId: "lane-project", workspaceRoot: workspace,
+    getAgentSpec: () => agent, getHistory: () => [], approvedCommandPrefixes: () => [],
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 50))),
+    subagents: [{ id: "coder", name: "Coder", scope: "all", instructions: "Write files." }]
+  });
+  return { runtime, store };
+}
+
+/** Starts one coder lane and waits until it settled. */
+export async function runLane(runtime: ChatBackgroundRuntime): Promise<ChatBackgroundRuntime["tasks"][number]> {
+  await runtime.startBackgroundTaskFromTool({ agentId: "coder", task: "change the files" });
+  const task = runtime.tasks.at(-1)!;
+  await task.promise;
+  return task;
 }
