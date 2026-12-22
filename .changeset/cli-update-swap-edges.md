@@ -10,4 +10,6 @@ Fixed: an update of an npm install no longer loses an optional package without a
 
 Fixed: the free space check looks at the disk npm really uses for its downloads when `cache` is set in an npmrc file.
 
+Fixed: when two accounts share one npm prefix, the background update of one no longer refuses every time because the other account has opened omega. It said that another omega process was running when none was.
+
 Fixed: `omega update --check --background` started outside omega, for example by a script, no longer waits for its own launcher when a proxy such as `HTTPS_PROXY` is set. It never updated then, and stayed for up to 12 hours. The background update that `omega chat` starts was not affected.

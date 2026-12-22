@@ -663,6 +663,23 @@ describe("the launch refresh on a global npm install", () => {
       writeFileSync(path.join(markers, String(pid)), "");
     expect(otherInstallProcesses(method)).toEqual([process.ppid]); // not itself, and not a process that is gone
   });
+  it("asks the process table alone when another account keeps its session markers to itself", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root reads them
+    const { prefix, method, env } = npmInstall();
+    const markers = path.join(prefix, "lib/node_modules/@future-agi/omega/.omega-sessions");
+    mkdirSync(markers, { mode: 0 });
+    expect(otherInstallProcesses(method)).toEqual([]);
+    const steps: PackageManagerStep[] = [];
+    await runPackageManagerUpdate({
+      args: ["--check", "--background"],
+      io: capture(env).io,
+      env,
+      method,
+      seams: seams(steps, { otherInstallProcesses }),
+    });
+    expect(readUpdateCheckState(env)).toMatchObject({ autoUpdatedTo: "1.4.0" });
+  });
+
   it("finds another process running the standalone bundle by its launcher or entry path", async () => {
     if (process.platform !== "linux" && process.platform !== "darwin") return;
     const { root } = npmInstall();

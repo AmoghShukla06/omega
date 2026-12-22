@@ -313,6 +313,28 @@ describe("installing a new version beside the installed one", () => {
     expect(asked).toEqual(["npm", "1.0.0", "npm", "1.0.0"]);
   });
 
+  it("replaces a copy that holds a folder of another account, and deletes all of the old one that it may", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may read and delete everything
+    const at = installed();
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    // As two accounts on one prefix make it: each launcher keeps its process id in a folder of its own account.
+    const closed = (name: string, ...files: string[]): void => {
+      mkdirSync(path.join(live, name));
+      for (const file of files) writeFileSync(path.join(live, name, file), "");
+      chmodSync(path.join(live, name), 0);
+    };
+    closed("a-empty");
+    closed("m-sessions", "4242");
+    const result = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"));
+    expect(result).toMatchObject({ ok: true, version: "1.1.0", replaced: true });
+    expect(run(at.bin, "--version")).toBe("1.1.0");
+    const [left] = readdirSync(at.scope).filter((name) => name !== "omega");
+    const kept = path.join(at.scope, left!, "previous");
+    expect(readdirSync(path.join(at.scope, left!)).sort()).toEqual(["owner", "previous"]);
+    expect(readdirSync(kept)).toEqual(["m-sessions"]);
+    chmodSync(path.join(kept, "m-sessions"), 0o755); // for the clean-up after this test
+  });
+
   it("does not replace an omega command that npm did not make", async () => {
     const at = installed();
     rmSync(at.bin);

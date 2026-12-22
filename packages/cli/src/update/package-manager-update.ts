@@ -402,7 +402,9 @@ function bundleSessionMarkers(installDir: string, self: number): readonly number
   try {
     entries = readdirSync(markerDir);
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT" ? [] : undefined;
+    // Another account's older launcher made this directory for itself alone. Then only the process table can tell.
+    const { code } = error as NodeJS.ErrnoException;
+    return code === "ENOENT" || code === "EACCES" ? [] : undefined;
   }
   return entries
     .map((entry) => /^\d+$/u.test(entry) ? Number(entry) : undefined)

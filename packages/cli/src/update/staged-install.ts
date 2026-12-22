@@ -23,6 +23,7 @@ import {
   readFileSync,
   readlinkSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statfsSync,
   statSync,
@@ -333,11 +334,41 @@ export function npmRetiredPath(from: string): string {
   return path.join(path.dirname(from), `.${path.basename(from)}-${hash.slice(0, 8)}`);
 }
 
+/** Delete `dir` as far as this account may, and say whether all of it is gone. One refused entry does not keep the rest. */
+function removeTree(dir: string): boolean {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+    return true;
+  } catch {
+    // something in it may not be read or deleted: go on entry by entry
+  }
+  try {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) removeTree(full);
+      else attempt(() => rmSync(full, { force: true }));
+    }
+  } catch {
+    // a directory that cannot be read can still be deleted when it is empty
+  }
+  return attempt(() => rmdirSync(dir));
+}
+
+/** Run `action`; false when it failed. */
+function attempt(action: () => void): boolean {
+  try {
+    action();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Remove a staging directory, its marker last: stopped half way, the rest can still be proved to be omega's. */
 function removeStaging(dir: string): void {
-  for (const name of readdirSync(dir))
-    if (name !== STAGING_MARK) rmSync(path.join(dir, name), { recursive: true, force: true });
-  rmSync(dir, { recursive: true, force: true });
+  const rest = readdirSync(dir).filter((name) => name !== STAGING_MARK);
+  if (rest.map((name) => removeTree(path.join(dir, name))).every(Boolean))
+    rmSync(dir, { recursive: true, force: true });
 }
 
 /**
@@ -350,13 +381,7 @@ function clearLeftovers(prefix: string, packageName: string): void {
   if (manifestOf(live).name !== packageName) return;
   const ours = (file: string): boolean => lstatSync(file).uid === process.getuid?.();
   const old = (file: string): boolean => Date.now() - lstatSync(file).ctimeMs > NPM_LEFTOVER_AGE_MS;
-  const attempt = (action: () => void): void => {
-    try {
-      action();
-    } catch {
-      // absent, or not ours to read or remove
-    }
-  };
+  // An attempt fails when the file is absent, or not ours to read or remove.
   attempt(() => {
     for (const name of readdirSync(path.dirname(live))) {
       const pid = regExpExec(STAGING_NAME, name)?.[1];
