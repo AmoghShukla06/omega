@@ -55,8 +55,8 @@ export type SocietyRunRoute = (typeof SOCIETY_RUN_ROUTES)[number];
 
 /**
  * `--max-agents` takes any whole number of at least 1, or `unlimited` (also `0`) for no member limit, on every route.
- * `fixed` and `tree` run the society tree, which seats at most 5 members per team (run-society.ts SOCIETY_TREE_SEATS),
- * so a larger value runs at that limit. `elastic` runs one member per part of the goal, at most `--max-agents` of them,
+ * `fixed` and `tree` run the society tree, whose teams seat 5 members by default (run-society.ts SOCIETY_TREE_SEATS)
+ * and up to `--max-agents` when it is larger. `elastic` runs one member per part of the goal, at most `--max-agents` of them,
  * and at most `--max-concurrent-subtasks` at the same time ({@link societyRunConcurrency}); the rest wait their turn.
  * What protects the machine and the bill is that width and the run's budgets, not the member count.
  */
