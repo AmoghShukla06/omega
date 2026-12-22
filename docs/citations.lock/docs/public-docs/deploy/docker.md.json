@@ -14,7 +14,7 @@
       "packages/cli/src/chat/backend-resolution.ts:376-382": [{ "text": "//", "sha": "86ea3c8c5730" }],
       "packages/cli/src/chat/config.ts:423": [{ "text": "return path.join(connectHomeDir(env), \"config.json\");", "sha": "0cf327496e75" }],
       "packages/cli/src/chat/custom-providers/path.ts:9": [{ "text": "return path.join(connectHomeDir(env), \"providers.json\");", "sha": "f3f08f6f9ae7" }],
-      "packages/cli/src/chat/tui/App.tsx:1351-1355": [{ "text": ".catch(() => dispatch({ type: \"system\", text: safeTuiError(\"TUI-SESSION-002\", \"Session resume\") }));", "sha": "00ab6e939cc0" }],
+      "packages/cli/src/chat/tui/App.tsx:1398-1402": [{ "text": ".catch(() => dispatch({ type: \"system\", text: safeTuiError(\"TUI-SESSION-002\", \"Session resume\") }));", "sha": "00ab6e939cc0" }],
       "packages/cli/src/cli-main.ts:1468-1487": [{ "text": "}", "sha": "add7ac750dff" }],
       "packages/cli/src/cli-main.ts:1471-1490": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }],
       "packages/cli/src/cli-main.ts:1524": [{ "text": "}", "sha": "d10b36aa74a5" }],

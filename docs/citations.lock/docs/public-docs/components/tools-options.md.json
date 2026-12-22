@@ -172,9 +172,9 @@
       "packages/core/src/types.ts:2013-2022": [{ "text": "/**", "sha": "8b0687a4ff3e" }],
       "packages/core/src/types.ts:2063-2098": [{ "text": "* the same name throws.", "sha": "176fba8587f2" }, { "text": "* the same name throws.", "sha": "176fba8587f2" }],
       "packages/core/src/types.ts:2114-2123": [{ "text": "/**", "sha": "85c86ad80825" }],
-      "packages/core/src/types.ts:2824-2828": [{ "text": "/**", "sha": "7b5dba13124e" }],
-      "packages/core/src/types.ts:2829-2832": [{ "text": "* server tool is refused when the spec is validated or run. A `tools` allow list governs function tools only; it does", "sha": "38d43d0dca60" }],
-      "packages/core/src/types.ts:2833-2839": [{ "text": "*/", "sha": "7205c864fc73" }],
+      "packages/core/src/types.ts:2825-2829": [{ "text": "/**", "sha": "7b5dba13124e" }],
+      "packages/core/src/types.ts:2830-2833": [{ "text": "* server tool is refused when the spec is validated or run. A `tools` allow list governs function tools only; it does", "sha": "38d43d0dca60" }],
+      "packages/core/src/types.ts:2834-2840": [{ "text": "*/", "sha": "7205c864fc73" }],
       "packages/core/src/workflow-command.ts:178-226": [{ "text": "export function workflowToolCommand(results: readonly Pick<ToolResult, \"ok\" | \"content\" | \"name\">[], declaresCommand: (name: string) => boolean): WorkflowToolCommand | undefined {", "sha": "b8db4c2ec23e" }, { "text": "export function workflowToolCommand(results: readonly Pick<ToolResult, \"ok\" | \"content\" | \"name\">[], declaresCommand: (name: string) => boolean): WorkflowToolCommand | undefined {", "sha": "b8db4c2ec23e" }],
       "packages/core/src/workflow-command.ts:266-275": [{ "text": "const value = step.kind === \"tool\" ? (step.toolResult?.ok === true && toolDeclared(step.toolResult.name) ? step.toolResult.content : undefined) : outputIsData ? undefined : step.output;", "sha": "edc72d3efc6d" }, { "text": "const value = step.kind === \"tool\" ? (step.toolResult?.ok === true && toolDeclared(step.toolResult.name) ? step.toolResult.content : undefined) : outputIsData ? undefined : step.output;", "sha": "edc72d3efc6d" }]
     }

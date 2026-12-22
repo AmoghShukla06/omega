@@ -521,7 +521,7 @@ The pair uses the same local fixture tool, code, test, publish request and sandb
 
 <details><summary>Source</summary>
 
-The marker: `packages/core/src/society-capability-code.ts:246-282`, the option's default: `packages/core/src/society-runtime.ts:1297-1298`. The tests: `packages/core/src/forge-tests-cannot-fail.test.ts` and `examples/docs/help/hl3/upgrading/capability-marker/capability-marker.test.ts`.
+The marker: `packages/core/src/society-capability-code.ts:246-282`, the option's default: `packages/core/src/society-runtime.ts:1373-1374`. The tests: `packages/core/src/forge-tests-cannot-fail.test.ts` and `examples/docs/help/hl3/upgrading/capability-marker/capability-marker.test.ts`.
 
 </details>
 
@@ -543,7 +543,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:304-313`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9798-9819`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6046-6049`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9819-9840`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6059-6062`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
