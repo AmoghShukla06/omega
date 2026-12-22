@@ -108,7 +108,7 @@
       "packages/cli/src/chat/tui/live-controller.ts:5099-5111": [{ "text": "// Report the skip without notifying or tagging it as a real turn.", "sha": "c25b29cd0a5f" }],
       "packages/cli/src/chat/tui/live-controller.ts:5404-5409": [{ "text": "via: `team: ${event.unitId}`,", "sha": "334867758458" }],
       "packages/cli/src/chat/tui/live-controller.ts:9122": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/chat/tui/live-controller.ts:9736-9770": [{ "text": "const fanOutPlan = societyFanOutPlan({", "sha": "6964b095bc37" }],
+      "packages/cli/src/chat/tui/live-controller.ts:9736-9770": [{ "text": "const fanOutPlan = societyFanOutPlan({", "sha": "cecbb9c9c899" }],
       "packages/cli/src/chat/tui/mock-controller.ts:68-111": [{ "text": "// Society routing (Phase F): when on, `submit` scripts a multi-agent society turn — a live tree that grows", "sha": "152307168eb4" }],
       "packages/cli/src/chat/tui/slash.ts:780-807": [{ "text": "const arg = words[0]?.toLowerCase();", "sha": "73a9a3b867a2" }],
       "packages/cli/src/chat/tui/workflow-task-tree-entry.ts:36-44": [{ "text": "// Under an operator society/elastic route the TUI already runs an in-process team, and \"use the", "sha": "df445e5c939c" }],
