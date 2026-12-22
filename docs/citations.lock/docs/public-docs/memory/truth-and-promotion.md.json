@@ -14,7 +14,7 @@
       "packages/core/src/harness-os/promotion/rules.ts:27-37": [{ "text": "/**", "sha": "f0cef3eef8ac" }],
       "packages/core/src/harness-os/promotion/rules.ts:287-323": [{ "text": "{", "sha": "236d6400e9c7" }],
       "packages/core/src/harness-os/promotion/rules.ts:57-97": [{ "text": "/**", "sha": "72f6da556cec" }],
-      "packages/core/src/runtime.ts:11601-11617": [{ "text": "const required = schema.required;", "sha": "4259c0f97946" }],
+      "packages/core/src/runtime.ts:11603-11619": [{ "text": "const required = schema.required;", "sha": "4259c0f97946" }],
       "packages/memory/src/contracts.ts:1020-1054": [{ "text": "export function createPromotionDecision(input: PromotionDecisionInput): PromotionDecision {", "sha": "b5e7b6f0d52f" }],
       "packages/memory/src/contracts.ts:1056-1094": [{ "text": "function normalizePromotionSubject(subject: PromotionSubjectInput): PromotionSubject {", "sha": "803c1a3b5edb" }],
       "packages/memory/src/contracts.ts:1071-1120": [{ "text": "/** Validate a subject's declared risk tier when present. Throws on any unrecognized value. */", "sha": "6832efdc47f4" }],
