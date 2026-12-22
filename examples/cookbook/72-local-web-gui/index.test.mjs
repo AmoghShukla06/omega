@@ -274,7 +274,7 @@ test("omega web --allow-remote on an address this host cannot bind prints the on
 test("web --help lists every flag and says when OMEGA_CHAT_LIVE applies (W-058)", () => {
   const help = runWeb(["--help"]);
   assert.equal(help.status, 0);
-  assert.match(help.stdout, /^omega web \[--backend echo\|gateway\|vertex\|<vendor> \[--model <id>\]\] \[--spec <file>\] \[--tools all\|core\|none\|<names>\] \[--port <n>\] \[--host <h> \[--allow-remote\]\]\n {4}\[--workspace <dir>\] \[--confine-shell auto\|required\|off\] \[--mind-dir <dir>\]$/m);
+  assert.match(help.stdout, /^omega web \[--backend echo\|gateway\|vertex\|<vendor> \[--model <id>\]\] \[--spec <file>\] \[--tools all\|core\|none\|<names>\] \[--port <n>\] \[--host <h> \[--allow-remote\]\]\n {4}\[--tls-cert <file> --tls-key <file>\] \[--workspace <dir>\] \[--confine-shell auto\|required\|off\] \[--mind-dir <dir>\]$/m);
   // Every help line fits 160 characters: the bin folds a longer usage line onto an indented continuation.
   assert.ok(help.stdout.split("\n").every((line) => line.length <= 160), "no help line is longer than 160 characters");
   assert.match(help.stdout, /^OMEGA_CHAT_LIVE selects the gateway backend only when --backend is not given\.$/m);

@@ -9,6 +9,7 @@
       "packages/core/src/runtime.ts:10145": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
       "packages/core/src/runtime.ts:10230-10232": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
       "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/runtime.ts:11093": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
       "packages/core/src/types.ts:1683-1710": [{ "text": "/** Who and what a run is for: its ids, its agent, and the caller's identity and metadata. */", "sha": "b5095982d87b" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:260-280": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "98eca5d49000" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:345-382": [{ "text": "async indexVectors(): Promise<number> {", "sha": "43825b6c2afc" }],

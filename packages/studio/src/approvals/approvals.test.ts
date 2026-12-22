@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { withStudioToken, type ApprovalDecided, type ApprovalList, type ApprovalRecordV1, type StudioErrorBody } from "@omega/studio-protocol";
+import { STUDIO_COMPONENT_SCHEMAS, validateStudioJsonSchema, withStudioToken, type ApprovalDecided, type ApprovalList, type ApprovalRecordV1, type StudioErrorBody } from "@omega/studio-protocol";
 import { app as pairApp, workflow as pair } from "../../fixtures/studio-fixture/entries/approval-pair.js";
 import type { StudioProject } from "../project/types.js";
 import { startStudioServer, type StudioServerHandle } from "../server.js";
@@ -283,5 +283,27 @@ describe("approvals: a view over the interrupt rows (scripted, deterministic: no
     expect(resolved[0]!.data).toMatchObject({
       kind: "approval.resolved", approval: { id: target.id, status: "resolved", resolution: { decision: "approve", actor: { display: "local user" } } }
     });
+  });
+
+  it("answers every list, get, decide and stream record as the published ApprovalRecordV1, with no field it does not declare", async () => {
+    const server = await start();
+    const { approvals } = await waitingRun(server);
+    const document = { components: { schemas: STUDIO_COMPONENT_SCHEMAS } };
+    const problems = (record: unknown) => validateStudioJsonSchema({ $ref: "#/components/schemas/ApprovalRecordV1" }, record, document);
+    expect(approvals.flatMap(problems)).toEqual([]);
+    const target = approvals[0]!;
+    expect(problems((await call(server, "GET", `/studio/v1/approvals/${encodeURIComponent(target.id)}`)).body)).toEqual([]);
+    const replayed = frames(await streamUntil(await fetch(`${server.url}/studio/v1/approvals/stream`), "studio.replayed"));
+    const requested = replayed.filter((frame) => frame.kind === "approval.requested");
+    expect(requested).toHaveLength(approvals.length);
+    expect(requested.flatMap((frame) => problems(frame.data.approval))).toEqual([]);
+    const live = streamUntil(await fetch(`${server.url}/studio/v1/approvals/stream`, { headers: { "last-event-id": requested.at(-1)!.id! } }), "approval.resolved");
+    const approved = await decide(server, target.id, { decision: "approve" });
+    expect(approved.status).toBe(200);
+    expect(problems(approved.body.approval)).toEqual([]);
+    expect(problems((await decide(server, target.id, { decision: "approve" })).body.approval)).toEqual([]);
+    const resolved = frames(await live).filter((frame) => frame.kind === "approval.resolved");
+    expect(resolved).toHaveLength(1);
+    expect(problems(resolved[0]!.data.approval)).toEqual([]);
   });
 });

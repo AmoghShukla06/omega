@@ -598,4 +598,19 @@ describe("managed governance SDK", () => {
     expect(Number.isSafeInteger(connection.repositoryId) && connection.repositoryId > 0).toBe(true);
     expect(Number.isSafeInteger(catalogRepository.id) && catalogRepository.id > 0).toBe(true);
   });
+
+  it("refuses dot-segment and empty path identifiers without issuing a request", () => {
+    const { transport, calls } = recordingTransport();
+    const organizations = new OmegaOrganizationsResource(transport);
+    const workspaces = new OmegaWorkspaceGovernanceResource(transport);
+
+    for (const bad of [".", "..", " .. ", ""]) {
+      expect(() => organizations.removeMember("org-1", bad)).toThrow(/Invalid path segment/);
+      expect(() => organizations.updateMemberRole("org-1", bad, { role: "member" })).toThrow(/Invalid path segment/);
+      expect(() => organizations.revokeInvite("org-1", bad)).toThrow(/Invalid path segment/);
+      expect(() => organizations.get(bad)).toThrow(/Invalid path segment/);
+      expect(() => workspaces.delete(bad)).toThrow(/Invalid path segment/);
+    }
+    expect(calls).toHaveLength(0);
+  });
 });

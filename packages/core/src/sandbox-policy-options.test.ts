@@ -206,7 +206,9 @@ describe("confineShell", () => {
     const s = make({ confineShell: "required" });
     const report = s.describeConfinement();
     const target = path.join(homeOutside, "req.txt");
-    if (report.shell.writeConfinement === "enforced") {
+    // On Linux, writes confined by Landlock alone are not enough for "required": without the mount namespace it refuses.
+    const mountUnavailable = report.shell.mountNamespace !== undefined && !report.shell.mountNamespace.enforced;
+    if (report.shell.writeConfinement === "enforced" && !mountUnavailable) {
       const r = await s.run(sh(`echo x > ${target}; echo status=$?`));
       expect(existsSync(target)).toBe(false);
       expect(r.stdout + r.stderr).toMatch(/status=[1-9]|denied|not permitted|Operation not permitted/i);

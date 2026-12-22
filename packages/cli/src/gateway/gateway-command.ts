@@ -13,11 +13,12 @@
  * under `<omega home>/gateway/` (outside the working directory, 0700), and messages that start with `/` are answered with a refusal, not run. `--allow-all` stays refused: every
  * admitted turn runs the chat agent's tools in this working directory, so each user is named.
  */
+import { randomUUID } from "node:crypto";
 import { buildSessionKey, createGatewayRunner, createTelegramPoller, type GatewayBrain } from "@omega/gateway";
 import { parseGatewayConfig, gatewayIsAllowed, type GatewayConfig } from "./gateway-config.js";
 import { createChatTurnRunner } from "./chat-turn.js";
 import { GATEWAY_MAX_TURN_TIMEOUT_SEC, GATEWAY_TURN_TIMEOUT_MS, createGatewaySessionBrain, isDirectMessage } from "./gateway-sessions.js";
-import { GATEWAY_SLASH_REFUSAL, ensureGatewaySenderDir, gatewaySenderArgs, gatewaySenderDir, gatewaySenderProjectId, gatewaySessionId, gatewayStoreRootInside } from "./gateway-turn-policy.js";
+import { GATEWAY_SLASH_REFUSAL, ensureGatewaySenderDir, gatewayFreshSessionId, gatewaySenderArgs, gatewaySenderDir, gatewaySenderProjectId, gatewaySessionId, gatewayStoreRootInside } from "./gateway-turn-policy.js";
 import { connectHomeDir } from "../connect/store.js";
 import { resolveProjectId } from "../chat/agent-runtime.js";
 import { valueAfter, writeOut } from "../chat/utils.js";
@@ -115,6 +116,8 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   const operator = allowed.length === 1 ? allowed[0] : undefined;
   const project = resolveProjectId(args, workspaceRoot);
   const turnTimeout = valueAfter(args, "--turn-timeout");
+  // Fresh conversations need a new durable id once per gateway process, not once per runner build.
+  const freshRunNonce = args.includes("--new-session") ? randomUUID() : undefined;
   const sessions = createGatewaySessionBrain({
     turnTimeoutMs: turnTimeout !== undefined ? Number(turnTimeout) * 1000 : GATEWAY_TURN_TIMEOUT_MS,
     createRunner: (sessionId, source) => createChatTurnRunner({
@@ -130,6 +133,7 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
       io,
       workspaceRoot,
       sessionId,
+      ...(freshRunNonce === undefined ? {} : { freshSessionId: gatewayFreshSessionId(sessionId, freshRunNonce) }),
       onFailedTurn: (text) => { writeOut(io, `  ✗ turn failed: ${text.replace(/\n/g, "\n    ")}\n`); }
     }),
     // With more than one user, no slash command runs: they read and change state beyond one conversation.
@@ -166,12 +170,13 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
     sessions.stop();
     return 1;
   }
-  writeOut(io, `  ✓ live on ${config.platform} as ${cliRunner.model || "(starting)"} · allowlist: ${[...config.allowed].join(", ")}\n  DM your bot. Ctrl-C to stop.\n`);
+  // The stop handlers go in before the live line: whoever runs the bot may signal it as soon as that line shows.
 
   await new Promise<void>((resolve) => {
-    const onStop = (): void => { poller.stop(); sessions.stop(); resolve(); };
-    process.once("SIGINT", onStop);
-    process.once("SIGTERM", onStop);
+    const onStop = (): void => { process.off("SIGINT", onStop); process.off("SIGTERM", onStop); poller.stop(); sessions.stop(); resolve(); };
+    process.on("SIGINT", onStop);
+    process.on("SIGTERM", onStop);
+    writeOut(io, `  ✓ live on ${config.platform} as ${cliRunner.model || "(starting)"} · allowlist: ${[...config.allowed].join(", ")}\n  DM your bot. Ctrl-C to stop.\n`);
   });
   writeOut(io, "\nomega gateway — stopped.\n");
   return 0;
