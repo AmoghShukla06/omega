@@ -111,7 +111,9 @@ export interface MemoryPolicy {
 
 // @public (undocumented)
 export interface MemoryPolicy {
+    readonly alwaysKinds?: MemoryKind[];
     readonly extractionModel?: string;
+    readonly recallPlacement?: "system" | "turn";
 }
 
 // @public
