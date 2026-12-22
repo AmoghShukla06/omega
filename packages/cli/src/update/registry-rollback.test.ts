@@ -123,8 +123,16 @@ describe("registry install: omega update rollback", () => {
     const f = await updated();
     const { code, text } = await run(["rollback"], f, "2.0.0");
     expect(code).toBe(0);
-    expect(text).toContain(`npm i -g --prefix ${f.prefix} ${PACKAGE}@1.0.0`);
-    expect(text).toContain("--yes");
+    // The sample in docs/public-docs/help/upgrading.md.
+    expect(text.replace(f.prefix, "/usr/local")).toBe(
+      [
+        "omega update rollback — roll back to 1.0.0.",
+        "  will run: npm i -g --prefix /usr/local futureagi-omega@1.0.0",
+        "  npm fills a new copy beside the installed one, which it replaces once it starts.",
+        "  dry run: add --yes to run it.",
+        ""
+      ].join("\n")
+    );
     expect(existsSync(f.log)).toBe(false);
   });
 

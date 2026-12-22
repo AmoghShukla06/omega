@@ -99,20 +99,34 @@ What `install.sh` installs: `install.sh:1-12`. The install kinds and the update 
 | Installed with | What `omega update` runs | In the background |
 | --- | --- | --- |
 | Homebrew (`brew install future-agi/tap/omega`) | `brew update`, then `brew upgrade future-agi/tap/omega`, with the `brew` of the Homebrew prefix that installed omega | A notice on the next launch, with the command. Nothing is installed. |
-| npm, globally (`npm install -g @future-agi/omega`) | `npm i -g --prefix <the prefix that owns omega> @future-agi/omega@latest` | The same npm command, after the session that found the update exits |
+| npm, globally (`npm install -g @future-agi/omega`) | `npm i -g` for `@future-agi/omega@latest`, into a new copy beside the installed one, which then takes its place | The same, after the session that found the update exits |
 | npm, in a project's `node_modules` | Nothing. It prints `npm install @future-agi/omega@latest` for you to run in that project | A notice on the next launch |
+
+Your installed omega keeps working when an update fails. npm never writes into the installed copy: the new copy gets a folder of its own beside it, named `.omega-update-…`. omega swaps the two only when the new copy is complete, starts, and can open a chat. Otherwise it says why, exits 1, deletes the new copy and keeps the old one.
+
+For Homebrew, omega checks the chat after `brew upgrade`, and reports a failure when it does not start.
+
+Before it runs anything, `omega update` checks the free disk space. It needs about 1.25 times the size of the installed copy, and 0.75 times that size for the package manager's downloads, which is about 170 MB when both are on one disk. With less, it changes nothing and prints how much it needs and how much is free.
 
 Homebrew has no update for a single tap, so `brew update` refreshes all of them. `brew upgrade` also upgrades omega's dependencies when they are outdated, such as `node`. The upgrade keeps the replaced version in Homebrew's Cellar, so an omega session that is still open keeps working; `brew cleanup omega` removes it. omega never runs `sudo`: when you cannot write the Homebrew Cellar or the npm prefix, it prints the commands and exits 1. On Windows it prints the commands and does not run them. When the latest release is the one you have, it runs nothing.
 
-Once a day, when `omega chat` starts in a terminal, a background process checks the latest version: the tap's formula on GitHub for Homebrew, and `registry.npmjs.org` for npm. It does not start in CI or when input or output is not a terminal. For a global npm install it then updates by itself. It waits until the `omega chat` session that started it exits, because npm deletes the files of the version that session is running. If any other omega process runs from the same install, such as a second `omega chat`, an `omega serve` or an `omega update`, it changes nothing that day and the notice stays. Then it checks again that the update is still wanted, because the session can run for hours. It takes the lock `~/.omega/auto-update.lock`, so only one update runs at a time, and writes npm's output to `~/.omega/auto-update.log`. The next launch says once which version it moved to, links the release notes, and names `omega update rollback --yes`. If npm fails, nothing changes and the launch shows the update notice instead.
+Once a day, when `omega chat` starts in a terminal, a background process checks the latest version: the tap's formula on GitHub for Homebrew, and `registry.npmjs.org` for npm. It does not start in CI or when input or output is not a terminal. For a global npm install it then updates by itself. It waits until the `omega chat` session that started it exits, because an update deletes the files of the version that session is running. If any other omega process runs from the same install, such as a second `omega chat`, an `omega serve` or an `omega update`, it changes nothing that day and the notice stays. Then it checks again that the update is still wanted, because the session can run for hours. It takes the lock `~/.omega/auto-update.lock`, so only one update runs at a time, and writes npm's output to `~/.omega/auto-update.log`. When it does not update, the last line of that file says why. The next launch says once which version it moved to, links the release notes, and names `omega update rollback --yes`. If the update fails, nothing changes and the launch shows the update notice instead.
 
 The background update never runs for Homebrew. A background `brew upgrade` could install a newer `node` for every formula that uses it, and `brew update` would hold Homebrew's lock while you run your own `brew` commands. Run `omega update` when the notice appears.
 
 Turn the background npm update off with `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, or `"autoUpdate": false` in `~/.omega/config.json`; the notice stays. `OMEGA_NO_UPDATE_CHECK=1` and `OMEGA_OFFLINE=1` turn off the daily check and the notice too. After `omega update rollback --yes`, the background update does not reinstall the version you left.
 
+omega 1.9.0 and older let npm replace the installed copy in place. An update from one of those versions on a nearly full disk can leave an omega that does not start, or no `omega` command. `npm i -g` can then fail with `ENOTEMPTY`. To repair it:
+
+1. Free about 170 MB of disk space.
+2. Remove the folders npm left: `rm -rf "$(npm root -g)"/@future-agi/.omega-*`.
+3. Install again: `npm i -g @future-agi/omega`.
+
+A later omega removes such folders itself when it updates, once they are an hour old. It removes only the names npm gives this package, and its own `.omega-update-…` folders from updates that were stopped.
+
 <details><summary>Source</summary>
 
-`packages/cli/src/update/package-manager-update.ts`; the detection is `classifyInstall` and `detectInstallMethod` in `packages/cli/src/update/update-command.ts`, and the one place that starts npm for it is `runRegistryUpdateNpm` in `packages/studio/src/module-scope.ts`.
+`packages/cli/src/update/package-manager-update.ts`; the space check, the new copy's checks and the swap are in `packages/cli/src/update/staged-install.ts`; the detection is `classifyInstall` and `detectInstallMethod` in `packages/cli/src/update/update-command.ts`, and the one place that starts npm for it is `runRegistryUpdateNpm` in `packages/studio/src/module-scope.ts`.
 
 </details>
 
@@ -122,13 +136,17 @@ A global npm install is npm's: `omega update` updates it with npm, as above. Bef
 
 After an update, `omega update rollback` shows what it would run, and changes nothing:
 
+<!-- verified-by: packages/cli/src/update/registry-rollback.test.ts -->
 ```text
 omega update rollback — roll back to 1.0.0.
   will run: npm i -g --prefix /usr/local futureagi-omega@1.0.0
+  npm fills a new copy beside the installed one, which it replaces once it starts.
   dry run: add --yes to run it.
 ```
 
-`omega update rollback --yes` runs exactly that command, with no shell, then runs the restored `omega --version` and checks it reports exactly the recorded version. It refuses, and runs nothing, when the recorded prefix is not the prefix that owns the running copy. If npm fails (no permission to write the prefix, no network, npm not on `PATH`), it exits 1, prints npm's own error line and the same command to run by hand. If `omega update` recorded nothing, it says so, and `omega update rollback --yes` exits 1. On Windows it prints the command and does not run it.
+`omega update rollback --yes` installs exactly that version, with no shell, in the same way as `omega update`. The disk must have room, and the new copy must report exactly the recorded version and open a chat.
+
+It refuses, and runs nothing, when the recorded prefix is not the prefix that owns the running copy. If npm fails (no permission to write the prefix, no network, npm not on `PATH`), it exits 1, prints npm's own error line and the command to run by hand. The installed version stays. If `omega update` recorded nothing, it says so, and `omega update rollback --yes` exits 1. On Windows it prints the command and does not run it.
 
 The record is checked when it is read. Every entry must name the package this copy was installed as, an exact version such as `1.0.0` (not a tag, range, URL, git or `file:` spec) and an absolute prefix. If any entry does not, rollback names the file, prints no command, runs nothing and exits 1; delete the file, and the next `omega update` records again. A printed command quotes any argument a shell would change, such as a prefix with a space.
 
