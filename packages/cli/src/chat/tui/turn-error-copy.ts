@@ -322,8 +322,10 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // attempt goes back through the approval gate (declined-write-ledger.ts) — a prompt, unless the
   // chosen /mode auto-approves that kind of action. So the card says exactly that, and says how.
   if (error.startsWith(DECLINED_WRITE_REFUSAL_PREFIX)) {
+    // A test run or a script is refused because its writes are unknown, not because it named the declined path.
+    const unproven = error.includes("can't prove this command avoids");
     return [
-      `Tool ${toolName} was refused — you declined a write to this path earlier in this turn. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
+      `Tool ${toolName} was refused — you declined a write ${unproven ? "earlier in this turn, and Omega can't prove this command leaves that path alone" : "to this path earlier in this turn"}. [${TUI_TOOL_DECLINED_WRITE_CODE}]`,
       detail,
       "Nothing was written. Send a new message asking for it and the write goes back through the approval gate (it asks you, unless your /mode auto-approves it); /mode full-access lifts every gate."
     ].join("\n");

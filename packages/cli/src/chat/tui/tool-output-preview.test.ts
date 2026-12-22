@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBaselineBashTools, LocalSandbox, type ToolDefinition, type ToolResult } from "@omega/core";
+import { createBaselineBashTools, createDeclinedWriteLedger, LocalSandbox, withDeclinedWriteEnforcement, type ToolDefinition, type ToolResult } from "@omega/core";
 import { previewToolResult } from "./tool-output-preview.js";
 import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
 import { toolCardBody } from "./tool-card-body.js";
@@ -288,6 +288,26 @@ describe("a tool that did not run", () => {
 
     expect(text).toContain("[TUI-TOOL-001]");
     expect(text).not.toContain("[TUI-TOOL-004]");
+  });
+
+  it("does not call a command a write to the declined path when its effects are only unknown", async () => {
+    const gate = withDeclinedWriteEnforcement<undefined>({
+      ledger: createDeclinedWriteLedger(["/work/calc.ts"], "/work"),
+      root: "/work",
+      inner: () => ({ approved: true }),
+    });
+    const refused = async (command: string): Promise<string> => {
+      const decision = await gate({ id: "a1", toolName: "shell", callId: "c1", arguments: { command }, reason: "test" }, undefined);
+      expect(decision.approved, command).toBe(false);
+      return output("shell", decision.reason ?? "");
+    };
+
+    const tests = await refused("npm test");
+    expect(tests).toContain("Omega can't prove this command leaves that path alone. [TUI-TOOL-005]");
+    expect(tests).toContain("Omega can't prove this command avoids calc.ts, which the operator declined a write to.");
+    expect(tests).not.toContain("a write to this path");
+
+    expect(await refused("echo hi > calc.ts")).toContain("you declined a write to this path earlier in this turn. [TUI-TOOL-005]");
   });
 
   // GATE-CT-018 — a decline the operator gave EARLIER IN THIS TURN, enforced now against a different
