@@ -699,7 +699,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_CONTRACT_VERIFIER_EXEC` | `packages/cli/src/chat/headless-contract-verifier.ts:88` | `@omega/cli` |
 | `OMEGA_CUSTOM_API_KEY` | named only: `packages/cli/src/auth/oauth.ts:130` | `@omega/cli` |
 | `OMEGA_DEBUG` | `packages/cli/src/chat/debug-receipt-lines.ts:71` | `@omega/cli` |
-| `OMEGA_DEEP_VERIFY` | `packages/cli/src/chat/verify-tree.ts:321` | `@omega/cli` |
+| `OMEGA_DEEP_VERIFY` | `packages/cli/src/chat/verify-tree.ts:325` | `@omega/cli` |
 | `OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS` | `packages/core/src/context-overflow-guard.ts:606` | `@omega/core` |
 | `OMEGA_DIGITALOCEAN_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:389`, `packages/core/src/model-registry/builtin-providers.ts:385` | `@omega/cli`, `@omega/core` |
 | `OMEGA_DOCTOR_BROWSER_PROBE` | `packages/cli/src/doctor/doctor-command.ts:518` | `@omega/cli` |
@@ -776,8 +776,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:719` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:705`, `packages/core/src/trajectdb-client.ts:656`; named at `packages/cli/src/chat-command.ts:1526` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:32` | `@omega/cli` |
-| `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:317` | `@omega/cli` |
-| `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:317`; named at `packages/cli/src/chat/verify-tree.ts:35` | `@omega/cli` |
+| `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:321` | `@omega/cli` |
+| `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:321`; named at `packages/cli/src/chat/verify-tree.ts:35` | `@omega/cli` |
 | `OMEGA_WALL_BUDGET_MS` | `packages/cli/src/chat/clth-fusion-runner.ts:86`, `packages/core/src/pid-budget-controller.ts:201` | `@omega/cli`, `@omega/core` |
 | `OMEGA_WEB_FETCH_ALLOWED_DOMAINS` | named only: `packages/cli/src/chat/web-fetch-egress-gate.ts:10` | `@omega/cli` |
 | `OMEGA_WORKSPACE_ID` | `packages/sandbox-hosted-provider/src/omega.ts:526`; named at `packages/cli/src/sandbox-command.ts:822` | `@omega/cli`, `@omega/sandbox-hosted-provider` |
