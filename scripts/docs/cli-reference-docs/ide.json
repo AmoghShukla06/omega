@@ -1,0 +1,16 @@
+{
+  "subcommandFlags": {
+    "connect": {
+      "--editor": {
+        "summary": "The editor on the other end: `vscode`, `cursor` or `zed`.",
+        "default": "vscode"
+      },
+      "--host": {
+        "summary": "The host the editor bridge listens on. Any host but this machine must also be set in `OMEGA_IDE_HOST`, or the command is refused.",
+        "default": "127.0.0.1"
+      },
+      "--port": "The port the editor bridge listens on, from 1 to 65535. Without the flag, `OMEGA_IDE_PORT`.",
+      "--token": "The bridge's access token. Without the flag, `OMEGA_IDE_TOKEN`."
+    }
+  }
+}

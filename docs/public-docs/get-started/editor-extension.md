@@ -37,7 +37,9 @@ The extension starts a workspace loopback bridge and writes `.omega/ide-bridge.j
 
 - `omega ide status` (or `omega ide context [--json]`): read the active file, current selection, and editor diagnostics.
 - `omega ide diff --file <path> --proposed <path> [--title <text>]`: open an inline diff preview in VS Code or Cursor via the extension.
-- `omega ide connect --port <n> --token <t> [--editor vscode|cursor|zed]` and `omega ide disconnect`: manage the bridge descriptor explicitly.
+- `omega ide connect --port <n> --token <t> [--host <host>] [--editor vscode|cursor|zed]` and `omega ide disconnect`: manage the bridge descriptor explicitly. The host is `127.0.0.1` unless you pass `--host` or set `OMEGA_IDE_HOST`.
+
+To use an editor bridge on another machine, set `OMEGA_IDE_HOST` to that host in the shell you run Omega from, and keep it set for every later command. `--host` alone is refused, and so is a remote host that only the workspace's bridge file names.
 
 Editors with native Agent Client Protocol (ACP) support (Zed, Neovim, JetBrains, Emacs) can spawn Omega's bundled ACP stdio server directly from the `@future-agi/omega` CLI package without the extension by running `omega acp`.
 
