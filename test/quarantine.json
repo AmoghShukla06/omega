@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 59,
+  "maxEntries": 55,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -11,31 +11,6 @@
       "reason": "Fails on main (1 of 16 tests fail). First failure: the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture: AssertionError: NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required; absence...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat-command.vendor-retry.test.ts",
-      "tests": [
-        "chat line mode: vendor retries do not stack a 500 (not safe to resend) is sent once"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: chat line mode: vendor retries do not stack a 500 (not safe to resend) is sent once: AssertionError: expected 4 to be 1 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat-headless-verify-gate.test.ts",
-      "tests": [
-        "headless omega chat: the verify gate on a one-shot run with the agent running nothing after its change, three reminders, then the next answer ends the turn and counts an override",
-        "headless omega chat: the verify gate on a one-shot run in a workdir without tests, a successful command after the change clears the gate",
-        "headless omega chat: the verify gate on a one-shot run --verify-gate off ends the changed-file run at its first answer, with no reminder and no gate counters",
-        "headless omega chat: the verify gate on a one-shot run the chat config's verifyGate off turns the gate off, and --verify-gate on overrides it"
-      ],
-      "reason": "Fails on main (4 of 8 tests fail). First failure: headless omega chat: the verify gate on a one-shot run with the agent running nothing after its change, three reminders, then the next answer ends the turn and counts an override: AssertionError: expected [ { agent: { …(7) }, …(5) }, …(2...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
     },
     {
@@ -438,40 +413,11 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/tui/tui2-terminal-controls.test.tsx",
-      "tests": [
-        "TUI2 supported onboarding and reason paths demo onboarding refuses menu choice 2 before an action starts",
-        "TUI2 supported onboarding and reason paths successful key entry via choice 2 keeps a refused setup's reason"
-      ],
-      "reason": "Fails on main (2 of 15 tests fail). First failure: TUI2 supported onboarding and reason paths demo onboarding refuses menu choice 2 before an action starts: AssertionError: expected '╭────────────────────────────────────…' to contain 'the demo signs nothing in'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/cli-redteam-regressions.test.ts",
       "tests": [
-        "CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false",
-        "CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-03: --max-retries 0 executes at most 1 HTTP request on 429, 500, and 503"
+        "CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false"
       ],
-      "reason": "Fails on main (1 of 5 tests fail). First failure: CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false: AssertionError: expected false to be true // Object.is equality Also lists one more test that fails on main at 9526fd88 as well; the workspace-tests job that runs it is new in this batch.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/code-worker-output-truncation.test.ts",
-      "tests": [
-        "hard-budget code-worker answer qualification chat qualifies plain output and the persisted run receipt",
-        "hard-budget code-worker answer qualification continue qualifies plain output and the persisted run receipt",
-        "hard-budget code-worker answer qualification JSON keeps raw content and the provider's exact length stop",
-        "hard-budget code-worker answer qualification REPL text retains task and fresh-turn outcomes",
-        "hard-budget code-worker answer qualification REPL json retains task and fresh-turn outcomes",
-        "hard-budget code-worker answer qualification REPL jsonl retains task and fresh-turn outcomes"
-      ],
-      "reason": "Fails on main (6 of 8 tests fail). First failure: hard-budget code-worker answer qualification chat qualifies plain output and the persisted run receipt: CodeWorkerChatRuntimeError: No output token fits the remaining token budget 1084 before physical attempt on capped-fixture.",
+      "reason": "Fails on main (1 of 5 tests fail). First failure: CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false: AssertionError: expected false to be true // Object.is equality",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -526,10 +472,9 @@
       "package": "packages/cli",
       "file": "src/memory-nothing-of-a-value-stored.test.ts",
       "tests": [
-        "every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed line mode, a fact the model stores with the chat's remember tool",
         "every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed the TUI, rendered on the live controller with a File store in the workspace: a typed message, a remembered fact and a cleared draft"
       ],
-      "reason": "Fails on main (2 of 23 tests fail). First failure: every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed line mode, a fact the model stores with the chat's remember tool: AssertionError: expected '\\n ▌ omega qwen2.5:3b\\n\\nyou\\n P…' to cont...",
+      "reason": "Fails on main (1 of 23 tests fails): every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed the TUI, rendered on the live controller with a File store in the workspace: a typed message, a remembered fact and a cleared draft",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
