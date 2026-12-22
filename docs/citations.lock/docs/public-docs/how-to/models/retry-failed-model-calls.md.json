@@ -7,7 +7,7 @@
       "packages/core/src/model-provider-http-error.ts:120-137": [{ "text": "/** Builds the error for a non-2xx `response`, reading its body once. `detail` goes between status and body. */", "sha": "cde6c5b451bd" }],
       "packages/core/src/model-provider-http-error.ts:30-70": [{ "text": "/** A model provider's non-2xx answer. */", "sha": "5e4cfa1c2f83" }],
       "packages/core/src/model-retry.ts:116-167": [{ "text": "* @default 3", "sha": "13c33f57c8cf" }],
-      "packages/core/src/model-retry.ts:296-333": [{ "text": "}", "sha": "697d68fe923e" }],
+      "packages/core/src/model-retry.ts:296-333": [{ "text": "}", "sha": "9bdb1c71e0cf" }],
       "packages/core/src/model-retry.ts:349-356": [{ "text": "const code = codeFrom(error);", "sha": "c62f152f11ed" }],
       "packages/core/src/model-retry.ts:358-364": [{ "text": "/**", "sha": "5a77b0a1670a" }, { "text": "/**", "sha": "5a77b0a1670a" }],
       "packages/core/src/model-retry.ts:371-374": [{ "text": "const status = statusFrom(entry);", "sha": "4ccc27609ad9" }],
