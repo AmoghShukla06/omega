@@ -21,7 +21,7 @@ import {
   restoreBackgroundArtifacts,
   restoreTranscript
 } from "./session-controls.js";
-import { bindLiveChatSession, switchLiveChatSession } from "./session-switch.js";
+import { bindLiveChatSession, resolveContinueTarget, switchLiveChatSession } from "./session-switch.js";
 import { searchChatSessions } from "./session-search.js";
 import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
 import { fencedJsonString } from "@omega/memory";
@@ -68,6 +68,12 @@ function legacyRecord(id: string, sessionId: string, createdAt: string, extra: R
     checkpoints: [],
     metadata: { chatSessionId: sessionId, transcript: [], projectId: "proj-1", ...extra }
   } as unknown as DurableRunRecord;
+}
+
+/** The record files `store` opens from now on, by name. */
+function recordFilesOpened(store: ChatSessionStoreV2): () => string[] {
+  const read = vi.spyOn(store as unknown as { readRecordFile(file: string): Promise<unknown> }, "readRecordFile");
+  return () => read.mock.calls.map(([file]) => file);
 }
 
 async function readJson(filePath: string): Promise<Record<string, unknown>> {
@@ -229,8 +235,44 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
       size: expect.any(Number)
     })]);
 
-    await rm(path.join(paths.records, chatSessionRecordFileName(record.id)));
+    const opened = recordFilesOpened(store);
+    const index = await readFile(paths.index, "utf8");
     await expect(store.listSessionIndexEntries()).resolves.toEqual(entries);
+    expect(opened()).toEqual([]);
+    expect(await readFile(paths.index, "utf8")).toBe(index);
+  });
+
+  /** A turn is one record write, then one index write. Stopping between the two leaves an old row, or none for a new session. */
+  it("lists what the record files hold when the last index write did not happen", async () => {
+    const session = (store: ChatSessionStoreV2, id: string) => store.create({
+      agent,
+      input: { input: "", sessionId: id, workspaceId: "proj-1" },
+      metadata: { chatSessionId: id, projectId: "proj-1", transcript: [] }
+    });
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const lastWork = await session(store, "last-work");
+    const older = await session(store, "older");
+    await persistTranscript(store, older.id, [{ role: "user", content: "older question" }, { role: "assistant", content: "ok" }]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const { index } = v2Paths(legacyPath);
+    const beforeTurn = await readFile(index, "utf8");
+    await persistTranscript(store, lastWork.id, [
+      { role: "user", content: "finish the report" },
+      { role: "assistant", content: "done" }
+    ]);
+    await writeFile(index, beforeTurn);
+    const reopened = new ChatSessionStoreV2(legacyPath, { notify });
+    const opened = recordFilesOpened(reopened);
+    const summaries = await listChatSessionSummaries(reopened, "proj-1", "");
+    expect(summaries.find((row) => row.id === "last-work")).toMatchObject({ turns: 1, firstMessage: "finish the report" });
+    expect(opened()).toEqual([chatSessionRecordFileName(lastWork.id)]); // only the record whose row was old is read
+    expect(resolveContinueTarget(summaries)).toMatchObject({ kind: "resolved", sessionId: "last-work" }); // --continue
+
+    const beforeNew = await readFile(index, "utf8");
+    await session(store, "brand-new");
+    await writeFile(index, beforeNew);
+    const ids = (await listChatSessionSummaries(new ChatSessionStoreV2(legacyPath, { notify }), "proj-1", "")).map((row) => row.id);
+    expect(ids.sort()).toEqual(["brand-new", "last-work", "older"]);
   });
 
   it("uses the incremental text index to read only matching records", async () => {
@@ -240,15 +282,16 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
       input: { input: "", sessionId: "sess-match", workspaceId: "proj-1" },
       metadata: { chatSessionId: "sess-match", projectId: "proj-1", transcript: [{ role: "user", content: "needle in this session" }] }
     });
-    const other = await store.create({
+    await store.create({
       agent,
       input: { input: "", sessionId: "sess-other", workspaceId: "proj-1" },
       metadata: { chatSessionId: "sess-other", projectId: "proj-1", transcript: [{ role: "user", content: "different text" }] }
     });
-    const paths = v2Paths(legacyPath);
-    await rm(path.join(paths.records, chatSessionRecordFileName(other.id)));
+    await store.searchCandidates("needle", "proj-1"); // builds the text index
+    const opened = recordFilesOpened(store);
 
     const result = await store.searchCandidates("needle", "proj-1");
+    expect(opened()).toEqual([chatSessionRecordFileName(matching.id)]);
     expect(result.indexed).toBe(true);
     expect(result.sessionsSearched).toBe(2);
     expect(result.records.map((record) => record.id)).toEqual([matching.id]);
