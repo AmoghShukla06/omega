@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, stat } from "node:fs/promises";
+import { existsSync, realpathSync } from "node:fs";
+import { copyFile, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
@@ -17,6 +17,8 @@ const GIT_WORKTREE_ADD_TIMEOUT_MS = 120_000;
 const GIT_WORKTREE_REMOVE_TIMEOUT_MS = 60_000;
 const GIT_DIFF_TIMEOUT_MS = 30_000;
 const GIT_DIFF_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+/** A longer list of changed files (a lane that left a dependency folder unignored) is recorded by folder instead. */
+const MAX_STATUS_CHARS = 16_000;
 
 export interface ChatBackgroundWorktree {
   readonly path: string;
@@ -196,27 +198,67 @@ export async function sweepStaleBackgroundWorktrees(input: {
   return removedCount;
 }
 
+/** What the lane changed: its status, stat and diff, new files included, tracked changes first. */
 export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
-  const [status, diffStat, diff] = await Promise.all([
-    gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"]),
+  const [everyFile, trackedStat, trackedDiff] = await Promise.all([
+    gitOutput(worktree.path, ["status", "--short", "--untracked-files=all"]),
     gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
     gitOutput(worktree.path, ["diff", "--color=never", "HEAD"], GIT_DIFF_TIMEOUT_MS)
   ]);
+  const listed = everyFile !== undefined && everyFile.length <= MAX_STATUS_CHARS;
+  const added = listed && /^\?\? /mu.test(everyFile) ? await newFilesDiff(worktree.path) : undefined;
   return {
     ...worktree,
-    status: status ?? "",
-    diffStat: diffStat ?? "",
-    diffSummary: truncate(diff ?? "", 6000)
+    status: (listed ? everyFile : await gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"])) ?? "",
+    diffStat: added?.stat ?? trackedStat ?? "",
+    diffSummary: truncate([trackedDiff, added?.diff].filter((part) => part !== undefined && part.length > 0).join("\n"), 6000)
   };
+}
+
+/**
+ * `git diff` leaves untracked files out. A copy of the checkout's index with those files marked as intended to be
+ * added shows them, and leaves the lane's own index as it is. Undefined when git cannot do it.
+ */
+async function newFilesDiff(checkout: string): Promise<{ readonly stat: string | undefined; readonly diff: string | undefined } | undefined> {
+  const index = await gitOutput(checkout, ["rev-parse", "--git-path", "index"]);
+  if (index === undefined) return undefined;
+  const scratchIndex = path.join(tmpdir(), `omega-lane-diff-${createIdentifierSuffix()}.index`);
+  const env = { GIT_INDEX_FILE: scratchIndex };
+  try {
+    await copyFile(path.resolve(checkout, index), scratchIndex);
+    if (await gitOutput(checkout, ["add", "--intent-to-add", "--", "."], GIT_DIFF_TIMEOUT_MS, env) === undefined) return undefined;
+    const [stat, diff] = await Promise.all([
+      gitOutput(checkout, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS, env),
+      // Against the index, only the files just marked count as added.
+      gitOutput(checkout, ["diff", "--color=never", "--diff-filter=A"], GIT_DIFF_TIMEOUT_MS, env)
+    ]);
+    return { stat, diff };
+  } catch {
+    return undefined;
+  } finally {
+    await rm(scratchIndex, { force: true }).catch(() => undefined);
+  }
+}
+
+/** The real path of a lane's checkout, when it exists and is one of `bucketDir`'s: a stored record can name any path. */
+export function laneCheckoutPath(checkout: string, bucketDir: string | undefined): string | undefined {
+  if (bucketDir === undefined) return undefined;
+  try {
+    const real = realpathSync(checkout);
+    return real.startsWith(realpathSync(bucketDir) + path.sep) ? real : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function gitOutput(
   cwd: string,
   args: readonly string[],
-  timeoutMs: number = GIT_METADATA_TIMEOUT_MS
+  timeoutMs: number = GIT_METADATA_TIMEOUT_MS,
+  env?: Readonly<Record<string, string>>
 ): Promise<string | undefined> {
   try {
-    return (await execGit(["-C", cwd, ...args], { cwd, timeoutMs, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES })).trim();
+    return (await execGit(["-C", cwd, ...args], { cwd, timeoutMs, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, ...(env !== undefined ? { env } : {}) })).trim();
   } catch {
     return undefined;
   }

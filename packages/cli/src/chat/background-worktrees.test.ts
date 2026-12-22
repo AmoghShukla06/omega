@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -124,7 +124,26 @@ describe("background worktrees — leak-proof lifecycle", () => {
 
     const summarized = await summarizeBackgroundWorktree(prepared.worktree);
     expect((summarized.status ?? "").split("\n")).toContain("?? NOTES.md");
-    expect(summarized.diffSummary).toBe("");
+    expect(summarized.diffSummary).toContain("+new");
+  });
+
+  it("summarizes new files by name and content after the tracked changes, and leaves the lane's index alone", async () => {
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "new-files" });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    const checkout = prepared.worktree.path;
+    mkdirSync(path.join(checkout, "Data"));
+    writeFileSync(path.join(checkout, "Data", "one.csv"), "1,2\n");
+    writeFileSync(path.join(checkout, "Data", "blob.bin"), Uint8Array.from([0, 1, 0, 2]));
+    writeFileSync(path.join(checkout, "a.txt"), "changed\n");
+
+    const summarized = await summarizeBackgroundWorktree(prepared.worktree);
+    expect(summarized.status?.split("\n")).toEqual(expect.arrayContaining(["?? Data/blob.bin", "?? Data/one.csv"]));
+    expect(summarized.diffStat).toMatch(/Data\/one\.csv\s+\|\s+1 \+[\s\S]*a\.txt/);
+    expect(summarized.diffSummary).toContain("+1,2");
+    expect(summarized.diffSummary).toMatch(/Binary files .*Data\/blob\.bin differ/);
+    expect(summarized.diffSummary!.indexOf("+changed")).toBeLessThan(summarized.diffSummary!.indexOf("Data/"));
+    expect(git(checkout, ["status", "--short"])).toContain("?? Data/");
   });
 
   it.skipIf(process.platform === "win32")("P1: a hung checkout (blocking post-checkout hook) times out and leaves nothing behind", async () => {

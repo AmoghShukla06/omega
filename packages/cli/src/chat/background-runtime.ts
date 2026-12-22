@@ -61,6 +61,7 @@ import {
 import {
   backgroundWorktreeBucket,
   backgroundWorktreeSessionDirName,
+  laneCheckoutPath,
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
   summarizeBackgroundWorktree
@@ -180,6 +181,8 @@ export interface ChatBackgroundMergeRoute {
   readonly taskId: string;
   readonly artifactId: string;
   readonly prompt: string;
+  /** The lane's checkout, which the merge turn may read. */
+  readonly readRoot?: string;
 }
 
 export interface ChatBackgroundMergeUnavailable {
@@ -475,6 +478,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       writeOut(input.io, text);
     }
   };
+  let worktreeBucketDir: string | undefined;
   const sweepOrphanedWorktrees = async (): Promise<void> => {
     try {
       const laneRecords: WorktreeSweepLaneRecord[] = [];
@@ -497,7 +501,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           ...(task.worktree !== undefined ? { worktreePath: task.worktree.path } : {})
         });
       }
-      const bucketDir = input.worktreeSweepFs === undefined ? await backgroundWorktreeBucket(input.workspaceRoot) : undefined;
+      const bucketDir = worktreeBucketDir = await backgroundWorktreeBucket(input.workspaceRoot);
       const sweepFs = input.worktreeSweepFs ?? (bucketDir === undefined
         ? undefined
         : createWorktreeSweepFsIo({ bucketDir, sessions, workspaceRoot: input.workspaceRoot }));
@@ -1375,10 +1379,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task === undefined || task.status !== "done" || artifact === undefined) {
       return { id, ...(task !== undefined ? { task } : {}) };
     }
+    const readRoot = task.worktree === undefined ? undefined : laneCheckoutPath(task.worktree.path, worktreeBucketDir);
     return {
       taskId: task.id,
       artifactId: artifact.id,
-      prompt: buildMergeBackgroundArtifactPrompt(artifact)
+      prompt: buildMergeBackgroundArtifactPrompt(artifact, readRoot !== undefined ? "readable" : undefined),
+      ...(readRoot !== undefined ? { readRoot } : {})
     };
   };
 

@@ -99,6 +99,7 @@ export function createBackgroundMergeRequestTool(
         taskId: routed.taskId,
         artifactId: routed.artifactId,
         editStackStart: coordinator.getEditStackSize(),
+        ...(routed.readRoot !== undefined ? { readRoot: routed.readRoot } : {}),
       });
       return {
         ok: true,

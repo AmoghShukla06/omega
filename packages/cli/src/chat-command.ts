@@ -891,6 +891,7 @@ async function runChatCommand(
   const editUndoStack: ChatEditDelta[] = [];
   const editRedoStack: ChatEditDelta[] = [];
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
+  let mergeReadRoot: string | undefined; // the lane checkout the running merge turn may read
   let sharedSocietyBrain: SocietyBrain | undefined;
   let activeElasticSessionId: string | undefined;
   let elasticVerifyNode: ReturnType<typeof createExecutionVerifier> | undefined;
@@ -901,7 +902,7 @@ async function runChatCommand(
     getProvider: () => activeProvider,
     mergeCoordinator: {
       getEditStackSize: () => editUndoStack.length,
-      setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next; },
+      setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next; mergeReadRoot = next?.readRoot; },
     },
     createElasticMemberRunner: memberToolBridge.createElasticMemberRunner,
     onElasticMemberToolResult: memberToolBridge.onElasticMemberToolResult,
@@ -945,7 +946,7 @@ async function runChatCommand(
         // REVIEW-33 — this runtime only serves classic/line-mode chat (the TUI returned above),
         // where `/mcp key` / `/mcp reconnect` don't exist: failure hints get the shell/restart fixes.
         mcpHintSurface: "line",
-        getExtraReadDirs: () => operatorState.extraReadDirs,
+        getExtraReadDirs: () => mergeReadRoot === undefined ? operatorState.extraReadDirs : [...operatorState.extraReadDirs, mergeReadRoot],
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
         fullAccess: operatorState.permissionMode === "full-access",
@@ -2367,6 +2368,7 @@ async function runChatCommand(
     if (operatorInput) liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths);
     const turnBackgroundMerge = pendingBackgroundMerge;
     pendingBackgroundMerge = undefined;
+    mergeReadRoot = turnBackgroundMerge?.readRoot;
 
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
     // augmented input; the USER sees the original line + an "included" notice per file.
@@ -3222,6 +3224,7 @@ async function runChatCommand(
 
     const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
     pendingBackgroundMerge = undefined;
+    mergeReadRoot = undefined;
     if (completedBackgroundMerge !== undefined) {
       const receiptArtifact = await backgroundRuntime.recordMergeReceipt({
         taskId: completedBackgroundMerge.taskId,

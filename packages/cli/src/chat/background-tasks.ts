@@ -954,7 +954,8 @@ export function formatBackgroundResumeUnavailable(
   return `\n  Cannot resume ${task.id}: ${reason}.\n`;
 }
 
-export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact): string {
+/** `readable`: the merge turn's file tools can read the lane's checkout. */
+export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact, checkout?: "readable"): string {
   return [
     "Review this background-lane artifact and decide whether to apply it.",
     "",
@@ -984,6 +985,9 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
           `Path: ${artifact.worktree.path}`,
           `Branch: ${artifact.worktree.branch}`,
           `Base: ${artifact.worktree.baseRef}`,
+          ...(checkout === "readable"
+            ? ["This turn can read the files under that path, and only read them. The diff excerpt below can be cut and never shows a binary file's content: read each changed file there, and copy a binary file with a shell command."]
+            : []),
           ...(artifact.worktree.baseFrom !== undefined
             ? [`Base holds the work of ${artifact.worktree.baseFrom}, so the diff below is only this lane's change on top of it. Merge that work first.`]
             : []),

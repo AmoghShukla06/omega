@@ -8,6 +8,8 @@ export interface ChatPendingBackgroundMerge {
   readonly taskId: string;
   readonly artifactId: string;
   readonly editStackStart: number;
+  /** The lane's checkout, which file tools can read until the merge turn ends. */
+  readonly readRoot?: string;
 }
 
 export interface ChatBackgroundMergeReceiptRecordInput {

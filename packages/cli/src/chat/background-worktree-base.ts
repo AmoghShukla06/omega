@@ -51,8 +51,8 @@ export interface TaskTreeLaneBaseSource {
 
 /**
  * New files a merged dependency recorded that no merge brought back (lead ruling 217, M-A): the lane's checkout is
- * gone and every `/merge-task` of it was `no_changes`. Its artifact's diff (`git diff HEAD`) never holds an untracked
- * file, so the merge turn could not see their content.
+ * gone and every `/merge-task` of it was `no_changes`. Its artifact's diff is cut, so the merge turn may not have seen
+ * their content.
  */
 export interface TaskTreeLaneNewFiles {
   readonly taskId: string;
