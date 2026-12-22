@@ -10,6 +10,7 @@ import {
   type DispatchLimits,
 } from "../task-tree-dispatch/types.js";
 import type { BackgroundTaskToolStartResult } from "../background-task-tool.js";
+import { backgroundMergeInPart } from "../background-merge-review.js";
 import type { ChatBackgroundTask } from "../background-tasks.js";
 import {
   OMEGA_CHAT_TASK_CONTINUATION_PROTOCOL,
@@ -74,6 +75,7 @@ export function continuationNodeState(task: ChatBackgroundTask): ContinuationNod
     nodeId,
     taskId: task.id,
     status: task.status,
+    ...(backgroundMergeInPart(task) ? { mergeInPart: true as const } : {}),
   };
 }
 

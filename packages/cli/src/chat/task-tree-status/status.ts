@@ -187,7 +187,9 @@ function reasonForEvidenceState(
     // landed deliverable. Name that distinctly so operators and receipts stay honest.
     return evidence.worktreeUnavailableReason !== undefined
       ? "artifact_only_pending_merge"
-      : "merge_review_required";
+      : evidence.mergeReceiptStatus === "applied_in_part"
+        ? "merge_applied_in_part"
+        : "merge_review_required";
   }
   return reasonForEvidenceStatus(evidence.status);
 }

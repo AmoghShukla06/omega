@@ -124,7 +124,7 @@ export interface ChatStatusBackgroundTask {
       readonly taskId: string;
       readonly mergedAt: string;
       readonly turn: number;
-      readonly status: "applied" | "no_changes";
+      readonly status: "applied" | "applied_in_part" | "no_changes";
       readonly edits: readonly {
         readonly path: string;
         readonly action: "created" | "modified";

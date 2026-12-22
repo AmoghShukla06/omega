@@ -20,6 +20,8 @@ export interface GitExecOptions {
   readonly timeoutMs: number;
   /** Stdout beyond this many bytes is an error, as with `execFileSync`'s `maxBuffer`. */
   readonly maxBufferBytes?: number;
+  /** Resolve on this non-zero exit code too: `git merge-tree` exits 1 for a conflict, with the merged tree on stdout. */
+  readonly acceptExitCode?: number;
   /** Extra environment for this git call only, such as `GIT_INDEX_FILE` for a scratch index. */
   readonly env?: Readonly<Record<string, string>>;
 }
@@ -95,7 +97,7 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
     });
     child.on("error", (error) => settle(error));
     child.on("close", (code, signal) => {
-      if (code === 0) {
+      if (code === 0 || (code !== null && code === options.acceptExitCode)) {
         settle(undefined);
         return;
       }

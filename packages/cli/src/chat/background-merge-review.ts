@@ -1,7 +1,18 @@
+import { ownField } from "../own-fields.js";
+import { backgroundArrayField, backgroundObjectField } from "./background-own-fields.js";
 import type {
   ChatBackgroundMergeReceipt,
   ChatBackgroundTask,
 } from "./background-tasks.js";
+
+/**
+ * Whether the lane's latest merge applied only part of its changes. Such a lane is not merged: it stays in merge
+ * review, and no node that depends on it starts.
+ */
+export function backgroundMergeInPart(task: ChatBackgroundTask): boolean {
+  const receipt = backgroundArrayField(backgroundObjectField(task, "artifact"), "mergeReceipts")?.at(-1);
+  return receipt !== null && typeof receipt === "object" && ownField(receipt as { status?: unknown }, "status") === "applied_in_part";
+}
 
 export interface ChatBackgroundTaskMergeReview {
   readonly mergeRequired: true;
@@ -26,7 +37,7 @@ export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgro
     }
     return mergeReviewFromReceipt(task);
   }
-  if (task.target !== "coder") {
+  if (task.target !== "coder" && !backgroundMergeInPart(task)) {
     return undefined;
   }
   return mergeReviewFromReceipt(task);
@@ -42,7 +53,7 @@ function mergeReviewFromReceipt(task: ChatBackgroundTask): ChatBackgroundTaskMer
   const receipt = task.artifact?.mergeReceipts?.at(-1);
   return {
     mergeRequired: true,
-    mergeReviewed: receipt !== undefined,
+    mergeReviewed: receipt !== undefined && receipt.status !== "applied_in_part",
     ...(receipt !== undefined
       ? {
           mergeReceiptId: receipt.id,

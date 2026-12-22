@@ -110,8 +110,11 @@ export interface ChatBackgroundMergeReceipt {
   readonly taskId: string;
   readonly mergedAt: string;
   readonly turn: number;
-  readonly status: "applied" | "no_changes";
+  /** `applied_in_part`: some of the lane's changes are still not in the workspace, so the lane is not merged. */
+  readonly status: "applied" | "applied_in_part" | "no_changes";
   readonly edits: readonly ChatBackgroundMergeEdit[];
+  /** For `applied_in_part`: the files left, relative to the workspace (`../x` outside a subfolder workspace). */
+  readonly leftover?: readonly string[];
 }
 
 export interface ChatBackgroundMergeEdit {
@@ -400,13 +403,17 @@ export function formatBackgroundTasks(
   }
   const rows = visibleTasks.map((task) => {
     const retry = taskTreeRetryInstruction(task);
+    const merge = task.artifact?.mergeReceipts?.at(-1);
     const tail = task.status === "done"
       ? `\n      result  : ${truncateOneLine(task.result ?? "", 180)}` +
         (task.artifact?.worktree !== undefined ? `\n      branch  : ${task.artifact.worktree.branch}` : "") +
         (task.artifact?.remoteA2a?.taskId !== undefined ? `\n      remote  : ${task.artifact.remoteA2a.taskId}` : "") +
         (task.artifact === undefined && task.workflowRun !== undefined
           ? "\n      artifact: none (workflow lane; output above)"
-          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact !== undefined ? `/task ${task.id} · /merge-task ${task.id}` : "not ready"})`)
+          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact !== undefined ? `/task ${task.id} · /merge-task ${task.id}` : "not ready"})`) +
+        (merge?.status === "applied_in_part"
+          ? `\n      merge   : applied in part${formatMergeLeftover(merge)} (/merge-task ${task.id})`
+          : "")
       : task.status === "failed"
         ? `\n      error   : ${task.error ?? "unknown"}` +
           (retry !== undefined
@@ -653,7 +660,9 @@ export function nextBackgroundTaskOrdinal(tasks: readonly ChatBackgroundTask[]):
 export function appendBackgroundMergeReceipt(
   artifact: ChatBackgroundArtifact,
   turn: number,
-  deltas: readonly ChatBackgroundMergeEditDelta[]
+  deltas: readonly ChatBackgroundMergeEditDelta[],
+  /** What is still to apply after this merge; `undefined` when there was nothing to compare. */
+  leftover?: readonly string[]
 ): ChatBackgroundArtifact {
   const edits = deltas.map((delta) => {
     const diff = lineDiffCounts(delta.before ?? "", delta.after);
@@ -670,13 +679,28 @@ export function appendBackgroundMergeReceipt(
     taskId: artifact.taskId,
     mergedAt: new Date().toISOString(),
     turn,
-    status: edits.length > 0 ? "applied" : "no_changes",
-    edits
+    status: leftover !== undefined && leftover.length > 0
+      ? "applied_in_part"
+      : edits.length > 0 || leftover !== undefined ? "applied" : "no_changes",
+    edits,
+    ...(leftover !== undefined && leftover.length > 0 ? { leftover } : {})
   };
   return {
     ...artifact,
     mergeReceipts: [...(artifact.mergeReceipts ?? []), receipt]
   };
+}
+
+/** ` · left: a.md, b.md` for a merge applied in part, else nothing. */
+export function formatMergeLeftover(receipt: ChatBackgroundMergeReceipt | undefined, shown = 5): string {
+  if (receipt?.status !== "applied_in_part") return "";
+  const left = receipt.leftover ?? [];
+  const more = left.length > shown ? ` and ${left.length - shown} more` : "";
+  return left.length === 0 ? "" : ` · left: ${left.slice(0, shown).join(", ")}${more}`;
+}
+
+export function formatMergeStatus(status: ChatBackgroundMergeReceipt["status"]): string {
+  return status === "applied_in_part" ? "applied in part" : status;
 }
 
 export function buildBackgroundArtifactProvenance(
@@ -779,7 +803,7 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
             const edits = receipt.edits.length === 0
               ? "no file edits"
               : receipt.edits.map((edit) => `${edit.path} (-${edit.removedLines} +${edit.addedLines})`).join(", ");
-            return `      ${receipt.id} · turn ${receipt.turn} · ${receipt.status} · ${edits}`;
+            return `      ${receipt.id} · turn ${receipt.turn} · ${formatMergeStatus(receipt.status)} · ${edits}${formatMergeLeftover(receipt, Infinity)}`;
           })
         ]
       : []),
@@ -1121,6 +1145,13 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
           `Status:\n${artifact.worktree.status ?? "(clean)"}`,
           `Diff stat:\n${artifact.worktree.diffStat ?? "(none)"}`,
           `Diff excerpt:\n${artifact.worktree.diffSummary ?? "(none)"}`
+        ]
+      : []),
+    ...(formatMergeLeftover(artifact.mergeReceipts?.at(-1)).length > 0
+      ? [
+          "",
+          "An earlier merge applied this lane in part.",
+          `Still to apply: ${artifact.mergeReceipts!.at(-1)!.leftover!.join(", ")}`
         ]
       : []),
     "",

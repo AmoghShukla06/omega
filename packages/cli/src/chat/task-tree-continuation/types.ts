@@ -62,6 +62,8 @@ export interface ContinuationNodeTaskState {
   readonly nodeId: string;
   readonly taskId: string;
   readonly status: ChatBackgroundTask["status"];
+  /** The lane's latest merge applied only part of its changes, so nodes after it wait. */
+  readonly mergeInPart?: true;
 }
 
 export type ContinuationDeferredReason =

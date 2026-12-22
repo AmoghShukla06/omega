@@ -66,6 +66,7 @@ function dependencyBlocker(
   for (const dependency of node.dependsOn) {
     const state = states.get(dependency);
     if (state?.status === "done") {
+      if (state.mergeInPart === true) return "waiting_on_dependencies";
       continue;
     }
     if (

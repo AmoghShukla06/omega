@@ -117,6 +117,11 @@ function stopReasonBeforeAdvance(
   if (status.readyBackgroundNodes.length > 0 || status.readyDirectNodes.length > 0 || status.readySocietyNodes.length > 0) {
     return undefined;
   }
+  // Nodes that wait for a lane merged in part start only after its /merge-task: waiting longer changes nothing.
+  if (status.runningNodes.length === 0 && status.waitingNodes.every((node) => node.taskId === undefined) &&
+    status.mergePendingNodes.some((node) => node.mergeReceiptStatus === "applied_in_part")) {
+    return "merge_pending";
+  }
   if (status.runningNodes.length > 0 || status.waitingNodes.length > 0) {
     return "waiting_or_running";
   }

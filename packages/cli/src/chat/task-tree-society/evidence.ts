@@ -79,6 +79,8 @@ export function dependencyBlocker(
   for (const dependency of node.dependsOn) {
     const state = evidence.get(dependency);
     if (state?.status === "done") {
+      // Part of its work is in the workspace and part is not: neither is what the node should start from.
+      if (state.mergeReceiptStatus === "applied_in_part") return "waiting_on_dependencies";
       continue;
     }
     if (

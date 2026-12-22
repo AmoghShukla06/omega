@@ -220,8 +220,10 @@ export interface ChatSessionBackgroundMergeReceipt {
   readonly taskId: string;
   readonly mergedAt: string;
   readonly turn: number;
-  readonly status: "applied" | "no_changes";
+  readonly status: "applied" | "applied_in_part" | "no_changes";
   readonly edits: readonly ChatSessionBackgroundMergeEdit[];
+  /** For `applied_in_part`: the lane's files the workspace does not hold yet. */
+  readonly leftover?: readonly string[];
 }
 
 export interface ChatSessionBackgroundMergeEdit {
@@ -1636,9 +1638,10 @@ function parseBackgroundMergeReceipt(value: unknown): ChatSessionBackgroundMerge
   const status = ownField(entry, "status");
   const edits = parseBackgroundMergeEdits(backgroundArrayField(entry, "edits"));
   if (id === undefined || artifactId === undefined || taskId === undefined || mergedAt === undefined ||
-    typeof turn !== "number" || !Number.isFinite(turn) || (status !== "applied" && status !== "no_changes")) {
+    typeof turn !== "number" || !Number.isFinite(turn) || (status !== "applied" && status !== "applied_in_part" && status !== "no_changes")) {
     return undefined;
   }
+  const leftover = (backgroundArrayField(entry, "leftover") ?? []).filter((file): file is string => typeof file === "string");
   return {
     id,
     artifactId,
@@ -1646,7 +1649,8 @@ function parseBackgroundMergeReceipt(value: unknown): ChatSessionBackgroundMerge
     mergedAt,
     turn: normalizeNonNegativeInt(turn),
     status,
-    edits
+    edits,
+    ...(leftover.length > 0 ? { leftover } : {})
   };
 }
 

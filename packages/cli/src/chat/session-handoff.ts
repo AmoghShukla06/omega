@@ -488,7 +488,7 @@ export function sessionHandoffReturnReview(record: SessionHandoffRecord): ChatBa
   }
   return {
     mergeRequired: true,
-    mergeReviewed: record.artifact.mergeReceiptId !== undefined,
+    mergeReviewed: record.artifact.mergeReceiptId !== undefined && record.artifact.mergeReceiptStatus !== "applied_in_part",
     ...(record.artifact.mergeReceiptId !== undefined ? { mergeReceiptId: record.artifact.mergeReceiptId } : {}),
     ...(record.artifact.mergeReceiptStatus !== undefined ? { mergeReceiptStatus: record.artifact.mergeReceiptStatus } : {})
   };

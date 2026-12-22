@@ -82,7 +82,9 @@ import {
   removeBackgroundWorktree,
   summarizeBackgroundWorktree
 } from "./background-worktrees.js";
+import { backgroundMergeInPart } from "./background-merge-review.js";
 import {
+  backgroundLaneLeftover,
   backgroundLaneMergeState,
   commitTaskTreeLaneBase,
   previewBackgroundMergeBatch,
@@ -378,7 +380,7 @@ export interface ChatBackgroundMergeReceiptInput {
   readonly turn: number;
   /** The merge turn's edits. */
   readonly deltas: readonly ChatBackgroundMergeEditDelta[];
-  /** One lane of `/merge-task all`: the turn's edits may be another lane's, so only a lane applied in full gets a receipt. */
+  /** One lane of `/merge-task all`: the turn's edits may be another lane's, so a lane gets a receipt only for its own files the workspace now holds. */
   readonly batch?: boolean;
   /** Called when the lane's checkout and branch stay because the workspace does not hold all of its changes. */
   readonly onKept?: () => void;
@@ -1729,22 +1731,31 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       return undefined;
     }
     const worktree = task.worktree;
-    const merge = worktree !== undefined && (receiptInput.batch === true || receiptInput.deltas.length > 0)
-      ? await backgroundLaneMergeState(input.workspaceRoot, worktree.path)
+    const wasInPart = backgroundMergeInPart(task);
+    const merge = worktree !== undefined && (receiptInput.batch === true || receiptInput.deltas.length > 0 || wasInPart)
+      ? await backgroundLaneMergeState(input.workspaceRoot, worktree)
       : undefined;
-    if (receiptInput.batch === true && merge?.applied !== true) {
+    const pathOf = (edit: { readonly path: string }): string => workspaceRelativePath(input.workspaceRoot, edit.path);
+    const leftover = receiptInput.deltas.length > 0 || wasInPart
+      ? await backgroundLaneLeftover(input.workspaceRoot, task, merge, new Set([
+          ...(artifact.mergeReceipts ?? []).flatMap((receipt) => receipt.edits.map(pathOf)),
+          // A batch turn's edit of a file two lanes changed may be the other lane's.
+          ...(receiptInput.batch === true ? [] : receiptInput.deltas.map(pathOf))
+        ]))
+      : undefined;
+    const deltas = receiptInput.batch === true
+      ? receiptInput.deltas.filter((delta) => merge?.paths.includes(pathOf(delta)) === true && leftover?.includes(pathOf(delta)) !== true)
+      : receiptInput.deltas;
+    if (receiptInput.batch === true && merge?.applied !== true && deltas.length === 0) {
       receiptInput.onKept?.();
       return undefined;
     }
-    const deltas = receiptInput.batch === true
-      ? receiptInput.deltas.filter((delta) => merge!.paths.includes(workspaceRelativePath(input.workspaceRoot, delta.path)))
-      : receiptInput.deltas;
-    const receiptArtifact = appendBackgroundMergeReceipt(artifact, receiptInput.turn, deltas);
+    const receiptArtifact = appendBackgroundMergeReceipt(artifact, receiptInput.turn, deltas, wasInPart || deltas.length > 0 ? leftover : undefined);
     task.artifact = receiptArtifact;
     task.result = receiptArtifact.result;
     // A no-change review leaves the source payload unmerged; keep it available for another review.
     // Only an applied receipt releases the checkout, and only when the workspace holds all of the lane's changes.
-    if (worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
+    if (worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status !== "no_changes") {
       if (merge?.applied !== true) receiptInput.onKept?.();
       else if (await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree })) delete task.worktree;
     }

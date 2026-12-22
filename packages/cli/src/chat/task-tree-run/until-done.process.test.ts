@@ -206,6 +206,34 @@ const NEW_RULES: readonly ScriptedRule[] = [
   { name: "check read", when: (r) => inNode(r, "check") && r.toolResults === 0, reply: () => call("file_read", { path: "NOTES.md" }) },
   { name: "check report", when: (r) => inNode(r, "check"), reply: (r) => ({ text: r.toolResultTexts.join("\n").includes(NEW_TOKEN) ? `CHECK SAW ${NEW_TOKEN}` : "CHECK MISSING NOTES.md" }) },
 ];
+/** A coder changes README.md and writes NOTES.md; the first merge turn applies README.md only, the next one is told what is left. */
+const PART_RULES: readonly ScriptedRule[] = [
+  plannerRule({
+    mode: "tree",
+    rationale: "Write two files, then check them.",
+    nodes: [
+      { id: "draft", title: "Write both", objective: "Reword README.md and write NOTES.md.", role: "coder", lane: "coder", dependsOn: [], successCriteria: ["both files"], expectedEvidence: ["the files"] },
+      { id: "check", title: "Check NOTES.md", objective: "Read NOTES.md and confirm it holds the token.", role: "reviewer", lane: "coder", dependsOn: ["draft"], successCriteria: ["confirmed"], expectedEvidence: ["file contents"] },
+    ],
+  }),
+  {
+    name: "merge what is left",
+    when: (r) => mergeOf(r, "bg-1") && r.toolResultsSinceUser === 0 && r.lastUser.includes("Still to apply: NOTES.md"),
+    reply: () => call("file_write", { path: "NOTES.md", content: `${NEW_TOKEN}\n` }),
+  },
+  { name: "merge README.md only", when: (r) => mergeOf(r, "bg-1") && r.toolResultsSinceUser === 0, reply: () => call("file_write", { path: "README.md", content: GONE_README }) },
+  { name: "merge report", when: (r) => r.lastUser.includes(MERGE_PROMPT), reply: () => ({ text: "MERGED one file." }) },
+  { name: "draft README.md", when: (r) => inNode(r, "draft") && r.toolResults === 0, reply: () => call("file_write", { path: "README.md", content: GONE_README }) },
+  { name: "draft NOTES.md", when: (r) => inNode(r, "draft") && r.toolResults === 1, reply: () => call("file_write", { path: "NOTES.md", content: `${NEW_TOKEN}\n` }) },
+  { name: "draft report", when: (r) => inNode(r, "draft"), reply: () => ({ text: "Wrote both files in this lane's worktree." }) },
+  { name: "check read", when: (r) => inNode(r, "check") && r.toolResults === 0, reply: () => call("file_read", { path: "NOTES.md" }) },
+  {
+    name: "check report",
+    when: (r) => inNode(r, "check"),
+    reply: (r) => ({ text: r.toolResultTexts.join("\n").includes(NEW_TOKEN) ? `CHECK SAW ${NEW_TOKEN}` : "CHECK MISSING the token" }),
+  },
+];
+
 /** The control: the tracked-file lane of GONE_RULES, whose merge turn changes nothing (`no_changes`). No new file was lost. */
 const GONE_NO_CHANGES_RULES: readonly ScriptedRule[] = [
   plannerRule(GONE_PLAN),
@@ -842,6 +870,36 @@ describe("SOC-T1-CLI-d, lead ruling 255: a subfolder workspace (built CLI, scrip
       expect(merged).toContain(`    continue  ${line}`);
       expect(merged).toMatch(/merge receipt: merge-bg-1-\d+ · no_changes · 0 file edits/u);
       expect(refused.match(/^ {4}continue {2}(.+)$/mu)?.[1]).toBe(line);
+    } finally {
+      await chat.close();
+    }
+  }, 240_000);
+
+  it("F-TREE-08k: a /merge-task that applied one of the lane's two files is applied in part: the reviewer waits, and the continue line finishes the merge and the tree", async () => {
+    const chat = await openChat(PART_RULES);
+    try {
+      await chat.send("/mode auto-edit", /mode → auto-edit/u);
+      await chat.send("/task-tree run Write two files and check them --route elastic", /^\s+(done|not done)\s{2}/mu, 60_000);
+      await waitForLaneDone(chat, "bg-1");
+      const merged = await chat.send("/merge-task bg-1", /kept bg-1|merge receipt: [^\n]+\n/u, 60_000);
+      expect(merged).toMatch(/merge receipt: merge-bg-1-\d+ · applied in part · 1 file edit · left: NOTES\.md/u);
+
+      const bounded = await chat.send("/task-tree drive", /merge_pending|waiting_or_running|bg-2/u, 60_000);
+      expect(bounded).toContain("merge_pending");
+      const refused = await chat.send("/task-tree drive --until-done", /^\s+(done|not done) · /mu, 60_000);
+      expect(refused).toMatch(/^\s+not done · the rest waits for merge review · 0 of 2 nodes done/mu);
+      expect(continueCommands(refused)).toEqual(["/merge-task bg-1", "/task-tree drive --until-done"]);
+      const held = await chat.send("/tasks", /background tasks:[\s\S]*bg-1/u, 30_000);
+      expect(held).toContain("merge   : applied in part · left: NOTES.md (/merge-task bg-1)");
+      expect(held).not.toContain("bg-2");
+
+      // The second merge turn is told what is left, so it writes NOTES.md; the tree then finishes.
+      const rest = await chat.send("/merge-task bg-1", /merge receipt: [^\n]+\n/u, 60_000);
+      expect(rest).toMatch(/merge receipt: merge-bg-1-\d+ · applied · 1 file edit$/mu);
+      const done = await chat.send("/task-tree drive --until-done", /^\s+(done|not done) · /mu, 90_000);
+      expect(done).toMatch(/^\s+done · 2 of 2 nodes done/mu);
+      const tasks = await chat.send("/tasks", /background tasks:[\s\S]*bg-2/u, 30_000);
+      expect(tasks).toMatch(new RegExp(`bg-2\\s+done\\s+researcher[\\s\\S]*?result\\s*: CHECK SAW ${NEW_TOKEN}`, "u"));
     } finally {
       await chat.close();
     }
