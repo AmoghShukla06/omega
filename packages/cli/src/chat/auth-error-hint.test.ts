@@ -59,6 +59,18 @@ describe("error classification", () => {
     expect(isModelUnavailableError("400 'temperature' is not supported with this model")).toBe(false);
     expect(isModelUnavailableError("403 the account is not entitled to use this model")).toBe(true);
   });
+  it("does not call a model unavailable when only a feature is not supported for it", () => {
+    expect(isModelUnavailableError("400 Image input for this model is not supported")).toBe(false);
+    expect(isModelUnavailableError("400 Tool use with this model is not supported")).toBe(false);
+    expect(isModelUnavailableError("400 The example-model model is not supported when using Codex with a ChatGPT account.")).toBe(true);
+    expect(isModelUnavailableError("400 The requested model is not supported.")).toBe(true);
+    expect(isModelUnavailableError("400 Model not supported")).toBe(true);
+  });
+  it("reads a long error body with a long blank run without a stall", () => {
+    const started = performance.now();
+    expect(isModelUnavailableError(`500 ${" ".repeat(50_000)}upstream failure`)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
   it("calls a proxy's cooling credential pool a rate limit, not a model the account cannot use", () => {
     const cooling = 'Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: no auth available","type":"server_error"}}';
     expect(isModelUnavailableError(cooling)).toBe(false);
