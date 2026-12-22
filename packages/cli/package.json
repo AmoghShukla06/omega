@@ -54,14 +54,14 @@
     "@omega/sandbox-hosted-provider": "workspace:*",
     "@omega/studio": "workspace:*",
     "ink": "^6.8.0",
-    "react": "^19.2.7",
+    "react": "^19.3.1",
     "string-width": "8.2.1",
     "typescript": "^5.8.3",
     "wrap-ansi": "9.0.2"
   },
   "devDependencies": {
     "@omega/computer-use-provider": "workspace:*",
-    "@types/react": "^19.2.17",
+    "@types/react": "^19.3.3",
     "@xterm/headless": "5.5.0",
     "esbuild": "^0.28.2",
     "ink-testing-library": "^4.0.0"
