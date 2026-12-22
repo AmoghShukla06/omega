@@ -102,7 +102,7 @@ export function isScheduleSurfaceAlive(beacon: ScheduleSurfaceBeacon | undefined
 export function createScheduleSurfaceBeaconWriter(options: {
   readonly workspaceRoot: string;
   readonly surface: string;
-  readonly pid?: number;
+  readonly pid?: number; readonly env?: NodeJS.ProcessEnv;
 }): (now: number) => void {
   const file = resolveScheduleSurfaceBeaconPath(options.workspaceRoot);
   const storeFile = resolveScheduledTaskStorePath(options.workspaceRoot);
@@ -112,7 +112,7 @@ export function createScheduleSurfaceBeaconWriter(options: {
     if (lastWriteAt !== undefined && now - lastWriteAt < SCHEDULE_SURFACE_BEACON_WRITE_INTERVAL_MS) return;
     // No scheduler store in this workspace → nothing a daemon could contend over. Skip entirely so
     // opening chat never seeds `.omega/` into arbitrary directories (and `/init` scans stay clean).
-    if (!existsSync(storeFile)) return;
+    if (!existsSync(storeFile) || !workspaceOmegaStoresTrusted({ workspaceRoot: options.workspaceRoot, ...(options.env !== undefined ? { env: options.env } : {}) })) return; // untrusted: its schedules are not loaded, so there is nothing to defer
     lastWriteAt = now;
     writeBeaconFile(file, { pid, at: now, surface: options.surface } satisfies ScheduleSurfaceBeacon);
   };

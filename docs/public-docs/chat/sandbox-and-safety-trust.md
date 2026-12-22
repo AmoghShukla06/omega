@@ -37,6 +37,10 @@ Choosing **reduced** withholds nine things in that directory, and a directory wi
 | Workspace agents | AgentSpec files under `.omega/agents` do not join the roster. |
 | Project setup | The `setup` block of the project file `.omega/chat.config.json` (`setup.projectInstructions`, `setup.sandboxRoots`, `setup.commands`, `setup.completedAt` and the rest) is not used; yours in `~/.omega/config.json` is. A config warning names the fields without their values, and `/instructions` lists the project's setup text as withheld, with no characters of it. |
 
+Until you trust a directory, Omega does not upgrade the files its `.omega/` folder came with: `chat.config.json` gets no version stamp, and a clear-text memory file from an older release is not encrypted. Its memory is not used, and chat and `omega memory` say so. Once you trust the directory, Omega backs the memory file up and encrypts it with a key that stays on this machine.
+
+A memory file that git tracks is left as it is in a trusted directory too, because nobody else who pulls it could read it. To encrypt it anyway, run once with `OMEGA_MEMORY_FILE_ENCRYPTION=true`; to keep it to yourself, take it out of git first with `git rm --cached`. A session you run in an untrusted directory still saves its own record under `.omega/chat-sessions.v2/`.
+
 A session that starts in a reduced directory says so in one line, which names the command that trusts it. Line mode and `omega web` and `omega code-worker` write it to stderr, and the full-screen interface shows it as a message:
 
 | Where | The line (*directory* is the one trust is keyed to) |

@@ -4,7 +4,7 @@ import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@om
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { connectHomeDir } from "../connect/store.js";
-import { applyConfigMigrations } from "./config-migrations.js";
+import { applyConfigMigrations } from "./config-migrations.js"; import { projectConfigHold } from "../project-data-gate.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
@@ -559,7 +559,7 @@ export function loadChatConfigWithDiagnostics(
   // (preserving the fix-pass quarantine behavior — the next real write still quarantines it).
   if (options.migrate !== false) {
     try {
-      migrateProjectChatConfigFile(workspaceRoot);
+      migrateProjectChatConfigFile(workspaceRoot, { env });
     } catch {
       // swallow — durability of the version stamp is optional; the live config still loads
     }
@@ -619,7 +619,7 @@ export function loadChatConfigWithDiagnostics(
  */
 export function migrateProjectChatConfigFile(
   workspaceRoot: string,
-  options: { readonly now?: () => Date } = {}
+  options: { readonly now?: () => Date; readonly env?: NodeJS.ProcessEnv } = {}
 ): { readonly migrated: boolean } {
   const file = projectChatConfigPath(workspaceRoot);
   const raw = readJsonFileSafely(file);
@@ -629,7 +629,7 @@ export function migrateProjectChatConfigFile(
   const nested = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat);
   const target = nested ? (raw.chat as Record<string, unknown>) : raw;
   const outcome = applyConfigMigrations(target);
-  if (!outcome.changed) {
+  if (!outcome.changed || projectConfigHold(file, options.env) !== undefined) { // nothing in a folder is written before it is trusted
     return { migrated: false };
   }
   const nextRaw = nested ? { ...raw, chat: outcome.target } : outcome.target;

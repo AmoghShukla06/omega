@@ -19,6 +19,7 @@ import {
   SCHEDULE_SURFACE_BEACON_TTL_MS,
   type ScheduleDaemonNotification
 } from "./schedule-daemon.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import {
   InMemoryScheduledTaskStore,
   type ScheduledTask,
@@ -375,10 +376,18 @@ describe("daemon heartbeat (the '⏰ daemon armed' chip contract)", () => {
 });
 
 describe("surface beacon (live terminal owns firing)", () => {
-  it("throttled writer: first write lands, a write inside the interval is skipped, after it lands", () => {
+  /** A workspace the user trusted: only there are its schedules loaded, so only there is there anything to defer. */
+  function trustedWorkspace(): { readonly workspaceRoot: string; readonly env: NodeJS.ProcessEnv } {
     const workspaceRoot = tmpWorkspace();
+    const env = { ...process.env, OMEGA_HOME: path.join(tmpWorkspace(), ".omega") };
+    recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: "test", env });
+    return { workspaceRoot, env };
+  }
+
+  it("throttled writer: first write lands, a write inside the interval is skipped, after it lands", () => {
+    const { workspaceRoot, env } = trustedWorkspace();
     seedSchedulerStore(workspaceRoot);
-    const write = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "tui", pid: 99 });
+    const write = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "tui", pid: 99, env });
     const file = resolveScheduleSurfaceBeaconPath(workspaceRoot);
 
     write(T0);
@@ -390,8 +399,8 @@ describe("surface beacon (live terminal owns firing)", () => {
   });
 
   it("never seeds .omega into a workspace that has no scheduler store (nothing to referee)", () => {
-    const workspaceRoot = tmpWorkspace();
-    const write = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "chat-line", pid: 99 });
+    const { workspaceRoot, env } = trustedWorkspace();
+    const write = createScheduleSurfaceBeaconWriter({ workspaceRoot, surface: "chat-line", pid: 99, env });
     write(T0);
     expect(existsSync(resolveScheduleSurfaceBeaconPath(workspaceRoot))).toBe(false);
     expect(existsSync(path.join(workspaceRoot, ".omega"))).toBe(false);

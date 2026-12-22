@@ -11,7 +11,8 @@
  * - Preserves anti-downgrade security: never seals a plaintext memory file if a
  *   `.key` file already exists beside it, never follows symlinks, never relaxes
  *   `0600` permission checks on `connect.json`, and never re-signs HMAC chains.
- * - Emits at most one clean summary line to stderr when files were migrated.
+ * - Emits at most one summary line to stderr when files were migrated, and none for a config that only got its version stamp.
+ * - Changes a project file only in a trusted folder, and never encrypts a memory file git tracks unasked (project-data-gate.ts).
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -31,7 +32,7 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/co
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
-import { cliVersion, isNewerRelease } from "./cli-version.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js"; import { memoryEncryptionHold, memoryEncryptionHoldNotice, projectConfigHold } from "./project-data-gate.js";
 
 /** Current `~/.omega/` state schema version. */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
@@ -45,6 +46,8 @@ export interface MigratedUserDataItem {
   readonly path: string;
   readonly backupPath: string;
   readonly detail: string;
+  /** The file only got its schema version: no value changed, so nothing is announced. */
+  readonly stampOnly?: true;
 }
 
 export interface OmegaUserDataMigrationResult {
@@ -255,6 +258,7 @@ export async function migratePlaintextMemoryStoreFile(
     return { status: "skipped", reason: "not-legacy-memory-document" };
   }
 
+  const hold = memoryEncryptionHold(resolved, env); if (hold !== undefined) return { status: "skipped", reason: hold };
   // Validate that FileMemoryStore can read the legacy plaintext store cleanly before modifying it.
   let priorCount = 0;
   try {
@@ -305,7 +309,7 @@ export async function migratePlaintextMemoryStoreFile(
 function migrateConfigJsonFile(
   filePath: string,
   backupSession: BackupSession,
-  options: { readonly workspaceRoot?: string; readonly now: Date }
+  options: { readonly workspaceRoot?: string; readonly now: Date; readonly env: NodeJS.ProcessEnv }
 ):
   | { readonly status: "migrated"; readonly item: MigratedUserDataItem }
   | { readonly status: "skipped"; readonly reason: string } {
@@ -337,6 +341,7 @@ function migrateConfigJsonFile(
   if (!outcome.changed) {
     return { status: "skipped", reason: "already-current" };
   }
+  const hold = projectConfigHold(resolved, options.env); if (hold !== undefined) return { status: "skipped", reason: hold };
 
   const backupPath = backupSession.backup(resolved, path.basename(resolved));
   const nextRaw = nested ? { ...rawObj, chat: outcome.target } : outcome.target;
@@ -368,7 +373,8 @@ function migrateConfigJsonFile(
       kind: "config-version",
       path: resolved,
       backupPath,
-      detail: `upgraded config schema v${outcome.fromVersion} -> v${outcome.toVersion}`
+      detail: `upgraded config schema v${outcome.fromVersion} -> v${outcome.toVersion}`,
+      ...(outcome.applied.every((step) => step.keys.length === 0) ? { stampOnly: true as const } : {})
     }
   };
 }
@@ -504,6 +510,9 @@ export async function ensureMemoryStoreMigrated(
       notice: noticeLine
     };
   }
+  if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git") {
+    options.notice?.(memoryEncryptionHoldNotice(filePath, res.reason));
+  }
   return {
     migrated: false,
     schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
@@ -532,6 +541,12 @@ export function newerUserDataWarning(
   const schema = newerSchema ? ` (state schema ${receipt.schemaVersion}; this CLI reads ${OMEGA_USER_DATA_SCHEMA_VERSION})` : "";
   const backup = receipt.backupDir !== undefined ? `; the pre-upgrade backup is ${receipt.backupDir}` : "";
   return `[omega] Warning: ${omegaHome} was upgraded by ${writer}${schema}, newer than this CLI (v${release}). Update omega if something looks wrong${backup}.`;
+}
+
+/** The chat's memory file, upgraded when it may be; `say` gets the line that tells what was done, or why it was left as it is. Never throws. */
+export async function upgradeChatMemoryFile(filePath: string, env: NodeJS.ProcessEnv, say: (line: string) => void): Promise<void> {
+  if (!needsPlaintextMemoryMigration(filePath, env)) return;
+  await ensureMemoryStoreMigrated(filePath, { env, notice: (line) => { say(line.replace(/^\[omega\] /u, "")); } }).catch(() => undefined);
 }
 
 /**
@@ -624,7 +639,7 @@ export async function ensureOmegaUserDataMigrated(
   // 2. Migrate user-scope ~/.omega/config.json and ~/.omega/connect.json if home is pre-v2.
   if (!homeAlreadyCurrent && homeExists) {
     const userConfig = path.join(omegaHome, "config.json");
-    const cfgRes = migrateConfigJsonFile(userConfig, backupSession, { now });
+    const cfgRes = migrateConfigJsonFile(userConfig, backupSession, { now, env });
     if (cfgRes.status === "migrated") {
       items.push(cfgRes.item);
     } else if (cfgRes.reason !== "missing-or-symlink") {
@@ -645,7 +660,8 @@ export async function ensureOmegaUserDataMigrated(
     const projectConfig = path.join(options.workspaceRoot, ".omega", "chat.config.json");
     const projRes = migrateConfigJsonFile(projectConfig, backupSession, {
       workspaceRoot: options.workspaceRoot,
-      now
+      now,
+      env
     });
     if (projRes.status === "migrated") {
       items.push(projRes.item);
@@ -665,14 +681,15 @@ export async function ensureOmegaUserDataMigrated(
 
   if (items.length > 0) {
     const noticeLine = `[omega] Upgraded local user data to v${release} (${items.length} file${items.length === 1 ? "" : "s"} migrated; backup: ${backupSession.dir}).`;
-    options.notice?.(noticeLine);
+    const announced = !items.every((item) => item.stampOnly === true); // a new install writes its config without a version, too: that is no upgrade
+    if (announced) options.notice?.(noticeLine);
     return {
       migrated: true,
       schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
       ...(backupSession.dir !== undefined ? { backupDir: backupSession.dir } : {}),
       items,
       skipped,
-      notice: noticeLine,
+      ...(announced ? { notice: noticeLine } : {}),
       ...warned
     };
   }

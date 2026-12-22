@@ -9,6 +9,7 @@ import {
   newerUserDataWarning,
   OMEGA_USER_DATA_SCHEMA_VERSION
 } from "./user-data-migration.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { cliVersion, isNewerRelease } from "./cli-version.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
@@ -117,6 +118,7 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
     // Run automatic migration (first invocation)
     const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: omegaHome };
     const notices: string[] = [];
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "test", env }); // project files change only in a trusted folder
     const first = await ensureOmegaUserDataMigrated({
       env,
       workspaceRoot: workspace,
