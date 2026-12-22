@@ -18,7 +18,7 @@ npm install @future-agi/omega-agent-server@1.8.2
 | --- | --- | --- | --- | --- |
 | `@omega/agent-server` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 227 |
 | `@omega/agent-server/deploy-client` | A typed client for a control plane that speaks `omega-deploy/1`: one concern, the calls under {base}/workspace/deployments and what they answer. | `packages/agent-server/src/deploy/client.ts` | `packages/agent-server/dist/deploy/client.js` | 18 |
-| `@omega/agent-server/acp` | Omega Agent Client Protocol (ACP) Server — JSON-RPC 2.0 over stdio. | `packages/agent-server/src/acp-server.ts` | `packages/agent-server/dist/acp-server.js` | 10 |
+| `@omega/agent-server/acp` | Omega Agent Client Protocol (ACP) Server — JSON-RPC 2.0 over stdio. | `packages/agent-server/src/acp-server.ts` | `packages/agent-server/dist/acp-server.js` | 11 |
 
 ## `@omega/agent-server` value exports
 

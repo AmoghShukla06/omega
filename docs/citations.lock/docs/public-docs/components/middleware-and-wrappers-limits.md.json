@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/middleware-and-wrappers-limits.md": {
-      "packages/core/src/runtime.ts:4294-4295": [{ "text": "});", "sha": "b6bcd5a0323e" }],
-      "packages/core/src/runtime.ts:6012-6014": [{ "text": "// A request that names another model goes to that model's provider, after the same selection check a run-level", "sha": "efac8ff917fa" }],
-      "packages/core/src/runtime.ts:6016-6017": [{ "text": "validateModelSelection(sendRequest.agent.model, configuredModels(this.providers));", "sha": "7e6bc1590945" }]
+      "packages/core/src/runtime.ts:4297-4298": [{ "text": "});", "sha": "b6bcd5a0323e" }],
+      "packages/core/src/runtime.ts:6015-6017": [{ "text": "// A request that names another model goes to that model's provider, after the same selection check a run-level", "sha": "efac8ff917fa" }],
+      "packages/core/src/runtime.ts:6019-6020": [{ "text": "validateModelSelection(sendRequest.agent.model, configuredModels(this.providers));", "sha": "7e6bc1590945" }]
     }
   }
 }

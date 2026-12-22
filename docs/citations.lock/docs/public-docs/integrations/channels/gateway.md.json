@@ -10,7 +10,7 @@
       "packages/agent-server/src/serve/mounts/channel-send.ts:449-502": [{ "text": "const attempt = async (file: OutboundFile, caption: string | undefined, index: number): Promise<{ result: SendResult; refused?: SendResult | undefined }> => {", "sha": "0d6ec121029f" }],
       "packages/agent-server/src/serve/mounts/channels-slack.ts:203-205": [{ "text": "handler = createSlackChannelHandler({ config, secrets: { signingSecret: () => signingSecret, botToken: () => botToken }, upstream,", "sha": "4e9023d71db4" }],
       "packages/agent-server/src/serve/mounts/channels-teams.ts:199": [{ "text": "const reply = notice ? inbox.recordNotice(item, String(output)) : inbox.recordOutput(item, output, { refuse: teamsFileRefusal, links: \"described\" }), adapter = adapterFor(item.payload.serviceUrl);", "sha": "4c8059011545" }],
-      "packages/cli/src/gateway/gateway-command.ts:152": [{ "text": "dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${botToken.slice(0, Math.max(0, botToken.indexOf(\":\")))}` }),", "sha": "31a336400a4f" }],
+      "packages/cli/src/gateway/gateway-command.ts:156": [{ "text": "dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${botToken.slice(0, Math.max(0, botToken.indexOf(\":\")))}` }),", "sha": "31a336400a4f" }],
       "packages/cli/src/gateway/gateway-manage.ts:102-208": [{ "text": "if (subcommand === \"connect\") {", "sha": "d43d1fd64c87" }],
       "packages/cli/src/gateway/gateway-manage.ts:157-177": [{ "text": "if (subcommand === \"approve\") {", "sha": "af1561704768" }],
       "packages/cli/src/gateway/gateway-manage.ts:161": [{ "text": "const pairing = createFsPairingStore(env);", "sha": "c9abf72f5de0" }],

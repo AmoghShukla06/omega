@@ -73,7 +73,7 @@ Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. 
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:165-200`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:387`, `packages/cli/src/web-command.ts:398`, `packages/cli/src/web-command.ts:626`. The chat route and its per-session history: `packages/cli/src/web-command.ts:656-722`. The signal handlers: `packages/cli/src/web-command.ts:1901-1904`.
+The backends: `packages/cli/src/web-command.ts:167-202`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:393`, `packages/cli/src/web-command.ts:404`, `packages/cli/src/web-command.ts:638`. The chat route and its per-session history: `packages/cli/src/web-command.ts:668-737`. The signal handlers: `packages/cli/src/web-command.ts:1921-1924`.
 
 </details>
 
@@ -111,7 +111,7 @@ The session is what stops another program or user on the same machine: without t
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:340-379` and `packages/cli/src/web-command.ts:488-503`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1834-1842`, `packages/cli/src/web-command.ts:1843-1848`. `--spec`: `packages/cli/src/web-command.ts:135-151`, `packages/cli/src/web-command.ts:1804-1818`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:346-385` and `packages/cli/src/web-command.ts:500-515`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1854-1862`, `packages/cli/src/web-command.ts:1863-1868`. `--spec`: `packages/cli/src/web-command.ts:137-153`, `packages/cli/src/web-command.ts:1824-1838`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -161,7 +161,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:165-200`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1728-1904`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
+`packages/cli/src/web-command.ts:167-202`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1748-1924`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
 
 </details>
 
@@ -180,7 +180,7 @@ A turn that reads as a task and changes something, such as a file write, also ge
 
 <details><summary>Source</summary>
 
-The agent: `packages/cli/src/web-command.ts:132-144`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:137-141`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:63-102`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-201`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:427`). The line at start: `packages/cli/src/web-approval-gate.ts:217-226`, printed at `packages/cli/src/web-command.ts:399`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-154`.
+The agent: `packages/cli/src/web-command.ts:134-146`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:174-179`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:65-104`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-201`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:439`). The line at start: `packages/cli/src/web-approval-gate.ts:217-226`, printed at `packages/cli/src/web-command.ts:406`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-154`.
 
 </details>
 
@@ -225,7 +225,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:106-130`, `packages/cli/src/web-command.ts:487-619`, the run-log entry `packages/cli/src/web-command.ts:208-221`, the traces route `packages/cli/src/web-command.ts:544-548`, the memory handler `packages/cli/src/web-command.ts:826-854`, `packages/cli/src/web-command.ts:244`, and the stream handler at `packages/cli/src/web-command.ts:730-819`.
+`packages/cli/src/web-command.ts:108-132`, `packages/cli/src/web-command.ts:499-631`, the run-log entry `packages/cli/src/web-command.ts:210-223`, the traces route `packages/cli/src/web-command.ts:556-560`, the memory handler `packages/cli/src/web-command.ts:846-874`, `packages/cli/src/web-command.ts:246`, and the stream handler at `packages/cli/src/web-command.ts:745-839`.
 
 </details>
 
@@ -239,7 +239,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:840-854`, `packages/cli/src/cli-main.ts:1258-1259`.
+The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:842-856`, `packages/cli/src/cli-main.ts:1260-1261`.
 
 </details>
 

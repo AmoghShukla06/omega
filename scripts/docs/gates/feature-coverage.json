@@ -3064,7 +3064,7 @@
    "name": "OTLP from the Ink TUI",
    "status": "not_run",
    "placement": "K",
-   "entry": "packages/cli/src/chat/tui/live-controller.ts:5138 (per the parity audit)",
+   "entry": "packages/cli/src/chat/tui/live-controller.ts:5225 (per the parity audit)",
    "identifiers": [
     "packages/cli/src/chat/tui/live-controller.ts"
    ],
@@ -3111,7 +3111,7 @@
    "name": "omega web local web chat GUI",
    "status": "works_e2e",
    "placement": "E",
-   "entry": "omega web / createWebChatServer (packages/cli/src/web-command.ts:251,1283)",
+   "entry": "omega web / createWebChatServer (packages/cli/src/web-command.ts:253,1283)",
    "identifiers": [
     "omega web",
     "createWebChatServer"

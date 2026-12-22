@@ -17,7 +17,7 @@ Programmatic options and configuration exclusivity: `packages/agent-server/src/s
 
 <details><summary>Source</summary>
 
-Required options: `packages/agent-server/src/serve/agent-server.ts:76-96`; hook admission: `packages/agent-server/src/serve/front-server.ts:510-517`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:589-599`; `packages/agent-server/src/serve/auth/actions.ts:651-659`.
+Required options: `packages/agent-server/src/serve/agent-server.ts:76-96`; hook admission: `packages/agent-server/src/serve/front-server.ts:516-523`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:589-599`; `packages/agent-server/src/serve/auth/actions.ts:651-659`.
 
 </details>
 
@@ -39,7 +39,7 @@ Hook exceptions, rejected promises and malformed identities produce generic `401
 
 <details><summary>Source</summary>
 
-Hook contract: `packages/agent-server/src/serve/auth/actions.ts:278-293`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:510-517`; `packages/agent-server/src/serve/front-server.ts:1481-1519`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
+Hook contract: `packages/agent-server/src/serve/auth/actions.ts:278-293`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:516-523`; `packages/agent-server/src/serve/front-server.ts:1487-1525`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
 
 </details>
 
