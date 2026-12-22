@@ -498,13 +498,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       for (const item of candidates) {
         if (item.state !== "queued") continue;
         const { meta } = decodeItem(item);
-        // An item's labels are what it requires. A worker that names labels takes only the items it
-        // satisfies; a worker that names none (a bare `omega worker`, the claim-next shim) takes any.
-        const workerLabels = request.labels ?? {};
-        if (
-          meta.swarmId !== request.swarmId ||
-          (Object.keys(workerLabels).length > 0 && !labelsMatch(workerLabels, meta.labels))
-        )
+        // An item's labels are what it requires: a worker takes it only when it carries every one.
+        if (meta.swarmId !== request.swarmId || !labelsMatch(request.labels ?? {}, meta.labels))
           continue;
         return { item, shard, fence };
       }

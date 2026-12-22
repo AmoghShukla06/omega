@@ -76,7 +76,7 @@ describe("omega swarm pools", () => {
     expect(fake.started).toEqual(["vms-w1", "vms-w2", "vms-w3"]);
     const printed = out.join("");
     expect(printed).toContain(
-      `--join-token "$OMEGA_SWARM_TOKEN" --slots 1 --labels 'gpu=m3' --labels 'pool=laptops'`,
+      `--join-token "$OMEGA_SWARM_TOKEN" --watch --slots 1 --labels 'gpu=m3' --labels 'pool=laptops'`,
     );
     expect(printed).toContain(
       "vms (command:/opt/omega/provision-gcp): 5 queued, 0 leased, 3/3 workers",

@@ -94,7 +94,12 @@ describe("swarm hub", () => {
   it("leases, renews, completes, and wakes a long poll when work is enqueued", async () => {
     const hub = createSwarmHub({ ownerId: "server-a", shardCount: 1 });
     hub.createSwarm("alpha", "swarm-token");
-    const waiting = hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 2_000 });
+    const waiting = hub.lease({
+      swarmId: "alpha",
+      workerId: "worker-a",
+      labels: { pool: "local" },
+      waitMs: 2_000,
+    });
     await new Promise((resolve) => setTimeout(resolve, 10));
     hub.enqueue({
       swarmId: "alpha",
@@ -175,6 +180,7 @@ describe("swarm hub placement", () => {
         payload: payload(subtaskId),
       });
     enqueue("gpu", { gpu: "a10" });
+    expect(await hub.lease({ swarmId: "alpha", workerId: "bare-1", waitMs: 0 })).toBeUndefined();
     const cpu = { pool: "cpu" };
     expect(
       await hub.lease({ swarmId: "alpha", workerId: "cpu-1", labels: cpu, waitMs: 0 }),

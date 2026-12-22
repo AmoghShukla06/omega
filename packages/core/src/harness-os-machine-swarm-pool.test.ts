@@ -221,7 +221,7 @@ describe("swarm worker pools", () => {
     const report = await createSwarmWorkerPool({ pool: spec! }).reconcile({ queued: 9, leased: 0 });
     expect(report).toMatchObject({ desired: 2, current: 0, actions: [] });
     expect(swarmWorkerCommand({ ...CONTEXT, slots: spec!.slots, labels: spec!.labels })).toBe(
-      `omega worker --swarm 'https://hub.example/' --swarm-id 'swarm-a' --join-token "$OMEGA_SWARM_TOKEN" --slots 8` +
+      `omega worker --swarm 'https://hub.example/' --swarm-id 'swarm-a' --join-token "$OMEGA_SWARM_TOKEN" --watch --slots 8` +
         ` --labels 'pool=laptops' --labels 'team=it'\\''s'`,
     );
   });

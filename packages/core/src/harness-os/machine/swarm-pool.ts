@@ -416,7 +416,10 @@ export function resolveSwarmPoolDriver(
   );
 }
 
-/** The `omega worker --swarm` line for this swarm. The token stays an env reference, never a value. */
+/**
+ * The `omega worker --swarm` line for this swarm. `--watch` keeps an idle worker polling, so a warm
+ * worker outlives an empty queue. The token stays an env reference, never a value.
+ */
 export function swarmWorkerCommand(options: {
   readonly swarmUrl: string;
   readonly swarmId: string;
@@ -433,7 +436,7 @@ export function swarmWorkerCommand(options: {
     .join("");
   return (
     `omega worker --swarm ${shellQuote(options.swarmUrl)} --swarm-id ${shellQuote(options.swarmId)}` +
-    ` --join-token "$${tokenEnv}" --slots ${options.slots}${labels}`
+    ` --join-token "$${tokenEnv}" --watch --slots ${options.slots}${labels}`
   );
 }
 
