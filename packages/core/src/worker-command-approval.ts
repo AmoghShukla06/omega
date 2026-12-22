@@ -524,7 +524,7 @@ function matchesCommandRule(rule: string, command: string): boolean {
     // substring match on the leading token (e.g. "git push" matches "git push origin main")
     return command.trim().startsWith(trimmed);
   }
-  const pattern = new RegExp(`^${escapeRegExp(trimmed).replace(/\\\*/g, ".*")}$`);
+  const pattern = new RegExp(`^${escapeRegExp(trimmed).replace(/\\\*/g, ".*")}$`, "s");
   return pattern.test(command.trim());
 }
 

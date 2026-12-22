@@ -129,6 +129,16 @@ describe("shell one-liners are graded per simple command (cap:544, cap:112)", ()
     expect(createOmegaWorkerCommandApproval({ command: "echo $(git push)", policy: { deny: ["git push"] } }).decision).toBe("denied");
   });
 
+  it("a * glob covers the whole command, line breaks inside an argument included", () => {
+    for (const [name, lineBreak] of [["LF", "\n"], ["CR", "\r"], ["U+2028", "\u2028"], ["U+2029", "\u2029"]] as const) {
+      const command = `deploy 'a${lineBreak}b' prod`;
+      expect(createOmegaWorkerCommandApproval({ command, policy: { deny: ["deploy * prod"] } }).decision, name).toBe("denied");
+      expect(createOmegaWorkerCommandApproval({ command, policy: { requireApprovalFor: ["*"] } }).decision, name).toBe("requires_approval");
+    }
+    expect(createOmegaWorkerCommandApproval({ command: "git status x\nrm -r y", policy: { allow: ["git status *"], autoApproveMaxRisk: "critical" } }).decision)
+      .toBe("denied");
+  });
+
   it("an allow list must cover every simple command, so a prefix cannot smuggle a second one", () => {
     const policy = { allow: ["git status", "ls"] };
     expect(createOmegaWorkerCommandApproval({ command: "git status && ls", policy }).decision).toBe("allowed");

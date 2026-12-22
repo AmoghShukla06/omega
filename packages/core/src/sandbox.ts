@@ -6909,7 +6909,7 @@ function commandRuleMatches(rule: string, command: string): boolean {
   if (!trimmed.includes("*")) {
     return false;
   }
-  const pattern = new RegExp(`^${escapeRegExp(trimmed).replace(/\\\*/g, ".*")}$`);
+  const pattern = new RegExp(`^${escapeRegExp(trimmed).replace(/\\\*/g, ".*")}$`, "s");
   return pattern.test(folded) || pattern.test(commandName);
 }
 
@@ -6966,7 +6966,7 @@ function dockerPreflightPolicy(policy: DockerSandboxPolicy): DockerSandboxPolicy
   const configured = ownField(policy, "commandApproval");
   const commandApproval = ownCopy<OmegaWorkerCommandApprovalPolicy>({
     ...(configured === undefined ? {} : ownCopy(configured)),
-    requireApprovalFor: [...(configured === undefined ? [] : ownField(configured, "requireApprovalFor") ?? []), "*"],
+    allow: [], defaultDecision: "requires_approval", // no rule has to match: what no deny rule refuses is asked about, whatever its text
     ask: "approveTool"
   });
   return ownCopy({ ...ownCopy(policy), commandApproval }) as DockerSandboxPolicy;
