@@ -42,4 +42,38 @@ describe("a cancelled wait before a model retry", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(calls).toBe(1);
   });
+
+  it("starts no timer when the request is cancelled just before the wait", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const limited: ModelProvider = {
+      id: "limited",
+      supports: ["text"],
+      async generate() {
+        calls += 1;
+        throw new ModelProviderHttpError(
+          "Model provider limited failed: 429 slow down",
+          429,
+          25_000,
+        );
+      },
+    };
+    const controller = new AbortController();
+    const request = {
+      agent: {},
+      messages: [],
+      tools: [],
+      modalities: ["text"],
+      signal: controller.signal,
+    } as unknown as ModelRequest;
+    const stopped = new Error("stopped by the caller");
+    await expect(
+      createRetryingModelProvider(limited, {
+        isAdditionalReplaySafe: isRefusedModelRequest,
+        onRetry: () => controller.abort(stopped),
+      }).generate(request),
+    ).rejects.toBe(stopped);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(calls).toBe(1);
+  });
 });

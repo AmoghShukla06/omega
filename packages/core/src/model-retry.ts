@@ -321,7 +321,7 @@ export function withModelTransportRetryObserver<T>(observer: ModelTransportRetry
   return transportRetryObserver.run(observer, fn);
 }
 
-const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve) => { const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms); const stop = (): void => clearTimeout(timer); signal?.addEventListener("abort", stop, { once: true }); }); // a cancelled wait must not keep the process running
+const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve) => { if (signal?.aborted === true) return resolve(); const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms); const stop = (): void => clearTimeout(timer); signal?.addEventListener("abort", stop, { once: true }); }); // a cancelled wait must not keep the process running
 
 /**
  * Classifies retriable provider transport errors. The error's type and fields decide first, entry by entry along
