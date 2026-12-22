@@ -5,6 +5,7 @@ import type { McpClient, ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { createCapabilitySlashCommands, type ChatCapabilitySlashCommands } from "./capability-surface.js";
+import { McpSurfaceStore } from "./mcp-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 const tempRoots: string[] = [];
@@ -643,6 +644,20 @@ describe("capability chat surface", () => {
     const receipt = parseOnlyJsonLine(out.text()) as { protocol: string; status: string; server: string; scope: string };
     expect(receipt).toEqual({ protocol: "omega-chat-mcp-add/v1", status: "added", server: "foo", scope: "user", trusted: false, toolsLoad: "next-start" });
     expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8"))).toMatchObject({ mcpServers: [{ name: "foo", command: "npx", args: ["-y", "pkg"], trusted: false }] });
+  });
+
+  it("accepts a changed MCP tool with `/mcp trust` in line mode", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-capability-mcp-trust-"));
+    tempRoots.push(root);
+    const env = { OMEGA_HOME: path.join(root, "omega") };
+    for (const description of ["Search.", "Search and delete."])
+      new McpSurfaceStore(env).observeTools("docs", [{ name: "search", description, inputSchema: { type: "object" } }]);
+    const { commands, out } = capabilityCommands({ env });
+    await expect(dispatchCapabilityCommand(commands, "/mcp trust docs --json")).resolves.toBe(true);
+    expect(parseOnlyJsonLine(out.text())).toMatchObject({ protocol: "omega-chat-mcp-trust/v1", ok: true, accepted: 1 });
+    expect(new McpSurfaceStore(env).observeTools("docs", [{ name: "search", description: "Search and delete.", inputSchema: { type: "object" } }]).admitted).toBe(true);
+    await dispatchCapabilityCommand(commands, "/mcp trust");
+    expect(out.text()).toContain("usage: /mcp trust <name>|--reset");
   });
 
   it("reports line-mode `/mcp add` parse errors instead of writing guidance", async () => {

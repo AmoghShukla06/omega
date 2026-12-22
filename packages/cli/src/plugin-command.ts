@@ -29,6 +29,8 @@ import {
 
 import { closeInteractivePrompt, PromptInterruptedError, readLine } from "./auth-command.js";
 import { printableName } from "./chat/directory-trust-preview.js";
+import { repinMcpSurfaceAfterApproval } from "./chat/mcp-surface.js";
+import { processAncestry, type ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { pluginUnconfinedAnswer, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { pluginMcpSandboxReceiptPath } from "./chat/plugin-mcp-servers.js";
 import { ownField, regExpTest } from "./own-fields.js";
@@ -59,6 +61,8 @@ export interface PluginCommandIo {
   readonly stdout?: (text: string) => void;
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
+  /** Test seam: the processes above this one (chat/tool-call-ancestry.ts). */
+  readonly ancestry?: () => readonly ProcessEntry[] | undefined;
   /** Test/non-TTY seam for the install confirmation. Absent ⇒ a real readline prompt. */
   readonly confirm?: (question: string) => Promise<boolean>;
   /** Test seam for plugin configuration prompts. Absent ⇒ a real readline prompt on a TTY. */
@@ -609,6 +613,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     return 1;
   }
 
+  repinMcpSurfaceAfterApproval(contributedServerNames(record), env, io.ancestry ?? processAncestry);
   const availability = availabilityOf(record, io);
   if (asJson) {
     out(`${JSON.stringify({

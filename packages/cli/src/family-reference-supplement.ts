@@ -129,6 +129,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega mcp enable <name> [--scope user|project]",
       "omega mcp disable <name> [--scope user|project]",
       "omega mcp test <name> [--scope user|project] [--json]",
+      "omega mcp trust <name>|--reset [--json]",
       "omega mcp login <name> [--paste] [--scope user|project] [--json]",
       "omega mcp logout <name> [--scope user|project] [--json]",
       "omega mcp serve --spec <file> [--tool-name <name>] [--backend <vendor> [--model <model>]] [--capabilities <file>] [--http [--port 8788] [--host 127.0.0.1] [--auth-token-env <VAR>]]"

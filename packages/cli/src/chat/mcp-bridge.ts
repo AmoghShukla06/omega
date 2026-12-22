@@ -44,7 +44,7 @@ import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 import { confinedServerRefusal, managedPluginConfinement, pluginNotStartedLine, pluginServerSandbox, pluginStateFolderProblem, settlePluginConfinement, type AskPluginUnconfined } from "./plugin-confinement.js";
-import { createMcpSurfaceClient, formatMcpSurfaceChange, McpSurfaceStore, type McpSurfaceChange } from "./mcp-surface.js";
+import { createMcpSurfaceClient, describeMcpSurfaceChange, McpSurfaceStore, mcpTrustHint, type McpSurfaceChange } from "./mcp-surface.js";
 
 /**
  * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
@@ -273,7 +273,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
         );
       }
       if (withheldMcpSurfaceToolsLive.has(mcpToolLiveKey(tool.name))) {
-        throw new Error(`MCP tool "${tool.name}" changed — /mcp trust ${serverName} to re-admit it.`);
+        throw new Error(`MCP tool "${tool.name}" changed and is held back. ${mcpTrustHint(serverName)}`);
       }
       const run = liveMcpExecutors.get(tool.name) ?? inner;
       // Fast path: no supervisor listening ⇒ dispatch exactly as before (preserves sync-throw semantics).
@@ -709,7 +709,7 @@ async function bridgeChatMcpServer(
     );
     const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
     const surfaceNote = surfaceWithheld.length > 0
-      ? ` · ${surfaceWithheld.length} changed tool${surfaceWithheld.length === 1 ? "" : "s"} withheld — /mcp trust ${server.name}${surfaceChanges.length > 0 ? ` (${surfaceChanges.map(formatMcpSurfaceChange).join("; ")})` : ""}`
+      ? ` · ${surfaceWithheld.length} changed tool${surfaceWithheld.length === 1 ? "" : "s"} held back${surfaceChanges.length > 0 ? ` (${surfaceChanges.map(describeMcpSurfaceChange).join("; ")})` : ""}. ${mcpTrustHint(server.name)}`
       : "";
     const note = deselected.length === 0 && surfaceWithheld.length === 0
       ? `  + ${imported.length} tool${imported.length === 1 ? "" : "s"} from MCP server '${server.name}'${trusted ? "" : " (gated)"}`
@@ -808,7 +808,7 @@ export async function loadChatMcpTools(
   const surfaceEnabled = pinSurface || io.mcpClientFactory === undefined;
   const surface = new McpSurfaceStore(env, pinSurface);
   if (surfaceEnabled && !surface.isIntegrityOk) {
-    notes.push(`  ⚠ MCP surface ledger could not be verified — ${pinSurface ? "pinSurface is on, so discovered tools stay withheld" : "tools are admitted without surface pinning"}; /mcp trust --reset starts a new ledger.`);
+    notes.push(`  ⚠ MCP surface ledger could not be verified — ${pinSurface ? "pinSurface is on, so discovered tools stay withheld" : "tools are admitted without surface pinning"}; /mcp trust --reset in chat, or omega mcp trust --reset in a shell, starts a new ledger.`);
   }
   const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
   const serverByName = new Map(servers.map((s) => [s.name, s]));

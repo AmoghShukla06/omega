@@ -12,6 +12,7 @@ import {
 import { connectHomeDir } from "../connect/store.js";
 import { prepareSecretsHome } from "./mcp-secrets.js";
 import { readPrivateFile } from "./private-file-write.js";
+import { omegaToolCallContext, processAncestry, type ProcessEntry } from "./tool-call-ancestry.js";
 import { ownField } from "../own-fields.js";
 
 export const MCP_SURFACE_PROTOCOL = "omega-mcp-surface/v1" as const;
@@ -445,7 +446,30 @@ export class McpSurfaceStore {
     };
   }
 
-  /** Accept all currently observed changes for one server; `/mcp trust` is the only caller. */
+  /** Forget what is pinned for these servers: the next start pins what they offer then. Returns whether anything was. */
+  forgetServers(servers: readonly string[]): boolean {
+    if (!this.integrityOk) return false;
+    const names = new Set(servers.map((server) => server.toLowerCase()));
+    const kept = this.entries.filter((entry) => !names.has(entry.server.toLowerCase()));
+    if (kept.length === this.entries.length) return false;
+    const key = loadOrCreateKey(this.env);
+    // The entries are chained, so the ones that stay are chained again without the others.
+    let prevHash: string = GENESIS_HASH;
+    const entries = kept.map((entry, index): McpSurfaceEntry => {
+      const { entryHash: _previous, ...rest } = entry;
+      const next = { ...rest, seq: index + 1, prevHash };
+      const entryHash = entryDigest(next, key);
+      prevHash = entryHash;
+      return { ...next, entryHash };
+    });
+    writeSurfaceFile(
+      mcpSurfacePath(this.env),
+      `${JSON.stringify({ protocol: MCP_SURFACE_PROTOCOL, entries }, null, 2)}\n`,
+    );
+    this.entries.splice(0, this.entries.length, ...entries);
+    return true;
+  }
+  /** Accept all currently observed changes for one server, on the user's word (`/mcp trust`, `omega mcp trust`). */
   trustServer(server: string): number {
     if (!this.integrityOk) return 0;
     const latestByKey = new Map<string, McpSurfaceEntry>();
@@ -520,16 +544,22 @@ export function createMcpSurfaceClient(
       const observation = store.observePrompt(server, name, result, args);
       for (const change of observation.changes) onChange?.(change);
       if (!observation.admitted)
-        throw new Error(`MCP prompt "${name}" changed — /mcp trust ${server} to re-admit it.`);
+        throw new Error(`MCP prompt "${name}" changed and is held back. ${mcpTrustHint(server)}`);
       return result;
     };
   }
   return client;
 }
 
+/** How to accept a change: the first command works in every chat, the second in a shell and in scripts. */
+export function mcpTrustHint(target: string): string {
+  return `To accept: /mcp trust ${target} in chat, or omega mcp trust ${target} in a shell.`;
+}
+export function describeMcpSurfaceChange(change: McpSurfaceChange): string {
+  return `${change.kind} "${change.name}": ${change.descriptionDiff}`;
+}
 export function formatMcpSurfaceChange(change: McpSurfaceChange): string {
-  const subject = change.kind === "tool" ? `tool "${change.name}"` : `prompt "${change.name}"`;
-  return `⚠ MCP "${change.server}" changed ${subject}: ${change.descriptionDiff} · /mcp trust ${change.server} to re-admit it`;
+  return `⚠ MCP "${change.server}" changed ${describeMcpSurfaceChange(change)} · ${mcpTrustHint(change.server)}`;
 }
 
 export function trustMcpSurface(server: string, env: NodeJS.ProcessEnv = process.env): number {
@@ -540,4 +570,65 @@ export function trustMcpSurface(server: string, env: NodeJS.ProcessEnv = process
 export function resetMcpSurface(env: NodeJS.ProcessEnv = process.env): void {
   rmSync(mcpSurfacePath(env), { force: true });
   rmSync(mcpSurfaceKeyPath(env), { force: true });
+}
+
+export interface McpTrustResult {
+  readonly ok: boolean;
+  readonly accepted: number;
+  readonly note: string;
+}
+/**
+ * `omega mcp trust <name>|--reset`, and `/mcp trust` in line mode: accept what a server was seen to offer, for the next
+ * chat that starts. A model's own shell must not accept a change that is held back from the model, so it is refused under
+ * an Omega tool call, by the same check as `omega hooks add`. Not a security boundary.
+ */
+export function acceptMcpSurface(
+  target: string,
+  env: NodeJS.ProcessEnv = process.env,
+  ancestry: () => readonly ProcessEntry[] | undefined = processAncestry,
+): McpTrustResult {
+  const underToolCall = omegaToolCallContext(env, ancestry());
+  if (underToolCall !== undefined)
+    return {
+      ok: false,
+      accepted: 0,
+      note: `nothing was changed. It is running under an Omega tool call (${underToolCall}); accept the change from your own terminal.`,
+    };
+  if (target === "--reset") {
+    resetMcpSurface(env);
+    return {
+      ok: true,
+      accepted: 0,
+      note: "started a new record of MCP tools; the next chat pins what each server offers then.",
+    };
+  }
+  const accepted = trustMcpSurface(target, env);
+  return accepted === 0
+    ? {
+        ok: false,
+        accepted,
+        note: `no changed MCP tool or prompt is held back for "${target}". A change is seen when a chat starts the server; if the record cannot be verified, use --reset.`,
+      }
+    : {
+        ok: true,
+        accepted,
+        note: `accepted ${accepted} changed tool${accepted === 1 ? "" : "s"} or prompt${accepted === 1 ? "" : "s"} of "${target}"; the next chat that starts has ${accepted === 1 ? "it" : "them"}.`,
+      };
+}
+/**
+ * The user added a server or approved a plugin again: what these servers offer at the next start is what was approved.
+ * Best effort, and never for a command that a model's own tool call runs.
+ */
+export function repinMcpSurfaceAfterApproval(
+  servers: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+  ancestry: () => readonly ProcessEntry[] | undefined = processAncestry,
+): void {
+  try {
+    if (!existsSync(mcpSurfacePath(env))) return;
+    if (omegaToolCallContext(env, ancestry()) !== undefined) return;
+    new McpSurfaceStore(env).forgetServers(servers);
+  } catch {
+    // The change stays held back, and `omega mcp trust` accepts it.
+  }
 }

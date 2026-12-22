@@ -1,12 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import {
-  LINUX_MOUNT_GROUP_REFUSAL,
-  LocalSandbox,
-  OMEGA_PLUGIN_MANIFEST_PROTOCOL,
-  type McpClient,
-} from "@omega/core";
+import { LocalSandbox, OMEGA_PLUGIN_MANIFEST_PROTOCOL, type McpClient } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pluginCommand } from "../plugin-command.js";
 import { pluginRegistryPath, readPluginRegistry } from "../plugin-store.js";
@@ -473,7 +468,7 @@ for await`,
       test.skip(settled!.pluginSandbox!.unconfined !== undefined, "no user namespaces here");
       const probed = await probeMcpServer(servers[0]!, { env });
       test.skip(
-        probed.connected === false && LINUX_MOUNT_GROUP_REFUSAL.startsWith(probed.error ?? "none"),
+        /groups can reach a host socket/u.test(probed.error ?? ""),
         "this user's groups cannot be confined here",
       );
       expect(probed).toMatchObject({ connected: true });

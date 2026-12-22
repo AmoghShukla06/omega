@@ -165,6 +165,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "enable", summary: "enable a server for chat" },
       { name: "disable", summary: "disable a server (config kept)" },
       { name: "test", summary: "probe a server (transport/auth/latency)" },
+      { name: "trust", summary: "accept a tool a server changed" },
       { name: "login", summary: "OAuth login for a server" },
       { name: "logout", summary: "remove a server login" },
       { name: "serve", summary: "serve an agent to MCP clients" }

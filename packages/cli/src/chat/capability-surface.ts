@@ -41,6 +41,8 @@ import {
   type ChatToolInventoryFilter,
   type ChatSubAgentStatusDescriptor
 } from "./status-formatters.js";
+import { maskForDisplay } from "../environment-variable-name.js";
+import { acceptMcpSurface } from "./mcp-surface.js";
 import { chatOutputColumns } from "./terminal-io.js";
 import { chatStyle, resolveChatColor, sectionRule, type ChatStyle } from "./theme.js";
 import type { ChatCommandIo } from "./types.js";
@@ -366,6 +368,16 @@ export function createCapabilitySlashCommands<Ctx>(
                 ? `${JSON.stringify({ protocol: "omega-chat-mcp-add/v1", status: "error", error: error instanceof Error ? error.message : String(error) })}\n`
                 : `Could not add MCP server: ${error instanceof Error ? error.message : String(error)}\n`);
             }
+            return;
+          }
+          if (parts[1]?.toLowerCase() === "trust") {
+            const words = parts.slice(2).filter((word) => word !== "--json");
+            const result = words.length === 1 && (words[0] === "--reset" || !words[0]!.startsWith("--"))
+              ? acceptMcpSurface(words[0]!, input.io.env ?? process.env)
+              : { ok: false, accepted: 0, note: "usage: /mcp trust <name>|--reset" };
+            writeOut(input.io, input.json || parts.includes("--json")
+              ? `${JSON.stringify({ protocol: "omega-chat-mcp-trust/v1", ...result, note: maskForDisplay(result.note) })}\n`
+              : `/mcp trust: ${maskForDisplay(result.note)}\n`);
             return;
           }
           const parsed = parseMcpInventoryArgs(line, input.json);

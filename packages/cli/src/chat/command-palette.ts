@@ -2584,7 +2584,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/autonomy": "/autonomy [--json]",
   // `key <ENV_VAR>` exists only in the interactive UI (masked secret overlay) — the plain line-mode
   // /mcp rejects it, so the usage string says so instead of promising it everywhere (QA #12).
-  "/mcp": "/mcp [list|get <name>|add <name> <command…>|reconnect <name>|enable [name|all]|disable [name|all]] [--json] | /mcp key <ENV_VAR> (interactive UI only)",
+  "/mcp": "/mcp [list|get <name>|add <name> <command…>|reconnect <name>|enable [name|all]|disable [name|all]|trust <name>|trust --reset] [--json] | /mcp key <ENV_VAR> (interactive UI only)",
   "/apps": "/apps [--json]",
   "/plugins": "/plugins [--json]",
   "/hooks": "/hooks [--json]",
