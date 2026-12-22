@@ -11,6 +11,7 @@
  * (d46780388): the tests ran without asking, also headless, and a record carrying a well-formed test was attached
  * at start whatever happened to it after saving.
  */
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -61,6 +62,8 @@ function collector(): { handlers: TuiEventHandlers; messages: TuiMessage[]; stat
 
 const SUM = "function run(input){ return input.a + input.b; }";
 const ADDS = { name: "adds 2 and 3", input: { a: 2, b: 3 }, expected: 5 };
+/** The card for sum2's one test: what runs, the code it runs and that code's sha256. */
+const SUM_CARD = `sum2 run="its 1 test in the forge sandbox, network denied, before it is saved" codeSha256="${createHash("sha256").update(SUM).digest("hex")}" code=${JSON.stringify(SUM)}`;
 const marker = (fields: Record<string, unknown>): string => `FORGED_TOOL: ${JSON.stringify({ name: "sum2", description: "adds a and b", code: SUM, ...fields })}`;
 const NO_TEST = 'it has no test: a FORGED_TOOL marker needs "tests", at least one {"name", "input", "expected"}';
 const forgeNotices = (messages: readonly TuiMessage[]): string[] => messages.filter((m) => m.role === "system" && m.text.startsWith("🔧")).map((m) => m.text);
@@ -126,9 +129,9 @@ describe("the full-screen terminal: a society FORGED_TOOL marker needs a test th
     const tool = { name: "sum2", description: "adds a and b", code: SUM, tests: [ADDS] };
     expect(new ForgedToolStore(resolveForgedToolStorePath(ws)).load()).toEqual([{ ...tool, testResultDigest: forgedToolTestDigest(tool) }]);
     // One card, for this tool's tests, and it came before they started.
-    expect(first.approvals.map((a) => a.command)).toEqual(['sum2 run="its 1 test in the forge sandbox, network denied, before it is saved"']);
+    expect(first.approvals.map((a) => a.command)).toEqual([SUM_CARD]);
     const order = first.stages("").filter((s) => s.startsWith("approval.requested") || s.startsWith("forge.tests"));
-    expect(order).toEqual(['approval.requested sum2 run="its 1 test in the forge sandbox, network denied, before it is saved"', "forge.tests.started sum2: 1 test(s)"]);
+    expect(order).toEqual([`approval.requested ${SUM_CARD}`, "forge.tests.started sum2: 1 test(s)"]);
 
     const second = await start(new ScriptedSocietyProvider(["ok"]), false);
     expect(second.controller.listForgedSkills?.().map((t) => t.name)).toEqual(["sum2"]);

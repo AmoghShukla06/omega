@@ -122,8 +122,8 @@ const CONFIRM_OPENING = /^(?:yes|yeah|yep|yup|sure|ok|okay|confirm(?:ed)?|go ahe
 function userDeclinesOrAsks(content: Message["content"]): boolean {
   const raw = typeof content === "string" ? content
     : content.map((part) => (part.type === "text" ? part.text : "")).join(" ");
-  // Leading quotes, punctuation and symbols are skipped, so a quoted or emoji-led "no" reads as no.
-  const text = raw.toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ").replace(/^[^\p{L}\p{N}]+/u, "").trimEnd();
+  // A leading `<recalled-memory>` block (MemoryPolicy.recallPlacement "turn") is dropped; leading quotes, punctuation and symbols are skipped, so a quoted or emoji-led "no" reads as no.
+  const text = raw.replace(/^<recalled-memory>\n[\s\S]*?\n<\/recalled-memory>(?:\n\n| |$)/u, "").toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ").replace(/^[^\p{L}\p{N}]+/u, "").trimEnd();
   if (DECLINE_OPENING.test(text) || DECLINE_CANCEL.test(text)) return true;
   // A question ends with "?", possibly followed by more punctuation or symbols ("Why?!", "Why? :)").
   return /\?[^\p{L}\p{N}]*$/u.test(text) && !CONFIRM_OPENING.test(text);

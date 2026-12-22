@@ -1,10 +1,11 @@
-// SW-SUITES-01: on a host that cannot kernel-confine python or node (Linux today), the society's execution verifier
+// SW-SUITES-01: on a host that cannot kernel-confine python or node, the society's execution verifier
 // must not fail a correct answer it never ran, and the tree must not grow a helper for a check that did not run.
 //
 // The host is switched through core's own platform seam: `resolveSandboxShellConfinement` reads `process.platform`
-// when no `platform` is given, so with `process.platform` set to "linux" core's real LocalSandbox refuses a
-// `confineShell: "required"` run exactly as it does on a Linux machine. No model, no network: the plan and the
-// worker are scripted (the probe suites/probes/linux-verifier-branch.mjs, ported).
+// when no `platform` is given, so with `process.platform` set to "win32" (core confines shells only on macOS and,
+// through Landlock, on Linux) core's real LocalSandbox refuses a `confineShell: "required"` run exactly as it does on
+// such a host. No model, no network: the plan and the worker are scripted (the probe
+// suites/probes/linux-verifier-branch.mjs, ported).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockDecompositionProvider, runSocietyTree, type Charter, type ModelProvider, type ModelRequest, type ModelStreamEvent } from "@omega/core";
 import { EMPTY_BRAIN_RECALL } from "./brain.js";
@@ -102,7 +103,7 @@ const twoLanes = [
 
 describe("the society verifier on a host that cannot confine python or node (SW-SUITES-01)", () => {
   it("probe linux-branch arm: a correct python answer is unverified, not failed, and the tree grows no helper", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const arm = await probeArm(probeLanes, "py");
     Object.defineProperty(process, "platform", realPlatform);
 
@@ -121,7 +122,7 @@ describe("the society verifier on a host that cannot confine python or node (SW-
   }, 60_000);
 
   it("a two-lane plan: every worker call is the root team's, none a grown helper's", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const arm = await probeArm(twoLanes, "py");
     Object.defineProperty(process, "platform", realPlatform);
 
@@ -153,7 +154,7 @@ describe("the society verifier on a host that cannot confine python or node (SW-
   }, 60_000);
 
   it("python and node get the same verdict, the caller's local sandbox is never run, and a wrong answer is not failed either", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const sandbox = localSandbox();
     const verify = createExecutionVerifier(sandbox);
     const python = await verify(node(CORRECT));
@@ -168,7 +169,7 @@ describe("the society verifier on a host that cannot confine python or node (SW-
   });
 
   it("asks core whether the host can confine python once per verifier, not once per block", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     confinementCalls.count = 0;
     // The node block goes to the confined runner, which this verifier does not ask core about.
     const verify = createExecutionVerifier(localSandbox(), { nodeSandbox: NETWORK_ON_RUNNER });
@@ -179,21 +180,18 @@ describe("the society verifier on a host that cannot confine python or node (SW-
     expect(confinementCalls.count).toBe(1);
   });
 
-  it("under the opt-in, a confinement question that throws counts as 'can confine': the confined run is tried and fails closed", async () => {
-    setPlatform("linux");
+  it("under the opt-in, a confinement question that throws leaves the block not run and the answer unverified", async () => {
+    setPlatform("win32");
     confinementCalls.throws = true;
     const sandbox = localSandbox();
     const verdict = await createExecutionVerifier(sandbox, OPT_IN)(node(CORRECT));
     Object.defineProperty(process, "platform", realPlatform);
-    expect(verdict.ok).toBe(false);
-    expect(verdict.verified).toBe(false);
-    expect(verdict.reason).toMatch(/^python block could not be run confined — unverified \(not run\): /);
-    expect(verdict.reason).toContain('No supported OS confinement mechanism on platform "linux"');
+    expect(verdict).toEqual({ ok: true, verified: false, reason: UNCONFINED_REASON });
     expect(sandbox.runs).toBe(0);
   });
 
   it("a bash block runs in the caller's local sandbox after the guard only under the opt-in, whatever the host", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const ran: string[] = [];
     const local: VerifierSandbox = {
       mode: "local",
@@ -223,7 +221,7 @@ describe("an isolated caller sandbox (container or remote) runs the block when t
   }
 
   it.each(["docker", "remote"] as const)("a %s sandbox runs a python block and the exit code is the verdict", async (mode) => {
-    setPlatform("linux");
+    setPlatform("win32");
     const pass = isolated(mode, 0);
     const passed = await createExecutionVerifier(pass.sandbox)(node(CORRECT));
     const fail = isolated(mode, 1);
@@ -238,7 +236,7 @@ describe("an isolated caller sandbox (container or remote) runs the block when t
   });
 
   it("a node block runs as node -e in the container", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const box = isolated("docker", 0);
     const verdict = await createExecutionVerifier(box.sandbox)(node("```js\nconsole.log(42)\n```"));
     Object.defineProperty(process, "platform", realPlatform);
@@ -247,7 +245,7 @@ describe("an isolated caller sandbox (container or remote) runs the block when t
   });
 
   it("a block the container's guard refuses is not run and is not ok", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const box = isolated("docker", 0, { async inspectCommand() { return { refusal: "Sandbox command is denied by policy: python3", unresolved: [] }; } });
     const verdict = await createExecutionVerifier(box.sandbox)(node(CORRECT));
     Object.defineProperty(process, "platform", realPlatform);
@@ -256,7 +254,7 @@ describe("an isolated caller sandbox (container or remote) runs the block when t
   });
 
   it("a container whose guard throws is not run and is not ok", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const box = isolated("docker", 0, { async inspectCommand() { throw new Error("guard crashed"); } });
     const verdict = await createExecutionVerifier(box.sandbox)(node(CORRECT));
     Object.defineProperty(process, "platform", realPlatform);
@@ -265,7 +263,7 @@ describe("an isolated caller sandbox (container or remote) runs the block when t
   });
 
   it.each(["docker", "remote"] as const)("a %s sandbox that cannot be inspected is not run and is not ok (fail closed)", async (mode) => {
-    setPlatform("linux");
+    setPlatform("win32");
     const calls: unknown[] = [];
     const verdict = await createExecutionVerifier({ mode, async run(command) { calls.push(command); return { exitCode: 0 }; } })(node(CORRECT));
     Object.defineProperty(process, "platform", realPlatform);
@@ -275,7 +273,7 @@ describe("an isolated caller sandbox (container or remote) runs the block when t
   });
 
   it("a factor the container's guard could not resolve is left to the isolation: the block runs", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const box = isolated("docker", 0, { async inspectCommand() { return { unresolved: [{ factor: "dynamic_argument", detail: "python3 -c <code>" }] }; } });
     const verdict = await createExecutionVerifier(box.sandbox)(node(CORRECT));
     Object.defineProperty(process, "platform", realPlatform);
@@ -284,7 +282,7 @@ describe("an isolated caller sandbox (container or remote) runs the block when t
   });
 
   it("a container run that throws is unverified (not run), never a pass", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const verdict = await createExecutionVerifier(isolated("docker", 0, { async run() { throw new Error("docker daemon unreachable"); } }).sandbox)(node(CORRECT));
     Object.defineProperty(process, "platform", realPlatform);
     expect(verdict).toEqual({ ok: false, verified: false, reason: "python block could not be run in the docker sandbox — unverified (not run): docker daemon unreachable" });
@@ -292,7 +290,7 @@ describe("an isolated caller sandbox (container or remote) runs the block when t
   });
 
   it("a timed-out container run fails", async () => {
-    setPlatform("linux");
+    setPlatform("win32");
     const verdict = await createExecutionVerifier(isolated("remote", 0, { async run() { return { exitCode: 1, timedOut: true }; } }).sandbox)(node(CORRECT));
     Object.defineProperty(process, "platform", realPlatform);
     expect(verdict).toEqual({ ok: false, reason: "execution FAILED (python, timed out after 30000ms, in the remote sandbox)" });
@@ -330,8 +328,8 @@ class CorrectPythonProvider implements ModelProvider {
   }
 }
 
-/** omega chat's society turn on "linux" with the chat's local sandbox, a scripted model and a recording brain. */
-async function linuxChatTurn(depth?: number) {
+/** omega chat's society turn on a host core cannot confine ("win32") with the chat's local sandbox, a scripted model and a recording brain. */
+async function unconfinedChatTurn(depth?: number) {
   const contributions: Array<{ executionVerified: boolean }> = [];
   const brain = {
     async recall() { return EMPTY_BRAIN_RECALL; },
@@ -340,7 +338,7 @@ async function linuxChatTurn(depth?: number) {
   const provider = new CorrectPythonProvider();
   const verify = createExecutionVerifier(localSandbox());
   const verdicts: ExecutionVerdict[] = [];
-  setPlatform("linux");
+  setPlatform("win32");
   const result = await runSocietyChatTurn({
     text: "Compute 6 times 7 in python",
     provider,
@@ -358,7 +356,7 @@ async function linuxChatTurn(depth?: number) {
 
 describe("omega chat's society turn on a host that cannot confine python (the route the TUI and line mode share)", () => {
   it("at the default depth (2, where a helper can grow): the answer is deliverable, no helper grows, and the brain keeps it only as an unverified prior", async () => {
-    const { result, provider, verdicts, contributions } = await linuxChatTurn();
+    const { result, provider, verdicts, contributions } = await unconfinedChatTurn();
 
     expect(verdicts.length).toBeGreaterThan(0);
     expect(verdicts.every((v) => v.ok && v.verified === false && v.reason === UNCONFINED_REASON)).toBe(true);
@@ -372,7 +370,7 @@ describe("omega chat's society turn on a host that cannot confine python (the ro
   }, 60_000);
 
   it("the TUI's society recap of that turn says the answer is unverified, and why", async () => {
-    const { result } = await linuxChatTurn();
+    const { result } = await unconfinedChatTurn();
     // The recap exactly as the full-screen controller builds it after a society turn.
     const recap = summarizeSocietyRun(result.tree, result.mesh);
     expect(result.tree.unverified?.map((entry) => entry.reason)).toContain(UNCONFINED_REASON);
@@ -380,7 +378,7 @@ describe("omega chat's society turn on a host that cannot confine python (the ro
   }, 60_000);
 
   it("at depth 1 the answer is returned whole as well", async () => {
-    const { result, verdicts, contributions } = await linuxChatTurn(1);
+    const { result, verdicts, contributions } = await unconfinedChatTurn(1);
     expect(verdicts.every((v) => v.ok && v.verified === false && v.reason === UNCONFINED_REASON)).toBe(true);
     expect(result.text).not.toContain("Partial result: the team stopped early");
     expect(result.deliverable).not.toBe(false);

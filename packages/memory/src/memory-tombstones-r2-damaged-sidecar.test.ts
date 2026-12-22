@@ -16,12 +16,13 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 const inject = vi.hoisted(() => ({ documentRename: 0, documentPasses: 0, events: [] as string[], fds: new Map<number, string>() }));
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   return {
     ...actual,
     // The publish of the sidecar leaves a trace: which file was synced, and which was renamed into place.
     openSync: ((target: string, ...rest: unknown[]) => {
       const fd = (actual.openSync as (...args: unknown[]) => number)(target, ...rest);
-      inject.fds.set(fd, String(target));
+      inject.fds.set(fd, storePathOf(target));
       return fd;
     }) as typeof actual.openSync,
     fsyncSync: (fd: number) => {
@@ -29,7 +30,7 @@ vi.mock("node:fs", async (importOriginal) => {
       return actual.fsyncSync(fd);
     },
     renameSync: (from: string, to: string) => {
-      inject.events.push(`rename:${String(to)}`);
+      inject.events.push(`rename:${storePathOf(to)}`);
       return actual.renameSync(from, to);
     }
   };
