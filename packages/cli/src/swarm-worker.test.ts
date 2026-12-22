@@ -187,6 +187,27 @@ describe("omega worker --swarm against a local hub", () => {
     expect(local.hub.results("alpha")).toEqual([]);
   });
 
+  it("settles a member that fails on its own as failed, once, with a one-line reason", async () => {
+    const local = await localHub();
+    enqueueMembers(local, 1);
+    const result = await runSwarmWorker({
+      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+      workerId: "worker-a",
+      slots: 1,
+      runMember: async () => {
+        throw new Error("the build broke\n  at step two");
+      },
+    });
+    expect(result.runs).toMatchObject([{ status: "failed", error: "the build broke at step two" }]);
+    expect(local.hub.results("alpha")).toMatchObject([
+      { status: "failed", error: "the build broke at step two" },
+    ]);
+    expect(await local.hub.lease({ swarmId: "alpha", workerId: "worker-b", waitMs: 0 })).toBeUndefined();
+    expect(local.hub.progressOf("alpha")).toMatchObject([
+      { status: "failed", lastLine: "the build broke at step two" },
+    ]);
+  });
+
   it("releases running members for an immediate retry when the worker is stopped", async () => {
     const local = await localHub();
     enqueueMembers(local, 1);
@@ -225,7 +246,8 @@ process.stdin.on("end", () => {
 describe.skipIf(!existsSync(bin) || process.platform === "win32")(
   "omega worker --swarm (built CLI, local hub)",
   () => {
-    function startWorker(local: LoopbackSwarmHub, extra: readonly string[], claudeMs: number) {
+    /** Without `claudeMs` the worker runs members through the harness runtime (echo provider), not Claude Code. */
+    function startWorker(local: LoopbackSwarmHub, extra: readonly string[], claudeMs?: number) {
       const scratch = mkdtempSync(path.join(os.tmpdir(), "omega-swarm-worker-"));
       const claude = path.join(scratch, "claude");
       writeFileSync(claude, FAKE_CLAUDE);
@@ -244,9 +266,7 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
           TOKEN,
           "--provider",
           "echo",
-          "--code-worker",
-          "--claude-bin",
-          claude,
+          ...(claudeMs === undefined ? [] : ["--code-worker", "--claude-bin", claude]),
           "--json",
           ...extra,
         ],
@@ -259,7 +279,7 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
             OMEGA_TELEMETRY: "0",
             DO_NOT_TRACK: "1",
             FAKE_CLAUDE_MARKS: marks,
-            FAKE_CLAUDE_MS: String(claudeMs),
+            FAKE_CLAUDE_MS: String(claudeMs ?? 0),
           },
           stdio: ["ignore", "pipe", "pipe"],
         },
@@ -288,6 +308,20 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")(
             .map((line) => JSON.parse(line) as { start: number; end: number }),
       };
     }
+
+    it("runs a member through the harness runtime by default", async () => {
+      const local = await localHub();
+      enqueueMembers(local, 1);
+      const worker = startWorker(local, []);
+      expect(await worker.exited).toBe(0);
+      expect(JSON.parse(worker.stdout())).toMatchObject({ worker: { dispatched: 1 }, exit: { code: 0 } });
+      const [result] = local.hub.results("alpha");
+      expect(result).toMatchObject({ status: "done", result: { artifact: expect.stringContaining("task 1") } });
+      expect(
+        await local.hub.readTranscript("alpha", String(result?.result?.transcript)),
+      ).toContain('"kind":"run.output"');
+      expect(local.hub.progressOf("alpha")).toMatchObject([{ status: "completed" }]);
+    }, 60_000);
 
     it("runs four members at once with --slots 4 and completes all four", async () => {
       const local = await localHub();

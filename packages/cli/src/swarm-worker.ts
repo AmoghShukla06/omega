@@ -86,8 +86,12 @@ const unauthorized = (error: unknown): boolean =>
 const leaseGone = (error: unknown): boolean =>
   error instanceof SwarmLeaseLost ||
   (error instanceof OmegaServerHttpError && (error.status === 404 || error.status === 409));
+// One line, as the hub stores a failure: a multi-line error would be refused and leave the member unsettled.
 const messageOf = (error: unknown): string =>
-  (error instanceof Error ? error.message : String(error)).slice(0, ERROR_CHARS);
+  (error instanceof Error ? error.message : String(error))
+    .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+    .trim()
+    .slice(0, ERROR_CHARS) || "The member failed without a message.";
 
 /** Lease, run and settle members on `slots` concurrent lanes until the hub runs dry, `maxRuns` is reached or the worker stops. */
 export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<SwarmWorkerResult> {

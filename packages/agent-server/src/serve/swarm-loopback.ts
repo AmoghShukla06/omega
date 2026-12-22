@@ -1,5 +1,6 @@
 // The embedded swarm hub: the same `/swarm/v1` routes `omega serve` mounts, on 127.0.0.1 only, for a local swarm run
 // and its local workers. Nothing else is served: no Studio, no run claims, no serve token.
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -21,7 +22,9 @@ export interface LoopbackSwarmHub {
 export async function startLoopbackSwarmHub(
   options: SwarmMountOptions & { readonly port?: number } = {},
 ): Promise<LoopbackSwarmHub> {
-  const swarm = createSwarmMount(options);
+  // Swarms are created with `hub.createSwarm` by the embedder; over HTTP only a caller holding this token may create
+  // one, so no other local process can mint or replace a swarm's token.
+  const swarm = createSwarmMount({ ...options, operatorToken: options.operatorToken ?? randomBytes(24).toString("base64url") });
   const server = createServer((req, res) => {
     const send = (status: number, value: unknown, headers: Record<string, string> = {}): void => {
       if (!res.headersSent)
