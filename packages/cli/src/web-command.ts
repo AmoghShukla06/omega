@@ -44,7 +44,7 @@ import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
-import { createWebTurns, refuseWhileStopping, WEB_STOP_TURN_MS, WEB_STOPPING, type WebTurns } from "./web-turns.js";
+import { endOnSecondSignal } from "./second-signal.js"; import { createWebTurns, refuseWhileStopping, WEB_STOP_TURN_MS, WEB_STOPPING, type WebTurns } from "./web-turns.js";
 /**
  * Omega Chat — local Web GUI.
  *
@@ -267,8 +267,8 @@ export interface WebChatServerHandle {
   readonly cookie: string;
   /** How many requests are running agent work now. */
   runningRequests(): number;
-  /** Stop: give the running requests `graceMs` (default 0) to finish, cancel the rest (they get a 503), close every connection, and resolve with how many were cancelled. */
-  close(graceMs?: number): Promise<number>;
+  /** Stop: give the running requests `graceMs` (default 0) to finish, or until `now` fires, cancel the rest (they get a 503), close every connection, and resolve with how many were cancelled. */
+  close(graceMs?: number, now?: AbortSignal): Promise<number>;
 }
 
 export interface CreateWebChatServerOptions {
@@ -641,7 +641,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     launchUrl: `${scheme}://${host}:${port}/?token=${gate.launchToken}`,
     cookie: gate.cookie(),
     runningRequests: () => turns.running(),
-    close: (graceMs) => turns.stop(server, graceMs)
+    close: (graceMs, now) => turns.stop(server, graceMs, now)
   };
 }
 
@@ -1898,11 +1898,13 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     const stop = (): void => {
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
+      const second = endOnSecondSignal();
       const running = handle.runningRequests();
       if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop at once.\n`);
-      void handle.close(WEB_STOP_TURN_MS).then((cutOff) => {
+      void handle.close(WEB_STOP_TURN_MS, second.now).then((cutOff) => {
         if (cutOff > 0) process.stderr.write(`  ✗ requests left without a full answer: ${String(cutOff)} cut off\n`);
         if (running > 0) process.stderr.write("\nomega web — stopped.\n");
+        second.finished();
         resolve();
       });
     };

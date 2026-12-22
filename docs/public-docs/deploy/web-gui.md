@@ -73,7 +73,7 @@ Press Ctrl-C, or send `SIGTERM`: the server closes and exits 0. Running turns ge
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:166-201`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:391`, `packages/cli/src/web-command.ts:402`, `packages/cli/src/web-command.ts:632`. The chat route and its per-session history: `packages/cli/src/web-command.ts:648-716`. The signal handlers: `packages/cli/src/web-command.ts:1900-1909`.
+The backends: `packages/cli/src/web-command.ts:166-201`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:391`, `packages/cli/src/web-command.ts:402`, `packages/cli/src/web-command.ts:632`. The chat route and its per-session history: `packages/cli/src/web-command.ts:648-716`. The signal handlers: `packages/cli/src/web-command.ts:1900-1911`.
 
 </details>
 
@@ -161,7 +161,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:166-201`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1727-1909`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
+`packages/cli/src/web-command.ts:166-201`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1727-1911`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
 
 </details>
 

@@ -29,9 +29,9 @@
       "packages/cli/src/update/update-command.ts:621-623": [{ "text": "", "sha": "bf897b89b0aa" }],
       "packages/cli/src/web-command.ts:155-170": [{ "text": "/**", "sha": "754dabe76440" }],
       "packages/cli/src/web-command.ts:1832-1847": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2a8ba4ac8276" }],
-      "packages/cli/src/web-command.ts:1888-1908": [{ "text": "} catch (error) {", "sha": "5c694ae2d9e8" }],
+      "packages/cli/src/web-command.ts:1888-1910": [{ "text": "} catch (error) {", "sha": "9c0197efc0ef" }],
       "packages/cli/src/web-command.ts:391": [{ "text": "const host = options.host ?? \"127.0.0.1\";", "sha": "18aa882bbe65" }],
-      "packages/cli/src/web-command.ts:644": [{ "text": "close: (graceMs) => turns.stop(server, graceMs)", "sha": "4fb9f06e04cf" }],
+      "packages/cli/src/web-command.ts:644": [{ "text": "close: (graceMs, now) => turns.stop(server, graceMs, now)", "sha": "ddbe18fd3500" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }]
     }
   }

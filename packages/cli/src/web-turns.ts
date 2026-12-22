@@ -16,8 +16,8 @@ export interface WebTurns {
   running(): number;
   /** A signal for one request's agent work. It fires when the caller hangs up before the reply is written, and when the server stops. */
   signalFor(res: ServerResponse): AbortSignal;
-  /** Take no new request, give the running ones `graceMs` to finish, cancel the rest, and resolve with how many were cancelled once every connection is closed. */
-  stop(server: Server, graceMs?: number): Promise<number>;
+  /** Take no new request, give the running ones `graceMs` to finish (less when `now` fires), cancel the rest, and resolve with how many were cancelled once every connection is closed. */
+  stop(server: Server, graceMs?: number, now?: AbortSignal): Promise<number>;
 }
 
 export function createWebTurns(sendMs: number = WEB_STOP_SEND_MS): WebTurns {
@@ -40,16 +40,17 @@ export function createWebTurns(sendMs: number = WEB_STOP_SEND_MS): WebTurns {
       });
       return controller.signal;
     },
-    async stop(server, graceMs = 0) {
+    async stop(server, graceMs = 0, now) {
       stopping = true;
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));
-      if (graceMs > 0 && open.size > 0) {
+      if (graceMs > 0 && open.size > 0 && now?.aborted !== true) {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, graceMs);
           onIdle = () => {
             clearTimeout(timer);
             resolve();
           };
+          now?.addEventListener("abort", onIdle, { once: true });
         });
       }
       const cut = [...open].filter(([, res]) => !res.writableEnded);
