@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5138,
+    "filesScanned": 5139,
     "variables": 663,
     "documented": 529,
     "undocumented": 134,
@@ -1006,7 +1006,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/connect/backend.ts:1380",
+        "packages/cli/src/connect/configured-endpoint.ts:42",
         "packages/cli/src/memory-embedder-selection.ts:239",
         "packages/core/src/azure-openai-provider.ts:219"
       ],
@@ -1040,7 +1040,7 @@
       "reads": [
         "packages/cli/src/connect/azure-cli.ts:40",
         "packages/cli/src/connect/azure-cli.ts:120",
-        "packages/cli/src/connect/backend.ts:1369",
+        "packages/cli/src/connect/configured-endpoint.ts:102",
         "packages/cli/src/memory-embedder-selection.ts:234",
         "packages/core/src/azure-openai-provider.ts:212"
       ],
@@ -5804,7 +5804,7 @@
         "packages/cli/src/init-command.ts:1477",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
-        "packages/cli/src/providers/live-key-check.ts:214",
+        "packages/cli/src/providers/live-key-check.ts:217",
         "packages/cli/src/telemetry/config.ts:244",
         "packages/cli/src/update/auto-update.ts:51"
       ],
@@ -9098,13 +9098,13 @@
         "packages/cli/src/connect/backend.ts:1047",
         "packages/cli/src/connect/model-list-refresh.ts:433",
         "packages/cli/src/memory-embedder-selection.ts:339",
-        "packages/cli/src/providers/resolve-selection.ts:384",
-        "packages/cli/src/providers/resolve-selection.ts:385",
+        "packages/cli/src/providers/resolve-selection.ts:410",
+        "packages/cli/src/providers/resolve-selection.ts:411",
         "packages/core/src/models.ts:7294"
       ],
       "named": [],
       "literals": [
-        "packages/cli/src/providers/live-key-check.ts:179"
+        "packages/cli/src/providers/live-key-check.ts:182"
       ]
     },
     "OPENCODE_API_KEY": {

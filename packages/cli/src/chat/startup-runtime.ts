@@ -342,6 +342,8 @@ export function buildChatStartupActionableFailure(input: {
   }
   // A models.json provider that is not in use: the detail says why and what to change, and signing in would not help.
   if (/^provider \S+ is not in use: /u.test(detail)) return { summary: detail, fixes: [...(/\/trust\b/u.test(detail) ? [{ label: "next", text: CONFIRM_PROVIDER_FIX }] : []), { label: detail.includes("/trust") ? "list" : "next", text: "omega providers list" }] };
+  // The key is there and the vendor's address is not (providers/resolve-selection.ts): the sentence names what to set, and a key or a sign-in would not help.
+  if (/^endpoint_not_configured: /u.test(detail)) return { summary: `${input.backend} could not start — ${leadingSentence(detail.replace(/^endpoint_not_configured: /u, ""))}`, fixes: [{ label: "next", text: "set the address in this shell, then start omega chat again" }] };
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);

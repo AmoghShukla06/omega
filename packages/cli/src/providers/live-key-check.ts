@@ -7,6 +7,7 @@
  * (key shapes taken out, the key it sent taken out by value); the caller masks them again before printing.
  */
 import { ANTHROPIC_MESSAGES_VERSION, globalModelFetch, normalizeOpenAIBaseUrl } from "@omega/core";
+import { hasUnfilledPart } from "../connect/configured-endpoint.js";
 import { VENDOR_PROFILES, normalizeAnthropicBaseUrl } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { keyRefusedSentence, MODEL_NETWORK_ERROR_DOCS, modelNetworkErrorSentence, vendorLabel, vendorReplyReason } from "../model-network-error.js";
@@ -170,6 +171,8 @@ export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url
   if (profile === undefined || profile.keyless === true || profile.baseUrl === undefined) {
     return undefined;
   }
+  // `https://{resource}.openai.azure.com` names no host: the key is not sent until the user's own address is known.
+  if (hasUnfilledPart(profile.baseUrl)) return undefined;
   return { url: `${normalizeOpenAIBaseUrl(profile.baseUrl)}/models`, authHeader: "bearer" };
 }
 
@@ -205,7 +208,7 @@ export async function verifyVendorApiKey(
 ): Promise<VendorApiKeyVerification> {
   const endpoint = vendorApiKeyCheckEndpoint(vendor);
   if (endpoint === undefined) {
-    return { status: "unsupported", reason: `${vendor} does not use a hosted API-key verification endpoint` };
+    return { status: "unsupported", reason: `${vendor} has no fixed address its API key can be checked at` };
   }
   const override = vendorBaseUrlOverride(vendor, options.env);
   if (override !== undefined) {

@@ -580,7 +580,7 @@ async function resolveCanonicalModelSelection(
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   if (!resolution.ok) {
-    const oneKeyProvider = tryCreateOneKeyGatewayProvider(
+    const oneKeyProvider = resolution.code === "endpoint_not_configured" ? undefined : tryCreateOneKeyGatewayProvider(
       `${parsed.ref.providerId}:${parsed.ref.modelId}`,
       env,
       io.fetch,

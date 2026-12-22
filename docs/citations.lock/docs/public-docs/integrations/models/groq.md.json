@@ -5,10 +5,10 @@
     "docs/public-docs/integrations/models/groq.md": {
       "examples/docs/integrations/models/im2/capabilities.test.ts:1-130": [{ "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "d0db05fb881d" }, { "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "d0db05fb881d" }],
       "examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86": [{ "text": "// What each vendor page's model-parameters example puts on the wire: the spec's temperature, the", "sha": "686fd4ca1268" }],
-      "packages/cli/src/connect/backend.ts:1767-1777": [{ "text": "return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({", "sha": "aa31c7f45731" }],
+      "packages/cli/src/connect/backend.ts:1743-1753": [{ "text": "return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({", "sha": "aa31c7f45731" }],
       "packages/cli/src/model-command.ts:977-1003": [{ "text": "if (providerKind === \"chat-completions\" || providerKind === \"chat-completions-compatible\") {", "sha": "37e0e0dff756" }],
       "packages/cli/src/model-smoke-exit-code.ts:18-40": [{ "text": "export function modelSmokeExitVerdict(input: {", "sha": "c450bae4e532" }],
-      "packages/cli/src/providers/resolve-selection.ts:445-455": [{ "text": "return withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({", "sha": "154c403f5170" }],
+      "packages/cli/src/providers/resolve-selection.ts:471-481": [{ "text": "return withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({", "sha": "154c403f5170" }],
       "packages/core/src/chat-completions-sampling.ts:18-50": [{ "text": "export function chatCompletionsSampling(request: ModelRequest): JsonObject {", "sha": "a64264a5a9e8" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }, { "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/framework.ts:4354-4364": [{ "text": "supports: provider.supports,", "sha": "d4135a19ca9d" }],

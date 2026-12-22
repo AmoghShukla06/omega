@@ -36,7 +36,7 @@
       "packages/cli/src/permissions-command.ts:250-260": [{ "text": "", "sha": "d3860d821450" }],
       "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
       "packages/cli/src/providers/providers-command.ts:424-515": [{ "text": "async function check(input: {", "sha": "dda1c7fdb4ea" }],
-      "packages/cli/src/providers/resolve-selection.ts:66": [{ "text": "readonly credentialSource: \"account\" | \"env\" | \"key-file\" | \"keyless\";", "sha": "491505204366" }],
+      "packages/cli/src/providers/resolve-selection.ts:68": [{ "text": "readonly credentialSource: \"account\" | \"env\" | \"key-file\" | \"keyless\";", "sha": "491505204366" }],
       "packages/cli/src/run-spec-file.ts:154-175": [{ "text": "* error ends with the command that works here. Empty otherwise, and for the default spec itself, which is then missing.", "sha": "c3d8ff732180" }],
       "packages/cli/src/startup-fast-path.ts:483-525": [{ "text": "export function formatFastAuthStatus(report: FastAuthStatusReport): string {", "sha": "c71b6ee09ed5" }],
       "packages/cli/src/web-command.ts:167-202": [{ "text": "async function resolveWebProvider(", "sha": "d04e5ca71d4e" }],

@@ -8,7 +8,7 @@
       "packages/cli/src/connect/store.ts:196-202": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "07f87c183675" }],
       "packages/cli/src/providers/provider-store.ts:34-37": [{ "text": "const STORE_FILE = \"providers.json\";", "sha": "2964d6a4149a" }],
       "packages/cli/src/providers/providers-command.ts:70-515": [{ "text": "export async function providersCommand(", "sha": "ccfe9a5d8030" }],
-      "packages/cli/src/providers/resolve-selection.ts:1-16": [{ "text": "/**", "sha": "be4a21f9b176" }],
+      "packages/cli/src/providers/resolve-selection.ts:1-16": [{ "text": "/**", "sha": "701850c8f5cf" }],
       "packages/cli/src/providers/secret-serde.ts:21-25": [{ "text": "export function materialToDisk(material: ProviderSecretMaterial): OnDiskSecret {", "sha": "fec1949b4895" }],
       "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }, { "text": "} catch {", "sha": "a35f77153c50" }],
       "packages/core/src/chat-completions-sampling.ts:18-50": [{ "text": "export function chatCompletionsSampling(request: ModelRequest): JsonObject {", "sha": "a64264a5a9e8" }],

@@ -19,13 +19,13 @@ import {
 import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 import { RedactedSecret } from "./redacted-secret.js";
-import { AZURE_RESOURCE_PATTERN, readAzureCliToken } from "./azure-cli.js";
+import { readAzureCliToken } from "./azure-cli.js";
+import { azureApiKeyProvider, azureOpenAIOptions, snowflakeBaseUrl } from "./configured-endpoint.js";
 import { readProviderKeyFile } from "./key-file.js";
 import {
   ANTHROPIC_OAUTH_BETA,
   CONNECT_OAUTH_PROVIDERS,
   normalizeEnterpriseHost,
-  normalizeSnowflakeAccount,
   resolveOAuthInferenceRoute,
   resolveOAuthProviderConfig
 } from "./providers.js";
@@ -1207,9 +1207,7 @@ function vendorBaseUrl(
     return ollamaHostBaseUrl(env) ?? profile.baseUrl ?? "";
   }
   if (vendor === "snowflake-cortex") {
-    const rawAccount = credential?.meta?.snowflakeAccount?.trim() || env["SNOWFLAKE_ACCOUNT"]?.trim();
-    const account = normalizeSnowflakeAccount(rawAccount);
-    return (profile.baseUrl ?? "").replace("${SNOWFLAKE_ACCOUNT}", account);
+    return snowflakeBaseUrl(profile.baseUrl ?? "", env, credential?.meta?.snowflakeAccount);
   }
   if (vendor === "github-copilot") {
     const enterpriseHost = credential?.meta?.enterpriseHost?.trim() || env["GH_HOST"]?.trim();
@@ -1366,38 +1364,16 @@ function buildProvider(
   };
   if (vendor === "azure") {
     const env = options.env ?? process.env;
-    const endpoint = env.AZURE_OPENAI_ENDPOINT?.trim() || (() => {
-      const resource = credential.meta?.resourceName?.trim() || env.AZURE_OPENAI_RESOURCE?.trim() || env.AZURE_OPENAI_RESOURCE_NAME?.trim();
-      if (!resource) return undefined;
-      if (!AZURE_RESOURCE_PATTERN.test(resource)) {
-        throw new Error(`Invalid Azure OpenAI resource name "${resource}": must contain only letters, digits, and hyphens.`);
-      }
-      return `https://${resource}.openai.azure.com`;
-    })();
-    if (!endpoint) {
-      throw new Error("Azure OpenAI needs AZURE_OPENAI_ENDPOINT or AZURE_OPENAI_RESOURCE (the resource name).");
-    }
-    const apiVersion = env.AZURE_OPENAI_API_VERSION?.trim();
-    const azureOptions = {
-      id: model,
-      endpoint,
-      deployment: model,
-      ...(apiVersion !== undefined && apiVersion.length > 0 ? { apiVersion } : {}),
-      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
-      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
-      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
-      ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
-    };
     if (credential.authMode === "oauth") {
       return createAzureOpenAIProvider({
-        ...azureOptions,
+        ...azureOpenAIOptions(model, env, credential.meta?.resourceName, options),
         token: async () => (await readAzureCliToken({
           env,
           ...(credential.meta?.resourceName !== undefined ? { resourceName: credential.meta.resourceName } : {})
         })).accessToken.reveal()
       });
     }
-    return createAzureOpenAIProvider({ ...azureOptions, apiKey: credential.secret.reveal() });
+    return azureApiKeyProvider(model, env, credential.meta?.resourceName, options, credential.secret.reveal());
   }
   if (profile.kind === "anthropic") {
     // Honor ANTHROPIC_BASE_URL (for proxies, LiteLLM, CLIProxy, local relays) so private proxy keys
