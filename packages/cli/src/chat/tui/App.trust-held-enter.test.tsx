@@ -37,6 +37,8 @@ const STATUS: TuiStatus = {
   inputTokens: 0,
   outputTokens: 0,
   costUsd: 0,
+  costPriced: false,
+  bgTasks: 0,
   busy: false,
   statusLabel: "ready",
 };
@@ -72,7 +74,7 @@ async function openCard(waiting: readonly string[]) {
   await vi.waitFor(() => expect(screen()).toMatch(/trust check/i));
   let holding: ReturnType<typeof setInterval> | undefined;
   const release = (): void => clearInterval(holding);
-  registerSettleCleanup(release);
+  registerSettleCleanup(async () => release());
   return {
     screen,
     press: (key: string): void => stdin.write(key),
