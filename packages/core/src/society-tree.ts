@@ -406,6 +406,7 @@ function bindSocietyTreeControl(
       metadata,
     });
   };
+  if (state.held) state.emit("held", "swarm", undefined, state.holdReason); // held before the tree started
 }
 
 function unbindSocietyTreeControl(state: SocietyTreeControlState): void {

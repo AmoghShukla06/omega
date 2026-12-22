@@ -447,6 +447,92 @@ describe("society tree member control", () => {
     expect([...result.rootResult.subResults.values()].every((child) => child.succeeded)).toBe(true);
   });
 
+  it.each(["pause", "hold"] as const)(
+    "does not start a member parked by %s once new work is blocked",
+    async (park) => {
+      const control = createSocietyTreeControl();
+      const calls: string[] = [];
+      const settled: string[] = [];
+      let blocked: string | undefined;
+      let firstDone!: () => void;
+      const done = new Promise<void>((resolve) => {
+        firstDone = resolve;
+      });
+      const pending = runSocietyTree(
+        charter,
+        candidates,
+        { societyId: "control-run" },
+        {
+          runId: "control-run",
+          control,
+          maxWallClockMs: 30_000,
+          getWorkBlockReason: () => blocked,
+          beforeMemberTask: (input) => {
+            if (input.subtaskId !== "first") return;
+            if (park === "pause") control.pause(taskId(1), "inspect before the next part");
+            else control.hold("review the first result");
+          },
+          afterMemberTask: (input) => {
+            settled.push(`${input.subtaskId}:${input.outcome}`);
+          },
+          runtimeOptions: {
+            roleSource: "fixed",
+            decompositionProvider: park === "pause" ? sameMemberPlan : sequentialPlan,
+            workerExecutor: async (input) => {
+              calls.push(input.subtaskId);
+              if (input.subtaskId === "first") setTimeout(firstDone, 0);
+              return `${input.subtaskId} complete`;
+            },
+          },
+        },
+      );
+      await done;
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      // The session's budget runs out while the second member is parked.
+      blocked = "session budget reached";
+      if (park === "pause") control.resume(taskId(1));
+      else control.release();
+      const result = await pending;
+      expect(calls).toEqual(["first"]);
+      expect(settled).toEqual(["first:completed", "second:canceled"]);
+      expect(result.rootResult.succeeded).toBe(false);
+      expect(result.rootResult.runResult.terminatedBy).toBe("session budget reached");
+      expect(result.rootResult.runResult.unfinishedSubtasks).toMatchObject([
+        { subtaskId: "second", state: "pending", reason: "not started: the run stopped (session budget reached)" },
+      ]);
+    },
+  );
+  it("starts held, and says so in the stream, under a control held before the run", async () => {
+    const control = createSocietyTreeControl();
+    control.hold("held between societies");
+    const calls: string[] = [];
+    const pending = runSocietyTree(
+      charter,
+      candidates,
+      { societyId: "control-run" },
+      {
+        runId: "control-run",
+        control,
+        maxWallClockMs: 30_000,
+        runtimeOptions: {
+          roleSource: "fixed",
+          decompositionProvider: sequentialPlan,
+          workerExecutor: async (input) => {
+            calls.push(input.subtaskId);
+            return `${input.subtaskId} complete`;
+          },
+        },
+      },
+    );
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(calls).toEqual([]);
+    control.release();
+    const result = await pending;
+    expect(calls).toEqual(["first", "second"]);
+    const controls = result.events.filter((event) => event.kind === "agent.control");
+    expect(controls.map((event) => event.metadata?.["action"])).toEqual(["held", "released"]);
+    expect(controls[0]?.metadata?.["reason"]).toBe("held between societies");
+  });
   it("answers not_running for a steer to a member that is not running", async () => {
     const control = createSocietyTreeControl();
     await expect(control.steer(taskId(9), "look at the tests first")).resolves.toEqual({

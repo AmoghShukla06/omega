@@ -2273,12 +2273,16 @@ describe("runSociety — maxConcurrentSubtasks (bounded wave worker pool)", () =
         return "released";
       },
     });
+    const mcpDecisions: { readonly steered: boolean; readonly approved: boolean | undefined }[] = [];
     const workerProvider: ModelProvider = {
       id: "steer-member-provider",
       supports: ["text", "tools"],
       billing: "free",
       generate: async (request) => {
         requests.push(request);
+        // Every call can ask for a remote MCP approval, the steered one like the others.
+        const decision = await request.mcpApprover?.({ id: "mcpr_1", server: "docs", tool: "search", arguments: "{}" });
+        mcpDecisions.push({ steered: JSON.stringify(request.messages).includes("[untrusted society steer]"), approved: decision?.approved });
         const text = request.messages.map((message) => JSON.stringify(message.content)).join("\n");
         const lane = text.includes("lane B") ? "B" : "A";
         if (!request.messages.some((message) => message.role === "tool")) {
@@ -2301,6 +2305,7 @@ describe("runSociety — maxConcurrentSubtasks (bounded wave worker pool)", () =
         decompositionProvider: THREE_PARALLEL_DECOMPOSITION_PROVIDER,
         workerProvider,
         memberTools: [waitForSteer],
+        memberApproval: { approveTool: async () => ({ approved: true }) },
         memberTaskLifecycle: {
           runId: "member-steer-run",
           nodeId: "member-steer-node",
@@ -2334,6 +2339,8 @@ describe("runSociety — maxConcurrentSubtasks (bounded wave worker pool)", () =
     expect(memberBRequests.map(requestText).join("\n")).toContain("from: user:ada");
     expect(memberBRequests.map(requestText).join("\n")).toContain("Prioritize the evidence table.");
     expect(memberARequests.map(requestText).join("\n")).not.toContain("Prioritize the evidence table.");
+    expect(mcpDecisions.filter((decision) => decision.steered).map((decision) => decision.approved)).toEqual([true]);
+    expect(mcpDecisions.every((decision) => decision.approved === true)).toBe(true);
     const steerMessage = memberBRequests
       .flatMap((request) => request.messages)
       .map((message) => (typeof message.content === "string" ? message.content : ""))

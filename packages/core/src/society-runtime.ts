@@ -708,7 +708,7 @@ function modelProviderWithMemberSteer(
   const requestWithSteers = (request: ModelRequest): ModelRequest => {
     step += 1;
     const messages = takeMemberSteers(lane, step).map((content) => ({ role: "user" as const, content }));
-    return messages.length === 0 ? request : { ...request, messages: [...request.messages, ...messages] };
+    return messages.length === 0 ? request : carryProviderRequestMask(request, { ...request, messages: [...request.messages, ...messages] });
   };
   const physicalMap = provider[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP];
   const spendBinding = provider[OMEGA_MODEL_PROVIDER_SPEND_BINDING];
@@ -6420,6 +6420,15 @@ export async function runSociety(
               "Society run was canceled before member dispatch."
             );
             throw societyAbortError(signal);
+          }
+          // beforeTask may have parked the task (a pause or a hold): work blocked meanwhile ends like undispatched work.
+          const blockedWhileParked = options.getWorkBlockReason?.();
+          if (blockedWhileParked !== undefined) {
+            terminatedBy ??= blockedWhileParked;
+            prog.state = "pending";
+            prog.attempts -= 1;
+            await settleMemberTask(memberTaskInput, "canceled", blockedWhileParked);
+            return;
           }
         }
         throwIfSocietyAborted(signal);
