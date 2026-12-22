@@ -1276,6 +1276,88 @@ describe("a window of any width shows the same text", () => {
   });
 });
 
+describe("characters that are part of how a word or an emoji is written", () => {
+  const WRITTEN = [
+    [
+      "emoji",
+      "\u2764\ufe0f \u{1f469}\u200d\u{1f4bb} \u{1f469}\u{1f3fd}\u200d\u{1f4bb} \u{1f3f3}\ufe0f\u200d\u{1f308} 1\ufe0f\u20e3 \u260e\ufe0e",
+    ],
+    [
+      "Persian",
+      "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u06a9\u062a\u0627\u0628\u200c\u0647\u0627",
+    ],
+    ["Hindi", "\u0915\u094d\u200d\u0937 \u0926\u094d\u200c\u0927 \u0930\u094d\u200d"],
+    ["Bengali", "\u09b0\u200d\u09cd\u09af\u09be\u09ac"],
+    ["Sinhala", "\u0dc1\u0dca\u200d\u0dbb\u0dd3 \u0dbd\u0d82\u0d9a\u0dcf"],
+    ["Malayalam", "\u0d05\u0d35\u0d28\u0d4d\u200d, \u0d05\u0d35\u0d33\u0d4d\u200d"],
+    ["Khmer", "\u1797\u17b6\u179f\u17b6\u200b\u1781\u17d2\u1798\u17c2\u179a"],
+    ["Japanese", "\u845b\u{e0100}\u57ce\u5e02"],
+    ["Mongolian", "\u182d\u180b\u1820"],
+  ] as const;
+
+  it.each(WRITTEN)("%s: shown as it is", async (_name, text) => {
+    expect([printableLine(text), printableName(text), consentText(text)]).toEqual([
+      text,
+      text,
+      text,
+    ]);
+    const plugin = await installedPlugin(text);
+    await pluginCommand(["list"], plugin.io);
+    await pluginCommand(["inspect", "acme.fmt"], plugin.io);
+    expect(plugin.out().split(text).length).toBeGreaterThan(3);
+    const skill = { name: text, origin: "project", description: text, source: "/w" } as const;
+    expect(renderSkillInventory({ skills: [skill], sources: [] })).toContain(
+      `${text}  [project]  ${text}`,
+    );
+  });
+
+  it.each([
+    ["in Latin text", "a\u200db\u200cc\ufe0fd"],
+    ["at an edge", "\u200c\u0645\u200c"],
+    ["next to another script", "\u0645\u200ca \u0915\u094d\u200da \u0645\u200c\u0915"],
+    ["after a sign that is not joined", "\u0645 \u200c\u062e 1\ufe0f2"],
+    ["on one side of an emoji", "\u2764\u200da b\u200d\u2764"],
+    ["a space that is not seen", "\u0645\u200b\u062e \u2764\u200b\u2764 \u0915\u200b\u0915"],
+    [
+      "direction marks",
+      "\u0645\u200e\u062e \u0645\u200f\u062e \u0645\u202e\u062e \u0645\u2067\u062e",
+    ],
+    ["tags", "\u{1f3f4}\u{e0067}\u{e007f}"],
+  ])("anywhere else they are written out: %s", (_where, text) => {
+    const unseen = new RegExp("[\\p{Cf}\\p{Default_Ignorable_Code_Point}]", "gu");
+    const written = text.replace(unseen, (c) => {
+      const code = c.codePointAt(0)!.toString(16);
+      return code.length > 4 ? `\\u{${code}}` : `\\u${code}`;
+    });
+    expect(written).not.toBe(text);
+    expect(printableLine(text)).toBe(written);
+  });
+
+  it("only one of them counts: a second in a row is written out", () => {
+    expect(printableLine("\u2764\ufe0f\ufe0f")).toBe("\u2764\ufe0f\\ufe0f");
+    expect(printableLine("\u845b\u{e0100}\u{e0101}\u57ce")).toBe("\u845b\u{e0100}\\u{e0101}\u57ce");
+    expect(printableLine("\u0645\u200c\u200c\u062e")).toBe("\u0645\\u200c\\u200c\u062e");
+    expect(printableLine("\u{1f469}\u200d\u200d\u{1f4bb}")).toBe(
+      "\u{1f469}\\u200d\\u200d\u{1f4bb}",
+    );
+  });
+
+  it("a row never ends inside such a character, however narrow the window", () => {
+    const joined = "\u{1f469}\u{1f3fd}\u200d\u{1f4bb}";
+    for (const columns of [12, 21, 40, 80]) {
+      const rows = wrapOutside(joined.repeat(30), columns).split("\n");
+      expect(rows.length).toBeGreaterThan(1);
+      expect(rows.map((row) => row.replace("\u21b3 ", "").replaceAll(joined, "")).join("")).toBe(
+        "",
+      );
+    }
+    // One with more marks than a row has cells is still cut, so that the terminal does not wrap it.
+    const marks = `a${"\u0301".repeat(200)}`;
+    for (const row of wrapOutside(marks, 40).split("\n"))
+      expect(row.length).toBeLessThanOrEqual(21);
+  });
+});
+
 describe("the command next to the plugin install question", () => {
   /** The last 24 rows of an 80-column terminal. */
   const screen = (text: string): string[] =>

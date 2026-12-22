@@ -88,16 +88,32 @@ export function terminalColumns(output: object = process.stdout): number | undef
   return known(columns) ? columns : USUAL_COLUMNS;
 }
 
-/** Omega's own colour codes take no cells; anything else is one character. */
-const DRAWN = new RegExp("\\u001b\\[[0-9;]*m|[^]", "gu");
-
 /**
- * The most cells a terminal draws `character` in. Terminals disagree on how wide a character outside ASCII is, so each one
+ * The most cells a terminal draws `text` in. Terminals disagree on how wide a character outside ASCII is, so each one
  * counts as two, the widest any of them draws: a row can be shorter than it had to be, never longer than the window.
  */
-function cells(character: string): number {
-  if (character.length > 2) return 0;
-  return character >= " " && character <= "~" ? 1 : 2;
+function cells(text: string): number {
+  let count = 0;
+  for (const character of text) count += character >= " " && character <= "~" ? 1 : 2;
+  return count;
+}
+
+const CHARACTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** Omega's own colour codes, which take no cells, and what is between them. */
+const COLOUR_OR_TEXT = new RegExp("\\u001b\\[[0-9;]*m|[^\\u001b]+|\\u001b", "gu");
+
+/** A line in the parts that must stay together: a colour code, or a character with its marks and joiners if `most` cells hold it. */
+function parts(line: string, most: number): { readonly text: string; readonly width: number }[] {
+  return (regExpMatch(line, COLOUR_OR_TEXT) ?? []).flatMap((run) =>
+    run.startsWith("\u001b[")
+      ? [{ text: run, width: 0 }]
+      : Array.from(CHARACTERS.segment(run), ({ segment }) =>
+          cells(segment) <= most ? [segment] : [...segment],
+        )
+          .flat()
+          .map((text) => ({ text, width: cells(text) })),
+  );
 }
 
 /**
@@ -116,21 +132,18 @@ function inRows(text: string, columns: number): string {
       const lead = `${indent.length + 5 <= columns ? indent : ""}${CONTINUES}`;
       let rows = "";
       let column = 0;
-      for (const character of regExpMatch(line, DRAWN) ?? []) {
-        const width = cells(character);
+      for (const { text, width } of parts(line, columns - lead.length - 1)) {
         if (column + width > columns) {
           rows += `\n${lead}`;
           column = lead.length + 1;
         }
-        rows += character;
+        rows += text;
         column += width;
       }
       return rows;
     })
     .join("\n");
 }
-
-const CHARACTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
  * A folder's path for `rows` rows of `columns` cells. The folder's own name is always whole, even when it needs more rows;
