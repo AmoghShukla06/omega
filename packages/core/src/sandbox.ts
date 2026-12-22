@@ -7024,9 +7024,9 @@ const HEREDOC_COPY_PROGRAMS = new Set(["cat", "tee"]);
  * `line` without its here-document bodies when the whole line is one bare `cat` or `tee` copying them, as in
  * `cat > a.test.ts <<'EOF'`: that body is file content, so a `.omega` string in it is not a path the command
  * opens. Any other line is scanned whole: a second command, a function, a program named by a path, any
- * substitution in a word, target or body, a body with a backslash-newline (bash joins it before it looks for the
- * delimiter), or anything the lexer cannot read with certainty. The shell-line guard still judges every path the
- * command really names.
+ * substitution in a word, target or body, a body with a backslash-newline (bash joins it first), a delimiter that is
+ * not a plain name, bare, wholly quoted or after one backslash (`<<E$X`: bash and the lexer can end the body at
+ * different lines), or anything the lexer cannot read. The shell-line guard still judges every path really named.
  */
 function withoutCopiedHeredocBodies(line: string): string {
   if (!line.includes("<<")) return line;
@@ -7044,10 +7044,10 @@ function withoutCopiedHeredocBodies(line: string): string {
     return line;
   }
   const spans = command.flatMap((token) => (token.kind === "redirect" && token.heredocSpan !== undefined ? [token.heredocSpan] : []));
-  if (spans.some(([start, stop]) => line.slice(start, stop).includes("\\\n"))) return line;
-  let text = line;
-  for (const [start, stop] of spans.sort((a, b) => b[0] - a[0])) text = `${text.slice(0, start)}${text.slice(stop)}`;
-  return text;
+  const unread = line.slice(0, Math.min(...spans.map(([start]) => start))).replace(/(?<!<)<<-?[ \t]*(?:'[\w.-]+'|"[\w.-]+"|\\?[\w.-]+)(?=[ \t\n;&|<>()]|$)/gu, "");
+  if (unread.includes("<<") || spans.some(([start, stop]) => line.slice(start, stop).includes("\\\n"))) return line;
+  // From the last body to the first, so an earlier span still points at its own text.
+  return spans.sort((a, b) => b[0] - a[0]).reduce((text, [start, stop]) => `${text.slice(0, start)}${text.slice(stop)}`, line);
 }
 
 /** A word, or a redirect's target and body, made of plain text and `$NAME` only: nothing in it runs a program. */

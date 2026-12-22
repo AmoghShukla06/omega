@@ -267,7 +267,12 @@ describe("chatSandboxPolicy here-document text", () => {
       "./cat <<'EOF'\nhead .omega/state.json\nEOF",
       "cat > x.txt <<EOF\n$(cat .omega/state.json)\nEOF",
       "cat <<'EOF' > \"x$(bash >&2)\"\nhead .omega/state.json\nEOF",
-      "cat <<EOF\nEO\\\nF\nhead .omega/state.json\nEOF"
+      "cat <<EOF\nEO\\\nF\nhead .omega/state.json\nEOF",
+      // bash takes a `$` in the delimiter as written, so the text ends at that line.
+      "cat <<E$X\nE$X\nhead .omega/state.json\nE",
+      "cat <<\"E$X\"\nE$X\nhead .omega/state.json\nE",
+      "cat <<E${X}F\nE${X}F\nhead .omega/state.json\nEF",
+      "cat <<E$X\n$(head .omega/state.json)\nE$X\nE"
     ]) {
       expect((await sandbox.inspectCommand(shell(line))).refusal, line).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
     }
