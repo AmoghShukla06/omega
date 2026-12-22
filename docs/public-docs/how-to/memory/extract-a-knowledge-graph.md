@@ -100,7 +100,7 @@ export async function ingestNotes(store: InMemoryMemoryStore) {
 
 <details><summary>Source</summary>
 
-The ontology default and the receipt counts: `packages/memory/src/ingest/pipeline.ts:880`, `packages/memory/src/ingest/pipeline.ts:976-993`.
+The ontology default and the receipt counts: `packages/memory/src/ingest/pipeline.ts:881`, `packages/memory/src/ingest/pipeline.ts:977-994`.
 
 </details>
 
@@ -137,7 +137,7 @@ export function verifiedEdges(records: readonly MemoryRecord[]) {
 
 <details><summary>Source</summary>
 
-What ingestion stores per chunk, typed entities only: `packages/memory/src/ingest/pipeline.ts:1117`, `packages/memory/src/ingest/pipeline.ts:1157-1179`. Which claims carry `claimedPredicate` and `demotedReason`: `packages/memory/src/extract/cascade.ts:238-249`.
+What ingestion stores per chunk, typed entities only: `packages/memory/src/ingest/pipeline.ts:1118`, `packages/memory/src/ingest/pipeline.ts:1158-1180`. Which claims carry `claimedPredicate` and `demotedReason`: `packages/memory/src/extract/cascade.ts:238-249`.
 
 </details>
 
@@ -210,7 +210,7 @@ The gates a model proposal passes (grounding in the text, no forking, no re-typi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/extract/relations.ts:40-54`, `packages/memory/src/ingest/pipeline.ts:978-986`.
+`packages/memory/src/extract/relations.ts:40-54`, `packages/memory/src/ingest/pipeline.ts:979-987`.
 
 </details>
 

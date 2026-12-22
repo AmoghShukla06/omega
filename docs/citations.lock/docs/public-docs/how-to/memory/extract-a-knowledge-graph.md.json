@@ -10,11 +10,11 @@
       "packages/memory/src/extract/types.ts:118-126": [{ "text": "export type MemoryRelationConformance =", "sha": "3d35e3465a8d" }],
       "packages/memory/src/graph/graph.ts:108-115": [{ "text": "export interface MemoryGraphIndexOptions {", "sha": "763491c6eae3" }],
       "packages/memory/src/graph/sources.ts:49-60": [{ "text": "export function memoryRecordGraphSource(record: MemoryRecord): MemoryGraphSource {", "sha": "c26d5dfbb7ad" }],
-      "packages/memory/src/ingest/pipeline.ts:1117": [{ "text": "...(source.unit.sourceEnd !== undefined ? { sourceEnd: source.unit.sourceEnd } : {}),", "sha": "d9d100675923" }],
-      "packages/memory/src/ingest/pipeline.ts:1157-1179": [{ "text": "// The CONNECTOR lane's provenance, present only when a connector read the source.", "sha": "9652f458b796" }],
-      "packages/memory/src/ingest/pipeline.ts:880": [{ "text": "): Promise<MemoryIngestReceipt> {", "sha": "0f9891f7afbc" }],
-      "packages/memory/src/ingest/pipeline.ts:976-993": [{ "text": "const entityIds = new Set<string>();", "sha": "6f20d9704038" }],
-      "packages/memory/src/ingest/pipeline.ts:978-986": [{ "text": "let typedRelationCount = 0;", "sha": "848db8f49d05" }],
+      "packages/memory/src/ingest/pipeline.ts:1118": [{ "text": "...(source.unit.sourceEnd !== undefined ? { sourceEnd: source.unit.sourceEnd } : {}),", "sha": "d9d100675923" }],
+      "packages/memory/src/ingest/pipeline.ts:1158-1180": [{ "text": "// The CONNECTOR lane's provenance, present only when a connector read the source.", "sha": "9652f458b796" }],
+      "packages/memory/src/ingest/pipeline.ts:881": [{ "text": "): Promise<MemoryIngestReceipt> {", "sha": "0f9891f7afbc" }],
+      "packages/memory/src/ingest/pipeline.ts:977-994": [{ "text": "const entityIds = new Set<string>();", "sha": "6f20d9704038" }],
+      "packages/memory/src/ingest/pipeline.ts:979-987": [{ "text": "let typedRelationCount = 0;", "sha": "848db8f49d05" }],
       "packages/memory/src/ontology/default-ontology.ts:92-98": [{ "text": "id: \"person\",", "sha": "091a881c8e92" }]
     }
   }
