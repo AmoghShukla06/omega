@@ -68,6 +68,7 @@ import { isMaintainerCommandHidden } from "./command-retirement.js";
 import type { ChatTeamCommandReference } from "./subagents.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
 import { buildChatSharedHealthRef } from "./shared-health.js";
+import type { DiagnosticPerfReport } from "./local-diagnostics.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
 import { confinementReportUnconfined } from "./shell-confinement-posture.js";
 import {
@@ -4003,6 +4004,51 @@ export function formatDoctorStatus(input: ChatDoctorStatusInput): string {
     ...(input.health !== undefined ? [`    health      ${input.health.status} · ${input.health.healthId}`] : []),
     ...checks.map((check) => `    ${check.ok ? "✓" : "⚠"} ${check.name.padEnd(11)} ${check.detail}`),
     ...(mcpWarnings.length > 0 ? ["    MCP warnings:", ...mcpWarnings.map((note) => `      ${note.trim()}`)] : []),
+    ""
+  ].join("\n");
+}
+
+function formatPerfMillis(value: number | undefined): string {
+  return value === undefined ? "n/a" : `${value}ms`;
+}
+
+/** Format the opt-in, machine-local timing receipt. No provider or prompt data is shown. */
+export function formatDiagnosticPerfStatus(report: DiagnosticPerfReport, json: boolean): string {
+  const payload = {
+    protocol: "omega-chat-perf/v1",
+    enabled: report.enabled,
+    chainOk: report.chainOk,
+    recentSamples: report.samples,
+    currentSession: report.currentSession,
+    baseline: report.baseline,
+    ...(report.p95DeltaMs !== undefined ? { p95DeltaMs: report.p95DeltaMs } : {}),
+    contextHigh: report.contextHigh,
+    ...(report.hint !== undefined ? { hint: report.hint } : {})
+  };
+  if (json) return `${JSON.stringify({ perf: payload })}\n`;
+  if (!report.enabled) {
+    return ["", "  perf:", "    diagnostics  off — run /privacy diagnostics on to record local turn timings", ""].join("\n");
+  }
+  if (!report.chainOk) {
+    return ["", "  perf:", "    diagnostics  history is untrusted; no samples shown", ""].join("\n");
+  }
+  const samples = report.samples.length === 0
+    ? ["    recent       no settled turns recorded yet"]
+    : [
+        `    recent       ${report.samples.length} sample(s), newest first`,
+        ...report.samples.map((sample) => [
+          `      ${sample.createdAt} · ${sample.version} · ${sample.durationMs}ms`,
+          `        tools=${sample.toolCount} (${sample.toolTimeMs}ms observed) · context=${sample.context.pct}%${sample.context.estimated ? " estimated" : ""}${sample.ttftMs !== undefined ? ` · ttft=${sample.ttftMs}ms` : ""}`
+        ].join("\n"))
+      ];
+  return [
+    "",
+    "  perf:",
+    `    session      ${report.currentSession.count} sample(s) · median ${formatPerfMillis(report.currentSession.medianMs)} · p95 ${formatPerfMillis(report.currentSession.p95Ms)}`,
+    `    baseline     ${report.baseline.count} sample(s) · median ${formatPerfMillis(report.baseline.medianMs)} · p95 ${formatPerfMillis(report.baseline.p95Ms)}`,
+    ...(report.p95DeltaMs !== undefined ? [`    comparison   p95 ${report.p95DeltaMs >= 0 ? "+" : ""}${report.p95DeltaMs}ms versus baseline`] : []),
+    ...samples,
+    ...(report.hint !== undefined ? [`    hint         ${report.hint}`] : []),
     ""
   ].join("\n");
 }
