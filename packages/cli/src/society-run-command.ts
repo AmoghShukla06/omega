@@ -705,7 +705,9 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
     return { ...ran, text, memberCopies, copiesStopReason: true, stopReason: memberCopies.applied.length > 0
       ? `applied ${files(memberCopies.applied.length)}, but ${left}` : `nothing was applied to this directory: ${left}` };
   }
-  if (!ran.deliverable || memberCopies.applied.length > 0) return { ...ran, text, memberCopies };
+  // The limit cannot end a run after its changes were applied, so the time it took is not why it did not deliver.
+  if (memberCopies.applied.length > 0) return { ...ran, text, memberCopies, ...(ran.timeLimit !== true ? { copiesStopReason: true as const } : {}) };
+  if (!ran.deliverable) return { ...ran, text, memberCopies };
   if (memberCopies.kept !== undefined && !interrupted && watch.timeUp?.() === true) return { ...ran, text, memberCopies, deliverable: false, timeLimit: true };
   const failed = watch.failedWrites?.() ?? 0;
   const lost = [

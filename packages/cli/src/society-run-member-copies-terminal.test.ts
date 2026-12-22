@@ -613,4 +613,36 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     expect(report.deliverable).toBe(false);
     expect(await filesIn()).toEqual(["keep.txt"]);
   }, 60_000);
+
+  it.each(["fixed", "tree"] as const)(
+    "a run whose limit passes right after its changes were applied is not reported as stopped (--route %s)",
+    async (route) => {
+      const startedAt = Date.now();
+      let watching = true;
+      /** Holds the event loop past the limit as soon as the approved file is in the workspace. */
+      const holdOnceApplied = (): void => {
+        if (!watching) return;
+        if (!existsSync(path.join(workspace, "a.txt"))) return void setImmediate(holdOnceApplied);
+        while (Date.now() - startedAt < 9_000) {
+          /* the limit passes here */
+        }
+      };
+      const at = terminal((card) => {
+        if (isEndCard(card)) holdOnceApplied();
+        return "o";
+      });
+      const { code, report } = await run(membersThatCall({ only: [write("a.txt", "a\n")] }), at, [
+        "--route",
+        route,
+        "--max-seconds",
+        "8",
+      ]);
+      watching = false;
+      expect(await filesIn()).toEqual(["a.txt", "keep.txt"]);
+      expect(report.memberCopies.applied).toEqual(["a.txt"]);
+      expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+      expect(code).toBe(0);
+    },
+    60_000,
+  );
 });
