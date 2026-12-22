@@ -58,7 +58,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { managedAllowRuleForTool, managedAllowRulesForCommand, type ManagedAllowRules } from "./managed-tool-allowance.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { managedAllowRuleForTool, managedAllowRulesForCommand, managedAllowRulesInForce, type ManagedAllowRules } from "./managed-tool-allowance.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -684,7 +684,7 @@ function makeChatApproveToolBase(
     if (profileToolEffect === "deny") {
       return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"` };
     }
-    const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask"; const managedAllow: ManagedAllowRules = { managed: managedSettings.tools, profile: activeProfile?.tools };
+    const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask"; const managedAllow = managedAllowRulesInForce(mode, request, managedSettings.tools, activeProfile?.tools);
     if (mode === "plan" && planModeRefuses(request)) {
       return {
         approved: false,
@@ -1059,7 +1059,7 @@ interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOption
    *  no-shell-evaluation `terminal_exec`. */
   readonly honorRememberedApprovals?: boolean;
   /** The managed `tools.allow` rules, which can skip the card for a moderate-risk command nothing else flags. */
-  readonly managedAllow?: ManagedAllowRules;
+  readonly managedAllow?: ManagedAllowRules | undefined;
 }
 
 /** Which of the safety net's optional escalations apply — see {@link terminalCommandEscalation}. */
@@ -1185,10 +1185,10 @@ async function approveTerminalCommand(
     options.managedAllow !== undefined && spawn !== undefined && assessment.level === "moderate" && trustAllowsAutoApprovals?.() === true
     && !hiddenInput && (stdin ?? "").length === 0 && !untrustedArtifactEscalated && outsidePath === undefined && unresolved === undefined
     && terminalCommandEscalation(command, { ...options, ...(cwd !== undefined ? { cwd } : {}) }) === undefined
-    // Paths are checked against the argv the sandbox will spawn, the same words the rules are compared with.
-    && outsideWorkspacePathForCommand({ ...request, arguments: { ...request.arguments, command: spawn.command, args: [...(spawn.args ?? [])] } }, sandbox, io) === undefined
   ) {
-    const covering = managedAllowRulesForCommand(options.managedAllow, String(request.toolName), [spawn.command, ...(spawn.args ?? [])]);
+    const shellLine = builtInToolCallName(request) !== "terminal_exec" || terminalExecArgumentsNeedShell(request.arguments);
+    const workspace = sandboxScopeFromSandbox(sandbox, true) ?? sandboxScopeFromIo(io); // the module checks the paths in the argv the sandbox will spawn
+    const covering = managedAllowRulesForCommand(options.managedAllow, { toolName: String(request.toolName), argv: [spawn.command, ...(spawn.args ?? [])], shellLine, workspace, cwd });
     if (covering !== undefined) return managedAllowApproval(covering, assessment.level);
   }
   // §6.1/§6.2 high + irreversible/external-effect tiers (or a safety-net escalation): ALWAYS confirm.
@@ -1310,12 +1310,12 @@ async function approveNonShellTool(
     : assessment.factor;
   if (effectiveLevel === "low" || effectiveLevel === "moderate") { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
   // `tools.allow` skips this card for one shape only: a read-only tool whose hints count and whose declared high risk is the
-  // sole reason to ask. A tool that writes, destroys, reaches the network or has no trusted source still asks.
+  // sole reason to ask. A tool that writes, destroys, reaches the network, asks on every call or has no trusted source still asks.
   if (
     effectiveFactor === "tool_risk_high" && webFetchEgress === undefined && trustAllowsAutoApprovals?.() === true
     && vouchedReadOnly(request) && !toolReachesNetwork(ownField(request, "annotations")) && !hasHiddenApprovalText([request.toolName, request.arguments])
   ) {
-    const rule = managedAllowRuleForTool(managedAllow?.managed, toolName);
+    const rule = managedAllowRuleForTool(managedAllow?.managed, request);
     if (rule !== undefined) return managedAllowApproval([rule], effectiveLevel);
   }
   const allowSessionHostGrant = webFetchEgress !== undefined

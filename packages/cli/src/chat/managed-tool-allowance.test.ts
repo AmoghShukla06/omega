@@ -1,7 +1,12 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { LocalSandbox, type ToolApprovalRequest, withBuiltInToolIdentity } from "@omega/core";
+import {
+  LocalSandbox,
+  RUN_INJECTION_ESCALATION_PREFIX,
+  type ToolApprovalRequest,
+  withBuiltInToolIdentity,
+} from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeChatApproveTool } from "./approval-gate.js";
 import {
@@ -24,6 +29,8 @@ interface GateOptions {
   readonly trusted?: boolean;
   readonly mode?: ChatPermissionMode;
   readonly profileTools?: ManagedToolPolicy;
+  /** Puts files in the workspace before the call. */
+  readonly setup?: (workspace: string) => Promise<void>;
 }
 
 /** Ask the real chat gate about one call; the person at the card always says no, so an approval came from a rule. */
@@ -37,6 +44,7 @@ async function ask(
   const file = path.join(dir, "managed-settings.json");
   await writeFile(file, JSON.stringify({ tools }), "utf8");
   setManagedSettingsSystemPathForTests(file);
+  await options.setup?.(dir);
   const env = { ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") };
   const cards: string[] = [];
   const seen: { asked: boolean; approved: boolean }[] = [];
@@ -186,7 +194,7 @@ describe("managed tools.allow in the chat approval gate", () => {
     }
     const viaPath = await ask(
       { allow: ["terminal_exec"], ask: ["terminal_exec:npm install*"] },
-      command("npm ci && /usr/bin/npm install lodash"),
+      command("npm ci && ./bin/npm install lodash"),
     );
     expect(viaPath.decision.approved).toBe(false);
   });
@@ -203,11 +211,177 @@ describe("managed tools.allow in the chat approval gate", () => {
   });
 
   it("does nothing in plan mode or in a directory that is not trusted", async () => {
-    const plan = await ask(INSTALL, command("npm ci"), { mode: "plan" });
+    const line = command("npm install lodash");
+    const plan = await ask(INSTALL, line, { mode: "plan" });
     expect(plan.decision).toMatchObject({ approved: false, metadata: { posture: "plan" } });
-    const reduced = await ask(INSTALL, command("npm ci"), { trusted: false });
+    const reduced = await ask(INSTALL, line, { trusted: false });
     expect(reduced.decision.approved).toBe(false);
     expect(reduced.cards.length).toBe(1);
+  });
+
+  it("asks when the sandbox cannot check the line in advance", async () => {
+    const { decision, cards } = await ask(
+      { allow: ["terminal_exec"] },
+      command("npm install lodash && source ./setup"),
+    );
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
+  });
+
+  it("asks once the run has read flagged content", async () => {
+    const { decision, cards } = await ask(INSTALL, {
+      ...command("npm install lodash"),
+      reason: `Tool is marked destructive. ${RUN_INJECTION_ESCALATION_PREFIX} test`,
+    });
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
+  });
+
+  it("reads a call that names a shell itself as that program, not as a line", async () => {
+    const { decision, cards } = await ask(
+      INSTALL,
+      command("./bash", { args: ["-lc", "npm install lodash"] }),
+    );
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
+  });
+});
+
+describe("a tools.ask or tools.deny rule for a command another program starts", () => {
+  const URL_ARGUMENT = "http://127.0.0.1:9/a";
+
+  it.each([
+    ["as an argument", `./run wget ${URL_ARGUMENT}`, "terminal_exec:wget *"],
+    ["with its folder", `./run ./tools/wget ${URL_ARGUMENT}`, "terminal_exec:wget *"],
+    ["as the value of an option", `./run --with=wget ${URL_ARGUMENT}`, "terminal_exec:wget *"],
+    [
+      "joined to a short option",
+      `npm install lodash && ./run -xwget ${URL_ARGUMENT}`,
+      "terminal_exec:wget *",
+    ],
+    ["in a quoted list", `./run '{wget,${URL_ARGUMENT}}'`, "terminal_exec:wget http*"],
+    ["with a program suffix", `./run wget.exe ${URL_ARGUMENT}`, "terminal_exec:wget"],
+    ["with options between its words", "npm install --no-save lodash", "npm install lodash*"],
+    ["by a rule with no star", `./run wget ${URL_ARGUMENT}`, "terminal_exec:wget"],
+  ])("asks when it is written %s", async (_name, line, rule) => {
+    const alone = await ask({ allow: ["terminal_exec"] }, command(line));
+    expect(alone.decision.approved).toBe(true);
+    for (const stricter of [{ ask: [rule] }, { deny: [rule] }]) {
+      const managed = await ask({ allow: ["terminal_exec"], ...stricter }, command(line));
+      expect(managed.decision.approved).toBe(false);
+      expect(managed.cards.length).toBe(1);
+      const profile = await ask({ allow: ["terminal_exec"] }, command(line), {
+        profileTools: stricter,
+      });
+      expect(profile.decision.approved).toBe(false);
+    }
+  });
+
+  it("leaves other covered commands alone", async () => {
+    const { decision, cards } = await ask(
+      {
+        allow: ["terminal_exec:npm install *"],
+        deny: ["terminal_exec:wget*", "terminal_exec:npm publish*"],
+        ask: ["terminal_exec:npm install -g*", "web_fetch"],
+      },
+      command("npm install --save-dev @scope/some-good lodash.wgetter"),
+    );
+    expect(decision.approved).toBe(true);
+    expect(cards).toEqual([]);
+  });
+});
+
+describe("paths in a command a tools.allow rule covers", () => {
+  /** `inside/` and `localpkg/` in the workspace; `link`, `my@other` and `inside/deep` lead to another folder, and `gone` to a missing one. */
+  const folders = async (workspace: string): Promise<void> => {
+    const other = await mkdtemp(path.join(os.tmpdir(), "omega-managed-allow-other-"));
+    cleanupDirs.push(other);
+    await mkdir(path.join(other, "pkg"));
+    await mkdir(path.join(workspace, "localpkg"));
+    await mkdir(path.join(workspace, "inside"));
+    await symlink(other, path.join(workspace, "link"));
+    await symlink(other, path.join(workspace, "my@other"));
+    await symlink(other, path.join(workspace, "inside", "deep"));
+    await symlink(path.join(other, "missing"), path.join(workspace, "gone"));
+  };
+
+  it.each([
+    ["a relative path after a prefix", "npm install file:../other"],
+    ["a relative path after a name and a prefix", "npm install name@file:../other"],
+    ["an absolute path after a prefix", "npm install file:/srv/other"],
+    ["a local address", "npm install file:///srv/other"],
+    ["a path joined to a short option", "npm install lodash -C/srv/other"],
+    ["a link between two marks", "npm install 'a:link:b'"],
+    ["a link whose name holds a mark", "npm install file:my@other/pkg"],
+    ["the folder above a link", "npm install file:link/../pkg"],
+    ["a link to another folder", "npm install file:link/pkg"],
+    ["a new file behind a link", "npm install link/new"],
+    ["a link to a missing file", "npm install file:gone"],
+    ["a link in a folder the call starts from", "npm install -C inside deep/pkg"],
+    ["an encoded path", "npm install file:%2e%2e/other"],
+    ["a home folder", "npm install 'file:~other'"],
+    ["an unquoted home folder", "npm install a=~other"],
+    ["a glob", "npm install lin?"],
+    ["a brace list", "npm install {localpkg,inside}"],
+  ])("asks about %s", async (_name, line) => {
+    const { decision, cards } = await ask(INSTALL, command(line), { setup: folders });
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
+  });
+
+  it("asks about a name the shell itself would look up", async () => {
+    const line = command("npm install =lodash", {}, "shell");
+    const { decision, cards } = await ask({ allow: ["shell:npm install *"] }, line);
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
+  });
+
+  it("asks about a program outside the workspace", async () => {
+    const { decision, cards } = await ask(
+      { allow: ["terminal_exec"] },
+      command("/srv/other/npm install lodash"),
+    );
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
+  });
+
+  it.each([
+    "npm install ./localpkg",
+    "npm install file:./localpkg",
+    "npm install file:localpkg --prefix=inside",
+    "npm install lodash@4 lodash@~4.17.1 @scope/pkg --save-dev",
+    "npm install 'react@>=18' 'react-dom@^18'",
+    "npm install git+https://127.0.0.1/team/repo.git#v1 2>/dev/null",
+    "curl -s -o /dev/null 'https://127.0.0.1/a/b?c=/e'",
+  ])("runs %s without a card", async (line) => {
+    const { decision, cards } = await ask(
+      { allow: ["terminal_exec:npm install *", "terminal_exec:curl *"] },
+      command(line),
+      { setup: folders },
+    );
+    expect(cards).toEqual([]);
+    expect(decision.approved).toBe(true);
+  });
+
+  it("asks about a call that names more folders or paths than are followed", async () => {
+    const names = Array.from({ length: 9 }, (_, index) => `folder${index}`);
+    const setup = async (workspace: string): Promise<void> => {
+      for (const name of names) await mkdir(path.join(workspace, name));
+    };
+    const few = await ask(INSTALL, command(`npm install ${names[0]}`), { setup });
+    expect(few.decision.approved).toBe(true);
+    const many = await ask(INSTALL, command(`npm install ${names.join(" ")}`), { setup });
+    expect(many.decision.approved).toBe(false);
+    const packages = Array.from({ length: 220 }, (_, index) => `p${index}`).join(" ");
+    const long = await ask(INSTALL, command(`npm install ${packages}`));
+    expect(long.decision.approved).toBe(false);
+  });
+
+  it("reads paths from the folder the call starts in", async () => {
+    const request = command("npm install deep/pkg", { cwd: "inside" });
+    const { decision, cards } = await ask(INSTALL, request, { setup: folders });
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
   });
 });
 
@@ -253,10 +427,43 @@ describe("managed tools.allow for tools that take no command line", () => {
       {},
     ],
     ["a tool with no known source", { allow: ["lookup_repo"] }, { provenance: undefined }, {}],
+    ["plan mode", { allow: ["lookup_repo"] }, {}, { mode: "plan" }],
+    [
+      "a tool that asks on every call",
+      { allow: ["lookup_repo"] },
+      { approval: { mode: "always" } },
+      {},
+    ],
+    [
+      "an operation imported from OpenAPI",
+      { allow: ["lookup_repo"] },
+      { openWorld: true, provenance: { kind: "openapi", source: "Repo API" } },
+      {},
+    ],
   ] as const)("asks with %s", async (_name, tools, annotations, options) => {
     const { decision, cards } = await ask(tools, lookup(annotations), options);
     expect(decision.approved).toBe(false);
     expect(cards.length).toBe(1);
+  });
+
+  it("asks once the run has read flagged content", async () => {
+    const { decision, cards } = await ask(
+      { allow: ["lookup_repo"] },
+      {
+        ...lookup(),
+        reason: `Tool risk is high; approval threshold is high. ${RUN_INJECTION_ESCALATION_PREFIX} test`,
+      },
+    );
+    expect(decision.approved).toBe(false);
+    expect(cards.length).toBe(1);
+  });
+
+  it("runs a tool whose policy is to ask by risk", async () => {
+    const { decision } = await ask(
+      { allow: ["lookup_repo"] },
+      lookup({ approval: { mode: "on-risk" } }),
+    );
+    expect(decision.approved).toBe(true);
   });
 
   it("refuses a tool under tools.deny and still shows the diff of a file write", async () => {
@@ -280,12 +487,20 @@ describe("managed tools.allow for tools that take no command line", () => {
 });
 
 describe("managedAllowRulesForCommand", () => {
-  const covered = (line: string, allow: readonly string[]) =>
-    managedAllowRulesForCommand({ managed: { allow }, profile: undefined }, "terminal_exec", [
-      "/bin/bash",
-      "-lc",
-      line,
-    ]);
+  const covered = (
+    line: string,
+    allow: readonly string[],
+    workspace: string | undefined = process.cwd(),
+  ) =>
+    managedAllowRulesForCommand(
+      { managed: { allow }, profile: undefined },
+      {
+        toolName: "terminal_exec",
+        argv: ["/bin/bash", "-lc", line],
+        shellLine: true,
+        workspace,
+      },
+    );
 
   it("names the rule of each command once", () => {
     expect(covered("npm ci && npm test && npm ci", ["npm ci", "terminal_exec:npm *"])).toEqual([
@@ -300,8 +515,18 @@ describe("managedAllowRulesForCommand", () => {
       "npm ci && chmod 777 build",
       "",
       `npm ci ${"&& npm ci ".repeat(200_000)}`,
+      `npm ci ${"&& npm ci ".repeat(300)}`,
     ]) {
       expect(covered(line, ["terminal_exec"])).toBeUndefined();
     }
+    expect(covered(`npm ci ${"&& npm ci ".repeat(50)}`, ["terminal_exec"])).toBeDefined();
+  });
+
+  it("covers nothing when the workspace folder is not known", () => {
+    expect(covered("npm ci", ["terminal_exec"], "/srv/not-a-folder")).toBeUndefined();
+    const call = { toolName: "terminal_exec", argv: ["npm", "ci"], shellLine: false };
+    const rules = { managed: { allow: ["terminal_exec"] }, profile: undefined };
+    expect(managedAllowRulesForCommand(rules, { ...call, workspace: undefined })).toBeUndefined();
+    expect(managedAllowRulesForCommand(rules, { ...call, workspace: process.cwd() })).toBeDefined();
   });
 });
