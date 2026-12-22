@@ -70,7 +70,7 @@ async function seedOlderProject(): Promise<void> {
   for (const name of ["memory.json", "chat-memory.json"]) {
     const store = new FileMemoryStore(inFolder(name), { encryption: false });
     await store.put({
-      kind: "fact",
+      kind: "semantic",
       scope: "workspace",
       workspaceId: "w",
       content: `kept in ${name}`,

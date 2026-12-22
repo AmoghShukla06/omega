@@ -681,14 +681,14 @@ export function directoryTrustUnsavedNote(decision: DirectoryTrustDecision, reas
 
 /** TUI-B08 (X15) — Esc on the launch card: `reduced` is held for this session only, and nothing is saved. */
 export const DIRECTORY_TRUST_LATER_NOTE =
-  "Decide later: this session runs reduced (nothing saved). The next launch here asks again; /trust decides it.";
+  "Decide later: this session runs reduced (answer not saved). The next launch here asks again; /trust decides it.";
 
 /**
  * TUI-B08 (X15) — a choice made with "remember" off: it applies now and is not saved. `saved` is the directory's saved
  * decision, if any ({@link savedDirectoryTrustDecision}): the next launch uses it instead of asking.
  */
 export function directoryTrustSessionNote(decision: DirectoryTrustDecision, saved?: DirectoryTrustDecision): string {
-  const now = decision === "trusted" ? "Directory trusted for this session (nothing saved)." : "Running reduced for this session (nothing saved).";
+  const now = decision === "trusted" ? "Directory trusted for this session (answer not saved)." : "Running reduced for this session (answer not saved).";
   return saved === undefined
     ? `${now} The next launch here asks again; /trust can save it.`
     : `${now} The next launch here uses the saved choice, ${saved}; /trust can change it.`;

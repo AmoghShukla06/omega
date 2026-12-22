@@ -11,11 +11,11 @@ The card has three rows: **trust this directory**, **run reduced**, and **previe
 
 The card also lists what the folder brings, grouped and counted: its instruction files, skills, MCP servers, hooks, approval settings and tools, by name, such as `instruction files (2): AGENTS.md, CLAUDE.md` and `skills (1): deploy-check`. Each line wraps at the card's width. At 60 columns or fewer the empty groups are left out and each group keeps to one row. On a short screen the list is cut, and its last row says how many rows it left out and names `omega permissions trust-directory status`. It shows no file contents and no env values. `/trust` shows the same list, and so does the question of `omega permissions trust-directory trusted`. `omega permissions trust-directory status` prints the directory's decision, the log it is recorded in and the list, without asking anything ([trust-directory status](../reference/cli/permissions.md#trust-directory-status)).
 
-A directory with no decision runs reduced, so the card opens on **run reduced**: one Enter keeps the session reduced, and ↑ then Enter trusts the directory for this session. Either answer is for this session only; nothing is saved, so the next launch asks again. It opens there when the trust log fails verification too.
+A directory with no decision runs reduced, so the card opens on **run reduced**: one Enter keeps the session reduced, and ↑ then Enter trusts the directory for this session. Either answer is for this session only and is not saved, so the next launch asks again. It opens there when the trust log fails verification too.
 
 To save the answer, press Space to tick **remember** before Enter: the choice is recorded with a receipt under `~/.omega/directory-trust/`, outside the repository, and later launches here do not ask.
 
-Esc or Ctrl-C decides later: this session runs reduced and nothing is saved, so the next launch asks again.
+Esc or Ctrl-C decides later: this session runs reduced and the answer is not saved, so the next launch asks again.
 
 Typing at the card does not answer it: it moves the highlight to **run reduced** and turns remember off for as long as the card is up.
 

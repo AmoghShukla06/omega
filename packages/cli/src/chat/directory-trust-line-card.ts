@@ -41,7 +41,7 @@ export const LINE_MODE_TRUST_SHORT_T_NOTE = "Type trust to trust this folder; t 
 
 /** Printed when the card is left unanswered. */
 export const LINE_MODE_TRUST_LATER_NOTE =
-  "Not decided: this folder stays undecided, so this session runs reduced (nothing saved). The next launch here asks again.";
+  "Not decided: this folder stays undecided, so this session runs reduced (answer not saved). The next launch here asks again.";
 
 /** Ask, apply and report. Resolves with the decision made, or `undefined` when the card was left unanswered. */
 export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promise<DirectoryTrustDecision | undefined> {
@@ -52,7 +52,7 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
     ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${ceremony.escalation.reason}`] : []),
     "  Chat uses this folder's instruction files, agents, skills, project settings and saved approvals only if you trust it.",
     ...ceremony.threatModel.map((line) => `  - ${line}`),
-    "  Enter: run reduced — this session only, nothing saved; asks next launch.",
+    "  Enter: run reduced — this session only, answer not saved; asks next launch.",
     ""
   ].join("\n"));
   let reaskedShortTrust = false;

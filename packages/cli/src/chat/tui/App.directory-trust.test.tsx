@@ -102,7 +102,7 @@ async function doubleEnterOnTrustCard(stdin: { write: (s: string) => void }, las
   stdin.write("\r");
   await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
   await sleep(50);
-  expect(flat(lastFrame())).toContain("Running reduced for this session (nothing saved).");
+  expect(flat(lastFrame())).toContain("Running reduced for this session (answer not saved).");
 }
 
 /** Break the trust log's chain: flip ONE character of `entries[0].hash` (the round 6 tamper), so `chainOk` is false. */
@@ -216,7 +216,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     await sleep(50);
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false); // the double Enter did not widen
     expect(flat(lastFrame())).toContain(
-      "Running reduced for this session (nothing saved). The next launch here uses the saved choice, reduced; /trust can change it."
+      "Running reduced for this session (answer not saved). The next launch here uses the saved choice, reduced; /trust can change it."
     );
     expect(flat(lastFrame())).not.toContain("Directory trusted");
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", posture: "reduced" });
@@ -238,7 +238,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md and saved approvals apply"));
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(
-      "Directory trusted for this session (nothing saved). The next launch here uses the saved choice, reduced; /trust can change it."
+      "Directory trusted for this session (answer not saved). The next launch here uses the saved choice, reduced; /trust can change it."
     ));
     expect(applied).toHaveBeenCalledTimes(1);
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(true);
@@ -250,7 +250,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     expect(flat(lastFrame())).toContain("run reduced: its AGENTS.md stays out and saved approvals ask again");
     await sleep(50);
     stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Running reduced for this session (nothing saved)."));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Running reduced for this session (answer not saved)."));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
   });
 
