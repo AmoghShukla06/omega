@@ -4,12 +4,12 @@
   "docs": {
     "examples/cookbook/56-workflow-ab-gate/README.md": {
       "packages/cli/src/cli-main.ts:10302": [{ "text": "omega hub login [--registry url] [--token-stdin | --token-file f]   (a Hub token for the Future AGI Hub registry; never printed)", "sha": "9227bc37e249" }],
-      "packages/cli/src/cli-main.ts:2192": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:2202": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/cli-main.ts:2221-2225": [{ "text": "function agentWorkflowShapeIssues(value: unknown): AgentWorkflowIssue[] {", "sha": "28c713416f9a" }],
-      "packages/cli/src/cli-main.ts:2242-2266": [{ "text": "// merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.", "sha": "d3fa73e41fd1" }],
-      "packages/cli/src/cli-main.ts:2305-2310": [{ "text": "async function remoteWorkflowRun(args: string[], workflowPath: string, workflow: AgentWorkflow, serverUrl: string): Promise<number> {", "sha": "f5f6615a854c" }],
-      "packages/cli/src/cli-main.ts:2327-2332": [{ "text": "}", "sha": "03e256e2bf24" }],
-      "packages/cli/src/cli-main.ts:2435-2449": [{ "text": "const baselineId = valueAfter(args, \"--baseline\") ?? valueAfter(args, \"--from\") ?? positional[0];", "sha": "3256e1f54048" }],
+      "packages/cli/src/cli-main.ts:2242-2266": [{ "text": "// merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.", "sha": "6e156ae585ee" }],
+      "packages/cli/src/cli-main.ts:2315-2320": [{ "text": "async function remoteWorkflowRun(args: string[], workflowPath: string, workflow: AgentWorkflow, serverUrl: string): Promise<number> {", "sha": "f5f6615a854c" }],
+      "packages/cli/src/cli-main.ts:2337-2342": [{ "text": "}", "sha": "03e256e2bf24" }],
+      "packages/cli/src/cli-main.ts:2445-2459": [{ "text": "const baselineId = valueAfter(args, \"--baseline\") ?? valueAfter(args, \"--from\") ?? positional[0];", "sha": "3256e1f54048" }],
       "packages/cli/src/cli-main.ts:7753-7820": [{ "text": "", "sha": "e6697cddba48" }],
       "packages/cli/src/cli-model-providers.ts:123": [{ "text": "const location = valueAfter(args, \"--location\") ?? env.GOOGLE_CLOUD_LOCATION ?? \"global\";", "sha": "358e3d78cc3f" }],
       "packages/cli/src/cli-model-providers.ts:148": [{ "text": "const resolvedKey = apiKey ?? env.OPENAI_API_KEY?.trim();", "sha": "dea47a5b49d3" }],

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/58-governed-self-improvement/README.md": {
-      "packages/cli/src/cli-main.ts:2220-2245": [{ "text": "/** The object-shape checks `assertAgentWorkflow` makes before it validates the graph, plus each node's and edge's (workflowElementShapeIssues), as issues. */", "sha": "6f80cdcb8cda" }],
+      "packages/cli/src/cli-main.ts:2220-2245": [{ "text": "/** The object-shape checks `assertAgentWorkflow` makes before it validates the graph, plus each node's and edge's (workflowElementShapeIssues), as issues. */", "sha": "2a764e85f104" }],
       "packages/cli/src/cli-main.ts:2250-2254": [{ "text": "issues,", "sha": "f187dbb07ef9" }],
       "packages/cli/src/cli-main.ts:6143-6147": [{ "text": "runtime,", "sha": "8368c050aecb" }],
       "packages/cli/src/cli-main.ts:6194-6198": [{ "text": "* the first empty poll (timeout 0), and `--watch` keeps polling until `--max-runs` is reached or the", "sha": "a48b162fcbdf" }],
@@ -30,7 +30,7 @@
       "packages/core/src/learning.ts:6030-6041": [{ "text": "if (event.kind === \"tool.finished\") {", "sha": "3fc6f540be02" }],
       "packages/core/src/learning.ts:6748-6758": [{ "text": "function learningArtifactGates(item: LearningItem, risk: LearningArtifactRisk, evidenceRefs: readonly string[]): string[] {", "sha": "2700d64e1916" }],
       "packages/core/src/runtime-tool-result-screen.ts:56-61": [{ "text": "*/", "sha": "b0265f63cdc8" }],
-      "packages/core/src/runtime.ts:8549-8559": [{ "text": "};", "sha": "13cc0f424f2b" }]
+      "packages/core/src/runtime.ts:8551-8561": [{ "text": "};", "sha": "13cc0f424f2b" }]
     }
   }
 }
