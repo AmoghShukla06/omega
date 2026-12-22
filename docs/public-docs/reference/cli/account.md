@@ -18,6 +18,10 @@ omega account — sign in to an Omega deployment as a person.
   omega account run "..."   run a turn ON THE SERVER: your org's memory, models and ledger
   omega account watch ID   pick a run already in flight back up
   omega account usage      this period's spend on the ledger you bill to, by model
+  omega account org members [list]
+  omega account org members invite EMAIL [--role owner|admin|member]
+  omega account org members role ACCOUNT_ID ROLE --yes
+  omega account org members remove ACCOUNT_ID --yes
   omega account logout     forget the stored session; environment sessions remain active
 ```
 
@@ -32,9 +36,10 @@ Subcommands documented in `omega account --help`:
 - `run`
 - `watch`
 - `usage`
+- `org` (`org members [list|invite|role|remove]`)
 - `logout`
 
-Accepted flags: `--server`, `--email`, `--code`, `--password`.
+Accepted flags: `--server`, `--email`, `--code`, `--password`, `--role`, `--yes`.
 
 Run `omega account --help` for interactive option descriptions and defaults without performing writes or network calls.
 
