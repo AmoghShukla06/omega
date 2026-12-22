@@ -88,7 +88,7 @@ export async function main(base: string) {
 }
 ```
 
-- **`mimeType`** is the MIME type recorded with this version and returned by `load`. When omitted, the part's own `mimeType` applies, then `text/plain` for a text part and `application/octet-stream` for bytes or a binary part. Set it when the default is wrong, for example `text/csv` for a text part. It is stored as given and is not compared with the bytes at any point. A blank value or one containing NUL throws a `TypeError` before the blob is written, so the failed save takes no version.
+- **`mimeType`** is the MIME type you declare for this version; `load` returns it as `declaredMimeType`. When omitted, the part's own `mimeType` applies, then `text/plain` for a text part and `application/octet-stream` for bytes or a binary part. Set it when the default is wrong, for example `text/csv` for a text part. The bytes are checked too: when they clearly hold another type, such as a PNG image, `load` returns that type as `mimeType`. A blank value or one containing NUL throws a `TypeError` before the blob is written, so the failed save takes no version.
 
 Filenames are at most 255 UTF-8 bytes, without `/`, `\` or NUL. Ordinary names belong to the session; names starting with `user:` are shared by every session of the same `userId` in the same application, organization and workspace, and throw a `TypeError` without a `userId`.
 
