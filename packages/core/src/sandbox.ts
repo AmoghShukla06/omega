@@ -64,6 +64,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   accessSync,
   constants as fsConstants,
+  existsSync,
   lstatSync,
   realpathSync,
   type BigIntStats,
@@ -308,9 +309,9 @@ export interface SandboxAntiLeakPolicy {
    */
   readonly readOnlyPaths?: readonly string[];
   /**
-   * Add the paths Git currently reports as ignored to `readOnlyPaths`, so neither
-   * file tools nor shell commands can write them. This is opt-in because the
-   * ignored set can include ordinary build output and dependency caches.
+   * Add the paths Git ignores to `readOnlyPaths`, for the file tools and for commands of `LocalSandbox`
+   * and `DockerSandbox`; a remote sandbox refuses the option. This is opt-in because the ignored set can
+   * include ordinary build output and dependency caches.
    */
   readonly protectIgnoredPaths?: boolean;
   /**
@@ -346,60 +347,102 @@ export interface SandboxAntiLeakPolicy {
 
 export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
 
+/** Runs one read-only Git query in `root`, without the repository's or the system's hooks, pager and locks. */
+function queryGit(root: string, args: readonly string[], options: { readonly timeout: number; readonly maxBuffer?: number; readonly input?: Buffer }): SpawnSyncReturns<Buffer> {
+  return spawnSync("git", [
+    "-C", root,
+    "-c", "core.fsmonitor=false",
+    "-c", "core.pager=cat",
+    "-c", "protocol.ext.allow=never",
+    "--no-optional-locks",
+    ...args
+  ], {
+    cwd: root,
+    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" },
+    encoding: "buffer",
+    ...options
+  });
+}
+
+/** Git's current ignored paths; `failure` says why the list may lack some. */
+interface GitIgnoredPaths {
+  readonly paths: readonly string[];
+  readonly failure?: string;
+}
+
 /**
  * Git's current ignored paths, represented as root-relative paths. Directory
  * entries are retained so descendants created later remain protected too.
- * Failure is fail-open only for this optional convenience: the caller still
- * has every explicitly configured anti-leak rule.
+ * A root outside any repository has none. What a `failure` means is the caller's
+ * decision: `LocalSandbox` keeps its explicitly configured anti-leak rules and
+ * goes on, `DockerSandbox` refuses.
  */
-function gitIgnoredPaths(root: string): string[] {
+function gitIgnoredPaths(root: string): GitIgnoredPaths {
+  let failure: string | undefined;
   try {
-    const result = spawnSync("git", [
-      "-C", root,
-      "-c", "core.fsmonitor=false",
-      "-c", "core.pager=cat",
-      "-c", "protocol.ext.allow=never",
-      "--no-optional-locks",
-      "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--"
-    ], {
-      cwd: root,
-      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" },
-      encoding: "buffer",
-      timeout: 2_000,
-      maxBuffer: 4 * 1024 * 1024
-    });
-    if (result.status !== 0 || !Buffer.isBuffer(result.stdout)) return [];
-    return result.stdout.toString("utf8")
-      .split("\0")
-      .filter((entry) => entry.length > 0 && !entry.startsWith("../") && !path.isAbsolute(entry));
+    const result = queryGit(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--"], { timeout: 10_000, maxBuffer: 4 * 1024 * 1024 });
+    if (result.status === 0) {
+      const listed = result.stdout.toString("utf8");
+      const paths = listed.split("\0").filter((entry) => entry.length > 0 && !entry.startsWith("../") && !path.isAbsolute(entry));
+      return { paths, ...(Buffer.from(listed, "utf8").equals(result.stdout) ? {} : { failure: "the name of an ignored path is not valid UTF-8" }) };
+    }
+    const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
+    failure = code === "ETIMEDOUT" ? "Git took more than 10 seconds to list the ignored paths"
+      : code === "ENOBUFS" ? "Git ignores too many separate paths to list"
+        : code === "ENOENT" ? "Git is not installed or not on PATH" : "Git could not list the ignored paths";
   } catch {
-    return [];
+    failure = "Git could not be started";
+  }
+  for (let directory = root; ; directory = path.dirname(directory)) {
+    if (existsSync(path.join(directory, ".git"))) return { paths: [], failure };
+    if (directory === path.dirname(directory)) return { paths: [] };
   }
 }
 
 /** Return a root-relative path when Git's ignore rules match an existing or future path. */
 function gitIgnoredPath(root: string, resolved: string): string | undefined {
-  if (!isPathInsideRoot(root, resolved) || resolved === root) return undefined;
-  const relative = path.relative(root, resolved);
-  if (!relative || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return undefined;
+  return firstGitIgnoredPath(root, [resolved]);
+}
+
+/** {@link gitIgnoredPath} for the first of several paths, asked in one Git process. */
+function firstGitIgnoredPath(root: string, candidates: readonly string[]): string | undefined {
+  const inside = candidates.filter((resolved) => resolved !== root && isPathInsideRoot(root, resolved));
+  if (inside.length === 0) return undefined;
   try {
-    const result = spawnSync("git", [
-      "-C", root,
-      "-c", "core.fsmonitor=false",
-      "-c", "core.pager=cat",
-      "-c", "protocol.ext.allow=never",
-      "--no-optional-locks",
-      "check-ignore", "-q", "--no-index", "--", relative
-    ], {
-      cwd: root,
-      env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0" },
-      stdio: "ignore",
-      timeout: 2_000
+    const result = queryGit(root, ["check-ignore", "-z", "--stdin", "--no-index"], {
+      timeout: 2_000,
+      input: Buffer.from(inside.map((resolved) => `${path.relative(root, resolved)}\0`).join(""))
     });
-    return result.status === 0 ? relative : undefined;
-  } catch {
-    return undefined;
-  }
+    if (result.status === 0) return result.stdout.toString("utf8").split("\0")[0];
+    // One path Git cannot judge (below a link, inside a submodule) ends the whole query: ask about each alone.
+    if (result.status !== 1 && inside.length > 1) {
+      for (const resolved of inside) {
+        const ignored = firstGitIgnoredPath(root, [resolved]);
+        if (ignored !== undefined) return ignored;
+      }
+    }
+  } catch { /* Git cannot be started: only the listed paths are known. */ }
+  return undefined;
+}
+
+/**
+ * `antiLeak` with the paths Git ignores now, and the `earlier` ones, among its read-only paths when
+ * {@link SandboxAntiLeakPolicy.protectIgnoredPaths} is on; `antiLeak` itself otherwise. The local and the Docker sandbox
+ * both build their read-only set here.
+ */
+function withIgnoredPathsReadOnly(
+  root: string,
+  antiLeak: SandboxAntiLeakPolicy | undefined,
+  earlier: readonly string[] = []
+): { readonly antiLeak: SandboxAntiLeakPolicy | undefined; readonly ignored: readonly string[]; readonly failure?: string } {
+  if (antiLeak === undefined || ownFieldOf(antiLeak, "protectIgnoredPaths") !== true) return { antiLeak, ignored: [] };
+  const { paths, failure } = gitIgnoredPaths(root);
+  const ignored = [...new Set([...earlier, ...paths])];
+  return {
+    antiLeak: { ...antiLeak, readOnlyPaths: [...(ownFieldOf(antiLeak, "readOnlyPaths") ?? []), ...ignored] },
+    ignored,
+    ...(failure !== undefined ? { failure } : {})
+  };
 }
 
 /**
@@ -446,6 +489,8 @@ interface AntiLeakProtectedPathSnapshot {
   readonly exemptPaths?: readonly string[];
   /** A read-only path's contents before the command, kept to put them back when no kernel rule held. */
   readonly copy?: SandboxReadOnlyCopy;
+  /** Compare only which file, folder or link is there, not what it holds: a read-only mount held the contents. */
+  readonly identityOnly?: true;
 }
 
 /** A {@link SandboxPolicy} optionally carrying an opt-in {@link SandboxAntiLeakPolicy}. */
@@ -656,15 +701,7 @@ export class LocalSandbox implements Sandbox {
           .map((entry) => path.resolve(entry)))]
       : [];
     const configuredAntiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
-    this.antiLeak = configuredAntiLeak !== undefined && ownFieldOf(configuredAntiLeak, "protectIgnoredPaths") === true
-      ? {
-          ...configuredAntiLeak,
-          readOnlyPaths: [
-            ...(configuredAntiLeak.readOnlyPaths ?? []),
-            ...gitIgnoredPaths(this.root)
-          ]
-        }
-      : configuredAntiLeak;
+    this.antiLeak = withIgnoredPathsReadOnly(this.root, configuredAntiLeak).antiLeak;
     this.commandApproval = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "commandApproval");
     effectiveSandboxMaxOutputBytes(undefined, ownField(this.policy, "maxOutputBytes"));
     // Made in `os.tmpdir()` read now. With confinement, a command may write this directory and not
@@ -2024,6 +2061,8 @@ export class DockerSandbox implements Sandbox {
   private readonly containerWorkspaceRoot: string;
   /** Set once a container has shown it sees and can use `root`; until then each command checks before it starts. */
   private workspaceMountVerified = false;
+  /** Every path Git has ignored since this sandbox was built: a command that edits `.gitignore` does not open one for the next. */
+  private ignoredPaths: readonly string[] = [];
   /** Share one bounded daemon detection, including an unsuccessful response, across commands. */
   private workspaceUsernsInfo: Promise<SandboxCommandResult> | undefined;
 
@@ -2057,6 +2096,57 @@ export class DockerSandbox implements Sandbox {
     effectiveSandboxMaxOutputBytes(undefined, ownField(policy, "maxOutputBytes"));
     this.dockerExecutable = new ValidatedDockerExecutable(ownField(policy, "dockerExecutable"), execution === FIRST_USE_DOCKER_SANDBOX_EXECUTION, ownField(policy, "root"));
     this.dockerCliTransport = captureDockerCliTransport();
+    this.currentAntiLeak();
+  }
+
+  /** The policy's `antiLeak` with the paths Git ignores as of now, and why that list may lack some. */
+  private currentAntiLeak(): ReturnType<typeof withIgnoredPathsReadOnly> {
+    const current = withIgnoredPathsReadOnly(path.resolve(ownField(this.policy, "root")!), ownField(this.policy, "antiLeak"), this.ignoredPaths);
+    this.ignoredPaths = current.ignored;
+    return current;
+  }
+
+  /**
+   * The read-only mounts of a source command. With `protectIgnoredPaths` it throws when they cannot cover every path Git
+   * ignores, so a command never runs with a part of them.
+   */
+  private async readOnlyProtection(): Promise<DockerReadOnlyProtection> {
+    const root = path.resolve(ownField(this.policy, "root")!), containerRoot = this.containerWorkspaceRoot;
+    const { antiLeak, ignored, failure } = this.currentAntiLeak();
+    if (failure !== undefined) throw ignoredPathsRefusal(failure);
+    if (ignored.length > 0) assertIgnoredPathsMountable(root, ignored);
+    const mounts = await dockerReadOnlyPathMounts(root, containerRoot, ownFieldOf(antiLeak, "readOnlyPaths"));
+    if (ignored.length > 0 && mounts.mountArgs.reduce((length, arg) => length + arg.length + 1, 0) > MAX_IGNORED_PATH_MOUNT_CHARACTERS) {
+      throw tooManyIgnoredPaths(mounts.mounted.length);
+    }
+    return { ...mounts, ignored };
+  }
+
+  /**
+   * For `protectIgnoredPaths`: refuses a command that names an ignored path no read-only mount holds: mostly one that does
+   * not exist yet, which the command would create.
+   */
+  private async assertNamesNoUnmountedIgnoredPath(command: SandboxRunCommand, { mounted }: DockerReadOnlyProtection, report: boolean): Promise<void> {
+    const antiLeak = ownField(this.policy, "antiLeak");
+    const root = path.resolve(ownField(this.policy, "root")!), cwd = path.resolve(root, command.cwd ?? ".");
+    const linkTarget = new PathReads(true).lookup((link) => readlink(link), MISSING);
+    const named: string[] = [];
+    for (const candidate of commandPathTokenCandidates(command)) {
+      if (/^-|[*?$]|^[a-z][a-z0-9+.-]*:\/\//iu.test(candidate)) continue; // an option, a pattern or a URL names no file here
+      const asWritten = path.resolve(cwd, candidate);
+      const onHost = await containerPathOnHost(asWritten, root, this.containerWorkspaceRoot, linkTarget);
+      named.push(asWritten, ...(onHost !== undefined && onHost !== asWritten ? [onHost] : []));
+    }
+    const held = new Set(mounted);
+    const ignored = firstGitIgnoredPath(root, named.filter((resolved) => !isAtOrBelowOneOf(held, resolved, root)));
+    if (ignored === undefined) return;
+    const message = `Sandbox anti-leak policy forbids command referencing read-only path: ${ignored}`;
+    try {
+      if (report) reportAntiLeakViolation(antiLeak, { operation: "exec", rule: "read-only-write", requested: [command.command, ...(command.args ?? [])].join(" "), matched: ignored, message });
+    } catch {
+      // The collector is a side channel; never let it mask the guard.
+    }
+    throw new Error(message);
   }
 
   /**
@@ -2086,16 +2176,17 @@ export class DockerSandbox implements Sandbox {
           sourceRun = acquisition.run;
         }
         if (this.execution.verifierResources !== undefined) {
-          return await this.runDockerContainer(command, sourceRun, sourceContainers, timeoutMs, lifecycleTimeoutMs);
+          return await this.runDockerContainer(command, sourceRun, sourceContainers, timeoutMs, lifecycleTimeoutMs, []);
         }
         // Source runs mount each read-only path `:ro`; the copy puts back one the mounts could not cover
         // (a path the command created, or one behind a link), as the local sandbox does without a kernel rule.
         const root = path.resolve(ownField(this.policy, "root")!), antiLeak = ownField(this.policy, "antiLeak");
-        const readOnlySnapshots = await snapshotReadOnlyPaths(root, antiLeak);
+        const protection = await this.readOnlyProtection();
+        const readOnlySnapshots = [...await snapshotReadOnlyPaths(root, antiLeak), ...await snapshotIgnoredPaths(root, antiLeak, protection.ignored)];
         const commandLine = [command.command, ...(command.args ?? [])].join(" ");
         let result: SandboxCommandResult;
         try {
-          result = await this.runDockerContainer(command, sourceRun, sourceContainers, timeoutMs, lifecycleTimeoutMs);
+          result = await this.runDockerContainer(command, sourceRun, sourceContainers, timeoutMs, lifecycleTimeoutMs, protection.mountArgs);
         } catch (error) {
           await assertProtectedPathSnapshotsUnchanged(root, readOnlySnapshots, commandLine, undefined, antiLeak);
           throw error;
@@ -2141,6 +2232,8 @@ export class DockerSandbox implements Sandbox {
     assertSandboxCommandAllowed(policy, command.command, undefined, dockerAllowlistPathDirectories(policy));
     // The anti-leak token check keeps its earlier verdicts and messages; the denylist guard follows.
     assertSandboxForbiddenCommandTokens(ownField(policy, "antiLeak"), command, report);
+    // Before anyone is asked about the command: a set of ignored paths Docker cannot hold, or one the command would create.
+    if (ownFieldOf(ownField(policy, "antiLeak"), "protectIgnoredPaths") === true) await this.assertNamesNoUnmountedIgnoredPath(command, await this.readOnlyProtection(), report);
     return assertDockerCommandLineNotDenied(policy, command, { ask, report }, this.execution.workspaceRoot ?? this.containerWorkspaceRoot, this.execution.verifierResources !== undefined ? "/tmp" : dockerContainerHome(policy, ownField(command, "env")));
   }
 
@@ -2149,7 +2242,8 @@ export class DockerSandbox implements Sandbox {
     sourceRun: DockerSandboxSourceRun | undefined,
     sourceContainers: DockerSandboxSourceContainerState | undefined,
     timeoutMs: number,
-    lifecycleTimeoutMs: number
+    lifecycleTimeoutMs: number,
+    readOnlyMountArgs: readonly string[]
   ): Promise<SandboxCommandResult> {
     const lifecycleOperation: BoundedDockerOperation = ownCopy<BoundedDockerOperation>({
       deadlineAt: Date.now() + lifecycleTimeoutMs,
@@ -2216,9 +2310,7 @@ export class DockerSandbox implements Sandbox {
       ...(ownField(this.policy, "dockerSocket") === "host" ? ["-v", "/var/run/docker.sock:/var/run/docker.sock"] : []),
       "-v",
       `${path.resolve(ownField(this.policy, "root")!)}:${containerWorkspaceRoot}`,
-      ...(verifierResources === undefined
-        ? await dockerReadOnlyPathMountArgs(ownField(this.policy, "root")!, containerWorkspaceRoot, ownFieldOf(ownField(this.policy, "antiLeak"), "readOnlyPaths"))
-        : []),
+      ...readOnlyMountArgs,
       ...(this.execution.verifierPolicyMountArgs ?? []),
       "-w",
       containerCwd,
@@ -2561,12 +2653,12 @@ export class DockerSandbox implements Sandbox {
 
   /** Writes a UTF-8 file in the host workspace root, confined like `LocalSandbox.writeFile`. */
   async writeFile(filePath: string, content: string): Promise<void> {
-    return this.withFileOperationLease(() => this.fileSandbox().writeFile(filePath, content));
+    return this.withFileOperationLease(() => this.fileSandbox(true).writeFile(filePath, content));
   }
 
   /** Writes raw bytes in the host workspace root, confined like `LocalSandbox.writeFileBytes`. */
   async writeFileBytes(filePath: string, content: Uint8Array): Promise<void> {
-    return this.withFileOperationLease(() => this.fileSandbox().writeFileBytes(filePath, content));
+    return this.withFileOperationLease(() => this.fileSandbox(true).writeFileBytes(filePath, content));
   }
 
   /** Lists a directory in the host workspace root. */
@@ -2576,7 +2668,7 @@ export class DockerSandbox implements Sandbox {
 
   /** Deletes one file in the host workspace root, governed like `writeFile`. */
   async deleteFile(filePath: string): Promise<void> {
-    return this.withFileOperationLease(() => this.fileSandbox().deleteFile(filePath));
+    return this.withFileOperationLease(() => this.fileSandbox(true).deleteFile(filePath));
   }
 
   // The container's workspace IS the host root, bind-mounted, so the extended file operations are
@@ -2610,12 +2702,12 @@ export class DockerSandbox implements Sandbox {
   /** What a search under `searchPath` must leave out, for the host workspace root the container mounts; see `LocalSandbox.searchProtection`. */ async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> { return this.withFileOperationLease(() => this.fileSandbox().searchProtection(searchPath)); }
   /** Moves a file within the host workspace root, preserving its bytes. */
   async moveFile(from: string, to: string, options?: SandboxMoveOptions): Promise<void> {
-    return this.withFileOperationLease(() => this.fileSandbox().moveFile(from, to, options));
+    return this.withFileOperationLease(() => this.fileSandbox(true).moveFile(from, to, options));
   }
 
   /** Copies a file within the host workspace root, preserving its bytes. */
   async copyFile(from: string, to: string, options?: SandboxMoveOptions): Promise<void> {
-    return this.withFileOperationLease(() => this.fileSandbox().copyFile(from, to, options));
+    return this.withFileOperationLease(() => this.fileSandbox(true).copyFile(from, to, options));
   }
 
   /**
@@ -2623,7 +2715,7 @@ export class DockerSandbox implements Sandbox {
    * itself is refused.
    */
   async deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void> {
-    return this.withFileOperationLease(() => this.fileSandbox().deleteDirectory(dirPath, options));
+    return this.withFileOperationLease(() => this.fileSandbox(true).deleteDirectory(dirPath, options));
   }
 
   /**
@@ -2814,9 +2906,18 @@ export class DockerSandbox implements Sandbox {
     });
   }
 
-  private fileSandbox(): LocalSandbox {
+  /** The host's file operations. Only a write asks Git what it ignores, and it is refused when Git cannot say. */
+  private fileSandbox(writes = false): LocalSandbox {
+    const held = heldDockerPolicy(this.policy);
+    let antiLeak = held.antiLeak;
+    if (antiLeak !== undefined && ownFieldOf(antiLeak, "protectIgnoredPaths") === true) {
+      const current = writes ? this.currentAntiLeak() : undefined;
+      if (current?.failure !== undefined) throw ignoredPathsRefusal(current.failure);
+      antiLeak = current?.antiLeak ?? { ...antiLeak, protectIgnoredPaths: false };
+    }
     return new LocalSandbox({
-      ...heldDockerPolicy(this.policy),
+      ...held,
+      ...(antiLeak !== undefined ? { antiLeak } : {}),
       mode: "local",
       root: ownField(this.policy, "root")!,
     });
@@ -5917,7 +6018,9 @@ async function materializeExecutedVerifierWorkspacePolicy(
       : {
           ...antiLeak,
           forbiddenPaths,
-          readOnlyPaths
+          readOnlyPaths,
+          // An attempt works on its own copy, where building may write what Git ignores.
+          ...(ownFieldOf(antiLeak, "protectIgnoredPaths") !== undefined ? { protectIgnoredPaths: false } : {})
         },
     dockerMountArgs
   };
@@ -5997,20 +6100,17 @@ async function assertReadOnlyWorkspaceSymlinksContained(
  * removed or renamed (`Device or resource busy`). Skipped, and left to the copy and restore of
  * {@link snapshotReadOnlyPaths}: an entry outside the root, one that does not exist yet, one that is
  * not a regular file or directory, and one reached through a symbolic link (mounting it would follow
- * the link).
+ * the link). An entry inside another needs no mount of its own.
  */
-async function dockerReadOnlyPathMountArgs(
+async function dockerReadOnlyPathMounts(
   root: string,
   containerRoot: string,
   readOnlyPaths: readonly string[] | undefined
-): Promise<string[]> {
-  const args: string[] = [];
+): Promise<Pick<DockerReadOnlyProtection, "mountArgs" | "mounted">> {
+  const mountArgs: string[] = [], mounted: string[] = [];
   const resolvedRoot = path.resolve(root);
-  for (const entry of readOnlyPaths ?? []) {
-    if (!entry) continue;
-    const source = path.resolve(resolvedRoot, entry);
+  for (const source of outermostPathsInside(resolvedRoot, readOnlyPaths ?? [])) {
     const relative = path.relative(resolvedRoot, source);
-    if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) continue;
     let throughLink = false;
     let current = resolvedRoot;
     let metadata: Stats | undefined;
@@ -6023,9 +6123,10 @@ async function dockerReadOnlyPathMountArgs(
       }
     }
     if (throughLink || metadata === undefined || (!metadata.isFile() && !metadata.isDirectory())) continue;
-    args.push(...dockerReadOnlyBindMountArgs(source, path.posix.join(containerRoot, ...relative.split(path.sep))));
+    mounted.push(source);
+    mountArgs.push(...dockerReadOnlyBindMountArgs(source, path.posix.join(containerRoot, ...relative.split(path.sep))));
   }
-  return args;
+  return { mountArgs, mounted };
 }
 
 /**
@@ -7168,14 +7269,14 @@ async function assertProtectedPathSnapshotsUnchanged(
   const ran = result !== undefined ? `the command ran and exited ${result.exitCode}` : "the command ran";
   const changes: { readonly snapshot: AntiLeakProtectedPathSnapshot; readonly message: string; readonly reverted: boolean }[] = [];
   for (const snapshot of snapshots) {
-    const currentFingerprint = await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
+    const currentFingerprint = await fingerprintOfSnapshotPath(snapshot);
     if (currentFingerprint === snapshot.fingerprint) continue;
     let outcome = "its changes stay";
     let reverted = false;
     if (snapshot.copy !== undefined) {
       try {
         await restoreReadOnlyPath(root, snapshot.resolved, snapshot.copy);
-        reverted = (await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths)) === snapshot.fingerprint;
+        reverted = (await fingerprintOfSnapshotPath(snapshot)) === snapshot.fingerprint;
         outcome = reverted ? "reverted to its contents before the command" : "its changes stay: the restored copy does not match";
       } catch (error) {
         outcome = `its changes stay: it could not be restored, ${error instanceof Error ? error.message : String(error)}`;
@@ -7925,7 +8026,7 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
 }
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
-import { checkReadingOnce, LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
+import { checkReadingOnce, LONGEST_PATH, PathReads, type PathLookup } from "./path-lookups.js";
 
 /** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */
 async function runWithDockerHostValues(docker: DockerCli, hostValues: DockerHostValues, command: SandboxRunCommand): Promise<SandboxCommandResult> {
@@ -8064,4 +8165,90 @@ void dockerSandboxPolicyFieldsComplete;
 /** `{ ...policy }` with the fields the policy's class or base object holds too, which a plain spread drops. */
 function heldDockerPolicy(policy: DockerSandboxPolicy): DockerSandboxPolicy {
   return { ...policy, ...ownOptionCopy(policy, DOCKER_SANDBOX_POLICY_FIELDS) };
+}
+
+// `protectIgnoredPaths` in the Docker sandbox. At the end so that no line above it moves.
+import type { SpawnSyncReturns } from "node:child_process";
+
+/** What holds a Docker source command's read-only paths. */
+interface DockerReadOnlyProtection {
+  /** The `--mount` arguments of the container. */
+  readonly mountArgs: readonly string[];
+  /** The host paths those mounts hold. */
+  readonly mounted: readonly string[];
+  /** The paths Git ignores, relative to the root; empty without `protectIgnoredPaths`. */
+  readonly ignored: readonly string[];
+}
+
+/** Docker starts 2,000 mounts in under a second; their arguments stay well inside every system's limit for a command line. */
+const MAX_IGNORED_PATH_MOUNTS = 2_000;
+const MAX_IGNORED_PATH_MOUNT_CHARACTERS = process.platform === "win32" ? 20_000 : 500_000;
+
+/** The error for a protection Docker cannot give in full. It names no path of the host. */
+function ignoredPathsRefusal(why: string): Error {
+  return new Error(`Docker sandbox antiLeak.protectIgnoredPaths cannot protect every path Git ignores: ${why}. Nothing was run or written.`);
+}
+
+function tooManyIgnoredPaths(count: number): Error {
+  return ignoredPathsRefusal(`there are ${count} separate paths, more than one Docker command can mount; ignore whole folders in .gitignore, or list what matters in antiLeak.readOnlyPaths and turn protectIgnoredPaths off`);
+}
+
+function assertIgnoredPathsMountable(root: string, ignored: readonly string[]): void {
+  if (ignored.some((entry) => path.resolve(root, entry) === root)) throw ignoredPathsRefusal("Git ignores the whole workspace folder");
+  if (ignored.some((entry) => /[\r\n]/u.test(entry))) throw ignoredPathsRefusal("the name of an ignored path has a line break");
+  const count = outermostPathsInside(root, ignored).length;
+  if (count > MAX_IGNORED_PATH_MOUNTS) throw tooManyIgnoredPaths(count);
+}
+
+/** The entries below `root` as absolute paths, each once and without those inside another. */
+function outermostPathsInside(root: string, entries: readonly string[]): string[] {
+  const inside = new Set(entries.filter((entry) => entry).map((entry) => path.resolve(root, entry)).filter((entry) => entry !== root && isPathInsideRoot(root, entry)));
+  return [...inside].filter((entry) => !isAtOrBelowOneOf(inside, path.dirname(entry), root));
+}
+
+/** Whether `resolved`, or a folder above it below `root`, is one of `paths`. */
+function isAtOrBelowOneOf(paths: ReadonlySet<string>, resolved: string, root: string): boolean {
+  for (let current = resolved; current !== root && current !== path.dirname(current); current = path.dirname(current)) {
+    if (paths.has(current)) return true;
+  }
+  return false;
+}
+
+/**
+ * Notes which file, folder or link each ignored path is, for {@link assertProtectedPathSnapshotsUnchanged} after the run. The
+ * mounts hold what the paths contain, so nothing is read; a command can still move one with the folder above it, or replace
+ * a link, which is put back.
+ */
+async function snapshotIgnoredPaths(root: string, antiLeak: SandboxAntiLeakPolicy | undefined, ignored: readonly string[]): Promise<AntiLeakProtectedPathSnapshot[]> {
+  // The explicit read-only paths have a snapshot with their contents already.
+  const skipped = new Set([...(ownFieldOf(antiLeak, "commandMutationExemptPaths") ?? []), ...(ownFieldOf(antiLeak, "readOnlyPaths") ?? [])].filter((entry) => entry).map((entry) => path.resolve(root, entry)));
+  const snapshots: AntiLeakProtectedPathSnapshot[] = [];
+  for (const resolved of outermostPathsInside(root, ignored)) {
+    const fingerprint = await pathIdentity(resolved);
+    if (fingerprint === "missing" || isAtOrBelowOneOf(skipped, resolved, root)) continue;
+    const matched = relativeToRoot(root, resolved);
+    snapshots.push({
+      rule: "read-only-write", requested: matched, matched, resolved, fingerprint, metadataOnlyPaths: [], identityOnly: true,
+      ...(fingerprint.startsWith("link:") ? { copy: await copyReadOnlyPath(resolved, { remaining: 0 }) } : {})
+    });
+  }
+  return snapshots;
+}
+
+/** Which file or folder is at `resolved` (never what it holds), or where the link there leads. */
+async function pathIdentity(resolved: string): Promise<string> {
+  try {
+    const info = await lstat(resolved, { bigint: true });
+    return info.isSymbolicLink() ? `link:${await readlink(resolved)}` : `${info.dev}:${info.ino}`;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return "missing";
+    throw error;
+  }
+}
+
+function fingerprintOfSnapshotPath(snapshot: AntiLeakProtectedPathSnapshot): Promise<string> {
+  return snapshot.identityOnly === true
+    ? pathIdentity(snapshot.resolved)
+    : fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
 }

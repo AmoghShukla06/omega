@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -244,6 +245,136 @@ describe("DockerSandbox readOnlyPaths", () => {
     expect(error).toBeInstanceOf(SandboxProtectedPathMutationError);
     expect((error as SandboxProtectedPathMutationError).reverted).toBe(true);
     expect(existsSync(path.join(root, "absent.txt"))).toBe(false);
+  });
+
+  describe("with protectIgnoredPaths", () => {
+    /** The fixture as a repository that ignores a folder, a file and a pattern. */
+    async function repository(rules = "modules/\n.env\n*.log\n"): Promise<string> {
+      const root = await realpath(await fixture());
+      execFileSync("git", ["init", "-q"], { cwd: root });
+      await writeFile(path.join(root, ".gitignore"), rules);
+      await mkdir(path.join(root, "modules", "one"), { recursive: true });
+      await writeFile(path.join(root, "modules", "one", "index.js"), "one\n");
+      await writeFile(path.join(root, ".env"), "KEY=1\n");
+      return root;
+    }
+    const protecting = (root: string, antiLeak: Record<string, unknown> = {}): DockerSandbox =>
+      new DockerSandbox({ mode: "docker", image: "alpine:3.19", root, antiLeak: { protectIgnoredPaths: true, ...antiLeak } });
+    const mounted = (args: readonly string[]): string[] => mounts(args).map((mount) => /,dst=\/workspace\/(.*),readonly$/u.exec(mount)?.[1] ?? mount).sort();
+    const failureOf = (running: Promise<unknown>): Promise<Error> => running.then(() => { throw new Error("it was not refused"); }, (error: unknown) => error as Error);
+
+    it("mounts what Git ignores read-only: a folder once, not each file in it, and nothing twice", async () => {
+      const root = await repository();
+      await mkdir(path.join(root, "reports"));
+      await writeFile(path.join(root, "reports", "a.log"), "a\n"); // Git lists the folder and the file
+      const docker = fakeDocker(async () => undefined);
+      await protecting(root, { readOnlyPaths: ["tests", ".env", "modules/one"] }).run(bash("true"));
+      expect(mounted(docker.createArgs())).toEqual([".env", "modules", "reports", "tests"]);
+      await new DockerSandbox({ mode: "docker", image: "alpine:3.19", root, antiLeak: { readOnlyPaths: ["tests"] } }).run(bash("true"));
+      expect(mounted(docker.createArgs())).toEqual(["tests"]);
+    });
+
+    it("asks Git again before every command, and keeps a path that is ignored no more", async () => {
+      const root = await repository();
+      const sandbox = protecting(root);
+      const docker = fakeDocker(async () => undefined);
+      await writeFile(path.join(root, ".gitignore"), "modules/\nw.sh\n");
+      await sandbox.run(bash("true"));
+      expect(mounted(docker.createArgs())).toEqual([".env", "modules", "w.sh"]);
+      await writeFile(path.join(root, ".gitignore"), "");
+      await sandbox.run(bash("true"));
+      expect(mounted(docker.createArgs())).toEqual([".env", "modules", "w.sh"]);
+    });
+
+    it("refuses a command that names an ignored path no mount holds, and lets one read a mounted path", async () => {
+      const root = await repository();
+      const reported: string[] = [];
+      const sandbox = protecting(root, { onViolation: ({ rule, matched }: { rule: string; matched: string }) => reported.push(`${rule} ${matched}`) });
+      const docker = fakeDocker(async () => undefined);
+      for (const [line, matched] of [["echo x > new.log", "new.log"], ["echo x > /workspace/tests/new.log", "tests/new.log"], ["cd tests && touch a new.log", "new.log"]] as const) {
+        const message = `Sandbox anti-leak policy forbids command referencing read-only path: ${matched}`;
+        expect((await sandbox.inspectCommand(bash(line))).refusal, line).toBe(message);
+        expect(reported, line).toEqual([]);
+        expect((await failureOf(sandbox.run(bash(line)))).message, line).toBe(message);
+        expect(reported.splice(0), line).toEqual([`read-only-write ${matched}`]);
+      }
+      expect(docker.createArgs()).toEqual([]);
+      for (const line of ["cat .env modules/one/index.js", "curl https://example.com/build/new.log", "echo x > made.txt"]) {
+        expect((await sandbox.inspectCommand(bash(line))).refusal, line).toBeUndefined();
+        expect((await sandbox.run(bash(line))).exitCode, line).toBe(0);
+      }
+    });
+
+    const incomplete: readonly (readonly [string, (root: string) => Promise<unknown>, RegExp])[] = [
+      ["has too many separate ignored paths", async (root) => {
+        await writeFile(path.join(root, ".gitignore"), "modules/\n.env\n*.map\n"); // two paths and the files below
+        await Promise.all(Array.from({ length: 1_999 }, (_, index) => writeFile(path.join(root, "tests", `${index}.map`), "")));
+      }, /there are 2001 separate paths, more than one Docker command can mount; ignore whole folders/u],
+      ["has a repository Git cannot read", (root) => rm(path.join(root, ".git", "HEAD")), /Git could not list the ignored paths/u],
+      ["has an ignored name with a line break", (root) => writeFile(path.join(root, "a\nb.log"), ""), /has a line break/u],
+      ...(process.platform === "linux"
+        ? [["has an ignored name that is not text", (root: string) => writeFile(Buffer.concat([Buffer.from(`${root}/a`), Buffer.from([0xff]), Buffer.from(".log")]), ""), /not valid UTF-8/u] as const]
+        : [])
+    ];
+    it.each(incomplete)("starts nothing when the workspace %s", async (_name, change, message) => {
+      const root = await repository();
+      const before = protecting(root);
+      const docker = fakeDocker(async () => undefined);
+      await change(root);
+      for (const sandbox of [before, protecting(root)]) {
+        expect((await sandbox.inspectCommand(bash("true"))).refusal).toMatch(message);
+        const refused = await failureOf(sandbox.run(bash("true")));
+        expect(refused.message).toMatch(message);
+        expect(refused.message).not.toContain(root);
+      }
+      expect(docker.createArgs()).toEqual([]);
+    });
+
+    it("starts nothing in a folder Git ignores as a whole", async () => {
+      const root = await repository();
+      const docker = fakeDocker(async () => undefined);
+      expect((await failureOf(protecting(path.join(root, "modules")).run(bash("true")))).message).toMatch(/Git ignores the whole workspace folder/u);
+      expect(docker.createArgs()).toEqual([]);
+    });
+
+    it("runs in a folder that is no repository", async () => {
+      const root = await fixture();
+      const docker = fakeDocker(async () => undefined);
+      expect((await protecting(root).run(bash("echo x > new.log"))).exitCode).toBe(0);
+      expect(mounted(docker.createArgs())).toEqual([]);
+    });
+
+    it("reports an ignored path moved with the folder above it, and puts an ignored link back", async () => {
+      const root = await repository();
+      await writeFile(path.join(root, "tests", "kept.log"), "kept\n");
+      await symlink("tests", path.join(root, "link.log"));
+      const sandbox = protecting(root);
+      fakeDocker(() => rename(path.join(root, "tests"), path.join(root, "moved")));
+      const moved = await failureOf(sandbox.run(bash("mv tests moved")));
+      expect(moved).toBeInstanceOf(SandboxProtectedPathMutationError);
+      expect(moved).toMatchObject({ protectedPath: path.join("tests", "kept.log"), reverted: false });
+      fakeDocker(async () => { await rm(path.join(root, "link.log")); await writeFile(path.join(root, "link.log"), "x"); });
+      const replaced = await failureOf(sandbox.run(bash("sh ./w.sh")));
+      expect(replaced).toMatchObject({ protectedPath: "link.log", reverted: true });
+      expect(await readlink(path.join(root, "link.log"))).toBe("tests");
+    });
+
+    it("the file tools read an ignored path and refuse every write to one", async () => {
+      const root = await repository();
+      fakeDocker(async () => undefined);
+      const sandbox = protecting(root);
+      expect(await sandbox.readFile(".env")).toBe("KEY=1\n");
+      for (const write of [
+        () => sandbox.writeFile(".env", "x"), () => sandbox.writeFile("new.log", "x"), () => sandbox.writeFileBytes("modules/one/index.js", Buffer.from("x")),
+        () => sandbox.deleteFile(".env"), () => sandbox.moveFile("w.sh", "modules/w.sh"), () => sandbox.moveFile(".env", "env"),
+        () => sandbox.copyFile("w.sh", "modules/w.sh"), () => sandbox.deleteDirectory("modules", { recursive: true })
+      ]) expect((await failureOf(write())).message, String(write)).toMatch(/read-only path/u);
+      await sandbox.writeFile("made.txt", "made");
+      await rm(path.join(root, ".git", "HEAD"));
+      expect((await failureOf(sandbox.writeFile("made.txt", "again"))).message).toMatch(/Git could not list the ignored paths/u);
+      expect(await sandbox.readFile("made.txt")).toBe("made");
+      expect(await readFile(path.join(root, ".env"), "utf8")).toBe("KEY=1\n");
+    });
   });
 });
 
