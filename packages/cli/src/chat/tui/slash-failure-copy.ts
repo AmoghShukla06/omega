@@ -1,4 +1,4 @@
-import { isAuthError, isNetworkError } from "../auth-error-hint.js";
+import { decorateTurnError, isAuthError, isNetworkError } from "../auth-error-hint.js";
 import { safeTuiDetailText, safeTuiErrorDetail } from "./error-safety.js";
 import { isSandboxError, isUnknownModelError } from "./turn-error-copy.js";
 
@@ -15,6 +15,10 @@ export function formatSlashCommandFailure(line: string, err: unknown): string {
   const token = line.trim().split(/\s+/)[0] ?? "";
   const labelled = typeof err === "string" ? safeTuiDetailText(err) : safeTuiErrorDetail(err);
   const cause = labelled.replace(/^(?:Error|UnknownError):\s*/u, "");
+  // A model call's error can carry the provider's whole response. A failed turn withholds that text, so a command does too.
+  if (/^(?:[A-Za-z_$][\w$]*: )?Model provider .+? failed:/su.test(cause)) {
+    return `${token} hit an error. [TUI-COMMAND-001]\n${decorateTurnError(cause)}`;
+  }
   const next = recoveryForSlashCause(cause, token);
   return cause.length > 0 && cause !== "no message" && cause !== "no cause reported"
     ? `${token} hit an error. [TUI-COMMAND-001]\n${cause}\n${next}`

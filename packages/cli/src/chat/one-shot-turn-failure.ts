@@ -166,6 +166,6 @@ function modelOnBackend(args: readonly string[], model: string): string {
 }
 
 /** A flag value as a shell word: bare when it is plain, single-quoted otherwise. */
-function shellWord(value: string): string {
+export function shellWord(value: string): string {
   return /^[A-Za-z0-9_./:@+=-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
 }

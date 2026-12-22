@@ -52,6 +52,7 @@ import {
   persistWorkflowReceipt,
   resolveSessionStorePath,
   restorePinnedContexts,
+  withChatTurnAuthor,
   restoreRealtimeAttachment,
   restoreTaskTreeReceipts,
   restoreWorkflowReceipt
@@ -254,7 +255,11 @@ import {
   turnMadeProgress,
   usageTokenCount
 } from "./chat/stream-records.js";
-import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./chat/turn-output.js";
+import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
+import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute } from "./chat/session-route.js";
+import { withCaveatsForModel } from "./chat/answer-caveat.js";
+import { canSaveSubmittedMessage, resumeHint, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
+import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { openSocietyBrain } from "./society/brain-store.js";
 import type { SocietyBrain } from "./society/brain.js";
@@ -745,6 +750,8 @@ async function runChatCommand(
   // `model` is the session's model: the id the backend resolved (`claude-fable-5-1` for `--model fable`), which prices turns;
   // `requestedModel` keeps the name typed for it. Turns route through `activeProviderId`, so an echo session can show a name it never registers.
   let { model, activeProviderId } = startup.runtime;
+  const launchModel = model;
+  let routeVendor = chatVendor ?? activeProviderId; const liveRoute = trackSessionRoute(startup.runtime, () => ({ provider: routeVendor, model }));
   let requestedModel = startup.runtime.requestedModel !== undefined ? { name: startup.runtime.requestedModel, model } : undefined;
   let autoModelMode = startup.runtime.autoModel === true;
   let activeProvider = startupProvider;
@@ -1761,7 +1768,12 @@ async function runChatCommand(
     restoredTurns: liveRestoredTurns, restoredTurnCount,
     mcpNotes,
     setupConfigured: setupCompleted,
-    keylessFallback
+    keylessFallback,
+    notSavedReason: sessionStoreUnavailableReason(sessionStore),
+    unansweredNote: unansweredMessageNote(history),
+    routeNote: sessionRouteChangeNote(savedSessionRoute(sessionRecord), liveRoute(), { sessionId, oneShot }),
+    previousRoute: savedSessionRoute(sessionRecord),
+    ...(oneShot ? {} : { openElsewhereNote: sessionOpenElsewhereNote(sessionId, io.env ?? process.env) })
   });
   if (!json && isTty && restoredTurns === 0 && io.oneShot !== true) {
     // Fresh startup, before the first command: one Sandbox: line, only where chat's own shell runs here without a mount
@@ -1981,7 +1993,7 @@ async function runChatCommand(
     autoModel: { get: () => autoModelMode, set: (next) => { autoModelMode = next; } },
     setModel: (next) => { model = next; },
     getActiveProviderId: () => activeProviderId,
-    getEffortRoute: lineEffortRoute,
+    getEffortRoute: lineEffortRoute, getSessionRoute: liveRoute,
     setActiveProviderId: (next) => { activeProviderId = next; },
     getActiveRoute: () => ({ backend: startup.runtime.liveTerminalUx.backend, provider: chatVendor ?? activeProviderId }),
     prepareProvider: decorateReasoningProvider,
@@ -2562,7 +2574,7 @@ async function runChatCommand(
           registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
           activeProvider = nextProv;
           model = switched.model ?? nextProv.id;
-          activeProviderId = nextProv.id;
+          activeProviderId = nextProv.id; routeVendor = autoPick.vendor;
           const nextAgent = chatAgent(
             activeProviderId,
             tools,
@@ -2602,9 +2614,16 @@ async function runChatCommand(
       // only when the query carries the matching workspaceId (memory.ts matchesScopedIdentity).
       workspaceId: projectId,
       ...(userId !== undefined ? { userId } : {}),
-      history, workspaceRoot,
+      history: withCaveatsForModel(history), workspaceRoot,
     });
     const { runInput } = workflowRun;
+    // Saved before the model call: a kill, a hang-up or a closed terminal mid-turn keeps what the user asked.
+    // `history` gets the message with its answer, at the turn's own checkpoint.
+    if (canSaveSubmittedMessage(lastWorkflowReceipt)) {
+      await persistTranscript(sessionStore, sessionRecord.id, [...history, withChatTurnAuthor({ role: "user", content: prompt }, userId)], undefined, { route: liveRoute() });
+      const sharedNotice = json || oneShot ? undefined : takeSharedSessionNotice(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecord.id));
+      if (sharedNotice !== undefined) writeOut(io, `  ${sharedNotice}\n`);
+    }
 
     // S5 Glass Mind — PER-RUN TRACE SINK (item 2): snapshot the shared trace event count BEFORE the
     // run. After the run completes, we slice from this index to produce a per-turn InMemoryTraceSink
@@ -2657,6 +2676,8 @@ async function runChatCommand(
         if (stopping) break;
         eventStream ??= newTurnEventStream();
         eventStreamProvisional = false;
+        const notSavedReason = sessionStoreUnavailableReason(sessionStore);
+        if (notSavedReason !== undefined) eventStream?.warn("session_not_saved", sessionNotSavedNotice(notSavedReason));
       }
       signalTurnController = controller;
       turnInFlight = true;
@@ -2994,6 +3015,7 @@ async function runChatCommand(
         assistantContent: streamed.length > 0 ? streamed : completedContent,
         error: runError,
         cause: reducedStop?.message ?? message,
+        traceEvents: turnTraceEvents,
         toolCalls,
         toolResults,
         ...(userId !== undefined ? { userId } : {})
@@ -3137,6 +3159,7 @@ async function runChatCommand(
       transcriptUserContent: prompt,
       userInputForMemory: line,
       assistantContent: content,
+      caveat: formatVerificationCaveat(run),
       skipQuestionOnlyWorkspaceMemory: true, // a question stays in the transcript, not in project memory
       ...(correction !== undefined ? { correction } : {})
     });
@@ -3245,8 +3268,12 @@ async function runChatCommand(
     if (outputSchemaFailed) {
       break;
     }
-    if (eventStream !== undefined) takeReducedRunRefusals(reducedRunStop);
-    else renderSuccessfulTurnOutput({
+    if (eventStream !== undefined) {
+      takeReducedRunRefusals(reducedRunStop);
+      const saveWarnings = turnSaveWarnings({ traceEvents: turnTraceEvents, ...(checkpoint.memoryWarning !== undefined ? { memoryWarning: checkpoint.memoryWarning } : {}), ...(checkpoint.sessionWarning !== undefined ? { sessionWarning: checkpoint.sessionWarning } : {}) });
+      if (saveWarnings.sessionWarning !== undefined && sessionStoreUnavailableReason(sessionStore) === undefined) eventStream.warn("session_not_saved", saveWarnings.sessionWarning);
+      if (saveWarnings.memoryWarning !== undefined) eventStream.warn("memory_not_saved", saveWarnings.memoryWarning);
+    } else renderSuccessfulTurnOutput({
       io: legacyRecordIo,
       json,
       isTty,
@@ -3310,7 +3337,7 @@ async function runChatCommand(
       turnApprovalsDenied = 0;
     }
     // The same one-line caveat the TUI shows beside an answer the interactive verifier delivered
-    // but could not confirm (interactive-verification.ts). Kept out of the stored transcript.
+    // but could not confirm (interactive-verification.ts). The transcript keeps it beside the answer (answer-caveat.ts).
     const verificationCaveat = json ? undefined : formatVerificationCaveat(run);
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
@@ -3473,12 +3500,13 @@ async function runChatCommand(
     const sessionRefusals = reducedRunStop.refusals ?? [];
     writeOut(io, `\nsession ${finalSessionId} ended (${turn} ${turn === 1 ? "turn" : "turns"}` +
       `${sessionRefusals.length > 0 ? `; refused, and did not run: ${refusedToolNames(sessionRefusals)}` : ""}).\n`);
-    if (turn > 0 && !sessionRecord.id.startsWith("chat-ephemeral-")) {
+    if (turn > 0) {
       // A one-shot names its own --backend and --model: a bare --continue reopens on the configured default backend.
       const oneShotResume = io.oneShot === true ? oneShotFailureContext(cfgArgs, model, finalSessionId, sessionRecord.id).resume : undefined;
-      writeOut(io, oneShotResume !== undefined
-        ? `session saved — continue it: ${oneShotResume}\n`
-        : `session saved — resume: omega chat --continue (or --session ${finalSessionId})\n`);
+      writeOut(io, sessionExitLine({
+        recordId: liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id,
+        resume: oneShotResume !== undefined ? `continue it: ${oneShotResume}` : resumeHint({ launchArgs: args, launchModel, model, sessionId: finalSessionId, recordId: sessionRecord.id })
+      }));
     }
   }
   } catch (error) {
@@ -3557,11 +3585,19 @@ async function resolveContinueSessionArgs(
   const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
   const projectId = resolveProjectId(args, workspaceRoot);
   let summaries: ReturnType<typeof chatSessionSummaries> = [];
+  let unreadable: string | undefined;
   try {
     const userId = resolveChatUserId(args);
     summaries = chatSessionSummaries(await sessionStore.list(), projectId, "", userId);
-  } catch {
+  } catch (error) {
     summaries = [];
+    unreadable = saveFailureReason(error);
+  }
+  if (unreadable !== undefined) {
+    // The store is there but Omega cannot open it: "no saved sessions" would be a guess.
+    if (json) writeOut(io, `${JSON.stringify({ continue: { ok: false, reason: "sessions_unreadable", message: unreadable } })}\n`);
+    else writeOut(io, `saved sessions in this project could not be opened (${unreadable}) — ${flag.title === undefined ? "starting a new session" : `"${flag.title}" was not reopened`}.\n`);
+    return flag.title === undefined ? { args } : { args, exitCode: 1 };
   }
   const resolution = resolveContinueTarget(summaries, flag.title);
   if (resolution.kind === "resolved") {
@@ -3637,7 +3673,7 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "./chat/live-sessions.js";
+import { registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 

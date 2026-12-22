@@ -7,6 +7,7 @@
  */
 import { FileMemoryStore, type MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
+import { withBoundedConversationMemory } from "./conversation-memory-bound.js";
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
   graph: true,
@@ -15,7 +16,7 @@ export const CHAT_MEMORY_STORE_OPTIONS = {
 
 /** Default durable store used by both line-mode chat and the TUI. */
 export function createChatMemoryStore(filePath: string): FileMemoryStore {
-  return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS);
+  return withBoundedConversationMemory(new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS));
 }
 
 /**
@@ -30,7 +31,8 @@ export function withChatMemoryWritePolicy<S extends MemoryStore>(inner: S): S {
     redactSecrets: false,
     redactPii: false,
   });
-  return new Proxy(inner, {
+  const store = withBoundedConversationMemory(inner);
+  return new Proxy(store, {
     get(target, property, receiver) {
       // Chat currently writes durable records through `put`; putExact/update/restore are not
       // exposed by chat. If a future chat path adds one of those mutations, screen it here too.

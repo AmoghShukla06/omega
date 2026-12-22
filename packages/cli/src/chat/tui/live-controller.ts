@@ -520,6 +520,11 @@ import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
+import { withAnswerCaveat } from "../answer-caveat.js";
+import { sessionOpenElsewhereNote } from "../live-sessions.js";
+import { savedSessionRoute, sessionRouteChangeNote, trackSessionRoute, type ChatSessionRoute } from "../session-route.js";
+import { canSaveSubmittedMessage, resumeHint, takeSharedSessionNotice, unansweredMessageNote } from "../session-saves.js";
+import { sessionNotSavedNotice, sessionStoreUnavailableReason } from "../save-failure.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
 import { collectProjectInstructions, projectInstructionSystemText } from "../project-instructions.js";
@@ -675,6 +680,10 @@ import {
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
+  type TranscriptPersistOptions,
+  FAILED_TURN_NOTE,
+  chatFailedTurnOf,
+  failedTurnCard,
   persistTranscriptToRecord,
   persistTuiTurnQueue,
   persistWorkflowReceipt,
@@ -2870,7 +2879,8 @@ export const TUI_RECENT_FAILURE_LIMIT = 20;
 
 /** One already-redacted controller failure, retained for this session only. */
 export interface TuiRecentFailure {
-  readonly atMs: number;
+  /** Absent for a failure restored with a resumed session: its time is not saved. */
+  readonly atMs?: number;
   /** The lifecycle stage that failed, e.g. `turn.error` or `startup.error`. */
   readonly stage: string;
   /** Redacted `name: message` cause. Never a raw provider body. */
@@ -3222,6 +3232,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastHudLabel: string | undefined;
   let ready = false;
   let model = "echo"; let requestedModel: ChatRequestedModel | undefined; // the name typed for `model`
+  let launchModel = "echo";
   let activeProviderId = "echo";
   let activeBackend = "echo";
   // The launch-requested backend name (`--backend codex` stays "codex" even though the catalog
@@ -4361,7 +4372,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // D1 — hoisted accessor: runTurn can't see the session-scoped `refreshSessionCost` const directly, so
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
   let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
-  let checkpointUsageFn: () => void = () => {};
+  let checkpointUsageFn: (options?: TranscriptPersistOptions) => void = () => {};
+  let liveRoute = (): ChatSessionRoute => ({ provider: activeProvider, model }); // startup binds it to the route it resolved
+  let lastSaveWarning: string | undefined;
+  /** Save the transcript and say on screen when it did not land: once per distinct reason, not on every turn. */
+  const saveTranscript = async (...args: Parameters<typeof persistTranscriptToRecord>): Promise<void> => {
+    const result = await persistTranscriptToRecord(...args);
+    // A session with no record at all said so at launch.
+    const news = result.warning !== undefined && result.warning !== lastSaveWarning && sessionStoreUnavailableReason(args[0]) === undefined;
+    lastSaveWarning = result.warning;
+    const shared = stopped ? undefined : takeSharedSessionNotice(args[0], args[1]);
+    if (shared !== undefined) handlers?.onMessage({ id: `sys-shared-session-${createIdentifierSuffix()}`, role: "system", text: shared });
+    if (news && !stopped) handlers?.onMessage({ id: `sys-not-saved-${createIdentifierSuffix()}`, role: "system", text: result.warning! });
+  };
   let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
   // a society checks its budgets before each member call); undefined until startup binds it.
@@ -6093,7 +6116,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const extra = pluginMcpServersRef.filter((sv) => !seen.has(sv.name.toLowerCase()));
           return extra.length > 0 ? [...base, ...extra] : base;
         };
-        model = rt.model; requestedModel = chatRequestedModel(rt.requestedModel, rt.model);
+        model = rt.model; launchModel = rt.model; requestedModel = chatRequestedModel(rt.requestedModel, rt.model);
         activeProviderId = rt.activeProviderId;
         // A strict task cap cannot attest a closed tool surface while the in-process forge can
         // synthesize new executors. Force the forge posture off even when argv/config requested it.
@@ -6111,7 +6134,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const injectedProvider = options.io.provider !== undefined;
         activeBackend = injectedProvider ? "injected" : rt.liveTerminalUx.backend;
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
-        activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend;
+        activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend; liveRoute = trackSessionRoute(rt, () => ({ provider: activeProvider, model }));
         activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other";
         activeOpenAiAuthRoute = await resolveBoundOpenAiAuthRoute({
           provider: activeProvider,
@@ -7500,6 +7523,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? []
           : resumedTranscriptMessages(restoreTranscript(session.sessionRecord));
         resumedTurnCount = session.restoredTurnCount;
+        for (const failedTurn of session.history.flatMap((message) => chatFailedTurnOf(message) ?? []).slice(-TUI_RECENT_FAILURE_LIMIT)) {
+          recentFailures.push({ stage: "turn.error", detail: failedTurnCard(failedTurn).split("\n", 1)[0]! });
+        }
         sessionStore = session.sessionStore;
         queuePersistenceStore = session.sessionStore;
         queuePersistenceRecordId = session.sessionRecord.id;
@@ -7626,13 +7652,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           sentinel.reset();
         };
         currentUsageAccountingFn = readCurrentUsageAccounting;
-        checkpointUsageFn = () => {
+        checkpointUsageFn = (persistOptions) => {
           if (sessionStore === undefined || sessionRecordId === undefined) return;
           const checkpointStore = sessionStore;
           const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
           const checkpointHistory = [...history];
           const checkpointUsage = currentUsageAccountingFn();
-          void postTurnWork.run(() => persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage));
+          void postTurnWork.run(() => saveTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage, persistOptions));
         };
         // SOC-S2 — lanes' calls reach the session's tokens as they finish, and the next turn's sentinel reading.
         const sessionSpend = createChatSessionSpend({
@@ -7981,7 +8007,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
           trajectDb: liveTrajectDb,
           livingMemory: liveLivingMemory,
-          mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute,
+          mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute, getSessionRoute: () => liveRoute(),
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
           // provider, so the command tells the truth on surfaces that have no browser.
           ...(toolRuntime.browserProvider !== undefined
@@ -9067,6 +9093,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           for (const message of shown) {
             h.onMessage(message);
           }
+          const routeNote = sessionRouteChangeNote(savedSessionRoute(session.sessionRecord), liveRoute());
+          if (routeNote !== undefined) h.onMessage({ id: `sys-route-${createIdentifierSuffix()}`, role: "system", text: routeNote });
+          const unanswered = unansweredMessageNote(session.history);
+          if (unanswered !== undefined) h.onMessage({ id: `sys-unanswered-${createIdentifierSuffix()}`, role: "system", text: unanswered });
         } else if (requestedSessionId !== undefined) {
           // X-8b — ASKING FOR A SESSION AND SILENTLY GETTING A NEW ONE. The session store is scoped to the
           // project, and `resolveSessionRecord` CREATES the record when the id is not found there — so
@@ -9087,6 +9117,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               text: `↺ no saved turns for ${requestedSessionId} in this project — starting fresh under that id. /sessions lists the ${otherSessions.length} this project does have.`
             });
           }
+        }
+        const openElsewhere = sessionOpenElsewhereNote(activeSessionId, options.io.env ?? process.env);
+        if (openElsewhere !== undefined) h.onMessage({ id: `sys-open-elsewhere-${createIdentifierSuffix()}`, role: "system", text: openElsewhere });
+        // A session with no saved record says so here, not first at exit.
+        const notSavedReason = sessionStoreUnavailableReason(session.sessionStore);
+        if (notSavedReason !== undefined) {
+          h.onMessage({ id: `sys-not-saved-${createIdentifierSuffix()}`, role: "system", text: sessionNotSavedNotice(notSavedReason) });
         }
         // Fresh startup (nothing resumed), before any held input drains below: the same one
         // Sandbox: line the line-mode first run prints, only where chat's own shell runs here without a mount namespace or
@@ -9365,6 +9402,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           : {}),
       });
       appendHistory(withChatTurnAuthor(isRuntimeSteeringText(persistedTurnText) ? { role: "user", content: persistedTurnText, metadata: { omegaSyntheticTurn: "steering" } } : { role: "user", content: persistedTurnText }, userId));
+      // Saved before the model call: a kill, a hang-up or a closed terminal mid-turn keeps what the user asked.
+      if (canSaveSubmittedMessage(lastWorkflowReceipt)) checkpointUsageFn({ route: liveRoute() });
       h.onStatus({
         busy: true,
         // Plain-verb working label — never route/classifier narration ("organism candidate",
@@ -9475,6 +9514,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
       let out: RunOutput | void = undefined;
+      let failedTurnCardText: string | undefined;
       let failedTurnRecordPromise: Promise<Awaited<ReturnType<typeof createFailedTurnRecord>> | undefined> | undefined;
       let failedTurnDispositionResult: ReturnType<typeof turnFailureDisposition> | undefined;
       let failedTurnHistoryMessage: Message | undefined;
@@ -9815,6 +9855,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 { failClosed: true, isCurrent: ownsTurn },
               );
               turnTranscriptCheckpointAllowed = true;
+              checkpointUsageFn({ route: liveRoute() });
               if (signal.aborted || !ownsTurn()) return;
             }
           }
@@ -12108,8 +12149,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             h.onStatus({ statusLabel: "finalizing" });
             // TUI-RR F14 — an answer the interactive verifier could not confirm is DELIVERED with one
             // caveat line (its `refuted` receipt, or an `abstained` one whose skeptic call failed), never
-            // replaced by "Message failed" after the work already happened. Operator-facing only:
-            // history keeps the answer as the model wrote it.
+            // replaced by "Message failed" after the work already happened. History keeps the answer as
+            // the model wrote it, with the caveat as its metadata (answer-caveat.ts).
             // Reconcile any verification caveat with the fast-verify gate below so the user sees one
             // coherent final verdict rather than a contradictory warning alongside a PASS line.
           } else if (out?.handoff !== undefined) {
@@ -12294,13 +12335,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
             // by a fast-verify PASS line; a fast WARN/FAIL agrees with it and follows as detail (/verbose-only unless it failed).
             if (!signal.aborted && ownsTurn()) {
+              const caveats: string[] = [];
               for (const line of reconcileTurnVerdict(formatVerificationCaveat(settledRun), verifyReceipt)) {
+                if (line.kind === "caveat") caveats.push(line.text);
+                else if (verifyReceipt?.verdict === "fail") caveats.push(verifyTreeReceiptMessage(verifyReceipt, {}).text);
                 h.onMessage({
                   id: `${line.kind === "caveat" ? "verify-caveat" : "verify-tree"}-${turn}-${createIdentifierSuffix()}`,
                   role: "system",
                   ...(line.kind === "verify" && verifyReceipt !== undefined ? verifyTreeReceiptMessage(verifyReceipt, options.io.env ?? process.env) : { text: line.text })
                 });
               }
+              const answer = history.at(-1);
+              if (caveats.length > 0 && answer?.role === "assistant") Object.assign(answer, withAnswerCaveat(answer, caveats.join("\n")));
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).
@@ -12393,6 +12439,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             error: err,
             toolCalls: turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).map((call) => toToolCallRecord(call)),
             toolResults: [...turnToolTraceResults],
+            traceEvents: perTurnTraceSink(liveRuntimeTrace, turnTraceStart, { anchor: turnTraceAnchor }).events,
           }).catch(() => undefined);
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
           if (!signal.aborted) {
@@ -12481,7 +12528,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // Reserve this turn's position before the async redaction finishes. The same object is
             // later upgraded to the bounded failure card, so a successor cannot checkpoint a
             // transcript that silently drops the failure while its evidence is still being built.
-            failedTurnHistoryMessage = { role: "assistant", content: failureCardText };
+            failedTurnHistoryMessage = { role: "assistant", content: FAILED_TURN_NOTE };
+            failedTurnCardText = failureCardText;
             appendHistory(failedTurnHistoryMessage);
           }
         } finally {
@@ -12576,6 +12624,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointUsage = currentUsageAccountingFn();
               const checkpointFailedTurnRecord = failedTurnRecordPromise;
               const checkpointFailedTurnMessage = failedTurnHistoryMessage;
+              const checkpointFailedTurnCard = failedTurnCardText;
               postTurnSteps.push({
                 name: "the transcript checkpoint",
                 run: async () => {
@@ -12585,13 +12634,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       // A folded transport failure already has its partial reply and cut-off marker
                       // in history. Keep the partial text in the card metadata for evidence, but do
                       // not print it a second time in the assistant row.
-                      Object.assign(checkpointFailedTurnMessage, failedTurnMessage(failedTurn, {
+                      Object.assign(checkpointFailedTurnMessage, failedTurnMessage({ ...failedTurn, ...(checkpointFailedTurnCard !== undefined && checkpointFailedTurnCard.length <= 2_000 ? { card: checkpointFailedTurnCard } : {}) }, {
                         includePartialText: failedTurnDispositionResult?.salvagedReply.length === 0,
                       }));
                       historyCharCount.replace(history);
                     }
                   }
-                  await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  await saveTranscript(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
                   assertControllerHeldAdmission();
                 },
               });
@@ -12900,10 +12949,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { ok: false, reason: persisted.warning ?? "the edited branch could not be saved; the original branch is still intact." };
       }
       switchLiveChatSession(store, { sessionId: fork.sessionId, recordId: fork.durableRunId });
-      handlers?.onTranscriptLoad?.(history.flatMap((message, index) => {
-        if ((message.role !== "user" && message.role !== "assistant") || typeof message.content !== "string") return [];
-        return [{ id: `edited-${index}`, role: message.role, text: message.content }];
-      }));
+      handlers?.onTranscriptLoad?.(resumedTranscriptMessages(history));
       handlers?.onStatus({ turn });
       return { ok: true, text };
     },
@@ -13377,7 +13423,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const interruptRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
         const interruptHistory = [...history];
         const interruptUsage = currentUsageAccountingFn();
-        void postTurnWork.run(() => persistTranscriptToRecord(interruptStore, interruptRecordId, interruptHistory, interruptUsage));
+        void postTurnWork.run(() => saveTranscript(interruptStore, interruptRecordId, interruptHistory, interruptUsage));
       }
       // Finding 3 — DISOWN the in-flight turn: its late-settling finally must not finalize a
       // successor's stream, post its abort error, flip the HUD back to "ready", or emit the settle
@@ -14543,6 +14589,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
     currentSessionId: () => currentSessionId(), // the live view (`omega sessions --live`) names the session
 
+    resumeHint(session) {
+      return resumeHint({ launchArgs: options.args, launchModel, model, ...session });
+    },
+
     async loadSessionTranscript(id: string) {
       return loadTranscriptFn(id);
     },
@@ -14573,6 +14623,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (stopped) { return; }
       stopped = true;
       controlPrompts.close();
+      if (modelTurnActive) {
+        // Closing mid-turn keeps the reply so far, as Esc does, unless the turn already joined its answer to history.
+        if (turnAcc.length > 0 && !candidateResolutionStreamBoundaryActive && history.at(-1)?.role !== "assistant") {
+          appendHistory({ role: "assistant", content: turnAcc }, { role: "system", content: "[the assistant reply above was cut off — the chat closed before it finished]" });
+        }
+        checkpointUsageFn();
+      }
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(
         "Tool was cancelled because the chat session stopped.",

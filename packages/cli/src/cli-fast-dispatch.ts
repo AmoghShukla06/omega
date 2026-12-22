@@ -125,12 +125,15 @@ function handleClosedStdio(): void {
   closedStdioHandled = true;
   process.stdout.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code !== "EPIPE") {
+      // A closed terminal (EIO) ends a full-screen chat as its SIGHUP does; see index.ts.
+      if (error.code === "EIO" && process.emit("SIGHUP", "SIGHUP")) return;
       throw error;
     }
     process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
   });
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code !== "EPIPE") {
+      if (error.code === "EIO" && process.emit("SIGHUP", "SIGHUP")) return;
       throw error;
     }
   });

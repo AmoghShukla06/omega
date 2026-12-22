@@ -87,6 +87,14 @@ describe("X-6 (a) silent-command receipts replace the bare (no output)", () => {
     expect(text).toContain("Try /help /nonesuch");
   });
 
+  it("a failed model call shows the classified message, not the provider's response", () => {
+    const text = formatSlashCommandFailure("/compact", new Error('Model provider fixture failed: 503 {"error":{"message":"upstream detail MARKER-1"}}'));
+    expect(text).toContain("/compact hit an error. [TUI-COMMAND-001]");
+    expect(text).toContain("rate-limiting or overloaded");
+    expect(text).not.toContain("MARKER-1");
+    expect(text).not.toContain("for usage");
+  });
+
   it("a silent quick shell reports the command's own result, not a swallow", () => {
     expect(formatQuickShellSilentReceipt("touch /tmp/x")).toBe("touch finished and printed nothing.");
   });

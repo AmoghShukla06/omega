@@ -234,8 +234,8 @@ for (const sink of [0, 1, 2, 3]) {
       } });
     };
     if (sink === 1) {
-      const update = s.store.update.bind(s.store);
-      vi.spyOn(s.store, "update").mockImplementation(async (...args) => { const result = await update(...args); arm(); return result; });
+      const updateFrom = s.store.updateFrom.bind(s.store); // the transcript save of a checkpoint
+      vi.spyOn(s.store, "updateFrom").mockImplementation(async (...args) => { const result = await updateFrom(...args); arm(); return result; });
       const { checkpointCompletedTurn } = await import("./turn-checkpoint.js");
       await checkpointCompletedTurn({ history: [], sessionStore: s.store, sessionRecordId: s.record.id,
         memory: s.memory, agentId: agent.id, projectId: "r9-project", sessionId: "r9-session", runId: "late-memory",

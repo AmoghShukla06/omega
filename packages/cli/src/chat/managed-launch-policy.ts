@@ -42,7 +42,7 @@ interface StartedChatRoute {
 }
 
 /** The provider a started session sends to: its backend (flag or saved config), else the one its route names. */
-function startedModelProvider(started: StartedChatRoute): string | undefined {
+export function startedModelProvider(started: StartedChatRoute): string | undefined {
   const backend = started.requestedBackend ?? started.impliedBackend;
   return backend !== undefined
     ? chatProviderBackendId(backend)

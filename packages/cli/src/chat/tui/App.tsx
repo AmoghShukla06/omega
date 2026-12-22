@@ -123,6 +123,7 @@ import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
 import { currentLiveChatSessionRef } from "../session-switch.js";
+import { sessionExitLine } from "../session-saves.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -1867,7 +1868,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // nothing --continue could find, so claiming "session saved" there would lie.
       const liveSession = controller.dispatchSlash !== undefined ? currentLiveChatSessionRef() : undefined;
       if (liveSession !== undefined) {
-        const durable = !liveSession.recordId.startsWith("chat-ephemeral-");
         // A persisted turn shows up as a plain user message (typed tasks + restored transcripts);
         // slash/! lines never become turns, so they don't count.
         const hasSavedTurn = state.messages.some(
@@ -1892,10 +1892,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           });
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
-        if (durable && hasSavedTurn) {
-          parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
-        } else if (!durable && hasSavedTurn) {
-          parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
+        if (hasSavedTurn) {
+          parts.push(sessionExitLine({ recordId: liveSession.recordId, resume: controller.resumeHint?.(liveSession) ?? `resume: omega chat --continue (or --session ${liveSession.sessionId})` }));
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }
@@ -2433,6 +2431,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // stderr line over the frame). Now: a pending note if it is not instant, a slow note if it
       // stalls, and exactly one outcome line.
       const target = modelId ?? vendor;
+      const providerBefore = state.status.vendor;
       const pendingNote = setTimeout(() => dispatch({ type: "system", text: `switching model → ${target}…` }), MODEL_SWITCH_PENDING_NOTE_MS);
       const slowNote = setTimeout(() => dispatch({
         type: "system",
@@ -2444,7 +2443,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
           dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
-          dispatch({ type: "system", text: `✓ model → ${result.model}${result.savedForProject === true ? " (saved for this project)" : ""}` });
+          dispatch({ type: "system", text: `✓ model → ${result.model}${providerBefore !== undefined && providerBefore !== vendor ? ` on ${vendor}` : ""}${result.savedForProject === true ? " (saved for this project)" : ""}` });
         }
       }).catch((error: unknown) => {
         dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", error) });

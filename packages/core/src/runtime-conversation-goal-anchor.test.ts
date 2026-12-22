@@ -151,7 +151,7 @@ describe("multi-turn goal anchor past the engage threshold", () => {
   });
 
   it("guard: a single-shot run past the engage threshold sends a golden request", async () => {
-    // No history: the goal anchor is the run's own input, and the request bytes match the golden digest.
+    // No history: the goal anchor is the run's own input, shown by its start and end because the user message holds all of it.
     const request = await firstRequest(undefined, `Rebook me. ${LONG_ANSWER}`, "goal-golden-1");
     expect(request.messages.map((message) => message.role)).toEqual(["system", "developer", "user"]);
     expect(textOf(request.messages[1]).startsWith("[ANCHOR:GOAL] Rebook me. I found your booking.")).toBe(true);
@@ -240,7 +240,7 @@ describe("multi-turn fresh start keeps the user's earlier turns", () => {
   });
 });
 
-const GOLDEN_SINGLE_SHOT_REQUEST = "6a6d2916df6043eee16d02e27ddeb60dc69e6ce0d7e1306672818ca92f518c76";
+const GOLDEN_SINGLE_SHOT_REQUEST = "b3ba40394d097ee68af22f32eaffb948496e850364a2dc6df68bf786712d78d0";
 
 /** Records every request, calls `spin` for `spinTurns` turns, then answers. */
 class RecordingSpinningProvider implements ModelProvider {

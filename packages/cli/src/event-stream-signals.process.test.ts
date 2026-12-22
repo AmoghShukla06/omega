@@ -80,12 +80,12 @@ process.on('message', command => {
 });
 process.on('SIGTERM', () => { release?.(); });
 import(${JSON.stringify(sessionStore)}).then(({ ChatSessionStoreV2 }) => {
-  const update = ChatSessionStoreV2.prototype.update;
-  ChatSessionStoreV2.prototype.update = function(...args) {
-    if (!armed) return update.apply(this, args);
+  const updateFrom = ChatSessionStoreV2.prototype.updateFrom;
+  ChatSessionStoreV2.prototype.updateFrom = function(...args) {
+    if (!armed) return updateFrom.apply(this, args);
     armed = false;
     return new Promise(resolve => {
-      release = () => resolve(update.apply(this, args));
+      release = () => resolve(updateFrom.apply(this, args));
       process.send('checkpoint');
     });
   };

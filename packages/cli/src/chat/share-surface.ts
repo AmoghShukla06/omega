@@ -21,6 +21,7 @@ import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { ownField, regExpTest } from "../own-fields.js";
 import type { ChatCommandIo } from "./types.js";
+import { answerCaveatOf } from "./answer-caveat.js";
 import { contentToText, writeOut } from "./utils.js";
 
 export const CHAT_SHARE_PROTOCOL = "omega-chat-share/v1";
@@ -96,7 +97,8 @@ export function renderChatShareHtml(input: {
   let turns = 0;
   for (const message of input.messages) {
     if (message.role !== "user" && message.role !== "assistant") continue;
-    const text = contentToText(message.content).trim();
+    const caveat = answerCaveatOf(message);
+    const text = [contentToText(message.content).trim(), ...(caveat !== undefined ? [caveat] : [])].join("\n\n").trim();
     if (text.length === 0) continue;
     if (message.role === "user") turns += 1;
     rows.push(`<section class="${message.role}"><h2>${message.role === "user" ? "You" : "Omega"}</h2><pre>${escapeHtml(redactForShare(text))}</pre></section>`);

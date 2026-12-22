@@ -87,7 +87,8 @@ function isChromeLine(line: string): boolean {
     t.startsWith("⏎ send") ||
     t.startsWith("first time here?") ||
     t.startsWith("session ") && t.includes(" ended (") ||
-    t.startsWith("session ") && t.endsWith("· resume later with /resume") ||
+    t.startsWith("session ") && (t.endsWith("· resume later with /resume") || t.endsWith("· not saved")) ||
+    t.startsWith("This chat will not be saved") ||
     t.startsWith("status: turn=")
   );
 }

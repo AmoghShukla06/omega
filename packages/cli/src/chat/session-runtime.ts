@@ -15,6 +15,7 @@ import { chatWelcome } from "./welcome-surface.js";
 import { resolveChatColor } from "./theme.js";
 import {
   openChatSessionStore,
+  adoptSavedTranscript,
   persistTranscriptToRecord,
   renderResumeMarker,
   resolveSessionRecord,
@@ -24,6 +25,8 @@ import {
   restoreTuiTurnQueue,
   type ChatUsageAccounting
 } from "./session-controls.js";
+import type { ChatSessionRoute } from "./session-route.js";
+import { sessionNotSavedNotice } from "./save-failure.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
   latestAssistantMessageText,
@@ -115,6 +118,16 @@ export interface RenderChatSessionStartOptions {
   readonly setupConfigured?: boolean;
   /** True only for the implicit keyless echo fallback; the welcome model chip then says "no model yet". */
   readonly keylessFallback?: boolean;
+  /** The restored transcript ends in a message nobody answered (session-saves.ts `unansweredMessageNote`). */
+  readonly unansweredNote?: string | undefined;
+  /** The session last ran on another provider or model (session-route.ts `sessionRouteChangeNote`). */
+  readonly routeNote?: string | undefined;
+  /** That provider and model, for the `--json` resume record; given only with `routeNote`. */
+  readonly previousRoute?: ChatSessionRoute | undefined;
+  /** Another running chat has this session open (live-sessions.ts `sessionOpenElsewhereNote`). */
+  readonly openElsewhereNote?: string | undefined;
+  /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
+  readonly notSavedReason?: string | undefined;
 }
 
 export async function createChatSessionRuntime(options: ChatSessionRuntimeOptions): Promise<ChatSessionRuntime> {
@@ -125,6 +138,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     ?? openChatSessionStore(options.args, options.workspaceRoot);
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
   const restored = restoreTranscript(sessionRecord);
+  adoptSavedTranscript(sessionStore, sessionRecord);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
@@ -374,14 +388,21 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
         color: resolveChatColor(options.io),
         ...(options.keylessFallback === true ? { keylessFallback: true } : {}),
         ...(options.requestedModel !== undefined ? { requestedModel: options.requestedModel } : {}),
-        ...(options.io.oneShot === true ? { oneShot: true } : {})
+        ...(options.io.oneShot === true ? { oneShot: true } : {}),
+        ...(options.notSavedReason !== undefined ? { unsaved: true } : {})
       })
     );
     for (const note of options.mcpNotes) {
       writeOut(options.io, `${note}\n`);
     }
+    if (options.notSavedReason !== undefined) {
+      writeOut(options.io, `  ${sessionNotSavedNotice(options.notSavedReason)}\n`);
+    }
+    if (options.openElsewhereNote !== undefined) writeOut(options.io, `  ${options.openElsewhereNote}\n`);
     if (resumedSomething(options)) {
+      if (options.routeNote !== undefined) writeOut(options.io, `  ${options.routeNote}\n`);
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));
+      if (options.unansweredNote !== undefined) writeOut(options.io, `  ${options.unansweredNote}\n\n`);
     }
     return;
   }
@@ -403,6 +424,8 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
       sessionId: options.sessionId,
       restoredTurns: options.restoredTurns,
       ...summarizedTurnsFields(resumeTurnCount(options)),
+      ...(options.routeNote !== undefined && options.previousRoute !== undefined ? { previousRoute: options.previousRoute } : {}),
+      ...(options.unansweredNote !== undefined ? { lastMessageUnanswered: true as const } : {}),
       durableRunId: options.durableRunId
     };
     writeOut(options.io, `${JSON.stringify(resumeRecord)}\n`);

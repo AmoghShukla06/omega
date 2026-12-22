@@ -221,6 +221,9 @@ if (!SKIP_CLI_MAIN && isMainModule()) {
 if (isMainModule()) {
   process.stdout.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code !== "EPIPE") {
+      // A closed terminal can fail a write before its SIGHUP arrives: a command that handles SIGHUP, such as the
+      // full-screen chat, then ends as on that signal instead of crashing before it has saved.
+      if (error.code === "EIO" && process.emit("SIGHUP", "SIGHUP")) return;
       throw error;
     }
     process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
@@ -230,6 +233,7 @@ if (isMainModule()) {
   // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
   process.stderr.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code !== "EPIPE") {
+      if (error.code === "EIO" && process.emit("SIGHUP", "SIGHUP")) return;
       throw error;
     }
   });
