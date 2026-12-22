@@ -43,7 +43,6 @@ import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgen
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { webBindHost, webOrigin, webRequestUrl } from "./web-address.js";
 import { offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
-import { createWebStreamText, webTextOf } from "./web-stream-text.js";
 import { webTurnFailure, type WebTurnFailure } from "./web-turn-failure.js";
 import { answerFailure, createWebTurns, type WebTurns } from "./web-turns.js";
 /**
@@ -698,9 +697,8 @@ async function handleChat(
 
 /**
  * Streaming chat (SSE): drives one turn through the runtime with `onModelStreamEvent`, writing each
- * model.stream.delta as a `data: {"delta":"…"}` SSE event so the web client renders tokens live, a
- * `data: {"replace":"…"}` event when text it already sent is withdrawn (web-stream-text.ts), then a
- * terminal `data: {"done":true,"reply":…,"usage"?}` event. Same runtime + per-session history as the
+ * model.stream.delta as a `data: {"delta":"…"}` SSE event so the web client renders tokens live, then
+ * a terminal `data: {"done":true,"reply":…,"usage"?}` event. Same runtime + per-session history as the
  * non-streaming path; falls back to emitting the final content if the provider does not stream deltas.
  */
 async function handleChatStream(
@@ -735,16 +733,34 @@ async function handleChatStream(
   };
   const session = sessions.get(sessionId) ?? { history: [] };
   sessions.set(sessionId, session);
-  const text = createWebStreamText(sse);
+  let streamed = "";
   const signal = turns.signalFor(res);
   try {
     const output = await app.runtime.run(
       agent.spec,
       { input: buildTurnInput(message, parsed.image), sessionId, signal, ...(session.history.length > 0 ? { history: [...session.history] } : {}) },
-      // Without the first option an answer waits for its check and then arrives in one piece.
-      { streamReadOnlyVerificationTurns: true, onModelStreamEvent: (event, context) => text.onEvent(event, context) }
+      {
+        onModelStreamEvent: (event) => {
+          if (event.kind === "model.stream.delta" && event.content !== undefined) {
+            const text = typeof event.content === "string"
+              ? event.content
+              : event.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+            if (text.length > 0) {
+              streamed += text;
+              sse({ delta: text });
+            }
+          }
+        }
+      }
     );
-    const reply = text.settle(webTextOf(output.content));
+    const reply = streamed.length > 0
+      ? streamed
+      : typeof output.content === "string"
+        ? output.content
+        : output.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+    if (streamed.length === 0 && reply.length > 0) {
+      sse({ delta: reply }); // provider didn't stream → send the whole reply once
+    }
     session.history.push({ role: "user", content: message });
     session.history.push({ role: "assistant", content: reply });
     pushRunLog(runLog, {
@@ -1210,7 +1226,7 @@ function renderWebChatPage(model: string, nonce: string): string {
     const image = pendingImage; pendingImage = null; attach.textContent = "📎";
     const bubble = add("omega", "");
     try {
-      // Stream tokens live via SSE (data: {delta} … data: {done,reply,usage}); {replace} is the whole text again, after a draft was withdrawn.
+      // Stream tokens live via SSE (data: {delta} … data: {done,reply,usage}).
       const resp = await apiFetch("/api/chat/stream", { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ message, sessionId, image }) });
       if (!resp.ok || !resp.body) {
@@ -1228,7 +1244,6 @@ function renderWebChatPage(model: string, nonce: string): string {
             if (!line) continue;
             let ev; try { ev = JSON.parse(line.slice(6)); } catch (e) { continue; }
             if (ev.delta) { acc += ev.delta; bubble.textContent = webDisplayText(acc); log.scrollTop = log.scrollHeight; }
-            else if (typeof ev.replace === "string") { acc = ev.replace; bubble.textContent = webDisplayText(acc); }
             else if (ev.error) { bubble.textContent = webDisplayText((acc ? acc + "\\n\\n" : "") + "error: " + ev.error); }
             else if (ev.done) {
               if (!acc && ev.reply) bubble.textContent = webDisplayText(ev.reply);
