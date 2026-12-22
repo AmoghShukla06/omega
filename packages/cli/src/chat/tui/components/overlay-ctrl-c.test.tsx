@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
+import { SocietyBoardModel } from "@omega/studio-protocol";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiModelOption } from "../types.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
@@ -116,6 +117,25 @@ describe("Ctrl-C closes every overlay", () => {
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  it("society board with members still running — also from inside its filter, its steer note and its stop question", async () => {
+    const board = new SocietyBoardModel();
+    board.apply({
+      protocol: "omega-society-tree-event/v0", runId: "watch", sequence: 0, timestamp: new Date().toISOString(), kind: "agent.task.delegated",
+      nodeId: "team", metadata: { memberId: "coder", taskId: "team:member-task:1", objective: "write the patch" },
+    });
+    const control = { pause: vi.fn(), resume: vi.fn(), stop: vi.fn(), hold: vi.fn(), release: vi.fn(), steer: vi.fn() };
+    for (const [keys, shown] of [["", "1 running"], ["/", "filter:"], ["\rs", "steer write the patch"], ["\rx", "stop write the patch? y/n"]] as const) {
+      const onClose = vi.fn();
+      const { stdin, lastFrame } = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} control={control} onClose={onClose} />);
+      await settle();
+      for (const key of keys) { stdin.write(key); await new Promise((resolve) => setTimeout(resolve, 20)); }
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(shown));
+      stdin.write(CTRL_C);
+      await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    }
+    expect(control.stop).not.toHaveBeenCalled();
+    expect(control.steer).not.toHaveBeenCalled();
+  });
   it("directory trust ceremony: Ctrl-C warns to exit and stays open instead of dropping to reduced mode (BUG-007)", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();

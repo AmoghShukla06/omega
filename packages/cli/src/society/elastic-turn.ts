@@ -27,7 +27,7 @@ import {
   type RuntimeToolCallBudget,
 } from "@omega/core";
 import { createSocietyUsageLedger, type SocietyLedgerProvider, type SocietySpendSession } from "./society-usage-ledger.js";
-import { foldSocietyEvent } from "./fold-tree.js";
+import { createSocietyTreeFold, type SocietyTreeFold } from "./fold-tree.js";
 import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "./contract.js";
 import { formatRecall, MEMBER_SEARCH_QUERY_GUIDANCE, SOCIETY_FORGE_GUIDANCE, SOCIETY_PLAN_SUBSTITUTED_BRAIN_SKIP, type SocietyChatTurnInput, type SocietyChatTurnResult } from "./society-turn.js";
 import { classifyVerdict, type VerdictClass } from "./execution-verifier.js";
@@ -48,6 +48,8 @@ export interface ElasticChatTurnInput {
   readonly signal?: AbortSignal;
   /** Called with the folded tree after EACH event — drives the live UI (reuses the society tree renderer). */
   readonly onTree?: (tree: SocietyTree) => void;
+  /** Mutable live fold for throttled consumers; call `snapshot()` only when an update is forwarded. */
+  readonly onTreeModel?: (fold: SocietyTreeFold) => void;
   readonly onEvent?: (event: SocietyEvent) => void;
   /** Hard cap on parallel membership (default 8 — conservative for an interactive chat, and the elastic engine's own default). */
   readonly maxMembers?: number;
@@ -346,15 +348,17 @@ async function join(
 
 interface ElasticExecutionEvidence {
   tree: SocietyTree;
+  fold?: SocietyTreeFold;
   /** The session budget that stopped the turn (SOC-S2), once it did. */
   spendStop?: string;
   readonly members: Array<{ readonly round: number; readonly result: MemberResult }>;
 }
 
-function observeElasticTree(input: ElasticChatTurnInput, tree: SocietyTree, event: SocietyEvent): void {
+function observeElasticTree(input: ElasticChatTurnInput, tree: SocietyTree, event: SocietyEvent, fold?: SocietyTreeFold): void {
   // Presentation is not execution authority. A failed sync/async observer must not erase an
   // already produced finding, prevent artifact persistence, or turn a cancelled run into a throw.
   try { void Promise.resolve(input.onEvent?.(event)).catch(() => undefined); } catch { /* observer only */ }
+  try { void Promise.resolve(fold === undefined ? undefined : input.onTreeModel?.(fold)).catch(() => undefined); } catch { /* observer only */ }
   try { void Promise.resolve(input.onTree?.(tree)).catch(() => undefined); } catch { /* observer only */ }
 }
 
@@ -385,8 +389,10 @@ export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Pr
     const partial = concatenateMemberOutputs(members);
     const text = partial.length > 0 ? `${partial}\n\n_Partial result: ${why}._` : `I stopped before producing an answer: ${why}.`;
     const event = { kind: "final" as const, text };
-    const tree = foldSocietyEvent(evidence.tree, event);
-    observeElasticTree(input, tree, event);
+    const fold = evidence.fold ?? createSocietyTreeFold(evidence.tree);
+    fold.apply(event);
+    const tree = fold.snapshot();
+    observeElasticTree(input, tree, event, fold);
     return { text, tree, usage: provider.totals(), members: provider.ledger.participants(), deliverable: false, ...(evidence.spendStop !== undefined ? { spendStop: evidence.spendStop } : {}),
       candidateReconciliation: societyCandidateReconciliation({ workers: members.map((member) => ({ unitId: member.unit.id, output: member.output })), synthesized: text }) };
   } finally { bound.dispose(); }
@@ -406,7 +412,9 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     // A member past the budget is refused by the ledger before its first call (SocietySpendBudgetError).
   };
   checkAdmission("decompose");
+  const fold = createSocietyTreeFold();
   let tree: SocietyTree = EMPTY_SOCIETY_TREE;
+  evidence.fold = fold;
   const maxMembers = Math.max(1, input.maxMembers ?? DEFAULT_MAX_MEMBERS);
   const minimumIndependentMembers = Math.min(
     maxMembers,
@@ -425,9 +433,13 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   if (input.forgeFeedback !== undefined && input.forgeFeedback.trim().length > 0) priorKnowledge = [priorKnowledge, input.forgeFeedback].filter((b) => b !== undefined).join("\n\n");
 
   const emit = (event: SocietyEvent): void => {
-    tree = foldSocietyEvent(tree, event);
-    evidence.tree = tree;
-    observeElasticTree(input, tree, event);
+    fold.apply(event);
+    // A throttled model consumer does not need a full copy here. Keep a snapshot for legacy callbacks and terminal events.
+    if (input.onTree !== undefined || event.kind === "final") {
+      tree = fold.snapshot();
+      evidence.tree = tree;
+    }
+    observeElasticTree(input, tree, event, fold);
   };
 
   const startedAt = bound.startedAt;

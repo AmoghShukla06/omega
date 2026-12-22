@@ -56,7 +56,7 @@
       "packages/core/src/types.ts:1163-1170": [{ "text": "/**", "sha": "6aece323abf4" }],
       "packages/core/src/types.ts:1575-1681": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }],
       "packages/core/src/types.ts:228-256": [{ "text": "/** A callback's decision after a settled batch of successful function-tool results. */", "sha": "4f17f95974bf" }],
-      "packages/core/src/types.ts:2845-2864": [{ "text": "/** `isEnabled` only: the model turn the route would be offered on. */", "sha": "b16505f0be61" }],
+      "packages/core/src/types.ts:2846-2865": [{ "text": "/** `isEnabled` only: the model turn the route would be offered on. */", "sha": "b16505f0be61" }],
       "packages/core/src/workflow.ts:1658-1664": [{ "text": "for (const edge of taken) {", "sha": "c021b9d7753a" }],
       "packages/core/src/workflow.ts:2900-2955": [{ "text": "private handoffApprovalGate(", "sha": "d5ee8a7c06aa" }],
       "packages/core/src/workflow.ts:3220-3327": [{ "text": "private async recordWorkflowInteraction(", "sha": "56c6dff61621" }],
