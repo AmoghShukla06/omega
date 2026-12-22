@@ -46,7 +46,7 @@ import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
-import { endOnSecondSignal } from "./second-signal.js"; import { createWebTurns, refuseWhileStopping, WEB_STOP_TURN_MS, WEB_STOPPING, type WebTurns } from "./web-turns.js";
+import { createSecondSignal, type SecondSignal } from "./second-signal.js"; import { createWebTurns, refuseWhileStopping, WEB_STOP_TURN_MS, WEB_STOPPING, type WebTurns } from "./web-turns.js";
 /**
  * Omega Chat — local Web GUI.
  *
@@ -79,18 +79,21 @@ function webTools(fetchUrl: CreateWebChatServerOptions["fetchUrl"] = {}): ToolDe
 }
 
 /** A sandbox rooted at the web workspace, with the same denylist + anti-leak as the terminal chat. */
-function webSandbox(root: string, confineShell: SandboxShellConfinementMode): LocalSandbox {
-  return new LocalSandbox({
+function webSandbox(root: string, confineShell: SandboxShellConfinementMode, track: SecondSignal["command"] = (run) => run()): LocalSandbox {
+  const sandbox = new LocalSandbox({
     mode: "local",
     root, confineShell, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
     inheritEnv: false, env: { ...omegaToolCallEnv("omega web") },
     commandDenylist: [...WEB_DENIED_COMMANDS],
     antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
   });
+  const run = sandbox.run.bind(sandbox);
+  sandbox.run = (command) => track(() => run(command));
+  return sandbox;
 }
 
-function webSandboxFactory(root: string, confineShell: SandboxShellConfinementMode): SandboxFactory {
-  return () => webSandbox(root, confineShell);
+function webSandboxFactory(root: string, confineShell: SandboxShellConfinementMode, track?: SecondSignal["command"]): SandboxFactory {
+  return () => webSandbox(root, confineShell, track);
 }
 
 /**
@@ -314,6 +317,8 @@ export interface CreateWebChatServerOptions {
   readonly fetchProvider?: string;
   /** Explicit scoped private/fake-IP ranges for `web_fetch`; otherwise read from chat config/env. */
   readonly webFetchAllowCidrs?: readonly string[];
+  /** Runs every command the tools start, so the caller knows while one is running. */
+  readonly trackCommand?: SecondSignal["command"];
 }
 
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -447,7 +452,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     ...(speechProvider !== undefined ? { speechProvider } : {}),
     tools,
     memory,
-    sandboxFactory: webSandboxFactory(workspaceRoot, webShellConfinement(options)),
+    sandboxFactory: webSandboxFactory(workspaceRoot, webShellConfinement(options), options.trackCommand),
     // GATE-CMP-019 — the FOURTH assembly with an approval gate over the operator's own workspace (it once read no
     // trust posture, and in a REDUCED directory a `shell` line and a `file_delete` ran unattended). Keyed to this
     // server's workspace and the shared constructor the chat assemblies use. In a reduced directory every call that
@@ -1892,8 +1897,10 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   }
   const mind = mindDir !== undefined && mindDir.length > 0 ? createLocalUnifiedMind(mindDir) : undefined;
   let handle: WebChatServerHandle;
+  const second = createSecondSignal();
   try {
     handle = await createWebChatServer({
+      trackCommand: second.command,
       ...(backend !== undefined ? { backend } : {}),
       ...(model !== undefined ? { model } : {}),
       ...(cap.tokens !== undefined ? { maxOutputTokens: cap.tokens } : {}),
@@ -1916,15 +1923,15 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   // signals on that line never meets the default action. Both are removed on the first signal.
   const stopped = new Promise<void>((resolve) => {
     const stop = (): void => {
+      second.stopping(); // before the handlers go: a signal between the two must not leave a command running
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
-      const second = endOnSecondSignal();
       const running = handle.runningRequests();
-      if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop at once.\n`);
+      if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop without waiting.\n`);
       void handle.close(WEB_STOP_TURN_MS, second.now).then((cutOff) => {
         if (cutOff > 0) process.stderr.write(`  ✗ requests left without a full answer: ${String(cutOff)} cut off\n`);
         if (running > 0) process.stderr.write("\nomega web — stopped.\n");
-        second.finished();
+        second.stopped();
         resolve();
       });
     };

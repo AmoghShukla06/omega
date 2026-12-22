@@ -68,7 +68,7 @@ The answer is JSON with the `reply` and the `runId`. Turns with the same `sessio
 
 ### Stop it
 
-Press Ctrl-C, or send `SIGTERM`: the server closes and exits 0. Running turns get 5 seconds, then callers get an error without the unfinished text. A second signal exits at once. Sessions and traces end with the process, and so does memory without `--mind-dir`.
+Press Ctrl-C or send `SIGTERM`: running turns get 5 seconds, then callers get an error without unfinished text, and the server exits 0. A second signal ends a running tool command and exits. Sessions, traces, and memory without `--mind-dir` end with the process.
 <!-- /steps -->
 
 <details><summary>Source</summary>

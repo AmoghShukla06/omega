@@ -248,7 +248,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
         web
           .output()
           .includes(
-            "  · stopping: the request being answered has up to 5 s to finish. Signal again to stop at once.\n",
+            "  · stopping: the request being answered has up to 5 s to finish. Signal again to stop without waiting.\n",
           ),
       );
       w.model.onCall = whole("CONFIRMED");
@@ -323,21 +323,43 @@ describe("omega web on SIGTERM and SIGINT", () => {
   it("exits at once on a second signal", { timeout: 120_000 }, async () => {
     const w = (world = await startWorld());
     const web = await w.start();
-    const pending = web.post("/api/chat", { message: "hello there" });
+    const pending = web.post("/api/chat", { message: "hello there" }).catch(() => "dropped");
     await w.until("the model call", () => w.calls.length === 1);
     web.kill("SIGINT");
     await w.until("the stopping line", () =>
-      web.output().includes("Signal again to stop at once."),
+      web.output().includes("Signal again to stop without waiting."),
     );
     web.kill("SIGINT");
     expect(await web.exit()).toEqual({ code: null, signal: "SIGINT" });
-    const answer = await pending;
-    expect([answer.status, await answer.json()]).toEqual([503, { error: CUT_OFF }]);
+    expect(web.output()).not.toContain("omega web — stopped.");
+    expect(await pending).toBe("dropped");
+  });
+
+  it("exits within a second on a second signal while it works on a large answer", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    const web = await w.start();
+    const pending = web.post("/api/chat", { message: "hello there" }).catch(() => "dropped");
+    await w.until("the model call", () => w.calls.length === 1);
+    web.kill("SIGTERM");
+    await w.until("the stopping line", () => web.output().includes("Signal again"));
+    const call = w.calls[0]!;
+    const sent = new Promise((done) => call.res.once("finish", done));
+    whole("word ".repeat(1_600_000))(call.res, call.streams); // 8 MB: about 15 s of work that lets no handler run
+    await sent;
+    await new Promise((done) => setTimeout(done, 1_000));
+    const at = performance.now();
+    web.kill("SIGINT");
+    expect(await web.exit()).toEqual({ code: null, signal: "SIGINT" });
+    expect(performance.now() - at).toBeLessThan(1_000);
+    expect(await pending).toBe("dropped");
   });
 
   it.skipIf(process.platform === "win32").each([
     ["one signal", ["SIGTERM"], { code: 0, signal: null }],
-    ["a second signal", ["SIGINT", "SIGTERM"], { code: null, signal: "SIGTERM" }],
+    ["SIGTERM after SIGINT", ["SIGINT", "SIGTERM"], { code: null, signal: "SIGTERM" }],
+    ["SIGINT after SIGTERM", ["SIGTERM", "SIGINT"], { code: null, signal: "SIGINT" }],
   ] as const)(
     "leaves no command of a tool running after %s, and does not touch another process",
     { timeout: 120_000 },
@@ -350,7 +372,10 @@ describe("omega web on SIGTERM and SIGINT", () => {
       const web = await w.start();
       const neighbour = spawn("sleep", [other], { detached: true, stdio: "ignore" });
       try {
-        const pending = web.post("/api/chat", { message: "run it" });
+        const pending = web.post("/api/chat", { message: "run it" }).then(
+          (answer) => answer.status,
+          () => "dropped",
+        );
         await vi.waitFor(() => expect(sleeping(tool)).toBe(1), {
           timeout: SEEN_BOUND_MS,
           interval: 100,
@@ -361,7 +386,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
         }
         expect(await web.exit()).toEqual(exit);
         expect([sleeping(tool), sleeping(other)]).toEqual([0, 1]);
-        expect((await pending).status).toBe(503);
+        expect(await pending).toBe(signals.length === 1 ? 503 : "dropped");
       } finally {
         neighbour.kill("SIGKILL");
       }
