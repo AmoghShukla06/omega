@@ -707,7 +707,7 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 
 <details><summary>Source</summary>
 
-The messages are thrown in `packages/core/src/sandbox.ts:1619-1660`, `packages/core/src/sandbox.ts:1676-1700`, `packages/core/src/sandbox.ts:1727-1741`, `packages/core/src/sandbox.ts:6874-6919`, `packages/core/src/sandbox.ts:6505-6519` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:78-112`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:114-185`.
+The messages are thrown in `packages/core/src/sandbox.ts:1619-1660`, `packages/core/src/sandbox.ts:1676-1700`, `packages/core/src/sandbox.ts:1727-1741`, `packages/core/src/sandbox.ts:6874-6919`, `packages/core/src/sandbox.ts:6505-6519` and `packages/core/src/sandbox-shell-confinement.ts:823-830`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:80-114`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:116-191`.
 
 </details>
 

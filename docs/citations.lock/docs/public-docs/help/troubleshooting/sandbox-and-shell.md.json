@@ -30,7 +30,7 @@
       "packages/core/src/sandbox.ts:6533-6555": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "faae51941678" }],
       "packages/core/src/sandbox.ts:6547-6554": [{ "text": "* `sh -c` line, and through wrappers such as `env` or `xargs`) is matched against `commandDenylist`", "sha": "8802bbda9af1" }],
       "packages/core/src/sandbox.ts:6874-6919": [{ "text": "}", "sha": "d9ebc4dd868d" }],
-      "packages/core/src/sandbox.ts:7832-7851": [{ "text": "async function assertCommandEndedAndSnapshotsUnchanged(", "sha": "04612c4bbfdb" }],
+      "packages/core/src/sandbox.ts:7857-7876": [{ "text": "async function assertCommandEndedAndSnapshotsUnchanged(", "sha": "04612c4bbfdb" }],
       "packages/core/src/sandbox.ts:846": [{ "text": "const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, \"timeoutMs\"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(\" \");", "sha": "29b8c3daa15d" }],
       "packages/core/src/sandbox.ts:926-929": [{ "text": "// Fail closed before anything is spawned: `required` means \"confine or do not run\" (on Linux, Landlock and the mount namespace).", "sha": "a3bd6f5d9ac4" }],
       "packages/core/src/sandbox.ts:930-933": [{ "text": "// The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.", "sha": "2d4c87f3db5d" }],

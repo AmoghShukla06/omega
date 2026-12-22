@@ -236,7 +236,7 @@ class ShellLineWalk implements ShellProgramHost {
       if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || /\bGIT_(?:COMMON_)?DIR\b/.test(this.rawAll)) return false;
       const bases = this.paths.possibleCwds(this.gitIsCommand);
       if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
-      return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit);
+      return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, this.paths.realPath);
     };
     this.paths = new ShellPathTracker(policy, (factor, detail) => this.unresolve(factor, detail));
   }

@@ -387,6 +387,7 @@ describe("a line past the guard's limits, with paths to protect", () => {
       const docker = new DockerSandbox({
         mode: "docker",
         root,
+        dockerExecutable: path.join(root, "..", "never-created-docker"), // nothing is run
         antiLeak: { forbiddenPaths: protectedPaths },
       });
       expect((await docker.inspectCommand(command(lines[name]!))).refusal).toMatch(refusal);

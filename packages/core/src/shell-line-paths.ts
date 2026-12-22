@@ -30,6 +30,7 @@ import { access, constants, lstat, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ShellField } from "./shell-line-expand.js";
 import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
+import { LONGEST_PATH, pathLookup, type PathLookup } from "./path-lookups.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export interface ShellFieldInfo {
@@ -96,8 +97,17 @@ export class ShellPathTracker {
    * it nothing more is looked at, and the guard gives up on the line ({@link giveUp}).
    */
   private readonly budget: GlobBudget;
+  /** Real paths, each read once for the line. */
+  readonly realPath: PathLookup<string> = pathLookup((absolute) => realpath(absolute));
+  private readonly policy: ShellPathPolicy;
 
-  constructor(private readonly policy: ShellPathPolicy, private readonly report: Report) {
+  constructor(given: ShellPathPolicy, private readonly report: Report) {
+    const { protectedPathOf, directoryOnHost } = given;
+    const policy = this.policy = {
+      ...given,
+      ...(protectedPathOf !== undefined ? { protectedPathOf: remembered(protectedPathOf) } : {}),
+      ...(directoryOnHost !== undefined ? { directoryOnHost: remembered(directoryOnHost) } : {})
+    };
     this.budget = { entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) };
   }
 
@@ -136,7 +146,7 @@ export class ShellPathTracker {
 
   /** Where a directory really is: through the host's links, and through the links a container follows. */
   private async realDirectories(directory: string): Promise<string[]> {
-    const real = [await realpath(directory).catch(() => undefined), await this.policy.directoryOnHost?.(directory)];
+    const real = [await this.realPath(directory), await this.policy.directoryOnHost?.(directory)];
     return real.filter((each) => each !== undefined);
   }
 
@@ -307,8 +317,8 @@ export class ShellPathTracker {
     const base = [...this.cwds][0]!; // the line's own directory: nothing ran before this cd
     if (!(await enters(path.resolve(base, text)))) return; // the cd fails and the shell stays
     this.only = [];
-    for (const directory of [path.resolve(base, text), await physical(base, text)]) {
-      this.only.push(directory, await realpath(directory).catch(() => directory));
+    for (const directory of [path.resolve(base, text), await physical(base, text, this.realPath)]) {
+      this.only.push(directory, (await this.realPath(directory)) ?? directory);
     }
   }
 
@@ -332,7 +342,7 @@ export class ShellPathTracker {
     const out = new Set([path.resolve(spelling)]);
     const parents = spelling.split(SEPARATOR).filter((segment) => segment === "..").length; // each reads a real path
     if (parents === 0 || !this.spend(parents)) return [...out];
-    out.add(await kernelPath(spelling));
+    out.add(await kernelPath(spelling, this.realPath));
     const onHost = await this.policy.directoryOnHost?.(spelling);
     if (onHost !== undefined) out.add(onHost);
     return [...out];
@@ -374,6 +384,16 @@ async function enters(directory: string): Promise<boolean> {
   return isDirectory && (await access(directory, constants.X_OK).then(() => true, () => false));
 }
 
+/** `ask`, called once per path: the line's words often name the same few, and an answer can take many reads. */
+function remembered(ask: PathLookup<string>): PathLookup<string> {
+  const answers = new Map<string, Promise<string | undefined>>();
+  return (absolute) => {
+    const answer = answers.get(absolute) ?? ask(absolute);
+    answers.set(absolute, answer);
+    return answer;
+  };
+}
+
 const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;
 
 /** The absolute, unnormalised spelling of `candidate` seen from `base`: its `..` are kept for {@link kernelPath}. */
@@ -382,18 +402,18 @@ function fromDirectory(base: string, candidate: string): string {
 }
 
 /** Resolve `candidate` from `base` the way the kernel does ({@link kernelPath}). */
-export function physical(base: string, candidate: string): Promise<string> {
-  return kernelPath(fromDirectory(base, candidate));
+export function physical(base: string, candidate: string, realPath: PathLookup<string>): Promise<string> {
+  return kernelPath(fromDirectory(base, candidate), realPath);
 }
 
 /** Resolve an absolute spelling the way the kernel does: `..` leaves the REAL parent of a symlink. */
-async function kernelPath(spelling: string): Promise<string> {
+async function kernelPath(spelling: string, realPath: PathLookup<string>): Promise<string> {
   const { root } = path.parse(spelling);
   let current = root;
   for (const segment of spelling.slice(root.length).split(SEPARATOR)) {
     if (segment === "" || segment === ".") continue;
-    if (segment === "..") current = path.dirname(await realpath(current).catch(() => current));
-    else current = path.join(current, segment);
+    if (segment === "..") current = path.dirname((await realPath(current)) ?? current);
+    else current = current.length > LONGEST_PATH ? `${current}${path.sep}${segment}` : path.join(current, segment); // joining rereads it all
   }
   return current;
 }

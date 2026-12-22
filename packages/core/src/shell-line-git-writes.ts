@@ -19,8 +19,10 @@
  * aimed at another repository (`-C nested`, `cd nested && …` where `nested/.git` exists, `--git-dir` /
  * `GIT_DIR` elsewhere, `git init <dir>`) is not refused here, so it runs as it did before this guard.
  */
-import { readFile, realpath, stat } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { pathLookup, type PathLookup } from "./path-lookups.js";
 import { physical } from "./shell-line-paths.js";
 
 /** Subcommands that write `.git` whatever their options. */
@@ -146,26 +148,30 @@ export function gitWriteTarget(
  * `cd nested && git commit` is left to `nested`'s repository because that `cd` replaces where the line
  * may be (`shell-line-paths.ts`), not because one base reaching another repository clears the rest.
  */
-export async function gitTargetIsProtected(bases: readonly string[], target: GitRepositoryTarget, protectedGitDir: string): Promise<boolean> {
-  const wanted = await canonicalPath(protectedGitDir);
+export async function gitTargetIsProtected(bases: readonly string[], target: GitRepositoryTarget, protectedGitDir: string, realPath: PathLookup<string>): Promise<boolean> {
+  const wanted = await canonicalPath(protectedGitDir, realPath);
+  const read = pathLookup((candidate) => stat(candidate));
+  const seen = new Set<string>(); // many bases lead to one directory
   for (const base of bases) {
     // git moves with chdir(2) and discovers from getcwd(): through a symlink to its real place, `..` included
     // (`git -C link/.. commit` and `cd link && git commit` reach the repository the link's TARGET is in).
-    let dir = await canonicalPath(base);
-    for (const next of target.chdirs) dir = await canonicalPath(await physical(dir, next));
-    const gitDir = target.gitDir !== undefined ? await physical(dir, target.gitDir) : await discoverGitDirectory(dir);
+    let dir = await canonicalPath(base, realPath);
+    for (const next of target.chdirs) dir = await canonicalPath(await physical(dir, next, realPath), realPath);
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    const gitDir = target.gitDir !== undefined ? await physical(dir, target.gitDir, realPath) : await discoverGitDirectory(dir, read);
     if (gitDir === undefined) continue;
-    const actual = await canonicalPath(gitDir);
+    const actual = await canonicalPath(gitDir, realPath);
     if (actual === wanted || actual.startsWith(`${wanted}${path.sep}`)) return true;
   }
   return false;
 }
 
 /** The git directory git discovers from `start`: the nearest `.git` directory, or where a `.git` file points. */
-async function discoverGitDirectory(start: string): Promise<string | undefined> {
+async function discoverGitDirectory(start: string, read: PathLookup<Stats>): Promise<string | undefined> {
   for (let dir = start; ; dir = path.dirname(dir)) {
     const candidate = path.join(dir, ".git");
-    const info = await stat(candidate).catch(() => undefined);
+    const info = await read(candidate);
     if (info?.isDirectory() === true) return candidate;
     if (info?.isFile() === true) {
       const pointer = /^gitdir:\s*(.+?)\s*$/m.exec(await readFile(candidate, "utf8").catch(() => ""));
@@ -176,10 +182,10 @@ async function discoverGitDirectory(start: string): Promise<string | undefined> 
 }
 
 /** The real path, or for a path that does not exist yet its real parent joined with its name. */
-async function canonicalPath(target: string): Promise<string> {
+async function canonicalPath(target: string, realPath: PathLookup<string>): Promise<string> {
   const resolved = path.resolve(target);
-  const real = await realpath(resolved).catch(() => undefined);
+  const real = await realPath(resolved);
   if (real !== undefined) return real;
-  const parent = await realpath(path.dirname(resolved)).catch(() => path.dirname(resolved));
+  const parent = (await realPath(path.dirname(resolved))) ?? path.dirname(resolved);
   return path.join(parent, path.basename(resolved));
 }
