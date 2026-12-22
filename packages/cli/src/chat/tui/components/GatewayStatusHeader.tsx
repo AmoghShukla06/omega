@@ -21,6 +21,16 @@ export function formatToolCountChip(count: number | undefined): string | undefin
   return `${count.toLocaleString("en-US")} tools`;
 }
 
+export function formatMonthlyQuotaChip(
+  limitUsd: number | undefined,
+  remainingUsd: number | undefined,
+  warning = false
+): string | undefined {
+  if (limitUsd === undefined || remainingUsd === undefined || !Number.isFinite(limitUsd) || !Number.isFinite(remainingUsd)) return undefined;
+  const remaining = remainingUsd < 0.01 && remainingUsd > 0 ? `$${remainingUsd.toFixed(4)}` : `$${remainingUsd.toFixed(2)}`;
+  return `${warning ? "⚠ " : ""}${remaining} / $${limitUsd.toFixed(2)} mo`;
+}
+
 function creditColor(balanceUsd: number | undefined, theme: WithTheme["theme"]): string {
   if (balanceUsd === undefined || !Number.isFinite(balanceUsd)) return theme.muted;
   if (balanceUsd <= 0) return theme.danger;
@@ -55,6 +65,7 @@ export function GatewayStatusHeader({ theme, status, columns }: GatewayStatusHea
       : rawModel.replace(/^claude[-_]/, "");
 
   const creditChip = authed ? formatCreditBalanceChip(gw?.balanceUsd, gw?.sessionSpendUsd) : undefined;
+  const monthlyQuotaChip = authed ? formatMonthlyQuotaChip(gw?.monthlyLimitUsd, gw?.monthlyRemainingUsd, gw?.monthlyQuotaWarning) : undefined;
   const dreamStatus = status.dreaming;
   const dreamChip =
     dreamStatus === undefined
@@ -84,6 +95,12 @@ export function GatewayStatusHeader({ theme, status, columns }: GatewayStatusHea
           <>
             <Text color={theme.dim}>{" │ "}</Text>
             <Text color={creditColor(gw?.balanceUsd, theme)} bold>{creditChip}</Text>
+          </>
+        ) : null}
+        {monthlyQuotaChip !== undefined && !compact ? (
+          <>
+            <Text color={theme.dim}>{" │ "}</Text>
+            <Text color={gw?.monthlyQuotaWarning ? theme.warn : theme.muted}>{monthlyQuotaChip}</Text>
           </>
         ) : null}
         {dreamChip !== undefined && !compact ? (

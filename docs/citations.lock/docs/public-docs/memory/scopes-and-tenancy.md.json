@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/scopes-and-tenancy.md": {
-      "packages/cli/src/chat/agent-runtime.ts:967": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/chat/agent-runtime.ts:979": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/chat/chat-user-id.ts:69-106": [{ "text": "export function parseChatUserId(args: readonly string[]): ChatUserIdResolution {", "sha": "b9bc1fbd4d12" }],
       "packages/cli/src/chat/memory-tools.ts:249-250": [{ "text": "scope: userId !== undefined ? \"user\" : \"workspace\",", "sha": "f1ab9982b240" }],
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],

@@ -184,6 +184,7 @@ export interface CorePersonalToolOptions {
     // (undocumented)
     readonly maxStderrChars?: number;
     readonly maxStdoutChars?: number;
+    readonly pdfVisionModel?: ModelProvider;
     // (undocumented)
     readonly permissionController?: PermissionController;
     // (undocumented)
@@ -250,6 +251,15 @@ interface HandoffControlContext {
     readonly runId: string;
     readonly toAgentId: AgentId;
     readonly turn?: number;
+}
+
+// @public (undocumented)
+interface HandoffRequest {
+    readonly payload?: JsonObject;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly toAgentId: AgentId;
 }
 
 // @public
@@ -378,12 +388,22 @@ interface LearningSignal {
 // @public (undocumented)
 type LearningSignalKind = "user_correction" | "tool_success" | "tool_failure" | "preference" | "fact" | "procedure" | "safety";
 
+// @public
+interface LimitValue {
+    // (undocumented)
+    readonly source: ModelCapabilitySource;
+    // (undocumented)
+    readonly value: number;
+}
+
 // @public (undocumented)
 export function listBuiltInPersonalTools(filter?: BuiltInPersonalToolFilter): BuiltInPersonalToolDefinition[];
 
 // @public
 interface LoadedArtifact {
     readonly bytes: Uint8Array;
+    readonly declaredMimeType?: string;
+    readonly detectedMimeType?: string;
     readonly mimeType: string;
     readonly ref: ArtifactRef;
     readonly version: number;
@@ -408,7 +428,271 @@ type MessageRole = "system" | "user" | "assistant" | "tool" | "developer";
 type Modality = "text" | "image" | "audio" | "video" | "file" | "event" | "search_result";
 
 // @public (undocumented)
+interface ModelCapability {
+    readonly note?: string;
+    readonly observedAt?: string;
+    // (undocumented)
+    readonly source: ModelCapabilitySource;
+    // (undocumented)
+    readonly value: ModelCapabilityValue;
+}
+
+// @public
+type ModelCapabilityKey = "temperature" | "topP" | "stopSequences" | "seed" | "toolChoiceNone" | "parallelToolCalls" | "structuredOutput" | "jsonMode" | "promptCaching" | "serverSidePersistence" | "reasoningEffort" | "originalImageDetail" | "toolCalling" | "streaming" | "nonStreaming" | "reasoning" | "honorsMaxOutputTokens" | "visionInput" | "audioInput" | "videoInput" | "fileInput" | "interleavedThinking";
+
+// @public
+type ModelCapabilitySet = Readonly<Record<ModelCapabilityKey, ModelCapability>>;
+
+// @public
+type ModelCapabilitySource =
+/** prefix/family heuristic — lowest trust, only ever fills an `unknown` */
+"inferred"
+/** hand-curated in-repo model descriptor */
+| "builtin"
+/** models.dev ingest */
+| "catalog"
+/** context and output limits reported by the active provider account or server */
+| "provider"
+/** transport-wide default constraint */
+| "transport"
+/** endpoint constraint declared in-repo (a route forbids it) */
+| "endpoint"
+/** LEARNED from a classified provider rejection */
+| "probe"
+/** explicit user/operator override — may only ever narrow */
+| "user";
+
+// @public
+type ModelCapabilityValue = "yes" | "no" | "unknown";
+
+// @public
+interface ModelCitation {
+    readonly citedText?: string;
+    readonly documentIndex?: number;
+    readonly documentTitle?: string;
+    readonly end?: number;
+    readonly provider: string;
+    readonly searchResultIndex?: number;
+    readonly source?: string;
+    readonly start?: number;
+    readonly title?: string;
+    readonly type: string;
+    readonly url?: string;
+}
+
+// @public
+interface ModelDecline {
+    readonly category?: string;
+    readonly explanation?: string;
+    readonly kind: "classifier_refusal" | "content_blocked";
+    readonly providerReason: string;
+}
+
+// @public
+interface ModelLimits {
+    readonly contextTokens?: LimitValue;
+    readonly inputTokens?: LimitValue;
+    readonly outputTokens?: LimitValue;
+}
+
+// @public
+interface ModelLimits {
+    readonly requestBodyBytes?: LimitValue;
+}
+
+// @public (undocumented)
 type ModelName = string;
+
+// @public
+interface ModelProvider {
+    readonly [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]?: (map: ModelProviderPhysicalMapper) => ModelProvider;
+    readonly [OMEGA_MODEL_PROVIDER_SPEND_BINDING]?: ModelProviderSpendBinding;
+    readonly billing?: ModelProviderBilling;
+    readonly billingSource?: ModelProviderBillingSource;
+    readonly cacheWriteTtl?: "5m" | "1h";
+    readonly capabilities?: ModelCapabilitySet;
+    countTokens?(request: ModelRequest): Promise<{
+        readonly inputTokens: number;
+    }>;
+    generate(request: ModelRequest): Promise<ModelResponse>;
+    readonly hardBudget?: ModelProviderHardBudgetCapability;
+    readonly honorsMaxOutputTokens?: boolean;
+    readonly id: string;
+    readonly keepsTurnHints?: boolean;
+    readonly limits?: ModelLimits;
+    readonly requestModel?: string;
+    readonly route?: ModelRouteIdentity;
+    readonly smokeContract?: ModelProviderSmokeContract;
+    stream?(request: ModelRequest): AsyncIterable<ModelStreamEvent>;
+    readonly supports: readonly Modality[];
+    readonly toolResultMedia?: readonly Modality[] | undefined;
+}
+
+// @public
+type ModelProviderBilling = "free" | "paid";
+
+// @public
+type ModelProviderBillingSource = "managed" | "caller" | "unknown";
+
+// @public
+interface ModelProviderHardBudgetCapability {
+    // (undocumented)
+    estimateInputTokens(request: ModelRequest, options?: {
+        readonly requiresUsdPricing?: boolean;
+    }): number;
+}
+
+// @public (undocumented)
+type ModelProviderPhysicalMapper = (provider: ModelProvider) => ModelProvider;
+
+// @public
+interface ModelProviderSmokeContract {
+    readonly description: string;
+    // (undocumented)
+    expectedResponse(input: {
+        readonly prompt: string;
+        readonly expectedText: string;
+    }): string;
+}
+
+// @public (undocumented)
+interface ModelProviderSpendBinding {
+    // (undocumented)
+    readonly ledger: object;
+    // (undocumented)
+    readonly ledgerId: string;
+    // (undocumented)
+    readonly protocol: "omega-spend-budget/v1";
+}
+
+// @public
+interface ModelReasoningBlock {
+    readonly redacted?: boolean;
+    readonly text: string;
+}
+
+// @public (undocumented)
+interface ModelRequest {
+    readonly agent: AgentSpec;
+    readonly frequencyPenalty?: number;
+    readonly logprobs?: boolean;
+    readonly maxOutputTokens?: number;
+    readonly messages: Message[];
+    readonly metadata?: JsonObject;
+    readonly modalities: Modality[];
+    readonly openRouterAttribution?: {
+        readonly user?: string;
+        readonly sessionId?: string;
+    };
+    readonly outputByteLimit?: number;
+    readonly parallelToolCalls?: boolean;
+    readonly presencePenalty?: number;
+    readonly reasoningEffort?: string;
+    readonly runtimeContinuation?: "adversarial_verify";
+    readonly seed?: number;
+    readonly signal?: AbortSignal;
+    readonly speed?: "fast" | "standard";
+    readonly stop?: readonly string[];
+    readonly temperature?: number;
+    readonly thinkingBudget?: number;
+    readonly toolChoice?: ModelToolChoice;
+    readonly tools: ModelToolSchema[];
+    readonly topLogprobs?: number;
+    readonly topP?: number;
+    readonly truncation?: "auto" | "disabled" | undefined;
+}
+
+// @public (undocumented)
+interface ModelRequest {
+    readonly mcpApprover?: (ask: {
+        readonly server: string;
+        readonly tool: string;
+        readonly arguments: string;
+        readonly id: string;
+    }) => Promise<{
+        readonly approved: boolean;
+        readonly reason?: string;
+        readonly shareReason?: boolean;
+    }>;
+    readonly promptCache?: {
+        readonly key?: string;
+        readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];
+    };
+    readonly responseFormat?: ModelResponseFormat;
+    readonly responsesChain?: {
+        readonly previousResponseId?: string;
+        readonly newMessagesFrom?: number;
+    };
+    readonly toolSearch?: "regex" | "bm25";
+}
+
+// @public
+interface ModelResponse {
+    readonly citations?: readonly ModelCitation[];
+    readonly content: string | ContentPart[];
+    readonly decline?: ModelDecline;
+    readonly gatewayEvidence?: OneKeyGatewayEvidence;
+    readonly handoff?: HandoffRequest;
+    readonly learningSignals?: LearningSignal[];
+    readonly logprobs?: readonly {
+        readonly token: string;
+        readonly logprob: number;
+        readonly topLogprobs?: readonly {
+            readonly token: string;
+            readonly logprob: number;
+        }[];
+    }[];
+    readonly metadata?: JsonObject;
+    readonly raw?: unknown;
+    readonly reasoning?: readonly ModelReasoningBlock[];
+    readonly toolCalls?: ToolCall[];
+    readonly truncation?: ModelTruncation;
+    readonly usage?: ModelUsage;
+}
+
+// @public
+interface ModelResponseFormat {
+    readonly description?: string;
+    readonly name: string;
+    readonly schema: JsonObject;
+    // (undocumented)
+    readonly type: "json_schema";
+}
+
+// @public
+interface ModelRouteIdentity {
+    readonly accountId?: string;
+    // (undocumented)
+    readonly endpointId: string;
+    // (undocumented)
+    readonly modelId: string;
+    // (undocumented)
+    readonly providerId: string;
+}
+
+// @public
+interface ModelStreamEvent {
+    readonly content?: string | ContentPart[];
+    readonly error?: string;
+    readonly gatewayEvidence?: OneKeyGatewayEvidence;
+    readonly handoff?: HandoffRequest;
+    readonly kind: ModelStreamEventKind;
+    readonly learningSignal?: LearningSignal;
+    readonly metadata?: JsonObject;
+    readonly raw?: unknown;
+    readonly response?: ModelResponse;
+    readonly toolCall?: ToolCall;
+    readonly toolCallDelta?: ToolCallDelta;
+}
+
+// @public (undocumented)
+type ModelStreamEventKind = "model.stream.started" | "model.stream.raw" | "model.stream.delta" | "model.stream.truncated" | "model.stream.reasoning" | "model.stream.tool_call_delta" | "model.stream.tool_call" | "model.stream.handoff" | "model.stream.learning_signal" | "model.stream.completed" | "model.stream.retracted" | "model.stream.failed";
+
+// @public
+type ModelToolChoice = "auto" | "none" | "required" | {
+    readonly type: "tool";
+    readonly name: ToolName;
+};
 
 // @public
 interface ModelToolSchema {
@@ -420,8 +704,35 @@ interface ModelToolSchema {
     readonly name: ToolName;
 }
 
+// @public
+interface ModelTruncation {
+    readonly kind: "context_window" | "max_tokens";
+    readonly providerReason: string;
+}
+
+// @public
+interface ModelUsage {
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
+    readonly compactionOutputTokens?: number;
+    readonly costUsd?: number;
+    readonly inputTokens?: number;
+    readonly outputTokens?: number;
+    readonly providerReportedByok?: boolean;
+    readonly providerReportedCost?: number;
+    readonly reasoningTokens?: number;
+    readonly totalTokens?: number;
+}
+
 // @public (undocumented)
 export const OMEGA_BUILTIN_PERSONAL_TOOLS: readonly BuiltInPersonalToolDefinition[];
+
+// @public
+const OMEGA_MODEL_PROVIDER_PHYSICAL_MAP: unique symbol;
+
+// @public
+const OMEGA_MODEL_PROVIDER_SPEND_BINDING: unique symbol;
 
 // @public
 type OmegaReliabilityDisposition = "forgiving" | "fail_fast";
@@ -431,6 +742,16 @@ interface OmegaReliabilityPolicy {
     readonly default?: OmegaReliabilityDisposition;
     readonly perTool?: Readonly<Record<string, OmegaReliabilityDisposition>>;
 }
+
+// @public
+type OneKeyGatewayEvidence = {
+    readonly dispatched: true | false | "unknown";
+    readonly final?: true;
+    readonly replayForbidden?: true;
+    readonly contextRefit?: "http400-authoritative-false";
+    readonly requestId?: string;
+    readonly clientRequestId?: string;
+};
 
 // @public
 interface PermissionApprovalHandlerOptions {
@@ -780,6 +1101,7 @@ interface SandboxCommandResult {
     readonly cancelled?: boolean;
     readonly confinementKill?: "hidden-socket-recreated" | "socket-watch-failed";
     readonly exitCode: number;
+    readonly signal?: string;
     readonly stderr: string;
     readonly stderrTotalBytes?: number;
     readonly stdout: string;
@@ -844,6 +1166,8 @@ interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
     readonly containerWorkspaceRoot?: string;
+    readonly dockerNetwork?: string;
+    readonly dockerSocket?: "host";
     readonly egressAllowlist?: readonly string[];
     readonly env?: Record<string, string>;
     readonly image?: string;
@@ -855,6 +1179,7 @@ interface SandboxPolicy {
     readonly root?: string;
     readonly secretEnv?: string[];
     readonly timeoutMs?: number;
+    readonly trustedCommandLines?: string[];
 }
 
 // @public
@@ -1038,6 +1363,14 @@ interface ToolCall {
     readonly id: string;
     readonly name: ToolName;
     readonly providerMetadata?: JsonValue;
+}
+
+// @public
+interface ToolCallDelta {
+    readonly argumentsDelta: string;
+    readonly id?: string;
+    readonly index: number;
+    readonly name?: string;
 }
 
 // @public

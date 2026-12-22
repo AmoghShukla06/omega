@@ -700,7 +700,7 @@ In `@omega/bench`, `feedWeakTaskOutcomesToLearning` does the first for an offici
 
 <details><summary>Source</summary>
 
-`packages/core/src/benchmark-learning-bridge.ts:67-103`, `packages/core/src/learning.ts:7327-7335`, `packages/core/src/workflow-dispatch-policy-receipts.ts:61-105`, `packages/core/src/workflow-dispatch-policy-receipts.ts:177-209`, `packages/bench/src/weak-task-feeder.ts:63-88`.
+`packages/core/src/benchmark-learning-bridge.ts:67-103`, `packages/core/src/learning.ts:7330-7338`, `packages/core/src/workflow-dispatch-policy-receipts.ts:61-105`, `packages/core/src/workflow-dispatch-policy-receipts.ts:177-209`, `packages/bench/src/weak-task-feeder.ts:63-88`.
 
 </details>
 

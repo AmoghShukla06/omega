@@ -30,8 +30,8 @@
       "packages/core/src/models.ts:7232": [{ "text": "* Build a {@link ModelProvider} from a `vendor:model` string (e.g. `openai:gpt-4o-mini`,", "sha": "e2837f85eb1e" }],
       "packages/core/src/models.ts:7267": [{ "text": "", "sha": "e3b0c44298fc" }, { "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/models.ts:7273-7289": [{ "text": "", "sha": "359aa9f34825" }],
-      "packages/core/src/runtime.ts:2053-2068": [{ "text": "* The verifier tries to refute the answer. When it finds a concrete flaw, the agent gets the flaw", "sha": "e96f8a6f46bc" }],
-      "packages/core/src/runtime.ts:5017-5024": [{ "text": "// can pass ONLY this turn's rot signals to the monitor.", "sha": "7418ec13bdbc" }]
+      "packages/core/src/runtime.ts:2055-2070": [{ "text": "* The verifier tries to refute the answer. When it finds a concrete flaw, the agent gets the flaw", "sha": "e96f8a6f46bc" }],
+      "packages/core/src/runtime.ts:5050-5057": [{ "text": "// can pass ONLY this turn's rot signals to the monitor.", "sha": "7418ec13bdbc" }]
     }
   }
 }

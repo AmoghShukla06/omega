@@ -114,7 +114,7 @@ async function serve(options: { dm?: boolean; startError?: string; refuseUpdate?
   const store = options.restartable === true ? await StudioDevStore.open({ location: path.join(dir, "inbox.sqlite") }) : undefined;
   if (store !== undefined) cleanups.push(async () => { store.close(); });
   const make = (): Mount => createSlackChannelMount({ deploymentId: "fixture-deployment", entryId: "greet", teamId: "T0FIXTURE", appId: "A-fixture",
-    botUserId: "U-bot", allowedChannels: ["C-fixture"], allowedUsers: ["U0FIXTURE"], ...(options.dm ? { allowDirectMessages: true } : {}),
+    botUserId: "U-bot", requireMention: false, allowedChannels: ["C-fixture"], allowedUsers: ["U0FIXTURE"], ...(options.dm ? { allowDirectMessages: true } : {}),
     signingSecretRef: { env: "FIXTURE_SLACK_SIGNING_SECRET" }, botTokenRef: { env: "FIXTURE_SLACK_BOT_TOKEN" }, apiBaseUrl: `http://127.0.0.1:${slackPort}/api/` },
     { env: { FIXTURE_SLACK_SIGNING_SECRET: signingSecret, FIXTURE_SLACK_BOT_TOKEN: botToken }, upstream: { host: "127.0.0.1", port, token: upstreamToken }, draining: () => false,
       // The fixture fakes the clock, which the shared workspace caps do not follow: the cadences stay, the caps are off.

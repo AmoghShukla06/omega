@@ -862,7 +862,7 @@ forge a second log record — removed (`:159-172`). `x::y\nz` becomes `x_yz`.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/source-pull.ts:174-176`, `packages/memory/src/ingest/source-pull.ts:188-188`.
+`packages/memory/src/ingest/source-pull.ts:174-176`, `packages/memory/src/ingest/source-pull.ts:179-179`.
 
 </details>
 

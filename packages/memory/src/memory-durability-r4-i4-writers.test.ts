@@ -120,7 +120,12 @@ function publishProblems(dir: string, target: string, expectDirectoryFlush = tru
   if (publishes.length === 0) return [`no rename or link onto ${path.basename(target)} was observed`];
   for (const publish of publishes) {
     const temp = path.basename(publish.path);
-    const opens = calls.log.filter((call) => call.fn === "open" && call.path === publish.path);
+    const opens = calls.log.filter(
+      (call) =>
+        call.fn === "open" &&
+        (call.path === publish.path ||
+          (/^\/proc\/self\/fd\/\d+\//.test(call.path) && path.basename(call.path) === temp))
+    );
     const flagged = opens.some((open) => typeof open.flags === "number" && (open.flags & constants.O_CREAT) !== 0 && (open.flags & constants.O_EXCL) !== 0 && (open.flags & constants.O_NOFOLLOW) !== 0);
     if (!flagged) problems.push(`temp ${temp} was opened with flags ${JSON.stringify(opens.map((open) => open.flags))}, not numeric O_CREAT|O_EXCL|O_NOFOLLOW`);
     const suffix = temp.startsWith(path.basename(target)) ? temp.slice(path.basename(target).length) : temp;
@@ -128,7 +133,9 @@ function publishProblems(dir: string, target: string, expectDirectoryFlush = tru
     if (path.dirname(publish.path) !== dir) problems.push(`temp ${temp} is not inside the store dir`);
     if (expectDirectoryFlush) {
       const at = calls.log.indexOf(publish);
-      const flushed = calls.log.slice(at + 1).some((call) => call.fn === "open" && call.path === dir);
+      const flushed = calls.log.slice(at + 1).some(
+        (call) => call.fn === "open" && (call.path === dir || /^\/proc\/self\/fd\/\d+\/\.$/.test(call.path))
+      );
       if (!flushed) problems.push(`the store dir was not opened for a flush after the publish of ${temp}`);
     }
   }

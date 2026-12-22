@@ -651,7 +651,7 @@ describe("SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat pri
       // The Gemini API lists no price for gemini-3.5-flash, though Vertex AI does.
       { spec: "google:gemini-3.5-flash", route: { providerId: "google", endpointId: "generate-content", modelId: "gemini-3.5-flash" }, reason: CHAT_NO_LIST_PRICE_REASON },
       // A model on Ollama is not priced as OpenRouter's, whatever its name.
-      { spec: "ollama:google/gemini-3.5-flash", route: { providerId: "ollama", endpointId: "chat-completions", modelId: "google/gemini-3.5-flash" }, reason: CHAT_NO_LIST_PRICE_REASON },
+      { spec: "ollama:google/gemini-3.5-flash", route: { providerId: "ollama", endpointId: "chat-completions", modelId: "google/gemini-3.5-flash" }, reason: "local usage · unpriced" },
       // A ChatGPT-account login is billed by the plan, by its endpoint, even for a model the list prices.
       { spec: "openai:gpt-4o", route: { providerId: "openai", endpointId: "codex", modelId: "gpt-4o" }, reason: CHAT_PLAN_BILLED_REASON },
       // The gateway bills each call itself, and a society call carries no record of what it billed.

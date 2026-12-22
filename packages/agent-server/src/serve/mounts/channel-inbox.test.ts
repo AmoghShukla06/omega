@@ -497,7 +497,7 @@ async function fixture(channel: Channel, maxItems?: number) {
   async function open(store: StudioDevStore) {
     const inbox = new ChannelInbox({ store, now: () => state.now, ...(maxItems === undefined ? {} : { maxItems }) });
     const options = { inbox, upstream, draining: () => false };
-    const mount = channel === "slack" ? createSlackChannelMount({ deploymentId: "deployment-one", entryId: "greet", teamId: "team-one", appId: "app-one", botUserId: "bot-one",
+    const mount = channel === "slack" ? createSlackChannelMount({ deploymentId: "deployment-one", entryId: "greet", teamId: "team-one", appId: "app-one", botUserId: "bot-one", requireMention: false,
       allowedChannels: ["channel-one"], allowedUsers: ["user-one"], indicators: false, signingSecretRef: { env: "FIXTURE_SIGNING" }, botTokenRef: { env: "FIXTURE_BOT" }, apiBaseUrl: slackBase + "/" },
       { ...options, env: { FIXTURE_SIGNING: credential, FIXTURE_BOT: credential } })
       : channel === "gmail" ? createGmailChannelMount({ deploymentId: "deployment-one", entryId: "greet", address: "agent@example.test", allowedSenders: ["ada@example.test"],

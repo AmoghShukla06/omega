@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/evals-and-releases.md": {
-      "packages/cli/src/cli-main.ts:8664-8674": [{ "text": "writeJson({", "sha": "d193d5bc9909" }],
-      "packages/cli/src/cli-main.ts:8719-8738": [{ "text": "...input.result.turnResults.map((turn) => {", "sha": "27eb544c7599" }],
+      "packages/cli/src/cli-main.ts:8670-8680": [{ "text": "writeJson({", "sha": "d193d5bc9909" }],
+      "packages/cli/src/cli-main.ts:8725-8744": [{ "text": "...input.result.turnResults.map((turn) => {", "sha": "27eb544c7599" }],
       "packages/cli/src/contract-registries.ts:143-156": [{ "text": "export async function projectRuntimeCapabilities(input: {", "sha": "739f39f37882" }],
       "packages/cli/src/eval-ci-gate.ts:45-46": [{ "text": "export function evalSuiteExitCode(result: EvalSuiteResult, failOnRegression: boolean): number {", "sha": "971d2f080a30" }],
       "packages/cli/src/release-command.ts:1440-1443": [{ "text": "const refusal = await agentReleasePromotionRefusal(release, environment ?? release.environment, valueAfter(args, \"--capabilities\"));", "sha": "0297c0c7c515" }],
@@ -12,8 +12,8 @@
       "packages/cli/src/release-command.ts:1519-1534": [{ "text": "payload: {", "sha": "d454e3ef2aca" }],
       "packages/cli/src/release-command.ts:244-248": [{ "text": "// A blocked release (or a failed online-eval window) exits 1 so CI cannot", "sha": "3477cfe63fed" }],
       "packages/cli/src/release-command.ts:591": [{ "text": "return release.status === \"blocked\" ? 1 : 0;", "sha": "0878d2c0bc33" }],
-      "packages/core/src/agent-contract.ts:1017-1034": [{ "text": "function resolveTools(", "sha": "51e8bd717ea3" }],
-      "packages/core/src/agent-contract.ts:482": [{ "text": "throw markCoreRefusal(new Error(`Agent contract blocked:\\n${errors.map((issue) => `${issue.path}: ${issue.message}`).join(\"\\n\")}`), \"setup\");", "sha": "4c03806df881" }],
+      "packages/core/src/agent-contract.ts:1018-1035": [{ "text": "function resolveTools(", "sha": "51e8bd717ea3" }],
+      "packages/core/src/agent-contract.ts:483": [{ "text": "throw markCoreRefusal(new Error(`Agent contract blocked:\\n${errors.map((issue) => `${issue.path}: ${issue.message}`).join(\"\\n\")}`), \"setup\");", "sha": "4c03806df881" }],
       "packages/core/src/eval-judge-validation.ts:12-36": [{ "text": "export function validateEvalJudges(value: unknown, path: string): void {", "sha": "9bedb7cae03a" }],
       "packages/core/src/eval-judge-validation.ts:68-76": [{ "text": "export function toolSequenceMode(value: JsonValue | undefined, path: string): ToolSequenceMode {", "sha": "ee3212a1c7a7" }],
       "packages/core/src/eval-suite-keys.ts:4-49": [{ "text": "export function assertNoJudgesKeyTypo(value: object, path: string): void {", "sha": "3d54a2e2c981" }],

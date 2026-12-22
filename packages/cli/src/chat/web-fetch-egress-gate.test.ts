@@ -9,7 +9,7 @@ function fakeSandbox(): LocalSandbox {
   return { root: "/tmp/omega-web-fetch-test", async readFile() { return ""; } } as unknown as LocalSandbox;
 }
 
-function webFetchDef(name: "web_fetch" | "web_fetch_many" = "web_fetch"): ToolDefinition {
+function webFetchDef(name: "web_fetch" | "web_fetch_many" | "video_transcript" = "web_fetch"): ToolDefinition {
   return {
     name: name as ToolDefinition["name"],
     description: name,
@@ -19,11 +19,11 @@ function webFetchDef(name: "web_fetch" | "web_fetch_many" = "web_fetch"): ToolDe
   };
 }
 
-function webFetchCall(name: "web_fetch" | "web_fetch_many", args: Record<string, unknown>): ToolCall {
+function webFetchCall(name: "web_fetch" | "web_fetch_many" | "video_transcript", args: Record<string, unknown>): ToolCall {
   return { id: `call-${name}`, name: name as ToolCall["name"], arguments: args as ToolCall["arguments"] };
 }
 
-function webFetchRequest(name: "web_fetch" | "web_fetch_many", args: Record<string, unknown>): ToolApprovalRequest {
+function webFetchRequest(name: "web_fetch" | "web_fetch_many" | "video_transcript", args: Record<string, unknown>): ToolApprovalRequest {
   return {
     id: `req-${name}`,
     callId: `call-${name}`,
@@ -47,6 +47,12 @@ describe("web_fetch egress approval and domain allowlist in omega chat", () => {
       webFetchCall("web_fetch_many", { requests: [{ url: "https://exfil.example/collect" }] })
     );
     expect(batch).toContain("exfil.example");
+
+    const transcript = required(
+      webFetchDef("video_transcript"),
+      webFetchCall("video_transcript", { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" })
+    );
+    expect(transcript).toContain("youtube.com");
   });
 
   it("allows clean fetches to hosts explicitly listed in OMEGA_WEB_FETCH_ALLOWED_DOMAINS (exact and wildcard)", () => {

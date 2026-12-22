@@ -184,7 +184,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1503-1522`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1573`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1505-1524`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1575`).
 
 </details>
 
@@ -223,7 +223,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:621-623`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:31-48`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:177-178`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1483-1487`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1500-1519`), `omega web` mirrors that (`packages/cli/src/web-command.ts:154-169`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:376-382`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:193-204`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:230-233`, `packages/cli/src/chat/config.ts:463`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1556`, `packages/core/src/default-trace-sink.ts:407-422`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:621-623`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:31-48`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:177-178`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1544-1548`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1502-1521`), `omega web` mirrors that (`packages/cli/src/web-command.ts:156-171`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:376-382`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:193-204`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:230-233`, `packages/cli/src/chat/config.ts:529`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1558`, `packages/core/src/default-trace-sink.ts:407-422`).
 
 </details>
 
@@ -539,7 +539,7 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
 
 <details><summary>Source</summary>
 
-The bind default and the warning: `packages/cli/src/web-command.ts:387`, `packages/cli/src/web-command.ts:1833-1848`. The signal handler: `packages/cli/src/web-command.ts:1889-1903`; the close: `packages/cli/src/web-command.ts:637-639`.
+The bind default and the warning: `packages/cli/src/web-command.ts:393`, `packages/cli/src/web-command.ts:1853-1868`. The signal handler: `packages/cli/src/web-command.ts:1909-1923`; the close: `packages/cli/src/web-command.ts:649-651`.
 
 </details>
 
@@ -631,9 +631,9 @@ Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config'
 
 > [!WARNING]
 > **Limits.**
-> - CI builds and runs the CLI image; it does not build the multinode or compose images.
+> - Docker CI builds and smoke-starts the six-image Compose stack and the multinode reference image. The multinode image is built from source and is not published.
 > - The image is a CLI. Its `omega serve` serves a Studio project, not the Omega runtime API. [Self-hosting](self-hosting.md)
-> - Prebuilt release images (`omega-server`, `omega-studio`, `omega-cli`, `omega-sandbox`, `omega-computer`) are published on GitHub Container Registry (`ghcr.io/future-agi/omega-*`) for release tags; the multinode example image is built from source.
+> - Prebuilt release images (`omega-server`, `omega-studio`, `omega-cli`, `omega-sandbox`, `omega-computer`) are published on GitHub Container Registry (`ghcr.io/future-agi/omega-*`) for release tags.
 
 ## Related
 

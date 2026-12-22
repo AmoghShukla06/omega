@@ -1,4 +1,5 @@
-import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type ModelContextWindow, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type ModelContextWindow, type SandboxConfinementReport, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import type { GatewayMonthlyQuota } from "../gateway-auth-store.js";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
@@ -70,6 +71,7 @@ import { isMaintainerCommandHidden } from "./command-retirement.js";
 import type { ChatTeamCommandReference } from "./subagents.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
 import { buildChatSharedHealthRef } from "./shared-health.js";
+import type { DiagnosticPerfReport } from "./local-diagnostics.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
 import { confinementReportUnconfined } from "./shell-confinement-posture.js";
 import {
@@ -87,8 +89,16 @@ export interface ChatStatusBackgroundTask {
   readonly completedAt?: string;
   readonly result?: string;
   readonly error?: string;
+  readonly recoveryPatch?: { readonly path: string; readonly createdAt: string; readonly files: number; readonly bytes: number };
   readonly executionReceipt?: BackgroundExecutionReceipt;
   readonly origin?: ChatBackgroundTaskOrigin;
+  readonly baseBehind?: {
+    readonly mergedLaneId: string;
+    readonly branch: string;
+    readonly commit: string;
+    readonly paths: readonly string[];
+    readonly overlaps: boolean;
+  };
   /** Only its size reaches `/tasks --json`; the transcript itself never does. */
   readonly transcript?: { readonly messages: readonly unknown[] };
   readonly workflowRun?: import("./background-workflow-ref.js").ChatBackgroundWorkflowRunRef;
@@ -1954,6 +1964,8 @@ export interface ChatSessionStatus {
   readonly projectId: string;
   readonly workspaceRoot: string;
   readonly profile?: ChatProfileSelection;
+  /** Directory containing transcripts, memory, and local chat state. */
+  readonly stateDirectory?: string;
   readonly turns: number;
   readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[]; readonly usage?: ChatSessionUsageBreakdown | undefined };
   readonly operator: ChatOperatorSnapshot;
@@ -1961,6 +1973,9 @@ export interface ChatSessionStatus {
   readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
   readonly trajectDb?: Pick<TrajectDbBridgeStatus, "mode" | "connected" | "url" | "recallEnabled" | "totalTrajectories">;
   readonly livingMemory?: LivingMemoryTelemetry;
+  /** Live shell/file-tool enforcement, so /status names unavailable shell confinement. */
+  readonly sandbox?: SandboxConfinementReport;
+  readonly monthlyQuota?: GatewayMonthlyQuota;
 }
 
 export interface ChatStatusOperatorLoop {
@@ -2072,6 +2087,7 @@ export function formatSessionStatus(
         project: status.projectId,
         workspace: status.workspaceRoot,
         ...(status.profile !== undefined ? { profile: status.profile } : {}),
+        ...(status.stateDirectory !== undefined ? { stateDirectory: status.stateDirectory } : {}),
         turns: status.cost.outcomes?.submitted ?? status.turns,
         ...(status.cost.outcomes ? { outcomes: status.cost.outcomes } : {}),
         cost: {
@@ -2083,6 +2099,8 @@ export function formatSessionStatus(
         ...(status.verifyTree !== undefined ? { verifyTree: status.verifyTree } : {}),
         ...(status.trajectDb !== undefined ? { trajectDb: status.trajectDb } : {}),
         ...(status.livingMemory !== undefined ? { livingMemory: status.livingMemory } : {}),
+        ...(status.sandbox !== undefined ? { sandbox: status.sandbox } : {}),
+        ...(status.monthlyQuota !== undefined ? { monthlyQuota: status.monthlyQuota } : {}),
         ...(status.mcpSmartRouting?.active === true ? { mcpSmartRouting: status.mcpSmartRouting } : {}),
         operatorLoop,
         liveTerminalUx
@@ -2097,6 +2115,7 @@ export function formatSessionStatus(
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
     ...(status.profile !== undefined ? [`  profile: ${status.profile.name} · source: ${status.profile.source}`] : []),
+    ...(status.stateDirectory !== undefined ? [`  state: ${status.stateDirectory}`] : []),
     status.cost.outcomes ? `  ${outcomeLine(status.cost.outcomes)}\n  ${costLine}` : `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
     ...(status.verifyTree !== undefined
@@ -2110,6 +2129,12 @@ export function formatSessionStatus(
       : []),
     ...(status.livingMemory !== undefined
       ? [`  ${formatLivingMemoryStatusLine(status.livingMemory)}`]
+      : []),
+    ...(status.sandbox !== undefined
+      ? [`  sandbox: ${status.sandbox.shell.writeConfinement === "enforced" ? `shell writes confined by ${status.sandbox.shell.mechanism}` : "shell confinement unavailable — shell reads and writes can leave the workspace"}; shell reads not confined`]
+      : []),
+    ...(status.monthlyQuota !== undefined
+      ? [`  monthly headroom: $${status.monthlyQuota.remainingUsd.toFixed(2)} of $${status.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${status.monthlyQuota.source}${status.monthlyQuota.warning ? " · warning" : ""}`]
       : []),
     ...(status.mcpSmartRouting?.active === true
       ? [`  mcp routing: ${status.mcpSmartRouting.receipt}`]
@@ -2172,6 +2197,7 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     costBudgetUsd: input.config.costBudgetUsd,
     terminalPreferences: input.config.terminalPreferences,
     setupCompletedAt: input.config.setup?.completedAt,
+    shellEnvironment: input.config.setup?.shellEnvironment,
     mcpServers: (input.config.mcpServers ?? []).map((server) => ({
       name: server.name,
       transport: server.url !== undefined ? (server.transport === "sse" || server.transport === "auto" ? server.transport : "http") : "stdio",
@@ -2216,6 +2242,9 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     input.config.costBudgetUsd !== undefined ? `    config USD budget  : ${input.config.costBudgetUsd}` : undefined,
     input.config.terminalPreferences !== undefined ? `    config terminal    : ${formatTerminalPreferencesOneLine(input.config.terminalPreferences)}` : undefined,
     input.config.setup?.completedAt !== undefined ? `    config setup       : completed ${input.config.setup.completedAt}` : undefined,
+    input.config.setup?.shellEnvironment !== undefined
+      ? `    config shell env  : ${input.config.setup.shellEnvironment.kind}${input.config.setup.shellEnvironment.path !== undefined ? ` (${input.config.setup.shellEnvironment.path})` : ""}`
+      : undefined,
     input.mcpServerCount > 0 ? `    config MCP servers : ${input.mcpServerCount}` : undefined
   ].filter((line): line is string => line !== undefined);
   return [
@@ -2916,6 +2945,7 @@ export interface ChatUsageStatusInput {
     readonly remainingTokens?: number;
     readonly resetAtMs?: number;
   };
+  readonly monthlyQuota?: GatewayMonthlyQuota;
   readonly health?: ChatHealthSnapshot;
 }
 
@@ -2953,6 +2983,7 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     },
     backgroundTasks: background,
     ...(input.providerUsage !== undefined ? { providerUsage: input.providerUsage } : {}),
+    ...(input.monthlyQuota !== undefined ? { monthlyQuota: input.monthlyQuota } : {}),
     ...(input.health !== undefined ? {
       health: input.health,
       sharedHealth: buildChatSharedHealthRef(input.health)
@@ -2976,6 +3007,9 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
       `${input.providerUsage.remainingTokens !== undefined ? ` · ${input.providerUsage.remainingTokens}${input.providerUsage.limitTokens !== undefined ? ` of ${input.providerUsage.limitTokens}` : ""} tokens` : ""}` +
       `${input.providerUsage.resetAtMs !== undefined ? ` · resets ${new Date(input.providerUsage.resetAtMs).toISOString()}` : ""}`
     ] : []),
+    ...(input.monthlyQuota !== undefined
+      ? [`    monthly headroom  : $${input.monthlyQuota.remainingUsd.toFixed(2)} of $${input.monthlyQuota.ceilingUsd.toFixed(2)} remaining · ${input.monthlyQuota.source}${input.monthlyQuota.warning ? " · warning" : ""}`]
+      : []),
     ...(input.health !== undefined ? [`    health            : ${input.health.status} · ${input.health.healthId}`] : []),
     ""
   ].join("\n");
@@ -4076,6 +4110,51 @@ export function formatDoctorStatus(input: ChatDoctorStatusInput): string {
   ].join("\n");
 }
 
+function formatPerfMillis(value: number | undefined): string {
+  return value === undefined ? "n/a" : `${value}ms`;
+}
+
+/** Format the opt-in, machine-local timing receipt. No provider or prompt data is shown. */
+export function formatDiagnosticPerfStatus(report: DiagnosticPerfReport, json: boolean): string {
+  const payload = {
+    protocol: "omega-chat-perf/v1",
+    enabled: report.enabled,
+    chainOk: report.chainOk,
+    recentSamples: report.samples,
+    currentSession: report.currentSession,
+    baseline: report.baseline,
+    ...(report.p95DeltaMs !== undefined ? { p95DeltaMs: report.p95DeltaMs } : {}),
+    contextHigh: report.contextHigh,
+    ...(report.hint !== undefined ? { hint: report.hint } : {})
+  };
+  if (json) return `${JSON.stringify({ perf: payload })}\n`;
+  if (!report.enabled) {
+    return ["", "  perf:", "    diagnostics  off — run /privacy diagnostics on to record local turn timings", ""].join("\n");
+  }
+  if (!report.chainOk) {
+    return ["", "  perf:", "    diagnostics  history is untrusted; no samples shown", ""].join("\n");
+  }
+  const samples = report.samples.length === 0
+    ? ["    recent       no settled turns recorded yet"]
+    : [
+        `    recent       ${report.samples.length} sample(s), newest first`,
+        ...report.samples.map((sample) => [
+          `      ${sample.createdAt} · ${sample.version} · ${sample.durationMs}ms`,
+          `        tools=${sample.toolCount} (${sample.toolTimeMs}ms observed) · context=${sample.context.pct}%${sample.context.estimated ? " estimated" : ""}${sample.ttftMs !== undefined ? ` · ttft=${sample.ttftMs}ms` : ""}`
+        ].join("\n"))
+      ];
+  return [
+    "",
+    "  perf:",
+    `    session      ${report.currentSession.count} sample(s) · median ${formatPerfMillis(report.currentSession.medianMs)} · p95 ${formatPerfMillis(report.currentSession.p95Ms)}`,
+    `    baseline     ${report.baseline.count} sample(s) · median ${formatPerfMillis(report.baseline.medianMs)} · p95 ${formatPerfMillis(report.baseline.p95Ms)}`,
+    ...(report.p95DeltaMs !== undefined ? [`    comparison   p95 ${report.p95DeltaMs >= 0 ? "+" : ""}${report.p95DeltaMs}ms versus baseline`] : []),
+    ...samples,
+    ...(report.hint !== undefined ? [`    hint         ${report.hint}`] : []),
+    ""
+  ].join("\n");
+}
+
 export interface ChatDebugStatusInput {
   readonly json: boolean;
   readonly sessionId: string;
@@ -4257,8 +4336,10 @@ export function taskSnapshot(task: ChatStatusBackgroundTask): JsonObject {
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
+    ...(task.recoveryPatch !== undefined ? { recoveryPatch: task.recoveryPatch as unknown as JsonObject } : {}),
     ...(task.executionReceipt !== undefined ? { executionReceipt: task.executionReceipt as unknown as JsonObject } : {}),
     ...(task.origin !== undefined ? { origin: task.origin as unknown as JsonObject } : {}),
+    ...(task.baseBehind !== undefined ? { baseBehind: task.baseBehind as unknown as JsonObject } : {}),
     ...(task.artifact !== undefined ? { artifact: task.artifact as unknown as JsonObject } : {}),
     ...(task.transcript !== undefined ? { transcriptMessages: task.transcript.messages.length } : {}),
     ...(task.workflowRun !== undefined ? { workflowRun: workflowRunSnapshot(task.workflowRun) } : {})

@@ -30,6 +30,7 @@ import { buildToolCapableSocietyMemberAgent, memberSafeTools } from "../society/
 import { resolveChatForgedToolStorePath } from "./chat-forge-wiring.js";
 import { resolveSessionStorePath } from "./session-controls.js";
 import { resolveChatToolSurface } from "./tool-surface.js";
+import { createChatVisualizationTool } from "./viz-tool.js";
 
 /** The `OMEGA_CHAT_TOOL_SURFACE=full` opt-out: every tool shown, every organ's guidance in the prompt. */
 function fullSurface(tools: readonly ToolDefinition[]) {
@@ -369,6 +370,23 @@ describe("chat agent runtime helpers", () => {
     );
   });
 
+  it("creates a visualization tool on the normal chat surface", () => {
+    const provider: ModelProvider = {
+      id: "fake-provider",
+      supports: ["text"],
+      generate: async () => ({ content: "" }),
+    };
+    const tool = createChatVisualizationTool(provider);
+
+    expect(tool.name).toBe("create_visualization");
+    expect(tool.inputSchema.required).toEqual(["prompt"]);
+    expect(tool.mutating).toBe(true);
+    expect(tool.annotations).toMatchObject({
+      approval: { mode: "always" },
+    });
+    expect(chatTools(provider).filter((candidate) => candidate.name === tool.name)).toHaveLength(1);
+  });
+
   it("keeps chat-memory, chat-sessions, and forged-tools isolated per workspace when OMEGA_HOME is set", () => {
     const sharedHomeEnv: NodeJS.ProcessEnv = { OMEGA_HOME: "/home/u/.omega" };
     const projA = "/work/projA";
@@ -406,6 +424,19 @@ describe("chat agent runtime helpers", () => {
       path: path.resolve(projA, "custom/forge.json"),
       explicit: true
     });
+  });
+
+  it("keys public state roots by the absolute workspace path", () => {
+    const env: NodeJS.ProcessEnv = { OMEGA_STATE_DIR: "/tmp/omega-state" };
+    const memory = resolveMemoryStorePath([], "/work/projA", env);
+    const session = resolveSessionStorePath([], "/work/projA", env);
+    expect(memory).toMatch(/^\/tmp\/omega-state\/projects\/[0-9a-f]{16}\/chat-memory\.json$/u);
+    expect(session).toBe(path.join(path.dirname(memory), "chat-sessions.json"));
+    expect(resolveMemoryStorePath([], "/work/projB", env)).not.toBe(memory);
+
+    // XDG_STATE_HOME alone keeps the workspace default, so existing history stays where it was.
+    const xdg = { XDG_STATE_HOME: "/tmp/xdg-state" } as NodeJS.ProcessEnv;
+    expect(resolveMemoryStorePath([], "/work/projA", xdg)).toBe(path.join("/work/projA", ".omega", "chat-memory.json"));
   });
 
   it("constructs exactly one delegate_to_society tool, wired or unwired", () => {

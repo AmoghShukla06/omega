@@ -82,6 +82,33 @@ function modelLabel(model: string): string {
   return bare.replace(/^claude[-_]/, "");
 }
 
+/** Keep workspace identity readable without letting an absolute home path consume the HUD. */
+export function shortWorkspacePath(workspacePath: string, home = process.env.HOME): string {
+  const normalized = workspacePath.replaceAll("\\", "/").replace(/\/+$/, "") || "/";
+  const shortened = home !== undefined && home.length > 0 && (normalized === home || normalized.startsWith(`${home}/`))
+    ? `~${normalized.slice(home.length)}`
+    : normalized;
+  return shortened.length <= 28 ? shortened : `…${shortened.slice(-27)}`;
+}
+
+/** Columns kept free after the workspace identity and the model: separators, context, full-access tag, settled summary. */
+const WORKSPACE_TAIL_RESERVE = 36;
+
+/** The compact workspace/worktree identity shown before the model in the always-on HUD. */
+export function workspaceStatusLabel(status: Pick<TuiStatus, "workspacePath" | "branch" | "backgroundWorktrees">): string | undefined {
+  if (status.workspacePath === undefined && status.branch === undefined && (status.backgroundWorktrees ?? 0) === 0) return undefined;
+  const workspace = status.workspacePath === undefined ? undefined : `⌂ ${shortWorkspacePath(status.workspacePath)}`;
+  const branch = status.branch === undefined ? undefined : `⑂ ${status.branch}`;
+  const worktree = status.branch?.startsWith("omega/worktree/") === true
+    ? `wt:${status.branch.slice("omega/worktree/".length)}`
+    : undefined;
+  const identity = [workspace, branch, worktree].filter((part): part is string => part !== undefined).join(" ");
+  const elsewhere = (status.backgroundWorktrees ?? 0) > 0
+    ? `+${status.backgroundWorktrees} lane${status.backgroundWorktrees === 1 ? "" : "s"} elsewhere`
+    : undefined;
+  return [identity, elsewhere].filter((part): part is string => part !== undefined).join(" · ");
+}
+
 /**
  * Plain words for the permission-mode chip: "default"/"on-request" say nothing to a new user — what
  * they MEAN is that Omega asks before acting. Exported for tests. Unknown modes pass through as-is
@@ -123,9 +150,9 @@ function Sep({ color, backgroundColor }: { color: string; backgroundColor?: stri
 
 /**
  * The bottom status row for the chat TUI — ONE dim line, essential-only (CALM DEFAULT, 2026-07-05):
- * (spinner + label while busy) · model · (⚠ full access when on) · context%. Everything else —
- * effort, agents, branch, background, sandbox, token totals, cost, route internals, provider ids —
- * lives behind `/status` and `/overview`, which carry the full truth. The ONE posture kept always-on
+ * workspace identity · model · (⚠ full access when on) · context%. Everything else — effort, agents,
+ * sandbox, token totals, cost, route internals, provider ids — lives behind `/status` and `/overview`,
+ * which carry the full truth. The ONE posture kept always-on
  * is the full-access danger tag: it silently auto-approves irreversible actions, so it must scream.
  *
  * `society`/`societyCounts`/`costBudgetUsd`/`frames` remain in the prop type so App.tsx's call site is
@@ -169,6 +196,13 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const showSettle = !status.busy && settle !== undefined && SETTLE_SHOWN_OVER.has(status.statusLabel ?? "");
   // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
   const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
+  // The workspace identity gives way first: on a narrow terminal it would push the model, the context
+  // figure and the settled summary off the clipped line, so it shows only when they still fit after it.
+  const workspaceLabel = workspaceStatusLabel(status);
+  const workspace = workspaceLabel !== undefined
+    && workspaceLabel.length + model.length + WORKSPACE_TAIL_RESERVE <= effectiveColumns
+    ? workspaceLabel
+    : undefined;
 
   const hasContext =
     status.keylessFallback !== true &&
@@ -215,6 +249,14 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
                   : (status.gateway.userName || status.gateway.userEmail || "Gateway"))
               : "Guest · /login"}
           </Text>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+        </>
+      ) : null}
+
+      {/* Workspace identity stays visible after launch: path + branch, with a count when lanes edit elsewhere. */}
+      {workspace !== undefined ? (
+        <>
+          <Text color={footerTextColor} {...bgProps}>{workspace}</Text>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
         </>
       ) : null}

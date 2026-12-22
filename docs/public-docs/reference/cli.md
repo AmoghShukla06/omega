@@ -1396,7 +1396,8 @@ omega eval runs compare <runA> <runB> [--eval-store <path>] [--json] [--fail-on-
 omega eval suites list [--eval-store <path>] [--json]
 omega eval suites get <recordId|suiteId> [--eval-store <path>] [--json]
   --provider defaults to echo. The runtime looks the provider up by the spec's model, so with --provider chat-completions|anthropic pass --provider-id equal
-      to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). --base-url and --model fall back to OMEGA_MODEL_BASE_URL and
+      to the spec's model (the ids otherwise default to omega-gateway and omega-anthropic). Repeat --base-url to load-balance one model across multiple
+      OpenAI-compatible endpoints; OMEGA_MODEL_BASE_URLS accepts a comma-separated equivalent. --base-url and --model fall back to OMEGA_MODEL_BASE_URL and
       OMEGA_MODEL; --api-key-env defaults to ANTHROPIC_API_KEY with --provider anthropic. A --provider kind it does not build exits 2, naming the closest
       kinds or, when none is close, every kind; nothing runs.
   --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and

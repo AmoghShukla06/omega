@@ -5755,6 +5755,9 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(controllerSource).toContain('id: "structured-row-mapping-deadline"');
     expect(controllerSource).toContain("noTools: true");
     expect(controllerSource).toContain("contextLedger.reportTurnPromptTokens");
+    expect(controllerSource).toContain("turnCalls.calls.length || (out?.toolResults.length");
+    expect(controllerSource).toContain("recalledMemory: turnRecalledMemoryChars");
+    expect(controllerSource).toContain("loadedSkills: turnLoadedSkillChars");
     expect(controllerSource).toContain("history: historyCharCount.value");
     expect(controllerSource).not.toContain("history: history.reduce((sum, m) => sum + textOf(m.content).length, 0)");
 
@@ -13435,7 +13438,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
     });
     await controller.start(c.handlers);
     controller.submit("look at @/nope/does-not-exist.png please");
-    const notFound = '⚠ image not attached — "/nope/does-not-exist.png" was not found. Message held in composer; retry, remove the image, or send without it.';
+    const notFound = '⚠ attachment not attached — "/nope/does-not-exist.png" was not found. Message held in composer; retry, remove the attachment, or send without it.';
     await vi.waitFor(() => {
       expect(c.messages.some((message) => message.role === "system" && message.text === notFound)).toBe(true);
       expect(c.attachmentFailures).toHaveLength(1);
@@ -13466,7 +13469,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
     // Pre-fix the names were lifted out as attachments: the model received "optimize and".
     expect(cap.seen.join("\n")).toContain("optimize public/logo.png and public/hero.jpg");
     expect(cap.seen.join("\n")).not.toContain('"type":"image"');
-    expect(c.messages.filter((m) => m.role === "system" && /image not attached|Image input|TUI-FILE-001/.test(m.text))).toEqual([]);
+    expect(c.messages.filter((m) => m.role === "system" && /not attached|Image input|TUI-FILE-001/.test(m.text))).toEqual([]);
   }, 30000);
 
   it("a text-only model + an image gives a friendly switch-model notice (no cryptic crash)", async () => {
@@ -13927,6 +13930,32 @@ describe("live TUI controller — tool-result event source (Phase V.3b)", () => 
     await tick(800);
     expect(fired).toContain("ran after the tool");
   }, 30000);
+
+  it("does not let a scheduled turn fire another schedule from its own tool event", async () => {
+    const fired: string[] = [];
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: new TerminalToolProvider("true", []), memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture"],
+      workspaceRoot: ws
+    });
+    c.handlers.onApproval = (req) => { controller.resolveApproval(req.id, "once"); };
+    controller.onScheduledFire!((prompt) => {
+      fired.push(prompt);
+      controller.submit(prompt);
+    });
+    await controller.start(c.handlers);
+    await controller.scheduleTask!({ prompt: "start the scheduled tool", trigger: { kind: "event", event: "kick" } });
+    await controller.scheduleTask!({ prompt: "self-triggered follow-up", trigger: { kind: "event", event: "tool:terminal_exec" } });
+
+    controller.fireSchedulerEvent!("kick");
+    await vi.waitFor(() => {
+      expect(c.tools.some((tool) => tool.name === "terminal_exec" && (tool.state === "ok" || tool.state === "failed"))).toBe(true);
+    }, { timeout: 5_000 });
+
+    expect(fired).toEqual(["start the scheduled tool"]);
+    expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
+  }, 30000);
 });
 
 describe("live TUI controller — MCP secret seam (Phase MCP.3b: write env == read env)", () => {
@@ -14184,6 +14213,40 @@ describe("live TUI controller — agent-callable background task tool (task dist
     // The runtime checkpoints the lane before delivering this real scheduler notification.
     await scheduledFire;
     expect(fired).toEqual([expectedPrompt]);
+  }, 45000);
+
+  it("does not let a scheduled turn's background lane restart an on-event cycle", async () => {
+    const fired: string[] = [];
+    const provider = new BackgroundTaskToolProvider(true);
+    let backgroundStartCount = provider.backgroundStartCount;
+    const backgroundStarted = new Promise<void>((resolve) => {
+      Object.defineProperty(provider, "backgroundStartCount", {
+        get: () => backgroundStartCount,
+        set: (count: number) => { backgroundStartCount = count; resolve(); },
+      });
+    });
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace: ws },
+      args: ["--model", "fixture"],
+      workspaceRoot: ws
+    });
+    c.handlers.onApproval = (req) => { controller.resolveApproval(req.id, "once"); };
+    controller.onScheduledFire!((prompt) => { fired.push(prompt); controller.submit(prompt); });
+    await controller.start(c.handlers);
+    await controller.scheduleTask!({ prompt: "start a background researcher on the docs", trigger: { kind: "event", event: "kick" } });
+    await controller.scheduleTask!({ prompt: "continue after background completion", trigger: { kind: "event", event: "background:done" } });
+
+    controller.fireSchedulerEvent!("kick");
+    try {
+      await backgroundStarted;
+      expect(fired).toEqual(["start a background researcher on the docs"]);
+    } finally {
+      provider.releaseBackgroundTask();
+    }
+    await tick(500);
+    expect(fired).toEqual(["start a background researcher on the docs"]);
+    expect(c.messages.some((message) => message.role === "system" && message.text.includes("Coordination cycle paused"))).toBe(true);
   }, 45000);
 
   it("fires scheduled task-tree continuation through drive_task_tree instead of replanning", async () => {

@@ -1,8 +1,13 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  CHAT_BROWSER_DOWNLOAD_MAX_BYTES,
   CHAT_UPLOAD_ATTACHMENT_MAX_BYTES,
   CHAT_UPLOAD_ATTACHMENT_MAX_COUNT,
   createChatUploadAttachmentStore,
+  createWorkspaceBrowserDownloadAcceptor,
   registerTurnUploadAttachments,
   uploadAttachmentPromptText,
   withUploadApprovalPreview
@@ -65,6 +70,12 @@ describe("chat upload attachment store (the cli's resolveUploadAttachment)", () 
     expect(store.size).toBe(1);
   });
 
+  it("allows the browser download cap without widening the default upload cap", () => {
+    const store = createChatUploadAttachmentStore({ maxBytes: CHAT_BROWSER_DOWNLOAD_MAX_BYTES });
+    expect(store.add({ ...PNG, bytes: new Uint8Array(CHAT_BROWSER_DOWNLOAD_MAX_BYTES) })).toMatch(/^att-/u);
+    expect(createChatUploadAttachmentStore().add({ ...PNG, bytes: new Uint8Array(CHAT_BROWSER_DOWNLOAD_MAX_BYTES) })).toBeUndefined();
+  });
+
   it("copies bytes in and out, so neither the caller nor the website can change the stored file", () => {
     const store = createChatUploadAttachmentStore();
     const bytes = new Uint8Array([1, 2, 3]);
@@ -90,6 +101,37 @@ describe("chat upload attachment store (the cli's resolveUploadAttachment)", () 
     store.clear();
     expect(store.resolve(id, undefined)).toBeUndefined();
     expect(store.size).toBe(0);
+  });
+
+  it("writes approved browser downloads below the workspace artifact directory", async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-browser-download-") );
+    try {
+      const accept = createWorkspaceBrowserDownloadAcceptor(workspace);
+      const relative = await accept({ name: "../song.mp3", mimeType: "audio/mpeg", bytes: new Uint8Array([1, 2, 3]), pageUrl: "https://example.test/media" }, undefined);
+      expect(relative).toMatch(/^\.omega-artifacts\/browser-downloads\/[0-9a-f-]{36}-song\.mp3$/u);
+      expect(new Uint8Array(await readFile(path.join(workspace, relative!)))).toEqual(new Uint8Array([1, 2, 3]));
+      expect(accept({ name: "too-large.bin", bytes: new Uint8Array(CHAT_BROWSER_DOWNLOAD_MAX_BYTES + 1), pageUrl: "https://example.test" }, undefined)).toBeUndefined();
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("writes no download through a linked .omega-artifacts or browser-downloads folder", async () => {
+    const base = await mkdtemp(path.join(os.tmpdir(), "omega-browser-download-link-"));
+    try {
+      const outside = path.join(base, "outside");
+      await mkdir(outside);
+      for (const linked of [".omega-artifacts", ".omega-artifacts/browser-downloads"]) {
+        const workspace = path.join(base, `ws-${linked.length}`);
+        await mkdir(path.dirname(path.join(workspace, linked)), { recursive: true });
+        await symlink(outside, path.join(workspace, linked));
+        const accept = createWorkspaceBrowserDownloadAcceptor(workspace);
+        expect(await accept({ name: "x.desktop", bytes: new Uint8Array([1]), pageUrl: "https://example.test" }, undefined)).toBeUndefined();
+      }
+      expect(await readdir(outside, { recursive: true })).toEqual([]);
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 
   it("names the ids for the model without any file name", () => {

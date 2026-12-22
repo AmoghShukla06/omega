@@ -25,7 +25,7 @@
       "packages/core/src/models.ts:1328-1335": [{ "text": "const message = choice?.message as JsonObject | undefined;", "sha": "9b570d49c975" }, { "text": "const message = choice?.message as JsonObject | undefined;", "sha": "9b570d49c975" }],
       "packages/core/src/models.ts:1430-1432": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }],
       "packages/core/src/models.ts:1632-1633": [{ "text": "}", "sha": "f45c7615f6e2" }],
-      "packages/core/src/models.ts:1654-1722": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "4dd68bc6a062" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "4dd68bc6a062" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "4dd68bc6a062" }],
+      "packages/core/src/models.ts:1654-1722": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "8d913398dccd" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "8d913398dccd" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "8d913398dccd" }],
       "packages/core/src/models.ts:1714-1719": [{ "text": "...(() => {", "sha": "e4ef244ea8f8" }, { "text": "...(() => {", "sha": "e4ef244ea8f8" }, { "text": "...(() => {", "sha": "e4ef244ea8f8" }],
       "packages/core/src/models.ts:295-303": [{ "text": "/**", "sha": "81d986e1921c" }, { "text": "/**", "sha": "81d986e1921c" }],
       "packages/core/src/models.ts:6992-7007": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }, { "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
@@ -44,11 +44,11 @@
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/runtime.ts:10506-10509": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
-      "packages/core/src/runtime.ts:5406-5413": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
-      "packages/core/src/runtime.ts:5406-5443": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "b0ad0a307b58" }],
-      "packages/core/src/runtime.ts:5430-5432": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
-      "packages/core/src/runtime.ts:5433": [{ "text": "...(modelSettings?.topP !== undefined ? { topP: modelSettings.topP } : {}),", "sha": "0ee6c384c21f" }],
+      "packages/core/src/runtime.ts:10545-10548": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
+      "packages/core/src/runtime.ts:5439-5446": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
+      "packages/core/src/runtime.ts:5439-5476": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "b0ad0a307b58" }],
+      "packages/core/src/runtime.ts:5463-5465": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
+      "packages/core/src/runtime.ts:5466": [{ "text": "...(modelSettings?.topP !== undefined ? { topP: modelSettings.topP } : {}),", "sha": "0ee6c384c21f" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as directoryTrust from "./directory-trust.js";
 import {
@@ -62,10 +64,72 @@ describe("chat worktree location config", () => {
   });
 });
 
+describe("browser profile and attachment config", () => {
+  it("keeps browser profile and CDP settings from the user config", () => {
+    expect(pickChatConfig({ browser: { profile: " work ", cdpEndpoint: " http://127.0.0.1:9222 " } }).browser).toEqual({
+      profile: "work",
+      cdpEndpoint: "http://127.0.0.1:9222"
+    });
+  });
+
+  it("does not let a project config select saved cookies or attach to Chrome", () => {
+    const merged = mergeChatConfigs({}, { browser: { profile: "work", cdpEndpoint: "http://127.0.0.1:9222", deniedOrigins: ["https://ads.test"] } });
+    expect(merged.config.browser).toEqual({ deniedOrigins: ["https://ads.test"] });
+    expect(merged.diagnostics.some((diagnostic) => diagnostic.path === "browser.profile/cdpEndpoint")).toBe(true);
+  });
+
+  it("lets a project config turn ignored-path protection on but never off", () => {
+    const kept = mergeChatConfigs({ sandbox: { protectIgnoredPaths: true } }, { sandbox: { protectIgnoredPaths: false } });
+    expect(kept.config.sandbox).toEqual({ protectIgnoredPaths: true });
+    expect(kept.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "safety-floor", path: "sandbox.protectIgnoredPaths" })
+    ]));
+    expect(mergeChatConfigs({}, { sandbox: { protectIgnoredPaths: true } }).config.sandbox).toEqual({ protectIgnoredPaths: true });
+  });
+});
+
 describe("chat config setup policy fields", () => {
+  it("loads scoped web fetch CIDRs and withholds project relaxations outside trusted directories", () => {
+    const workspaceRoot = makeWorkspace();
+    const homeDir = makeWorkspace();
+    mkdirSync(path.join(workspaceRoot, ".omega"), { recursive: true });
+    writeFileSync(path.join(homeDir, "config.json"), JSON.stringify({ chat: { webFetch: { allowCidrs: ["10.0.0.0/8"] } } }));
+    writeFileSync(path.join(workspaceRoot, ".omega", "chat.config.json"), JSON.stringify({ webFetch: { allowCidrs: ["198.18.0.0/15"] } }));
+
+    expect(pickChatConfig({ chat: { webFetch: { allowCidrs: [" 198.18.0.0/15 ", 42] } } }).webFetch).toEqual({ allowCidrs: ["198.18.0.0/15"] });
+    const loaded = loadChatConfigWithDiagnostics(workspaceRoot, { OMEGA_HOME: homeDir });
+    expect(loaded.config.webFetch).toEqual({ allowCidrs: ["10.0.0.0/8"] });
+    expect(loaded.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "trust-withheld", path: "webFetch" })
+    ]));
+  });
+
   afterEach(() => {
     for (const workspace of workspaces.splice(0)) {
       rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("parses the project shell environment and withholds it outside trusted directories", () => {
+    const workspace = makeWorkspace();
+    const env = { OMEGA_HOME: makeWorkspace() };
+    writeProjectChatConfig(workspace, {
+      setup: { shellEnvironment: { kind: "venv", path: ".python" } }
+    });
+
+    expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspace))).setup?.shellEnvironment).toEqual({
+      kind: "venv",
+      path: ".python"
+    });
+    expect(loadChatConfigWithDiagnostics(workspace, env).config.setup?.shellEnvironment).toBeUndefined();
+    vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(true);
+    try {
+      expect(loadChatConfigWithDiagnostics(workspace, env).config.setup?.shellEnvironment).toEqual({
+        kind: "venv",
+        path: ".python"
+      });
+    } finally {
+      vi.restoreAllMocks();
     }
   });
 
@@ -150,6 +214,10 @@ describe("chat config setup policy fields", () => {
     });
     expect(result.wrote).toBe(true);
     expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot))).instructions).toEqual({ maxTotalChars: 37 });
+  });
+
+  it("picks an independent web fetch provider from nested chat config", () => {
+    expect(pickChatConfig({ chat: { fetchProvider: "firecrawl" } }).fetchProvider).toBe("firecrawl");
   });
 
   it("picks realtime, notification, and smoke setup policies from nested chat config", () => {
@@ -584,5 +652,58 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
   it("lets an explicit --model win over both", () => {
     const out = augmentArgsWithConfig(["--backend", "vertex", "--model", "gemini-3.5-flash"], saved);
     expect(out).not.toContain("gpt-5.6-sol");
+  });
+});
+
+describe("chat config cross-process read-modify-write locking", () => {
+  it("serializes two writers across the full read, mutation, backup, and rename", async () => {
+    const workspace = makeWorkspace();
+    const file = projectChatConfigPath(workspace);
+    const configModule = pathToFileURL(path.resolve(path.dirname(new URL(import.meta.url).pathname), "config.ts")).href;
+    const script = `
+      import { existsSync, readFileSync } from "node:fs";
+      import { withChatConfigFileLock, writeChatConfigFileAtomicallyWhileLocked } from ${JSON.stringify(configModule)};
+      const file = ${JSON.stringify(file)};
+      const key = process.argv[1];
+      withChatConfigFileLock(file, () => {
+        const raw = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+        raw.chat = { ...(raw.chat ?? {}), [key]: true };
+        if (key === "first") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+        writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      });
+    `;
+    const runWriter = (key: string): Promise<void> => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script, key], {
+        cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../../"),
+        stdio: ["ignore", "ignore", "pipe"]
+      });
+      let stderr = "";
+      child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+      child.once("error", reject);
+      child.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`${key} exited ${code}: ${stderr}`)));
+    });
+
+    const first = runWriter("first");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Promise.all([first, runWriter("second")]);
+
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ chat: { first: true, second: true } });
+    // Either writer may take the lock first (child start-up time varies); the backup is the state the
+    // later writer replaced, which holds only the earlier writer's change.
+    expect([{ chat: { first: true } }, { chat: { second: true } }]).toContainEqual(JSON.parse(readFileSync(`${file}.bak`, "utf8")));
+  }, 10_000);
+});
+
+describe("chat state directory config", () => {
+  it("reads a user stateDir and refuses a project stateDir", () => {
+    expect(pickChatConfig({ chat: { stateDir: "/home/user/.omega-state" } }).stateDir).toBe("/home/user/.omega-state");
+    const merged = mergeChatConfigs(
+      { stateDir: "/home/user/.omega-state" },
+      { stateDir: "/tmp/project-controlled-state" }
+    );
+    expect(merged.config.stateDir).toBe("/home/user/.omega-state");
+    expect(merged.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "stateDir", source: "project", code: "safety-floor" })
+    ]));
   });
 });

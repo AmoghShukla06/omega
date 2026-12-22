@@ -5,6 +5,7 @@ import {
 } from "./status-surface.js";
 import { emptyChatActiveTurnQueueSnapshot, type ChatActiveTurnQueueSnapshot } from "./active-turn-command-queue.js";
 import type { ChatSessionStatus } from "./status-formatters.js";
+import type { SandboxConfinementReport } from "@omega/core";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
@@ -140,6 +141,16 @@ describe("status chat surface", () => {
     const json = JSON.parse(formatStatusSurface(status, true)) as { status: { profile: { name: string; source: string } } };
     expect(json.status.profile).toEqual({ name: "work", source: "project" });
     expect(formatStatusSurface(status, false)).toContain("profile: work · source: project");
+  });
+
+  it("names unavailable shell confinement in human and JSON status", () => {
+    const sandbox = {
+      shell: { writeConfinement: "unenforced", mechanism: "none", readConfinement: "unenforced" }
+    } as unknown as SandboxConfinementReport;
+    const human = formatStatusSurface(statusFixture({ sandbox }), false);
+    expect(human).toContain("shell confinement unavailable");
+    const json = JSON.parse(formatStatusSurface(statusFixture({ sandbox }), true)) as { status: { sandbox: SandboxConfinementReport } };
+    expect(json.status.sandbox.shell.writeConfinement).toBe("unenforced");
   });
 
   it("adds a command-only cockpit receipt to /status --json without dropping the base status", () => {

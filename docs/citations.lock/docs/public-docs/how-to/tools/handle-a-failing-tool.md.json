@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/how-to/tools/handle-a-failing-tool.md": {
       "packages/core/src/runtime-tool-result-screen.ts:403-413": [{ "text": "export function projectToolErrorForModel(", "sha": "40fcbb7620c3" }],
-      "packages/core/src/runtime.ts:1697-1705": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
-      "packages/core/src/runtime.ts:2387": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:7149-7179": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],
-      "packages/core/src/runtime.ts:8563-8573": [{ "text": "};", "sha": "13cc0f424f2b" }],
-      "packages/core/src/runtime.ts:8574-8581": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/runtime.ts:1699-1707": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/runtime.ts:2389": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
+      "packages/core/src/runtime.ts:7182-7212": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],
+      "packages/core/src/runtime.ts:8602-8612": [{ "text": "};", "sha": "13cc0f424f2b" }],
+      "packages/core/src/runtime.ts:8613-8620": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/tool-guards.ts:78-107": [{ "text": "export function createToolTimeout(toolName: string, timeoutMs: number, parent: AbortSignal | undefined): ToolTimeout {", "sha": "2a344827c369" }],
       "packages/core/src/tools.ts:785": [{ "text": "timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal);", "sha": "6526a6642fe6" }],
       "packages/core/src/tools.ts:828-839": [{ "text": "const execution = tool.execute(input, execContext);", "sha": "0db8917dc574" }],

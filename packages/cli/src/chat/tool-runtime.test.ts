@@ -1430,6 +1430,7 @@ describe("chat tool runtime", () => {
       "web_search",
       "web_fetch",
       "web_fetch_many",
+      "video_transcript",
       "tool_search"
     ]);
     expect(runtime.baseTools.map((entry) => entry.name)).toEqual([
@@ -1438,7 +1439,8 @@ describe("chat tool runtime", () => {
       "docs_search",
       "web_search",
       "web_fetch",
-      "web_fetch_many"
+      "web_fetch_many",
+      "video_transcript"
     ]);
     expect(runtime.mcpToolNames.has("docs_search")).toBe(true);
     expect(runtime.mcpNotes).toEqual(["  + 1 tool from MCP server 'docs' (gated)"]);
@@ -1450,7 +1452,7 @@ describe("chat tool runtime", () => {
 
   it("forwards an explicitly injected fetch adapter to the default web_fetch tool", async () => {
     const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "omega-chat-tools-web-fetch-"));
-    const fetchImpl = vi.fn(async () => new Response(
+    const fetchImpl = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response(
       "<html><head><title>Fixture page</title></head><body>controlled response</body></html>",
       { status: 200, headers: { "content-type": "text/html" } },
     ));
@@ -1458,7 +1460,7 @@ describe("chat tool runtime", () => {
       provider: new EchoModelProvider(),
       config: {},
       workspaceRoot,
-      io: { fetch: fetchImpl as typeof fetch, confirm: async () => true },
+      io: { env: { OMEGA_WEB_FETCH_USER_AGENT: "Mozilla/5.0 (compatible; Fixture/1.0)" }, fetch: fetchImpl as typeof fetch, confirm: async () => true },
       json: true,
       isTty: false,
       buildBaseTools: () => [],
@@ -1474,6 +1476,9 @@ describe("chat tool runtime", () => {
     );
 
     expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({
+      headers: expect.objectContaining({ "user-agent": "Mozilla/5.0 (compatible; Fixture/1.0)" })
+    });
     expect(result).toMatchObject({
       ok: true,
       title: "Fixture page",
@@ -1744,7 +1749,7 @@ describe("chat tool runtime", () => {
         ...(options.browserConfirm !== undefined ? { browserConfirm: options.browserConfirm } : {})
       } as never);
       const providerOptions = browserProviderMocks.createOmegaPlaywrightBrowserToolsProvider.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-      return { runtime, providerOptions, confirm: providerOptions["confirmConsequential"] as (request: { tool: string; reason: string; origin?: string }) => Promise<boolean> };
+      return { runtime, workspaceRoot, providerOptions, confirm: providerOptions["confirmConsequential"] as (request: { tool: string; reason: string; origin?: string }) => Promise<boolean> };
     };
     const consequential = { tool: "browser_click", reason: 'submit control; name matches "pay"', origin: "https://shop.example" };
 
@@ -1770,6 +1775,18 @@ describe("chat tool runtime", () => {
       try {
         expect(typeof confirm).toBe("function");
         await expect(confirm(consequential)).resolves.toBe(false);
+      } finally {
+        await runtime.dispose();
+      }
+    });
+
+    it("hands approved browser downloads to a bounded workspace artifact", async () => {
+      const { runtime, workspaceRoot, providerOptions } = await browserRuntime({ json: true, isTty: true });
+      try {
+        const accept = providerOptions["acceptDownloadAttachment"] as (file: { name: string; mimeType?: string; bytes: Uint8Array; pageUrl: string }, sessionId: string | undefined) => string | undefined;
+        const relative = accept({ name: "recording.webm", mimeType: "video/webm", bytes: new Uint8Array([4, 5]), pageUrl: "https://example.test" }, undefined)!;
+        expect(relative).toMatch(/^\.omega-artifacts\/browser-downloads\//u);
+        expect(new Uint8Array(await readFile(path.join(workspaceRoot, relative)))).toEqual(new Uint8Array([4, 5]));
       } finally {
         await runtime.dispose();
       }

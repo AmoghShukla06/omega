@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import path from "node:path";
+import path, { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createOmega,
@@ -214,6 +214,17 @@ describe("saved workflow lanes", { timeout: 120_000 }, () => {
     expect(record?.input.metadata).toMatchObject({ source: "omega-chat", chatTaskId: "bg-1" });
     expect(record?.input).not.toHaveProperty("signal");
     expect(record?.metadata).toMatchObject({ source: "omega-chat" });
+  });
+
+  it("reloads an edited workflow file without restarting chat", async () => {
+    const f = await fixture({ "fixture-notes": SIMPLE });
+    writeFileSync(join(f.root, ".omega", "workflows", "fixture-notes.workflow.json"), JSON.stringify({ ...SIMPLE, id: "fixture-notes-edited", name: "Edited notes" }));
+    await f.run("/fixture-notes");
+    const task = f.background.tasks[0]!;
+    expect(task.workflowRun).toMatchObject({ workflowId: "fixture-notes-edited" });
+    await task.promise;
+    const record = await new FileWorkflowRunStore(f.storePath).get(task.workflowRun.runId);
+    expect(record?.workflow.id).toBe("fixture-notes-edited");
   });
 
   it("displays a selected agent step's answer without replacing the stored workflow output", async () => {

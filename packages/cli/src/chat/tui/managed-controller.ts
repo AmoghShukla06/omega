@@ -4,7 +4,7 @@ import path from "node:path";
 
 import type { SocietyTreeStreamEvent } from "@omega/core";
 import type { SocietyBoardEvent } from "@omega/studio-protocol";
-import { detectLocalImageAttachmentRefs } from "../image-input.js";
+import { detectLocalAttachmentRefs } from "../image-input.js";
 import type { ChatSessionSummary, ChatSessionUsageSummary } from "../session-controls.js";
 import type { SocietyEvent, SocietyTree } from "../../society/contract.js";
 import { createSocietyTreeFold, type SocietyTreeFold } from "../../society/fold-tree.js";
@@ -1156,11 +1156,11 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       if (stopped) return;
       const input = text.trim();
       if (input.length === 0) return;
-      const localImages = detectLocalImageAttachmentRefs(input);
-      if (localImages.length > 0) {
+      const localAttachments = detectLocalAttachmentRefs(input);
+      if (localAttachments.length > 0) {
         emitSystem(
-          "managed tasks cannot read local image paths; attach the image from the managed Library, " +
-          "or relaunch with --local for workspace image input"
+          "managed tasks cannot read local attachments; attach the file from the managed Library, " +
+          "or relaunch with --local for workspace file input"
         );
         return;
       }
