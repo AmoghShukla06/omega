@@ -281,6 +281,13 @@ export function npmRetiredPath(from: string): string {
   return path.join(path.dirname(from), `.${path.basename(from)}-${hash.slice(0, 8)}`);
 }
 
+/** Remove a staging directory, its marker last: stopped half way, the rest can still be proved to be omega's. */
+function removeStaging(dir: string): void {
+  for (const name of readdirSync(dir))
+    if (name !== STAGING_MARK) rmSync(path.join(dir, name), { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true });
+}
+
 /**
  * Remove what stopped updates of this install left behind: staging directories that carry omega's marker and whose
  * process is gone, and the copy and link npm moved aside, by the exact names npm gives them for this install. Nothing
@@ -305,8 +312,7 @@ function clearLeftovers(prefix: string, packageName: string): void {
       const dir = path.join(path.dirname(live), name);
       attempt(() => {
         if (!lstatSync(dir).isDirectory() || !ours(dir)) return;
-        if (readFileSync(path.join(dir, STAGING_MARK), "utf8") !== stagingMark()) return;
-        rmSync(dir, { recursive: true, force: true });
+        if (readFileSync(path.join(dir, STAGING_MARK), "utf8") === stagingMark()) removeStaging(dir);
       });
     }
   });
@@ -488,7 +494,7 @@ export async function installStagedNpm(input: {
   } finally {
     if (staging !== undefined && !keepStaging) {
       try {
-        rmSync(staging, { recursive: true, force: true });
+        removeStaging(staging);
       } catch {
         // the next update removes it
       }

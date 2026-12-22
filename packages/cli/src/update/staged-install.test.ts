@@ -360,6 +360,29 @@ describe("leftovers of updates that were stopped", () => {
     expect(existsSync(path.join(at.scope, gone))).toBe(false);
   });
 
+  it("still knows its own directory after a clean-up that was stopped half way, and removes the rest", async () => {
+    const at = installed();
+    // One entry of each directory cannot be deleted. Its name and age decide how far a plain recursive delete gets.
+    const stopped = Array.from({ length: 12 }, (_, i) => {
+      const dir = path.join(at.scope, `.omega-update-${DEAD_PID + i}-abc123`);
+      mkdirSync(dir);
+      if (i % 2 === 0) writeFileSync(path.join(dir, "owner"), mark);
+      const locked = path.join(dir, `${String.fromCharCode(97 + i * 2)}-previous`);
+      mkdirSync(locked);
+      writeFileSync(path.join(locked, "file"), "x");
+      if (i % 2 === 1) writeFileSync(path.join(dir, "owner"), mark);
+      chmodSync(locked, 0o555);
+      return { dir, locked };
+    });
+    await install(at.prefix, () => "npm failed (exit 1)");
+    expect(stopped.map(({ dir }) => readFileSync(path.join(dir, "owner"), "utf8"))).toEqual(
+      stopped.map(() => mark),
+    );
+    for (const { locked } of stopped) chmodSync(locked, 0o755);
+    await install(at.prefix, () => "npm failed (exit 1)");
+    expectOldCopy(at);
+  });
+
   it("names npm's moved-aside copy as npm does", () => {
     // What retire-path.js of npm 10.9.9 returns for this path.
     expect(npmRetiredPath("/usr/local/lib/node_modules/@future-agi/omega")).toBe(
