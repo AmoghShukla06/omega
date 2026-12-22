@@ -21,7 +21,7 @@
       "packages/cli/src/chat/approval-gate.ts:535-538": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "8b325ca9803d" }],
       "packages/cli/src/chat/approval-gate.ts:535-546": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "2c8ba8737d93" }],
       "packages/cli/src/chat/approval-gate.ts:561-568": [{ "text": "export function planModeApprovalRequirement(", "sha": "92ac6f8b2f7e" }],
-      "packages/cli/src/chat/approval-gate.ts:594-903": [{ "text": "function makeChatApproveToolBase(", "sha": "fdf400036430" }],
+      "packages/cli/src/chat/approval-gate.ts:594-903": [{ "text": "function makeChatApproveToolBase(", "sha": "8e8f08c72306" }],
       "packages/cli/src/chat/approval-gate.ts:628-633": [{ "text": "/**", "sha": "007a0dd21a07" }],
       "packages/cli/src/chat/approval-gate.ts:76-98": [{ "text": "async function approveFileWrite(", "sha": "6b1fe1f37089" }],
       "packages/cli/src/chat/approval-gate.ts:824": [{ "text": "requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.() === true,", "sha": "ad6cfc0162a0" }],

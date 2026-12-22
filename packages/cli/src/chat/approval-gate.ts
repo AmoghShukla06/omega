@@ -661,14 +661,14 @@ function makeChatApproveToolBase(
     if (loadedManaged.failClosed === true) {
       return {
         approved: false,
-        reason: `Tool "${request.toolName}" denied: managed settings failed closed (${loadedManaged.errors.join("; ") || "unreadable or malformed admin file"}).`
+        reason: `Tool "${request.toolName}" denied: managed settings failed closed (${loadedManaged.errors.join("; ") || "unreadable or malformed admin file"}).`, metadata: { posture: "managed-settings" }
       };
     }
     const managedSettings = loadedManaged.settings;
     const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, "path") ?? undefined;
     const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine);
-    if (managedToolDecision.decision === "deny") {
-      return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}` };
+    if (managedToolDecision.decision === "deny") { // a rule refused this, not a person: the posture keeps its words and does not record the path as declined
+      return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}`, metadata: { posture: "managed-settings" } };
     }
     const modeCheck = checkManagedModePolicy(managedSettings, requestedMode);
     const mode: ChatPermissionMode = modeCheck.allowed
@@ -682,7 +682,7 @@ function makeChatApproveToolBase(
       ? profileToolDecision.decision
       : undefined;
     if (profileToolEffect === "deny") {
-      return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"` };
+      return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"`, metadata: { posture: "permission-profile" } };
     }
     const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
     if (mode === "plan" && planModeRefuses(request)) {
@@ -859,7 +859,7 @@ function makeChatApproveToolBase(
           ), args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
         );
         if (inspection?.refusal !== undefined) {
-          return { approved: false, reason: inspection.refusal, reviewerId: CHAT_CONFIRM_REVIEWER };
+          return { approved: false, reason: sandboxPolicyRefusalReason(inspection.refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
         }
         if (await runsConfinedDelete(sandbox, request)) {
           return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
