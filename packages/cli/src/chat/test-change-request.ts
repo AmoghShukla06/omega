@@ -34,6 +34,8 @@ const TEST_IS_SUBJECT =
 const BEFORE_NOUN =
   /^(?:the|a|an|this|that|my|your|our|his|her|their|its|last|latest|recent|previous|every|any|each|some|is|are|was|were|be|of)$/u;
 const MAX_OBJECT_WORDS = 8;
+/** A long paste without punctuation is one clause: only the words close to the verb can negate it. */
+const MAX_LEAD_WORDS = 24;
 
 const NEGATED =
   /\b(?:don't|do not|not|never|without|no|nor|cannot|can't|won't|shouldn't|mustn't)\b/u;
@@ -122,15 +124,16 @@ function lastIndexWhere(
 type Reading = "adds" | "changes" | "forbids" | undefined;
 
 function readVerb(words: readonly string[], word: string, verb: number): Reading {
-  const start = lastIndexWhere(
-    words.slice(0, verb),
-    (before, index) =>
-      /^(?:and|but|then|so|while|plus)$/u.test(before) &&
-      !/^(?:go|try)$/u.test(words[index - 1] ?? ""),
-  );
-  const lead = words.slice(start + 1, verb).join(" ");
   const found = testObject(words, verb);
   if (found === undefined) return undefined;
+  const near = words.slice(Math.max(0, verb - MAX_LEAD_WORDS), verb);
+  const start = lastIndexWhere(
+    near,
+    (before, index) =>
+      /^(?:and|but|then|so|while|plus)$/u.test(before) &&
+      !/^(?:go|try)$/u.test(near[index - 1] ?? ""),
+  );
+  const lead = near.slice(start + 1).join(" ");
   const { object, test, next } = found;
   if (NEGATED.test(lead) && !ASKS_ALL_THE_SAME.test(lead)) {
     return FORBIDDEN_CHANGE.test(word) &&
