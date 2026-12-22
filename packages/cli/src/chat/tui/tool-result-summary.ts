@@ -168,6 +168,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   // Write / edit: the path written (a diff summary is handled separately by the card).
   if (/(?:^|_)(?:file_write|write_file|write|edit|apply_patch|create_file)$/.test(n)) {
     if (isObj(content)) {
+      if (content.ok === false) return "refused, nothing written";
       const path = typeof content.path === "string" ? content.path : typeof content.file === "string" ? content.file : undefined;
       if (path !== undefined) return `wrote ${firstLine(path, 48)}`;
       if (content.ok === true || content.written === true) return "written";
@@ -185,7 +186,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     // An object with no obvious count: prefer a short human field over JSON.
     const msg = typeof content.message === "string" ? content.message : typeof content.summary === "string" ? content.summary : typeof content.status === "string" ? content.status : undefined;
     if (msg !== undefined) return firstLine(msg, 60);
-    return "done"; // never the raw object
+    return content.ok === false ? "failed" : "done"; // never the raw object
   }
   if (typeof content === "string") {
     const s = content.trim();

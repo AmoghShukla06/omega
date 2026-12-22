@@ -172,6 +172,7 @@ async function twoTurns(git: boolean, existing?: string, provider: ModelProvider
     env: process.env,
   });
   const messages: string[] = [];
+  const summaries: string[] = [];
   const settled: unknown[] = [];
   const controller = createLiveTuiController({
     io: {
@@ -197,7 +198,9 @@ async function twoTurns(git: boolean, existing?: string, provider: ModelProvider
     },
     onStreamDelta: () => {},
     onStreamEnd: () => {},
-    onTool: () => {},
+    onTool: (tool) => {
+      if (tool.summary !== undefined) summaries.push(tool.summary);
+    },
     onThinking: () => {},
     onStatus: (status) => {
       if ((status as { settledTurn?: boolean }).settledTurn === true) settled.push(status);
@@ -216,7 +219,7 @@ async function twoTurns(git: boolean, existing?: string, provider: ModelProvider
   controller.submit("turn two: write b.txt with the shell");
   await vi.waitFor(() => expect(settled.length).toBeGreaterThanOrEqual(2), { timeout: 30_000 });
   cleanup.push(() => controller.stop());
-  return { controller, workspace, messages };
+  return { controller, workspace, messages, summaries };
 }
 
 describe("/undo after a turn that wrote files through the shell", () => {
@@ -262,7 +265,9 @@ describe("/undo after a turn that wrote files through the shell", () => {
   it("has nothing to undo for a file_write the tool refused", async () => {
     // Turn 1's four bytes would delete most of this file, so file_write refuses them after the approval.
     const existing = "a line of the file that is already there\n".repeat(200);
-    const { controller, workspace, messages } = await twoTurns(false, existing);
+    const { controller, workspace, messages, summaries } = await twoTurns(false, existing);
+    expect(summaries).toContain("refused, nothing written");
+    expect(summaries.filter((summary) => summary.startsWith("wrote"))).toEqual([]);
     const before = messages.length;
     controller.undoEdits!(); // steps past the shell turn
     controller.undoEdits!();
