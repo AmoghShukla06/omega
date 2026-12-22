@@ -57,6 +57,7 @@ import { serveMemories } from "./memories-mount.js";
 import { createServeMemoryDreaming, type ServeMemoryDreaming, type ServeMemoryDreamingOptions } from "./memory-dreaming.js";
 import { resolveServeMaxConcurrentRuns, resolveServeOverloadRetryAfterSeconds } from "./overload-gate.js";
 import { createRevisionRuntime, preparedRevisionRuntime, type ManagedRuntimeOptions } from "./revision-runtime.js";
+import { serveWorkerLine } from "./worker-log.js";
 import { serveAdmission, serveCronRevision, serveRevisionDigest, type AgentServerStage } from "./revision-staging.js";
 export const DEFAULT_SERVE_HOST = "127.0.0.1";
 export const DEFAULT_SERVE_PORT = 8080;
@@ -355,6 +356,7 @@ async function startWithProjectAuth(
     target: { kind: "project", path: projectPath }, root, reload: "off", env, startupMode: "serve",
     ...(options.workerExecArgv === undefined ? {} : { execArgv: options.workerExecArgv })
   });
+  worker.subscribe(({ event }) => { const line = serveWorkerLine(event); if (line !== undefined) process.stderr.write(`omega serve: ${line}\n`); });
   const storeMove = new AbortController(); // aborted when the dev store closes: the project Store move stops with it
   let devStore: StudioDevStore | undefined;
   let studio: StudioServerHandle | undefined; let telemetry: ReturnType<typeof createAgentServerTelemetryMount> | undefined;

@@ -99,6 +99,21 @@ describe("runs-remote 503 deployment_stopped handling", () => {
     expect(err.message).toBe("Run create failed: the server answered HTTP 503.");
   });
 
+  it("names why the server's worker does not run on a 503, without the bearer", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(
+        { error: { code: "worker_unavailable", message: `The server's worker is not running: it kept exiting (${TOKEN}).` } },
+        { status: 503 }
+      )
+    );
+
+    const err = await catchRemoteStatus(() => request(RUNS_URL, TOKEN, { body: CREATE_BODY }));
+
+    expect(err.status).toBe(503);
+    expect(err.code).toBe("worker_unavailable");
+    expect(err.message).toBe("Run create failed: the server answered HTTP 503 (worker_unavailable): The server's worker is not running: it kept exiting ([redacted]).");
+  });
+
   it("leaves a 500 with a JSON body unchanged and cancels its response stream unread", async () => {
     let cancelled = false;
     const stream = new ReadableStream<Uint8Array>({

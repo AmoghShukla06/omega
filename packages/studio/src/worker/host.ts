@@ -36,6 +36,9 @@ const SHUTDOWN_MS = 3_000;
 /** A worker that exits on its own this many times within the window is not started again until a file changes. */
 const CRASH_LIMIT = 3;
 const CRASH_WINDOW_MS = 30_000;
+/** Production serve has no file watcher to start a worker again: after a failure it waits this long, then twice as long each time, up to the cap. */
+const SERVE_RETRY_MS = 30_000;
+const SERVE_RETRY_MAX_MS = 5 * 60_000;
 
 export interface StudioWorkerHostOptions {
   readonly target: StudioWorkerTarget;
@@ -54,6 +57,8 @@ export interface StudioWorkerHostOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** Production serve explicitly selects filtering; local Studio/dev keeps startup refusal by default. */
   readonly startupMode?: StudioWorkerLaunchMode;
+  /** Serve only: the first wait before a worker that failed is started again (tests; default 30 s, doubling up to 5 minutes). */
+  readonly serveRetryMs?: number;
   /** Keep model text with model-stream events (the local content lane, on by default; `--content-lane=off`). */
   readonly contentLane?: boolean;
   /** Explicit operator-owned qualification. Each generation receives a fresh fd4 endpoint. */
@@ -92,7 +97,7 @@ export class StudioWorkerHost implements StudioDevControl {
   private get state(): StudioWorkerState { return this.stateValue; }
   private set state(next: StudioWorkerState) {
     this.stateValue = next;
-    if (next === "stopped") for (const controller of this.startControllers) controller.abort();
+    if (next === "stopped") { clearTimeout(this.retryTimer); for (const controller of this.startControllers) controller.abort(); }
   }
   private problem: string | null = null;
   private failure: StudioWorkerFailure | null = null;
@@ -119,6 +124,8 @@ export class StudioWorkerHost implements StudioDevControl {
   /** The project's promoted context repair policies named for every worker; empty when there is nothing to add. */
   private readonly projectPolicyEnv: Readonly<Record<string, string>>;
   private crashes: number[] = [];
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retries = 0;
   private readonly entry: string;
   private readonly typescript: StudioTypeScriptChoice;
   private readonly mode: StudioReloadMode;
@@ -572,15 +579,33 @@ export class StudioWorkerHost implements StudioDevControl {
     }
     if (this.state === "stopped" || this.reloading !== undefined) return;
     this.crashes = [...this.crashes.filter((at) => Date.now() - at < CRASH_WINDOW_MS), Date.now()];
+    // A worker that ran past the crash window was healthy: the next failure waits the first, short time again.
+    if (Date.now() - Date.parse(current.startedAt) >= CRASH_WINDOW_MS) this.retries = 0;
     if (this.crashes.length >= CRASH_LIMIT) {
-      this.fail("crashes", `the worker exited on its own ${CRASH_LIMIT} times within ${CRASH_WINDOW_MS / 1000} s, so it was not started again`,
+      this.fail("crashes", `the worker exited on its own ${CRASH_LIMIT} times within ${CRASH_WINDOW_MS / 1000} s${this.retriesItself ? "" : ", so it was not started again"}`,
         current.generation);
       return;
     }
-    // The worker died on its own: start the next one now; requests wait for it.
+    this.replaceWorker();
+  }
+
+  /** The worker is gone: start the next one now; requests wait for it. */
+  private replaceWorker(): void {
     let release!: () => void;
     this.ready = new Promise<void>((resolve) => { release = resolve; });
     void this.startWorker("crash").finally(() => release());
+  }
+
+  /** Production serve, where nobody saves a file to start a worker again. */
+  private get retriesItself(): boolean { return this.options.startupMode === "serve" && this.options.observation === undefined; }
+
+  /** Starts a failed worker again after a wait, and returns that wait. */
+  private retryLater(): number {
+    const delay = Math.min((this.options.serveRetryMs ?? SERVE_RETRY_MS) * 2 ** this.retries, SERVE_RETRY_MAX_MS);
+    this.retries += 1;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => { if (this.state === "failed") this.replaceWorker(); }, delay).unref();
+    return delay;
   }
 
   /** Runs an attempt in the current worker, once it is ready; refused if the entry changed since `generation`. */
@@ -609,7 +634,8 @@ export class StudioWorkerHost implements StudioDevControl {
   /** No worker runs now, and why: the project could not be loaded, or workers kept exiting (`failure`). */
   private fail(failure: StudioWorkerFailure, reason: string, generation: number): void {
     if (this.options.observation !== undefined && this.stopped) return;
-    const problem = this.secrets.redact(reason);
+    const wait = this.retriesItself ? this.retryLater() / 1000 : undefined;
+    const problem = `${this.secrets.redact(reason)}${wait === undefined ? "" : ` (the next start is after ${wait} s)`}`;
     this.state = "failed";
     this.problem = problem;
     this.failure = failure;
@@ -628,6 +654,9 @@ export class StudioWorkerHost implements StudioDevControl {
 
   /** What a request waiting for a worker is told when none runs: the real reason, and what starts one again. */
   private unavailable(): string {
+    if (this.retriesItself) {
+      return `The server's worker ${this.failure === "crashes" ? "is not running" : "could not load the project"}: ${this.problem ?? "it is not running"}. Retry later, or see the server's log.`;
+    }
     if (this.failure === "crashes") {
       const next = this.mode === "off" ? "Restart omega dev to start it again." : "Fix what made it exit and save; Studio starts it again on its own.";
       return `Studio's worker is not running: ${this.problem}. ${next}`;

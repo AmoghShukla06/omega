@@ -141,6 +141,30 @@ describe("worker reload timing (real worker process; slow-steps uses a function 
     expect(host.info().state).toBe("ready");
   }, 60_000);
 
+  it("production serve starts a worker that kept exiting again by itself, waiting longer each time", async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-studio-serve-retry-")));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(path.join(dir, "entries"));
+    const entry = { id: "flaky", kind: "workflow", module: "./entries/flaky.mjs", export: "workflow" };
+    writeFileSync(path.join(dir, "omega.studio.json"), JSON.stringify({ entries: [entry] }));
+    const graph = "export const workflow = { id: 'flaky', name: 'Flaky', nodes: [{ id: 'input', kind: 'input' }], edges: [] };\n";
+    const healed = path.join(dir, "healed");
+    // Every worker dies 100 ms after it loads this module, until the outside cause (a missing file here) is gone.
+    writeFileSync(path.join(dir, "entries", "flaky.mjs"),
+      `import { existsSync } from "node:fs";\nif (!existsSync(${JSON.stringify(healed)})) setTimeout(() => process.exit(3), 100);\n${graph}`);
+    const host = await StudioWorkerHost.start({
+      target: { kind: "project", path: dir }, root: dir, reload: "off", startupMode: "serve", serveRetryMs: 300, workerEntry, env: withoutWorkerStartupEnv(process.env)
+    });
+    cleanups.push(() => host.close());
+    const waits = (): string[] => host.recentEvents().flatMap(({ event }) => event.kind === "studio.worker.failed" ? [event.problem] : []);
+    await poll(async () => waits(), (seen) => seen.length >= 2, "two waits");
+    expect(waits().slice(0, 2)).toEqual([0.3, 0.6].map((wait) => `the worker exited on its own 3 times within 30 s (the next start is after ${wait} s)`));
+    writeFileSync(healed, "");
+    await poll(async () => host.info(), (info) => info.state === "ready", "the worker to run again");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(host.info()).toMatchObject({ state: "ready", problem: null, failure: null });
+  }, 60_000);
+
   it("a reload whose project does not load is failure `load`, and says the project did not load; the next good save recovers", async () => {
     const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-studio-w4-loadfail-")));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
