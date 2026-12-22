@@ -348,7 +348,11 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
   });
 });
 
-/** Every static import of `entry`, followed through this package: the chain to `@omega/core`, or undefined when none leads there. */
+/**
+ * Every static import of `entry`, followed through this package: the chain to `@omega/core`, or undefined when none leads
+ * there. An `import("@omega/core")` in a file on the way counts too: it keeps every export of core in install.sh's bundle,
+ * which that build refuses. Load one export through a small file that re-exports it, as connect/core-file-lock.ts does.
+ */
 function staticChainToCore(entry: string): string | undefined {
   const base = fileURLToPath(new URL(".", import.meta.url));
   const seen = new Set<string>([entry]);
@@ -360,6 +364,7 @@ function staticChainToCore(entry: string): string | undefined {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
       fileName: file
     }).outputText;
+    if (/\bimport\(\s*["']@omega\/core["']\s*\)/u.test(js)) return [...chain, 'import("@omega/core")'].join(" -> ");
     for (const found of js.matchAll(/^(?:import|export)\b(?:[^;"']*?\bfrom)?\s*["']([^"']+)["']/gmu)) {
       const specifier = found[1]!;
       if (specifier === "@omega/core" || specifier.startsWith("@omega/core/")) return [...chain, specifier].join(" -> ");
