@@ -166,6 +166,8 @@ const NOT_DEPLOYS = [
   "for t in unit e2e; do pytest tests/$t --junitxml=out/$t.xml; done",
   "for s in api web; do docker build -t $s ./$s; done",
   "OPTS='-v -x'; DIRS='src test'; pytest $OPTS $DIRS",
+  // A long run of launcher flags is read once, not once per way to pair them.
+  `echo omega${" --env-file".repeat(60)} x`,
 ];
 
 describe.each(["default", "auto-edit"] as const)(

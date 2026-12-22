@@ -72,7 +72,7 @@ const BUILTIN_RISK_RULES: readonly RiskRule[] = [
 // `index.js`, and under `node`, `tsx` or `bun` also `dist/index`, `dist` or `src`), and it strips leading `--env-file`
 // flags before it reads the subcommand (bin/env-file.mjs). A runner hands on the words after its `--`:
 // `npm run omega --silent -- deploy`.
-const DEPLOYMENT_CHANGE_TEXT = /(?:\bomega(?:@[^\s/]*)?(?:\.[cm]?js)?|\bindex\.[cm]?[jt]s)(?:\s+(?:--env-file(?:-if-exists)?(?:=\S*|\s+\S+)|-\S*))*\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)/i;
+const DEPLOYMENT_CHANGE_TEXT = /(?:\bomega(?:@[^\s/]*)?(?:\.[cm]?js)?|\bindex\.[cm]?[jt]s)(?:\s+(?:--env-file(?:-if-exists)?\s+(?!-|deploy\b)\S+|-\S*))*\s+deploy\b(?!\s+(?:status|list|logs|revisions|metrics|events|run-history|sbom|vulnerabilities|open|build|bundle|dockerfile|frameworks)\b)(?!\s+env\s+list\b)(?!\s+target\s+(?:list|show|current)\b)(?!\s+alerts\s+(?:list|targets)\b)/i;
 const READ_ONLY_DEPLOY_SUBCOMMANDS = new Set([
   "status", "list", "logs", "revisions", "metrics", "events", "run-history", "sbom", "vulnerabilities", "open", "build",
   "bundle", "dockerfile", "frameworks"
