@@ -1,0 +1,158 @@
+/**
+ * `--model <provider>/<model>` for a provider the user added, through the launch's own path: the config files are read
+ * from disk, the arguments go through `resolveChatStartupRuntime`, and one request is made to a captured fetch.
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ModelRequest } from "@omega/core";
+import { chatUnknownBackendText } from "../chat-command/unknown-backend-refusal.js";
+import { resetModelRegistryCache, setModelRegistryProjectRoot } from "../connect/model-registry-overlay.js";
+import { addedProviderModelArgs } from "./added-provider-model.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { resolveChatStartupRuntime } from "./startup-runtime.js";
+
+let root: string;
+let home: string;
+let project: string;
+let env: NodeJS.ProcessEnv;
+
+const HOSTS = { alpha: "https://alpha.test/v1", beta: "https://beta.test/v1", proxy: "https://proxy.test/v1", empty: "https://empty.test/v1" };
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), "omega-added-provider-"));
+  home = path.join(root, "home");
+  project = path.join(root, "project");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(path.join(project, ".omega"), { recursive: true });
+  env = { OMEGA_HOME: home, HOME: root };
+  vi.stubEnv("OMEGA_HOME", home);
+  setModelRegistryProjectRoot(project);
+  writeFileSync(path.join(home, "models.json"), JSON.stringify({
+    version: 1,
+    providers: Object.fromEntries(Object.entries(HOSTS).map(([id, baseUrl]) => [id, { baseUrl, auth: { none: true } }])),
+    models: [
+      { id: "small", provider: "alpha" },
+      { id: "vendor/large:free", provider: "alpha" },
+      { id: "small", provider: "beta" },
+      { id: "alpha/small", provider: "proxy" }
+    ]
+  }));
+  resetModelRegistryCache();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  setModelRegistryProjectRoot(undefined);
+  resetModelRegistryCache();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const save = (config: Record<string, unknown>) => writeFileSync(path.join(project, ".omega", "chat.config.json"), JSON.stringify(config));
+
+/** Start a chat with `args` and send one message: where the request went and with which model, or the refusal. */
+async function launch(args: readonly string[]): Promise<{ sent?: string; refused?: string; header?: string; card?: readonly string[] }> {
+  let sent: string | undefined;
+  const fetchStub = (async (url: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { model: string };
+    sent = `${new URL(String(url)).host} ${body.model}`;
+    return new Response(JSON.stringify({ choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "ok" } }] }), {
+      status: 200, headers: { "content-type": "application/json" }
+    });
+  }) as typeof fetch;
+  const started = await resolveChatStartupRuntime(args, { env, workspace: project, fetch: fetchStub, isTty: false });
+  if (!started.ok) return { refused: started.actionable.summary, card: started.actionable.fixes.map((fix) => `${fix.label}: ${fix.text}`) };
+  await started.runtime.provider.generate({
+    agent: { id: "a", name: "a", instructions: "", model: "m" }, messages: [{ role: "user", content: "hi" }], tools: [], modalities: ["text"]
+  } as unknown as ModelRequest);
+  return { ...(sent !== undefined ? { sent } : {}), header: started.runtime.model };
+}
+
+describe("--model names a provider the user added", () => {
+  it.each([
+    ["alpha/small", "small"],
+    ["alpha:small", "small"],
+    ["Alpha/small", "small"],
+    ["alpha/vendor/large:free", "vendor/large:free"],
+    ["alpha:vendor/large:free", "vendor/large:free"],
+    ["alpha/not-listed", "not-listed"]
+  ])("%s goes to that provider as %s", async (typed, model) => {
+    expect(await launch(["--model", typed])).toEqual({ sent: `alpha.test ${model}`, header: model });
+  });
+
+  it("over a saved backend, as --model openai:<model> is, and over one that is gone", async () => {
+    for (const backend of ["beta", "echo", "removed-provider"]) {
+      save({ backend, model: "small" });
+      for (const typed of ["alpha/small", "alpha:small"]) {
+        expect(await launch(["--model", typed]), `${backend} ${typed}`).toEqual({ sent: "alpha.test small", header: "small" });
+        expect(chatUnknownBackendText(["--model", typed], { env, workspace: project })).toBeUndefined();
+      }
+    }
+  });
+
+  it("the prefix comes off when --backend or the saved backend is that provider", async () => {
+    expect((await launch(["--backend", "alpha", "--model", "alpha/small"])).sent).toBe("alpha.test small");
+    save({ backend: "alpha" });
+    expect((await launch(["--model", "alpha/small"])).sent).toBe("alpha.test small");
+    save({ backend: "alpha", model: "alpha/small" });
+    expect((await launch([])).sent).toBe("alpha.test small");
+  });
+
+  it("a --backend that names another provider wins, and gets the text as typed", async () => {
+    expect((await launch(["--backend", "beta", "--model", "alpha/small"])).sent).toBe("beta.test alpha/small");
+  });
+
+  it("a saved provider that lists the whole text as its own model keeps it", async () => {
+    save({ backend: "proxy" });
+    expect((await launch(["--model", "alpha/small"])).sent).toBe("proxy.test alpha/small");
+  });
+
+  it("a saved openrouter or gateway keeps <vendor>/<model>, which is how it names models", () => {
+    for (const saved of ["openrouter", "gateway", "omega"]) {
+      const args = ["--model", "alpha/small"];
+      expect(addedProviderModelArgs(args, env, saved), saved).toBe(args);
+    }
+  });
+
+  it("leaves a vendor of Omega's, an unknown prefix and an incomplete name alone", () => {
+    for (const model of ["openai/gpt-5-mini", "openai:gpt-5-mini", "nobody/small", "qwen2.5:3b", "small", "alpha/", "/small"]) {
+      const args = ["--model", model];
+      expect(addedProviderModelArgs(args, env), model).toBe(args);
+    }
+  });
+
+  it("a provider with no models yet is still the provider named, never part of a model id", () => {
+    expect(addedProviderModelArgs(["--model", "empty/m1"], env)).toEqual(["--model", "m1", "--backend", "empty"]);
+    save({ backend: "beta" });
+    expect(addedProviderModelArgs(["--model", "empty/m1"], env, "beta")).toEqual(["--model", "m1", "--backend", "empty"]);
+  });
+
+  it("a project file's provider counts only in a trusted directory", () => {
+    writeFileSync(path.join(project, ".omega", "models.json"), JSON.stringify({
+      version: 1, providers: { fromrepo: { baseUrl: "https://repo.test/v1", auth: { none: true } } }, models: [{ id: "m", provider: "fromrepo" }]
+    }));
+    resetModelRegistryCache();
+    const args = ["--model", "fromrepo/m"];
+    expect(addedProviderModelArgs(args, env)).toBe(args);
+    recordDirectoryTrustDecision({ workspaceRoot: project, decision: "trusted", sessionId: "added-provider", env });
+    resetModelRegistryCache();
+    expect(addedProviderModelArgs(args, env)).toEqual(["--model", "m", "--backend", "fromrepo"]);
+  });
+});
+
+describe("a --model with no backend, when providers were added", () => {
+  it("names the ones that list the model and a command that works", async () => {
+    const { refused, card } = await launch(["--model", "small"]);
+    expect(refused).toBe("--model small names no backend, and none is selected");
+    expect(card).toEqual(["next: start again with --backend alpha --model small", "listed by: alpha, beta"]);
+    expect((await launch(["--backend", "alpha", "--model", "small"])).sent).toBe("alpha.test small");
+  });
+
+  it("names every added provider when none lists it, and never a prefix on a prefix", async () => {
+    const { refused, card } = await launch(["--model", "alpah/small"]);
+    expect(refused).toBe("--model alpah/small names no backend, and none is selected");
+    expect(card?.at(-1)).toBe("you added: alpha, beta, proxy");
+    expect(JSON.stringify(card)).not.toMatch(/<vendor>|none is configured/u);
+  });
+});

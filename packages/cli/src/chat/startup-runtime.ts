@@ -324,7 +324,7 @@ function unknownModelParts(detail: string, fallback: { readonly model: string; r
 export function buildChatStartupActionableFailure(input: {
   readonly backend: string;
   readonly model: string;
-  readonly detail: string;
+  readonly detail: string; /** Read for the providers the user added; without it a card names Omega's own only. */ readonly env?: NodeJS.ProcessEnv;
 }): ChatStartupActionableFailure {
   const detail = input.detail.trim().split("\n")[0]?.trim() ?? "";
   if (UNKNOWN_BACKEND_DETAIL.test(detail)) {
@@ -345,6 +345,8 @@ export function buildChatStartupActionableFailure(input: {
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
   if (modelWithoutBackend !== null) {
     const model = modelWithoutBackend[1]!;
+    const added = input.env !== undefined ? addedProviderChoices(model, input.env) : undefined;
+    if (added !== undefined) return addedProviderModelCard(model, added);
     return {
       summary: `--model ${model} names no backend, and none is configured`,
       fixes: [
@@ -444,7 +446,7 @@ export async function resolveChatStartupRuntime(
   const workspaceRoot = chatWorkspaceRoot(args, io);
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, io.env);
   const config = configLoad.config;
-  const cfgArgs = augmentArgsWithConfig(args, config);
+  const cfgArgs = augmentArgsWithConfig(args, config, io.env);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
   const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}) });
@@ -486,7 +488,7 @@ export async function resolveChatStartupRuntime(
     const actionable = buildChatStartupActionableFailure({
       backend: setupBackend,
       model: setupModel,
-      detail: backend.message
+      detail: backend.message, env: io.env ?? process.env
     });
     const formatted = formatChatStartupFailureMessage(guidance, json, liveTerminalUx, actionable).trim();
     const unknown = extractUnknownModelLine(backend.message);
@@ -762,3 +764,15 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
+import { addedProviderChoices } from "./added-provider-model.js";
+
+/** The card for a `--model` with no backend, when the user added providers: which one lists it, and the flags to use. */
+function addedProviderModelCard(model: string, added: NonNullable<ReturnType<typeof addedProviderChoices>>): ChatStartupActionableFailure {
+  return {
+    summary: `--model ${model} names no backend, and none is selected`,
+    fixes: [
+      { label: "next", text: `start again with --backend ${added.ids[0]} --model ${model}` },
+      { label: added.listsModel ? "listed by" : "you added", text: added.ids.join(", ") }
+    ]
+  };
+}

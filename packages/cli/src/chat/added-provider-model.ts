@@ -1,0 +1,87 @@
+/**
+ * `--model <provider>/<model>` and `--model <provider>:<model>` for a provider the user added (`omega providers add`,
+ * models.json, or providers.json).
+ *
+ * The registry that reads `openai/gpt-5-mini` knows only Omega's own vendors, so the id of an added provider read as
+ * part of a model name: the launch was refused as naming no backend, or the whole text was sent to whichever backend
+ * was saved. {@link addedProviderModelArgs} turns such a launch into the `--backend <provider> --model <model>` it
+ * means, the one form every surface already reads, as `/model <provider>/<model>` does inside a chat.
+ */
+import { chatProviderBackendId, chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
+import { loadModelRegistry } from "../connect/model-registry-overlay.js";
+import { valueAfter } from "./utils.js";
+
+interface AddedProvider {
+  readonly id: string;
+  /** The model ids it lists; empty for a provider with no models yet. */
+  readonly models: readonly string[];
+}
+
+/** Backends that take `<vendor>/<model>` as their own model ids, so a slash there names no provider of the user's. */
+const VENDOR_SLASH_MODEL_BACKENDS: ReadonlySet<string> = new Set(["openrouter", "gateway"]);
+
+/** Every provider the user added that a chat can use. An unreadable file adds none; the chat's own start reports it. */
+export function addedProviders(env: NodeJS.ProcessEnv): readonly AddedProvider[] {
+  try {
+    return loadCustomProviders(env);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The added provider `name` is the id of. One the user's own models.json declares but that has no models counts, so the
+ * launch reaches it and says what it lacks; one from a project file counts only once that directory is trusted.
+ */
+function addedProviderNamed(name: string, env: NodeJS.ProcessEnv): AddedProvider | undefined {
+  if (chatProviderCatalogEntryForBackend(name) !== undefined) return undefined;
+  const wanted = name.toLowerCase();
+  const usable = addedProviders(env).find((provider) => provider.id.toLowerCase() === wanted);
+  if (usable !== undefined) return usable;
+  try {
+    const declared = loadModelRegistry({ env }).providers.find((provider) => provider.layer === "global" && provider.id === wanted);
+    return declared !== undefined ? { id: declared.id, models: [] } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The launch arguments with an added provider's id taken off the front of `--model` and given as `--backend`. The
+ * arguments come back unchanged when:
+ *
+ * - `--model` does not start with an added provider's id and `/` or `:`, or names no model after it;
+ * - `--backend` names another provider: that flag alone says where the text may go;
+ * - the provider in force lists the whole text as one of its model ids, as a proxy that serves `other/model` does;
+ * - only a saved backend is in force (`savedBackend`) and it takes `<vendor>/<model>` as model ids.
+ *
+ * Otherwise the provider named in `--model` is used over a saved backend, as `--model openai:<model>` is.
+ */
+export function addedProviderModelArgs(args: readonly string[], env: NodeJS.ProcessEnv, savedBackend?: string): readonly string[] {
+  const model = valueAfter(args, "--model")?.trim();
+  const match = model === undefined ? null : /^([^/:\s]+)([/:])(\S.*)$/u.exec(model);
+  if (match === null) return args;
+  const provider = addedProviderNamed(match[1]!, env);
+  if (provider === undefined) return args;
+  const flagged = args.includes("--backend");
+  const inForce = (flagged ? valueAfter(args, "--backend") : savedBackend)?.trim();
+  const inForceIsNamed = inForce?.toLowerCase() === provider.id.toLowerCase();
+  if (flagged && !inForceIsNamed) return args;
+  if (inForce !== undefined && !flagged && match[2] === "/" && VENDOR_SLASH_MODEL_BACKENDS.has(chatProviderBackendId(inForce))) return args;
+  if (inForce !== undefined && addedProviderNamed(inForce, env)?.models.includes(model!) === true) return args;
+  const out = [...args];
+  out[args.indexOf("--model") + 1] = match[3]!;
+  return flagged ? out : [...out, "--backend", provider.id];
+}
+
+/**
+ * How to run `model` on a provider the user added, for a launch that named no backend: the providers that list it when
+ * there are any, else every one. Undefined when none was added.
+ */
+export function addedProviderChoices(model: string | undefined, env: NodeJS.ProcessEnv): { readonly ids: readonly string[]; readonly listsModel: boolean } | undefined {
+  const providers = addedProviders(env);
+  if (providers.length === 0) return undefined;
+  const listing = model === undefined ? [] : providers.filter((provider) => provider.models.includes(model));
+  return { ids: (listing.length > 0 ? listing : providers).map((provider) => provider.id), listsModel: listing.length > 0 };
+}

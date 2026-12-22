@@ -238,7 +238,7 @@ The shorthands are `MODEL_ALIASES` (`packages/cli/src/connect/model-aliases.ts:1
 With no `--backend`, the chat decides in this order:
 
 1. The backend saved in `.omega/chat.config.json`, or in `~/.omega/config.json`.
-2. A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores.
+2. A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores. A provider you added yourself, as in `--model my-proxy/my-model` or `my-proxy:my-model`, is used before the saved backend too.
 3. Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key. It prints a stderr line naming the variable and the project it bills.
 4. `gateway`, when `OMEGA_CHAT_LIVE` holds any value. Like `--backend gateway`, it needs `OMEGA_MODEL_BASE_URL`.
 5. The offline `echo` backend; one-shot and `--json` launches exit 1. Its replies name the credential found, or say none is connected; an explicit `--backend echo` or `--model echo` runs quietly.

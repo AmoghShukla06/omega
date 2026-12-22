@@ -752,8 +752,8 @@ export function formatChatConfigDiagnostics(
   ].join("\n");
 }
 
-export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {
-  const out = [...args];
+export function augmentArgsWithConfig(launchArgs: readonly string[], config: ChatConfig, env: NodeJS.ProcessEnv = process.env): string[] {
+  const args = addedProviderModelArgs(launchArgs, env, config.backend), out = [...args];
   if (config.backend !== undefined && valueAfter(args, "--backend") === undefined) {
     out.push("--backend", config.backend);
   }
@@ -1316,4 +1316,5 @@ export function persistUserChatTrajectDbConfig(
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
+import { addedProviderModelArgs } from "./added-provider-model.js";
 import { configNameDiagnostics, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";

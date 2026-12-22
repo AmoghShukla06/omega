@@ -34,7 +34,7 @@ export function chatUnknownBackendText(args: readonly string[], io: ChatCommandI
   } catch {
     // An unreadable config names no backend; the chat's own start reports it.
   }
-  const cfgArgs = augmentArgsWithConfig(args, config);
+  const cfgArgs = augmentArgsWithConfig(args, config, env);
   const backend = valueAfter(cfgArgs, "--backend");
   if (backend === undefined || backend.trim() === "" || backend.startsWith("-") || isChatBackendName(backend, env)) return undefined;
   const model = valueAfter(cfgArgs, "--model");

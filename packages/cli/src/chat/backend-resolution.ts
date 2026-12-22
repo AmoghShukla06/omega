@@ -90,8 +90,8 @@ export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
   "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
-export function formatModelWithoutBackendMessage(model: string): string {
-  return (
+export function formatModelWithoutBackendMessage(model: string, env?: NodeJS.ProcessEnv): string {
+  return addedProviderModelMessage(model, env) ?? (
     `--model ${model} names no backend, and none is configured. ` +
     `Pass --model <vendor>:${model} (for example --model openai:gpt-4o-mini), or --backend <vendor> --model ${model}.`
   );
@@ -238,14 +238,14 @@ function tryCreateOneKeyGatewayProvider(
 
 export async function resolveChatBackend(
   io: ChatCommandIo,
-  args: readonly string[],
+  launchArgs: readonly string[],
   options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
   }
 
-  const stallOptions = modelStallTimeoutOptions(options?.config);
+  const stallOptions = modelStallTimeoutOptions(options?.config), args = addedProviderModelArgs(launchArgs, io.env ?? process.env);
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
   const autoModelRequested = rawRequestedModel?.trim().toLowerCase() === "auto";
@@ -493,7 +493,7 @@ export async function resolveChatBackend(
       // A model the operator NAMED never runs on echo: with no backend to send it to, `--model gpt-4o-mini`
       // answered "Echo: …" and exited 0, so a script could not tell it had not reached a model.
       if (requestedModel !== undefined && chatProviderBackendId(requestedModel, "") !== "echo") {
-        return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };
+        return { ok: false, message: formatModelWithoutBackendMessage(requestedModel, io.env ?? process.env) };
       }
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
@@ -658,3 +658,12 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { resolveExplicitMaxRetries } from "./retry-policy.js";
+import { addedProviderChoices, addedProviderModelArgs } from "./added-provider-model.js";
+
+/** {@link formatModelWithoutBackendMessage} for someone who added a provider: it is named, with the flags that use it. */
+function addedProviderModelMessage(model: string, env: NodeJS.ProcessEnv | undefined): string | undefined {
+  const choices = env !== undefined ? addedProviderChoices(model, env) : undefined;
+  if (choices === undefined) return undefined;
+  const have = choices.listsModel ? `Listed by: ${choices.ids.join(", ")}.` : `Providers you added: ${choices.ids.join(", ")}.`;
+  return `--model ${model} names no backend, and none is selected. ${have} Pass --backend ${choices.ids[0]} --model ${model}.`;
+}
