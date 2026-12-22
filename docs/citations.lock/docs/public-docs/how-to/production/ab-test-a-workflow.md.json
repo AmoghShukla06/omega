@@ -6,7 +6,7 @@
       "packages/cli/src/cli-main.ts:2361-2452": [{ "text": "});", "sha": "4563649aaeb8" }],
       "packages/cli/src/cli-main.ts:2499-2506": [{ "text": "writeWorkflowDisplayJson(payload);", "sha": "664bfbdf7bfa" }],
       "packages/cli/src/cli-main.ts:2605-2619": [{ "text": "const traceOut = valueAfter(args, \"--trace-out\");", "sha": "84f92376cc4a" }],
-      "packages/cli/src/cli-main.ts:7914-7969": [{ "text": "if (!cap.ok) throw new Error(cap.message);", "sha": "51a0b2ed60a0" }],
+      "packages/cli/src/cli-main.ts:7914-7969": [{ "text": "if (!cap.ok) throw new Error(cap.message);", "sha": "f9408a6748e5" }],
       "packages/core/src/eval-registry.ts:1271-1407": [{ "text": "export function compareWorkflowEvalRuns(", "sha": "030e025c7f39" }],
       "packages/core/src/eval-registry.ts:2685": [{ "text": "severity: direction === \"regressed\" ? input.regressionSeverity ?? \"warning\" : \"info\",", "sha": "f5375c6325af" }],
       "packages/core/src/workflow-optimization.ts:1503-1513": [{ "text": "function selectWorkflowCandidate(", "sha": "db8f5fcb0080" }]

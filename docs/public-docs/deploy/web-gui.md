@@ -161,7 +161,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:165-200`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1728-1904`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
+`packages/cli/src/web-command.ts:165-200`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1728-1904`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:53-57`.
 
 </details>
 

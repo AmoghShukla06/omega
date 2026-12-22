@@ -97,7 +97,7 @@
       "packages/cli/src/code-worker-proof-persistence.ts:110-156": [{ "text": "export function codeWorkerProofRecordInput(input: {", "sha": "228d17e78b05" }],
       "packages/cli/src/code-worker-proof-persistence.ts:61-100": [{ "text": "const proofRecord = input.saveProofRecord", "sha": "5968ff510882" }],
       "packages/cli/src/code-worker-proof-response.ts:85-89": [{ "text": "export function codeWorkerProofExitCode(input: CodeWorkerProofResponseInput): number {", "sha": "08700e38cd31" }],
-      "packages/cli/src/code-worker-provider-setup.ts:81-434": [{ "text": "export async function codeWorkerProviderFromArgs(", "sha": "8a2c2ebc84a4" }],
+      "packages/cli/src/code-worker-provider-setup.ts:81-434": [{ "text": "export async function codeWorkerProviderFromArgs(", "sha": "508c74afe7b6" }],
       "packages/cli/src/code-worker-readiness.ts:8-33": [{ "text": "export function codeWorkerBriefStatus(input: {", "sha": "49596df4349b" }],
       "packages/cli/src/code-worker-real-agent.live.test.ts:19-30": [{ "text": "/**", "sha": "21fa46142033" }],
       "packages/cli/src/code-worker-real-agent.live.test.ts:87-139": [{ "text": "for (const vendor of matrix) {", "sha": "9c8d1f088334" }],

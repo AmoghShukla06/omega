@@ -841,8 +841,8 @@ const SELF_IMPROVEMENT_GATE_VALUE_FLAGS = [
 export async function main(args = process.argv.slice(2)): Promise<void> {
   const command = args[0];
   // The application factory owns this surface; do not install chat/host defaults first.
-  if (command === "agents") {
-    const agentsModel = valueAfter(args, "--model"); if (agentsModel !== undefined) requirePermittedModel(process.env, agentsModel); const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1));
+  if (command === "agents") { const agentsModel = valueAfter(args, "--model"); if (agentsModel !== undefined) requirePermittedModel(process.env, agentsModel);
+    const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1));
     return;
   }
   // `sandbox.mode: "remote"` in any spec this process runs: E2B and Daytona machines (keys from the environment).
