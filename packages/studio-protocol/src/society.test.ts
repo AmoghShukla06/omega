@@ -3,7 +3,7 @@
 // folded twice counts once, and defineStudioEntry brands a society entry. Frames are hand-written (deterministic).
 import { describe, expect, it } from "vitest";
 import {
-  defineStudioEntry, foldStudioSociety, isStudioEntryDefinition, parseStudioSocietyFrame, STUDIO_SOCIETY_PROTOCOL, studioSocietyFrameOfFrame,
+  defineStudioEntry, foldStudioSociety, isStudioEntryDefinition, StudioSocietyFoldModel, parseStudioSocietyFrame, STUDIO_SOCIETY_PROTOCOL, studioSocietyFrameOfFrame,
   type StudioSocietyFrame
 } from "./index.js";
 
@@ -58,6 +58,21 @@ describe("society frames (hand-written, deterministic)", () => {
     expect(parseStudioSocietyFrame({ ...ev, type: "chart" })).toBeUndefined();
   });
 
+  it("round-trips an agent.control event without changing the studio-society/1 frame", () => {
+    const all = frames();
+    const control: StudioSocietyFrame = {
+      protocol: P, society: S, frame: all.length, after: 6, type: "event", runId: "tree-run", sequence: 7,
+      timestamp: "2026-10-14T00:00:00.000Z", kind: "agent.control", nodeId: "team-a",
+      metadata: { action: "steered", actor: "user:operator", taskId: "subtask-1", scope: "member", reason: "add evidence" },
+    };
+    expect(parseStudioSocietyFrame(JSON.parse(JSON.stringify(control)))).toEqual(control);
+    expect(studioSocietyFrameOfFrame({ mode: "custom", data: { name: "omega.society", data: control } })).toEqual(control);
+    const end = all.at(-1)!;
+    const replayEnd = end.type === "end" ? { ...end, frame: all.length + 1, after: 7, events: 8 } : end;
+    const replay = [...all.slice(0, -1), control, replayEnd];
+    expect(foldStudioSociety(replay)).toMatchObject({ events: 8, lastSequence: 7, contiguous: true, ended: true });
+  });
+
   it("fold the society as the first N frames left it: members, roles once formed, bids, held tasks and messages", () => {
     const all = frames();
     const early = foldStudioSociety(all.slice(0, 7));
@@ -89,6 +104,19 @@ describe("society frames (hand-written, deterministic)", () => {
     const restarted = foldStudioSociety([...all, again]);
     expect(restarted).toMatchObject({ society: "run-1:society:2", frames: 1, events: 0, ended: false, roles: [] });
     expect(restarted.nodes.map((node) => node.nodeId)).toEqual(["root"]);
+  });
+
+  it("keep a bounded set of checkpoints that spans the whole log, and every position equal to the full fold", () => {
+    reset();
+    const log = [start()];
+    for (let index = 0; index < 600; index += 1)
+      log.push(event("agent.task.progress", "team-a", { memberId: `member-${index % 7}`, subtaskId: "subtask-1", text: `line ${index}` }));
+    const model = new StudioSocietyFoldModel({ snapshotEvery: 10, maxSnapshots: 4 }).setItems(log);
+    const snapshots = (model as unknown as { readonly snapshots: readonly { readonly position: number }[] }).snapshots;
+    expect(snapshots.length).toBeLessThanOrEqual(4);
+    // Thinned, not dropped from the front: the first checkpoint stays near the start of the log.
+    expect(snapshots[0]!.position).toBeLessThanOrEqual(160);
+    for (const position of [0, 1, 55, 160, 333, 599, 601]) expect(model.at(position)).toEqual(foldStudioSociety(log.slice(0, position)));
   });
 
   it("defineStudioEntry brands a society entry, and still refuses a kind it does not know", () => {

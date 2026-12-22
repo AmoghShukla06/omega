@@ -7,7 +7,11 @@ import { SKILL_LIMITS } from "./skills.js";
 import type { CreateOmegaAgentOptions, OmegaAgentMemoryRetrievalOptions } from "./types.js";
 
 type Refuse = (code: OmegaAgentSessionErrorCode, problem: string) => never;
-/** The search options of the store that writes the scope: no embedder, selector or graph; core's default lexical leg. */
+/**
+ * The search options of the store that writes the scope: no embedder, selector or graph; core's default lexical leg.
+ * Semantic recall (an explicit `memory.retrieval` or the process default) is passed to {@link searchable} by the
+ * scope store, always through its {@link memoizedEmbedder}, so a recall never re-embeds the whole scope.
+ */
 export const STORE_OPTIONS = { embedder: null, selector: null, graph: false } as const;
 export interface ResolvedMemoryRetrieval {
   readonly embedder: MemoryEmbedder & { readonly id: string };

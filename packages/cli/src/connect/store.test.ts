@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { inspect } from "node:util";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import "@omega/core"; // the store loads it on its first write: loaded here, that wait is not counted against a test
 import { RedactedSecret, redactPreview, scrubSecretFromText } from "./redacted-secret.js";
 import { OmegaConnectStore, connectHomeDir, connectStorePath } from "./store.js";
 

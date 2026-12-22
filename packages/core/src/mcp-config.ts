@@ -25,6 +25,8 @@ export interface OmegaMcpServerConfig {
   readonly command?: string;
   /** stdio: the command's arguments. */
   readonly args?: readonly string[];
+  /** stdio: the server's working directory; absent means the process's current directory. */
+  readonly cwd?: string;
   /** stdio: variables granted to the server. An empty value is filled from the caller's environment. */
   readonly env?: Readonly<Record<string, string>>;
   /** http: the server's URL: the Streamable-HTTP endpoint, or the event-stream URL with `transport: "sse"`. */
@@ -108,6 +110,7 @@ function parseServer(entry: unknown): OmegaMcpServerConfig[] {
       ? Object.fromEntries(Object.entries(value).filter((pair): pair is [string, string] => typeof pair[1] === "string"))
       : undefined;
   const args = strings(e.args);
+  const cwd = typeof e.cwd === "string" ? e.cwd : undefined;
   const env = record(e.env);
   const headers = record(e.headers);
   const enabledTools = strings(e.enabledTools);
@@ -118,6 +121,7 @@ function parseServer(entry: unknown): OmegaMcpServerConfig[] {
     name: e.name,
     ...(typeof e.command === "string" ? { command: e.command } : {}),
     ...(args !== undefined ? { args } : {}),
+    ...(cwd !== undefined ? { cwd } : {}),
     ...(env !== undefined ? { env } : {}),
     ...(typeof e.url === "string" ? { url: e.url } : {}),
     // Carried as read: connectOmegaMcpServers validates it, so one bad value fails that server, not the whole file.
@@ -247,6 +251,7 @@ function defaultClient(server: OmegaMcpServerConfig, env: Env): McpClient {
   return new McpStdioClient({
     command: server.command ?? "",
     ...(server.args !== undefined ? { args: [...server.args] } : {}),
+    ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(Object.keys(granted).length > 0 ? { env: granted } : {})
   });
 }

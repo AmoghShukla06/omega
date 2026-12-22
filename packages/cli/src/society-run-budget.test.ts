@@ -80,6 +80,8 @@ const FLAGS = [
 
 let root: string;
 const timers = new Set<ReturnType<typeof setTimeout>>();
+// The elastic members' tool runtime is imported on the first elastic run: load it once, outside any test's time limit.
+beforeAll(() => import("./society/member-copies-runtime.js"), 120_000);
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "omega-society-budget-"));
 });
@@ -333,7 +335,10 @@ describe("controls", () => {
       expect(plain.code, `${route}: ${plain.err}`).toBe(0);
       expect(budgeted.code, `${route}: ${budgeted.err}`).toBe(0);
       const [a, b] = [JSON.parse(plain.out) as RunReport, JSON.parse(budgeted.out) as RunReport];
-      expect(Object.keys(a).sort()).toEqual(route === "tree" ? ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "unverified", "usage", "verification", "verified"] : ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "usage"]);
+      expect(Object.keys(a).sort()).toEqual(route === "tree" ? ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "unverified", "usage", "verification", "verified"]
+        // An elastic run also reports its plan: how many members it started, of how many allowed, and why.
+        : route === "elastic" ? ["deliverable", "goal", "members", "model", "plan", "result", "roles", "route", "terminatedBy", "usage"]
+        : ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "usage"]);
       expect(b).toMatchObject({ route, deliverable: true, terminatedBy: null });
       expect({ ...b, members: b.members.length }).toEqual({ ...a, members: a.members.length });
     }

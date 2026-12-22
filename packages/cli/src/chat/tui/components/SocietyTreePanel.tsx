@@ -68,7 +68,7 @@ export function SocietyTreePanel({ theme, tree }: SocietyTreePanelProps) {
     return null;
   }
   return (
-    // S3/S29: `⧉ society` (not `▌ society` — the `▌` gutter is reserved for speakers), matching SocietyBoardPanel,
+    // S3/S29: `⧉ society` (not `▌ society` — the `▌` gutter is reserved for speakers),
     // and a top margin so it separates from the `◇ plan` above it.
     <Box flexDirection="column" marginTop={1}>
       <Box>

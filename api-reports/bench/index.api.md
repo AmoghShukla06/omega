@@ -21,6 +21,8 @@ import type { ManagedTaskRecord } from '@omega/core/harness-os-managed-agents';
 import type { ManagedTaskStatus } from '@omega/core/harness-os-managed-agents';
 import type { ModelGradedEvaluatorScorer } from '@omega/core';
 import { ModelProvider } from '@omega/core';
+import type { ModelRequest } from '@omega/core';
+import type { ModelResponse } from '@omega/core';
 import { OmegaDelegatedWorkDispatchPlan } from '@omega/core';
 import type { OmegaRuntime } from '@omega/core';
 import { OmegaWorkerPatchCapture } from '@omega/core';
@@ -808,6 +810,9 @@ export interface CreateWorkerPatchCaptureFromRepairSnapshotsOptions {
     readonly worktreeLeaseId?: string;
 }
 
+// @public
+export const DEFAULT_LIGHTSPEED_TURNS = 10;
+
 // @public (undocumented)
 export const DEFAULT_TERMINAL_BENCH_BRIDGE_BLOCKED_NON_VOTING_KINDS: readonly ["read-only-harness-use", "read-only-harness-write", "read-only-asset-write"];
 
@@ -1062,12 +1067,114 @@ export function isScheduledRunRecord(value: unknown): value is TerminalBenchSche
 export function isTerminalBenchFeedbackLearnable(feedback: TerminalBenchOfficialFailureFeedback): boolean;
 
 // @public (undocumented)
+type Json = null | boolean | number | string | Json[] | {
+    [key: string]: Json;
+};
+
+// @public (undocumented)
 type JsonObject_2 = {
     readonly [key: string]: JsonValue;
 };
 
 // @public (undocumented)
 type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject_2;
+
+// @public
+export const LIGHTSPEED_HARNESS_LABEL = "deterministic stub-provider session; no live model calls";
+
+// @public
+export const LIGHTSPEED_WIRE_FORMATS: readonly ["anthropic-messages", "openai-responses", "openai-chat-completions", "bedrock-converse"];
+
+// @public
+export interface LightspeedArmReport {
+    // (undocumented)
+    readonly calls: readonly LightspeedCallCapture[];
+    // (undocumented)
+    readonly callsPerTurn: readonly number[];
+    // (undocumented)
+    readonly formats: readonly LightspeedFormatReport[];
+    // (undocumented)
+    readonly memory: "off" | "on";
+    // (undocumented)
+    readonly totalModelCalls: number;
+    // (undocumented)
+    readonly turns: readonly LightspeedTurnReport[];
+}
+
+// @public
+export interface LightspeedCallCapture {
+    // (undocumented)
+    readonly purpose: "primary" | "tool-follow-up";
+    // (undocumented)
+    readonly sequence: number;
+    // (undocumented)
+    readonly turn: number;
+    // (undocumented)
+    readonly wire: Readonly<Record<LightspeedWireFormat, WireCapture>>;
+}
+
+// @public
+export interface LightspeedFormatReport {
+    // (undocumented)
+    readonly consecutive: readonly LightspeedPrefixPair[];
+    // (undocumented)
+    readonly format: LightspeedWireFormat;
+    // (undocumented)
+    readonly requestCount: number;
+    // (undocumented)
+    readonly systemBytesIdentical: boolean;
+    // (undocumented)
+    readonly toolDefinitionsBytesIdentical: boolean;
+}
+
+// @public
+export interface LightspeedHarnessReport {
+    // (undocumented)
+    readonly arms: readonly LightspeedArmReport[];
+    // (undocumented)
+    readonly generatedAt: string;
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly modelCalls: 0;
+    // (undocumented)
+    readonly schemaVersion: 1;
+    // (undocumented)
+    readonly turns: number;
+}
+
+// @public
+export interface LightspeedPrefixPair {
+    // (undocumented)
+    readonly commonPrefixBytes: number;
+    // (undocumented)
+    readonly commonPrefixFraction: number;
+    // (undocumented)
+    readonly fromSequence: number;
+    // (undocumented)
+    readonly requestBytes: number;
+    // (undocumented)
+    readonly systemByteIdentical: boolean;
+    // (undocumented)
+    readonly toolDefinitionsByteIdentical: boolean;
+    // (undocumented)
+    readonly toSequence: number;
+}
+
+// @public
+export interface LightspeedTurnReport {
+    // (undocumented)
+    readonly modelCalls: number;
+    // (undocumented)
+    readonly purposes: readonly string[];
+    // (undocumented)
+    readonly sideCalls: number;
+    // (undocumented)
+    readonly turn: number;
+}
+
+// @public
+export type LightspeedWireFormat = (typeof LIGHTSPEED_WIRE_FORMATS)[number];
 
 // @public (undocumented)
 export function listTerminalBenchPolicyPresets(): TerminalBenchPolicyPreset[];
@@ -1416,6 +1523,9 @@ export function prepareTerminalBenchOfficialCampaignExecution(args: readonly str
 export function previousTerminalBenchOfficialCampaignStage(stage: TerminalBenchOfficialCampaignScaleStage): TerminalBenchOfficialCampaignScaleStage | undefined;
 
 // @public
+export function printLightspeedReport(report: LightspeedHarnessReport): void;
+
+// @public
 export function probeTerminalBenchPreSolvedWorkspace(task: TerminalBenchTask, options?: TerminalBenchPreSolveProbeOptions): Promise<TerminalBenchPreSolveProbe>;
 
 // @public (undocumented)
@@ -1423,6 +1533,23 @@ export function providedTestHarnessObserved(commands: readonly TerminalBenchBrid
 
 // @public (undocumented)
 export function readTerminalBenchOfficialCampaignHarborJobState(jobPath: string): Promise<TerminalBenchOfficialCampaignHarborJobState>;
+
+// @public
+export class RecordingStubProvider implements ModelProvider {
+    constructor(turn: number);
+    // (undocumented)
+    readonly billing: "free";
+    // (undocumented)
+    readonly billingSource: "caller";
+    // (undocumented)
+    readonly calls: LightspeedCallCapture[];
+    // (undocumented)
+    generate(request: ModelRequest): Promise<ModelResponse>;
+    // (undocumented)
+    readonly id = "stub-lightspeed";
+    // (undocumented)
+    readonly supports: readonly ["text"];
+}
 
 // @public (undocumented)
 export function redactTerminalBenchBridgeProtectedOutput(output: string, policy?: TerminalBenchBridgeIntegrityPolicy): string;
@@ -1503,6 +1630,11 @@ export function resolveTerminalBenchHtmlSanitizerVerificationProfile(taskInstruc
 
 // @public
 export function resolveTerminalBenchOfficialExecutable(executable: string, options?: TerminalBenchOfficialExecutableResolutionOptions): string;
+
+// @public
+export function runLightspeedHarness(options?: {
+    readonly turns?: number;
+}): Promise<LightspeedHarnessReport>;
 
 // @public (undocumented)
 export function runOmegaWorkerRecoveryChaosSuite(options?: RunOmegaWorkerRecoveryChaosSuiteOptions): Promise<OmegaWorkerRecoveryChaosSuite>;
@@ -1923,6 +2055,9 @@ export interface SelfImprovementTaskLearnerUpdateProvenance {
     // (undocumented)
     readonly updatedArtifact: SelfImprovementArtifactRef;
 }
+
+// @public
+export function serializeLightspeedRequest(format: LightspeedWireFormat, request: ModelRequest): WireBody;
 
 // @public (undocumented)
 export function sha256TerminalBenchAlphaParityArchive(value: unknown): string;
@@ -10005,6 +10140,25 @@ export interface WeakTaskFeederResult {
 
 // @public
 export function wilsonScoreInterval(successes: number, n: number, z?: number): ConfidenceInterval95;
+
+// @public (undocumented)
+type WireBody = Record<string, Json>;
+
+// @public (undocumented)
+interface WireCapture {
+    // (undocumented)
+    readonly body: WireBody;
+    // (undocumented)
+    readonly bytes: number;
+    // (undocumented)
+    readonly system: string;
+    // (undocumented)
+    readonly systemBytes: number;
+    // (undocumented)
+    readonly tools: string;
+    // (undocumented)
+    readonly toolsBytes: number;
+}
 
 // @public
 export const WORK_AGENT_EVAL_SCORECARD_VERSION = "omega-work-agent-eval/v1";

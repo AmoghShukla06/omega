@@ -2,9 +2,13 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import type { SocietyTreeStreamEvent } from "@omega/core";
+import type { SocietyBoardEvent } from "@omega/studio-protocol";
 import { detectLocalImageAttachmentRefs } from "../image-input.js";
-import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "../../society/contract.js";
-import { foldSocietyEvent } from "../../society/fold-tree.js";
+import type { ChatSessionSummary, ChatSessionUsageSummary } from "../session-controls.js";
+import type { SocietyEvent, SocietyTree } from "../../society/contract.js";
+import { createSocietyTreeFold, type SocietyTreeFold } from "../../society/fold-tree.js";
+import { createSocietyTreeThrottle } from "./society-tree-throttle.js";
 import {
   MANAGED_STREAM_INITIAL_CURSOR,
   ManagedRunStream,
@@ -37,8 +41,14 @@ interface ManagedConversation {
   readonly status: ManagedConversationStatus;
   readonly title?: string;
   readonly createdAt?: string;
+  readonly updatedAt?: string;
   readonly phase?: string;
   readonly currentTool?: string;
+  readonly turns?: number;
+  readonly tokens?: number;
+  readonly totalTokens?: number;
+  readonly costUsd?: number;
+  readonly costPriced?: boolean;
 }
 
 interface ManagedMessage {
@@ -90,6 +100,12 @@ interface ManagedDetail {
   readonly messages: readonly ManagedMessage[];
   readonly artifacts: readonly ManagedArtifact[];
   readonly pendingApproval?: ManagedApproval;
+  readonly usage?: {
+    readonly tokens?: number;
+    readonly totalTokens?: number;
+    readonly costUsd?: number;
+    readonly costPriced?: boolean;
+  };
 }
 
 interface ManagedConversationList {
@@ -369,6 +385,44 @@ function activityTool(event: ManagedStreamEvent): TuiTool | undefined {
   return { id: `managed-${step.id}`, name: kind, state, detail: step.title };
 }
 
+const SOCIETY_TREE_EVENT_PROTOCOL = "omega-society-tree-event/v0";
+
+/**
+ * Society events travel in the managed workspace activity envelope so older daemons can keep their
+ * event taxonomy. Accept the envelope and the direct form used by newer daemons, but only after
+ * validating the canonical identity fields. Everything else remains an ordinary activity card.
+ */
+function managedSocietyEvent(event: ManagedStreamEvent): SocietyTreeStreamEvent | undefined {
+  const step = asRecord(event.step);
+  const isSocietyEnvelope = event.type === "society" || event.type === "society_event" ||
+    (event.type === "activity" && step?.kind === "society");
+  if (!isSocietyEnvelope) return undefined;
+
+  const candidates: unknown[] = [
+    event.societyEvent,
+    event.treeEvent,
+    event.detail,
+    step?.societyEvent,
+    step?.detail,
+  ];
+  for (const candidate of candidates) {
+    const outer = asRecord(candidate);
+    const record = outer === undefined ? undefined : asRecord(outer.event) ?? asRecord(outer.societyEvent) ?? outer;
+    if (
+      record === undefined ||
+      record.protocol !== SOCIETY_TREE_EVENT_PROTOCOL ||
+      typeof record.runId !== "string" || record.runId.length === 0 ||
+      !Number.isSafeInteger(record.sequence) || (record.sequence as number) < 0 ||
+      typeof record.timestamp !== "string" || !Number.isFinite(Date.parse(record.timestamp)) ||
+      typeof record.kind !== "string" || record.kind.length === 0 ||
+      typeof record.nodeId !== "string" || record.nodeId.length === 0 ||
+      (record.metadata !== undefined && (typeof record.metadata !== "object" || record.metadata === null || Array.isArray(record.metadata)))
+    ) continue;
+    return record as unknown as SocietyTreeStreamEvent;
+  }
+  return undefined;
+}
+
 function managedArtifact(event: ManagedStreamEvent): ManagedArtifact | undefined {
   const artifact = asRecord(event.artifact);
   if (
@@ -482,7 +536,16 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
   let taskTree: TuiManagedState["taskTree"];
   let evidence: TuiManagedState["evidence"];
   let browser: TuiManagedLink | undefined;
-  let societyTree: SocietyTree = EMPTY_SOCIETY_TREE;
+  // One mutable fold per society run: an event costs O(1), and a tree is snapshotted only when the throttle forwards.
+  let societyFold: SocietyTreeFold = createSocietyTreeFold();
+  let societyRunId: string | undefined;
+  let societySequence = -1;
+  let societyRootId: string | undefined;
+  const societyPlanNodes = new Set<string>();
+  const forwardSocietyTree = (tree: SocietyTree): void => {
+    if (!stopped) handlers?.onSocietyTree?.(tree);
+  };
+  let societyTreeThrottle = createSocietyTreeThrottle(forwardSocietyTree);
 
   const makeIdempotencyKey = (action: string, conversationId: string): string => {
     operationOrdinal += 1;
@@ -600,6 +663,116 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     emitStatus();
   };
 
+  let societyTitle = "managed society";
+
+  const applySocietyStreamEvent = (event: SocietyTreeStreamEvent): void => {
+    if (societyRunId !== event.runId) {
+      societyTreeThrottle.cancel();
+      societyFold = createSocietyTreeFold();
+      societyRunId = event.runId;
+      societySequence = -1;
+      societyRootId = undefined;
+      societyPlanNodes.clear();
+    }
+    if (event.sequence <= societySequence) return;
+    societySequence = event.sequence;
+    handlers?.onSocietyEvent?.(event);
+    handlers?.onSocietyBoardEvent?.(event as unknown as SocietyBoardEvent);
+
+    const metadata = asRecord(event.metadata);
+    const text = (...keys: string[]): string | undefined => {
+      for (const key of keys) {
+        const value = metadata?.[key];
+        if (typeof value === "string" && value.length > 0) return value;
+      }
+      return undefined;
+    };
+    const at = Date.parse(event.timestamp);
+    const eventAt = Number.isFinite(at) ? at : undefined;
+    const memberId = text("memberId", "agentId", "taskId");
+    const parentId = text("parentId");
+    const ensurePlan = (nodeId: string): void => {
+      if (societyPlanNodes.has(nodeId)) return;
+      if (societyRootId === undefined) societyRootId = parentId ?? nodeId;
+      if (parentId !== undefined && !societyPlanNodes.has(parentId)) {
+        societyPlanNodes.add(parentId);
+        societyFold.apply({
+          kind: "plan",
+          nodeId: parentId,
+          title: text("goal") ?? societyTitle,
+          ...(eventAt === undefined ? {} : { at: eventAt }),
+        });
+      }
+      societyPlanNodes.add(nodeId);
+      const isRoot = nodeId === societyRootId;
+      societyFold.apply({
+        kind: "plan",
+        nodeId,
+        ...(parentId === undefined ? {} : { parentId }),
+        title: isRoot ? societyTitle : text("goal", "objective") ?? `subtask ${societyPlanNodes.size - 1}`,
+        ...(eventAt === undefined ? {} : { at: eventAt }),
+      });
+    };
+
+    ensurePlan(event.nodeId);
+    societyTreeThrottle.push(societyFold);
+    const emit = (societyEvent: SocietyEvent): void => {
+      societyFold.apply(societyEvent);
+      societyTreeThrottle.push(societyFold);
+    };
+    if (event.kind === "agent.task.delegated" && memberId !== undefined) {
+      const objective = text("objective", "task", "subtask");
+      const label = text("label", "role") ?? (/^agent-\d+-(.+)$/u.exec(memberId)?.[1] ?? memberId);
+      emit({
+        kind: "agent.start",
+        nodeId: event.nodeId,
+        agentId: memberId,
+        label,
+        ...(objective === undefined ? {} : { task: objective }),
+        ...(eventAt === undefined ? {} : { at: eventAt }),
+      });
+    } else if (event.kind === "agent.task.progress" && memberId !== undefined) {
+      const progress = text("text", "line", "detail");
+      if (progress !== undefined) emit({ kind: "agent.delta", nodeId: event.nodeId, agentId: memberId, text: progress });
+    } else if (event.kind === "agent.task.completed" && memberId !== undefined) {
+      const summary = text("summary", "text", "detail");
+      emit({
+        kind: "agent.end",
+        nodeId: event.nodeId,
+        agentId: memberId,
+        ok: metadata?.ok !== false && metadata?.success !== false,
+        ...(summary === undefined ? {} : { summary }),
+        ...(eventAt === undefined ? {} : { at: eventAt }),
+      });
+    } else if (event.kind === "agent.control") {
+      const action = text("action", "control");
+      const actor = text("actor") ?? "managed";
+      const scope = text("scope") ?? (memberId === undefined ? "swarm" : "member");
+      if (
+        action === "paused" || action === "resumed" || action === "held" || action === "released" ||
+        action === "steered" || action === "stopping" || action === "stopped" || action === "abandoned"
+      ) {
+        emit({
+          kind: "agent.control",
+          nodeId: event.nodeId,
+          action,
+          actor,
+          scope,
+          ...(memberId === undefined ? {} : { taskId: memberId }),
+          reason: text("reason", "note") ?? "",
+          ...(eventAt === undefined ? {} : { at: eventAt }),
+        });
+      }
+    } else if (event.kind === "agent.mesh.message") {
+      const from = text("from");
+      const to = text("to");
+      const content = text("content", "text");
+      if (from !== undefined && to !== undefined && content !== undefined) {
+        emit({ kind: "mesh", from, to, content, ...(eventAt === undefined ? {} : { at: eventAt }) });
+      }
+    }
+  };
+
   const publishApproval = (approval: ManagedApproval): void => {
     if (cancelConfirmed || approval.conversationId !== activeConversationId) return;
     handlers?.onApproval({
@@ -629,6 +802,12 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       event.type === "activity_output"
     );
     if (ignoreLateOutput) return;
+
+    const directSocietyEvent = event.type === "activity" ? undefined : managedSocietyEvent(event);
+    if (directSocietyEvent !== undefined) {
+      applySocietyStreamEvent(directSocietyEvent);
+      return;
+    }
 
     switch (event.type) {
       case "message_delta": {
@@ -694,16 +873,21 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
           toolOutputs.set(next.id, next);
           handlers?.onTool(next);
           if (tool.name === "society") {
-            const step = asRecord(event.step)!;
-            const at = typeof event.at === "string" ? Date.parse(event.at) : Number.NaN;
-            const societyEvent: SocietyEvent = {
-              kind: "plan",
-              nodeId: typeof step.parentId === "string" ? step.parentId : String(step.id),
-              title: String(step.title),
-              ...(Number.isFinite(at) ? { at } : {})
-            };
-            societyTree = foldSocietyEvent(societyTree, societyEvent);
-            handlers?.onSocietyTree?.(societyTree);
+            const canonical = managedSocietyEvent(event);
+            if (canonical !== undefined) {
+              applySocietyStreamEvent(canonical);
+            } else {
+              const step = asRecord(event.step)!;
+              const at = typeof event.at === "string" ? Date.parse(event.at) : Number.NaN;
+              const societyEvent: SocietyEvent = {
+                kind: "plan",
+                nodeId: typeof step.parentId === "string" ? step.parentId : String(step.id),
+                title: String(step.title),
+                ...(Number.isFinite(at) ? { at } : {})
+              };
+              societyFold.apply(societyEvent);
+              societyTreeThrottle.push(societyFold);
+            }
             void refreshAuthoritativeReferences();
           }
         }
@@ -789,10 +973,18 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         if (runStatus !== undefined) {
           emitStatus({ busy: false, statusLabel: statusLabel(runStatus, phase), settledTurn: true });
         }
-        if (societyTree.rootId !== undefined) {
+        societyTreeThrottle.cancel();
+        const settledTree: SocietyTree = societyFold.snapshot();
+        if (settledTree.rootId !== undefined) {
+          forwardSocietyTree(settledTree);
           handlers?.onSocietyTree?.(undefined);
-          societyTree = EMPTY_SOCIETY_TREE;
+          societyFold = createSocietyTreeFold();
         }
+        societyRunId = undefined;
+        societySequence = -1;
+        societyRootId = undefined;
+        societyPlanNodes.clear();
+        societyTreeThrottle = createSocietyTreeThrottle(forwardSocietyTree);
         void refreshAuthoritativeReferences();
         break;
     }
@@ -829,6 +1021,9 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
   const attachDetail = (detail: ManagedDetail, resumeStream = isBusy(detail.conversation.status, detail.conversation.phase)): void => {
     if (stopped) return;
     applyConversation(detail.conversation);
+    societyTitle = detail.messages.find((message) => message.role === "user")?.text
+      ?? detail.conversation.title
+      ?? "managed society";
     artifacts.clear();
     attachmentManifest.clear();
     sourceManifest.clear();
@@ -861,7 +1056,13 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     taskTree = undefined;
     evidence = undefined;
     browser = undefined;
-    societyTree = EMPTY_SOCIETY_TREE;
+    societyTreeThrottle.cancel();
+    societyTreeThrottle = createSocietyTreeThrottle(forwardSocietyTree);
+    societyFold = createSocietyTreeFold();
+    societyRunId = undefined;
+    societySequence = -1;
+    societyRootId = undefined;
+    societyPlanNodes.clear();
   };
 
   const transcriptFromDetail = (detail: ManagedDetail): readonly TuiMessage[] => detail.messages.map((message) => ({
@@ -1111,14 +1312,37 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         }));
         // A detail that failed to load gives no turn count: the row says so (never a made-up 0), so
         // the resume picker does not drop it as an empty launch.
-        return conversations.map((conversation, index) => ({
+        return conversations.map((conversation, index) => {
+          const detail = details[index];
+          const usage = detail?.usage ?? conversation;
+          const totalTokens = typeof usage.totalTokens === "number" && Number.isSafeInteger(usage.totalTokens) && usage.totalTokens >= 0
+            ? usage.totalTokens
+            : typeof usage.tokens === "number" && Number.isSafeInteger(usage.tokens) && usage.tokens >= 0
+              ? usage.tokens
+              : undefined;
+          const costUsd = typeof usage.costUsd === "number" && Number.isFinite(usage.costUsd) && usage.costUsd >= 0
+            ? usage.costUsd
+            : undefined;
+          const usageSummary: ChatSessionUsageSummary | undefined = totalTokens !== undefined || costUsd !== undefined
+            ? {
+                ...(totalTokens !== undefined ? { totalTokens } : {}),
+                ...(costUsd !== undefined ? { costUsd } : {}),
+                ...(typeof usage.costPriced === "boolean" ? { costPriced: usage.costPriced } : costUsd !== undefined ? { costPriced: costUsd > 0 } : {})
+              }
+            : undefined;
+          const turns = conversation.turns ?? detail?.messages.filter((message) => message.role === "user").length ?? 0;
+          const turnsUnknown = detail === undefined && conversation.turns === undefined;
+          return {
             id: conversation.id,
-            turns: details[index]?.messages.filter((message) => message.role === "user").length ?? 0,
-            ...(details[index] === undefined ? { turnsUnknown: true } : {}),
+            turns,
+            ...(turnsUnknown ? { turnsUnknown: true } : {}),
             createdAt: conversation.createdAt ?? now().toISOString(),
+            ...(conversation.updatedAt !== undefined ? { updatedAt: conversation.updatedAt } : {}),
             current: conversation.id === activeConversationId,
-            ...(conversation.title !== undefined && conversation.title.length > 0 ? { title: conversation.title } : {})
-          }));
+            ...(conversation.title !== undefined && conversation.title.length > 0 ? { title: conversation.title } : {}),
+            ...(usageSummary !== undefined ? { usage: usageSummary } : {})
+          };
+        });
       } catch (error) {
         emitSystem(safeFailure("list managed sessions", error));
         return [];

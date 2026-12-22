@@ -19,6 +19,7 @@ Start with `omega doctor`, which checks Node.js, keys, MCP servers and configura
 - [Evals and releases](evals-and-releases.md): suites, judges and release gates.
 - [Channels and gateway](channels-and-gateway.md): Slack, Telegram, WhatsApp and webhooks.
 - [Sandbox and shell](sandbox-and-shell.md): commands and workspaces.
+- [Windows and WSL](windows-and-wsl.md): run Omega from Windows against a WSL repository.
 - [Deploy](deploy.md): containers and servers.
 - [Diagnostics](diagnostics.md): `omega doctor` and the other checks.
 <!-- /cards -->

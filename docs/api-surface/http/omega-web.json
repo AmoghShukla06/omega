@@ -10,7 +10,10 @@
   {"id":"http:omega-web/GET /api/overview","kind":"route","signature":"252d6e82cae4f0d8","doc":"7be8dd066589a8b1","documented":true,"operationId":"webGetApiOverview"},
   {"id":"http:omega-web/GET /api/posture","kind":"route","signature":"a11833c175015260","doc":"db2ec0e3916218c8","documented":true,"operationId":"webGetApiPosture"},
   {"id":"http:omega-web/GET /api/ship","kind":"route","signature":"f919db597be1771e","doc":"775bbddd6b164574","documented":true,"operationId":"webGetApiShip"},
+  {"id":"http:omega-web/POST /api/speech/transcribe","kind":"route","signature":"0d5cdcb9f9857df2","doc":"566063942b30d307","documented":true,"operationId":"webPostApiSpeechTranscribe"},
   {"id":"http:omega-web/GET /api/surface-parity","kind":"route","signature":"eb2cfbaeefce93b6","doc":"e3b0c44298fc1c14","documented":false,"operationId":"webGetApiSurfaceParity"},
   {"id":"http:omega-web/GET /api/tools","kind":"route","signature":"84283bf937d7bbd5","doc":"23f08e51842e70f6","documented":true,"operationId":"webGetApiTools"},
-  {"id":"http:omega-web/GET /api/traces","kind":"route","signature":"ca6ef4485b8d3ec2","doc":"e3b0c44298fc1c14","documented":false,"operationId":"webGetApiTraces"}
+  {"id":"http:omega-web/GET /api/traces","kind":"route","signature":"ca6ef4485b8d3ec2","doc":"e3b0c44298fc1c14","documented":false,"operationId":"webGetApiTraces"},
+  {"id":"http:omega-web/GET /manifest.webmanifest","kind":"route","signature":"7d5f36aeecff2d70","doc":"9c5bb1cdb93e2f5f","documented":true,"operationId":"webGetManifestWebmanifest"},
+  {"id":"http:omega-web/GET /service-worker.js","kind":"route","signature":"d1ce5947020a2cde","doc":"b7d04321fdbd1a00","documented":true,"operationId":"webGetServiceWorkerJs"}
 ]

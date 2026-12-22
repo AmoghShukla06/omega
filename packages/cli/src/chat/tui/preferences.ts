@@ -47,8 +47,9 @@ export interface TuiPreferences {
   /** Rotating footer tips strip in interactive chat (default true). */
   readonly tips?: boolean;
   /**
-   * Keep the terminal's own (hardware) cursor visible at the composer's insertion point, so screen
-   * magnifiers and readers that follow the cursor can track typing. `/access on` turns it on.
+   * Keep the terminal's own (hardware) cursor visible at the composer's insertion point, so IME
+   * candidate windows, screen magnifiers and readers that follow the cursor track typing. It is on
+   * by default; `/ime off` turns it off and `/access on` still turns it on as part of that profile.
    */
   readonly hardwareCursor?: boolean;
   /**
@@ -208,7 +209,7 @@ export interface SeededTuiAppearance {
   readonly motionLevel: MotionLevel;
   readonly progressGrouping: boolean;
   readonly tips: boolean;
-  /** Whether the hardware cursor is kept visible at the composer's insertion point (default off). */
+  /** Whether the hardware cursor is kept visible at the composer's insertion point (default on for IME support). */
   readonly hardwareCursor: boolean;
 }
 
@@ -251,7 +252,7 @@ export function seedTuiAppearance(
     motionLevel: sane.motion !== undefined ? resolveMotionLevel(sane.motion) : DEFAULT_MOTION_LEVEL,
     progressGrouping: sane.progressGrouping !== false,
     tips: sane.tips !== false,
-    hardwareCursor: sane.hardwareCursor === true,
+    hardwareCursor: sane.hardwareCursor !== false,
   };
 }
 

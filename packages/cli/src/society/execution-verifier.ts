@@ -205,18 +205,18 @@ async function runNodeConfined(block: RunnableBlock, makeRunner: (root: string) 
 }
 
 /**
- * Runs a python snippet under {@link OMEGA_SOCIETY_VERIFY_UNCONFINED_ENV} in its own LocalSandbox: a fresh temp folder
- * as root, kernel shell confinement REQUIRED, which keeps writes in that folder and the temp folders but confines
- * neither reads nor network; of the environment only PATH, HOME and the temp variables. The verdict is the exit code.
- * Called only where the host has a confinement mechanism; when the run still cannot start, the snippet is not run and
- * the verdict is a failure, never a pass.
+ * Runs a python snippet under {@link OMEGA_SOCIETY_VERIFY_UNCONFINED_ENV} in its own LocalSandbox, a fresh temp folder as root with only PATH, HOME and
+ * the temp variables, under `required`, or `auto` where Linux cannot make the mount namespace `required` also needs (Landlock alone holds the writes).
+ * Reads and network stay open. The verdict is the exit code; a run that cannot start is not run, and its verdict is a failure, never a pass.
  */
 async function runSnippetConfined(block: RunnableBlock): Promise<ExecutionVerdict> {
   const dir = await mkdtemp(path.join(tmpdir(), "omega-verify-"));
   try {
     const file = "snippet.py";
     await writeFile(path.join(dir, file), block.code, "utf8");
-    const scratch = new LocalSandbox({ mode: "local", root: dir, confineShell: "required" });
+    const required = new LocalSandbox({ mode: "local", root: dir, confineShell: "required" }), { shell } = required.describeConfinement();
+    const scratch = shell.mechanism === "linux-landlock" && shell.mountNamespace?.enforced === false ? new LocalSandbox({ mode: "local", root: dir, confineShell: "auto" }) : required;
+    if (scratch.describeConfinement().shell.writeConfinement !== "enforced") return { ...UNCONFINED_HOST_VERDICT };
     const res = await scratch.run({ command: "python3", args: [file], timeoutMs: SNIPPET_TIMEOUT_MS });
     if (res.timedOut === true) return { ok: false, reason: `execution FAILED (${block.lang}, timed out after ${SNIPPET_TIMEOUT_MS}ms)` };
     return res.exitCode === 0

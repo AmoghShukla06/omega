@@ -46,6 +46,8 @@ const UNFIT_ROSTER = [
 let dir: string;
 let home: string;
 let files: Record<string, string>;
+// The elastic members' tool runtime is imported on the first elastic run: load it once, outside any test's time limit.
+beforeAll(() => import("./society/member-copies-runtime.js"), 120_000);
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "omega-society-cli-"));
   home = await mkdtemp(path.join(tmpdir(), "omega-society-home-"));
@@ -119,7 +121,7 @@ describe("SURF-09 omega society run (s1-society-run)", () => {
   it("with --json every refusal before the run is one JSON object on stdout, with the message on stderr and exit 2 as before", async () => {
     for (const [flags, message] of [
       [["--goal", "x"], /^no model to run on\./u],
-      [[], /^--goal <text> is required$/u],
+      [[], /^--goal <text> \(or --goal-file <path>\) is required$/u],
       [["--goal", "x", "--route", "ring"], /^--route must be fixed, elastic or tree, not "ring"\.$/u],
       [["--goal", "x", "--member-copies", "--max-concurrent-subtasks", "33"], /^--max-concurrent-subtasks needs a whole number from 2 to 32, not "33"\.$/u],
       [["--goal", "x", "--sandbox", "vm"], /^--sandbox must be auto, local or docker, not "vm"\.$/u]
@@ -183,12 +185,15 @@ describe("SURF-09 omega society run (s1-society-run)", () => {
     expect(report.terminatedBy).toBe("the assembled answer read as working notes, not a final answer");
   });
 
-  it("--route elastic runs runElasticSocietyChatTurn: its members are lanes of the goal, with no roles", async () => {
+  it("--route elastic runs runElasticSocietyChatTurn: its members are lanes of the goal, and roles holds their parts", async () => {
     const model = scriptedModel(() => ANSWER);
     const c = cap({ resolveModel: model.resolveModel });
     expect(await societyCommand(["run", "--goal", "Compare two rate limiters", "--route", "elastic", "--model", "x:y", "--json"], c.io)).toBe(0);
     const report = JSON.parse(c.out()) as RunReport;
-    expect(report).toMatchObject({ route: "elastic", roles: [], deliverable: true, terminatedBy: null });
+    expect(report).toMatchObject({ route: "elastic", deliverable: true, terminatedBy: null });
+    // Elastic roles were always empty; they are now each member's part of the goal.
+    expect(report.roles.length).toBeGreaterThanOrEqual(1);
+    expect(report.roles.every((role) => role.trim().length > 0)).toBe(true);
     expect(report.members.length).toBeGreaterThanOrEqual(1);
     expect(report.members.every((member) => /^member \d+\/\d+$/u.test(member.role) && /^elastic-\d+-\d+$/u.test(member.id))).toBe(true);
     expect(report.result).toContain("token bucket");
@@ -237,8 +242,8 @@ describe("SURF-09 omega society run (s1-society-run)", () => {
   it("checks --route, --max-agents and --max-output-tokens before it resolves a model", async () => {
     for (const [args, message] of [
       [["--route", "mesh"], /--route must be fixed, elastic or tree, not "mesh"/u],
-      [["--max-agents", "0"], /--max-agents needs a whole number from 1 to 5 on --route fixed \(.*\), not "0"/u],
-      [["--route", "elastic", "--max-agents", "33"], /--max-agents needs a whole number from 1 to 32 on --route elastic, not "33"/u],
+      [["--max-agents", "-1"], /--max-agents needs a whole number of at least 1, or unlimited \(also 0\) for no member limit, not "-1"/u],
+      [["--route", "elastic", "--max-agents", "many"], /--max-agents needs a whole number of at least 1, or unlimited \(also 0\) for no member limit, not "many"/u],
       [["--max-output-tokens", "lots"], /--max-output-tokens needs a whole number of tokens/u]
     ] as const) {
       const model = scriptedModel(() => ANSWER);
@@ -332,7 +337,7 @@ describe("SURF-09 the family is in the help (s1-a8-help, s1-help-all)", () => {
     const output = await runCli(["help", "society"]);
     expect(output).toMatch(/^omega society <subcommand> \[options\]\n/u);
     expect(output).toContain("\n  run       Run a society of agents on a goal, through the runners omega chat uses.\n");
-    expect(output).toContain("\nomega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>]");
+    expect(output).toContain("\nomega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>]");
     expect(output).not.toContain("terminal-first agent framework");
   }, 60_000);
 
