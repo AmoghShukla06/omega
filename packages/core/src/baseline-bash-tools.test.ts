@@ -38,9 +38,11 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
   let root: string;
   let ctx: ToolExecutionContext;
   let tools: Map<string, ToolDefinition>;
+  const originalOmegaShell = process.env.OMEGA_SHELL;
   const call = (name: string, input: JsonObject) => tools.get(name)!.execute(input, ctx);
 
   beforeAll(() => {
+    process.env.OMEGA_SHELL = "bash";
     root = mkdtempSync(join(tmpdir(), "omega-bash-tools-"));
     mkdirSync(join(root, "src"));
     writeFileSync(join(root, "src", "a.py"), "import os\ndef hello():\n    return 'world'\n");
@@ -49,7 +51,11 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     ctx = { sandbox: localSandbox(root) } as unknown as ToolExecutionContext;
     tools = new Map(createBaselineBashTools().map((t) => [t.name, t]));
   });
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+    if (originalOmegaShell === undefined) delete process.env.OMEGA_SHELL;
+    else process.env.OMEGA_SHELL = originalOmegaShell;
+  });
 
   it("shell: runs a full pipeline (pipe + glob) that structured terminal_exec cannot express", async () => {
     const command = "ls src/*.py | wc -l | tr -d ' '";
@@ -62,7 +68,8 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(res.stdout.trim()).toBe("1");
     expect(res.evidence.commandLine).toEqual(["bash", "-lc", command]);
     const commandSchema = (tools.get("shell")!.inputSchema.properties as JsonObject).command as JsonObject;
-    expect(commandSchema.description).toContain("bash -lc");
+    expect(commandSchema.description).toContain("POSIX shell command line");
+    expect(commandSchema.description).toContain("-lc");
   });
 
   it("shell: non-login mode preserves an injected PATH and reports bash -c honestly", async () => {
@@ -80,8 +87,9 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(res.stdout).toBe(`${injectedPath}\nswebench-python`);
     expect(res.evidence.commandLine).toEqual(["bash", "-c", command]);
     const commandSchema = (shell.inputSchema.properties as JsonObject).command as JsonObject;
-    expect(commandSchema.description).toContain("bash -c");
-    expect(commandSchema.description).not.toContain("bash -lc");
+    expect(commandSchema.description).toContain("POSIX shell command line");
+    expect(commandSchema.description).toContain("-c");
+    expect(commandSchema.description).not.toContain("-lc");
   });
 
   it("shell: honors stdin and chaining", async () => {

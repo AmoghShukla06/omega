@@ -47,6 +47,17 @@ it.each(["system", "lastMessage", "tools"] as const)("marks only the requested %
   expect(JSON.stringify(request)).toBe(before);
 });
 
+it("does not add the agent-loop default to a one-shot OpenRouter request", async () => {
+  const request: ModelRequest = {
+    ...input(),
+    messages: [{ role: "user", content: "One shot." }],
+    tools: []
+  };
+  const body = JSON.parse(await wire(request));
+  expect(body.messages).toEqual([{ role: "user", content: "One shot." }]);
+  expect(body).not.toHaveProperty("tools");
+});
+
 it("marks Gemini text parts but leaves other vendors and non-OpenRouter endpoints byte-identical", async () => {
   const selected = "google/gemini-2.5-pro";
   for (const other of ["openai/gpt-4o", "google/gemma-3-27b-it", "vendor/anthropic/model"]) {

@@ -27,7 +27,7 @@
  * - System-control programs from the denylist (`sudo`, `shutdown`, `reboot`, `mkfs*`): never exec'd.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 /** How a protected path is enforced by the kernel. */
@@ -243,7 +243,7 @@ export function deriveSandboxKernelRules(input: SandboxKernelRulesInput): Sandbo
   const defaultStores = (input.defaultSecretPaths ?? []).filter((entry) => entry.trim() !== "" && path.isAbsolute(entry)).map((entry) => canonical(entry.trim()));
   const touchesDefaultStore = (entry: string): boolean => {
     const resolved = canonical(path.resolve(input.root, entry));
-    return defaultStores.some((store) => resolved === store || resolved.startsWith(`${store}${path.sep}`) || store.startsWith(`${resolved}${path.sep}`));
+    return defaultStores.some((store) => isSameOrUnder(resolved, store) || isSameOrUnder(store, resolved));
   };
   const probedEntries = secretEntries.filter((entry) => !touchesDefaultStore(entry));
   for (const entry of input.defaultSecretPaths ?? []) {
@@ -253,7 +253,8 @@ export function deriveSandboxKernelRules(input: SandboxKernelRulesInput): Sandbo
   }
   const readableSecrets = resolveReadableSecrets(input.root, secretEntries, probedEntries, input.kernelReadableProtectedPaths ?? [], {
     ...(input.gitConfine !== undefined ? { confine: input.gitConfine } : {}),
-    skipProbe: input.skipTrackedSecretProbe === true
+    skipProbe: input.skipTrackedSecretProbe === true,
+    defaultStores
   });
   const containers = [
     path.resolve(input.root),
@@ -298,6 +299,8 @@ export function deriveSandboxKernelRules(input: SandboxKernelRulesInput): Sandbo
 interface GitProbeOptions {
   readonly confine?: (command: string, args: readonly string[]) => { readonly command: string; readonly args: readonly string[] };
   readonly skipProbe?: boolean;
+  /** Canonical default credential stores: a tracked file never reopens reads inside one. */
+  readonly defaultStores?: readonly string[];
 }
 
 function resolveReadableSecrets(
@@ -308,9 +311,15 @@ function resolveReadableSecrets(
   probe: GitProbeOptions
 ): ReadableSecret[] {
   const result: ReadableSecret[] = [];
+  const realRoot = canonicalizeForPolicy(root);
   const add = (target: string, entry: string, reason: ReadableSecret["reason"]): void => {
     const lexical = path.resolve(root, target);
-    result.push({ path: lexical, entry, reason }, { path: canonicalizeForPolicy(lexical), entry, reason });
+    const real = canonicalizeForPolicy(lexical);
+    const relative = path.relative(path.resolve(root), lexical);
+    // Inside the root, a real path that differs from the plain spelling runs through a link the workspace
+    // controls, and the kernel would reopen wherever it points: that entry stays denied.
+    if (relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative) && real !== path.join(realRoot, relative)) return;
+    result.push({ path: lexical, entry, reason }, { path: real, entry, reason });
   };
   // Operator downgrades: only entries that are actually secret protected paths, whole subtree.
   const secretSet = new Set(secretEntries);
@@ -321,6 +330,11 @@ function resolveReadableSecrets(
   // Git-tracked files under the secret entries.
   if (probe.skipProbe !== true) {
     for (const tracked of gitTrackedUnder(root, probedEntries, probe.confine)) {
+      // Only a plain file, as git records it and as it sits on disk: a tracked symlink or submodule (or a
+      // working copy swapped for one) would reopen reads on whatever it points at.
+      const onDisk = lstatOrUndefined(path.resolve(root, tracked.file));
+      if (onDisk?.isFile() !== true) continue;
+      if ((probe.defaultStores ?? []).some((store) => isSameOrUnder(canonicalizeForPolicy(path.resolve(root, tracked.file)), store))) continue;
       add(tracked.file, tracked.entry, "git-tracked");
     }
   }
@@ -355,7 +369,7 @@ function gitTrackedUnder(
     "-c", "core.pager=cat",
     "-c", "protocol.ext.allow=never",
     "--no-optional-locks",
-    "ls-files", "-z", "--cached", "--", ...specs.map((s) => s.rel)
+    "ls-files", "-z", "--stage", "--", ...specs.map((s) => s.rel)
   ];
   const wrapped = confine !== undefined ? confine("git", args) : { command: "git", args };
   const result = spawnSync(wrapped.command, [...wrapped.args], {
@@ -374,12 +388,30 @@ function gitTrackedUnder(
   const matchEntry = (rel: string): string | undefined =>
     specs.find(({ rel: spec }) => rel === spec || rel.startsWith(`${spec}/`))?.entry;
   const tracked: { file: string; entry: string }[] = [];
-  for (const rel of result.stdout.split("\0")) {
-    if (rel === "") continue;
+  for (const record of result.stdout.split("\0")) {
+    // `<mode> <object> <stage>\t<path>`: only regular files (100644/100755), never a link (120000) or a submodule (160000).
+    const match = /^(100644|100755) [0-9a-f]+ \d\t(.+)$/su.exec(record);
+    if (match === null) continue;
+    const rel = match[2]!;
     const entry = matchEntry(rel);
     if (entry !== undefined) tracked.push({ file: rel, entry });
   }
   return tracked;
+}
+
+function lstatOrUndefined(target: string): ReturnType<typeof lstatSync> | undefined {
+  try {
+    return lstatSync(target);
+  } catch {
+    return undefined;
+  }
+}
+
+/** `candidate` is `parent` or inside it, compared without case where the file system usually folds it. */
+function isSameOrUnder(candidate: string, parent: string): boolean {
+  const fold = process.platform === "darwin" || process.platform === "win32" ? (value: string) => value.toLowerCase() : (value: string) => value;
+  const [child, base] = [fold(candidate), fold(parent)];
+  return child === base || child.startsWith(base.endsWith(path.sep) ? base : `${base}${path.sep}`);
 }
 
 /**

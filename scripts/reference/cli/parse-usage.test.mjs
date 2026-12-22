@@ -81,6 +81,19 @@ test("parseFamily builds a subcommand tree and attaches flag docs; every named f
   assert.deepEqual(parsed.unparsed, []);
 });
 
+test("a family usage line continues over bracketed lines that end in a repeat mark", () => {
+  const text = [
+    "omega chat [--backend <backend>] [--model <model>]",
+    "           [--image <path>]... [--attach <path>]…",
+    "           [--json] [--tui | --no-tui | --classic]",
+    "",
+    "An agent chat in the terminal."
+  ].join("\n");
+  const parsed = parseFamily(family("chat"), text);
+  const flags = [...parsed.flags.flatMap((f) => [f.name, ...(f.aliases ?? [])])].sort();
+  assert.deepEqual(flags, ["--attach", "--backend", "--classic", "--image", "--json", "--model", "--no-tui", "--tui"]);
+});
+
 test("binary names are the command head", () => {
   const parsed = parseFamily({ name: "kit", dispatchName: "kit", aliases: [], binary: "omega-kit" }, "Usage:\n  omega-kit manifest --command <worker-cli> [--json]\n  omega-kit run <module> [--out kit.json]");
   assert.deepEqual(parsed.subcommands.map((s) => s.path), ["omega-kit manifest", "omega-kit run"]);

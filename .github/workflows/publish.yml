@@ -9,7 +9,7 @@
 #   - publish_ghcr             -> ghcr.io/future-agi/omega-{cli,server,studio,sandbox,computer}:<version> (multi-arch linux/amd64,linux/arm64)
 #   - publish_github_release   -> GitHub Release v<version> (signed CLI bundle, SLSA provenance, digest-bound SBOM, release metadata, VS Code package, Homebrew formula, SHA256SUMS),
 #                                 then a pull request moving future-agi/homebrew-tap to that formula (publish-homebrew-tap)
-#   - publish_vscode           -> VS Code Marketplace (future-agi.omega-vscode .vsix)
+#   - publish_vscode           -> VS Code Marketplace (future-agi.omega-vscode .vsix), and Open VSX once the owner turns it on
 #   - publish_private_staging  -> Private GCP Artifact Registry staging channel (OIDC WIF; configured via env vars)
 name: Publish (release plan on main, or owner tag dispatch)
 
@@ -51,7 +51,7 @@ on:
         type: boolean
         default: false
       publish_vscode:
-        description: Publish VS Code extension (future-agi.omega-vscode) to VS Code Marketplace
+        description: Publish VS Code extension (future-agi.omega-vscode) to VS Code Marketplace (and Open VSX once turned on)
         required: false
         type: boolean
         default: false
@@ -613,6 +613,7 @@ jobs:
           # The bundle in dist/ is self-contained, so no node_modules go in.
           cp LICENSE integrations/vscode/LICENSE
           (cd integrations/vscode && npx --yes @vscode/vsce@3.2.2 package --no-dependencies --out "$OUT/omega-vscode-${VERSION}.vsix")
+          node scripts/release/vscode-extension-smoke.mjs --vsix "$OUT/omega-vscode-${VERSION}.vsix"
           unzip -l "$OUT/omega-vscode-${VERSION}.vsix" > "$RUNNER_TEMP/vsix-list.txt"
           grep -Fq 'extension/dist/omega-acp.mjs' "$RUNNER_TEMP/vsix-list.txt"
           CLI_SHA=$(sha256sum "$OUT/omega-cli-${VERSION}.tar.gz" | awk '{print $1}')
@@ -908,7 +909,23 @@ jobs:
           pnpm --dir integrations/vscode run build
           cp LICENSE integrations/vscode/LICENSE
           (cd integrations/vscode && npx --yes @vscode/vsce@3.2.2 package --no-dependencies --out "$RUNNER_TEMP/omega-vscode.vsix")
-          npx --yes @vscode/vsce@3.2.2 publish --packagePath "$RUNNER_TEMP/omega-vscode.vsix" --pat "$VSCE_PAT"
+          node scripts/release/vscode-extension-smoke.mjs --vsix "$RUNNER_TEMP/omega-vscode.vsix"
+          # A rerun for the same version must still reach Open VSX, so a version already published is not an error.
+          npx --yes @vscode/vsce@3.2.2 publish --packagePath "$RUNNER_TEMP/omega-vscode.vsix" --pat "$VSCE_PAT" --skip-duplicate
+
+      # Off until the owner sets both the variable and the secret (docs/maintainers/CI-SECURITY.md, owner step 10).
+      # A step of its own, so the token reaches neither the install, the build nor the Marketplace publish.
+      - name: Publish the same .vsix to Open VSX
+        if: vars.OVSX_PUBLISH_ENABLED == 'true'
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OVSX_PAT:-}" ]; then
+            echo "::notice::OVSX_PAT is not set in the vscode-publish environment; Open VSX publish skipped"
+            exit 0
+          fi
+          npx --yes ovsx@0.10.2 publish "$RUNNER_TEMP/omega-vscode.vsix" --skip-duplicate
 
   publish-private-staging:
     name: publish RC artifacts to private Artifact Registry staging (owner approval, OIDC WIF)

@@ -49,7 +49,7 @@ Call `agent.run` with the task and your provider. The run starts the desktop and
 
 <details><summary>Source</summary>
 
-Run and cleanup wiring (`packages/computer-use-provider/src/agent.ts:116-135`); logging and reading the note (`examples/docs/tutorials/computer-use/02-operate-an-app.ts:15-29`); refused calls (`packages/computer-use-provider/src/governance.ts:29-35`); event numbers, screenshot references and event order (`packages/computer-use-provider/src/session-record.ts:149-175`, `packages/computer-use-provider/src/session-record.ts:178-200`).
+Run and cleanup wiring (`packages/computer-use-provider/src/agent.ts:116-135`); logging and reading the note (`examples/docs/tutorials/computer-use/02-operate-an-app.ts:15-29`); refused calls (`packages/computer-use-provider/src/governance.ts:29-35`); event numbers, screenshot references and event order (`packages/computer-use-provider/src/session-record.ts:154-180`, `packages/computer-use-provider/src/session-record.ts:183-205`).
 
 </details>
 <!-- /steps -->

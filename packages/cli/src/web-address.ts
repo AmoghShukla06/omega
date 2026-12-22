@@ -7,9 +7,13 @@ export function webBindHost(host: string): string {
   return inner !== undefined && isIPv6(inner) ? inner : trimmed;
 }
 
-/** `http://<host>:<port>` for a bound address, with an IPv6 address in brackets. */
-export function webOrigin(bindHost: string, port: number): string {
-  return `http://${isIPv6(bindHost) ? `[${bindHost}]` : bindHost}:${String(port)}`;
+/** `<scheme>://<host>:<port>` for a bound address, with an IPv6 address in brackets. */
+export function webOrigin(
+  bindHost: string,
+  port: number,
+  scheme: "http" | "https" = "http",
+): string {
+  return `${scheme}://${isIPv6(bindHost) ? `[${bindHost}]` : bindHost}:${String(port)}`;
 }
 
 /** The URL a request names, or undefined when it cannot be read. Only its path and query are meant to be used. */

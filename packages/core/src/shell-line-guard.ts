@@ -43,7 +43,8 @@ import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker,
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
-import { SHELL_PROGRAMS, scanShellInvocation } from "./shell-line-wrappers.js";
+import { isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
+import { zshCommandLineDivergence, zshProgramCandidates } from "./shell-line-zsh.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export type ShellLineUnresolved = SandboxCommandUnresolved;
@@ -72,6 +73,8 @@ export interface ShellLineGuardPolicy {
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
   /** The command's cancellation: a cancelled command stops the glob walk early (it is never spawned). */
   readonly signal?: AbortSignal;
+  /** Where a directory a glob walks, or a path read through `..`, is on the host (a Docker run's workspace, seen as the container sees it). */
+  readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
   /**
    * The root's `.git` (absolute), when it is a protected path: a `git` subcommand that writes it is
    * denied before it runs, unless the command is aimed at another repository.
@@ -108,10 +111,72 @@ interface Frame {
   readonly positional: readonly string[] | undefined;
 }
 
+/** Whether `shell` reads a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
+const readsLikeTheLexer = (shell: string): boolean => shell === "posh" || readsLinesLikeBash(shell);
+
 const MAX_DEPTH = 8;
 const MAX_UNRESOLVED = 8;
 /** Loop and variable values checked one by one (`for f in src/*.ts`); past this they stay unknown. */
 const MAX_LOOP_BINDINGS = 2048;
+
+interface ZshOnlyConstruct {
+  readonly body?: string;
+  readonly detail: string;
+}
+
+/**
+ * Find zsh-only command-bearing forms that the bash lexer cannot represent. `e:` glob
+ * qualifiers and `=(...)` process substitutions can execute a command without spelling
+ * `$(` or a simple command word in the source line. The caller supplies only a zsh line.
+ */
+function zshOnlyConstructs(text: string): readonly ZshOnlyConstruct[] {
+  const found: ZshOnlyConstruct[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    // `=(…)` only at the start of a word: `x=(rm a)` is an array assignment, not a process substitution.
+    const processStart = text[i] === "=" && text[i + 1] === "(" && (i === 0 || /[\s;&|<>(]/.test(text[i - 1]!));
+    const qualifierStart = text[i] === "(" && (text.startsWith("e:", i + 1) || text[i + 1] === "+");
+    if (!processStart && !qualifierStart) continue;
+    const open = processStart ? i + 1 : i;
+    let depth = 0;
+    let quote: "'" | '"' | undefined;
+    let escaped = false;
+    let close = -1;
+    for (let j = open; j < text.length; j += 1) {
+      const ch = text[j]!;
+      if (escaped) { escaped = false; continue; }
+      if (ch === "\\" && quote !== "'") { escaped = true; continue; }
+      if (quote !== undefined) {
+        if (ch === quote) quote = undefined;
+        continue;
+      }
+      if (ch === "'" || ch === '"') { quote = ch; continue; }
+      if (ch === "(") depth += 1;
+      else if (ch === ")") {
+        depth -= 1;
+        if (depth === 0) { close = j; break; }
+      }
+    }
+    if (close < 0) {
+      found.push({ detail: processStart ? "zsh process substitution" : "zsh glob qualifier" });
+      continue;
+    }
+    const content = text.slice(open + 1, close).trim();
+    if (processStart) {
+      found.push({ ...(content.length > 0 ? { body: content } : {}), detail: "zsh process substitution" });
+    } else if (content.startsWith("e:")) {
+      let body = content.slice(2).trim();
+      if (body.endsWith(":")) body = body.slice(0, -1).trim();
+      if (body.length >= 2 && ((body.startsWith("'") && body.endsWith("'")) || (body.startsWith('"') && body.endsWith('"')))) {
+        body = body.slice(1, -1);
+      }
+      found.push({ ...(body.length > 0 ? { body } : {}), detail: "zsh glob qualifier" });
+    } else {
+      found.push({ detail: "zsh glob qualifier" });
+    }
+    i = close;
+  }
+  return found;
+}
 
 /** Guard one argv the sandbox is about to spawn. Never throws for any input. */
 export async function guardShellCommand(argv: readonly string[], policy: ShellLineGuardPolicy): Promise<ShellLineVerdict> {
@@ -119,10 +184,21 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
   await walk.start();
   const processStdin = ownField(policy, "stdin");
   const program = argv[0];
-  if (program !== undefined && SHELL_PROGRAMS.has(path.basename(program))) {
+  const shell = program === undefined ? undefined : shellProgramName(program);
+  if (shell !== undefined && isShellProgram(shell)) {
+    // zsh runs code this bash-shaped walk cannot see. Only a line in the subset both shells read the same
+    // way is vouched for; any other zsh line is unresolved, so a gate asks before it runs.
+    const zshDivergence = shell === "zsh" ? zshCommandLineDivergence(argv) : undefined;
+    if (zshDivergence !== undefined) walk.unresolve("unresolvable_shell_construct", `zsh may run this line differently from how it was checked: ${zshDivergence}`);
     const scan = scanShellInvocation(argv, 1);
     if (scan.command !== undefined) {
-      await walk.line(argv[scan.command]!, argv.slice(scan.command + 1));
+      const text = argv[scan.command]!;
+      if (shell !== "zsh" && !readsLikeTheLexer(shell)) walk.unresolve("unresolvable_shell_construct", `${shell} does not read command lines the way bash does`);
+      await walk.line(text, argv.slice(scan.command + 1));
+      if (shell === "zsh") {
+        await walk.zshOnlyConstructs(text);
+        if (zshDivergence !== undefined) walk.zshDeniedNames(text);
+      }
       return walk.verdict(true);
     }
   }
@@ -137,6 +213,8 @@ class ShellLineWalk implements ShellProgramHost {
   private depth = 0;
   /** > 0 while walking a `$(…)`/`<(…)`/`${…}` body: a subshell, whose assignments never replace. */
   private subDepth = 0;
+  /** The command being checked is git itself, at the top of the line. */
+  private gitIsCommand = false;
   private readonly facts: ShellVariableFacts = { unknown: new Set(), all: false };
   /**
    * The values a variable may hold at this point of the walk — `for NAME in …` values, and literal
@@ -156,7 +234,8 @@ class ShellLineWalk implements ShellProgramHost {
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
       // GIT_DIR / GIT_COMMON_DIR in the command's environment or anywhere in the line point git elsewhere.
       if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || /\bGIT_(?:COMMON_)?DIR\b/.test(this.rawAll)) return false;
-      const bases = this.paths.possibleCwds();
+      const bases = this.paths.possibleCwds(this.gitIsCommand);
+      if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
       return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit);
     };
     this.paths = new ShellPathTracker(policy, (factor, detail) => this.unresolve(factor, detail));
@@ -176,6 +255,9 @@ class ShellLineWalk implements ShellProgramHost {
    * wrappers here, so `env rm f` and `find . -delete` are the `rm` they run.
    */
   async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<void> {
+    // That scan resolves from the starting directory only; a program that moves first (`tar -C DIR`) is checked here.
+    if (await this.paths.enterCommand(fields)) for (const field of fields) await this.checkPath(field);
+    this.paths.leaveCommand();
     await checkShellPrograms(this, fields, 0, stdin);
   }
 
@@ -226,7 +308,7 @@ class ShellLineWalk implements ShellProgramHost {
       if (this.denied !== undefined) return;
       combo.forEach(([name, value]) => this.binding.set(name, value));
       try {
-        for (const [name, value] of await this.eventOnce(event, frame)) {
+        for (const [name, value] of await this.eventOnce(event, frame, combos.length === 1)) {
           const seen = assigned.has(name) ? assigned.get(name) : new Set<string>();
           assigned.set(name, value === undefined || seen === undefined ? undefined : seen.add(value));
         }
@@ -251,8 +333,11 @@ class ShellLineWalk implements ShellProgramHost {
     }
   }
 
-  /** One event with the current bindings; returns what it assigns (name, literal value or undefined). */
-  private async eventOnce(event: ShellEvent, frame: Frame): Promise<Array<readonly [string, string | undefined]>> {
+  /**
+   * One event with the current bindings; returns what it assigns (name, literal value or undefined). `single`: the
+   * event is read with one binding only, so its words have one value each.
+   */
+  private async eventOnce(event: ShellEvent, frame: Frame, single = false): Promise<Array<readonly [string, string | undefined]>> {
     const nested: (readonly ShellToken[])[] = [];
     const scope = this.scope(frame, nested);
     if (event.kind === "for") {
@@ -312,13 +397,24 @@ class ShellLineWalk implements ShellProgramHost {
       opened.push(...targets);
     }
     for (const body of nested) await this.body(body, frame);
+    await this.paths.enterCommand(fields);
     for (const field of pathFields) await this.checkPath(field);
     for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field) });
     for (const field of opened) await this.checkPath(field, { opened: true });
+    this.paths.leaveCommand();
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
-    await checkShellPrograms(this, fields, 0, effectiveStdin);
+    const outer = this.gitIsCommand;
+    this.gitIsCommand = this.depth === 0 && this.subDepth === 0 && path.basename(fields[0]?.literal ?? "") === "git";
+    try {
+      await checkShellPrograms(this, fields, 0, effectiveStdin);
+    } finally {
+      this.gitIsCommand = outer;
+    }
     const home = this.param("HOME", { positional: undefined });
-    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll));
+    // Only a `cd` that certainly runs here, as bash's own builtin, says where the shell is (`shell-line-paths.ts`).
+    const plain = single && event.certain && this.depth === 0 && this.subDepth === 0 && event.assignments.length === 0 && event.redirects.length === 0
+      && this.functionNames().size === 0 && !/\b(?:alias|enable)\b/.test(this.rawAll);
+    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll), plain);
     const out: Array<readonly [string, string | undefined]> = [];
     for (const target of assignmentTargets(event, this.functionNames().size > 0).targets) {
       if (!target.trackable || target.word === undefined || this.untracked(target.name)) continue;
@@ -331,6 +427,30 @@ class ShellLineWalk implements ShellProgramHost {
   private initialValues(name: string): readonly string[] | undefined {
     const value = this.param(name, { positional: undefined });
     return value.kind === "text" ? [value.text] : undefined;
+  }
+
+  /** Walk command-bearing zsh syntax that the bash-shaped lexer cannot expose as a command word. */
+  async zshOnlyConstructs(text: string): Promise<void> {
+    for (const construct of zshOnlyConstructs(text)) {
+      this.unresolve("unresolvable_shell_construct", construct.detail);
+      if (construct.body !== undefined && !this.isDenied()) {
+        await this.line(construct.body, undefined);
+        if (!this.isDenied()) await this.zshOnlyConstructs(construct.body);
+      }
+    }
+  }
+
+  /**
+   * A zsh line this walk cannot read the way zsh does: a denied program named anywhere in it is refused
+   * (`ls *(e[rm f])`, `noglob rm f`, `=rm f`, `repeat 2 rm f`), however zsh would reach it.
+   */
+  zshDeniedNames(text: string): void {
+    for (const name of zshProgramCandidates(text)) {
+      if (this.denied !== undefined) return;
+      // `zf_rm`, `zf_mv`, … are zsh/files builtins doing what the program after `zf_` does.
+      const program = this.policy.deniedProgram(name) ? name : name.startsWith("zf_") && this.policy.deniedProgram(name.slice(3)) ? name.slice(3) : undefined;
+      if (program !== undefined) this.deny(program, "named in zsh syntax the guard cannot read");
+    }
   }
 
   /** A substitution body (`$(…)`, `<(…)`, inside `${…}` or `$((…))`): a subshell, walked in place. */

@@ -380,7 +380,7 @@ An operation that lists several security alternatives uses the first one whose c
 
 <details><summary>Source</summary>
 
-The server URL and its variables are resolved at `packages/core/src/openapi.ts:1967-1993`, and the absolute-URL check is `packages/core/src/openapi.ts:1498-1504`. Default headers come first, then header parameters, then credentials (`packages/core/src/openapi.ts:548-570`). Credentials are resolved at `packages/core/src/openapi.ts:868-924` and `packages/core/src/openapi.ts:967-986`, applied per scheme type at `packages/core/src/openapi.ts:926-965` with the prefix rule at `packages/core/src/openapi.ts:1022-1039`, and read from the run's metadata at `packages/core/src/openapi.ts:988-1020`, which the runtime passes to tools and not to the provider (`packages/core/src/runtime.ts:454-479`).
+The server URL and its variables are resolved at `packages/core/src/openapi.ts:1967-1993`, and the absolute-URL check is `packages/core/src/openapi.ts:1498-1504`. Default headers come first, then header parameters, then credentials (`packages/core/src/openapi.ts:548-570`). Credentials are resolved at `packages/core/src/openapi.ts:868-924` and `packages/core/src/openapi.ts:967-986`, applied per scheme type at `packages/core/src/openapi.ts:926-965` with the prefix rule at `packages/core/src/openapi.ts:1022-1039`, and read from the run's metadata at `packages/core/src/openapi.ts:988-1020`, which the runtime passes to tools and not to the provider (`packages/core/src/runtime.ts:455-480`).
 
 </details>
 

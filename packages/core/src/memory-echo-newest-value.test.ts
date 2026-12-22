@@ -89,12 +89,10 @@ async function recalled(kind: StoreKind, wording: number): Promise<string[]> {
 
 describe("F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings", () => {
   for (const kind of STORE_KINDS) {
-    it(`recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (${kind})`, async () => {
+    it(`recalls the newest value in all 10 conversations (${kind})`, async () => {
       const hits: boolean[] = [];
       for (let wording = 0; wording < WORDINGS.length; wording += 1) hits.push((await recalled(kind, wording)).includes(NEWEST));
-      // Measured 9 of 10. The miss is wording 2: its word "update" is also in the user's own records ("Update: I have
-      // moved to ..."), so it is not filler and that confirmation is not an echo (the filler rule's safe default).
-      expect(hits).toEqual(WORDINGS.map((_, index) => index !== 1));
+      expect(hits).toEqual(WORDINGS.map(() => true));
     }, 120_000);
   }
 });

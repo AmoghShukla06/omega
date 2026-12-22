@@ -9,13 +9,14 @@
  */
 
 import { copyFileSync, constants, existsSync, readFileSync, rmSync } from "node:fs";
-import { appendStoreFileSync, writeStoreFileSync } from "../store-file-write.js";
+import path from "node:path";
+import type { HeldStoreDirectory, StoreDirectoryPin } from "../store-file-write.js";
 
 import { anchorFilePath, anchorFor, readAnchorFile, verifyAgainstAnchor, writeAnchorFile, type MemoryEventLogAnchor } from "./anchor.js";
 import { fail } from "./errors.js";
 import type { MemoryEventStore } from "./event-log.js";
 import { verifyMemoryChain, type MemoryChainVerification } from "./hash-chain.js";
-import { hydrateMemoryLog } from "./persistence.js";
+import { appendEventLogRepairSync, holdEventLogDirectorySync, hydrateMemoryLog, pinEventLogDirectory, replaceEventLogFileSync } from "./persistence.js";
 import type { MemoryEvent } from "./types.js";
 import { createId, nowIso } from "../internal/id.js";
 import { ownField } from "../internal/own-fields.js";
@@ -138,45 +139,61 @@ function keptThrough(plan: Plan): number {
   return plan.kept.at(-1)?.seq ?? -1;
 }
 
-function repairFile(filePath: string, run: Run): MemoryEventLogRepairResult {
-  const fileExists = existsSync(filePath);
-  const anchorBefore = run.useAnchor ? readAnchorFile(filePath) : undefined;
+/** What a file log and its anchor hold, and the repair they call for. `at` is the log's path, or its name in a held directory. */
+function readFileLog(at: string, filePath: string, run: Run, own?: StoreDirectoryPin): { readonly fileExists: boolean; readonly original: Buffer; readonly plan: Plan; readonly base: Pick<MemoryEventLogRepairResult, "dryRun" | "before" | "keptThroughSeq" | "dropped"> } {
+  const fileExists = existsSync(at);
+  const anchorBefore = run.useAnchor ? readAnchorFile(at) : undefined;
   if (!fileExists && anchorBefore === undefined) {
     fail("MEV_INVALID_PERSISTENCE", `No memory event log at ${filePath}.`, { filePath });
   }
-  const original = fileExists ? readStoreFileBytesNoFollowSync(filePath) : Buffer.alloc(0); // a link at the log name is refused before a byte is read or backed up
+  const original = fileExists ? readStoreFileBytesNoFollowSync(at) : Buffer.alloc(0); // a link at the log name is refused before a byte is read or backed up
   const events: MemoryEvent[] = [];
   if (fileExists) {
-    hydrateMemoryLog(filePath, false, (event) => void events.push(event), () => events.length);
+    hydrateMemoryLog(at, false, (event) => void events.push(event), () => events.length, true, own);
   }
   const plan = planRepair(events, anchorBefore, run.useAnchor);
-  const dropped = describeDropped(plan);
-  const base = { dryRun: run.dryRun, before: plan.before, keptThroughSeq: keptThrough(plan), dropped };
-  if (plan.before.ok) {
+  return { fileExists, original, plan, base: { dryRun: run.dryRun, before: plan.before, keptThroughSeq: keptThrough(plan), dropped: describeDropped(plan) } };
+}
+
+function repairFile(filePath: string, run: Run): MemoryEventLogRepairResult {
+  const own = pinEventLogDirectory(filePath); // a repair opens the log: it works on the directory that is there now, and stays in it
+  const { base } = readFileLog(filePath, filePath, run, own);
+  if (base.before.ok) {
     return { status: "healthy", ...base };
   }
   if (run.dryRun) {
     return { status: "would_repair", ...base };
   }
+  // The repair reads the log again, in the log's pinned directory, and stays there: a directory exchanged meanwhile is not read, backed up or cut.
+  const held = holdEventLogDirectorySync(filePath, own);
+  try { return repairHeldFile(held, filePath, run, own); } finally { held.closeSync(); }
+}
 
+function repairHeldFile(held: HeldStoreDirectory, filePath: string, run: Run, own: StoreDirectoryPin | undefined): MemoryEventLogRepairResult {
+  const heldLog = held.entry(path.basename(filePath));
+  const { fileExists, original, plan, base } = readFileLog(heldLog, filePath, run);
+  if (plan.before.ok) {
+    return { status: "healthy", ...base };
+  }
+  const dropped = base.dropped;
   const at = run.now();
   const stamp = at.replace(/[:/\\]/g, "-");
-  const backupPath = fileExists ? backUp(filePath, stamp, original) : undefined;
-  const anchorPath = anchorFilePath(filePath);
-  const anchorBackupPath = run.useAnchor && existsSync(anchorPath) ? backUp(anchorPath, stamp, readStoreFileBytesNoFollowSync(anchorPath)) : undefined;
+  const backupPath = fileExists ? backUp(held, filePath, stamp, original) : undefined;
+  const heldAnchor = anchorFilePath(heldLog);
+  const anchorBackupPath = run.useAnchor && existsSync(heldAnchor) ? backUp(held, anchorFilePath(filePath), stamp, readStoreFileBytesNoFollowSync(heldAnchor)) : undefined;
 
   const keptBytes = keptPrefix(original, new Set(plan.kept.map((event) => event.id)));
   if (fileExists) {
-    replaceFile(filePath, keptBytes, run.doFsync);
+    replaceEventLogFileSync(filePath, keptBytes, run.doFsync, undefined, undefined, own); // a temp in the pinned log directory, flushed, then renamed over the log; a link is refused
   }
   let newAnchor: MemoryEventLogAnchor | undefined;
   if (run.useAnchor) {
     const head = plan.kept.at(-1);
     if (head === undefined) {
-      rmSync(anchorPath, { force: true });
+      rmSync(heldAnchor, { force: true });
     } else {
       newAnchor = anchorFor(head, at);
-      writeAnchorFile(filePath, newAnchor, run.doFsync);
+      writeAnchorFile(filePath, newAnchor, run.doFsync, own);
     }
   }
   const record: MemoryEventLogChainRepairRecord = {
@@ -193,7 +210,7 @@ function repairFile(filePath: string, run: Run): MemoryEventLogRepairResult {
     ...(anchorBackupPath === undefined ? {} : { anchorBackupPath }),
     ...(plan.previousAnchor === undefined ? {} : { previousAnchor: plan.previousAnchor })
   };
-  appendStoreFileSync(`${filePath}.repairs.jsonl`, `${JSON.stringify(record)}\n`, { mode: 0o600, sync: false });
+  appendEventLogRepairSync(filePath, `${JSON.stringify(record)}\n`, own);
   if (newAnchor !== undefined) {
     try {
       run.sink?.(newAnchor);
@@ -203,10 +220,10 @@ function repairFile(filePath: string, run: Run): MemoryEventLogRepairResult {
   }
 
   const reread: MemoryEvent[] = [];
-  if (existsSync(filePath)) {
-    hydrateMemoryLog(filePath, false, (event) => void reread.push(event), () => reread.length);
+  if (existsSync(heldLog)) {
+    hydrateMemoryLog(heldLog, false, (event) => void reread.push(event), () => reread.length);
   }
-  const after = planRepair(reread, run.useAnchor ? readAnchorFile(filePath) : undefined, run.useAnchor).before;
+  const after = planRepair(reread, run.useAnchor ? readAnchorFile(heldLog) : undefined, run.useAnchor).before;
   if (!after.ok) {
     fail("MEV_CORRUPT_PERSISTENCE", `The repaired log at ${filePath} still fails verification (${after.reason ?? "unknown"}). The original is at ${backupPath ?? "(no file)"}.`, { filePath });
   }
@@ -281,16 +298,17 @@ function repairStore(store: MemoryEventStore, run: Run): MemoryEventLogRepairRes
   return { status: "repaired", ...base, after, quarantineTable: result.quarantineTable };
 }
 
-/** Copy `source` to a path beside it that does not exist yet, and confirm the copy holds exactly `bytes`. */
-function backUp(source: string, stamp: string, bytes: Buffer): string {
+/** Copy `source`, a file of the held directory, to a name beside it that does not exist yet, and confirm the copy holds exactly `bytes`. Returns the copy's path. */
+function backUp(held: HeldStoreDirectory, source: string, stamp: string, bytes: Buffer): string {
   for (let attempt = 0; ; attempt += 1) {
     const target = `${source}.pre-repair-${stamp}${attempt === 0 ? "" : `-${attempt}`}`;
-    if (existsSync(target)) {
+    const heldTarget = held.entry(path.basename(target));
+    if (existsSync(heldTarget)) {
       continue;
     }
-    copyFileSync(source, target, constants.COPYFILE_EXCL);
-    if (!readFileSync(target).equals(bytes)) {
-      rmSync(target, { force: true });
+    try { copyFileSync(held.entry(path.basename(source)), heldTarget, constants.COPYFILE_EXCL); } catch (error) { throw held.namedByPath(error); }
+    if (!readFileSync(heldTarget).equals(bytes)) {
+      rmSync(heldTarget, { force: true });
       fail("MEV_CORRUPT_PERSISTENCE", `The backup of ${source} did not match the original; nothing was changed.`, { filePath: source });
     }
     return target;
@@ -325,8 +343,4 @@ function keptPrefix(original: Buffer, keptIds: ReadonlySet<string>): Buffer {
   return original.subarray(0, end);
 }
 
-/** Replace `filePath` with `bytes` atomically: a temp file in the same directory, flushed, then renamed over it. */
-function replaceFile(filePath: string, bytes: Buffer, doFsync: boolean): void {
-  writeStoreFileSync(filePath, bytes, { mode: 0o600, sync: doFsync }); // random exclusive no-follow temp, rename, fsync of the directory; a link is refused
-}
 import { readStoreFileBytesNoFollowSync } from "../store-file-read.js"; // R6 R5-P3: the repair reads follow no link
