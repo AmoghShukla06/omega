@@ -160,6 +160,9 @@ import { PROMOTION_DECISION_KINDS } from '@omega/memory';
 import { PROMOTION_RISK_TIERS } from '@omega/memory';
 import { PromotionBlastRadius } from '@omega/memory';
 import { PromotionBlastRadiusScope } from '@omega/memory';
+import { PromotionCandidateVerdict } from '@omega/memory';
+import { PromotionCandidateVerdictBaseline } from '@omega/memory';
+import { PromotionCandidateVerdictInput } from '@omega/memory';
 import { PromotionDecision } from '@omega/memory';
 import { promotionDecisionAllowsPromotion } from '@omega/memory';
 import { PromotionDecisionInput } from '@omega/memory';
@@ -27503,6 +27506,7 @@ export function decidePromotion(input: DecidePromotionInput): PromotionDecision;
 
 // @public
 export interface DecidePromotionInput extends PromotionPolicyInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedBy?: string;
     readonly metadata?: JsonObject;
     readonly obligations?: PromotionObligations;
@@ -71330,6 +71334,7 @@ export interface OptimizerPromotionResult {
     // (undocumented)
     readonly optimizationId: string;
     readonly promotedRelease?: AgentReleaseRecord;
+    readonly promotionDecisionId?: string;
     readonly reason?: string;
     readonly release?: AgentReleaseRecord;
     // (undocumented)
@@ -75080,6 +75085,7 @@ export interface PromoteOptimizerWinnerOptions {
     readonly promotedAt?: string;
     readonly promotedBy?: string;
     readonly promoteToEnvironment?: AgentReleaseEnvironment;
+    readonly promotionGate?: AgentReleasePromotionGate;
     readonly reason?: string;
     readonly releaseInput?: Omit<AgentReleaseCreateInput, "agent" | "optimizationResult" | "evalResults" | "simulationResults" | "policy" | "environment">;
 }
@@ -75190,6 +75196,12 @@ export interface PromotionAntiTheaterPolicy {
 export { PromotionBlastRadius }
 
 export { PromotionBlastRadiusScope }
+
+export { PromotionCandidateVerdict }
+
+export { PromotionCandidateVerdictBaseline }
+
+export { PromotionCandidateVerdictInput }
 
 // @public
 export type PromotionChainBreakReason = "content_hash_mismatch" | "prev_hash_mismatch" | "non_contiguous_seq" | "legacy_after_chain_start" | "malformed_entry";

@@ -32084,6 +32084,10 @@
               }
             }
           },
+          "promotionDecisionId": {
+            "type": "string",
+            "minLength": 1
+          },
           "refusal": {
             "$ref": "#/components/schemas/RefusalEnvelope"
           },

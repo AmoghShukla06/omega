@@ -37,7 +37,7 @@ import {
 import type { JsonObject } from "../../types.js";
 import { HarnessOsError } from "./types.js";
 import type { PromotionLedger } from "./promotion-ledger.js";
-import { RELEASE_ALLOWED_ORACLE_KINDS, buildReleaseReceipts } from "./release-gate.js";
+import { RELEASE_ALLOWED_ORACLE_KINDS, buildReleaseReceipts, extractReleaseCandidateVerdict } from "./release-gate.js";
 
 /**
  * The single-oracle FLOOR a verified promotion demands when no adversarial refuter is registered. It is
@@ -164,6 +164,7 @@ export function createVerifiedReleasePromotion(deps: VerifiedReleasePromotionDep
       status: "promoted",
       ...(release.createdBy !== undefined ? { createdBy: release.createdBy } : {})
     });
+    const candidateVerdict = extractReleaseCandidateVerdict(release);
     const decision = deps.ledger.record(
       decidePromotion({
         subject,
@@ -173,6 +174,7 @@ export function createVerifiedReleasePromotion(deps: VerifiedReleasePromotionDep
         policy: deps.policy ?? {},
         decidedBy,
         now: deps.nowIso,
+        ...(candidateVerdict !== undefined ? { candidateVerdict } : {}),
         // Honestly record the verification posture on the decision (and thus the ledger): a single-oracle
         // floor is never presented as an adversarial quorum, and vice versa.
         metadata: {

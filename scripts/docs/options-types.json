@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1724,
-    "fields": 13850
+    "types": 1725,
+    "fields": 13860
   },
   "types": [
     {
@@ -8328,6 +8328,7 @@
         "decidedBy",
         "reason",
         "obligations",
+        "candidateVerdict",
         "metadata",
         {
           "name": "subject",
@@ -32777,6 +32778,23 @@
       ]
     },
     {
+      "id": "PromotionCandidateVerdictInput",
+      "name": "PromotionCandidateVerdictInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/contracts.ts",
+      "reachedFrom": "DecidePromotionInput.candidateVerdict",
+      "fields": [
+        "candidateId",
+        "score",
+        "bar",
+        "barLabel",
+        "baseline",
+        "delta",
+        "won",
+        "summary"
+      ]
+    },
+    {
       "id": "PromotionDecisionInput",
       "name": "PromotionDecisionInput",
       "module": "@omega/memory",
@@ -32794,6 +32812,7 @@
         "proofReceiptRefs",
         "rollbackRef",
         "obligations",
+        "candidateVerdict",
         "metadata"
       ]
     },

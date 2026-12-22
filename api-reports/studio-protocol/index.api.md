@@ -1633,6 +1633,7 @@ export interface RunRecordFacts {
     readonly kind?: RunRecordKind;
     // (undocumented)
     readonly memory?: RunRecordV1["memory"];
+    readonly promotionDecisionId?: string;
     readonly refusal?: Pick<RefusalEnvelope, "kind" | "code"> & Partial<RefusalEnvelope>;
     // (undocumented)
     readonly source?: RunRecordSource;
@@ -1800,6 +1801,7 @@ export interface RunRecordV1 {
         readonly effective?: string;
         readonly provider?: string;
     };
+    readonly promotionDecisionId?: string;
     readonly refusal?: RefusalEnvelope;
     // (undocumented)
     readonly runId: string;

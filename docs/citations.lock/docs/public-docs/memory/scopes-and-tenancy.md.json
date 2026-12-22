@@ -28,7 +28,7 @@
       "packages/core/src/harness-os/managed/types.ts:473-480": [{ "text": "readonly riskyActionOverride?: RiskyActionMode;", "sha": "28ac9e4b5e1b" }],
       "packages/core/src/harness-os/promotion/internal.ts:76-83": [{ "text": "export function resolveProducerId(input: PromotionPolicyInput): string | undefined {", "sha": "ff58da522e09" }],
       "packages/core/src/harness-os/promotion/rules.ts:324-363": [{ "text": "{", "sha": "d0d1b1b10390" }],
-      "packages/memory/src/contracts.ts:1056-1069": [{ "text": "function normalizePromotionSubject(subject: PromotionSubjectInput): PromotionSubject {", "sha": "b9baa389e82a" }],
+      "packages/memory/src/contracts.ts:1061-1074": [{ "text": "function normalizePromotionSubject(subject: PromotionSubjectInput): PromotionSubject {", "sha": "b9baa389e82a" }],
       "packages/memory/src/contracts.ts:111-124": [{ "text": "export type ArtifactRefKind =", "sha": "a64b02a0d6a7" }],
       "packages/memory/src/contracts.ts:129": [{ "text": "export type RealtimeSessionStatusRef = \"starting\" | \"active\" | \"idle\" | \"responding\" | \"interrupted\" | \"closing\" | \"closed\" | \"failed\";", "sha": "36e7453e3db7" }],
       "packages/memory/src/contracts.ts:164-174": [{ "text": "export interface ArtifactRefInput {", "sha": "24f677de1ac5" }],

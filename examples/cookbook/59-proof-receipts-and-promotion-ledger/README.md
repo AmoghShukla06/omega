@@ -212,7 +212,7 @@ Declare `producer` on every call. Without it, the `producer-declared` rule sends
 
 <details><summary>Source</summary>
 
-`evaluatePromotionPolicy` (`packages/core/src/harness-os/promotion/engine.ts:63-111`), the verdict rule (`packages/core/src/harness-os/promotion/engine.ts:362-369`) and `decidePromotion` (`packages/core/src/harness-os/promotion/engine.ts:155-174`); the rules in the table (`packages/core/src/harness-os/promotion/rules.ts:176-186`, `packages/core/src/harness-os/promotion/rules.ts:239-258`, `packages/core/src/harness-os/promotion/rules.ts:324-363`); the promote backstop (`packages/memory/src/contracts.ts:1025-1027`).
+`evaluatePromotionPolicy` (`packages/core/src/harness-os/promotion/engine.ts:63-111`), the verdict rule (`packages/core/src/harness-os/promotion/engine.ts:362-369`) and `decidePromotion` (`packages/core/src/harness-os/promotion/engine.ts:155-174`); the rules in the table (`packages/core/src/harness-os/promotion/rules.ts:176-186`, `packages/core/src/harness-os/promotion/rules.ts:239-258`, `packages/core/src/harness-os/promotion/rules.ts:324-363`); the promote backstop (`packages/memory/src/contracts.ts:1030-1032`).
 
 </details>
 
@@ -306,7 +306,7 @@ Dropping the newest line is invisible to everyone, because the chain has no leng
 
 <details><summary>Source</summary>
 
-A declared status is kept (`packages/core/src/proof-receipts.ts:346`), and the record's `passed` comes from the summary (`packages/core/src/proof-receipt-store.ts:229`); the FNV-1a fingerprint (`packages/core/src/proof-receipt-store.ts:376-380`); `proofReceiptRefs` copied onto the decision (`packages/core/src/harness-os/promotion/engine.ts:165`); the SQLite and Postgres stores (`packages/core/src/harness-os/runtime/promotion-ledger-sqlite-store.ts:40`, `packages/core/src/harness-os/runtime/promotion-ledger-postgres-store.ts:50`); `omega os` has no local daemon (`packages/cli/src/os-command.ts:80-83`); the generated id and `decidedAt` (`packages/memory/src/contracts.ts:1030-1033`) and the rule clock (`packages/core/src/harness-os/promotion/engine.ts:75`).
+A declared status is kept (`packages/core/src/proof-receipts.ts:346`), and the record's `passed` comes from the summary (`packages/core/src/proof-receipt-store.ts:229`); the FNV-1a fingerprint (`packages/core/src/proof-receipt-store.ts:376-380`); `proofReceiptRefs` copied onto the decision (`packages/core/src/harness-os/promotion/engine.ts:165`); the SQLite and Postgres stores (`packages/core/src/harness-os/runtime/promotion-ledger-sqlite-store.ts:40`, `packages/core/src/harness-os/runtime/promotion-ledger-postgres-store.ts:50`); `omega os` has no local daemon (`packages/cli/src/os-command.ts:80-83`); the generated id and `decidedAt` (`packages/memory/src/contracts.ts:1035-1038`) and the rule clock (`packages/core/src/harness-os/promotion/engine.ts:75`).
 
 </details>
 

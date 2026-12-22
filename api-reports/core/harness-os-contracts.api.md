@@ -43,6 +43,9 @@ import { PROMOTION_DECISION_KINDS } from '@omega/memory';
 import { PROMOTION_RISK_TIERS } from '@omega/memory';
 import { PromotionBlastRadius } from '@omega/memory';
 import { PromotionBlastRadiusScope } from '@omega/memory';
+import { PromotionCandidateVerdict } from '@omega/memory';
+import { PromotionCandidateVerdictBaseline } from '@omega/memory';
+import { PromotionCandidateVerdictInput } from '@omega/memory';
 import { PromotionDecision } from '@omega/memory';
 import { promotionDecisionAllowsPromotion } from '@omega/memory';
 import { PromotionDecisionInput } from '@omega/memory';
@@ -181,6 +184,12 @@ export { PROMOTION_RISK_TIERS }
 export { PromotionBlastRadius }
 
 export { PromotionBlastRadiusScope }
+
+export { PromotionCandidateVerdict }
+
+export { PromotionCandidateVerdictBaseline }
+
+export { PromotionCandidateVerdictInput }
 
 export { PromotionDecision }
 

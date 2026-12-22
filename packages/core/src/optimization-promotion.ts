@@ -6,10 +6,12 @@ import {
   type AgentReleaseCreateInput,
   type AgentReleaseEnvironment,
   type AgentReleasePolicy,
+  type AgentReleasePromotionGate,
   type AgentReleaseRecord,
   OMEGA_AGENT_RELEASE_POLICIES
 } from "./releases.js";
 import type { AgentOptimizationResult } from "./optimization.js";
+import { ownField } from "./own-fields.js";
 import type { JsonObject } from "./types.js";
 
 /**
@@ -52,6 +54,8 @@ export interface PromoteOptimizerWinnerOptions {
   readonly promotedAt?: string;
   /** Promote into a different environment than the candidate release was created in. */
   readonly promoteToEnvironment?: AgentReleaseEnvironment;
+  /** Optional promotion kernel gate used to mint a receipt-backed `PromotionDecision`. */
+  readonly promotionGate?: AgentReleasePromotionGate;
   readonly metadata?: JsonObject;
   /**
    * Additional fields merged into the underlying {@link AgentReleaseCreateInput}
@@ -85,6 +89,8 @@ export interface OptimizerPromotionResult {
    * candidate beat baseline under constraints AND passed the release readiness gate.
    */
   readonly promotedRelease?: AgentReleaseRecord;
+  /** Decision id minted by `promotionGate`, when promoted through a promotion kernel gate. */
+  readonly promotionDecisionId?: string;
   /** Why a candidate was not promoted (no proven winner, or the gate refused). */
   readonly reason?: string;
   readonly violations: readonly string[];
@@ -167,13 +173,17 @@ export function promoteOptimizerWinnerToRelease(
       ...(options.promoteToEnvironment !== undefined ? { environment: options.promoteToEnvironment } : {}),
       ...(options.promotedBy !== undefined ? { promotedBy: options.promotedBy } : {}),
       ...(options.promotedAt !== undefined ? { promotedAt: options.promotedAt } : {}),
-      ...(options.reason !== undefined ? { reason: options.reason } : {})
+      ...(options.reason !== undefined ? { reason: options.reason } : {}),
+      ...(options.promotionGate !== undefined ? { promotionGate: options.promotionGate } : {})
     });
+    const rawDecisionId = promotedRelease.metadata !== undefined ? ownField(promotedRelease.metadata, "promotionDecisionId") : undefined;
+    const decisionId = typeof rawDecisionId === "string" ? rawDecisionId : undefined;
     return {
       ...base,
       status: "promoted",
       release,
-      promotedRelease
+      promotedRelease,
+      ...(decisionId !== undefined ? { promotionDecisionId: decisionId } : {})
     };
   } catch (error) {
     return {

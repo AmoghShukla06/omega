@@ -720,6 +720,7 @@ export async function main(file = "proof.json") {
 | `decidedBy` | `string` | No | — | Who made the decision. When absent, `"omega-promotion-policy"`. |
 | `reason` | `string` | No | — | Overrides the auto-generated reason string. |
 | `obligations` | `PromotionObligations` | No | — | The rollback and monitoring obligations recorded on the decision and in the ledger. When absent, the policy's `obligations`, if any. |
+| `candidateVerdict` | `PromotionCandidateVerdictInput` | No | — | Why a candidate won (or missed the bar) against its baseline and bar, recorded on the decision. |
 | `metadata` | `JsonObject` | No | — | Free-form JSON recorded on the decision, next to the policy report under `promotionPolicy`. |
 | `subject` | [`PromotionSubjectInput`](#promotionsubjectinput) | Yes | — | What is being promoted: its kind, id and references. |
 | `producer` | `PromotionActorIdentity` | No | — | Declared producer / author. Falls back to `subject.processRef` when omitted. |
@@ -878,11 +879,12 @@ export function main() {
 - **`customRules`** run after the fifteen built-in rules, in order. A rule returns `pass`, `fail` with a severity (`reject` or `needs_human`), or `not_applicable`. A rule that throws, or returns anything else, counts as a `reject` failure. A rule id that repeats a built-in or another custom rule throws `Custom rule id '<id>' collides with a built-in or another custom rule; custom rules may only add constraints.`
 - **`proofReceiptRefs`**, **`rollbackRef`** and **`obligations`** are recorded on the decision; the ledger keeps them. `obligations` defaults to the policy's `obligations`.
 - **`decidedBy`** defaults to `omega-promotion-policy`, and **`reason`** to a line naming the subject, the verdict and the failed codes.
+- **`candidateVerdict`** records why a candidate won or missed the bar (`candidateId`, `score`, `bar`, optional `barLabel`, `baseline`, optional `delta` and `summary`, and `won`). Omitted by default; malformed ids, non-finite numbers, or a non-boolean `won` throw.
 - **`metadata`** is stored on the decision next to `promotionPolicy`, the full report of every rule's outcome.
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/promotion/types.ts:190-226`, `packages/core/src/harness-os/promotion/engine.ts:63-111`, `packages/core/src/harness-os/promotion/engine.ts:155-174`, `packages/core/src/harness-os/promotion/engine.ts:265-332`, `packages/core/src/harness-os/promotion/internal.ts:37-105`, `packages/core/src/harness-os/promotion/internal.ts:128-144`.
+`packages/core/src/harness-os/promotion/types.ts:190-228`, `packages/core/src/harness-os/promotion/engine.ts:63-111`, `packages/core/src/harness-os/promotion/engine.ts:155-174`, `packages/core/src/harness-os/promotion/engine.ts:265-332`, `packages/core/src/harness-os/promotion/internal.ts:37-105`, `packages/core/src/harness-os/promotion/internal.ts:128-144`.
 
 </details>
 
@@ -1041,7 +1043,7 @@ export function main() {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/contracts.ts:882-957`; the throw on an unknown risk tier or scope at `packages/memory/src/contracts.ts:1071-1094`; the risk floor at `packages/core/src/harness-os/promotion/rules.ts:27-97`; the contract kind match at `packages/core/src/harness-os/promotion/rules.ts:223-237`; the producer and hygiene fallbacks at `packages/core/src/harness-os/promotion/internal.ts:76-105`.
+`packages/memory/src/contracts.ts:882-957`; the throw on an unknown risk tier or scope at `packages/memory/src/contracts.ts:1076-1099`; the risk floor at `packages/core/src/harness-os/promotion/rules.ts:27-97`; the contract kind match at `packages/core/src/harness-os/promotion/rules.ts:223-237`; the producer and hygiene fallbacks at `packages/core/src/harness-os/promotion/internal.ts:76-105`.
 
 </details>
 
@@ -1447,7 +1449,7 @@ A gate that does not return a `promote` backed by passing receipts makes the cal
 
 <details><summary>Source</summary>
 
-The CLI's promotion, `releasePromote`, and its refusal: `packages/cli/src/release-command.ts:1434-1457`, `packages/cli/src/release-command.ts:1488-1534`. The alert dry run: `packages/cli/src/release-command.ts:1387-1391`. `createPromotedAgentReleaseRecord` and the promotion gate: `packages/core/src/releases.ts:2644-2776`. `createRolledBackAgentReleaseRecord`: `packages/core/src/releases.ts:2778-2813`. `assertAgentReleaseReady`: `packages/core/src/releases.ts:2998-3042`. A gate's decision must carry passing receipts: `packages/memory/src/contracts.ts:1044-1054`.
+The CLI's promotion, `releasePromote`, and its refusal: `packages/cli/src/release-command.ts:1434-1457`, `packages/cli/src/release-command.ts:1488-1534`. The alert dry run: `packages/cli/src/release-command.ts:1387-1391`. `createPromotedAgentReleaseRecord` and the promotion gate: `packages/core/src/releases.ts:2644-2776`. `createRolledBackAgentReleaseRecord`: `packages/core/src/releases.ts:2778-2813`. `assertAgentReleaseReady`: `packages/core/src/releases.ts:2998-3042`. A gate's decision must carry passing receipts: `packages/memory/src/contracts.ts:1049-1059`.
 
 </details>
 

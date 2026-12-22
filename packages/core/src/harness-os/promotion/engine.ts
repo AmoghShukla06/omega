@@ -169,7 +169,7 @@ export function decidePromotion(input: DecidePromotionInput): PromotionDecision 
   // template (Phase 2B.5). createPromotionDecision validates them as the terminal backstop.
   const obligations = input.obligations ?? input.policy?.obligations;
   if (obligations !== undefined) decisionInput.obligations = obligations;
-
+  if (input.candidateVerdict !== undefined) decisionInput.candidateVerdict = input.candidateVerdict;
   return createPromotionDecision(decisionInput);
 }
 

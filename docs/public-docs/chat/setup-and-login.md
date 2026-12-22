@@ -5,7 +5,7 @@ Connect `omega chat` to a model: a cloud vendor, a model on your machine, your o
 
 <!-- glance -->
 - **Commands:** `omega login`, `omega auth status`, `omega setup`, and `omega chat --backend <name>`; inside a session, `/login`, `/model` and `/getstarted`
-- **Where credentials go:** `~/.omega/connect.json`, readable only by you; an API key in the vendor's environment variable or a `~/.omega/<vendor>.key` file works too
+- **Where credentials go:** `~/.omega/connect.json` (mode `0600`) for Connect vendor API keys and OAuth tokens (`omega login <vendor>`, `omega auth status|logout`); `~/.omega/auth.json` (mode `0600`) for Future AGI AI Gateway sessions and `--provider <id>` multi-provider keyring profiles (`omega auth list|providers|switch|remove|refresh`); an API key in the vendor's environment variable or a `~/.omega/<vendor>.key` file works too
 - **Evidence:** tested in CI: every transcript on this page is the built CLI in a temporary home directory, with placeholder keys and no network call
 - **Run it:** `pnpm docs:snippets --only chat/ch1`
 - **Errors:** `omega login` refuses an unknown vendor and lists the known ones. See [How it behaves under failure](#how-it-behaves-under-failure)
@@ -288,20 +288,21 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 
 ## Log in
 
-`omega login` stores one credential per vendor in `~/.omega/connect.json`:
+`omega login` writes Connect vendor credentials to `~/.omega/connect.json` (mode `0600`, one entry per vendor, managed by `omega auth status` and `omega auth logout`) and writes Future AGI AI Gateway sessions and `--provider <id>` keyring profiles to `~/.omega/auth.json` (mode `0600`, managed by `omega auth list|providers|switch|remove|refresh`):
 
 | Command | What it stores |
 | --- | --- |
-| `omega login <vendor> --api-key` | An API key for any vendor in the table above, typed at a masked prompt. Add `--key <value>` in a script |
-| `omega login` | Nothing at first. Opens an interactive picker: Anthropic Claude Pro/Max native subscription OAuth, Claude subscription via local Claude Code, Anthropic Console API key, OpenAI API key, OAuth / subscription sign-in (every vendor in [Subscriptions and OAuth](#subscriptions-and-oauth)), or any vendor API key |
-| `omega login claude` | An Anthropic API key: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
+| `omega login <vendor> --api-key` | An API key in `~/.omega/connect.json` for any vendor in the table above, typed at a masked prompt. Add `--key <value>` in a script |
+| `omega login` | Nothing at first. Opens an interactive picker: Claude subscription via local Claude Code, Anthropic Console API key, OpenAI API key, OAuth / subscription sign-in (every vendor in [Subscriptions and OAuth](#subscriptions-and-oauth), including Anthropic Claude Pro/Max native OAuth), or any vendor API key |
+| `omega login claude` | An Anthropic API key in `~/.omega/connect.json`: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
 | `omega login --reuse` / `omega login claude-code` | No Claude token stored: checks `claude auth status --json` on your unmodified local Claude Code CLI (`claude`), launches `claude auth login --claudeai` interactively if needed, and sets `claude-code` (`omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`) |
-| `/login` → `Reuse existing login` | Reads an existing Codex login (`~/.codex/auth.json`) or Claude Code login (`~/.claude/.credentials.json`, or the macOS `Claude Code-credentials` Keychain item) without changing it, copies the API key or subscription token into Omega's own credential store, and makes `openai` or `anthropic` available to `/model` |
-| `omega login --pair` | A credential for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
-| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter and Poe) for a supported OAuth vendor (`anthropic`, `openai`, `openai-chatgpt`, `google`, `vertex`, `github-copilot`, `openrouter`, `xai`, `gitlab`, `qwen`, `moonshot`, `huggingface`, `opencode`, `snowflake-cortex`, `digitalocean`, `poe`) or a config-declared one; `vertex` imports gcloud ADC with `--adc`, stored mode `0600`. Config-declared providers use `oauth` endpoints from `~/.omega/providers.json`, or RFC 8414 discovery when only `issuer` is supplied. Google supports **Gemini / AI Ultra subscription (Sign in with Google)** through Google's official installed-app OAuth registration, with PKCE loopback or headless code paste; set `OMEGA_OAUTH_GOOGLE_CLIENT_ID` and `OMEGA_OAUTH_GOOGLE_CLIENT_SECRET` to the registration Gemini CLI ships, and existing `~/.gemini/oauth_creds.json` credentials can be imported read-only with `--reuse`. For GitHub Copilot, an existing editor login from `~/.config/github-copilot/apps.json` is imported read-only before device OAuth. Shows only that vendor's terms notice; unsupported vendors exit `2`. |
-| `omega auth login --azure --reuse --resource <name>` | Imports an Entra bearer token from the official Azure CLI (`az account get-access-token`) read-only; set `AZURE_OPENAI_ENDPOINT` or `AZURE_OPENAI_RESOURCE` and choose the deployment with `--model`. |
-| `omega login --api-key <key> [--gateway-url <url>]` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
-| `omega auth status` | Nothing: it lists each vendor's state without printing a secret |
+| `/login` → `Reuse existing login` | Reads an existing Codex login (`~/.codex/auth.json`) or Claude Code login (`~/.claude/.credentials.json`, or the macOS `Claude Code-credentials` Keychain item) without changing it, copies the API key or subscription token into `~/.omega/connect.json`, and makes `openai` or `anthropic` available to `/model` |
+| `omega login --pair` | A credential in `~/.omega/connect.json` for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
+| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter and Poe) in `~/.omega/connect.json` for a supported OAuth vendor (`anthropic`, `openai`, `openai-chatgpt`, `google`, `vertex`, `github-copilot`, `openrouter`, `xai`, `gitlab`, `qwen`, `moonshot`, `huggingface`, `opencode`, `snowflake-cortex`, `digitalocean`, `poe`) or a config-declared one; `vertex` imports gcloud ADC with `--adc`, stored mode `0600`. Config-declared providers use `oauth` endpoints from `~/.omega/providers.json`, or RFC 8414 discovery when only `issuer` is supplied. Google supports **Gemini / AI Ultra subscription (Sign in with Google)** through Google's official installed-app OAuth registration, with PKCE loopback or headless code paste; set `OMEGA_OAUTH_GOOGLE_CLIENT_ID` and `OMEGA_OAUTH_GOOGLE_CLIENT_SECRET` to the registration Gemini CLI ships, and existing `~/.gemini/oauth_creds.json` credentials can be imported read-only with `--reuse`. For GitHub Copilot, an existing editor login from `~/.config/github-copilot/apps.json` is imported read-only before device OAuth. Shows only that vendor's terms notice; unsupported vendors exit `2`. |
+| `omega auth login --azure --reuse --resource <name>` | Imports an Entra bearer token from the official Azure CLI (`az account get-access-token`) read-only into `~/.omega/connect.json`; set `AZURE_OPENAI_ENDPOINT` or `AZURE_OPENAI_RESOURCE` and choose the deployment with `--model`. |
+| `omega login --api-key <key> [--gateway-url <url>]` / `omega login --device` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
+| `omega login --provider <id> [--api-key <k> \| --oauth \| --device]` | Multi-provider keyring profile in `~/.omega/auth.json` (mode `0600`), managed with `omega auth list \| providers \| switch \| remove \| refresh` |
+| `omega auth status` | Nothing: it lists each Connect vendor's state in `~/.omega/connect.json` (and active Gateway config) without printing a secret |
 
 `/login`, or Enter on **connect a model** at first launch, opens the menu below; Enter picks the highlighted row; digits `1`–`5` quick-pick a row:
 
@@ -580,17 +581,17 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 > - LM Studio uses a fixed local port, Ollama `OLLAMA_HOST`; for another LM Studio address use `--backend gateway`.
 >
-> - Without `--api-key`, `omega login <vendor>` warns about subscriptions even for key-only vendors; `anthropic` (`claude`) opens Anthropic Console instead, and `openai` requests a key.
+> - Without a method flag, `omega login <vendor>` opens the Anthropic Console API-keys page for `anthropic` (`claude`), defaults to `--reuse` for `azure`, defaults to `--oauth` for `github-copilot`, `opencode`, `openai-chatgpt`, and `gitlab`, and defaults to `--api-key` for every other vendor.
 >
->   Add `--api-key`.
+>   Pass `--api-key`, `--oauth`, or `--reuse` explicitly when you want a specific method.
 >
-> - Azure OpenAI and Amazon Bedrock are not backends.
+> - Amazon Bedrock is not a built-in Connect backend (`azure` is supported via API key or `omega auth login --azure --reuse`).
 >
-> - `--provider claude-code` is a local code worker, not chat. `omega chat` reaches Claude with an Anthropic API key (`omega login claude`) or Claude Pro/Max OAuth (`omega login claude --oauth`).
+> - `omega code-worker chat --provider claude-code` runs the local code worker, while `omega chat` reaches Claude through an Anthropic API key (`omega login claude`), native Claude Pro/Max OAuth (`omega login claude --oauth` or `omega auth login --anthropic --reuse`), or your local Claude Code CLI (`omega chat --backend claude-code`).
 >
 >   Tests use a `claude` stand-in emitting Claude Code JSON, including refusals; CI runs no real Claude Code, so its mode descriptions and `permission_denials` are unverified against it.
 >
-> - `omega login --help` lists Connect vendors, Gateway (`--device`, `--api-key`), and `--provider` (`~/.omega/auth.json`).
+> - Two mode-`0600` credential files exist by design: Connect vendor credentials live in `~/.omega/connect.json` (`omega login <vendor>`, `omega auth status|logout`), while Future AGI AI Gateway sessions (`--device`, `--api-key <key> --gateway-url`) and `--provider <id>` keyring profiles live in `~/.omega/auth.json` (`omega auth list|providers|switch|remove|refresh`).
 >
 > - The `google` backend reads `GEMINI_API_KEY` only, not `GOOGLE_API_KEY`.
 >

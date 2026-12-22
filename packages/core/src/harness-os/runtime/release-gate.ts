@@ -31,7 +31,7 @@ import {
   type GroundTruthOracleKind,
   type GroundTruthReceipt,
   type GroundTruthReceiptStatus,
-  type GroundTruthTrustTier,
+  type GroundTruthTrustTier, type PromotionCandidateVerdictInput,
   type PromotionDecision
 } from "../../harness-os-contracts.js";
 import {
@@ -199,6 +199,7 @@ export function createReleasePromotionGate(options: ReleasePromotionGateOptions 
         allowedOracleKinds: RELEASE_ALLOWED_ORACLE_KINDS
       });
       const producerId = release.createdBy ?? release.agentId;
+      const candidateVerdict = extractReleaseCandidateVerdict(release);
       const decision = decidePromotion({
         subject,
         producer: { id: producerId, kind: "agent" },
@@ -207,6 +208,7 @@ export function createReleasePromotionGate(options: ReleasePromotionGateOptions 
         policy: options.policy ?? {},
         decidedBy,
         now: nowIso,
+        ...(candidateVerdict !== undefined ? { candidateVerdict } : {}),
         ...(context.reason !== undefined ? { reason: context.reason } : {})
       });
       options.ledger?.record(decision);
@@ -214,3 +216,50 @@ export function createReleasePromotionGate(options: ReleasePromotionGateOptions 
     }
   };
 }
+
+/**
+ * Extract the structured candidate verdict (score, bar, baseline) from a release's optimization
+ * evidence when present, so promotion decisions explain why a candidate won.
+ */
+export function extractReleaseCandidateVerdict(release: AgentReleaseRecord): PromotionCandidateVerdictInput | undefined {
+  for (const item of release.evidence) {
+    if (item.kind !== "optimization_run" && item.kind !== "workflow_optimization_run") continue;
+    const raw = item.metadata !== undefined ? ownField(item.metadata, "candidateVerdict") : undefined;
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) continue;
+    const candidateId = ownField(raw, "candidateId");
+    const score = ownField(raw, "score");
+    const bar = ownField(raw, "bar");
+    const rawBaseline = ownField(raw, "baseline");
+    const won = ownField(raw, "won");
+    if (
+      typeof candidateId !== "string" || candidateId.trim().length === 0 ||
+      typeof score !== "number" || !Number.isFinite(score) ||
+      typeof bar !== "number" || !Number.isFinite(bar) ||
+      typeof rawBaseline !== "object" || rawBaseline === null || Array.isArray(rawBaseline) ||
+      typeof won !== "boolean"
+    ) {
+      continue;
+    }
+    const baselineId = ownField(rawBaseline, "id");
+    const baselineScore = ownField(rawBaseline, "score");
+    if (typeof baselineId !== "string" || baselineId.trim().length === 0 || typeof baselineScore !== "number" || !Number.isFinite(baselineScore)) {
+      continue;
+    }
+    const barLabel = ownField(raw, "barLabel");
+    const delta = ownField(raw, "delta");
+    const summary = ownField(raw, "summary");
+    return {
+      candidateId,
+      score,
+      bar,
+      ...(typeof barLabel === "string" && barLabel.trim().length > 0 ? { barLabel } : {}),
+      baseline: { id: baselineId, score: baselineScore },
+      ...(typeof delta === "number" && Number.isFinite(delta) ? { delta } : {}),
+      won,
+      ...(typeof summary === "string" && summary.trim().length > 0 ? { summary } : {})
+    };
+  }
+  return undefined;
+}
+
+import { ownField } from "../../own-fields.js";

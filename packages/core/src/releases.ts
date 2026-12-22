@@ -8226,7 +8226,7 @@ function optimizationResultEvidence(result: AgentOptimizationResult): AgentRelea
     status: result.accepted ? "accepted" : "baseline_retained",
     passed: result.selected.passed,
     score: result.selected.score,
-    summary: `Selected ${result.selected.candidate.id} at score ${result.selected.score}`
+    summary: `Selected ${result.selected.candidate.id} at score ${result.selected.score}`, metadata: optimizationCandidateVerdictMetadata(result)
   };
 }
 
@@ -8241,7 +8241,7 @@ function workflowOptimizationResultEvidence(result: WorkflowOptimizationResult):
     metadata: cleanObject({
       selectedWorkflowId: result.selected.candidate.workflow.id,
       baselineWorkflowId: result.baseline.candidate.workflow.id,
-      accepted: result.accepted,
+      accepted: result.accepted, ...optimizationCandidateVerdictMetadata(result),
       ...(result.communicationProfile !== undefined ? { communicationProfile: toJsonValue(result.communicationProfile) as JsonValue } : {})
     })
   };
@@ -17108,4 +17108,28 @@ function stableStringify(value: JsonValue): string {
       .join(",")}}`;
   }
   return JSON.stringify(value);
+}
+
+function optimizationCandidateVerdictMetadata(result: {
+  readonly accepted: boolean;
+  readonly selected: { readonly candidate: { readonly id: string }; readonly score: number };
+  readonly baseline: { readonly candidate: { readonly id: string }; readonly score: number };
+  readonly constraints: { readonly minScore: number; readonly minImprovement: number };
+}): JsonObject {
+  const improvementBar = result.baseline.score + result.constraints.minImprovement;
+  const bar = Math.max(result.constraints.minScore, improvementBar);
+  const barLabel = result.constraints.minScore > improvementBar ? "minScore" : "baseline + minImprovement";
+  const rawDelta = Number((result.selected.score - result.baseline.score).toFixed(6));
+  const delta = Object.is(rawDelta, -0) ? 0 : rawDelta;
+  return {
+    candidateVerdict: {
+      candidateId: result.selected.candidate.id,
+      score: result.selected.score,
+      bar,
+      barLabel,
+      baseline: { id: result.baseline.candidate.id, score: result.baseline.score },
+      delta,
+      won: result.accepted
+    }
+  };
 }

@@ -205,6 +205,8 @@ export interface RunRecordV1 {
   readonly cost?: RunRecordCost;
   readonly memory?: { readonly writes: number; readonly erases: number };
   readonly evidence?: { readonly state: "verified" | "unverified" | "abstained" | "not_checked"; readonly reason?: string };
+  /** Pointer to the promotion decision record (`PromotionDecision.id`) that judged this run's candidate, when one exists. */
+  readonly promotionDecisionId?: string;
   /** On a refused run, and on a failed or stopped one whose cause was a refusal. */
   readonly refusal?: RefusalEnvelope;
   readonly control?: RunRecordControl;
@@ -273,6 +275,8 @@ export interface RunRecordFacts {
   readonly cost?: Omit<RunRecordCost, "scope" | "currency">;
   readonly memory?: RunRecordV1["memory"];
   readonly evidence?: RunRecordV1["evidence"];
+  /** Pointer to the promotion decision record (`PromotionDecision.id`) that judged this run's candidate. */
+  readonly promotionDecisionId?: string;
 }
 
 /** An event as a log row (`{ seq, event }`, seq order) or bare (in the order recorded). */
@@ -496,6 +500,21 @@ function reasonOf(run: RunRecordRun, facts: RunRecordFacts, status: RunRecordSta
   return undefined;
 }
 
+function promotionDecisionIdOf(run: RunRecordRun, events: readonly JsonObject[], facts: RunRecordFacts): string | undefined {
+  const explicit = str(facts.promotionDecisionId)?.trim();
+  if (explicit !== undefined && explicit !== "") return explicit;
+  const fromMetadata = str(own(run.metadata, "promotionDecisionId"))?.trim();
+  if (fromMetadata !== undefined && fromMetadata !== "") return fromMetadata;
+  let fromEvent: string | undefined;
+  for (const event of events) {
+    const kind = own(event, "kind");
+    if (kind !== "studio.promotion.decided" && kind !== "promotion.decided") continue;
+    const id = (str(own(event, "promotionDecisionId")) ?? str(own(own(event, "metadata"), "promotionDecisionId")))?.trim();
+    if (id !== undefined && id !== "") fromEvent = id;
+  }
+  return fromEvent;
+}
+
 function sourceOf(run: RunRecordRun): RunRecordSource {
   const starter = run.startedBy?.kind;
   if (starter === "schedule") return "schedule";
@@ -552,6 +571,7 @@ export function deriveRunRecord(run: RunRecordRun, events: readonly RunRecordEve
   const cost: RunRecordCost | undefined = facts.cost !== undefined ? { scope: "run", ...facts.cost, currency: "USD" }
     : allPriced ? { scope: "run", basis: "live_meter", amount: usdOf(meter.pico), currency: "USD" } : undefined;
   const threadId = str(run.threadId);
+  const promotionDecisionId = promotionDecisionIdOf(run, ordered, facts);
   return {
     schema: RUN_RECORD_SCHEMA,
     runId: run.id,
@@ -576,6 +596,7 @@ export function deriveRunRecord(run: RunRecordRun, events: readonly RunRecordEve
     ...(cost === undefined ? {} : { cost }),
     ...(facts.memory === undefined ? {} : { memory: facts.memory }),
     ...(facts.evidence === undefined ? {} : { evidence: facts.evidence }),
+    ...(promotionDecisionId === undefined ? {} : { promotionDecisionId }),
     ...(refusal === undefined ? {} : { refusal }),
     ...(control === undefined ? {} : { control }),
     ...(approvals === undefined ? {} : { approvals })
@@ -631,10 +652,11 @@ export const RUN_RECORD_COMPONENT_SCHEMAS: Readonly<Record<string, StudioJsonSch
       cost: strictSchema({ scope: { const: "run" }, basis: { enum: ["live_meter", "billed"] }, amount: amountSchema, currency: { const: "USD" }, pricedAt: textSchema }, ["pricedAt"]),
       memory: strictSchema({ writes: countSchema, erases: countSchema }),
       evidence: strictSchema({ state: { enum: ["verified", "unverified", "abstained", "not_checked"] }, reason: { type: "string" } }, ["reason"]),
+      promotionDecisionId: textSchema,
       refusal: refSchema("RefusalEnvelope"),
       control: strictSchema({ action: { enum: ["stop", "pause", "resume", "cancel"] }, actor: actorSchema, reason: textSchema, at: textSchema }, ["reason"]),
       approvals: strictSchema({ waiting: countSchema, lastDecision: strictSchema({ decision: { enum: ["approved", "denied"] }, actor: actorSchema, at: textSchema }) }, ["lastDecision"])
-    }, ["agent", "threadId", "turnIndex", "lineage", "statusReason", "model", "tokens", "cost", "memory", "evidence", "refusal", "control", "approvals"]),
+    }, ["agent", "threadId", "turnIndex", "lineage", "statusReason", "model", "tokens", "cost", "memory", "evidence", "promotionDecisionId", "refusal", "control", "approvals"]),
     description: "One run as every surface shows it (omega.run-record/v1): steps are agent actions (tool and sub-agent calls); a cost that is absent is unknown."
   },
   ThreadTotalsV1: {

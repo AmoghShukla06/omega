@@ -23,6 +23,9 @@ export {
 export type {
   PromotionBlastRadius,
   PromotionBlastRadiusScope,
+  PromotionCandidateVerdict,
+  PromotionCandidateVerdictBaseline,
+  PromotionCandidateVerdictInput,
   PromotionDecision,
   PromotionDecisionInput,
   PromotionDecisionKind,

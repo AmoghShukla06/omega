@@ -18465,12 +18465,42 @@ export interface PromotionBlastRadius {
 export type PromotionBlastRadiusScope = "process" | "tenant" | "org" | "global";
 
 // @public
+export interface PromotionCandidateVerdict {
+    readonly bar: number;
+    readonly barLabel?: string;
+    readonly baseline: PromotionCandidateVerdictBaseline;
+    readonly candidateId: string;
+    readonly delta: number;
+    readonly score: number;
+    readonly summary: string;
+    readonly won: boolean;
+}
+
+// @public
+export interface PromotionCandidateVerdictBaseline {
+    readonly id: string;
+    readonly score: number;
+}
+
+// @public
+export interface PromotionCandidateVerdictInput {
+    readonly bar: number;
+    readonly barLabel?: string;
+    readonly baseline: PromotionCandidateVerdictBaseline;
+    readonly candidateId: string;
+    readonly delta?: number;
+    readonly score: number;
+    readonly summary?: string;
+    readonly won: boolean;
+}
+
+// @public
 export interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "protocol" | "id" | "decision" | "subject" | "decidedAt" | "reason">> {
+    readonly candidateVerdict?: PromotionCandidateVerdict;
     // (undocumented)
     readonly decidedBy?: string;
     // (undocumented)
     readonly groundTruthReceipts: readonly GroundTruthReceipt[];
-    // (undocumented)
     readonly metadata?: JsonObject;
     // (undocumented)
     readonly obligations?: PromotionObligations;
@@ -18485,6 +18515,7 @@ export function promotionDecisionAllowsPromotion(decision: PromotionDecision): b
 
 // @public
 export interface PromotionDecisionInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedAt?: string;
     readonly decidedBy?: string;
     readonly decision: PromotionDecisionKind;

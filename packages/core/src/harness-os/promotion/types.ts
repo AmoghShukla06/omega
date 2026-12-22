@@ -12,7 +12,7 @@ import type {
   GroundTruthReceipt,
   GroundTruthTrustTier,
   OmegaMemoryScopeKind,
-  PromotionDecisionKind,
+  PromotionCandidateVerdictInput, PromotionDecisionKind,
   PromotionObligations,
   PromotionSubjectInput
 } from "../../harness-os-contracts.js";
@@ -221,6 +221,8 @@ export interface DecidePromotionInput extends PromotionPolicyInput {
    * absent, the policy's `obligations`, if any.
    */
   readonly obligations?: PromotionObligations;
+  /** Why a candidate won (or missed the bar) against its baseline and bar, recorded on the decision. */
+  readonly candidateVerdict?: PromotionCandidateVerdictInput;
   /** Free-form JSON recorded on the decision, next to the policy report under `promotionPolicy`. */
   readonly metadata?: JsonObject;
 }

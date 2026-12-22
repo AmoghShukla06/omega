@@ -9,6 +9,7 @@ import { GroundTruthOracleKind } from '@omega/memory';
 import { GroundTruthReceipt } from '@omega/memory';
 import { GroundTruthTrustTier } from '@omega/memory';
 import { OmegaMemoryScopeKind } from '@omega/memory';
+import { PromotionCandidateVerdictInput } from '@omega/memory';
 import { PromotionDecision } from '@omega/memory';
 import { PromotionDecisionKind } from '@omega/memory';
 import { PromotionObligations } from '@omega/memory';
@@ -58,6 +59,7 @@ export function decidePromotion(input: DecidePromotionInput): PromotionDecision;
 
 // @public
 export interface DecidePromotionInput extends PromotionPolicyInput {
+    readonly candidateVerdict?: PromotionCandidateVerdictInput;
     readonly decidedBy?: string;
     readonly metadata?: JsonObject;
     readonly obligations?: PromotionObligations;

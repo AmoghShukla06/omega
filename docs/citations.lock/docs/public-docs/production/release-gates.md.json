@@ -37,7 +37,7 @@
       "packages/core/src/framework.ts:3703-3739": [{ "text": "suite,", "sha": "1c16525c16af" }],
       "packages/core/src/framework.ts:818-830": [{ "text": "/** The most supersteps (rounds of ready nodes) each workflow run may take. */", "sha": "a470c54697f0" }],
       "packages/core/src/harness-os/contracts/reality.ts:11-15": [{ "text": "export interface RealityHarnessVerifyInput {", "sha": "e9bc85c67b64" }],
-      "packages/core/src/harness-os/promotion/engine.ts:155-174": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "9096e8433521" }],
+      "packages/core/src/harness-os/promotion/engine.ts:155-174": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "663f46b204bd" }],
       "packages/core/src/harness-os/promotion/engine.ts:265-332": [{ "text": "function composeRules(customRules: readonly PromotionRule[] | undefined): readonly PromotionRule[] {", "sha": "a528c23c5fb1" }],
       "packages/core/src/harness-os/promotion/engine.ts:294-332": [{ "text": "function runRule(rule: PromotionRule, context: PromotionRuleContext): PromotionRuleReport {", "sha": "51d0ad066d2b" }],
       "packages/core/src/harness-os/promotion/engine.ts:63-111": [{ "text": "export function evaluatePromotionPolicy(input: PromotionPolicyInput): PromotionPolicyEvaluation {", "sha": "ec032b2f7089" }],
@@ -50,7 +50,7 @@
       "packages/core/src/harness-os/promotion/rules.ts:27-97": [{ "text": "/**", "sha": "8143d7266e8e" }],
       "packages/core/src/harness-os/promotion/rules.ts:345-390": [{ "text": "id: \"verifier-independent-of-producer\",", "sha": "565fe4b20920" }],
       "packages/core/src/harness-os/promotion/rules.ts:63-97": [{ "text": "function resolveRiskTierFloor(ctx: PromotionRuleContext): ResolvedRiskFloor {", "sha": "d700b673bcbe" }],
-      "packages/core/src/harness-os/promotion/types.ts:190-226": [{ "text": "export interface PromotionPolicyInput {", "sha": "eef47ed45990" }],
+      "packages/core/src/harness-os/promotion/types.ts:190-228": [{ "text": "export interface PromotionPolicyInput {", "sha": "58311cdcc669" }],
       "packages/core/src/harness-os/promotion/types.ts:44-77": [{ "text": "/** Promotion policy settings. Every field defaults to the strictest setting. */", "sha": "f5501cca2e09" }],
       "packages/core/src/harness-os/reality/harness.ts:103-246": [{ "text": "function validateVerifyInput(", "sha": "8bfe9748d604" }],
       "packages/core/src/harness-os/reality/harness.ts:56-88": [{ "text": "export function createRealityHarness(options?: RealityHarnessOptions): RealityHarnessHandle {", "sha": "4aa8062f507d" }],
@@ -102,8 +102,8 @@
       "packages/core/src/releases.ts:789-881": [{ "text": "/**", "sha": "d1271c3ceca2" }],
       "packages/core/src/sqlite.ts:1247-1249": [{ "text": "async createRelease(input: AgentReleaseCreateInput): Promise<AgentReleaseRecord> {", "sha": "5e60581ae6d6" }],
       "packages/core/src/sqlite.ts:3907-3913": [{ "text": "function refuseEditedSqliteProofReceipt<T extends OmegaProofReceiptRecordCreateInput | OmegaProofReceiptRecord>(input: T): T {", "sha": "e2825b05159c" }],
-      "packages/memory/src/contracts.ts:1044-1054": [{ "text": "/**", "sha": "5428b7fa41ce" }],
-      "packages/memory/src/contracts.ts:1071-1094": [{ "text": "/** Validate a subject's declared risk tier when present. Throws on any unrecognized value. */", "sha": "307ad544edb2" }],
+      "packages/memory/src/contracts.ts:1049-1059": [{ "text": "/**", "sha": "5428b7fa41ce" }],
+      "packages/memory/src/contracts.ts:1076-1099": [{ "text": "/** Validate a subject's declared risk tier when present. Throws on any unrecognized value. */", "sha": "307ad544edb2" }],
       "packages/memory/src/contracts.ts:882-957": [{ "text": "export type PromotionBlastRadiusScope = \"process\" | \"tenant\" | \"org\" | \"global\";", "sha": "3491538abaa3" }],
       "packages/realtime-adapter/src/index.ts:832": [{ "text": "fingerprint: options.fingerprint ?? omegaEvidenceDigest(report),", "sha": "5d4706178588" }]
     }

@@ -1327,6 +1327,7 @@ interface RunRecordV1 {
         readonly effective?: string;
         readonly provider?: string;
     };
+    readonly promotionDecisionId?: string;
     readonly refusal?: RefusalEnvelope;
     // (undocumented)
     readonly runId: string;

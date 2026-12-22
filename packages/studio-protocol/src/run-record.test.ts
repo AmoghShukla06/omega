@@ -152,3 +152,36 @@ describe("the run record in the OpenAPI document", () => {
     for (const name of ["RunRecordV1", "ThreadTotalsV1", "RefusalEnvelope"]) expect(openapi.components.schemas[name], name).toBeDefined();
   });
 });
+
+describe("promotionDecisionId pointer on RunRecordV1", () => {
+  it("records promotionDecisionId from facts, run metadata, or promotion events with facts taking precedence", () => {
+    const baseRun = fixtures.runs[0]!.run;
+
+    const fromFacts = deriveRunRecord(
+      { ...baseRun, metadata: { promotionDecisionId: "promo_from_meta" } },
+      [{ kind: "studio.promotion.decided", timestamp: "2026-11-28T10:00:05.000Z", promotionDecisionId: "promo_from_event" }],
+      { promotionDecisionId: "promo_from_facts" }
+    );
+    expect(fromFacts.promotionDecisionId).toBe("promo_from_facts");
+    expect(validateStudioJsonSchema(schemaOf("RunRecordV1"), JSON.parse(JSON.stringify(fromFacts)), document)).toEqual([]);
+
+    const fromMeta = deriveRunRecord({ ...baseRun, metadata: { promotionDecisionId: "promo_meta_123" } }, []);
+    expect(fromMeta.promotionDecisionId).toBe("promo_meta_123");
+    expect(validateStudioJsonSchema(schemaOf("RunRecordV1"), JSON.parse(JSON.stringify(fromMeta)), document)).toEqual([]);
+
+    const fromEvent = deriveRunRecord(baseRun, [
+      { kind: "promotion.decided", timestamp: "2026-11-28T10:00:04.000Z", metadata: { promotionDecisionId: "promo_evt_1" } },
+      { kind: "studio.promotion.decided", timestamp: "2026-11-28T10:00:05.000Z", promotionDecisionId: "promo_evt_2" }
+    ]);
+    expect(fromEvent.promotionDecisionId).toBe("promo_evt_2");
+    expect(validateStudioJsonSchema(schemaOf("RunRecordV1"), JSON.parse(JSON.stringify(fromEvent)), document)).toEqual([]);
+  });
+
+  it("omits blank or prototype-inherited promotionDecisionId and rejects empty string in schema", () => {
+    const baseRun = fixtures.runs[0]!.run;
+    const protoMeta = Object.create({ promotionDecisionId: "promo_inherited" }) as JsonObject;
+    const record = deriveRunRecord({ ...baseRun, metadata: protoMeta }, [], { promotionDecisionId: "   " });
+    expect(Object.hasOwn(record, "promotionDecisionId")).toBe(false);
+    expect(validateStudioJsonSchema(schemaOf("RunRecordV1"), { ...JSON.parse(JSON.stringify(record)), promotionDecisionId: "" }, document)).not.toEqual([]);
+  });
+});

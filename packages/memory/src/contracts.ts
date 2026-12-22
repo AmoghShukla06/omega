@@ -999,6 +999,8 @@ export interface PromotionDecisionInput {
   readonly rollbackRef?: string;
   /** Rollback and monitoring obligations recorded with the decision. A malformed monitor window or blank signal throws. */
   readonly obligations?: PromotionObligations;
+  /** Why a candidate won (or missed the bar) against its baseline and bar, for verdict views. */
+  readonly candidateVerdict?: PromotionCandidateVerdictInput;
   /** Your own JSON data, stored with the decision. */
   readonly metadata?: JsonObject;
 }
@@ -1010,6 +1012,9 @@ export interface PromotionDecision extends Required<Pick<PromotionDecisionInput,
   readonly proofReceiptRefs?: readonly string[];
   readonly rollbackRef?: string;
   readonly obligations?: PromotionObligations;
+  /** Why a candidate won (or missed the bar) against its baseline and bar, when recorded. */
+  readonly candidateVerdict?: PromotionCandidateVerdict;
+  /** Your own JSON data, stored with the decision. */
   readonly metadata?: JsonObject;
 }
 
@@ -1037,7 +1042,7 @@ export function createPromotionDecision(input: PromotionDecisionInput): Promotio
     proofReceiptRefs: uniqueStrings(input.proofReceiptRefs),
     rollbackRef: optionalText(input.rollbackRef),
     obligations: normalizePromotionObligations(input.obligations),
-    metadata: input.metadata
+    candidateVerdict: normalizePromotionCandidateVerdict(input.candidateVerdict), metadata: input.metadata
   }) as PromotionDecision;
 }
 
@@ -1117,6 +1122,140 @@ function normalizePromotionObligations(value: PromotionObligations | undefined):
   }
   const normalized = cleanObject({ rollbackRef: optionalText(value.rollbackRef), monitor }) as PromotionObligations;
   return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
+
+/** Baseline candidate identity and score a promotion candidate was compared against. */
+export interface PromotionCandidateVerdictBaseline {
+  /** Baseline candidate identifier (for example `v0` or a release/candidate id). */
+  readonly id: string;
+  /** Baseline score on the same evaluation scale as the candidate. */
+  readonly score: number;
+}
+
+/** Input describing why a candidate won (or did not clear the bar) against its bar and baseline. */
+export interface PromotionCandidateVerdictInput {
+  /** Candidate identifier (for example `v1`). Must be non-blank. */
+  readonly candidateId: string;
+  /** Candidate score on the evaluation scale. Must be a finite number. */
+  readonly score: number;
+  /** Threshold the candidate had to clear (for example `minScore` or `baseline + minImprovement`). Must be a finite number. */
+  readonly bar: number;
+  /** Optional label for the bar (for example `"minScore"` or `"baseline + minImprovement"`). */
+  readonly barLabel?: string;
+  /** Baseline candidate and score the candidate was judged against. */
+  readonly baseline: PromotionCandidateVerdictBaseline;
+  /** Signed improvement over the baseline (`score - baseline.score`). Computed when omitted. */
+  readonly delta?: number;
+  /** Whether the candidate won against the bar and baseline. */
+  readonly won: boolean;
+  /** Plain-language explanation of why the candidate won or missed the bar. Synthesized when omitted. */
+  readonly summary?: string;
+}
+
+/** Recorded explanation of why a candidate won (or did not clear the bar) against its bar and baseline. */
+export interface PromotionCandidateVerdict {
+  /** Candidate identifier (for example `v1`). */
+  readonly candidateId: string;
+  /** Candidate score on the evaluation scale. */
+  readonly score: number;
+  /** Threshold the candidate had to clear. */
+  readonly bar: number;
+  /** Optional label for the bar (for example `"minScore"` or `"baseline + minImprovement"`). */
+  readonly barLabel?: string;
+  /** Baseline candidate and score the candidate was judged against. */
+  readonly baseline: PromotionCandidateVerdictBaseline;
+  /** Signed improvement over the baseline (`score - baseline.score`). */
+  readonly delta: number;
+  /** Whether the candidate won against the bar and baseline. */
+  readonly won: boolean;
+  /** Plain-language explanation of why the candidate won or missed the bar. */
+  readonly summary: string;
+}
+
+function finiteNumber(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`${field} must be a finite number.`);
+  }
+  return value;
+}
+
+function roundVerdictDelta(value: number): number {
+  const rounded = Number(value.toFixed(6));
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function formatCandidateVerdictSummary(verdict: {
+  readonly candidateId: string;
+  readonly score: number;
+  readonly bar: number;
+  readonly barLabel?: string;
+  readonly baseline: PromotionCandidateVerdictBaseline;
+  readonly delta: number;
+  readonly won: boolean;
+}): string {
+  const signedDelta = `${verdict.delta >= 0 ? "+" : ""}${verdict.delta}`;
+  const barText = verdict.barLabel !== undefined ? `${verdict.bar} (${verdict.barLabel})` : `${verdict.bar}`;
+  return verdict.won
+    ? `Candidate ${verdict.candidateId} won with score ${verdict.score} against bar ${barText} (baseline ${verdict.baseline.id}: ${verdict.baseline.score}, delta ${signedDelta}).`
+    : `Candidate ${verdict.candidateId} did not clear bar ${barText} with score ${verdict.score} (baseline ${verdict.baseline.id}: ${verdict.baseline.score}, delta ${signedDelta}).`;
+}
+
+/**
+ * Validate and normalize a candidate verdict when present. Throws on missing/blank ids,
+ * non-finite numbers, or non-boolean `won`. Synthesizes `delta` and `summary` when omitted.
+ */
+function normalizePromotionCandidateVerdict(value: PromotionCandidateVerdictInput | undefined): PromotionCandidateVerdict | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("candidateVerdict must be an object when present.");
+  }
+  const candidateId = requiredText(ownField(value, "candidateId") as string | undefined, "candidateVerdict.candidateId");
+  const score = finiteNumber(ownField(value, "score"), "candidateVerdict.score");
+  const bar = finiteNumber(ownField(value, "bar"), "candidateVerdict.bar");
+  const rawBaseline = ownField(value, "baseline");
+  if (typeof rawBaseline !== "object" || rawBaseline === null || Array.isArray(rawBaseline)) {
+    throw new Error("candidateVerdict.baseline must be an object.");
+  }
+  const baseline: PromotionCandidateVerdictBaseline = {
+    id: requiredText(ownField(rawBaseline, "id") as string | undefined, "candidateVerdict.baseline.id"),
+    score: finiteNumber(ownField(rawBaseline, "score"), "candidateVerdict.baseline.score")
+  };
+  const rawDelta = ownField(value, "delta");
+  const delta = rawDelta === undefined ? roundVerdictDelta(score - baseline.score) : finiteNumber(rawDelta, "candidateVerdict.delta");
+  const won = ownField(value, "won");
+  if (typeof won !== "boolean") {
+    throw new Error("candidateVerdict.won must be a boolean.");
+  }
+  const rawBarLabel = ownField(value, "barLabel");
+  if (rawBarLabel !== undefined && typeof rawBarLabel !== "string") {
+    throw new Error("candidateVerdict.barLabel must be a string when present.");
+  }
+  const barLabel = optionalText(rawBarLabel);
+  const rawSummary = ownField(value, "summary");
+  if (rawSummary !== undefined && typeof rawSummary !== "string") {
+    throw new Error("candidateVerdict.summary must be a string when present.");
+  }
+  const summary = optionalText(rawSummary) ?? formatCandidateVerdictSummary({
+    candidateId,
+    score,
+    bar,
+    ...(barLabel !== undefined ? { barLabel } : {}),
+    baseline,
+    delta,
+    won
+  });
+  return cleanObject({
+    candidateId,
+    score,
+    bar,
+    barLabel,
+    baseline,
+    delta,
+    won,
+    summary
+  }) as PromotionCandidateVerdict;
 }
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite this file by line number).

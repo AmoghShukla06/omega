@@ -23,7 +23,7 @@
       "packages/core/src/harness-os/runtime/create-harness-os.ts:398-405": [{ "text": "reality.register(createRefutationOracle(options.realityRefuter));", "sha": "ea9ec5ae3912" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:448-478": [{ "text": "// --- Memory event log: file-backed + auto-rehydrating when durable ---", "sha": "5fcd97c7d962" }],
       "packages/core/src/harness-os/runtime/promotion-rollback.ts:127-131": [{ "text": "return {", "sha": "f3fadc84d11c" }, { "text": "return {", "sha": "f3fadc84d11c" }],
-      "packages/core/src/harness-os/runtime/release-gate.ts:179-216": [{ "text": "export function createReleasePromotionGate(options: ReleasePromotionGateOptions = {}): AgentReleasePromotionGate {", "sha": "32680fc37300" }],
+      "packages/core/src/harness-os/runtime/release-gate.ts:179-218": [{ "text": "export function createReleasePromotionGate(options: ReleasePromotionGateOptions = {}): AgentReleasePromotionGate {", "sha": "d7dacf3986c4" }],
       "packages/core/src/harness-os/runtime/release-gate.ts:57-88": [{ "text": "const GATE_TRANSLATION: Readonly<Record<AgentReleaseGateKind, { readonly kind: GroundTruthOracleKind; readonly tier: GroundTruthTrustTier }>> = {", "sha": "3bc495ca81d8" }],
       "packages/core/src/harness-os/runtime/root-lock.ts:1-13": [{ "text": "// One live harness per root directory.", "sha": "fa00186dd29b" }],
       "packages/core/src/harness-os/runtime/verified-promotion.ts:134-135": [{ "text": "const hasRefuter = deps.reality.oracles().some((oracle) => oracle.role === \"refuter\" && oracle.independent);", "sha": "c88f1cd8619c" }],
