@@ -327,18 +327,24 @@ describe("live session credential invalidation, redaction, and logout hardening"
       }),
     );
 
-    await vi.waitFor(() => {
-      expect(inst.lastFrame()).toContain("Confirm sign-out");
-    }, { timeout: 5_000 });
+    await vi.waitFor(
+      () => {
+        expect(inst.lastFrame()).toContain("Confirm sign-out");
+      },
+      { timeout: 5_000 },
+    );
     // Credential is still on disk before confirmation.
     expect((await connectStore.load()).credentials.openai).toBeDefined();
     expect(invalidate).not.toHaveBeenCalled();
 
     // Bare Enter cancels instead of deleting the key.
     inst.stdin.write("\r");
-    await vi.waitFor(() => {
-      expect(inst.lastFrame()).toContain("Sign-out cancelled");
-    }, { timeout: 5_000 });
+    await vi.waitFor(
+      () => {
+        expect(inst.lastFrame()).toContain("Sign-out cancelled");
+      },
+      { timeout: 5_000 },
+    );
     expect((await connectStore.load()).credentials.openai).toBeDefined();
     expect(invalidate).not.toHaveBeenCalled();
     inst.unmount();
@@ -370,9 +376,12 @@ describe("live session credential invalidation, redaction, and logout hardening"
       }),
     );
 
-    await vi.waitFor(() => {
-      expect(inst.lastFrame()).toContain("Confirm sign-out");
-    }, { timeout: 5_000 });
+    await vi.waitFor(
+      () => {
+        expect(inst.lastFrame()).toContain("Confirm sign-out");
+      },
+      { timeout: 5_000 },
+    );
 
     // An approval card takes over the screen; typing 'y' must NOT delete the stored key.
     liveHandlers?.onApproval({
@@ -380,9 +389,12 @@ describe("live session credential invalidation, redaction, and logout hardening"
       command: "echo hello",
       risk: "low",
     });
-    await vi.waitFor(() => {
-      expect(inst.lastFrame()).toContain("echo hello");
-    }, { timeout: 5_000 });
+    await vi.waitFor(
+      () => {
+        expect(inst.lastFrame()).toContain("echo hello");
+      },
+      { timeout: 5_000 },
+    );
 
     inst.stdin.write("y");
     await flushAsync(80);
@@ -420,14 +432,20 @@ describe("live session credential invalidation, redaction, and logout hardening"
       }),
     );
 
-    await vi.waitFor(() => {
-      expect(inst.lastFrame()).toContain("openai credential");
-    }, { timeout: 5_000 });
+    await vi.waitFor(
+      () => {
+        expect(inst.lastFrame()).toContain("openai credential");
+      },
+      { timeout: 5_000 },
+    );
     inst.stdin.write("y");
-    await vi.waitFor(async () => {
-      expect((await connectStore.load()).credentials.openai).toBeUndefined();
-      expect(invalidate).toHaveBeenCalledWith(["openai"]);
-    }, { timeout: 5_000 });
+    await vi.waitFor(
+      async () => {
+        expect((await connectStore.load()).credentials.openai).toBeUndefined();
+        expect(invalidate).toHaveBeenCalledWith(["openai"]);
+      },
+      { timeout: 5_000 },
+    );
 
     const updatedProj = JSON.parse(readFileSync(projCfg, "utf8")) as Record<string, unknown>;
     expect(updatedProj.backend).toBeUndefined();
@@ -462,13 +480,16 @@ describe("live session credential invalidation, redaction, and logout hardening"
       }),
     );
 
-    await vi.waitFor(async () => {
-      const remaining = (await providerStore.list()).accounts.filter(
-        (a) => a.provenance !== "connect-v1",
-      );
-      expect(remaining).toHaveLength(0);
-      expect(invalidate).toHaveBeenCalled();
-    }, { timeout: 5_000 });
+    await vi.waitFor(
+      async () => {
+        const remaining = (await providerStore.list()).accounts.filter(
+          (a) => a.provenance !== "connect-v1",
+        );
+        expect(remaining).toHaveLength(0);
+        expect(invalidate).toHaveBeenCalled();
+      },
+      { timeout: 5_000 },
+    );
     expect(inst.lastFrame()).not.toContain("Not logged in to any stored provider");
     inst.unmount();
   });
@@ -503,7 +524,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
 
     // Real controller turn, sign-out refusal, and re-auth on `--backend gateway` and `--backend openai` with AGENTCC_API_KEY only.
     const readAuthHeader = (input: RequestInfo | URL, init?: RequestInit): string => {
-      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      const headers = new Headers(
+        init?.headers ?? (input instanceof Request ? input.headers : undefined),
+      );
       return headers.get("authorization") ?? "";
     };
     const makeStubFetch = (hits: Array<{ url: string; auth: string }>, replyText: () => string) =>
@@ -542,15 +565,16 @@ describe("live session credential invalidation, redaction, and logout hardening"
             JSON.stringify({
               id: "resp-1",
               status: "completed",
-              output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }],
+              output: [
+                { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
+              ],
               output_text: text,
             }),
             { status: 200, headers: { "content-type": "application/json" } },
           );
         }
         if (parsed.stream === true) {
-          const sse =
-            `data: ${JSON.stringify({ id: "cmpl-1", model: "openai/gpt-5-mini", choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+          const sse = `data: ${JSON.stringify({ id: "cmpl-1", model: "openai/gpt-5-mini", choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
           return new Response(sse, {
             status: 200,
             headers: { "content-type": "text/event-stream" },
@@ -560,7 +584,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
           JSON.stringify({
             id: "cmpl-1",
             model: "openai/gpt-5-mini",
-            choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
+            choices: [
+              { index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" },
+            ],
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
@@ -637,7 +663,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
         () => expect([...deltas, ...messages].join("\n")).toContain("one-key-reauth-ok"),
         { timeout: 15_000 },
       );
-      expect(hits.slice(hitsAfterTurn1).some((h) => h.auth === `Bearer ${rotatedOneKey}`)).toBe(true);
+      expect(hits.slice(hitsAfterTurn1).some((h) => h.auth === `Bearer ${rotatedOneKey}`)).toBe(
+        true,
+      );
       expect(hits.slice(hitsAfterTurn1).some((h) => h.auth === `Bearer ${oneKey}`)).toBe(false);
       controller.stop();
     }
@@ -645,7 +673,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
 
   it("invalidates default gateway route (plain omega chat) on /logout gateway, supports re-auth, and refuses canonical --model mistral/... on key removal", async () => {
     const readAuthHeader = (input: RequestInfo | URL, init?: RequestInit): string => {
-      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      const headers = new Headers(
+        init?.headers ?? (input instanceof Request ? input.headers : undefined),
+      );
       return headers.get("authorization") ?? "";
     };
     const makeChatFetch = (hits: Array<{ url: string; auth: string }>, replyText: () => string) =>
@@ -655,7 +685,10 @@ describe("live session credential invalidation, redaction, and logout hardening"
         hits.push({ url, auth });
         if (url.endsWith("/models") || url.includes("/models?")) {
           return new Response(
-            JSON.stringify({ object: "list", data: [{ id: "openai/gpt-5-mini" }, { id: "mistral/mistral-large-latest" }] }),
+            JSON.stringify({
+              object: "list",
+              data: [{ id: "openai/gpt-5-mini" }, { id: "mistral/mistral-large-latest" }],
+            }),
             { status: 200, headers: { "content-type": "application/json" } },
           );
         }
@@ -676,15 +709,16 @@ describe("live session credential invalidation, redaction, and logout hardening"
             JSON.stringify({
               id: "resp-2",
               status: "completed",
-              output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }],
+              output: [
+                { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
+              ],
               output_text: text,
             }),
             { status: 200, headers: { "content-type": "application/json" } },
           );
         }
         if (parsed.stream === true) {
-          const sse =
-            `data: ${JSON.stringify({ id: "cmpl-2", model: "test-model", choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+          const sse = `data: ${JSON.stringify({ id: "cmpl-2", model: "test-model", choices: [{ index: 0, delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
           return new Response(sse, {
             status: 200,
             headers: { "content-type": "text/event-stream" },
@@ -694,7 +728,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
           JSON.stringify({
             id: "cmpl-2",
             model: "test-model",
-            choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
+            choices: [
+              { index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" },
+            ],
           }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
@@ -793,7 +829,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
     const errorsBeforeExternalLogout = gwErrors.length;
     clearGatewayAuth(gwEnv);
     gwCtrl.submit("fourth message after external logout");
-    await vi.waitFor(() => expect(gwErrors.length).toBeGreaterThan(errorsBeforeExternalLogout), { timeout: 15_000 });
+    await vi.waitFor(() => expect(gwErrors.length).toBeGreaterThan(errorsBeforeExternalLogout), {
+      timeout: 15_000,
+    });
     expect(gwHits.length).toBe(hitsAfterReauth);
     gwCtrl.stop();
 
@@ -844,10 +882,9 @@ describe("live session credential invalidation, redaction, and logout hardening"
       onExit: () => {},
     });
     mCtrl.submit("first mistral message");
-    await vi.waitFor(
-      () => expect([...mDeltas, ...mMessages].join("\n")).toContain("turn-ok"),
-      { timeout: 15_000 },
-    );
+    await vi.waitFor(() => expect([...mDeltas, ...mMessages].join("\n")).toContain("turn-ok"), {
+      timeout: 15_000,
+    });
     const mHitsBeforeRemove = mHits.length;
     expect(mHitsBeforeRemove).toBeGreaterThanOrEqual(1);
 
@@ -879,10 +916,12 @@ describe("live session credential invalidation, redaction, and logout hardening"
     }
     expect(isSafeForLiveTerminalMasking(urlWithCreds)).toBe(true);
 
-    expect(safeTuiText("openssl x509 -in ./certs/server-key.pem")).toContain("./certs/server-key.pem");
-    expect(safeTuiText("Using /home/dev/.ssh/id_ed25519 and https://auth.example.com/oauth/token")).toContain(
-      "https://auth.example.com/oauth/token",
+    expect(safeTuiText("openssl x509 -in ./certs/server-key.pem")).toContain(
+      "./certs/server-key.pem",
     );
+    expect(
+      safeTuiText("Using /home/dev/.ssh/id_ed25519 and https://auth.example.com/oauth/token"),
+    ).toContain("https://auth.example.com/oauth/token");
     expect(safeTuiText("db=my-local-development-db redis=redis_dev_01")).toBe(
       "db=my-local-development-db redis=redis_dev_01",
     );
@@ -942,10 +981,13 @@ describe("live session credential invalidation, redaction, and logout hardening"
       }),
     );
 
-    await vi.waitFor(() => {
-      expect(loadGatewayAuth(env)).toBeUndefined();
-      expect(invalidate).toHaveBeenCalledWith(["gateway", "future-agi"]);
-    }, { timeout: 5_000 });
+    await vi.waitFor(
+      () => {
+        expect(loadGatewayAuth(env)).toBeUndefined();
+        expect(invalidate).toHaveBeenCalledWith(["gateway", "future-agi"]);
+      },
+      { timeout: 5_000 },
+    );
     expect(getProviderCredential("openai", env)?.accessToken).toBe(openaiKey);
     inst.unmount();
   });

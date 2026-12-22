@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { resolveOneKeyGateway } from "@omega/core";
 import { loadAuthKeyring, normalizeProviderId } from "../../auth/keyring.js";
-import { API_KEY_ENV, CONNECT_VENDORS, VENDOR_PROFILES, vendorEnvApiKey } from "../../connect/backend.js";
+import {
+  API_KEY_ENV,
+  CONNECT_VENDORS,
+  VENDOR_PROFILES,
+  vendorEnvApiKey,
+} from "../../connect/backend.js";
 import { readProviderKeyFile } from "../../connect/key-file.js";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import { overlayProviderKey } from "../../connect/model-registry-providers.js";
@@ -224,7 +229,13 @@ export async function resolveLiveCredentialSnapshot(
             registerSafeSecrets([rawKey]);
             return {
               present: true,
-              fingerprint: hashFingerprint(["connect-providers-v2", normalized, account.id, "api-key", rawKey]),
+              fingerprint: hashFingerprint([
+                "connect-providers-v2",
+                normalized,
+                account.id,
+                "api-key",
+                rawKey,
+              ]),
               source: "store",
             };
           }
@@ -267,7 +278,13 @@ export async function resolveLiveCredentialSnapshot(
         registerSafeSecrets(refresh.length > 0 ? [token, refresh] : [token]);
         return {
           present: true,
-          fingerprint: hashFingerprint(["connect-auth-keyring", normalized, authMode, token, refresh]),
+          fingerprint: hashFingerprint([
+            "connect-auth-keyring",
+            normalized,
+            authMode,
+            token,
+            refresh,
+          ]),
           source: "store",
         };
       }
@@ -281,7 +298,7 @@ export async function resolveLiveCredentialSnapshot(
       const endpoint =
         normalized === "ollama"
           ? (ollamaHostBaseUrl(env) ?? profile.baseUrl ?? "")
-          : (env["LM_STUDIO_BASE_URL"]?.trim() || profile.baseUrl || "");
+          : env["LM_STUDIO_BASE_URL"]?.trim() || profile.baseUrl || "";
       return {
         present: true,
         fingerprint: hashFingerprint(["connect-local", normalized, endpoint]),
@@ -306,7 +323,9 @@ export async function resolveLiveCredentialSnapshot(
     try {
       configuredOAuth = resolveOAuthProviderConfig(configuredVendor, {
         env,
-        ...(stored?.meta?.oauthClientId !== undefined ? { clientId: stored.meta.oauthClientId } : {}),
+        ...(stored?.meta?.oauthClientId !== undefined
+          ? { clientId: stored.meta.oauthClientId }
+          : {}),
         ...(stored?.meta?.oauthAuthorizeUrl !== undefined && stored.meta.oauthTokenUrl !== undefined
           ? {
               oauthEndpoints: {
