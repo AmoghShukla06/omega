@@ -1,7 +1,10 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { describe, expect, it } from "vitest";
 import {
   mcpStdioSpawnPlan,
   resolveWindowsCommand,
+  terminateMcpStdioChild,
   type McpStdioSpawnHost,
 } from "./mcp-stdio-spawn.js";
 
@@ -130,5 +133,18 @@ describe("mcpStdioSpawnPlan", () => {
     const started = performance.now();
     expect(mcpStdioSpawnPlan(command, [], host)).toEqual({ command, args: [] });
     expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe("terminateMcpStdioChild", () => {
+  it.skipIf(process.platform === "win32")("kills a server that ignores SIGTERM", async () => {
+    const child = spawn(
+      process.execPath,
+      ["-e", 'process.on("SIGTERM", () => {}); setInterval(() => {}, 60_000); console.log("up");'],
+      { stdio: ["ignore", "pipe", "ignore"] },
+    );
+    await once(child.stdout, "data");
+    terminateMcpStdioChild(child);
+    expect(await once(child, "exit")).toEqual([null, "SIGKILL"]);
   });
 });

@@ -240,4 +240,21 @@ describe("telegram long-poll ingress: concurrent dispatch", () => {
     await wait(10);
     expect(seen).toEqual([]);
   });
+
+  it("without concurrentDispatch, stop with a grace leaves the reply being sent alone", async () => {
+    const api = botApi([dm("one", 1)]);
+    const sends: Array<{ signal?: AbortSignal | null; done: () => void }> = [];
+    const fetch = (async (url: string, init?: RequestInit) => {
+      if (String(url).includes("sendMessage")) { await new Promise<void>((done) => { sends.push({ signal: init?.signal, done }); }); }
+      return api.fetch(url, init);
+    }) as unknown as typeof globalThis.fetch;
+    const brain: GatewayBrain = { async runTurn({ text }) { return `re:${text}`; } };
+    const poller = createTelegramPoller({ botToken: BOT, runner: createGatewayRunner({ brain, authorize: () => true }), fetch, timeoutSec: 0, sleep: () => wait(1) });
+    await poller.start();
+    await expect.poll(() => sends.length).toBe(1);
+    expect(await poller.stop(20)).toBe(0);
+    expect(sends[0]!.signal?.aborted ?? false).toBe(false);
+    sends[0]!.done();
+    await expect.poll(() => api.sent).toEqual(["re:one"]);
+  });
 });

@@ -1,5 +1,5 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -16,7 +16,39 @@ const EXIT_BOUND_MS = 20_000;
 interface Update {
   readonly id: number;
   readonly text: string;
+  readonly from: number;
 }
+
+/** An MCP server that stays up without its input, ignores SIGTERM and writes down its pid. "silent": every one after the first never answers. */
+const mcpServer = `
+const { appendFileSync, readFileSync } = require("node:fs");
+const [, , pids, mode] = process.argv;
+appendFileSync(pids, process.pid + "\\n");
+process.on("SIGTERM", () => {});
+setInterval(() => {}, 60_000);
+const silent = mode === "silent" && readFileSync(pids, "utf8").trim().split("\\n").length > 1;
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (silent || id === undefined) return;
+  const result = method === "initialize"
+    ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "stub", version: "1" } }
+    : { tools: [] };
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+});
+`;
+/** How many processes run `sleep <seconds>`. */
+const sleeping = (seconds: string): number =>
+  execFileSync("ps", ["-axo", "command="], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line.trim() === `sleep ${seconds}`).length;
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** Waits for `check` after every change `changed` reports, and fails with `what` when the bound passes first. */
 function createSignal() {
@@ -60,7 +92,7 @@ async function listen(server: Server): Promise<string> {
 }
 
 /** Telegram's own rules: an update stays until a getUpdates asks past it, and a poll with nothing to return is held open. */
-async function startWorld() {
+async function startWorld(mcp?: "deaf" | "silent") {
   const signal = createSignal();
   const pending: Update[] = [];
   const sent: string[] = [];
@@ -69,7 +101,7 @@ async function startWorld() {
   const holdSends = { on: false, waiting: [] as Array<() => void> };
   /** A stop's last getUpdates takes 0.9 s, and the sends still held are accepted `acceptAfterMs` into it. */
   const lastConfirmation = { acceptAfterMs: undefined as number | undefined, seen: 0 };
-  const model = { answers: false, waiting: [] as Array<() => void> };
+  const model = { answers: false, command: "", waiting: [] as Array<() => void> };
   const telegram = createServer(
     (req, res) =>
       void (async () => {
@@ -81,12 +113,12 @@ async function startWorld() {
           const offset = Number(url.searchParams.get("offset"));
           for (let index = pending.length - 1; index >= 0; index -= 1)
             if (pending[index]!.id < offset) pending.splice(index, 1);
-          const result = pending.map(({ id, text }) => ({
+          const result = pending.map(({ id, text, from }) => ({
             update_id: id,
             message: {
               message_id: id * 10,
-              from: { id: 42 },
-              chat: { id: 42, type: "private" },
+              from: { id: from },
+              chat: { id: from, type: "private" },
               text,
             },
           }));
@@ -157,6 +189,23 @@ async function startWorld() {
           res.end("data: [DONE]\n\n");
         };
         asked.push(text);
+        if (model.command !== "" && request.messages.at(-1)?.role !== "tool") {
+          const call = {
+            index: 0,
+            id: "call_1",
+            type: "function",
+            function: { name: "shell", arguments: JSON.stringify({ command: model.command }) },
+          };
+          const delta = { role: "assistant", content: null, tool_calls: [call] };
+          const choice = { index: 0, finish_reason: "tool_calls" };
+          if (request.stream !== true)
+            return json(res, { choices: [{ ...choice, message: delta }] });
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.end(
+            `data: ${JSON.stringify({ choices: [{ ...choice, delta }] })}\n\ndata: [DONE]\n\n`,
+          );
+          return;
+        }
         if (model.answers) answer();
         else model.waiting.push(answer);
         signal.changed();
@@ -171,9 +220,36 @@ async function startWorld() {
   // Sends the Bot API's fixed origin to the stub; everything else in the process is the real thing.
   const preload = `data:text/javascript,${encodeURIComponent(`const real = globalThis.fetch;
     globalThis.fetch = (input, init) => real(String(input?.url ?? input).replace("https://api.telegram.org", ${JSON.stringify(telegramUrl)}), init);`)}`;
+  const env = {
+    PATH: process.env.PATH,
+    HOME: join(root, "home"),
+    OMEGA_HOME: join(root, "home", ".omega"),
+    TMPDIR: root,
+    OMEGA_TELEMETRY: "0",
+    DO_NOT_TRACK: "1",
+    TELEGRAM_BOT_TOKEN: "1:stub",
+    OMEGA_MODEL_BASE_URL: `${modelUrl}/v1`,
+    OMEGA_MODEL: "my-model",
+    OMEGA_MODEL_API_KEY: "stub",
+  };
   const bots: ChildProcess[] = [];
+  const pidFile = join(root, "mcp.pids");
+  const mcpPids = async (): Promise<number[]> =>
+    (await readFile(pidFile, "utf8").catch(() => "")).split("\n").filter(Boolean).map(Number);
+  if (mcp !== undefined) {
+    const script = join(root, "mcp-server.cjs");
+    await writeFile(script, mcpServer);
+    await mkdir(join(root, "home", ".omega"));
+    await writeFile(
+      join(root, "home", ".omega", "config.json"),
+      JSON.stringify({
+        mcpServers: [{ name: "stub", command: process.execPath, args: [script, pidFile, mcp] }],
+      }),
+    );
+  }
 
   return {
+    mcpPids,
     pending,
     sent,
     asked,
@@ -188,11 +264,18 @@ async function startWorld() {
         { OMEGA_HOME: join(root, "home", ".omega") },
         { scope: "telegram:1" },
       ).claim(`telegram:42:${id * 10}`),
-    message: (id: number, text: string) => {
-      pending.push({ id, text });
+    /** Trusts the bot's directory: the shell tool runs nothing in one that is not trusted. */
+    trust: () =>
+      execFileSync(
+        process.execPath,
+        [cli, "chat", "--backend", "echo", "--trust-directory", "trusted"],
+        { cwd: join(root, "bot"), env, input: "/exit\n", stdio: ["pipe", "ignore", "ignore"] },
+      ),
+    message: (id: number, text: string, from = 42) => {
+      pending.push({ id, text, from });
       for (const res of held.splice(0)) json(res, { ok: true, result: [] });
     },
-    async start() {
+    async start(...options: string[]) {
       const bot = spawn(
         process.execPath,
         [
@@ -203,25 +286,15 @@ async function startWorld() {
           "--platform",
           "telegram",
           "--allow",
-          "42",
+          "42,43",
           "--backend",
           "gateway",
+          ...options,
         ],
         {
           cwd: join(root, "bot"),
           stdio: ["ignore", "pipe", "pipe"],
-          env: {
-            PATH: process.env.PATH,
-            HOME: join(root, "home"),
-            OMEGA_HOME: join(root, "home", ".omega"),
-            TMPDIR: root,
-            OMEGA_TELEMETRY: "0",
-            DO_NOT_TRACK: "1",
-            TELEGRAM_BOT_TOKEN: "1:stub",
-            OMEGA_MODEL_BASE_URL: `${modelUrl}/v1`,
-            OMEGA_MODEL: "my-model",
-            OMEGA_MODEL_API_KEY: "stub",
-          },
+          env,
         },
       );
       bots.push(bot);
@@ -261,6 +334,7 @@ async function startWorld() {
       };
     },
     async close() {
+      for (const pid of (await mcpPids()).filter(alive)) process.kill(pid, "SIGKILL");
       await Promise.all(
         bots.map((bot) =>
           bot.exitCode !== null || bot.signalCode !== null
@@ -323,8 +397,10 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     w.message(3, "six");
     const bot = await w.start();
     await w.until("the first model call", () => w.asked.length === 1);
+    const at = performance.now();
     bot.kill("SIGTERM");
     expect(await bot.exit()).toEqual({ code: 0, signal: null });
+    expect(performance.now() - at).toBeLessThan(7_000); // 5 s for the turn, and no wait for replies that cannot come
     expect(bot.output()).toContain(
       "✗ messages left without a reply: 1 cut off, 2 not run\n\nomega gateway — stopped.\n",
     );
@@ -360,20 +436,77 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     await w.until("the model call", () => w.asked.length === 1);
     bot.kill("SIGINT");
     await w.until("the stopping line", () =>
-      bot.output().includes("Signal again to stop at once and lose that message."),
+      bot.output().includes("Signal again to stop at once."),
     );
     bot.kill("SIGINT");
+    const at = performance.now();
     expect(await bot.exit()).toEqual({ code: null, signal: "SIGINT" });
-    expect(bot.output()).not.toContain("omega gateway — stopped.");
+    expect(performance.now() - at).toBeLessThan(4_000); // the running message had 5 s
+    expect(w.sent).toEqual([]);
     expect(w.pending.map(({ id }) => id)).toEqual([1]);
 
-    // As the stopping line said: the message was being answered, so it is recorded and does not run again.
+    // The message had no reply, so its record is gone and it runs again.
     w.model.answers = true;
     const next = await w.start();
-    await w.until("the skipped message", () => next.output().includes("already handled"));
-    expect(w.sent).toEqual([]);
+    await w.until("the reply after the restart", () => w.pending.length === 0);
+    expect(w.sent).toEqual(["re:one"]);
+    expect(next.output()).not.toContain("already handled");
     next.kill("SIGTERM");
     expect(await next.exit()).toEqual({ code: 0, signal: null });
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "leaves no command of a tool running after a second signal, and does not touch another process",
+    { timeout: 120_000 },
+    async () => {
+      const w = (world = await startWorld());
+      // The process id makes the two commands of this test its own.
+      const [tool, other] = [`300.${process.pid}3`, `300.${process.pid}4`];
+      w.trust();
+      w.model.command = `sleep ${tool}`;
+      const bot = await w.start("--dangerously-allow-all-tools"); // nobody can approve a command in a chat
+      const neighbour = spawn("sleep", [other], { detached: true, stdio: "ignore" });
+      try {
+        w.message(1, "one");
+        await expect.poll(() => sleeping(tool), { timeout: SEEN_BOUND_MS }).toBe(1);
+        bot.kill("SIGINT");
+        await w.until("the stopping line", () => bot.output().includes("Signal again"));
+        bot.kill("SIGTERM");
+        expect(await bot.exit()).toEqual({ code: null, signal: "SIGTERM" });
+        expect([sleeping(tool), sleeping(other)]).toEqual([0, 1]);
+      } finally {
+        neighbour.kill("SIGKILL");
+      }
+    },
+  );
+
+  it("exits when an MCP server ignores SIGTERM, and leaves no server behind", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld("deaf"));
+    w.model.answers = true;
+    w.message(1, "one");
+    const bot = await w.start();
+    await w.until("the answer", () => w.sent.length === 1);
+    const servers = await w.mcpPids();
+    expect(servers.filter(alive)).toHaveLength(1);
+    bot.kill("SIGTERM");
+    expect(await bot.exit(12_000)).toEqual({ code: 0, signal: null });
+    expect(servers.filter(alive)).toEqual([]);
+  });
+
+  it("exits while a new session waits for an MCP server that never answers, and leaves no server behind", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld("silent"));
+    const bot = await w.start();
+    w.message(1, "one", 43);
+    await expect.poll(async () => (await w.mcpPids()).length, { timeout: SEEN_BOUND_MS }).toBe(2);
+    bot.kill("SIGTERM");
+    expect(await bot.exit(12_000)).toEqual({ code: 0, signal: null });
+    expect(bot.output()).toContain("✗ messages left without a reply: 1 cut off\n");
+    expect((await w.mcpPids()).filter(alive)).toEqual([]);
+    expect(w.pending.map(({ id }) => id)).toEqual([1]);
   });
 
   it("does not confirm a reply Telegram never accepted, and does not wait for it", {

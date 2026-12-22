@@ -146,6 +146,7 @@ export function defaultMcpStdioSpawnHost(env: NodeJS.ProcessEnv, cwd?: string): 
 /**
  * Stop the server. On Windows the whole tree goes, so a cmd.exe shim never leaves node behind; a
  * child that already exited is never tree-killed, since its pid may belong to another process now.
+ * Elsewhere a server that ignores SIGTERM is killed after 1.5 seconds: it would keep this process alive.
  */
 export function terminateMcpStdioChild(
   child: ChildProcess,
@@ -166,4 +167,9 @@ export function terminateMcpStdioChild(
     return;
   }
   child.kill();
+  setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  }, MCP_STDIO_KILL_GRACE_MS).unref();
 }
+
+const MCP_STDIO_KILL_GRACE_MS = 1_500;
