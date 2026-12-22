@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 79,
+  "maxEntries": 78,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -764,20 +764,6 @@
         "(3) the no-proto-reads baseline: the reads closed here are gone, and every escalation-shaped entry names its owner and fix round scripts/no-proto-reads-baseline.json holds no permissions.ts read of userId, workspaceId, sessionId or agentId, and an owner lane and fix round on every approval-gate entry and every permissions.ts entry left"
       ],
       "reason": "Fails on main (1 of 234 tests fail). First failure: (3) the no-proto-reads baseline: the reads closed here are gone, and every escalation-shaped entry names its owner and fix round scripts/no-proto-reads-baseline.json holds no permissions.ts read of userId, workspaceId, sessionId or agent...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/pollution-red/ppoll-sandbox-clean-fuzz.test.ts",
-      "tests": [
-        "PPOLL-SANDBOX clean-prototype digests (recorded at 706c56c75) DockerSandbox"
-      ],
-      "environments": [
-        "github-actions"
-      ],
-      "reason": "Fails only on GitHub Actions ubuntu-24.04 runners (1 of 8 tests fails): DockerSandbox digest differs from recorded d4841db3 on the hosted runner where docker is on PATH.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"

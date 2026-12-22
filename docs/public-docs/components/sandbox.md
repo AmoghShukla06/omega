@@ -529,7 +529,7 @@ The trade-off is stated in `packages/core/src/sandbox-kernel-rules.ts:9-18`, and
 - `--memory` and `--cpus` only when the policy sets `memory` (for example `"512m"`) or `cpus` (for example `1.5`); unset means no limit, and a value Docker would not accept is refused when the sandbox is built;
 - `--network none` only when `network` is `"none"`; any other value, or none, gives `bridge`;
 - read-only mounts of the existing `antiLeak.readOnlyPaths`;
-- `HOME=/tmp`, the variables in `env`, the names in `secretEnv`, and the whole host environment only when `inheritEnv` is `true`.
+- `HOME=/tmp`, the variables in `env`, the names in `secretEnv`, and [most host variables](sandbox-options.md#env-inheritenv-and-secretenv) when `inheritEnv` is `true`.
 
 The container runtime must share `root` with its VM, or the first command throws before it starts ([When the runtime does not share root](#when-the-runtime-does-not-share-root)). `dockerExecutable` may be a symlink, as Homebrew's `docker` is; the sandbox resolves it to the real file ([Sandbox options](sandbox-options.md#dockersandboxpolicy)).
 

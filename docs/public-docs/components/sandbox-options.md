@@ -169,7 +169,7 @@ The root default (`packages/core/src/sandbox.ts:587-589`) and the lexical and re
 
 These three decide which environment variables a command sees. In `local` mode they are built in this order: the base, then `env`, then `secretEnv`, then the command's own `env`, each overriding the one before.
 
-- `inheritEnv` picks the base. It defaults to `false` in both modes. In `local` mode the base is then only `PATH`, `HOME`, `TMPDIR`, `TMP` and `TEMP` (plus `SystemRoot` and `WINDIR` on Windows), and `true` makes it the whole environment of your process, API keys included. In `docker` mode `true` forwards every host variable with its own `--env` flag.
+- `inheritEnv` picks the base. It defaults to `false` in both modes. In `local` mode the base is then only `PATH`, `HOME`, `TMPDIR`, `TMP` and `TEMP` (plus `SystemRoot` and `WINDIR` on Windows), and `true` makes it the whole environment of your process, API keys included. In `docker` mode `true` passes your host variables to the container, except provider credentials (name those in `secretEnv`) and exported bash functions that span several lines. Their values never appear in the `docker` command's arguments.
 - `env` sets fixed values for every command.
 - `secretEnv` names host variables to copy in even when `inheritEnv` is `false`. A name the host does not set is skipped. Because it comes after `env`, a host value wins over an `env` entry of the same name. In `docker` mode it is the other way round: `env` and the command's `env` win over any host value of the same name.
 
