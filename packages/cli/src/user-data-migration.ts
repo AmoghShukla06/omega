@@ -702,3 +702,59 @@ export async function ensureOmegaUserDataMigrated(
     ...warned
   };
 }
+
+/**
+ * Scrub cleared credentials from any pre-upgrade `connect.json` backups under `<omegaHome>/backups/upgrade-*`.
+ * When `vendor` is given, only that vendor's credential is removed (and the backup file is unlinked if no
+ * credentials remain); when omitted, every credential backup copy is removed.
+ */
+export function scrubConnectBackups(omegaHome: string, vendor?: string): number {
+  const backupsRoot = path.join(omegaHome, BACKUPS_DIR_NAME);
+  if (!existsSync(backupsRoot)) return 0;
+  let scrubbed = 0;
+  try {
+    for (const dirEntry of readdirSync(backupsRoot, { withFileTypes: true })) {
+      if (!dirEntry.isDirectory() || dirEntry.isSymbolicLink() || !dirEntry.name.startsWith("upgrade-")) continue;
+      const upgradeDir = path.join(backupsRoot, dirEntry.name);
+      for (const fileEntry of readdirSync(upgradeDir, { withFileTypes: true })) {
+        if (!fileEntry.isFile() || fileEntry.isSymbolicLink() || !fileEntry.name.endsWith("-connect.json")) continue;
+        const target = path.join(upgradeDir, fileEntry.name);
+        if (vendor === undefined) {
+          try {
+            unlinkSync(target);
+            scrubbed += 1;
+          } catch {
+            // Best-effort cleanup.
+          }
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(readFileSync(target, "utf8")) as Record<string, unknown>;
+          const creds =
+            parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) &&
+            parsed.credentials !== null && typeof parsed.credentials === "object" && !Array.isArray(parsed.credentials)
+              ? { ...(parsed.credentials as Record<string, unknown>) }
+              : undefined;
+          if (creds === undefined || !Object.hasOwn(creds, vendor)) continue;
+          delete creds[vendor];
+          if (Object.keys(creds).length === 0) {
+            unlinkSync(target);
+          } else {
+            writePrivateAtomic(target, `${JSON.stringify({ ...parsed, credentials: creds }, null, 2)}\n`);
+          }
+          scrubbed += 1;
+        } catch {
+          try {
+            unlinkSync(target);
+            scrubbed += 1;
+          } catch {
+            // Best-effort cleanup.
+          }
+        }
+      }
+    }
+  } catch {
+    return scrubbed;
+  }
+  return scrubbed;
+}

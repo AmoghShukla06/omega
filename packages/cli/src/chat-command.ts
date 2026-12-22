@@ -21,6 +21,7 @@ import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js"; import
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
+  extractPlaybookFromRecord,
   formatUserMessageSanitizationNotice,
   sanitizeUserMessageText,
   InMemoryOmegaDurableTaskJournalStore,
@@ -3044,6 +3045,13 @@ async function runChatCommand(
     }
 
     const run = runOutputWithAdditionalToolResults(output as RunOutput, memberToolTurn.additionalToolResults);
+    const recalledPlaybookIds = [...new Set((run.memoriesRecalled ?? [])
+      .filter((record) => extractPlaybookFromRecord(record)?.status !== "archived")
+      .filter((record) => extractPlaybookFromRecord(record) !== undefined)
+      .map((record) => record.id))];
+    if (recalledPlaybookIds.length > 0) {
+      livingMemoryCoordinator?.recordRecall(recalledPlaybookIds.length, recalledPlaybookIds);
+    }
     const workflowReceipt = buildChatWorkflowTurnReceipt({
       choice: workflowRun.choice,
       route: workflowRun.route,
@@ -3174,6 +3182,7 @@ async function runChatCommand(
           lessons: verifyTreeReceipt !== undefined && verifyTreeReceipt.findings.length > 0
             ? verifyTreeReceipt.findings.slice(0, 2).map((f) => f.message)
             : [],
+          ...(recalledPlaybookIds.length > 0 ? { recalledPlaybookIds } : {}),
           ...(recordedTrajectory !== undefined ? { trajectoryId: recordedTrajectory.id } : {}),
           sessionId: liveSessionId,
           runId: run.id
