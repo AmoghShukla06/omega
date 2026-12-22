@@ -119,7 +119,7 @@ The recipe's endpoint is [`startFakeOpenAIServer`](../../../docs/public-docs/ref
 
 <details><summary>Source</summary>
 
-The gateway backend and its variables (`packages/cli/src/web-command.ts:192-199`, `packages/core/src/framework.ts:4366-4433`).
+The gateway backend and its variables (`packages/cli/src/web-command.ts:196-203`, `packages/core/src/framework.ts:4366-4433`).
 
 </details>
 

@@ -535,7 +535,7 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
   omega-cli web --host 0.0.0.0 --allow-remote --port 8787
 ```
 
-`SIGTERM` closes the server and exits 0, so `docker stop` returns without waiting for its timeout. The server finishes the requests in flight first, so a reply that is still streaming delays the exit.
+`SIGTERM` closes the server and exits 0, so `docker stop` returns without waiting for its timeout. The requests in flight get up to 5 seconds to finish first, so a reply that is still streaming delays the exit.
 
 <details><summary>Source</summary>
 
