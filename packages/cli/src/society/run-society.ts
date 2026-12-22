@@ -352,7 +352,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run and the answer says why.
     ...(opts.requireChainReason !== undefined ? { requireChainReason: opts.requireChainReason } : {}),
     ...(opts.capabilityPlane !== undefined ? { capabilityPlane: opts.capabilityPlane } : {}),
-    ...(opts.memberApproval !== undefined ? { memberApproval: opts.memberApproval } : {}), ...memberCopiesRuntimeOptionsOf(opts),
+    ...(opts.memberApproval !== undefined ? { memberApproval: opts.memberApproval } : {}), ...memberCopiesRuntimeOptionsOf(opts), ...memberCopiesTerminationOf(opts),
     ...(opts.workerExecutor !== undefined
       ? {
           workerExecutor: async (input) => opts.workerExecutor!({
@@ -585,6 +585,11 @@ export interface SocietyRunOptions {
    * nobody can approve, so nothing is applied and the staging copy is kept.
    */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
+  /**
+   * With `memberCopies`: told how the copies ended as soon as that is settled, so a run that a time limit or Ctrl-C then
+   * stops still reports what it applied.
+   */
+  readonly onMemberCopiesSettled?: (outcome: SocietyMemberCopiesOutcome) => void;
 }
 
 /** `memberCopies`, merged into the `SocietyResult` declared above (declared here so the cited lines keep their numbers). */
@@ -604,6 +609,12 @@ function memberCopiesRuntimeOptionsOf(opts: SocietyRunOptions): Partial<SocietyR
     maxConcurrentSubtasks: opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env),
     ...(opts.integratorMode !== undefined ? { integratorMode: opts.integratorMode } : {}),
   });
+}
+
+/** With member copies: a member waits for the user at each card, so only the run's own limit ends it, not the stalled-subtask one. */
+function memberCopiesTerminationOf(opts: SocietyRunOptions): Partial<SocietyRuntimeOptions> {
+  if (memberCopiesBindings.get(opts) === undefined || opts.maxWallClockMs === undefined || opts.maxWallClockMs < 60_000) return {};
+  return { termination: { perSubtaskMs: opts.maxWallClockMs } };
 }
 
 /** With member copies: each child team in its own folder, and the caller's node boundaries kept. */
@@ -639,6 +650,7 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
     result = await runSociety(task, inner, emit);
   } catch (error) {
     const outcome = await copies.abandon(error);
+    opts.onMemberCopiesSettled?.(outcome);
     if (error instanceof Error) {
       Object.assign(error, { memberCopies: outcome });
       error.message = `${error.message} ${outcome.status}`;
@@ -656,6 +668,7 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
     // the status line says what stayed.
     outcome = await copies.abandon(error);
   }
+  opts.onMemberCopiesSettled?.(outcome);
   return { ...result, memberCopies: outcome };
 }
 

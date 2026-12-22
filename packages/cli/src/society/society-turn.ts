@@ -630,6 +630,8 @@ export interface SocietyChatTurnInput {
   readonly workspaceRoot?: string;
   /** With `memberCopies`: the one approval card before anything reaches the user's tree. */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
+  /** With `memberCopies`: told how the copies ended as soon as that is settled (`SocietyRunOptions.onMemberCopiesSettled`). */
+  readonly onMemberCopiesSettled?: (outcome: SocietyMemberCopiesOutcome) => void;
 }
 
 /** `memberCopies`, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
@@ -647,6 +649,7 @@ function societyTurnMemberCopiesOptions(input: SocietyChatTurnInput): Partial<So
     ...(input.integratorMode !== undefined ? { integratorMode: input.integratorMode } : {}),
     ...(input.workspaceRoot !== undefined ? { workspaceRoot: input.workspaceRoot } : {}),
     ...(input.confirmMemberCopies !== undefined ? { confirmMemberCopies: input.confirmMemberCopies } : {}),
+    ...(input.onMemberCopiesSettled !== undefined ? { onMemberCopiesSettled: input.onMemberCopiesSettled } : {}),
   };
 }
 

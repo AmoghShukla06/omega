@@ -441,7 +441,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
         try { approved = (await confirm(request)) === true; } catch { approved = false; }
       }
       if (!approved) {
-        const why = confirm === undefined ? "Not applied: nobody could answer the change card" : "Not applied: the change card was declined";
+        const why = confirm === undefined ? "Not applied: nobody could answer the change card" : "Not applied: the change card was not approved";
         return { runId, mergedCopies, diff, conflicts, asked: confirm !== undefined, approved: false, applied: [], heldBack: [],
           kept: runDirectory, stagingRoot, status: `${mergeLine(mergedCopies, conflicts)} ${keptLine(why)}` };
       }

@@ -167,15 +167,15 @@ const RUN_SECTION = [
   "  --docker-image <image>    Container image used with --sandbox docker (default: python:3.12-slim for python/bash, node:22-slim for js/ts).",
   "  --member-copies           Opt-in, off by default, on fixed and tree: members change files and run commands, each in its own copy",
   "                            under .omega/society-copies/<run>; each write and command asks for approval as omega chat asks.",
-  "                            At the end one card shows the diff against this directory and any conflicts: approve applies the",
-  "                            files here; deny changes nothing here and keeps the staged copy, which the status line names.",
+  "                            At the end one card lists the changes against this directory and any conflicts: approve applies the",
+  "                            files here; deny changes nothing here and keeps the staged copy, which the status line names. Needs a terminal, else exit 2. Time limit: 1800 s by default.",
   "  --max-concurrent-subtasks <n>  With --member-copies: members working at once, 2 to 32 (default 4).",
   "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy } (and inFlightAtStop at a budget stop).",
 ].join("\n");
 
 const RUN_EXIT_CODES = [
   "  0  — the run delivered its result",
-  "  1  — the run stopped without its result (the partial result and terminatedBy, such as \"stopped at the <n> s time limit (--max-seconds)\", are printed)",
+  "  1  — the run stopped without its result (the partial result and terminatedBy, such as \"stopped at the <n> s time limit (--max-seconds)\", are printed), or a --member-copies run applied no change",
   "  2  — usage error: an unknown flag, a bad value, no model to run on, or a budget the model cannot measure",
   "  3  — the run stopped at its --token-budget or --cost-budget-usd (the partial result and terminatedBy, which names the budget, are printed)",
 ].join("\n");

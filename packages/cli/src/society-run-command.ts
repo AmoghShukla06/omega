@@ -253,7 +253,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   if (maxSeconds !== undefined && !(maxSeconds >= 1 && maxSeconds <= SOCIETY_RUN_MAX_SECONDS)) {
     return usage(err, `--max-seconds needs a whole number of seconds from 1 to ${SOCIETY_RUN_MAX_SECONDS}, not ${JSON.stringify(secondsArg)}.`);
   }
-  const limitSeconds = maxSeconds ?? SOCIETY_RUN_DEFAULT_SECONDS[route];
+  const limitSeconds = maxSeconds ?? (args.includes("--member-copies") ? SOCIETY_RUN_MEMBER_COPIES_DEFAULT_SECONDS : SOCIETY_RUN_DEFAULT_SECONDS[route]);
   const tokenArg = valueAfter(args, "--token-budget");
   const tokenBudget = tokenArg === undefined ? undefined
     : /^[1-9][0-9]*$/u.test(tokenArg) && Number(tokenArg) <= Number.MAX_SAFE_INTEGER ? Number(tokenArg) : Number.NaN;
@@ -264,7 +264,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   if (Number.isNaN(costBudgetUsd)) return usage(err, `--cost-budget-usd needs an amount in US dollars above 0, such as 0.50, not ${JSON.stringify(costArg)}.`);
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return usage(err, cap.message);
-  const json = args.includes("--json"); const copies = parseSocietyRunMemberCopies(args, route); if (!copies.ok) return usage(err, copies.message);
+  const json = args.includes("--json"); const copies = parseSocietyRunMemberCopies(args, route); if (!copies.ok) return usage(err, copies.message); if (copies.memberCopies !== undefined && !canAnswerCards(io)) return usage(err, NO_TERMINAL_FOR_CARDS);
   const sandboxArg = (valueAfter(args, "--sandbox") ?? "auto") as SocietyRunSandboxMode;
   if (!SOCIETY_RUN_SANDBOX_MODES.includes(sandboxArg)) {
     return usage(err, `--sandbox must be auto, local or docker, not ${JSON.stringify(sandboxArg)}.`);
@@ -314,12 +314,12 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     interruptController.abort(new Error("interrupted by SIGINT"));
   };
   process.on("SIGINT", onSigint);
-  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage
+  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; const cards: MemberCopiesWatch = {}; // what Ctrl-C keeps: the tree so far and the usage
   try {
-    ran = await runRoute(route, goal, provider, { onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+    ran = await runRoute(route, goal, provider, { onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io, signal: interruptController.signal, watch: cards } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
   } catch (error) { if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
-    process.off("SIGINT", onSigint);
-  }
+    process.off("SIGINT", onSigint); cards.close?.();
+  } ran = withMemberCopiesOutcome(ran, cards, interrupted);
   const elapsedMs = Date.now() - startedAt;
   // A spent budget stopped the run, whatever the runner made of the calls it refused.
   const budgetStop = budget?.stopped();
@@ -335,7 +335,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     ?? reasonInText(outcome.text);
   // A run that did not deliver stopped at its time limit when its runner says the wall clock ended it, or when it used
   // its whole time (the runner's own bound and the tree's deadline both fire at the limit).
-  const atTimeLimit = !outcome.deliverable
+  const atTimeLimit = !outcome.deliverable && outcome.nothingApplied !== true
     && (outcome.timeLimit === true || WALL_CLOCK_REASON.test(runnerReason ?? "") || elapsedMs >= limitSeconds * 1000);
   const stoppedBy = budgetStop !== undefined ? societyRunBudgetStopText(budgetStop)
     : outcome.deliverable ? undefined
@@ -632,6 +632,8 @@ export interface SocietyRunIo {
   readonly confirm?: ChatCommandIo["confirm"];
   /** With `--member-copies`: whether a person can answer a card at this terminal. Default: stdin and stderr are terminals. */
   readonly isTty?: boolean;
+  /** With `--member-copies`: where the cards are shown and answered. Default: standard input and standard error. */
+  readonly terminal?: CodeWorkerApprovalTerminal;
   /** With `--member-copies`: the directory the run's changes are applied to. Default the working directory. */
   readonly workspaceRoot?: string;
 }
@@ -652,11 +654,54 @@ export interface SocietyRunReport {
 interface RouteOutcome {
   /** With `--member-copies`: the run's member-copies outcome. */
   readonly memberCopies?: SocietyMemberCopiesOutcome;
+  /** With `--member-copies`: the runner delivered an answer, but no change reached the directory. */
+  readonly nothingApplied?: true;
+}
+
+/** What a `--member-copies` run leaves for its report, whichever way the runner ends. */
+interface MemberCopiesWatch {
+  settled?: SocietyMemberCopiesOutcome;
+  refused?: () => number;
+  close?: () => void;
+}
+
+/** The whole-run limit with `--member-copies`, on `fixed` and `tree`: the time spent waiting for the user's answers counts. */
+export const SOCIETY_RUN_MEMBER_COPIES_DEFAULT_SECONDS = 1_800;
+
+const NO_TERMINAL_FOR_CARDS =
+  "--member-copies asks you to approve each write and command, and there is no terminal to ask at, so nothing was run. " +
+  "Run it with standard input and standard error on a terminal (standard output can go to a file), or drop --member-copies.";
+
+/** Whether anyone can answer a card: a host's `confirm`, or a person at the terminal. */
+function canAnswerCards(io: SocietyRunIo): boolean {
+  return io.confirm !== undefined || cardsAtTerminal(io);
+}
+
+function cardsAtTerminal(io: SocietyRunIo): boolean {
+  const { stdin, stdout } = io.terminal ?? { stdin: process.stdin, stdout: process.stderr };
+  return io.isTty ?? (stdin.isTTY === true && stdout.isTTY === true);
+}
+
+/**
+ * The run with its copies' outcome, also when a time limit or Ctrl-C stopped the runner after the copies settled. A run
+ * whose members change files did not deliver when no change reached the directory: it says why, and exits 1.
+ */
+function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, interrupted: boolean): RouteOutcome {
+  const memberCopies = ran.memberCopies ?? watch.settled;
+  if (memberCopies === undefined) return ran;
+  const text = ran.text.includes(memberCopies.status) ? ran.text : withSocietyMemberCopiesStatus(ran.text, memberCopies);
+  if (!ran.deliverable || memberCopies.applied.length > 0) return { ...ran, text, memberCopies };
+  const refused = watch.refused?.() ?? 0;
+  const why = memberCopies.kept !== undefined ? "the staged changes were not applied"
+    : refused > 0 ? `${refused} member ${refused === 1 ? "write or command was" : "writes or commands were"} refused and no file changed`
+    : "no member changed a file";
+  return { ...ran, text, memberCopies, deliverable: false, nothingApplied: true,
+    stopReason: interrupted ? SOCIETY_RUN_INTERRUPTED : `nothing was applied to this directory: ${why}` };
 }
 
 interface RouteLimits {
-  /** With `--member-copies`: the width and the run's io (its cards). */
-  readonly memberCopies?: { readonly width: number | undefined; readonly io: SocietyRunIo };
+  /** With `--member-copies`: the width, the run's io (its cards), its signal, and what the report reads. */
+  readonly memberCopies?: { readonly width: number | undefined; readonly io: SocietyRunIo; readonly signal: AbortSignal; readonly watch: MemberCopiesWatch };
 }
 
 /** `--member-copies [--max-concurrent-subtasks <2-32>]`, checked before any model is resolved. */
@@ -683,22 +728,27 @@ async function societyRunMemberCopiesOptions(copies: NonNullable<RouteLimits["me
   readonly workspaceRoot: string;
   readonly workerExecutor: FixedSocietyMemberRunner;
   readonly confirmMemberCopies: (request: ChatConfirmRequest) => Promise<boolean>;
+  readonly onMemberCopiesSettled: (outcome: SocietyMemberCopiesOutcome) => void;
 }> {
   const { createSocietyRunMemberCopies } = await import("./society/member-copies-runtime.js");
   const workspaceRoot = path.resolve(copies.io.workspaceRoot ?? process.cwd());
-  const isTty = copies.io.isTty ?? (process.stdin.isTTY === true && process.stderr.isTTY === true);
+  const isTty = cardsAtTerminal(copies.io);
   const members = createSocietyRunMemberCopies({
     provider,
     workspaceRoot,
     io: { stdout: copies.io.stderr as NonNullable<ChatCommandIo["stdout"]>, env: copies.io.env, isTty, ...(copies.io.confirm !== undefined ? { confirm: copies.io.confirm } : {}) },
     isTty,
+    signal: copies.signal,
+    ...(copies.io.terminal !== undefined ? { terminal: copies.io.terminal } : {}),
   });
+  Object.assign(copies.watch, { refused: members.refused, close: members.close });
   return {
     memberCopies: true,
     ...(copies.width !== undefined ? { maxConcurrentSubtasks: copies.width } : {}),
     workspaceRoot,
     workerExecutor: members.workerExecutor,
     confirmMemberCopies: members.confirm,
+    onMemberCopiesSettled: (outcome) => { copies.watch.settled = outcome; },
   };
 }
 
@@ -751,6 +801,7 @@ import { foldSocietyEvent } from "./society/fold-tree.js";
 
 // Imports for --member-copies, at the end so the cited lines above do not move.
 import type { ChatCommandIo, ChatConfirmRequest } from "./chat/types.js";
+import type { CodeWorkerApprovalTerminal } from "./code-worker-forged-tool-approval.js";
 import type { FixedSocietyMemberRunner } from "./society/tool-member-runner.js";
 import {
   parseSocietyMemberCopiesWidth,
