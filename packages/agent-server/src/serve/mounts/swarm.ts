@@ -12,12 +12,25 @@ import {
   createWorkQueueSqliteEventStore,
   shardForKey,
   type JsonObject,
+  type SocietyTreeStreamEvent,
   type TenantLeaseManager,
   type TenantLeaseStore,
   type WorkQueue,
   type WorkQueueItem,
   type WorkQueueItemPriority,
 } from "@omega/core";
+import {
+  SWARM_BOARD_MEMBER_DELTA_MS,
+  createSwarmBoardStore,
+  parseSwarmBoardMemberQuery,
+  parseSwarmBoardView,
+  writeSwarmBoardStream,
+  type SwarmBoardMemberPage,
+  type SwarmBoardMemberQuery,
+  type SwarmBoardStore,
+  type SwarmBoardSubscription,
+  type SwarmBoardView,
+} from "./swarm-board-stream.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
 export const SWARM_PROTOCOL = "omega-swarm/v1" as const;
@@ -28,10 +41,10 @@ const MAX_BODY_BYTES = 1 << 20;
 const MAX_TRANSCRIPT_BODY_BYTES = 32 << 20;
 const PROGRESS_LINE_CHARS = 200;
 /**
- * A worker sends a member's progress at most once a second; the hub stores at most two a second, so network jitter
- * never drops an update while a faster sender is still answered but not stored.
+ * A worker sends a member's progress at most once per {@link SWARM_BOARD_MEMBER_DELTA_MS}; the hub stores and shows at
+ * most two in that window, so network jitter never drops an update while a faster sender is still answered but not stored.
  */
-const PROGRESS_MIN_GAP_MS = 500;
+const PROGRESS_MIN_GAP_MS = SWARM_BOARD_MEMBER_DELTA_MS / 2;
 /** The latest progress is kept for this many members across all swarms, oldest dropped first. */
 const MAX_PROGRESS_MEMBERS = 50_000;
 const SWARM_META = "__omegaSwarm";
@@ -90,6 +103,12 @@ export interface SwarmResult {
   readonly error?: string;
 }
 
+export type {
+  SwarmBoardMemberPage,
+  SwarmBoardMemberQuery,
+  SwarmBoardView,
+} from "./swarm-board-stream.js";
+
 export interface SwarmHubOptions {
   readonly shardCount?: number;
   readonly ownerId?: string;
@@ -100,6 +119,12 @@ export interface SwarmHubOptions {
   readonly operatorToken?: string;
   /** Where worker transcripts are stored. Default: next to `databasePath`, else a temporary directory removed on close. */
   readonly artifacts?: ArtifactFS;
+  readonly board?: {
+    readonly ringSize?: number;
+    readonly queueSize?: number;
+    /** Where board events persist. Defaults to `databasePath`; omitted with no database keeps memory only. */
+    readonly databasePath?: string;
+  };
 }
 
 /** The latest coalesced progress a worker reported for one leased member. */
@@ -160,12 +185,20 @@ export interface SwarmHub {
     readonly leases: readonly { readonly leaseId: string; readonly fence: number }[];
   }): { readonly renewed: number; readonly lost: number };
   results(swarmId: string, after?: number): readonly SwarmResult[];
+  appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
+  createEvent(input: Parameters<SwarmBoardStore["createEvent"]>[0]): SocietyTreeStreamEvent;
+  subscribeEvents(swarmId: string, view: SwarmBoardView, after?: string): SwarmBoardSubscription;
+  queryMembers(swarmId: string, query?: SwarmBoardMemberQuery): SwarmBoardMemberPage;
   authorize(swarmId: string, token: string | undefined): boolean;
   owns(swarmId: string, shard: number, fence?: number): boolean;
-  /** Record a worker's progress for a member it holds; returns the stored latest progress. */
-  progress(
-    input: SwarmHeldLease & Omit<SwarmProgress, "swarmId" | "taskId" | "workerId" | "at">,
-  ): SwarmProgress;
+  /**
+   * Record a worker's coalesced progress for a member it holds and show it on the board as one delta. A running update
+   * less than half a second after the last one is not accepted; its token counts (running totals) carry into the next.
+   */
+  progress(input: SwarmHeldLease & Omit<SwarmProgress, "swarmId" | "taskId" | "workerId" | "at">): {
+    readonly accepted: boolean;
+    readonly progress: SwarmProgress;
+  };
   /** The latest progress of every member of a swarm that reported any. */
   progressOf(swarmId: string): readonly SwarmProgress[];
   /** Store a member's transcript for the worker that holds it; returns the artifact id. */
@@ -338,6 +371,11 @@ function decodeItem(item: WorkQueueItem): {
   };
 }
 
+/** A board member is one node's subtask: subtask ids repeat across nodes, so the node is part of the id. */
+function memberOf(meta: SwarmMeta): string {
+  return `${meta.nodeId}/${meta.subtaskId}`;
+}
+
 function publicItem(item: WorkQueueItem): SwarmWorkItem {
   const { meta, payload } = decodeItem(item);
   return {
@@ -459,6 +497,28 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       throw new SwarmHubError("lease_expired", 409, "The swarm lease has expired.");
     assertOwned(id, shardForKey(meta.nodeId, shardCount), input.fence);
     return { item, meta };
+  };
+  const boardDatabasePath =
+    options.board?.databasePath ?? (databasePath === ":memory:" ? undefined : databasePath);
+  const board = createSwarmBoardStore({
+    now,
+    ...(options.board?.ringSize === undefined ? {} : { ringSize: options.board.ringSize }),
+    ...(options.board?.queueSize === undefined ? {} : { queueSize: options.board.queueSize }),
+    ...(boardDatabasePath === undefined ? {} : { databasePath: boardDatabasePath }),
+  });
+  /** Per live lease: the running token total its worker last reported, so the board adds only the growth. */
+  const progressByLease = new Map<string, number>();
+  const boardEvent = (
+    swarm: string,
+    kind: SocietyTreeStreamEvent["kind"],
+    nodeId: string,
+    metadata: JsonObject,
+  ): void => {
+    try {
+      board.append(swarm, board.createEvent({ swarmId: swarm, kind, nodeId, metadata }));
+    } catch {
+      // The board is a view of the queue: a failed board write never undoes or fails the queue transition.
+    }
   };
 
   const owned = (swarm: string, shard: number, fence?: number): boolean => {
@@ -597,6 +657,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
             ? randomBytes(24).toString("base64url")
             : text(inputToken, "token", 512);
       tokens.set(id, token);
+      board.ensure(id);
       for (let shard = 0; shard < shardCount; shard += 1) manager.tryAcquire(shardKey(id, shard));
       rememberToken(id, token);
       return { swarmId: id, token };
@@ -636,6 +697,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       );
       // Verify after the append as well: a takeover cannot make a stale writer appear authoritative.
       assertOwned(id, shard, fence);
+      if (!result.deduped)
+        boardEvent(id, "agent.task.delegated", nodeId, {
+          memberId: `${nodeId}/${subtaskId}`,
+          taskId: result.item.idempotencyKey,
+          objective: kind,
+          ...(labels.role === undefined ? {} : { role: labels.role }),
+          ...(labels.placement === undefined ? {} : { placement: labels.placement }),
+        });
       wake(id);
       return { item: publicItem(result.item), deduped: result.deduped, shard };
     },
@@ -666,6 +735,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
             fenceFor: () => ({ epoch: candidate.fence, shard: candidate.shard }),
           });
           if (lease !== undefined) {
+            const { meta } = decodeItem(lease.item);
+            boardEvent(id, "agent.task.progress", meta.nodeId, {
+              memberId: memberOf(meta),
+              taskId: lease.item.idempotencyKey,
+              attempt: lease.item.attempts,
+              placement: request.labels?.placement ?? "remote",
+              text: `leased by ${workerId}`,
+            });
             return {
               item: publicItem(lease.item),
               leaseId: lease.leaseId,
@@ -714,6 +791,13 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         now: now(),
         ...(input.result === undefined ? {} : { result: input.result }),
       });
+      progressByLease.delete(input.leaseId);
+      // The result stays in the queue; the board row only records the outcome.
+      boardEvent(id, "agent.task.completed", meta.nodeId, {
+        memberId: memberOf(meta),
+        taskId: leased.idempotencyKey,
+        ok: true,
+      });
       wake(id);
       return done;
     },
@@ -739,6 +823,23 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         retryable,
         ...(input.retryInMs === undefined ? {} : { retryInMs: input.retryInMs }),
       });
+      progressByLease.delete(input.leaseId);
+      const line = error.slice(0, 200);
+      // A retried attempt is still running work; only a settled failure fails the member.
+      if (failed.state === "queued")
+        boardEvent(id, "agent.task.progress", meta.nodeId, {
+          memberId: memberOf(meta),
+          taskId: leased.idempotencyKey,
+          attempt: failed.attempts,
+          text: `retrying: ${line}`,
+        });
+      else
+        boardEvent(id, "agent.task.completed", meta.nodeId, {
+          memberId: memberOf(meta),
+          taskId: leased.idempotencyKey,
+          ok: false,
+          summary: line,
+        });
       wake(id);
       return failed;
     },
@@ -793,6 +894,22 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       return out;
     },
 
+    appendEvent(inputSwarmId, event): boolean {
+      return board.append(swarmId(inputSwarmId), event);
+    },
+
+    createEvent(input): SocietyTreeStreamEvent {
+      return board.createEvent({ ...input, swarmId: swarmId(input.swarmId) });
+    },
+
+    subscribeEvents(inputSwarmId, view, after): SwarmBoardSubscription {
+      return board.subscribe(swarmId(inputSwarmId), view, after);
+    },
+
+    queryMembers(inputSwarmId, query = {}): SwarmBoardMemberPage {
+      return board.members(swarmId(inputSwarmId), query);
+    },
+
     authorize(inputSwarmId, token): boolean {
       const id = swarmId(inputSwarmId);
       return token !== undefined && authDigestFor(id) === tokenDigest(token);
@@ -803,7 +920,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       return shard >= 0 && shard < shardCount && owned(id, shard, fence);
     },
 
-    progress(input): SwarmProgress {
+    progress(input) {
       const { item, meta } = heldLease(input);
       if (!["running", "completed", "failed"].includes(input.status))
         throw new SwarmHubError("invalid_request", 400, "Invalid progress status.");
@@ -815,7 +932,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         previous.status === "running" &&
         at - previous.at < PROGRESS_MIN_GAP_MS
       )
-        return previous;
+        return { accepted: false, progress: previous };
       const lastLine =
         typeof input.lastLine === "string"
           ? input.lastLine
@@ -850,7 +967,24 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       progressByItem.set(item.id, progress);
       if (progressByItem.size > MAX_PROGRESS_MEMBERS)
         progressByItem.delete(progressByItem.keys().next().value!);
-      return progress;
+      // Token counts are running totals for this lease; the board adds only their growth, so a retry adds its own spend.
+      const leaseId = text(input.leaseId, "leaseId");
+      const reported = progressByLease.get(leaseId) ?? 0;
+      const total = tokens === undefined ? reported : Math.max(reported, tokens.input + tokens.output);
+      progressByLease.delete(leaseId);
+      progressByLease.set(leaseId, total);
+      // A lease that expires never completes; keep the map bounded by the live leases it can describe.
+      if (progressByLease.size > MAX_PROGRESS_MEMBERS)
+        progressByLease.delete(progressByLease.keys().next().value!);
+      const line =
+        progress.lastLine ?? (progress.toolName === undefined ? undefined : `using ${progress.toolName}`);
+      boardEvent(meta.swarmId, "agent.task.progress", meta.nodeId, {
+        memberId: memberOf(meta),
+        taskId: item.idempotencyKey,
+        ...(line === undefined ? {} : { text: line }),
+        ...(total > reported ? { tokensDelta: total - reported } : {}),
+      });
+      return { accepted: true, progress };
     },
 
     progressOf(inputSwarmId): readonly SwarmProgress[] {
@@ -884,6 +1018,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     close(): void {
       manager.close();
+      board.close();
       if (options.queue === undefined) queue.close?.();
       if (options.leaseStore === undefined) leaseStore.close();
       if (artifactDir !== undefined) rmSync(artifactDir, { recursive: true, force: true });
@@ -954,6 +1089,30 @@ async function handleSwarm(
           `id: ${result.sequence}\nevent: result\ndata: ${JSON.stringify(result)}\n\n`,
         );
       context.res.end();
+      return;
+    }
+    const boardMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(events|members)$/u.exec(context.pathname);
+    if (boardMatch !== null && context.method === "GET") {
+      const id = decodeURIComponent(boardMatch[1]!);
+      if (!hub.authorize(id, bearer(context.req)))
+        throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
+      context.req.resume();
+      const params = new URLSearchParams(context.search ?? "");
+      let view: SwarmBoardView | undefined;
+      let query: SwarmBoardMemberQuery | undefined;
+      try {
+        if (boardMatch[2] === "events") view = parseSwarmBoardView(params.get("view"));
+        else query = parseSwarmBoardMemberQuery(params);
+      } catch (error) {
+        throw new SwarmHubError("invalid_request", 400, (error as Error).message);
+      }
+      if (view === undefined) {
+        jsonResponse(context, 200, hub.queryMembers(id, query));
+        return;
+      }
+      const header = context.req.headers["last-event-id"];
+      const after = typeof header === "string" && header.trim() !== "" ? header.trim() : undefined;
+      await writeSwarmBoardStream(context.res, headers, hub.subscribeEvents(id, view, after));
       return;
     }
     if (!context.pathname.startsWith(`${SWARM_PREFIX}/`)) {
@@ -1049,7 +1208,7 @@ async function handleSwarm(
         );
         return;
       }
-      const progress = hub.progress({
+      const answer = hub.progress({
         ...held,
         status: body.status as SwarmProgress["status"],
         ...(body.lastLine === undefined ? {} : { lastLine: body.lastLine as string }),
@@ -1058,7 +1217,7 @@ async function handleSwarm(
           ? {}
           : { tokens: body.tokens as unknown as NonNullable<SwarmProgress["tokens"]> }),
       });
-      jsonResponse(context, 200, { progress });
+      jsonResponse(context, 200, answer);
       return;
     }
     throw new SwarmHubError("not_found", 404, "Swarm route not found.");
