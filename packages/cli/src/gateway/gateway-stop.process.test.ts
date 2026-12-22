@@ -258,6 +258,7 @@ async function startWorld(mcp?: "deaf" | "silent") {
     lastConfirmation,
     model,
     until: signal.until,
+    recordLock: join(root, "home", ".omega", "gateway-dedupe.json.lock"),
     /** What a second copy of this bot does when it runs message `id`: it records it in the store both copies use. */
     claimAsSecondCopy: (id: number) =>
       createFsGatewayDedupeStore(
@@ -442,6 +443,7 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     const at = performance.now();
     expect(await bot.exit()).toEqual({ code: null, signal: "SIGINT" });
     expect(performance.now() - at).toBeLessThan(4_000); // the running message had 5 s
+    expect(bot.output()).not.toContain("omega gateway — stopped.");
     expect(w.sent).toEqual([]);
     expect(w.pending.map(({ id }) => id)).toEqual([1]);
 
@@ -494,6 +496,29 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
     expect(await bot.exit(12_000)).toEqual({ code: 0, signal: null });
     expect(servers.filter(alive)).toEqual([]);
   });
+
+  it.each([
+    ["ignores SIGTERM", "deaf", 1],
+    ["never answers", "silent", 2],
+  ] as const)(
+    "leaves no MCP server behind after a second signal when one %s",
+    { timeout: 120_000 },
+    async (_name, mode, servers) => {
+      const w = (world = await startWorld(mode));
+      const bot = await w.start();
+      w.message(1, "one", mode === "silent" ? 43 : 42);
+      await expect
+        .poll(async () => (await w.mcpPids()).length, { timeout: SEEN_BOUND_MS })
+        .toBe(servers);
+      if (mode === "deaf") await w.until("the model call", () => w.asked.length === 1);
+      bot.kill("SIGTERM");
+      await w.until("the stopping line", () => bot.output().includes("Signal again"));
+      bot.kill("SIGINT");
+      expect(await bot.exit(8_000)).toEqual({ code: null, signal: "SIGINT" });
+      expect((await w.mcpPids()).filter(alive)).toEqual([]);
+      expect(w.pending.map(({ id }) => id)).toEqual([1]);
+    },
+  );
 
   it("exits while a new session waits for an MCP server that never answers, and leaves no server behind", {
     timeout: 120_000,
@@ -553,6 +578,7 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
       w.holdSends.waiting.shift()!(); // the first is accepted in time, so the stop has something to confirm
       expect(await bot.exit()).toEqual({ code: 0, signal: null });
       expect(w.lastConfirmation.seen).toBe(1);
+      expect(bot.output()).not.toContain("✗");
       expect(w.holdSends.waiting).toEqual([]);
 
       w.holdSends.on = false;
@@ -564,6 +590,22 @@ describe("omega gateway on SIGTERM and SIGINT", () => {
       expect(await next.exit()).toEqual({ code: 0, signal: null });
     },
   );
+
+  it("still exits within 10 seconds when a lock was left behind on its record of messages", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    w.message(1, "one");
+    w.message(2, "two");
+    const bot = await w.start();
+    await w.until("the first model call", () => w.asked.length === 1);
+    await writeFile(w.recordLock, "abandoned");
+    const at = performance.now();
+    bot.kill("SIGTERM");
+    expect(await bot.exit()).toEqual({ code: 0, signal: null });
+    expect(performance.now() - at).toBeLessThan(8_000); // 5 s for the turn, 1 s for the lock
+    expect(bot.output()).toContain("gateway dedupe store lock");
+  });
 
   it("leaves a message alone that a second copy of the bot already ran", {
     timeout: 180_000,

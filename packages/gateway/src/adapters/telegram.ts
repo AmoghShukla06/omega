@@ -473,13 +473,13 @@ function concurrentPollCycle(deps: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([Promise.all(inFlight.values()), new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
     clearTimeout(timer);
-    const unsettled = inFlight.size, offset = unconfirmed();
+    const offset = unconfirmed();
     if (offset > confirmed) {
       // Only the next getUpdates confirms a settled message. Without this last one, Telegram sends an answered message again.
       const url = `https://api.telegram.org/bot${deps.botToken}/getUpdates?offset=${offset}&limit=1&timeout=0&allowed_updates=${JSON.stringify(TELEGRAM_ALLOWED_UPDATES)}`;
       await deps.confirm(url, { signal: AbortSignal.timeout(CONFIRM_TIMEOUT_MS) }).then((res) => res.json()).catch(() => undefined);
     }
-    return unsettled;
+    return inFlight.size; // counted last: a reply can be accepted during that call
   };
   return { cycle, finish, releaseUndelivered: () => { for (const event of undelivered.values()) deps.release(event); } };
 }
