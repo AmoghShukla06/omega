@@ -213,7 +213,7 @@ The CLI paths on this page (`subagent run`, `delegated-work run`, `adapter-run`,
 
 <details><summary>Source</summary>
 
-The policy is `packages/cli/src/subagent-env-policy.ts:23-39`; the secret names and the values redacted are `packages/cli/src/subagent-env-policy.ts:41-102`, the fields the record redaction touches are `packages/cli/src/subagent-env-policy.ts:104-142`, and the redacting store is `packages/cli/src/subagent-env-policy.ts:166-191`. The commands use them at `packages/cli/src/subagent-command.ts:68-74`, `packages/cli/src/delegated-work-run-command.ts:429-431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:333-335` and `packages/cli/src/delegated-work-adapter-command.ts:171-173`. Verified by `packages/cli/src/subagent-env-policy.test.ts`.
+The policy is `packages/cli/src/subagent-env-policy.ts:23-39`; the secret names and the values redacted are `packages/cli/src/subagent-env-policy.ts:41-102`, the fields the record redaction touches are `packages/cli/src/subagent-env-policy.ts:104-142`, and the redacting store is `packages/cli/src/subagent-env-policy.ts:166-191`. The commands use them at `packages/cli/src/subagent-command.ts:68-74`, `packages/cli/src/delegated-work-run-command.ts:429-431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:335-337` and `packages/cli/src/delegated-work-adapter-command.ts:171-173`. Verified by `packages/cli/src/subagent-env-policy.test.ts`.
 
 </details>
 

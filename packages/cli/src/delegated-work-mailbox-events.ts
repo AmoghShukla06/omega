@@ -30,12 +30,21 @@ export interface DelegatedWorkMailboxWorkerEventParseError {
 export interface DelegatedWorkMailboxWorkerEventStreamParser {
   readonly events: readonly DelegatedWorkMailboxWorkerEvent[];
   readonly errors: readonly DelegatedWorkMailboxWorkerEventParseError[];
+  /** How many events were given up on: read from the worker, but not delivered when `close` stopped waiting. */
+  readonly undelivered: number;
+  /**
+   * Reads the chunk at once and queues the events in it. The promise settles when they are delivered. Do not return it to a
+   * sandbox: a sandbox keeps only part of the output that arrives while its observer is busy, and drops it soon after the exit.
+   */
   onChunk(source: DelegatedWorkMailboxWorkerEventSource, chunk: string): Promise<void>;
+  /** Reads what is left and waits for the deliveries, up to `settleMs`; what is still waiting then is listed in `errors`. */
   close(): Promise<void>;
 }
 
 export const OMEGA_WORKER_EVENT_LINE_PROTOCOL = "omega-worker-event-line/v0" as const;
 const DEFAULT_DELEGATED_WORK_MAILBOX_WORKER_EVENT_PREFIXES = ["OMEGA_TURN", "OMEGA_EVENT"] as const;
+/** How long a finished worker's last events may take to be delivered before the command gives up on them. */
+export const DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS = 60_000;
 
 export function delegatedWorkMailboxWorkerEventsFromSubagentSession(
   args: string[],
@@ -96,7 +105,8 @@ export function delegatedWorkMailboxWorkerEventsFromSubagentSession(
 
 export function createDelegatedWorkMailboxWorkerEventStreamParser(
   args: string[],
-  onEvent: (event: DelegatedWorkMailboxWorkerEvent) => Promise<void>
+  onEvent: (event: DelegatedWorkMailboxWorkerEvent, signal: AbortSignal) => Promise<void>,
+  settleMs: number = DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS
 ): DelegatedWorkMailboxWorkerEventStreamParser {
   const prefixes = delegatedWorkMailboxWorkerEventPrefixes(args);
   const maxEvents = Math.max(1, optionalInt(args, "--worker-event-max") ?? 100);
@@ -104,13 +114,29 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
   const errors: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const buffers: Record<DelegatedWorkMailboxWorkerEventSource, string> = { stdout: "", stderr: "" };
   const lineNumbers: Record<DelegatedWorkMailboxWorkerEventSource, number> = { stdout: 0, stderr: 0 };
-  let chain: Promise<void> = Promise.resolve();
+  const waiting = new Set<Omit<DelegatedWorkMailboxWorkerEventParseError, "reason">>();
+  const giveUp = new AbortController();
+  let undelivered = 0;
+  let deliveries: Promise<void> = Promise.resolve();
 
-  const enqueue = (work: () => Promise<void>): Promise<void> => {
-    chain = chain.then(work, work);
-    return chain;
+  const deliver = (event: DelegatedWorkMailboxWorkerEvent, line: string): void => {
+    const place = { source: event.source, lineNumber: event.lineNumber, linePreview: cliPreview(line) };
+    waiting.add(place);
+    deliveries = deliveries.then(async () => {
+      if (giveUp.signal.aborted) return;
+      try {
+        await onEvent(event, giveUp.signal);
+      } catch (error) {
+        if (giveUp.signal.aborted) return; // already listed by close
+        errors.push({
+          ...place,
+          reason: maskCaughtErrorText(error, `worker event delivery failed: ${error instanceof Error ? error.message : String(error)}`)
+        });
+      }
+      waiting.delete(place);
+    });
   };
-  const processLine = async (source: DelegatedWorkMailboxWorkerEventSource, line: string): Promise<void> => {
+  const processLine = (source: DelegatedWorkMailboxWorkerEventSource, line: string): void => {
     lineNumbers[source] += 1;
     const lineNumber = lineNumbers[source];
     const matched = delegatedWorkMailboxWorkerEventLinePayload(line, prefixes);
@@ -138,16 +164,7 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
         prefix: matched.prefix
       });
       events.push(event);
-      try {
-        await onEvent(event);
-      } catch (error) {
-        errors.push({
-          source,
-          lineNumber,
-          linePreview: cliPreview(line),
-          reason: maskCaughtErrorText(error, `worker event delivery failed: ${error instanceof Error ? error.message : String(error)}`)
-        });
-      }
+      deliver(event, line);
     } catch (error) {
       errors.push({
         source,
@@ -165,29 +182,34 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
     get errors() {
       return errors;
     },
-    onChunk(source, chunk) {
-      return enqueue(async () => {
-        buffers[source] += chunk;
-        let newlineIndex = buffers[source].indexOf("\n");
-        while (newlineIndex >= 0) {
-          const line = buffers[source].slice(0, newlineIndex).replace(/\r$/, "");
-          buffers[source] = buffers[source].slice(newlineIndex + 1);
-          await processLine(source, line);
-          newlineIndex = buffers[source].indexOf("\n");
-        }
-      });
+    get undelivered() {
+      return undelivered;
     },
-    close() {
-      return enqueue(async () => {
-        for (const source of ["stdout", "stderr"] as const) {
-          if (buffers[source].length === 0) {
-            continue;
-          }
-          const line = buffers[source].replace(/\r$/, "");
-          buffers[source] = "";
-          await processLine(source, line);
-        }
+    onChunk(source, chunk) {
+      const lines = `${buffers[source]}${chunk}`.split("\n");
+      buffers[source] = lines.pop()!;
+      for (const line of lines) processLine(source, line.replace(/\r$/, ""));
+      return deliveries;
+    },
+    async close() {
+      for (const source of ["stdout", "stderr"] as const) {
+        const line = buffers[source].replace(/\r$/, "");
+        buffers[source] = "";
+        if (line.length > 0) processLine(source, line);
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const limit = new Promise<true>((resolve) => {
+        timer = setTimeout(() => { resolve(true); }, Math.min(settleMs, 2_147_483_647));
       });
+      const late = await Promise.race([deliveries.then(() => false), limit]);
+      clearTimeout(timer);
+      if (!late) return;
+      undelivered = waiting.size;
+      const seconds = settleMs / 1000;
+      for (const place of waiting) {
+        errors.push({ ...place, reason: `worker event not delivered: still waiting ${seconds} s after the worker ended` });
+      }
+      giveUp.abort(new Error(`The worker ended ${seconds} s ago and its events are still not delivered; gave up.`));
     }
   };
 }

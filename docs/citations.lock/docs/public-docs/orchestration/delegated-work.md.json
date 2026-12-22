@@ -36,7 +36,7 @@
       "packages/core/src/worker-runtimes.ts:1080-1089": [{ "text": "function workerRuntimeSessionEvalScore(metrics: OmegaWorkerRuntimeSessionEvalMetrics): number {", "sha": "790a5d9faea7" }],
       "packages/core/src/worker-runtimes.ts:1231-1327": [{ "text": "function workerRuntimeAdmissionGates(", "sha": "b54c74a1d44e" }],
       "packages/core/src/worker-runtimes.ts:301-343": [{ "text": "const DEFAULT_WORKER_RUNTIME_EVENT_PREFIXES = [\"OMEGA_TURN\", \"OMEGA_EVENT\"] as const;", "sha": "743ac61b3718" }],
-      "packages/core/src/worker-runtimes.ts:345-420": [{ "text": "export async function runOmegaWorkerRuntimeSession(", "sha": "fdf3b7da7d5f" }],
+      "packages/core/src/worker-runtimes.ts:345-420": [{ "text": "export async function runOmegaWorkerRuntimeSession(", "sha": "5ce098dbae2d" }],
       "packages/core/src/worker-runtimes.ts:572-609": [{ "text": "async function workerRuntimeControlState(", "sha": "16780acce8d0" }]
     }
   }

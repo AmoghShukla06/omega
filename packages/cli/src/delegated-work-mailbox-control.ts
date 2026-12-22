@@ -3,6 +3,7 @@ import path from "node:path";
 import { LocalSandbox, type AgentMailboxDelivery, type AgentMailboxSession, type JsonObject, type JsonValue } from "@omega/core";
 import { agentMailboxReference } from "./agent-mailbox-command.js";
 import {
+  DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS,
   delegatedWorkMailboxWorkerEventRefs,
   type DelegatedWorkMailboxWorkerEvent
 } from "./delegated-work-mailbox-events.js";
@@ -86,6 +87,12 @@ export function delegatedWorkMailboxHostedWorkerControlPollMs(args: string[]): n
 
 export function delegatedWorkMailboxHostedWorkerControlTimeoutMs(args: string[]): number {
   return Math.max(0, optionalInt(args, "--worker-control-poll-timeout-ms") ?? 30_000);
+}
+
+/** The limit for a finished worker's last events. Waiting for a hosted answer is part of delivering a question, so it adds that wait. */
+export function delegatedWorkMailboxWorkerEventSettleMs(args: string[]): number {
+  const waitsForAnswer = delegatedWorkMailboxShouldPollHostedWorkerControl(args) || delegatedWorkMailboxShouldStreamHostedWorkerControl(args);
+  return DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS + (waitsForAnswer ? delegatedWorkMailboxHostedWorkerControlTimeoutMs(args) : 0);
 }
 
 export function delegatedWorkMailboxHasWorkerControlResponder(
