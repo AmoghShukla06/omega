@@ -658,3 +658,26 @@ describe("--model github-copilot/<model> exchanges the stored GitHub token for a
   });
 });
 
+
+describe("openai/<model> sends the output cap", () => {
+  it.each(["gpt-5-mini", "a-model-no-catalog-lists"])("%s: a capped request reaches the API with max_output_tokens", async (modelId) => {
+    const bodies: Record<string, unknown>[] = [];
+    const resolution = await resolveModelSelection({
+      selection: { ref: { providerId: "openai", modelId } },
+      store,
+      env: { OPENAI_API_KEY: "sk-fake" },
+      fetch: (async (_url: unknown, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response(JSON.stringify({
+          id: "r", object: "response", status: "completed", model: modelId,
+          output: [{ type: "message", id: "m", role: "assistant", status: "completed", content: [{ type: "output_text", text: "ok", annotations: [] }] }],
+          usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 }
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }) as typeof fetch
+    });
+    if (!resolution.ok) throw new Error(resolution.message);
+    expect(resolution.provider.honorsMaxOutputTokens).toBe(true);
+    await resolution.provider.generate(request({ maxOutputTokens: 512 }));
+    expect(bodies.map((body) => body["max_output_tokens"])).toEqual([512]);
+  });
+});

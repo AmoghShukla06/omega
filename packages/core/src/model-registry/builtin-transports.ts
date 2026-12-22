@@ -8,7 +8,7 @@
  * 2026-07-24 outage punished. So:
  *
  *   GRANTED here: only the request MODES the format supports (`streaming` / `nonStreaming`), which
- *                 genuinely are properties of the wire, plus `store` on the one wire that has it.
+ *                 genuinely are properties of the wire, plus `store` and the output cap on Responses.
  *   FORBIDDEN here: fields the wire does not have at all (chat-completions has no `store`; the
  *                 Anthropic Messages API has no `seed`).
  *   EVERYTHING ELSE: left silent, so it resolves `unknown` until a model descriptor or the catalog
@@ -40,7 +40,9 @@ export const TRANSPORT_CAPABILITIES: Readonly<Record<TransportKind, Claims>> = O
     streaming: yes,
     nonStreaming: yes,
     // The Responses wire DOES carry `store`; whether a given endpoint accepts it is an endpoint fact.
-    serverSidePersistence: yes
+    serverSidePersistence: yes,
+    // It carries `max_output_tokens` too, for every model. The Codex endpoint refuses the field and says so itself.
+    honorsMaxOutputTokens: yes
   },
   "anthropic-messages": {
     streaming: yes,
