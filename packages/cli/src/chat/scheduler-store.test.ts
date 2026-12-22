@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { droppedSchedulesNotice, FileScheduledTaskStore, resolveScheduledTaskStorePath, workspaceScheduledTaskStore } from "./scheduler-store.js";
-import { drainDueScheduledTaskStore, SchedulerService, type ScheduledTask } from "./scheduler.js";
+import { drainDueScheduledTaskStore, SchedulerService, type ScheduledTask, type SchedulerServiceDeps } from "./scheduler.js";
 
 const sample: ScheduledTask = {
   id: "sch_1",
@@ -80,7 +80,8 @@ describe("several chats on one stored schedule", () => {
   });
   afterEach(() => { rmSync(path.dirname(path.dirname(file)), { recursive: true, force: true }); });
 
-  const window = (name: string): SchedulerService => new SchedulerService({
+  const window = (name: string, deps: Partial<SchedulerServiceDeps> = {}): SchedulerService => new SchedulerService({
+    ...deps,
     now: () => now,
     run: (task) => { fired.push(`${name}:${task.prompt}`); },
     store: new FileScheduledTaskStore(file)
@@ -113,10 +114,48 @@ describe("several chats on one stored schedule", () => {
     b.add(once("from b", now + 1_000));
     now += 1_000;
     a.tick();
-    expect(fired).toEqual(["a:left over"]);
     b.tick();
     a.tick();
-    expect(fired).toEqual(["a:left over", "b:from b"]);
+    expect(fired).toEqual(["b:from b"]);
+    now += 5_000;
+    a.tick();
+    b.tick();
+    expect(fired).toEqual(["b:from b", "a:left over"]);
+  });
+
+  it("a task stays with its window when the other one is opened later and checks first", async () => {
+    const met = { evaluateMonitor: async () => true };
+    const a = window("a", met);
+    a.add({ prompt: "repeats", trigger: { kind: "every", intervalMs: 7_000, nextAt: now + 7_000 } });
+    a.add(once("once", now + 7_000));
+    a.add({ prompt: "watches", trigger: { kind: "monitor", check: { kind: "file-exists", path: "x" } } });
+    const b = window("b", met);
+    await b.tickMonitors();
+    await a.tickMonitors();
+    for (let second = 0; second < 30; second += 1) {
+      now += 1_000;
+      b.tick();
+      await b.tickMonitors();
+      a.tick();
+    }
+    expect(fired).toEqual(["a:watches", "a:repeats", "a:once", "a:repeats", "a:repeats", "a:repeats"]);
+  });
+
+  it("after a restart a stored task fires a few seconds late once, and then on time", async () => {
+    window("closed").add({ prompt: "repeats", trigger: { kind: "every", intervalMs: 60_000, nextAt: now + 1_000 } });
+    window("closed").add({ prompt: "watches", trigger: { kind: "monitor", check: { kind: "file-exists", path: "x" } } });
+    const a = window("a", { evaluateMonitor: async () => true });
+    now += 1_000;
+    a.tick();
+    await a.tickMonitors();
+    expect(fired).toEqual([]);
+    now += 5_000;
+    a.tick();
+    await a.tickMonitors();
+    expect(fired).toEqual(["a:repeats", "a:watches"]);
+    now += 60_000;
+    a.tick();
+    expect(fired).toEqual(["a:repeats", "a:watches", "a:repeats"]);
   });
 
   it("another window picks up a due task once its own window has not fired it for some seconds", () => {
@@ -124,7 +163,7 @@ describe("several chats on one stored schedule", () => {
     window("closed").add(once("orphan", now + 1_000));
     now += 1_000;
     expect(a.tick()).toEqual([]);
-    now += 10_000;
+    now += 5_000;
     expect(prompts(a.tick())).toEqual(["orphan"]);
     expect(a.tick()).toEqual([]);
   });

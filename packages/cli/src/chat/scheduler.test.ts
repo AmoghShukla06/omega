@@ -334,8 +334,11 @@ describe("SchedulerService (fake clock + fake runner)", () => {
   it("rehydrates from a store on construction (survives restart)", () => {
     const persisted: ScheduledTask = task({ id: "sch_old", prompt: "carried over", trigger: { kind: "once", at: T0 + 1_000 } });
     const store = new InMemoryScheduledTaskStore([persisted]);
-    const svc = new SchedulerService({ now: () => T0 + 2_000, run: () => {}, store });
+    let now = T0 + 2_000;
+    const svc = new SchedulerService({ now: () => now, run: () => {}, store });
     expect(svc.list().map((t) => t.id)).toContain("sch_old");
+    expect(svc.tick()).toEqual([]); // it may belong to a window that is still open
+    now += 5_000;
     expect(svc.tick()).toHaveLength(1); // the carried-over task is due and fires
   });
 });

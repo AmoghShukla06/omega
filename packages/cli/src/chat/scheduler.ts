@@ -71,6 +71,8 @@ export interface ScheduledTask {
   readonly createdAt: number;
   readonly lastFiredAt?: number;
   readonly fireCount: number;
+  /** The full-screen window that fires it: the one that created it, or the last one that fired it in its place. */
+  readonly window?: string;
 }
 
 export type ScheduleCommand =
@@ -374,7 +376,7 @@ export interface SchedulerServiceDeps {
   readonly idGen?: () => string;
 }
 
-/** How long a due task is left to the window that created it before another window fires it. */
+/** How long a task that is ready to fire is left to its own window before another window fires it. */
 const OTHER_WINDOW_GRACE_MS = 5_000;
 
 /**
@@ -387,8 +389,11 @@ export class SchedulerService {
   /** The stored list as last read, or this window's own list while the store cannot be written. */
   private tasks: readonly ScheduledTask[];
   private unsaved = false;
-  /** Tasks created here or already stored at start. Others belong to another window, which has its own conversation. */
+  /** The monitors and events this window handles: those created here or already stored at start. */
   private readonly own: Set<string>;
+  private readonly window = randomUUID();
+  /** Since when this window has seen another window's task ready to fire. */
+  private readonly readySince = new Map<string, { readonly fireCount: number; readonly at: number }>();
   private monitorTickInFlight = false;
 
   constructor(private readonly deps: SchedulerServiceDeps) {
@@ -414,7 +419,8 @@ export class SchedulerService {
       trigger: spec.trigger,
       status,
       createdAt: this.deps.now(),
-      fireCount: 0
+      fireCount: 0,
+      window: this.window
     };
     this.own.add(task.id);
     this.change((tasks) => [...tasks, task]);
@@ -428,9 +434,17 @@ export class SchedulerService {
   /** Fire every task due at `now` (+ any downstream event-chained tasks), advance/expire, persist. */
   tick(): readonly ScheduledTask[] {
     const now = this.deps.now();
-    const isDue = (task: ScheduledTask): boolean =>
-      dueTasks([task], this.own.has(task.id) ? now : now - OTHER_WINDOW_GRACE_MS).length > 0;
+    const isDue = (task: ScheduledTask): boolean => dueTasks([task], now).length > 0 && this.firesHere(task, now);
     return this.fireWithChaining(this.current().filter(isDue), isDue);
+  }
+
+  /** Whether this window fires `task`, which is ready: at once when it is its own, else once its window had its time. */
+  private firesHere(task: ScheduledTask, now: number): boolean {
+    if (task.window === this.window) return true;
+    const seen = this.readySince.get(task.id);
+    if (seen?.fireCount === task.fireCount) return now - seen.at >= OTHER_WINDOW_GRACE_MS;
+    this.readySince.set(task.id, { fireCount: task.fireCount, at: now });
+    return false;
   }
 
   /**
@@ -455,7 +469,7 @@ export class SchedulerService {
     let claimed: readonly ScheduledTask[] = [];
     this.change((tasks) => {
       claimed = tasks.filter((t) => ids.has(t.id) && ready(t));
-      const advanced = new Map(claimed.map((t) => [t.id, afterFire(t, now)] as const));
+      const advanced = new Map(claimed.map((t) => [t.id, { ...afterFire(t, now), window: this.window }] as const));
       return claimed.length === 0 ? tasks : tasks.map((t) => advanced.get(t.id) ?? t);
     });
     const ran: ScheduledTask[] = [];
@@ -497,7 +511,8 @@ export class SchedulerService {
         try {
           const verdict = await evaluate((task.trigger as Extract<ScheduleTrigger, { kind: "monitor" }>).check);
           if (typeof verdict === "object") stopped.push([task, verdict.stop]);
-          else if (verdict) met.push(task);
+          else if (!verdict) this.readySince.delete(task.id);
+          else if (this.firesHere(task, this.deps.now())) met.push(task);
         } catch {
           // a failing probe is "not met", not a crash
         }
