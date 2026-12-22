@@ -1,5 +1,5 @@
 /** Asks a yes-or-no question about a list of commands on the terminal, and keeps both right when the window changes size. */
-import { createInterface } from "node:readline/promises";
+import { createInterface, type Interface } from "node:readline/promises";
 import { CONSENT_ANSWERS, type ConsentCommandList, consentQuestion } from "./consent-text.js";
 
 /** How long the window must keep its size before the list is printed again: dragging an edge sends many changes. */
@@ -41,9 +41,11 @@ export async function askAboutCommands(
       } finally {
         output.off("resize", onResize);
       }
-      await sizeSettled(output);
+      await sizeSettled(output, rl);
       // What was typed while the size settled was typed at the old list. Read what is waiting, then empty the line.
       await new Promise((resolve) => setImmediate(resolve));
+      // Ctrl-C and Ctrl-D close the reader. Writing to it then would open the input again, and the command would not end.
+      if (closed) break;
       rl.write(null, { ctrl: true, name: "e" });
       rl.write(null, { ctrl: true, name: "u" });
     }
@@ -53,10 +55,13 @@ export async function askAboutCommands(
   }
 }
 
-function sizeSettled(output: NodeJS.WriteStream): Promise<void> {
+/** Waits until the window has kept its size, or the reader is closed. */
+function sizeSettled(output: NodeJS.WriteStream, rl: Interface): Promise<void> {
   return new Promise((resolve) => {
     const done = (): void => {
+      clearTimeout(timer);
       output.off("resize", again);
+      rl.off("close", done);
       resolve();
     };
     let timer = setTimeout(done, RESIZE_SETTLES_MS);
@@ -65,5 +70,6 @@ function sizeSettled(output: NodeJS.WriteStream): Promise<void> {
       timer = setTimeout(done, RESIZE_SETTLES_MS);
     }
     output.on("resize", again);
+    rl.once("close", done);
   });
 }

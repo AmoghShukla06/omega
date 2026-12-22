@@ -208,6 +208,8 @@ async function drive(
   );
   const spec = {
     argv: [
+      // The shell prints how the command ended, once it has.
+      ...["sh", "-c", '"$@"; echo "ended with $?"', "sh"],
       process.execPath,
       "--import",
       pathToFileURL(TSX_LOADER).href,
@@ -349,6 +351,31 @@ describe("omega plugins add in a pseudo-terminal", () => {
     );
     expect(after.installed).toBe(true);
   }, 200_000);
+
+  it.each(
+    [20, 150, 280, 295, 600].flatMap((ms) => [
+      ["Ctrl-C", "\\x03", ms] as const,
+      ["Ctrl-D", "\\x04", ms] as const,
+    ]),
+  )(
+    "%s (%s) %d ms after the window changed ends the command",
+    async (_name, key, ms) => {
+      const { raw, installed } = await drive(
+        CASES[1]!,
+        [80, 40],
+        [
+          ["resize", 80, 12],
+          ["sleep", ms / 1000],
+          ["send", key],
+          ["wait", "ended with 1", 10],
+          ["mark"],
+        ],
+      );
+      expect(raw).toMatch(/Nothing was installed\.|Aborted with Ctrl\+/u);
+      expect(installed).toBe(false);
+    },
+    100_000,
+  );
 
   it.each([20, 50, 100, 140])(
     "a key typed %d ms after the window changed does not answer the question asked after it",
