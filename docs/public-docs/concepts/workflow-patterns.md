@@ -180,7 +180,7 @@ Run it: the [Delegate to a society from an agent](../../../examples/cookbook/48-
 
 <details><summary>Source</summary>
 
-The delegate tool's name and behaviour: `packages/core/src/delegate-society-tool.ts:114`, `packages/core/src/delegate-society-tool.ts:440-484`.
+The delegate tool's name and behaviour: `packages/core/src/delegate-society-tool.ts:113`, `packages/core/src/delegate-society-tool.ts:439-483`.
 
 </details>
 
@@ -200,7 +200,7 @@ Run it: the [Verified task tree with a reviewer](../../../examples/cookbook/50-v
 
 <details><summary>Source</summary>
 
-Verified decomposition: `packages/core/src/verified-task-tree.ts:1-20`, `packages/core/src/verified-task-tree.ts:284-305`, `packages/core/src/verified-task-tree.ts:350-362`. A refuted final answer goes back for a repair turn at most `maxRetries` times, which defaults to 2; continuations after the repairs are counted apart, by `maxContinuations` (`packages/core/src/runtime.ts:3278-3281`, `packages/core/src/runtime.ts:3386-3402`). The skeptic's prompt, reply parser and factory: `packages/core/src/adversarial-verify.ts:414-574`. The Planner, solver, verifier team recipe's test shows that a team's rejected quote does not fail the run (`examples/cookbook/46-planner-solver-verifier-team/index.test.mjs:135-144`). `omega optimize` runs `AgentOptimizer` over the plan's candidates, eval suites, simulations and constraints (`packages/cli/src/cli-main.ts:6286-6305`).
+Verified decomposition: `packages/core/src/verified-task-tree.ts:1-20`, `packages/core/src/verified-task-tree.ts:284-305`, `packages/core/src/verified-task-tree.ts:350-362`. A refuted final answer goes back for a repair turn at most `maxRetries` times, which defaults to 2; continuations after the repairs are counted apart, by `maxContinuations` (`packages/core/src/runtime.ts:3278-3281`, `packages/core/src/runtime.ts:3386-3402`). The skeptic's prompt, reply parser and factory: `packages/core/src/adversarial-verify.ts:414-574`. The Planner, solver, verifier team recipe's test shows that a team's rejected quote does not fail the run (`examples/cookbook/46-planner-solver-verifier-team/index.test.mjs:135-144`). `omega optimize` runs `AgentOptimizer` over the plan's candidates, eval suites, simulations and constraints (`packages/cli/src/cli-main.ts:6301-6320`).
 
 </details>
 

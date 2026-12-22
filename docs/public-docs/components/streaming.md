@@ -296,7 +296,7 @@ The table describes the provider event path used by standalone helpers and runti
 
 <details><summary>Source</summary>
 
-Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6460-6469`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4553-4615`.
+Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6466-6475`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4553-4615`.
 
 </details>
 
@@ -317,7 +317,7 @@ Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecyc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1382-1414`, `packages/core/src/models.ts:2906-3076`, `packages/core/src/models.ts:4830-4913`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4541-4645`, `packages/core/src/model-retry.ts:534-587`, `packages/core/src/streaming.ts:40-43`.
+`packages/core/src/models.ts:1382-1414`, `packages/core/src/models.ts:2912-3082`, `packages/core/src/models.ts:4836-4919`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4541-4645`, `packages/core/src/model-retry.ts:534-587`, `packages/core/src/streaming.ts:40-43`.
 
 </details>
 
@@ -550,7 +550,7 @@ A run's `onModelStreamEvent` also hears the model tokens of agents that run insi
 
 <details><summary>Source</summary>
 
-The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7342`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13573-13583`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2046`, `packages/core/src/society-runtime.ts:8405-8428`; the tree's progress record: `packages/core/src/society-tree.ts:213`. Named teams: `packages/core/src/named-team.ts:363-371`, and as a tool `packages/core/src/named-team-tools.ts:208-218`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
+The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7342`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13573-13583`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2134`, `packages/core/src/society-runtime.ts:8551-8574`; the tree's progress record: `packages/core/src/society-tree.ts:582`. Named teams: `packages/core/src/named-team.ts:366-374`, and as a tool `packages/core/src/named-team-tools.ts:216-226`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
 
 </details>
 
@@ -604,7 +604,7 @@ answer: Lisbon is the capital of Portugal.
 
 <details><summary>Source</summary>
 
-Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:534-587`. Required streaming support: `packages/core/src/runtime.ts:10511-10513`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-87`, `packages/core/src/models.ts:1468-1471`, `packages/core/src/models.ts:4858-4861`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:302`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:154-262`.
+Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:534-587`. Required streaming support: `packages/core/src/runtime.ts:10511-10513`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-87`, `packages/core/src/models.ts:1468-1471`, `packages/core/src/models.ts:4864-4867`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:302`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:154-262`.
 
 </details>
 

@@ -71,10 +71,16 @@ import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
 import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
-import { SocietyActivityPanel } from "./components/SocietyActivityPanel.js";
+import { SocietyActivityPanel, societyCounts } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
 const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay })));
 import { EMPTY_WATCH_LEDGER, foldSocietyWatch, type SocietyWatchLedger } from "./society-watch-ledger.js";
+import { tuiSocietyControlOf } from "./society-control.js";
+import { SOCIETY_TREE_THROTTLE_MS } from "./society-tree-throttle.js";
+
+/** How often the live society board's stall watchdog is checked while members run. */
+const SOCIETY_WATCHDOG_INTERVAL_MS = 15_000;
+import { type SocietyBoardEvent } from "@omega/studio-protocol"; import { SocietyTurnBoard } from "./society-turn-board.js";
 import { CrewStrip } from "./components/CrewStrip.js";
 import { buildCrewStrip } from "./crew-strip.js";
 import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
@@ -1154,6 +1160,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     steerControllerRef.current = tuiSteerOf(controller);
   }
   const steerController = steerControllerRef.current;
+  const societyControl = tuiSocietyControlOf(controller);
   // I10 — queue PREVIEW: a state mirror of the queue's items so the panel above the composer re-renders
   // on change (the queue stays the source of truth for the run-next logic; count drives the indicator).
   const [queuedItems, setQueuedItems] = useState<readonly ChatActiveTurnQueueItem[]>(() => [...turnQueue.snapshot().items]);
@@ -1218,15 +1225,55 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // it resets when the run clears. Mounted like every overlay.
   const [societyWatchOpen, setSocietyWatchOpen] = useState(false);
   const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
+  // Society Watch v2's board. Events are applied to the CURRENT board at call time (the stream handler is registered
+  // once), a new board starts when the turn's tree clears, and re-renders are coalesced behind the
+  // same 120 ms trailing window as the tree throttle, so a 5,000-member swarm does not re-render once per event.
+  const societyBoardRef = useRef(new SocietyTurnBoard());
+  const societyBoard = societyBoardRef.current.model;
+  const [, bumpSocietyBoard] = useState(0);
+  const societyBoardRender = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const renderSocietyBoard = (): void => {
+    if (societyBoardRender.current !== undefined) return;
+    societyBoardRender.current = setTimeout(() => {
+      societyBoardRender.current = undefined;
+      bumpSocietyBoard((version) => version + 1);
+    }, SOCIETY_TREE_THROTTLE_MS);
+  };
+  useEffect(() => () => clearTimeout(societyBoardRender.current), []);
+  const applySocietyBoardEvent = (event: SocietyBoardEvent): void => {
+    societyBoardRef.current.apply(event);
+    renderSocietyBoard();
+  };
+  const hadSocietyTree = useRef(false);
   useEffect(() => {
     const tree = state.societyTree;
     if (tree?.rootId === undefined) {
       setSocietyWatch(EMPTY_WATCH_LEDGER);
+      if (hadSocietyTree.current) {
+        hadSocietyTree.current = false;
+        societyBoardRef.current = new SocietyTurnBoard();
+        bumpSocietyBoard((version) => version + 1);
+      }
       setSocietyWatchOpen(false);
       return;
     }
+    hadSocietyTree.current = true;
     setSocietyWatch((prev) => foldSocietyWatch(prev, tree));
   }, [state.societyTree]);
+  // A swarm that stops producing events triggers no render, so the stall watchdog is also checked on a coarse timer
+  // while the live tree has running members; the summary line then shows the no-progress alarm.
+  const societyRunning = useMemo(
+    () => state.societyTree !== undefined && societyCounts(state.societyTree).running > 0,
+    [state.societyTree],
+  );
+  useEffect(() => {
+    if (!societyRunning) return;
+    const timer = setInterval(() => {
+      societyBoardRef.current.model.updateWatchdog();
+      bumpSocietyBoard((version) => version + 1);
+    }, SOCIETY_WATCHDOG_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [societyRunning]);
   // W3-02 — the open MCP elicitation, if any. Mounted like every overlay (local state, not the
   // reducer). The controller both durably queues the request and surfaces it here; answering in the
   // form and answering out-of-band via `omega permissions` are two doors onto one queue record.
@@ -1773,6 +1820,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         flushStream();
         setTranscriptKey((key) => key + 1);
         dispatch({ type: "loadTranscript", messages: messages.map(reserveMessageId) });
+      },
+      onSocietyBoardEvent: (event) => {
+        applySocietyBoardEvent(event);
       },
       onSocietyTree: (tree) => {
         flushStream();
@@ -4838,7 +4888,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             </Box>
           </Box>
         ) : (
-          <SocietySummaryLine theme={theme} tree={state.societyTree} motion={motionLevel} />
+          <SocietySummaryLine theme={theme} tree={state.societyTree} motion={motionLevel} swarmAlarm={societyBoard.swarmAlarm} />
         )
       )}
 
@@ -5853,6 +5903,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // from the accumulated ledger. Same overlay grammar as the pager (bordered card, ↑↓/jk, q/Esc/⌃A).
         <Suspense fallback={null}><SocietyWatchOverlay
           theme={theme}
+          board={societyBoard}
+          viewportRows={Math.max(8, rows - 8)}
+          {...(societyControl !== undefined ? { control: societyControl } : {})}
           ledger={societyWatch}
           motion={motionLevel}
           onClose={() => setSocietyWatchOpen(false)}

@@ -62,6 +62,19 @@ describe("SocietyActivityPanel", () => {
     expect(unbounded).not.toMatch(/\+ \d+ working/);
   });
 
+  it("caps hundreds of failed rows and reports the hidden failures", () => {
+    const events: SocietyEvent[] = [{ kind: "plan", nodeId: "root", title: "failure storm" }];
+    for (let i = 0; i < 500; i += 1) {
+      events.push(
+        { kind: "agent.start", nodeId: "root", agentId: `failed-${i}`, label: `failed-${i}` },
+        { kind: "agent.end", nodeId: "root", agentId: `failed-${i}`, ok: false, summary: "failed" },
+      );
+    }
+    const frame = render(<SocietyActivityPanel theme={defaultTuiTheme} tree={foldSocietyTree(events)} maxRows={16} />).lastFrame() ?? "";
+    expect(frame).toMatch(/\+ \d+ failed/);
+    expect(frame.split("\n").length).toBeLessThanOrEqual(16);
+  });
+
   it("renders the latest member-to-member mesh messages", () => {
     const tree = {
       ...foldSocietyTree(MIDRUN),

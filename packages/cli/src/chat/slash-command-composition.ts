@@ -113,7 +113,7 @@ import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { createWhySlashCommand } from "./why-surface.js";
-import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory, splitCompactionTurns } from "./compact-surface.js";
+import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, type ChatCompactReceipt, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory, splitCompactionTurns } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
 import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, turnsFoldedBy } from "./transcript-turns.js";
 import {
@@ -217,6 +217,11 @@ export interface ChatSlashCompositionInput {
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
   readonly provider: ModelProvider;
   readonly getProvider?: () => ModelProvider;
+  /**
+   * Resolve the compaction fast-tier model without changing the active answer route. `refused` says why it may not or
+   * cannot be used; undefined means this session keeps compaction on the active route.
+   */
+  readonly resolveCompactionProvider?: (model: string) => Promise<{ readonly model: string; readonly provider: ModelProvider } | { readonly refused: string } | undefined>;
   /**
    * the route serving the next turn as it is NOW: the backend and the provider NAME (`ollama`, not
    * the model id). A live `/model` switch changes it; `/status`, `/config`, `/doctor`, `/model` and `/login`
@@ -822,6 +827,9 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     sandbox: input.mentionSandbox,
+    workspaceRoot: input.workspaceRoot,
+    projectId: input.projectId,
+    memory: input.memory,
     pinnedContexts: input.pinnedContexts,
     ...(input.persistPinnedContexts !== undefined ? { persistPinnedContexts: input.persistPinnedContexts } : {}),
     getSnapshot: buildContextSnapshotForChat,
@@ -1772,6 +1780,8 @@ export function createChatSlashComposition(
         // Each refusal below is a structured receipt (`status` + `reason`, rendered as JSON under
         // --json), never a thrown error: nothing was folded, and the caller is told why.
         let summaryUsage: ModelUsage | undefined;
+        let summaryModel: string | undefined;
+        let fastModelSkipped: ChatCompactReceipt["runtime"]["fastModelSkipped"];
         const foldedNothing = (status: "cancelled" | "refused", reason: string) => buildCompactReceipt({
           args: compactArgs,
           plan,
@@ -1783,7 +1793,9 @@ export function createChatSlashComposition(
           model: input.getModel(),
           providerId: liveRouteProvider(),
           totalMessages: snapshot.length,
-          ...(summaryUsage !== undefined ? { summaryUsage } : {})
+          ...(summaryUsage !== undefined ? { summaryUsage } : {}),
+          ...(summaryModel !== undefined ? { summaryModel } : {}),
+          ...(fastModelSkipped !== undefined ? { fastModelSkipped } : {})
         });
         const refuseBeforeCall = (reason: string) => {
           const receipt = foldedNothing("refused", reason);
@@ -1799,22 +1811,26 @@ export function createChatSlashComposition(
         const provider = input.getProvider?.() ?? input.provider;
         if (provider.id !== input.getActiveProviderId()) return refuseBeforeCall("the active model changed; could not size the complete summary request");
         const instructions = automatic ? COMPACT_HELPER_INSTRUCTIONS : (agent.instructions ?? "");
-        const window = overlaySessionContextWindow(input.getModel(), provider, overlayVendor()) ?? modelContextWindow(provider).tokens; // an overlay window (omega models edit --context) is the person's own statement
-        const maxOutputTokens = Math.min(4096, Math.floor(window / 4), provider.limits?.outputTokens?.value ?? 4096);
-        if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1) {
-          return refuseBeforeCall("the model window leaves no room for a summary");
-        }
+        const compactionSettings = effectiveCompactionSettings(input.getModel(), overlayVendor());
+        /** What a route can take: its window, and the part of it kept free for the summary. */
+        type SummaryRoom = { readonly window: number; readonly maxOutputTokens: number };
+        const summaryRoom = (model: string, route: ModelProvider): SummaryRoom | undefined => {
+          const window = overlaySessionContextWindow(model, route, overlayVendor()) ?? modelContextWindow(route).tokens; // an overlay window (omega models edit --context) is the person's own statement
+          const maxOutputTokens = Math.min(4096, Math.floor(window / 4), route.limits?.outputTokens?.value ?? 4096);
+          return Number.isSafeInteger(maxOutputTokens) && maxOutputTokens >= 1 ? { window, maxOutputTokens } : undefined;
+        };
 
         // A long transcript can make the summarizer's own prompt overflow before the model has a
         // chance to compact it. Keep whole conversation turns in bounded chunks, then reduce the
         // partial summaries until one final summary fits. This is also used by automatic compaction.
+        type SummaryRun = Pick<RunOutput, "id" | "traceId" | "content">;
         const makeSummaryRequest = (source: readonly Message[], prompt: string): { readonly messages: Message[]; readonly transcript: Message } => {
           const transcript: Message = { role: "user", content: `${COMPACT_TRANSCRIPT_HEADER}\n${foldedTurnsLine(source)}${renderCompactionTranscript(source)}`,
             metadata: { [ORGANIZED_COMPACTION_PINNED_METADATA_KEY]: true } };
           return { messages: [{ role: "system", content: instructions }, transcript, { role: "user", content: prompt }], transcript };
         };
-        const fitsSummary = (source: readonly Message[], prompt: string): boolean =>
-          estimateContextTokens(makeSummaryRequest(source, prompt).messages) + maxOutputTokens <= window;
+        const fitsSummary = (source: readonly Message[], prompt: string, room: SummaryRoom): boolean =>
+          estimateContextTokens(makeSummaryRequest(source, prompt).messages) + room.maxOutputTokens <= room.window;
         const usageTotal = (left: ModelUsage | undefined, right: ModelUsage | undefined): ModelUsage | undefined => {
           if (left === undefined) return right;
           if (right === undefined) return left;
@@ -1825,25 +1841,28 @@ export function createChatSlashComposition(
           }
           return out as ModelUsage;
         };
-        const runSummary = async (source: readonly Message[], prompt: string): Promise<Pick<RunOutput, "id" | "traceId" | "content"> | undefined> => {
+        // A normal agent turn admits a working view of history, not necessarily the messages
+        // it was given. Dispatch the helper request without that view or a tool loop.
+        const helperSummary = async (route: ModelProvider, model: string, messages: Message[], maxOutputTokens: number): Promise<SummaryRun | undefined> => {
+          summaryModel = model;
+          // The helper call is session spend: /cost and the session token and cost budgets count it.
+          const response = await runAsSessionSpend(input.getSessionSpend?.(), "compaction", { id: "compaction", model }, () => generateViaStream(route, {
+            agent: { id: "chat-compaction", name: "Chat compaction", model, instructions },
+            messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
+            ...(signal !== undefined ? { signal } : {})
+          }, { stream: spendBudgetLedgerForProvider(route) === undefined }), reportedUsageForSpendResponse);
+          summaryUsage = usageTotal(summaryUsage, reportedUsageForSpendResponse(response));
+          if (response.truncation || response.decline || response.toolCalls?.length || response.handoff) return undefined;
+          const id = randomUUID();
+          return { id, traceId: id, content: response.content };
+        };
+        const runSummary = async (source: readonly Message[], prompt: string, room: SummaryRoom): Promise<SummaryRun | undefined> => {
           const request = makeSummaryRequest(source, prompt);
-          if (!fitsSummary(source, prompt)) return undefined;
+          if (!fitsSummary(source, prompt, room)) return undefined;
           if (automatic) {
-            // A normal agent turn admits a working view of history, not necessarily the messages
-            // it was given. Dispatch the helper request without that view or a tool loop.
-            const dispatchProvider = input.app.runtime.providers.get(provider.id);
-            // The helper call is session spend: /cost and the session token and cost budgets count it.
-            const response = await runAsSessionSpend(input.getSessionSpend?.(), "compaction", { id: "compaction", model: input.getModel() }, () => generateViaStream(dispatchProvider, {
-              agent: { id: "chat-compaction", name: "Chat compaction", model: provider.id, instructions },
-              messages: request.messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
-              ...(signal !== undefined ? { signal } : {})
-            }, { stream: spendBudgetLedgerForProvider(provider) === undefined }), reportedUsageForSpendResponse);
-            const usage = reportedUsageForSpendResponse(response);
-            summaryUsage = usageTotal(summaryUsage, usage);
-            if (response.truncation || response.decline || response.toolCalls?.length || response.handoff) return undefined;
-            const id = randomUUID();
-            return { id, traceId: id, content: response.content };
+            return helperSummary(input.app.runtime.providers.get(provider.id), provider.route?.modelId ?? provider.requestModel ?? input.getModel(), request.messages, room.maxOutputTokens);
           }
+          summaryModel = input.getModel();
           // Keep manual compaction's memory selection and metering, but pin the complete rendered
           // transcript outside its context manager's evictable working set.
           const { toolAccess: _toolAccess, ...restrictedAgent } = agent;
@@ -1851,61 +1870,93 @@ export function createChatSlashComposition(
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [request.transcript],
             ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true }), (run) => run.usage);
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens: room.maxOutputTokens }, failOnOutputTruncation: true }), (run) => run.usage);
           summaryUsage = usageTotal(summaryUsage, run.usage);
           return run;
         };
         const promptFor = (source: readonly Message[], merge = false): string => {
           const sourceTokens = estimateContextTokens(source);
-          const base = buildCompactPrompt(compactArgs.instructions, input.getProjectInstructionStatus().sources, sourceTokens, compactionStrategyInstruction(effectiveCompactionSettings(input.getModel(), overlayVendor()).strategy));
+          const base = buildCompactPrompt(compactArgs.instructions, input.getProjectInstructionStatus().sources, sourceTokens, compactionStrategyInstruction(compactionSettings.strategy));
           return merge ? `${base}\nMerge the partial summaries in the reference material into one concise, complete summary. Output ONLY the merged summary.` : base;
         };
-        const splitSummarySource = (source: readonly Message[]): Message[][] => splitCompactionTurns(
+        const splitSummarySource = (source: readonly Message[], room: SummaryRoom): Message[][] => splitCompactionTurns(
           source,
-          (candidate) => fitsSummary(candidate, promptFor(candidate))
+          (candidate) => fitsSummary(candidate, promptFor(candidate), room)
         );
         const prompt = promptFor(plan.toSummarize);
-        let summaryRun: Pick<RunOutput, "id" | "traceId" | "content"> | undefined;
-        if (fitsSummary(plan.toSummarize, prompt)) {
-          summaryRun = await runSummary(plan.toSummarize, prompt);
-        } else {
-          const chunks = splitSummarySource(plan.toSummarize);
-          if (chunks.length <= 1 || chunks.some((chunk) => !fitsSummary(chunk, promptFor(chunk)))) {
-            return refuseBeforeCall("the smallest complete summary chunk and output reserve exceed the estimated model window");
-          }
-          let partials: string[] = [];
-          for (const chunk of chunks) {
-            const partial = await runSummary(chunk, promptFor(chunk));
-            if (partial === undefined || contentToText(partial.content).trim().length === 0) return foldedNothing("refused", "the helper did not return a complete text summary");
-            partials.push(contentToText(partial.content));
-            summaryRun = partial;
-          }
-          // Reduce partials in bounded groups. A very small context window may need more than one
-          // merge pass, but every request remains independently fit before dispatch.
-          while (partials.length > 1) {
-            const groups: string[][] = [];
-            let group: string[] = [];
-            for (const partial of partials) {
-              const candidate = [...group, partial];
-              const source: Message[] = [{ role: "user", content: candidate.join("\n\n--- Partial summary ---\n\n") }];
-              if (group.length > 0 && !fitsSummary(source, promptFor(source, true))) {
-                groups.push(group);
-                group = [partial];
-              } else group = candidate;
+        let summaryRun: SummaryRun | undefined;
+        // The fast tier is a preference: whatever keeps it from writing the summary is reported, and the active model
+        // is asked once. A stop is not such a failure (see isCompactionStop): it ends the fold.
+        const { fastModel } = compactionSettings;
+        if (fastModel !== undefined && fastModel !== input.getModel()) {
+          const skipFast = (reason: string) => { fastModelSkipped = { model: fastModel, reason }; };
+          const fast = await input.resolveCompactionProvider?.(fastModel);
+          if (fast !== undefined && "refused" in fast) skipFast(fast.refused);
+          else if (fast !== undefined) {
+            const room = summaryRoom(fast.model, fast.provider);
+            // One request only: a span the fast model cannot take whole goes to the active model, in parts if needed.
+            if (room === undefined || !fitsSummary(plan.toSummarize, prompt, room)) skipFast("its context window cannot hold the summary request.");
+            else {
+              try {
+                summaryRun = await helperSummary(fast.provider, fast.model, makeSummaryRequest(plan.toSummarize, prompt).messages, room.maxOutputTokens);
+                if (summaryRun === undefined || contentToText(summaryRun.content).trim().length === 0) {
+                  summaryRun = undefined;
+                  skipFast("it did not return a complete text summary.");
+                }
+              } catch (error) {
+                if (isCompactionStop(error, signal)) throw error;
+                skipFast(`its call failed (${redactSensitiveText(error instanceof Error ? error.message : String(error)).split("\n", 1)[0]!.slice(0, 200)}).`);
+              }
             }
-            if (group.length > 0) groups.push(group);
-            const next: string[] = [];
-            for (const entries of groups) {
-              const source: Message[] = [{ role: "user", content: entries.join("\n\n--- Partial summary ---\n\n") }];
-              const merged = await runSummary(source, promptFor(source, true));
-              if (merged === undefined || contentToText(merged.content).trim().length === 0) return foldedNothing("refused", "the helper did not return a complete merged summary");
-              next.push(contentToText(merged.content));
-              summaryRun = merged;
-            }
-            if (next.length === partials.length) return foldedNothing("refused", "the partial summaries could not be merged within the model window");
-            partials = next;
           }
-          summaryRun = { ...(summaryRun as Pick<RunOutput, "id" | "traceId" | "content">), content: partials[0]! };
+          if (signal?.aborted === true) return foldedNothing("cancelled", "stopped before anything was folded");
+        }
+        if (summaryRun === undefined) {
+          // The fast model may already have been asked; then the receipt must not say that no call was made.
+          const refuseActive = (reason: string) => summaryModel === undefined ? refuseBeforeCall(reason) : foldedNothing("refused", reason);
+          const room = summaryRoom(input.getModel(), provider);
+          if (room === undefined) return refuseActive("the model window leaves no room for a summary");
+          if (fitsSummary(plan.toSummarize, prompt, room)) {
+            summaryRun = await runSummary(plan.toSummarize, prompt, room);
+          } else {
+            const chunks = splitSummarySource(plan.toSummarize, room);
+            if (chunks.length <= 1 || chunks.some((chunk) => !fitsSummary(chunk, promptFor(chunk), room))) {
+              return refuseActive("the smallest complete summary chunk and output reserve exceed the estimated model window");
+            }
+            let partials: string[] = [];
+            for (const chunk of chunks) {
+              const partial = await runSummary(chunk, promptFor(chunk), room);
+              if (partial === undefined || contentToText(partial.content).trim().length === 0) return foldedNothing("refused", "the helper did not return a complete text summary");
+              partials.push(contentToText(partial.content));
+              summaryRun = partial;
+            }
+            // Reduce partials in bounded groups. A very small context window may need more than one
+            // merge pass, but every request remains independently fit before dispatch.
+            while (partials.length > 1) {
+              const groups: string[][] = [];
+              let group: string[] = [];
+              for (const partial of partials) {
+                const candidate = [...group, partial];
+                const source: Message[] = [{ role: "user", content: candidate.join("\n\n--- Partial summary ---\n\n") }];
+                if (group.length > 0 && !fitsSummary(source, promptFor(source, true), room)) {
+                  groups.push(group);
+                  group = [partial];
+                } else group = candidate;
+              }
+              if (group.length > 0) groups.push(group);
+              const next: string[] = [];
+              for (const entries of groups) {
+                const source: Message[] = [{ role: "user", content: entries.join("\n\n--- Partial summary ---\n\n") }];
+                const merged = await runSummary(source, promptFor(source, true), room);
+                if (merged === undefined || contentToText(merged.content).trim().length === 0) return foldedNothing("refused", "the helper did not return a complete merged summary");
+                next.push(contentToText(merged.content));
+                summaryRun = merged;
+              }
+              if (next.length === partials.length) return foldedNothing("refused", "the partial summaries could not be merged within the model window");
+              partials = next;
+            }
+            summaryRun = { ...(summaryRun as SummaryRun), content: partials[0]! };
+          }
         }
         // A stop that raced the summary's arrival still means stop: nothing is folded.
         if (signal?.aborted === true) {
@@ -1953,6 +2004,8 @@ export function createChatSlashComposition(
           transcriptMessages: messagesAfter,
           boundary: { type: "context.compacted", estTokensBefore, estTokensAfter },
           ...(summaryUsage !== undefined ? { summaryUsage } : {}),
+          ...(summaryModel !== undefined ? { summaryModel } : {}),
+          ...(fastModelSkipped !== undefined ? { fastModelSkipped } : {}),
           summary
         });
       }
@@ -2655,3 +2708,13 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
 import { modelRegistryConfigView } from "./model-registry-config.js";
+import { OmegaSpendBudgetExceededError } from "@omega/core";
+import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
+import { findChatHardBudgetExceededError } from "./hard-budget.js";
+import { redactSensitiveText } from "./local-diagnostics.js";
+
+/** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */
+function isCompactionStop(error: unknown, signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true || isHeldSecretAdmissionRefused()
+    || error instanceof OmegaSpendBudgetExceededError || findChatHardBudgetExceededError(error) !== undefined;
+}

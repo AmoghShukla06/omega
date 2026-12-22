@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/integrations/tools/mcp.md": {
       "packages/cli/src/chat/mcp-bridge.ts:542": [{ "text": "namePrefix: `${serverName}_`,", "sha": "b0911cf76398" }],
-      "packages/cli/src/cli-main.ts:1546": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/cli-main.ts:1572": [{ "text": "process.exitCode = await optimizeSpec(args.slice(1));", "sha": "41162a18be8e" }],
-      "packages/cli/src/cli-main.ts:5956": [{ "text": "return;", "sha": "8beaabe25ab7" }],
+      "packages/cli/src/cli-main.ts:1561": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:1587": [{ "text": "process.exitCode = await optimizeSpec(args.slice(1));", "sha": "41162a18be8e" }],
+      "packages/cli/src/cli-main.ts:5971": [{ "text": "return;", "sha": "8beaabe25ab7" }],
       "packages/cli/src/mcp-command.ts:162-237": [{ "text": "if (sub === \"add\") {", "sha": "bc676ede2ef7" }],
       "packages/cli/src/mcp-command.ts:23-34": [{ "text": "/**", "sha": "70f2e5317dc0" }],
       "packages/cli/src/mcp-command.ts:398-403": [{ "text": "// Secret VALUES never print (same rule as `list`/`test`): env and header values are masked, their", "sha": "b615d5713c8a" }],
@@ -30,9 +30,9 @@
       "packages/core/src/mcp.ts:4451-4473": [{ "text": "const annotations = mcpToolAnnotations(tool, options);", "sha": "e1c028fe9ef8" }],
       "packages/core/src/mcp.ts:4510-4514": [{ "text": "throw error;", "sha": "f7b4d10d3e79" }],
       "packages/core/src/mcp.ts:4811-4873": [{ "text": "duration: \"per-call\"", "sha": "c0812bd3262c" }],
-      "packages/core/src/models.ts:1681-1684": [{ "text": "// OpenAI-compatible function names must match ^[a-zA-Z0-9_-]+$ (no dots),", "sha": "7b9668ca6345" }],
-      "packages/core/src/models.ts:3228-3233": [{ "text": "const toolNames = chatCompletionsToolNameMaps(request.tools, `responses:${this.id}`, commitToolNames);", "sha": "264f13e46069" }],
-      "packages/core/src/models.ts:5333-5341": [{ "text": "// Anthropic tool names must match ^[a-zA-Z0-9_-]{1,128}$, but Omega tools use dotted namespaces", "sha": "e716b7b89017" }],
+      "packages/core/src/models.ts:1687-1690": [{ "text": "// OpenAI-compatible function names must match ^[a-zA-Z0-9_-]+$ (no dots),", "sha": "7b9668ca6345" }],
+      "packages/core/src/models.ts:3234-3239": [{ "text": "const toolNames = chatCompletionsToolNameMaps(request.tools, `responses:${this.id}`, commitToolNames);", "sha": "264f13e46069" }],
+      "packages/core/src/models.ts:5339-5347": [{ "text": "// Anthropic tool names must match ^[a-zA-Z0-9_-]{1,128}$, but Omega tools use dotted namespaces", "sha": "e716b7b89017" }],
       "packages/core/src/runtime.ts:10977-10993": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:2458": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }]
     }

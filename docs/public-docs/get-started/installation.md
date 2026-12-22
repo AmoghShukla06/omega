@@ -256,7 +256,7 @@ One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.o
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:131-134`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:175-180`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:114-125`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:132-135`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:198-203`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:114-125`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
 
 </details>
 
@@ -277,7 +277,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:449-493`, `packages/cli/src/chat/backend-resolution.ts:170-177`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:37`, `packages/cli/src/chat/vertex-backend.ts:107`, `packages/cli/src/chat/vertex-backend.ts:116`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:921`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:449-493`, `packages/cli/src/chat/backend-resolution.ts:170-177`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:37`, `packages/cli/src/chat/vertex-backend.ts:107`, `packages/cli/src/chat/vertex-backend.ts:116`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:934`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 

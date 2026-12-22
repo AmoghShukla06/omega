@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5305-5311`, `packages/core/src/models.ts:5527-5536`, `packages/core/src/models.ts:5260`, `packages/core/src/models.ts:5293-5295`, `packages/core/src/models.ts:7293-7313`, `packages/core/src/runtime.ts:12732-12741`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3285-3300`; readers: `packages/core/src/models.ts:5311-5317`, `packages/core/src/models.ts:5533-5542`, `packages/core/src/models.ts:5266`, `packages/core/src/models.ts:5299-5301`, `packages/core/src/models.ts:7299-7319`, `packages/core/src/runtime.ts:12732-12741`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 
@@ -367,7 +367,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2845-2864`, `packages/core/src/framework.ts:5099-5104`, `packages/core/src/framework.ts:5140-5163`, `packages/core/src/framework.ts:5166-5200`.
+`packages/core/src/types.ts:2846-2865`, `packages/core/src/framework.ts:5099-5104`, `packages/core/src/framework.ts:5140-5163`, `packages/core/src/framework.ts:5166-5200`.
 
 </details>
 
@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1726-1778`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1741-1793`).
 
 </details>
 

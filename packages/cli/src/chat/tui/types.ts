@@ -15,7 +15,9 @@ import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
 import type { ChatFailedTurnRecord, ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
 import type { ChatInputCostPreview } from "../input-cost-preview.js";
+import type { SocietyTreeStreamEvent } from "@omega/core";
 import type { SocietyTree } from "../../society/contract.js";
+import type { SocietyBoardEvent } from "@omega/studio-protocol";
 import type { RunningProcess } from "../process-registry.js";
 import type { ChatPermissionMode } from "../operator-state.js";
 import type { ChatRequestedModel } from "../session-model-label.js";
@@ -752,8 +754,12 @@ export interface TuiEventHandlers {
   onModelOptions(options: readonly TuiModelOption[]): void;
   /** Replace the visible transcript after a session edit or resume. */
   onTranscriptLoad?(messages: readonly TuiMessage[]): void;
+  /** Canonical SocietyTreeStreamEvent for the incremental board model. */
+  onSocietyBoardEvent?(event: SocietyBoardEvent): void;
   /** Society live tree update (Phase F) — fired per event during a society turn; undefined when no tree. */
   onSocietyTree?(tree: SocietyTree | undefined): void;
+  /** Canonical society stream event, preserved for board consumers before the legacy tree view is derived. */
+  onSocietyEvent?(event: SocietyTreeStreamEvent): void;
   /**
    * F2 — the command registry had no command for this dispatched slash line (its "Unknown command"
    * card is already on the way). Lets the TUI give a sentence that merely began with `/` back to the

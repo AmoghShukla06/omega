@@ -20,7 +20,7 @@
       "packages/browser-tools-provider/src/governed-agent.ts:386-408": [{ "text": "function normalizeDomainList(domains: readonly string[]): string[] {", "sha": "f75aa66f9259" }],
       "packages/browser-tools-provider/src/governed-agent.ts:42-47": [{ "text": "export const OMEGA_GOVERNED_BROWSER_TOOL_NAMES = [", "sha": "4f45049774fc" }],
       "packages/browser-tools-provider/src/index.ts:1026": [{ "text": "*    would eat prose — so it can be projected only where the NAME says it is one. The same class,", "sha": "e26aef5ceb10" }],
-      "packages/browser-tools-provider/src/index.ts:1078-1102": [{ "text": "readonly screenshotMediaOmissionReason?:", "sha": "596325b587ef" }],
+      "packages/browser-tools-provider/src/index.ts:1078-1102": [{ "text": "readonly screenshotMediaOmissionReason?:", "sha": "3578fc03f612" }],
       "packages/browser-tools-provider/src/index.ts:1675-1682": [{ "text": "* there until a human acts, so waiting on one buys nothing and charges the full budget to every navigation", "sha": "7fd2733e10d9" }],
       "packages/browser-tools-provider/src/index.ts:1742-1756": [{ "text": "if (policy === undefined) {", "sha": "0c0ac42ec3a6" }, { "text": "if (policy === undefined) {", "sha": "0c0ac42ec3a6" }],
       "packages/browser-tools-provider/src/index.ts:1771-1773": [{ "text": "this.originPolicyDenial(policy, url, \"route\", sessionId, route.request().resourceType()),", "sha": "365acebe0584" }],
@@ -40,7 +40,7 @@
       "packages/core/src/runtime.ts:7692-7747": [{ "text": "taskId: journalTaskId,", "sha": "6490eefb31a2" }],
       "packages/core/src/runtime.ts:7761-7809": [{ "text": "// Never restart a completed physical step. Only a safe media replay gets a companion", "sha": "773bcf43e69e" }],
       "packages/core/src/runtime.ts:7796-7853": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
-      "packages/core/src/types.ts:2797-2805": [{ "text": "* Anthropic's API and the provider sets neither `toolSearch` nor `toolChoiceControls`. Read only from own fields, and", "sha": "b673190a4785" }]
+      "packages/core/src/types.ts:2798-2806": [{ "text": "* Anthropic's API and the provider sets neither `toolSearch` nor `toolChoiceControls`. Read only from own fields, and", "sha": "b673190a4785" }]
     }
   }
 }

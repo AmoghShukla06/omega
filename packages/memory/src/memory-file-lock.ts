@@ -50,7 +50,7 @@ import { constants } from "node:fs";
 import { open, readFile, rename, rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { notifyDocumentPublished, refuseLinkedTarget, resolveStorePath, resolveStoreTarget, sweepOrphanedTempFiles, syncDirectory, writeSynced } from "./memory-file-durability.js";
+import { notifyDocumentPublished, refuseLinkedTarget, resolveStorePath, resolveStoreTarget, sweepOrphanedTempFiles, syncDirectory } from "./memory-file-durability.js";
 /** Age past which a lock file is assumed to belong to a stopped holder and is broken. */
 export const MEMORY_FILE_LOCK_STALE_MS = 10_000;
 /** Ceiling on waiting for a lock, so a wedged path fails loudly instead of hanging a caller forever. */
@@ -186,13 +186,13 @@ async function stillOwnsLock(lockPath: string, token: string): Promise<boolean> 
  * never keep a process alive, and every failure is swallowed: a heartbeat that cannot write is exactly the
  * stopped-holder case the age check exists to handle.
  */
-function startHeartbeat(lockPath: string): () => void {
-  const timer = setInterval(() => {
+function startHeartbeat(lockPath: string): () => Promise<void> {
+  let beat = Promise.resolve(); const timer = setInterval(() => {
     const now = new Date();
-    void utimes(lockPath, now, now).catch(() => undefined);
+    beat = utimes(lockPath, now, now).catch(() => undefined);
   }, MEMORY_FILE_LOCK_HEARTBEAT_MS);
   timer.unref?.();
-  return () => clearInterval(timer);
+  return () => { clearInterval(timer); return beat; }; // settled before the held directory is closed
 }
 
 /**
@@ -245,9 +245,9 @@ export async function writeFileExclusively(
     throw waitAborted(filePath, signal);
   }
   const key = await resolveStoreTarget(filePath, options.pinnedRoot === true); // a link at the document name is refused, and a pinned path must still lie in its root
-  const lockPath = lockPathFor(key);
   const timeoutMs = options.timeoutMs ?? MEMORY_FILE_LOCK_TIMEOUT_MS;
-  await withInProcessTurn(key, async () => {
+  await withInProcessTurn(key, () => inHeldDirectory(key, options.pinnedRoot === true, async (held) => { // the lock, the temp, the publish and the cleanup stay in one directory
+    const name = path.basename(key), target = held.entry(name), lockPath = lockPathFor(target);
     const deadline = Date.now() + timeoutMs;
     let delayMs = 1;
     for (;;) {
@@ -281,7 +281,7 @@ export async function writeFileExclusively(
         continue;
       }
 
-      let stopHeartbeat: (() => void) | undefined;
+      let stopHeartbeat: (() => Promise<void>) | undefined;
       let tmpPath: string | undefined;
       let createdTemp: string | undefined;
       try {
@@ -290,11 +290,11 @@ export async function writeFileExclusively(
         await handle.close();
         handle = undefined;
         stopHeartbeat = startHeartbeat(lockPath);
-        await sweepOrphanedTempFiles(key, MEMORY_FILE_LOCK_STALE_MS);
+        await sweepOrphanedTempFiles(target, MEMORY_FILE_LOCK_STALE_MS);
 
         const contents = await heldLockKey.run(key, build);
-        createdTemp = tmpPath = uniqueTempPath(key);
-        const written = await writeSyncedInPinnedRoot(tmpPath, contents, key, options.pinnedRoot === true); // a pinned root: the temp descriptor is verified to lie in it before a byte is written (r6 D1R-1)
+        createdTemp = tmpPath = uniqueTempPath(target);
+        const written = await writeSyncedInHeldDirectory(held, tmpPath, contents); // the temp descriptor is verified to lie in the held directory before a byte is written (r6 D1R-1)
 
         // THE OWNERSHIP CHECK. Everything above may have taken arbitrarily long — a stopped process
         // resumes here having been suspended for minutes. If the lock is no longer ours, another writer
@@ -317,14 +317,14 @@ export async function writeFileExclusively(
             { cause: signal.reason }
           );
         }
-        refuseLinkedTarget(key); verifyPinnedRootEntry(key, tmpPath, written); // the pinned root and the temp in it are re-verified immediately before the publish
-        await rename(tmpPath, key);
-        tmpPath = undefined; verifyPinnedRootEntry(key, key, written); // and the published name in the pinned root is the temp written above
+        refuseLinkedTarget(target); held.refuseMovedSync(); const before = held.identityOfSync(name); // the held directory is still the one its path names, immediately before the publish
+        await rename(tmpPath, target); // both names are looked up in the held directory (by path where the platform has no such lookup, see `HeldStoreDirectory`)
+        tmpPath = undefined; confirmPublished(held, name, before, options.pinnedRoot === true ? written : undefined); // and the published name in a pinned root is the temp written above
         notifyDocumentPublished(key);
-        await syncDirectory(path.dirname(key));
+        await syncDirectory(held.entry("."));
       } finally {
         if (createdTemp !== undefined) releaseStoreTemp(createdTemp);
-        stopHeartbeat?.();
+        await stopHeartbeat?.();
         if (handle !== undefined) {
           await handle.close().catch(() => undefined);
         }
@@ -339,7 +339,7 @@ export async function writeFileExclusively(
       }
       return;
     }
-  }, signal, filePath);
+  }), signal, filePath);
 }
 
 /**
@@ -349,17 +349,18 @@ export async function writeFileExclusively(
  */
 export async function writeFileAtomically(filePath: string, contents: string): Promise<void> {
   const target = await resolveStoreTarget(filePath);
-  const tmpPath = uniqueTempPath(target);
-  try {
-    await writeSynced(tmpPath, contents);
-    refuseLinkedTarget(target);
-    await rename(tmpPath, target);
-    notifyDocumentPublished(target);
-  } catch (error) {
-    await rm(tmpPath, { force: true });
-    throw error;
-  } finally { releaseStoreTemp(tmpPath); }
-  await syncDirectory(path.dirname(target));
+  await inHeldDirectory(target, false, async (held) => {
+    const name = path.basename(target), tmpPath = uniqueTempPath(held.entry(name));
+    try {
+      await writeSyncedInHeldDirectory(held, tmpPath, contents);
+      refuseLinkedTarget(held.entry(name)); const before = held.identityOfSync(name);
+      await rename(tmpPath, held.entry(name)); confirmPublished(held, name, before, undefined);
+      notifyDocumentPublished(target);
+    } catch (error) {
+      await rm(tmpPath, { force: true }); throw error;
+    } finally { releaseStoreTemp(tmpPath); }
+    await syncDirectory(held.entry("."));
+  });
 }
 
 /** The lock key (the document's real path) of the lock the running async context holds, while `build` runs. */
@@ -382,23 +383,25 @@ function heldTemp(temp: string): string {
   return temp;
 }
 
-// ---- r6 D1R-1: the publish of a pinned root re-verifies the root's (dev, ino) ----
-import { storeRootPin } from "./store-file-write.js";
+// ---- r6 D1R-1: a publish runs inside one held directory, and a pinned root must be the directory pinned at construction ----
+import { HeldStoreDirectory, StoreFileRefusedError, storeRootPin, type StoreEntryIdentity } from "./store-file-write.js";
+
+/** Run `write` with the directory of `key` held (`HeldStoreDirectory`). A pinned root must be the (dev, ino) `pinStoreFilePath` pinned at construction, else it is refused. */
+async function inHeldDirectory(key: string, pinnedRoot: boolean, write: (held: HeldStoreDirectory) => Promise<void>): Promise<void> {
+  const directory = path.dirname(key);
+  const held = HeldStoreDirectory.openSync(directory, (pinnedRoot ? storeRootPin(directory) : undefined) ?? null);
+  try { await write(held); } catch (error) { throw held.namedByPath(error); } finally { held.closeSync(); }
+}
 
 /**
- * Write the temp through a descriptor verified to lie in the store root pinned at construction (`pinStoreFilePath`), before any byte is written.
- * Without a pinned root this is `writeSynced`. Returns the temp's identity for the checks around the rename (undefined without a pin).
- * Node has no openat or renameat. Residual windows: a swap of the root between the open and the verification redirects the O_CREAT open (an empty temp
- * can be left in the other directory; no byte of the document reaches it); the rename resolves its two names one after the other, so a swap between
- * those lookups inside the kernel can move the temp out of the root, which the check after the rename reports as a refusal (the write did not land in
- * the store), not as a success.
+ * Create the temp in the held directory, exclusive and no-follow, and verify its descriptor lies there before any byte is written; then write and flush it.
+ * Returns the temp's identity for the check after the rename. By path (see `HeldStoreDirectory`) a swap between the open and the verification can leave
+ * an empty temp in the other directory; no byte of the document reaches it.
  */
-async function writeSyncedInPinnedRoot(tmpPath: string, contents: string, key: string, pinnedRoot: boolean): Promise<{ readonly dev: number; readonly ino: number } | undefined> {
-  const pin = pinnedRoot ? storeRootPin(path.dirname(key)) : undefined;
-  if (pin === undefined) { await writeSynced(tmpPath, contents); return undefined; }
+async function writeSyncedInHeldDirectory(held: HeldStoreDirectory, tmpPath: string, contents: string): Promise<StoreEntryIdentity> {
   const handle = await open(tmpPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
   try {
-    const identity = pin.verifyDescriptorSync(handle.fd, path.basename(tmpPath));
+    const identity = held.verifyOpenedSync(handle.fd, path.basename(tmpPath));
     // A null-prototype options object: Node reads `signal` from it, and an inherited one must not abort the write.
     await handle.writeFile(contents, Object.freeze(Object.assign(Object.create(null) as { encoding?: "utf8" }, { encoding: "utf8" as const })));
     await handle.sync();
@@ -408,10 +411,15 @@ async function writeSyncedInPinnedRoot(tmpPath: string, contents: string, key: s
   }
 }
 
-/** Throw `StoreFileRefusedError` unless the pinned root of `key` still matches its pin and holds `written` at the name of `entry`. No pin: no check. */
-function verifyPinnedRootEntry(key: string, entry: string, written: { readonly dev: number; readonly ino: number } | undefined): void {
+/**
+ * After the rename: throw `StoreFileRefusedError` unless the file landed in the held directory (`before`: what the name held). With `written` (a pinned
+ * root) the name must also hold exactly that file, and the root's path must still name the directory, so a success is a document a reader finds.
+ */
+function confirmPublished(held: HeldStoreDirectory, name: string, before: StoreEntryIdentity | undefined, written: StoreEntryIdentity | undefined): void {
+  held.refuseUnlandedSync(name, before);
   if (written === undefined) return;
-  storeRootPin(path.dirname(key))?.verifyEntrySync(path.basename(entry), written);
+  held.refuseMovedSync("confirm");
+  if (!held.holdsSync(name, written)) throw new StoreFileRefusedError("outside_store_root", "replace");
 }
 
 registerInProcessFileTurn(async (filePath, fn) => {

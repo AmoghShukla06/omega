@@ -179,7 +179,7 @@ OMEGA_LIVE_MATRIX=1 NEBIUS_API_KEY=<value> node --import tsx --test examples/doc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7006-7023`, `packages/core/src/models.ts:7217-7219`, `packages/core/src/models.ts:7248-7260`.
+`packages/core/src/models.ts:7012-7029`, `packages/core/src/models.ts:7223-7225`, `packages/core/src/models.ts:7254-7266`.
 
 </details>
 
@@ -197,7 +197,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6948-6969`, `packages/core/src/models.ts:7155-7203`, `packages/core/src/models.ts:10003-10007`, `packages/core/src/models.ts:10127-10149`. Responses-only option refusal: `packages/core/src/models.ts:7059-7079`, `packages/core/src/models.ts:7093-7095`, `packages/core/src/models.ts:7148-7150`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6954-6975`, `packages/core/src/models.ts:7161-7209`, `packages/core/src/models.ts:10009-10013`, `packages/core/src/models.ts:10133-10155`. Responses-only option refusal: `packages/core/src/models.ts:7065-7085`, `packages/core/src/models.ts:7099-7101`, `packages/core/src/models.ts:7154-7156`.
 
 </details>
 

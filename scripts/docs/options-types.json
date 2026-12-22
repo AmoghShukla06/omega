@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13880
+    "fields": 13893
   },
   "types": [
     {
@@ -9087,7 +9087,32 @@
         "signal",
         "clock",
         "runId",
-        "idGen"
+        "idGen",
+        {
+          "name": "maxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxDepth",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "admissionMaxChildren",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxAgents",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        },
+        {
+          "name": "maxRoles",
+          "from": "DelegateSocietyOptions",
+          "in": "packages/core/src/delegate-society-tool.ts"
+        }
       ]
     },
     {
@@ -10242,7 +10267,17 @@
         "circuitBreakerRounds",
         "circuitBreakerFailureRatio",
         "now",
-        "onProgress"
+        "onProgress",
+        {
+          "name": "runLimiter",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        },
+        {
+          "name": "blockReason",
+          "from": "ElasticSocietyOptions",
+          "in": "packages/core/src/elastic-society.ts"
+        }
       ]
     },
     {
@@ -18577,6 +18612,16 @@
           "name": "extractionModel",
           "from": "MemoryPolicy",
           "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "recallPlacement",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "alwaysKinds",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
         }
       ]
     },
@@ -20990,6 +21035,7 @@
         "loadTeam",
         "executeMember",
         "integrator",
+        "maxConcurrentSubtasks",
         "workerExecutorSpendLedgerId",
         "planner",
         "signal",
@@ -35993,6 +36039,7 @@
         "maxDepth",
         "maxWallClockMs",
         "getWorkBlockReason",
+        "control",
         "clock",
         "signal",
         "nowIso",
@@ -38108,6 +38155,7 @@
         "workerExecutorSpendLedgerId",
         "memberApproval",
         "memberTaskLifecycle",
+        "memberTaskControl",
         "onMemberEvent",
         "durableDispatch",
         "recordTo",
@@ -38138,6 +38186,11 @@
         },
         {
           "name": "debateStopOnConsensus",
+          "from": "SocietyRuntimeOptions",
+          "in": "packages/core/src/society-runtime.ts"
+        },
+        {
+          "name": "runLimiter",
           "from": "SocietyRuntimeOptions",
           "in": "packages/core/src/society-runtime.ts"
         }

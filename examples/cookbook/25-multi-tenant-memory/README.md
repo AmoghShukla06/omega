@@ -147,7 +147,7 @@ Recall copies the run's `userId` (as `ownerId`), `orgId` and `workspaceId` into 
 
 <details><summary>Source</summary>
 
-The recall query: `packages/core/src/contexts.ts:243-255`.
+The recall query: `packages/core/src/contexts.ts:242-254`.
 
 </details>
 

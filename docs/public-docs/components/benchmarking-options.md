@@ -750,7 +750,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:103-108`, `packages/core/src/baseline-bash-tools.ts:200-210`, `packages/core/src/personal-tools.ts:454-457`, `packages/core/src/personal-tools.ts:1273-1283`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
+`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:103-108`, `packages/core/src/baseline-bash-tools.ts:202-212`, `packages/core/src/personal-tools.ts:454-457`, `packages/core/src/personal-tools.ts:1273-1283`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
 
 </details>
 
@@ -1006,7 +1006,7 @@ In `verified` mode one `verifyCommand` checks the whole task at every node, so o
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4400-4415`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
+`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4492-4510`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
 
 </details>
 

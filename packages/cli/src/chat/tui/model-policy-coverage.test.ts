@@ -1,0 +1,613 @@
+import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { InMemoryMemoryStore } from "@omega/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { chatCommand } from "../../chat-command.js";
+import { forgetLocalServerProbes } from "../../connect/local-server-probe.js";
+import { setupCommand } from "../../setup-command.js";
+import { projectChatConfigPath } from "../config.js";
+import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
+import {
+  checkCurrentModelPolicy,
+  checkManagedModelPolicy,
+  setManagedSettingsSystemPathForTests,
+} from "../managed-settings.js";
+import { resolveChatStartupRuntime } from "../startup-runtime.js";
+import { createLiveTuiController } from "./live-controller.js";
+import type { ChatTuiController, TuiEventHandlers } from "./types.js";
+
+/**
+ * A provider-wide rule (`together/*`) covers every model of that provider, whatever the id looks like and however
+ * the session came to use it: a flag, a saved config, `--model auto`, a second model, or provider setup. Every
+ * request goes to a stub, so `sent` is the proof: `host|model` for each call that would have left the machine.
+ */
+const SLASH_MODEL = "meta-llama/Llama-3.3-70B-Instruct-Turbo"; // Together's default
+const deny = (...denylist: string[]) => ({ models: { denylist } });
+const allow = (...allowlist: string[]) => ({ models: { allowlist } });
+
+const roots: string[] = [];
+const controllers: ChatTuiController[] = [];
+afterEach(async () => {
+  setManagedSettingsSystemPathForTests(undefined);
+  forgetLocalServerProbes();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  for (const controller of controllers.splice(0)) {
+    if (controller.shutdown !== undefined) await controller.shutdown();
+    else controller.stop();
+  }
+  for (const root of roots.splice(0))
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+});
+
+function world(policy: object | string, extraEnv: Record<string, string> = {}, saved?: object) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "omega-model-policy-"));
+  roots.push(root);
+  const workspaceRoot = path.join(root, "ws");
+  const home = path.join(root, "home");
+  mkdirSync(workspaceRoot);
+  mkdirSync(home);
+  execFileSync("git", ["-C", workspaceRoot, "init", "--quiet"], { stdio: "ignore" });
+  const configFile = projectChatConfigPath(workspaceRoot);
+  if (saved !== undefined) {
+    mkdirSync(path.dirname(configFile), { recursive: true });
+    writeFileSync(configFile, JSON.stringify(saved));
+  }
+  const providersFile = path.join(root, "providers.json");
+  const corp = {
+    id: "corp",
+    label: "Corp",
+    kind: "openai-compatible",
+    baseUrl: "https://corp.test/v1",
+    apiKeyEnv: "CORP_KEY",
+    defaultModel: "corp-default",
+    models: ["corp-default", "corp-other"],
+  };
+  writeFileSync(providersFile, JSON.stringify({ providers: [corp] }), { mode: 0o600 });
+  const policyFile = path.join(root, "managed-settings.json");
+  writeFileSync(policyFile, typeof policy === "string" ? policy : JSON.stringify(policy));
+  setManagedSettingsSystemPathForTests(policyFile);
+  vi.stubEnv("OMEGA_HOME", home);
+  const env = {
+    PATH: process.env.PATH,
+    HOME: root,
+    OMEGA_HOME: home,
+    OMEGA_PROVIDERS_FILE: providersFile,
+    CORP_KEY: "corp-stub",
+    TOGETHER_API_KEY: "together-stub",
+    OLLAMA_HOST: "http://ollama.test:11434",
+    OMEGA_TELEMETRY: "0",
+    OMEGA_MODELS_DEV_REFRESH: "0",
+    OMEGA_NO_UPDATE_CHECK: "1",
+    ...extraEnv,
+  } as NodeJS.ProcessEnv;
+  const sent: string[] = [];
+  const down: { host?: string } = {}; // a host that answers 503 to every model call
+  const fetchStub = (async (target: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(target instanceof Request ? target.url : String(target));
+    if (url.pathname.endsWith("/api/tags"))
+      return Response.json({ models: [{ name: "local-stub:latest" }] });
+    if (typeof init?.body !== "string") return Response.json({ data: [] });
+    const { model, stream } = JSON.parse(init.body) as { model: string; stream?: boolean };
+    sent.push(`${url.host}|${model}`);
+    if (url.host === down.host)
+      return Response.json({ error: { message: "overloaded" } }, { status: 503 });
+    const message = { role: "assistant", content: "STUB" };
+    return stream === true
+      ? new Response(
+          `data: ${JSON.stringify({ model, choices: [{ index: 0, delta: message, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        )
+      : Response.json({ model, choices: [{ index: 0, message, finish_reason: "stop" }] });
+  }) as typeof fetch;
+  vi.stubGlobal("fetch", fetchStub);
+
+  /** `omega chat` in line mode: one prompt, or typed lines when `lines` is given. */
+  const line = async (args: readonly string[], lines?: Iterable<string>, prompt = "hello") => {
+    const out: string[] = [];
+    async function* stdin() {
+      yield* lines ?? [];
+    }
+    const code = await chatCommand(
+      [...(lines === undefined ? [prompt] : []), ...args, "--no-tui", "--no-onboarding", "--lean"],
+      {
+        stdout: { write: (text: string) => (out.push(text), true) },
+        ...(lines !== undefined ? { stdin: stdin() } : {}),
+        isTty: false,
+        workspace: workspaceRoot,
+        fetch: fetchStub,
+        env,
+      },
+    );
+    return { code, out: out.join("") };
+  };
+  const tui = async (args: readonly string[]) => {
+    const messages: string[] = [];
+    const busy: boolean[] = [];
+    const handlers: TuiEventHandlers = {
+      onMessage: (message) => void messages.push(message.text),
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: (status) => {
+        if (status.busy !== undefined) busy.push(status.busy);
+      },
+      onApproval: () => {},
+      onModelOptions: () => {},
+      onSocietyTree: () => {},
+      onExit: () => {},
+    };
+    const controller = createLiveTuiController({
+      io: { memory: new InMemoryMemoryStore(), workspace: workspaceRoot, fetch: fetchStub, env },
+      args: [...args, "--no-society-auto", "--lean"],
+      workspaceRoot,
+    });
+    controllers.push(controller);
+    await controller.start(handlers);
+    const settled = () => busy.includes(true) && busy.at(-1) === false;
+    return { controller, said: () => messages.join("\n"), settled };
+  };
+  const setup = async () => {
+    const out: string[] = [];
+    const write = (text: string) => (out.push(text), true);
+    const answers = ["ollama", ""];
+    const code = await setupCommand([], {
+      stdout: { write },
+      stderr: { write },
+      isTty: true,
+      prompt: async () => answers.shift() ?? "",
+      fetch: fetchStub,
+      env,
+      workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    return { code, out: out.join(""), saved: existsSync(path.join(home, "config.json")) };
+  };
+  const project = (): unknown =>
+    existsSync(configFile) ? JSON.parse(readFileSync(configFile, "utf8")) : undefined;
+  /** What the administrator's file says from now on. */
+  const setPolicy = (next: object | string) =>
+    writeFileSync(policyFile, typeof next === "string" ? next : JSON.stringify(next));
+  return { env, root, workspaceRoot, sent, down, line, tui, setup, project, setPolicy };
+}
+
+describe("provider-wide model rules", () => {
+  for (const model of [SLASH_MODEL, "plain-model"]) {
+    for (const rule of [
+      "together/*",
+      "together:*",
+      `together/${model}`,
+      `together:${model}`,
+      "Together/*",
+    ]) {
+      it(`${rule} covers ${model} on together, and only there`, () => {
+        expect(checkManagedModelPolicy(deny(rule), model, "together").allowed).toBe(false);
+        expect(checkManagedModelPolicy(allow(rule), model, "together").allowed).toBe(true);
+        expect(checkManagedModelPolicy(deny(rule), model, "corp").allowed).toBe(true);
+        expect(checkManagedModelPolicy(allow(rule), model, "corp").allowed).toBe(false);
+      });
+    }
+  }
+
+  it("keeps matching a slash id by its own prefix, and never by part of a provider name", () => {
+    expect(
+      checkManagedModelPolicy(deny("openai:gpt-5-mini"), "openai/gpt-5-mini", "gateway").allowed,
+    ).toBe(false);
+    expect(
+      checkManagedModelPolicy(deny("openai/*"), "openai/gpt-5-mini", "openrouter").allowed,
+    ).toBe(false);
+    expect(checkManagedModelPolicy(deny("together/*"), SLASH_MODEL, "together-eu").allowed).toBe(
+      true,
+    );
+    expect(checkManagedModelPolicy(deny("meta-llama"), SLASH_MODEL, "together").allowed).toBe(true);
+  });
+
+  it("drops only the provider's own name from an id", () => {
+    expect(
+      checkManagedModelPolicy(deny("meta-llama/*"), `together/${SLASH_MODEL}`, "together").allowed,
+    ).toBe(false);
+    expect(checkManagedModelPolicy(deny("gpt-5"), "together:gpt-5", "together").allowed).toBe(
+      false,
+    );
+    expect(checkManagedModelPolicy(deny("gpt-5"), "openai/gpt-5", "openrouter").allowed).toBe(true);
+  });
+
+  it("refuses every model while the managed settings file cannot be read", () => {
+    const { env } = world("{ not json");
+    expect(checkCurrentModelPolicy(env, "corp-default", "corp").allowed).toBe(false);
+  });
+});
+
+describe("chat startup names the provider the session sends to", () => {
+  const launches: [string, readonly string[], object | undefined, string, string][] = [
+    [
+      "--backend together",
+      ["--backend", "together"],
+      undefined,
+      "together",
+      `api.together.xyz|${SLASH_MODEL}`,
+    ],
+    [
+      "a --model together/... route",
+      ["--model", `together/${SLASH_MODEL}`],
+      undefined,
+      "together",
+      `api.together.xyz|${SLASH_MODEL}`,
+    ],
+    [
+      "a saved custom provider",
+      [],
+      { backend: "corp", model: "corp-default" },
+      "corp",
+      "corp.test|corp-default",
+    ],
+    [
+      "--model over a saved backend",
+      ["--model", SLASH_MODEL],
+      { backend: "together" },
+      "together",
+      `api.together.xyz|${SLASH_MODEL}`,
+    ],
+  ];
+  for (const [name, args, saved, provider, request] of launches) {
+    it(`${name}: refused by a denylist, sent under an allowlist`, async () => {
+      const denied = world(deny(`${provider}/*`), {}, saved);
+      const refused = await denied.line(args);
+      expect(refused.code).toBe(2);
+      expect(refused.out).toContain("Blocked by managed settings");
+      expect(denied.sent).toEqual([]);
+
+      const allowed = world(allow(`${provider}/*`), {}, saved);
+      expect((await allowed.line(args)).code).toBe(0);
+      expect(new Set(allowed.sent)).toEqual(new Set([request]));
+
+      const elsewhere = world(allow("anthropic/*"), {}, saved);
+      expect((await elsewhere.line(args)).code).toBe(2);
+      expect(elsewhere.sent).toEqual([]);
+    }, 60_000);
+  }
+
+  it("a --model together/... route follows a rule for the bare model id", async () => {
+    const args = ["--model", `together/${SLASH_MODEL}`];
+    for (const rule of ["meta-llama/*", SLASH_MODEL, "together:meta-llama/*"]) {
+      const denied = world(deny(rule));
+      expect((await denied.line(args)).code, rule).toBe(2);
+      expect((await denied.tui(args)).said(), rule).toContain("Blocked by managed settings");
+      expect(denied.sent).toEqual([]);
+      const allowed = world(allow(rule));
+      expect((await allowed.line(args)).code, rule).toBe(0);
+      expect(new Set(allowed.sent)).toEqual(new Set([`api.together.xyz|${SLASH_MODEL}`]));
+    }
+  }, 60_000);
+
+  it("a provider nickname in --model is checked as the provider it means", async () => {
+    const chat = world(deny("together/meta-llama/*"));
+    expect((await chat.line(["--model", `togetherai/${SLASH_MODEL}`])).code).toBe(2);
+    expect(chat.sent).toEqual([]);
+  }, 60_000);
+
+  it("--model auto starts on no model of a denied provider", async () => {
+    const chat = world(deny("together/*"));
+    expect((await chat.line(["--model", "auto"])).code).toBe(2);
+    expect(chat.sent).toEqual([]);
+  }, 60_000);
+
+  it("the full-screen chat checks a saved custom provider too", async () => {
+    const saved = { backend: "corp", model: "corp-default" };
+    const denied = await world(deny("corp/*"), {}, saved).tui([]);
+    expect(denied.said()).toContain("Blocked by managed settings");
+    const allowed = await world(allow("corp/*"), {}, saved).tui([]);
+    expect(allowed.said()).not.toContain("Blocked by managed settings");
+  }, 60_000);
+
+  it("knows a provider that was picked because of the environment", async () => {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const chat = world(deny("vertex/*"));
+    const keyFile = path.join(chat.root, "service-account.json");
+    writeFileSync(
+      keyFile,
+      JSON.stringify({
+        client_email: "stub@project-a.iam.gserviceaccount.com",
+        private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+        project_id: "project-a",
+      }),
+    );
+    const routes = [
+      ["vertex/*", [], { GOOGLE_APPLICATION_CREDENTIALS: keyFile }],
+      [
+        "xai/*",
+        ["--model", "grok/grok-4"],
+        { AGENTCC_API_KEY: "sk-agentcc-test-fixture-12345678" },
+      ],
+      [
+        "gateway/*",
+        ["--model", "futureagi:openai/gpt-5-mini"],
+        { AGENTCC_API_KEY: "sk-agentcc-test-fixture-12345678" },
+      ],
+      [
+        "gateway/*",
+        [],
+        {
+          OMEGA_CHAT_LIVE: "1",
+          OMEGA_MODEL_BASE_URL: "https://gw.test/v1",
+          OMEGA_MODEL_API_KEY: "gateway-stub",
+        },
+      ],
+    ] as const;
+    for (const [rule, args, extra] of routes) {
+      const env = { ...chat.env, ...extra };
+      const startup = await resolveChatStartupRuntime([...args], {
+        env,
+        workspace: chat.workspaceRoot,
+      });
+      if (!startup.ok)
+        throw new Error(
+          `startup failed for ${args.join(" ")}: ${JSON.stringify(startup).slice(0, 600)}`,
+        );
+      const input = {
+        args,
+        workspaceRoot: chat.workspaceRoot,
+        env,
+        resolvedModel: startup.runtime.model,
+        started: startup.runtime,
+      };
+      writeFileSync(path.join(chat.root, "managed-settings.json"), JSON.stringify(deny(rule)));
+      expect(evaluateChatManagedLaunchPolicy(input), `${rule} ${args.join(" ")}`).toMatchObject({
+        ok: false,
+      });
+      writeFileSync(path.join(chat.root, "managed-settings.json"), JSON.stringify(allow(rule)));
+      expect(evaluateChatManagedLaunchPolicy(input), `${rule} ${args.join(" ")}`).toMatchObject({
+        ok: true,
+      });
+    }
+  }, 60_000);
+
+  it("decides before startup whatever a saved backend cannot change", () => {
+    const early = (policy: object, args: readonly string[]) => {
+      const { env, workspaceRoot } = world(policy);
+      return evaluateChatManagedLaunchPolicy({ args, workspaceRoot, env, preflightOnly: true }).ok;
+    };
+    expect(early(allow("together/*"), ["--model", SLASH_MODEL])).toBe(true);
+    expect(early(allow("together/*"), ["--backend", "corp", "--model", SLASH_MODEL])).toBe(false);
+    expect(early(allow("claude-*"), ["--model", "gpt-5"])).toBe(false);
+    expect(
+      early({ models: { allowlist: ["together/*"], denylist: [SLASH_MODEL] } }, [
+        "--model",
+        SLASH_MODEL,
+      ]),
+    ).toBe(false);
+  });
+});
+
+describe("a model other than the one the chat started on", () => {
+  it("auto model keeps the current model when its pick is denied", async () => {
+    const prompt =
+      "fix the race condition in the scheduler, refactor the module and prove it with tests";
+    const keys = { GROQ_API_KEY: "groq-stub", DEEPSEEK_API_KEY: "deepseek-stub" };
+    const free = world({}, keys);
+    await free.line(["--model", "auto"], undefined, prompt);
+    const pick = free.sent.at(-1)!;
+    expect(pick).toContain("api.deepseek.com|"); // the turn moved away from the model the chat started on
+
+    const chat = world(deny("deepseek/*"), keys);
+    const turn = await chat.line(["--model", "auto"], undefined, prompt);
+    expect(turn.code).toBe(0);
+    expect(turn.out).toContain("(kept ");
+    expect(chat.sent.length).toBeGreaterThan(0);
+    expect(chat.sent.filter((request) => request.startsWith("api.deepseek.com"))).toEqual([]);
+  }, 60_000);
+
+  it("the second model of a one-shot run is not called when the policy refuses it", async () => {
+    const second = {
+      OMEGA_FUSION_MODEL: "side-model",
+      OMEGA_FUSION_BASE_URL: "https://side.test/v1",
+      OMEGA_FUSION_API_KEY: "side-stub",
+    };
+    const free = world({}, second);
+    await free.line(["--backend", "corp"]);
+    expect(free.sent).toContain("side.test|side-model");
+    for (const policy of [deny("side-model"), allow("corp/*")]) {
+      const chat = world(policy, second);
+      const run = await chat.line(["--backend", "corp"]);
+      expect(run.code).toBe(0);
+      expect(run.out).toContain("STUB"); // the first model's answer stands
+      expect(run.out).toMatch(
+        /error=Model "side-model" is (blocked|not permitted) by managed policy/u,
+      );
+      expect(new Set(chat.sent)).toEqual(new Set(["corp.test|corp-default"]));
+    }
+  }, 60_000);
+
+  it("/model on a custom provider follows a rule for that provider", async () => {
+    const chat = world(allow("corp/*"));
+    const { controller, said } = await chat.tui(["--backend", "corp"]);
+    controller.dispatchSlash!("/model corp-other");
+    await vi.waitFor(() => expect(said()).toMatch(/status\s*: switched/u), { timeout: 10_000 });
+  }, 60_000);
+});
+
+describe("choosing a provider saves nothing the policy refuses", () => {
+  for (const [name, policy] of [
+    ["denied", deny("together/*")],
+    ["not on the allowlist", allow("corp/*")],
+  ] as const) {
+    it(`/getstarted use, line mode: ${name}`, async () => {
+      const chat = world(policy);
+      const typed = await chat.line(
+        ["--backend", "corp"],
+        ["/getstarted use together", "/getstarted use together --json", "/exit"],
+      );
+      expect(typed.out).toContain("Together AI was not selected.");
+      expect(typed.out).toContain('"status":"blocked-by-policy"');
+      expect(typed.out).not.toMatch(/ready to use|provider-set/u);
+      expect(chat.project()).toBeUndefined();
+    }, 60_000);
+
+    it(`/getstarted use, full-screen chat: ${name}`, async () => {
+      const chat = world(policy);
+      const { controller, said } = await chat.tui(["--backend", "corp"]);
+      controller.dispatchSlash!("/getstarted use together");
+      await vi.waitFor(() => expect(said()).toContain("Together AI was not selected."), {
+        timeout: 10_000,
+      });
+      expect(said()).not.toContain("ready to use");
+      expect(chat.project()).toBeUndefined();
+    }, 60_000);
+  }
+
+  it("/getstarted use still saves an allowed provider", async () => {
+    const chat = world(allow("corp/*", "together/*"));
+    const typed = await chat.line(["--backend", "corp"], ["/getstarted use together", "/exit"]);
+    expect(typed.out).toContain("ready to use");
+    expect(chat.project()).toMatchObject({ backend: "together", model: SLASH_MODEL });
+  }, 60_000);
+
+  it("/getstarted use claude-code answers to rules for Anthropic", async () => {
+    const chat = world(deny("anthropic/*"));
+    const typed = await chat.line(["--backend", "corp"], ["/getstarted use claude-code", "/exit"]);
+    expect(typed.out).toContain("was not selected.");
+    expect(chat.project()).toBeUndefined();
+  }, 60_000);
+
+  it("omega setup refuses a local server's model, and saves it when it is allowed", async () => {
+    for (const policy of [deny("ollama/*"), allow("corp/*"), "{ not json"]) {
+      const refused = await world(policy, { TOGETHER_API_KEY: "" }).setup();
+      expect(refused).toMatchObject({ code: 1, saved: false });
+      expect(refused.out).toMatch(/managed (policy|settings).*Nothing saved\./u);
+      forgetLocalServerProbes();
+    }
+    expect(await world(allow("ollama/*"), { TOGETHER_API_KEY: "" }).setup()).toMatchObject({
+      code: 0,
+      saved: true,
+    });
+  }, 60_000);
+});
+
+describe("each way to a model reads the policy at that moment", () => {
+  const OTHER = "corp.test|corp-other";
+  const blocked = /managed policy|managed settings failed closed/iu;
+  const cases: [string, object | string][] = [
+    ["a denied model", deny("corp-other", "other-model", "openrouter/*", "ollama/*")],
+    ["every model while the settings cannot be read", "{ not json"],
+  ];
+
+  it.each(cases)(
+    "/model in the full-screen chat refuses %s",
+    async (_name, policy) => {
+      const chat = world({});
+      const { controller, said } = await chat.tui(["--backend", "corp"]);
+      chat.setPolicy(policy);
+      controller.dispatchSlash!("/model corp-other");
+      await vi.waitFor(() => expect(said()).toMatch(blocked), { timeout: 10_000 });
+      expect(said()).not.toMatch(/status\s*: switched/u);
+      expect(chat.sent).not.toContain(OTHER);
+    },
+    60_000,
+  );
+
+  const lineSwitch = async (backend: string, target: string, policy?: object | string) => {
+    const chat = world({});
+    function* typed() {
+      yield "hello";
+      if (policy !== undefined) chat.setPolicy(policy);
+      yield `/model ${target}`;
+      yield "hello again";
+    }
+    const { out } = await chat.line(["--backend", backend], typed());
+    return { out, models: chat.sent.map((call) => call.slice(call.indexOf("|") + 1)) };
+  };
+
+  it("/model in line mode switches when the policy allows it", async () => {
+    const { out, models } = await lineSwitch("together", "other-model");
+    expect(models, out).toContain("other-model");
+  }, 60_000);
+
+  it.each(cases)(
+    "/model in line mode refuses %s",
+    async (_name, policy) => {
+      const { out, models } = await lineSwitch("together", "other-model", policy);
+      expect(out).toMatch(blocked);
+      expect(models).toContain(SLASH_MODEL);
+      expect(models).not.toContain("other-model");
+    },
+    60_000,
+  );
+
+  it("/model in line mode never switches a custom provider, whatever the policy", async () => {
+    const { out, models } = await lineSwitch("corp", "corp-other");
+    expect(out).toMatch(/not-switchable/u);
+    expect(models).toContain("corp-default");
+    expect(models).not.toContain("corp-other");
+  }, 60_000);
+
+  it.each(cases)(
+    "--model at launch refuses %s",
+    async (_name, policy) => {
+      const chat = world(policy);
+      const { code, out } = await chat.line(["--backend", "corp", "--model", "corp-other"]);
+      expect(code, out).toBe(2);
+      expect(out).toMatch(blocked);
+      expect(chat.sent).toEqual([]);
+    },
+    60_000,
+  );
+
+  it.each(cases)(
+    "omega setup on a local server refuses %s and saves nothing",
+    async (_name, policy) => {
+      const chat = world(policy, { TOGETHER_API_KEY: "" });
+      const { code, out, saved } = await chat.setup();
+      expect(code, out).not.toBe(0);
+      expect(out).toMatch(blocked);
+      expect(saved).toBe(false);
+    },
+    60_000,
+  );
+
+  const failOver = async (policy?: object | string) => {
+    const chat = world(
+      {},
+      {
+        OPENROUTER_API_KEY: "openrouter-stub",
+        TOGETHER_API_KEY: "",
+        OLLAMA_HOST: "http://127.0.0.1:9",
+      },
+    );
+    const { controller, said, settled } = await chat.tui([
+      "--backend",
+      "corp",
+      "--max-retries",
+      "2",
+    ]);
+    controller.setWorkflowMode?.("direct");
+    if (policy !== undefined) chat.setPolicy(policy);
+    chat.down.host = "corp.test";
+    controller.submit("hello");
+    await vi.waitFor(() => expect(settled(), said()).toBe(true), { timeout: 40_000 });
+    return {
+      said,
+      sent: chat.sent,
+      other: chat.sent.filter((call) => !call.startsWith("corp.test|")),
+    };
+  };
+
+  it("a provider that fails hands the turn to another when the policy allows it", async () => {
+    const { said, other } = await failOver();
+    expect(other.join(), said()).toContain("openrouter.ai|");
+    expect(said()).toContain("switched to OpenRouter");
+  }, 60_000);
+
+  it.each(cases)(
+    "a provider that fails never hands the turn to %s",
+    async (_name, policy) => {
+      const { said, sent, other } = await failOver(policy);
+      expect(sent.length, said()).toBeGreaterThan(0);
+      expect(other).toEqual([]);
+      expect(said()).not.toContain("switched to");
+    },
+    60_000,
+  );
+});

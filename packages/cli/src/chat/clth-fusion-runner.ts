@@ -242,6 +242,9 @@ export async function executeClthFusionPhase2(
                 )
               : raw;
           })();
+    // The second model is held to the same admin policy as the chat's own. Building it sent nothing.
+    const policy = checkCurrentModelPolicy(input.env, config.model);
+    if (!policy.allowed) throw new Error(policy.reason);
 
     const baseProvider = input.meterProvider?.(phaseProvider) ?? phaseProvider;
     const providers = new ProviderRegistry();
@@ -343,3 +346,6 @@ export async function executeClthFusionPhase2(
     telemetry
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { checkCurrentModelPolicy } from "./managed-settings.js";

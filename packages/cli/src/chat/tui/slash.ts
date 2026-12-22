@@ -1671,13 +1671,14 @@ function keymapVimAction(argv: readonly string[]): TuiSlashAction | undefined {
 }
 
 /**
- * OT-FIX-TUI-2 — `/import <path>` (a first argument holding `/`, `.`, `\` or `~`) and `/import status` are
- * the line-mode `/import`: a workspace file loaded into the next prompt, or the Claude/Codex/AGENTS import
- * setup. They go to the backend as typed; they used to become a world import of a "tool" named like the path.
+ * OT-FIX-TUI-2 — `/import <path>` (a first argument holding `/`, `.`, `\` or `~`), `/import status` and
+ * `/import <claude|codex> memory` are the line-mode `/import`: a workspace file loaded into the next prompt, the
+ * Claude/Codex/AGENTS import setup, or their auto-memory. They go to the backend as typed; they used to become a world import of a "tool" named like the path.
  */
 function isLineModeImportArgument(words: readonly string[]): boolean {
   const first = words[0];
   if (first === undefined) return false;
+  if (words[1]?.toLowerCase() === "memory") return ["claude", "codex"].includes(first.toLowerCase());
   return /[.\/\\~]/.test(first) || (words.length === 1 && first.toLowerCase() === "status");
 }
 

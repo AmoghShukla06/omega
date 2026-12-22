@@ -2995,6 +2995,26 @@ export interface AgentContractVersion {
 }
 
 // @public
+export interface AgentControl {
+    // (undocumented)
+    readonly action: "steered";
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly receipt: AgentControlReceipt;
+    // (undocumented)
+    readonly scope: "member";
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public
+export interface AgentControlReceipt {
+    readonly noteLength: number;
+    readonly noteSha256: string;
+}
+
+// @public
 export interface AgentDefinition {
     // (undocumented)
     readonly approvals?: AgentDefinitionApprovals;
@@ -3513,6 +3533,8 @@ export interface AgentInteractionEvent {
     // (undocumented)
     readonly contextLease?: ContextLease;
     // (undocumented)
+    readonly control?: AgentControl;
+    // (undocumented)
     readonly decision?: AgentSocietyDecision;
     // (undocumented)
     readonly deliberation?: AgentDeliberationContribution;
@@ -3535,7 +3557,7 @@ export interface AgentInteractionEvent {
 }
 
 // @public (undocumented)
-export type AgentInteractionEventKind = "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
+export type AgentInteractionEventKind = "agent.message.sent" | "agent.control" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
 
 // @public (undocumented)
 export function agentInteractionEventToJson(event: AgentInteractionEvent): JsonObject;
@@ -14821,7 +14843,7 @@ export interface BuildFreshStartBriefInput {
 export function buildGapFeedbackPrompt(gaps: readonly string[]): string;
 
 // @public
-export function buildGrepArgs(request: GrepToolRequest): GrepArgumentPlan;
+export function buildGrepArgs(request: GrepToolRequest, protection?: GrepProtection): GrepArgumentPlan;
 
 // @public
 export function buildInterpretationExtractionPrompt(instruction: string): readonly PromptMessage[];
@@ -25779,6 +25801,9 @@ export function createSocietyPhaseTiming(sink: TraceSink | undefined, societyId:
 export function createSocietyPostgresStore(options: SocietyPostgresStoreOptions): SocietyPersistenceStore;
 
 // @public
+export function createSocietyProgressCoalescer(emit: (event: SocietyMemberEvent) => void): SocietyProgressCoalescer;
+
+// @public
 export function createSocietyRateGovernor(options: {
     readonly ratePerSecond: number;
     readonly burstCapacity?: number;
@@ -25789,6 +25814,9 @@ export function createSocietyRateGovernor(options: {
 export function createSocietyReceiptCarryLedger(prior?: unknown): SocietyReceiptCarryLedger;
 
 // @public
+export function createSocietyRunLimiter(size: number): SocietyRunLimiter;
+
+// @public
 export function createSocietyScheduler(input: SocietySchedulerInput): SocietyScheduler;
 
 // @public
@@ -25796,6 +25824,11 @@ export function createSocietySqliteStore(options: SocietySqliteStoreOptions): So
 
 // @public
 export function createSocietyTopicRouter(options?: SocietyTopicRouterOptions): SocietyTopicRouter;
+
+// @public
+export function createSocietyTreeControl(options?: {
+    readonly actor?: string;
+}): SocietyTreeControl;
 
 // @public
 export function createSocietyWorkDirectoryCopy(snapshot: SocietyWorkDirectorySnapshot, options: ResolvedSocietyMemberWorkDirectoryOptions, now?: () => number): Promise<SocietyWorkDirectoryCopy>;
@@ -26550,6 +26583,9 @@ export function currentGeneratedArtifactSchemaVersion(kind?: OmegaSchemaArtifact
 
 // @public
 export function currentModelStreamForward(): ModelStreamForward | undefined;
+
+// @public
+export function currentSocietyRunLimiter(): SocietyRunLimiter | undefined;
 
 // @public
 export function currentStreamWriterScope(): StreamWriterScope | undefined;
@@ -28652,6 +28688,15 @@ export interface DelegateSocietyOptions {
 }
 
 // @public
+export interface DelegateSocietyOptions {
+    readonly admissionMaxChildren?: number;
+    readonly admissionMaxDepth?: number;
+    readonly maxAgents?: number;
+    readonly maxDepth?: number;
+    readonly maxRoles?: number;
+}
+
+// @public
 export type DelegateSocietySpecialistRole = typeof DELEGATE_SOCIETY_SPECIALIST_ROLES[number];
 
 // @public
@@ -30266,6 +30311,7 @@ export class DockerSandbox implements Sandbox {
     readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array>;
     realPath(filePath: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined>;
     writeFile(filePath: string, content: string): Promise<void>;
     writeFileBytes(filePath: string, content: Uint8Array): Promise<void>;
 }
@@ -31545,6 +31591,12 @@ export interface ElasticSocietyOptions {
         signal?: AbortSignal;
     }) => Promise<string>;
     readonly verify: () => Promise<ElasticVerdict>;
+}
+
+// @public
+export interface ElasticSocietyOptions {
+    readonly blockReason?: () => string | undefined;
+    readonly runLimiter?: SocietyRunLimiter;
 }
 
 // @public
@@ -38587,6 +38639,11 @@ export interface GrepArgumentPlan {
 // @public
 export type GrepOutputMode = "content" | "files" | "count";
 
+// @public
+export interface GrepProtection {
+    readonly ripgrepGlobs: readonly string[];
+}
+
 // @public (undocumented)
 export interface GrepToolRequest {
     readonly context?: number;
@@ -45473,6 +45530,9 @@ export function listAgentProcessDescendants(kernel: AgentProcessKernel, id: stri
 // @public
 export function listAgentProcessRoots(kernel: AgentProcessKernel): readonly AgentProcessRecord[];
 
+// @public
+export function listAlwaysKindRecords(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], kinds: readonly MemoryKind[], identity: MemoryIdentity, queryText: string): Promise<MemoryRecord[]>;
+
 // @public (undocumented)
 export function listBuiltInPersonalTools(filter?: BuiltInPersonalToolFilter): BuiltInPersonalToolDefinition[];
 
@@ -45484,13 +45544,7 @@ export function listBuiltInPromotionRules(): readonly {
 }[];
 
 // @public
-export function listLearnedStandingRules(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], identity: {
-    readonly agentId?: string;
-    readonly ownerId?: string;
-    readonly orgId?: string;
-    readonly workspaceId?: string;
-    readonly sessionId?: string;
-}, queryText: string): Promise<MemoryRecord[]>;
+export function listLearnedStandingRules(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], identity: MemoryIdentity, queryText: string): Promise<MemoryRecord[]>;
 
 // @public
 export function listOmegaConnectors(filter?: OmegaConnectorFilter): readonly OmegaConnectorDefinition[];
@@ -46047,6 +46101,7 @@ export class LocalSandbox implements Sandbox {
     readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array>;
     realPath(filePath: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined>;
     // (undocumented)
     suggestReadPaths(filePath: string): Promise<readonly string[]>;
     writeFile(filePath: string, content: string): Promise<void>;
@@ -49855,6 +49910,15 @@ export interface MemoryFilesToolOptions {
 export { MemoryGistRescue }
 
 // @public
+type MemoryIdentity = {
+    readonly agentId?: string;
+    readonly ownerId?: string;
+    readonly orgId?: string;
+    readonly workspaceId?: string;
+    readonly sessionId?: string;
+};
+
+// @public
 export function memoryImperativeTurn(query: string): boolean;
 
 export { MemoryJoinCompletion }
@@ -50048,7 +50112,7 @@ export interface MemoryToolsOptions {
         readonly search?: string;
     };
     readonly queryMorphology?: boolean;
-    readonly scope?: "user" | "workspace";
+    readonly scope?: "user" | "workspace" | "agent";
     readonly searchScopes?: readonly MemoryScope[];
     readonly store: MemoryStore;
 }
@@ -54272,6 +54336,7 @@ export interface NamedTeamRunOptions {
     readonly loadTeam: (teamId: string, input: {
         readonly signal?: AbortSignal;
     }) => Promise<NamedTeamSnapshot | null | undefined>;
+    readonly maxConcurrentSubtasks?: number;
     // (undocumented)
     readonly onModelStreamEvent?: NamedTeamModelStreamHandler;
     readonly planner: {
@@ -54341,7 +54406,7 @@ export interface NamedTeamToolsOptions {
     readonly create?: boolean;
     readonly delete?: boolean;
     readonly members: readonly SocietyCandidate[];
-    readonly run?: Pick<NamedTeamRunOptions, "executeMember" | "planner" | "limits" | "integrator" | "workerExecutorSpendLedgerId">;
+    readonly run?: Pick<NamedTeamRunOptions, "executeMember" | "planner" | "limits" | "integrator" | "maxConcurrentSubtasks" | "workerExecutorSpendLedgerId">;
     readonly scope: NamedTeamScope;
     readonly store: NamedTeamStore;
     readonly update?: boolean;
@@ -84344,6 +84409,7 @@ export interface RunSocietyTreeOptions {
     readonly beforeNode?: (input: SocietyNodeLifecycleInput) => void | Promise<void>;
     readonly childPolicy?: SocietyTreeChildPolicy;
     readonly clock?: () => number;
+    readonly control?: SocietyTreeControl;
     readonly getWorkBlockReason?: () => string | undefined;
     readonly idGen?: () => string;
     readonly initialSubSocietyCharters?: readonly Charter[];
@@ -85352,6 +85418,7 @@ export interface Sandbox {
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
     readonly toolOutputDir?: string;
     writeFile(path: string, content: string): Promise<void>;
@@ -86052,6 +86119,13 @@ export class SandboxProtectedPathMutationError extends Error {
 }
 
 // @public
+export interface SandboxProtectedSearchPath {
+    readonly fromRoot: string;
+    readonly fromSearch: string;
+    readonly name: string;
+}
+
+// @public
 export interface SandboxProvider {
     // (undocumented)
     collectArtifacts(workspace: SandboxWorkspace, patterns: readonly string[], artifactFs: ArtifactFS, options?: CollectArtifactsOptions): Promise<readonly ArtifactRef[]>;
@@ -86102,6 +86176,13 @@ export interface SandboxRunCommand {
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
+}
+
+// @public
+export interface SandboxSearchProtection {
+    readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly protectedPathOf: (path: string) => Promise<string | undefined>;
+    readonly readAllowed?: boolean;
 }
 
 // @public
@@ -90172,6 +90253,9 @@ export const SOCIETY_GOAL_PLANNER_AGENT_ID = "society-goal-planner";
 export const SOCIETY_INTEGRATOR_MODE_DEFAULT: SocietyIntegratorMode;
 
 // @public
+export const SOCIETY_PROGRESS_COALESCE_WINDOW_MS = 120;
+
+// @public
 export const SOCIETY_SCHEDULER_SCHEMA_VERSION: 1;
 
 // @public
@@ -90688,6 +90772,23 @@ export interface SocietyCompletionCheckRecord {
 export interface SocietyContribution {
     readonly member: string;
     readonly text: string;
+}
+
+// @public
+export type SocietyControlAction = "paused" | "resumed" | "held" | "released" | "steered" | "stopping" | "stopped" | "abandoned";
+
+// @public
+export interface SocietyControlEventMetadata {
+    // (undocumented)
+    readonly action: SocietyControlAction;
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly scope: string;
+    // (undocumented)
+    readonly taskId?: string;
 }
 
 // @public
@@ -91552,6 +91653,9 @@ export interface SocietyMemberRunner {
 }
 
 // @public
+export function societyMemberSteerRunId(runId: string, taskId: string): string;
+
+// @public
 export interface SocietyMemberTaskLifecycleInput {
     readonly assignee?: string;
     readonly dependencies?: readonly string[];
@@ -91886,6 +91990,13 @@ export interface SocietyPostgresStoreOptions {
 }
 
 // @public
+export interface SocietyProgressCoalescer {
+    flush(): void;
+    // (undocumented)
+    push(event: SocietyMemberEvent): void;
+}
+
+// @public
 export interface SocietyRateGovernor {
     // (undocumented)
     stats(scope: string): {
@@ -91965,6 +92076,14 @@ export interface SocietyRosterMemberInput {
 
 // @public
 export type SocietyRosterMemberStatus = "starting" | "active" | "paused";
+
+// @public
+export interface SocietyRunLimiter {
+    readonly active: () => number;
+    readonly run: <T>(work: () => Promise<T>, signal?: AbortSignal, blockReason?: () => string | undefined) => Promise<T>;
+    readonly size: number;
+    readonly waiting: () => number;
+}
 
 // @public
 export interface SocietyRunResult {
@@ -92091,6 +92210,13 @@ export interface SocietyRuntimeForgedTool {
 }
 
 // @public
+export interface SocietyRuntimeMemberTaskControl {
+    readonly abandoned: (input: SocietyMemberTaskLifecycleInput) => void;
+    readonly register: (input: SocietyMemberTaskLifecycleInput, abort: (reason?: unknown) => void) => void;
+    readonly unregister: (input: SocietyMemberTaskLifecycleInput) => void;
+}
+
+// @public
 export interface SocietyRuntimeMemberTaskLifecycle {
     readonly afterTask?: (input: SocietyMemberTaskTerminalLifecycleInput) => void | Promise<void>;
     readonly beforeTask?: (input: SocietyMemberTaskLifecycleInput) => void | Promise<void>;
@@ -92123,6 +92249,7 @@ export interface SocietyRuntimeOptions {
     readonly maxConcurrentSubtasks?: number;
     readonly maxPeerRounds?: number;
     readonly memberApproval?: SocietyMemberApproval;
+    readonly memberTaskControl?: SocietyRuntimeMemberTaskControl;
     readonly memberTaskLifecycle?: SocietyRuntimeMemberTaskLifecycle;
     readonly memberWorkDirectories?: SocietyMemberWorkDirectoryOptions;
     readonly memoryPolicy?: Partial<LayeredMemoryPolicy>;
@@ -92196,6 +92323,11 @@ export interface SocietyRuntimeOptions {
 export interface SocietyRuntimeOptions {
     readonly debateParallel?: boolean;
     readonly debateStopOnConsensus?: boolean;
+}
+
+// @public
+export interface SocietyRuntimeOptions {
+    readonly runLimiter?: SocietyRunLimiter;
 }
 
 // @public
@@ -92588,12 +92720,27 @@ export interface SocietyTopologyMember {
 export type SocietyTreeChildPolicy = "all" | "best-effort";
 
 // @public
+export interface SocietyTreeControl {
+    readonly getWorkBlockReason: () => string | undefined;
+    readonly hold: (reason?: string) => void;
+    readonly pause: (taskId: string, reason?: string) => boolean;
+    readonly release: (reason?: string) => void;
+    readonly resume: (taskId: string, reason?: string) => boolean;
+    readonly steer: (taskId: string, note: string) => Promise<RunSteerOutcome>;
+    readonly stop: (taskId: string, reason?: string) => boolean;
+    readonly stopAll: (reason?: string) => void;
+}
+
+// @public
+export type SocietyTreeControlAction = SocietyControlAction;
+
+// @public
 export interface SocietyTreeEventJournal {
     append(event: SocietyTreeStreamEvent): void;
 }
 
 // @public
-export type SocietyTreeEventKind = AgentInteractionEventKind | "agent.society.expanded" | "agent.society.contracted" | "agent.task.progress" | "agent.mesh.message";
+export type SocietyTreeEventKind = AgentInteractionEventKind | "agent.society.expanded" | "agent.society.contracted" | "agent.task.progress" | "agent.control" | "agent.mesh.message";
 
 // @public
 export interface SocietyTreeFailedChild {
@@ -92894,6 +93041,7 @@ export interface SocietyWorkerExecutorContext {
         readonly description?: string;
     }[];
     readonly subtask: SocietyRuntimeSubtaskContract;
+    readonly takeSteers?: (step: number) => readonly string[];
     readonly workDirectory?: string;
     readonly workDirectoryConflicts?: readonly SocietyWorkDirectoryConflict[];
     readonly workDirectoryIsCopy?: true;
@@ -100056,7 +100204,7 @@ export type TraceEventKind =
 * and its compatibility alias `tool`. */
 | "tool.restored" | "tool.projection_failed" | "tool.result.redacted" | "tool.result.screened" | "tool.result.injection_flagged"
 /** A tool-use behavior selected an answer; ordinary final-answer checks still decide acceptance. */
-| "tool.output.selected" | "context.rot.detected" | "tool.reliability.applied" | "tool.preaction.authorized" | "tool.syscall.authorized" | "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision" | "agent.ask.started" | "agent.ask.offered" | "agent.ask.finished" | "agent.ask.refused" | "agent.ask.not_sent" | "agent.ask.received" | "agent.ask.collect" | "agent.ask.collected" | "subagent.started" | "subagent.finished" | "subagent.failed" | "subagent.timed_out" | "subagent.cancelled" | "subagent.refused" | "subagent.session_persist_failed" | "learning.captured" | "memory.written" | "memory.write.rejected" | "memory.write.failed" | "memory.write.admitted" | "memory.write.retracted" | "guardrail.blocked" | "guardrail.redacted" | "guardrail.flagged" | "guardrail.unenforced"
+| "tool.output.selected" | "context.rot.detected" | "tool.reliability.applied" | "tool.preaction.authorized" | "tool.syscall.authorized" | "agent.control" | "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision" | "agent.ask.started" | "agent.ask.offered" | "agent.ask.finished" | "agent.ask.refused" | "agent.ask.not_sent" | "agent.ask.received" | "agent.ask.collect" | "agent.ask.collected" | "subagent.started" | "subagent.finished" | "subagent.failed" | "subagent.timed_out" | "subagent.cancelled" | "subagent.refused" | "subagent.session_persist_failed" | "learning.captured" | "memory.written" | "memory.write.rejected" | "memory.write.failed" | "memory.write.admitted" | "memory.write.retracted" | "guardrail.blocked" | "guardrail.redacted" | "guardrail.flagged" | "guardrail.unenforced"
 /** A parallel input check passed; data holds guardrailId, stage, severity and reason, not checked text. */
 | "guardrail.passed" | "eval.suite.started" | "eval.case.finished" | "eval.suite.finished" | "simulation.started" | "simulation.turn.finished" | "simulation.finished" | "optimization.started" | "optimization.candidate.finished" | "optimization.finished" | "optimization.generate.started" | "optimization.generate.round" | "optimization.generate.finished" | "workflow.started" | "workflow.checkpointed" | "workflow.step.started" | "workflow.step.retrying" | "workflow.step.waiting" | "workflow.step.finished" | "workflow.step.failed" | "workflow.model.stream" | "workflow.waiting" | "workflow.finished" | "workflow.failed" | "run.finished" | "remote_a2a.conversation_evicted" | "run.failed" | "run.steer.delivered" | "run.steer.not_delivered" | "run.model_call_limit" | "run.middleware_end" | "run.middleware_jump" | "run.deadline_reached" | "voice.latency.governed" | "model.dual_process.routed" | "embodiment.recalled" | "embodiment.remembered" | "embodiment.exploration_proposed" | "tool_forge.proposed" | "tool_forge.adopted" | "tool_forge.name_conflict" | "tool_forge.offer_refused" | "context.assembled" | "context.reviewed" | "context.fresh_start" | "context.compacted" | "context.compaction_skipped" | "hook.failed" | "context.consolidated" | "context.escalated" | "context.admitted" | "curiosity.observed" | "foraging.researched" | "pressure.observed" | "goal_stack.snapshot_ignored" | "tool_skill.recalled" | "session.rewound" | "session.cleared";
 
@@ -104111,6 +104259,9 @@ export function withModelTransportRetryObserver<T>(observer: ModelTransportRetry
 
 // @public
 export function withOmegaEvidenceIntegrity<T>(value: T): T;
+
+// @public
+export function withoutSocietyRunTurn<T>(work: () => Promise<T>): Promise<T>;
 
 // @public
 export function withRealtimeSpendAccrual(provider: RealtimeRoomProvider, sink: RealtimeSpendSink, options?: RealtimeSpendAccrualOptions): RealtimeRoomProvider;

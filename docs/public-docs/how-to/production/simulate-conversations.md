@@ -118,7 +118,7 @@ omega simulate --spec omega.agent.json --scenario omega.simulation.json \
 
 <details><summary>Source</summary>
 
-One session for the whole scenario, unless it sets `sessionId`: `packages/core/src/simulation.ts:120`. Each turn is a run with that turn's input only, and the persona goes into the run's metadata: `packages/core/src/simulation.ts:262-298`, which also merges the judges and decides the turn. The command and its exit code: `packages/cli/src/cli-main.ts:6235-6272`. The JSON fields: `packages/core/src/simulation.ts:440-470`.
+One session for the whole scenario, unless it sets `sessionId`: `packages/core/src/simulation.ts:120`. Each turn is a run with that turn's input only, and the persona goes into the run's metadata: `packages/core/src/simulation.ts:262-298`, which also merges the judges and decides the turn. The command and its exit code: `packages/cli/src/cli-main.ts:6250-6287`. The JSON fields: `packages/core/src/simulation.ts:440-470`.
 
 </details>
 
@@ -170,7 +170,7 @@ With no provider flags, `omega simulate` runs on the built-in `echo` model, and 
 
 <details><summary>Source</summary>
 
-`app.simulate` takes a `SimulationScenario` or the shorthand form: `packages/core/src/framework.ts:1152`, `packages/core/src/framework.ts:2518-2522`. A plan's `simulationScenarios` are files, read relative to the plan: `packages/cli/src/cli-main.ts:6360-6362`, and every candidate plays them: `packages/core/src/optimization.ts:196-199`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7764-7768`.
+`app.simulate` takes a `SimulationScenario` or the shorthand form: `packages/core/src/framework.ts:1152`, `packages/core/src/framework.ts:2518-2522`. A plan's `simulationScenarios` are files, read relative to the plan: `packages/cli/src/cli-main.ts:6375-6377`, and every candidate plays them: `packages/core/src/optimization.ts:196-199`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7779-7783`.
 
 </details>
 

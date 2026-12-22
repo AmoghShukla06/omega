@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5329-5338`
-- `packages/core/src/models.ts:10381-10386`
+- `packages/core/src/models.ts:5335-5344`
+- `packages/core/src/models.ts:10387-10392`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4642-4642`
+- `packages/core/src/models.ts:4648-4648`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:45-54`
-- `packages/cli/src/society-run-command.ts:238-346`
+- `packages/cli/src/society-run-command.ts:46-55`
+- `packages/cli/src/society-run-command.ts:239-368`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1340`
+- `packages/cli/src/cli-main.ts:1355`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6741-6812`
+- `packages/core/src/sandbox.ts:6743-6814`
 
 </details>
 

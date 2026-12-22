@@ -139,7 +139,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6991-7169`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10077-10132`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6997-7175`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10083-10138`.
 
 </details>
 
@@ -551,14 +551,14 @@ These have no route in Omega today:
 | --- | --- |
 | Batch APIs | No provider submits batch jobs; every call is a live request |
 | Response caching and client-side rate limits | None built in. Providers built with `createProviderFromModel` retry refused requests by default; `retry` changes or disables that policy ([Retry failed calls](../../components/models-and-providers.md#retry-failed-calls)) |
-| Prompt caching | `AnthropicMessagesProvider` and `BedrockConverseProvider` send cache markers, with `promptCaching` ([Prompt caching](../../components/models-and-providers-options.md#prompt-caching)). The Chat Completions provider sends them only to OpenRouter, when a request sets `promptCache.breakpoints` and every model it names is an `anthropic/` or `google/gemini` model |
+| Prompt caching | `AnthropicMessagesProvider` and `BedrockConverseProvider` send cache markers, with `promptCaching` ([Prompt caching](../../components/models-and-providers-options.md#prompt-caching)). The Chat Completions provider sends them only to OpenRouter, when every model a request names is an `anthropic/` or `google/gemini` model (Gemini takes only the last-message marker): by default on a request with tools or an earlier assistant turn, otherwise when the request sets `promptCache.breakpoints`. `promptCache.breakpoints: []` or `agent.promptCaching: false` turns them off |
 | Audio and video input | No built-in provider takes `video` parts, and only `createVertexGeminiStreamingProvider` takes `audio`; a request with a part its provider does not take is refused before the call |
 | Generated images or audio | Providers return text and tool calls only |
 | Vendor server-side tools, such as web search | No built-in provider turns them on |
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6991-7001`, `packages/core/src/models.ts:7215-7243`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1086-1088`. What each provider accepts: `packages/core/src/models.ts:1140-1141`, `packages/core/src/models.ts:1179`, `packages/core/src/models.ts:2387`, `packages/core/src/models.ts:4510`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5307-5316`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
+The routes: `packages/core/src/models.ts:6997-7007`, `packages/core/src/models.ts:7221-7249`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1086-1088`. What each provider accepts: `packages/core/src/models.ts:1140-1141`, `packages/core/src/models.ts:1179`, `packages/core/src/models.ts:2393`, `packages/core/src/models.ts:4516`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5313-5322`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
 
 </details>
 

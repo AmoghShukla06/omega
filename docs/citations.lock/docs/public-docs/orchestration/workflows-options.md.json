@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/orchestration/workflows-options.md": {
-      "packages/cli/src/cli-main.ts:2026-2040": [{ "text": "declaredSkills,", "sha": "f42e80e46d0b" }],
-      "packages/cli/src/cli-main.ts:2523-2550": [{ "text": "\"--ship-cockpit-route-dispatch-strictness\",", "sha": "eb4a633e9949" }],
-      "packages/cli/src/cli-main.ts:5129-5156": [{ "text": "legacyActiveRecord,", "sha": "1f18e662b05f" }],
-      "packages/cli/src/cli-main.ts:9256": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:2041-2055": [{ "text": "declaredSkills,", "sha": "f42e80e46d0b" }],
+      "packages/cli/src/cli-main.ts:2538-2565": [{ "text": "\"--ship-cockpit-route-dispatch-strictness\",", "sha": "eb4a633e9949" }],
+      "packages/cli/src/cli-main.ts:5144-5171": [{ "text": "legacyActiveRecord,", "sha": "1f18e662b05f" }],
+      "packages/cli/src/cli-main.ts:9271": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/workflow-approver-identity.ts:53-197": [{ "text": "export function workflowApproverForCli(input: {", "sha": "5eb2e1bed85e" }],
       "packages/cli/src/workflow-resume-claim.ts:476-489": [{ "text": "export function localUserName(env: NodeJS.ProcessEnv = process.env): string | undefined {", "sha": "de3bef0b7b2f" }],
       "packages/core/src/framework-tool-registration.ts:58-95": [{ "text": "/**", "sha": "88e09ec5e1fb" }],

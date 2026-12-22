@@ -376,7 +376,7 @@ async function approveOrchestrationScript(
   const remote = remoteApprovals !== undefined && typeof script === "string" && currentLaneApprovalScope() === undefined
     && (runsEnv.OMEGA_RUNS_SERVER ?? "").trim() !== "" && (runsEnv.OMEGA_RUNS_TOKEN_FILE ?? "").trim() !== ""
     && (io.confirm !== undefined || hasInteractiveApprovalInput(io, isTty))
-    ? await remoteApprovals.register({ sessionId: owner.sessionId, script })
+    ? await remoteApprovals.register({ sessionId: owner.sessionId, script: detail }) // the whole card: args, limits and run target too
     : undefined;
   let approved: boolean;
   let cause: ChatConfirmDeclineCause | undefined;
@@ -390,7 +390,7 @@ async function approveOrchestrationScript(
   } else {
     const raced = await raceOrchestrationScriptApproval({
       approval: remote,
-      currentScript: () => script,
+      currentScript: () => detail,
       terminal: (signal) => {
         const control = confirmationIo.getControlPromptSignal?.();
         return requestChatConfirmationOutcome(confirmationIo, isTty, {

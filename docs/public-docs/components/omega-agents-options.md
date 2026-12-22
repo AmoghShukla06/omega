@@ -332,7 +332,7 @@ The `memory` field: one named scope of this workspace.
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:156-175`, `packages/agent-harness/src/agents/memory.ts:195-208`, `packages/agent-harness/src/agents/memory.ts:339-356`, `packages/agent-harness/src/agents/create.ts:60-93`.
+`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:156-175`, `packages/agent-harness/src/agents/memory.ts:209-222`, `packages/agent-harness/src/agents/memory.ts:353-370`, `packages/agent-harness/src/agents/create.ts:60-93`.
 
 </details>
 
@@ -446,7 +446,7 @@ Use `deferLoading` when the provider supports tool search and should load tool d
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/mcp.ts:76-82`, `packages/agent-harness/src/agents/mcp.ts:143-146`, `packages/core/src/mcp.ts:4380-4396`, `packages/core/src/models.ts:3166-3167`, `packages/core/src/models.ts:5267-5272`.
+`packages/agent-harness/src/agents/mcp.ts:76-82`, `packages/agent-harness/src/agents/mcp.ts:143-146`, `packages/core/src/mcp.ts:4380-4396`, `packages/core/src/models.ts:3172-3173`, `packages/core/src/models.ts:5273-5278`.
 
 </details>
 

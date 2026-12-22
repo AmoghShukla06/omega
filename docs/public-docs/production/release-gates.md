@@ -1270,7 +1270,7 @@ A tool that exists only as a stub in the project's `omega.capabilities.json` fai
 
 <details><summary>Source</summary>
 
-`contractSpec`: `packages/cli/src/cli-main.ts:1784-1980`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
+`contractSpec`: `packages/cli/src/cli-main.ts:1799-1995`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
 
 </details>
 
@@ -1667,7 +1667,7 @@ Nothing re-runs what produced the evidence, and the digest is not a signature: a
 
 <details><summary>Source</summary>
 
-The digest, how it is added and how it is checked: `packages/core/src/evidence-integrity.ts:59-61`, `packages/core/src/evidence-integrity.ts:70-80`, `packages/core/src/evidence-integrity.ts:88-109`. A receipt's summary: `packages/core/src/proof-receipts.ts:841-844`. `release create`: `packages/cli/src/release-command.ts:4772-4779` lists the enforced flags, `packages/cli/src/release-command.ts:4809-4823` reads each file, `packages/cli/src/release-command.ts:4856-4874` counts the listed results. `proof validate` and `proof summary`: `packages/cli/src/proof-command.ts:63`, `packages/cli/src/proof-command.ts:202`, `packages/cli/src/proof-command.ts:376-392`. `framework status`: `packages/cli/src/framework-command.ts:557-587`. Saving to a proof store: `packages/core/src/proof-receipt-store.ts:417-435`, `packages/core/src/sqlite.ts:3907-3913`. The realtime fingerprint: `packages/realtime-adapter/src/index.ts:832`.
+The digest, how it is added and how it is checked: `packages/core/src/evidence-integrity.ts:59-61`, `packages/core/src/evidence-integrity.ts:70-80`, `packages/core/src/evidence-integrity.ts:88-109`. A receipt's summary: `packages/core/src/proof-receipts.ts:841-844`. `release create`: `packages/cli/src/release-command.ts:4772-4779` lists the enforced flags, `packages/cli/src/release-command.ts:4809-4823` reads each file, `packages/cli/src/release-command.ts:4856-4874` counts the listed results. `proof validate` and `proof summary`: `packages/cli/src/proof-command.ts:63`, `packages/cli/src/proof-command.ts:202`, `packages/cli/src/proof-command.ts:376-392`. `framework status`: `packages/cli/src/framework-command.ts:557-587`. Saving to a proof store: `packages/core/src/proof-receipt-store.ts:417-435`, `packages/core/src/sqlite.ts:3918-3924`. The realtime fingerprint: `packages/realtime-adapter/src/index.ts:832`.
 
 </details>
 

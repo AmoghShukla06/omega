@@ -6,10 +6,12 @@ import { defaultOpenBrowser } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
+  connectHomeDir,
   isTosAcknowledgedForVendor,
   type ConnectCredential,
   type ConnectVendor
 } from "./connect/store.js";
+import { scrubConnectBackups } from "./user-data-migration.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
 import {
   persistDefaultUserChatBackend,
@@ -835,7 +837,8 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   if (authProviderId !== undefined) {
     removedFromKeyring = removeProviderCredential(authProviderId, env).removed;
   }
-  if (!removedFromConnect && removedProviderAccounts === 0 && !removedFromKeyring) {
+  const scrubbedBackups = scrubConnectBackups(connectHomeDir(env), vendor);
+  if (!removedFromConnect && removedProviderAccounts === 0 && !removedFromKeyring && scrubbedBackups === 0) {
     // Nothing to remove: say so rather than report a removal that did not happen. (An env-var key
     // such as OPENAI_API_KEY is not stored here, so logout never affects it.)
     writeOut(io, `No ${vendor} credential stored; nothing removed.\n`);

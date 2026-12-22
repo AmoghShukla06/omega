@@ -151,7 +151,7 @@ Nothing drains the queue: the schedule daemon has a hook for it, and neither the
 
 <details><summary>Source</summary>
 
-The personal tools and their approval policies (`packages/core/src/personal-tools.ts:147-356`, `:449-1259`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5404-5430`) and the health flags and exit code (`:5297-5306`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5589-5611`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:528-587`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:9-28`); the drain hook no build supplies (`packages/cli/src/schedule-daemon.ts:188-193`).
+The personal tools and their approval policies (`packages/core/src/personal-tools.ts:147-356`, `:449-1259`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5419-5445`) and the health flags and exit code (`:5297-5306`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5604-5626`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:528-587`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:9-28`); the drain hook no build supplies (`packages/cli/src/schedule-daemon.ts:188-193`).
 
 </details>
 

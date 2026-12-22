@@ -445,7 +445,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1822-1827`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3254`, `packages/core/src/models.ts:3303`.
+`packages/core/src/models.ts:1828-1833`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3260`, `packages/core/src/models.ts:3309`.
 
 </details>
 
@@ -468,7 +468,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1856-1869`, `packages/core/src/models.ts:2439-2444`, `packages/core/src/models.ts:1899-1917`, `packages/core/src/models.ts:2463-2474`, `packages/core/src/models.ts:2141-2156`, `packages/core/src/models.ts:3134-3142`.
+`packages/core/src/models.ts:1862-1875`, `packages/core/src/models.ts:2445-2450`, `packages/core/src/models.ts:1905-1923`, `packages/core/src/models.ts:2469-2480`, `packages/core/src/models.ts:2147-2162`, `packages/core/src/models.ts:3140-3148`.
 
 </details>
 
@@ -737,7 +737,7 @@ The Responses provider options `mcpServers`, `mcpApproval` and `mcpApprovalBridg
 
 <details><summary>Source</summary>
 
-Where the declaration is sent and what the API calls: `packages/core/src/models.ts:2000-2012`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2679`, `packages/core/src/models.ts:2736-2744`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2139`, `packages/core/src/models.ts:2813-2857`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2823-2833`, `packages/core/src/models.ts:3010`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1171-1173`, `packages/core/src/models.ts:2475-2477`.
+Where the declaration is sent and what the API calls: `packages/core/src/models.ts:2006-2018`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2685`, `packages/core/src/models.ts:2742-2750`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2145`, `packages/core/src/models.ts:2819-2863`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2829-2839`, `packages/core/src/models.ts:3016`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1171-1173`, `packages/core/src/models.ts:2481-2483`.
 
 </details>
 
@@ -747,7 +747,7 @@ The two kit functions keep the kit's own options (`prompt`, `expectedText`, `cha
 
 <details><summary>Source</summary>
 
-The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3306`.
+The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3312`.
 
 </details>
 

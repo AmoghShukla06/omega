@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/run-background-jobs.md": {
-      "packages/cli/src/cli-main.ts:1557-1587": [{ "text": "", "sha": "095660294e90" }],
-      "packages/cli/src/cli-main.ts:1558": [{ "text": "if (command === \"eval\") {", "sha": "b0fec1bff365" }],
-      "packages/cli/src/cli-main.ts:5901-5988": [{ "text": "", "sha": "285df47dc5f8" }],
-      "packages/cli/src/cli-main.ts:5946": [{ "text": "async function runProcessCommand(command: PersonalServiceCommand): Promise<void> {", "sha": "4ab07ba04fd9" }],
-      "packages/cli/src/cli-main.ts:6000-6006": [{ "text": "for (const action of recovery.actions) {", "sha": "eb4042dc27b8" }],
+      "packages/cli/src/cli-main.ts:1572-1602": [{ "text": "", "sha": "095660294e90" }],
+      "packages/cli/src/cli-main.ts:1573": [{ "text": "if (command === \"eval\") {", "sha": "b0fec1bff365" }],
+      "packages/cli/src/cli-main.ts:5916-6003": [{ "text": "", "sha": "285df47dc5f8" }],
+      "packages/cli/src/cli-main.ts:5961": [{ "text": "async function runProcessCommand(command: PersonalServiceCommand): Promise<void> {", "sha": "4ab07ba04fd9" }],
+      "packages/cli/src/cli-main.ts:6015-6021": [{ "text": "for (const action of recovery.actions) {", "sha": "eb4042dc27b8" }],
       "packages/core/src/agent-contract.ts:1006-1013": [{ "text": "} catch {", "sha": "a120da29656a" }],
       "packages/core/src/agent-contract.ts:477-483": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
       "packages/core/src/runs.ts:1091-1143": [{ "text": "} catch (error) {", "sha": "2e882987f196" }, { "text": "} catch (error) {", "sha": "2e882987f196" }],
@@ -20,7 +20,7 @@
       "packages/core/src/runs.ts:581-744": [{ "text": "export class FileDurableRunStore implements DurableRunStore {", "sha": "2f6b0d1b8c0c" }],
       "packages/core/src/runs.ts:791-915": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "9835feb22765" }, { "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "9835feb22765" }],
       "packages/core/src/runs.ts:925-1226": [{ "text": "async dispatch(id: string, options: DurableRunDispatchOptions = {}): Promise<DurableRunRecord> {", "sha": "3efe5602d695" }],
-      "packages/core/src/sqlite.ts:1626-1637": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
+      "packages/core/src/sqlite.ts:1632-1643": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
     }
   }
 }

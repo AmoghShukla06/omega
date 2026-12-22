@@ -181,7 +181,7 @@ To keep a worker polling for new runs, add `idleTimeoutMs: Number.POSITIVE_INFIN
 
 <details><summary>Source</summary>
 
-The lease store interface and the in-memory one: `packages/core/src/runs-lease-fencing.ts:10-88`. `leaseStore` and `leaseTtlMs`: `packages/core/src/runs.ts:321-334`, `packages/core/src/runs.ts:770-778`. A claim writes the lease: `packages/core/src/runs.ts:1201-1216`. `claimNext` and stale recovery with the lease check: `packages/core/src/runs.ts:1239-1259`, `packages/core/src/runs.ts:1323-1389`. Leases released when a run ends: `packages/core/src/runs.ts:1261-1321`, through the fenced writes (`packages/core/src/runs-lease-fencing.ts:109-199`). The SQLite claim: `packages/core/src/sqlite.ts:1626-1637`.
+The lease store interface and the in-memory one: `packages/core/src/runs-lease-fencing.ts:10-88`. `leaseStore` and `leaseTtlMs`: `packages/core/src/runs.ts:321-334`, `packages/core/src/runs.ts:770-778`. A claim writes the lease: `packages/core/src/runs.ts:1201-1216`. `claimNext` and stale recovery with the lease check: `packages/core/src/runs.ts:1239-1259`, `packages/core/src/runs.ts:1323-1389`. Leases released when a run ends: `packages/core/src/runs.ts:1261-1321`, through the fenced writes (`packages/core/src/runs-lease-fencing.ts:109-199`). The SQLite claim: `packages/core/src/sqlite.ts:1632-1643`.
 
 </details>
 
@@ -223,7 +223,7 @@ The built-in run stores live on one file system. For several machines, implement
 
 <details><summary>Source</summary>
 
-The CLI worker builds its controller with no lease store: `packages/cli/src/cli-main.ts:5964-5968`. `--watch` and `--idle-timeout-ms`: `packages/cli/src/cli-main.ts:5969-5971`, `packages/cli/src/cli-main.ts:6021-6027`, `packages/core/src/runs.ts:1591-1600`. The store interfaces: `packages/core/src/runs.ts:102-130`.
+The CLI worker builds its controller with no lease store: `packages/cli/src/cli-main.ts:5979-5983`. `--watch` and `--idle-timeout-ms`: `packages/cli/src/cli-main.ts:5984-5986`, `packages/cli/src/cli-main.ts:6036-6042`, `packages/core/src/runs.ts:1591-1600`. The store interfaces: `packages/core/src/runs.ts:102-130`.
 
 </details>
 

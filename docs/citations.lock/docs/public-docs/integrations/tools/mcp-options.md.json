@@ -89,7 +89,7 @@
       "packages/core/src/mcp.ts:4435-4451": [{ "text": "// A caller-supplied error accessor must not replace the original rejection.", "sha": "71011bf8ab89" }],
       "packages/core/src/mcp.ts:4467-4486": [{ "text": "if (outage === undefined) return true;", "sha": "85222382de09" }],
       "packages/core/src/mcp.ts:4488-4516": [{ "text": "return true;", "sha": "08ddd3d9b118" }],
-      "packages/core/src/mcp.ts:4531-4543": [{ "text": "readOnly,", "sha": "fee921c7d124" }],
+      "packages/core/src/mcp.ts:4531-4543": [{ "text": "readOnly,", "sha": "7b3462357ae1" }],
       "packages/core/src/mcp.ts:4550-4571": [{ "text": "provenance: {", "sha": "4068a260b173" }],
       "packages/core/src/mcp.ts:4610-4674": [{ "text": "};", "sha": "b63e733ae6a4" }],
       "packages/core/src/mcp.ts:4681-4729": [{ "text": "tool: McpToolBridgePlanItem,", "sha": "0a21390c063e" }],
@@ -103,7 +103,7 @@
       "packages/core/src/mcp.ts:582-601": [{ "text": "export interface McpToolBridgeTrustProviderEvidence {", "sha": "bf53b1059d7f" }],
       "packages/core/src/mcp.ts:603-644": [{ "text": "/**", "sha": "0e506529ec44" }],
       "packages/core/src/mcp.ts:6119-6124": [{ "text": "throw new McpHttpTransportError(\"MCP HTTP redirects are disabled.\");", "sha": "ea30fd595a1e" }],
-      "packages/core/src/mcp.ts:6811-6821": [{ "text": "/** The proxy URL variables of the stdio minimal environment; `NO_PROXY` is a host list and always passes. */", "sha": "5e4a09d8eaad" }],
+      "packages/core/src/mcp.ts:6823-6833": [{ "text": "/** The proxy URL variables of the stdio minimal environment; `NO_PROXY` is a host list and always passes. */", "sha": "5e4a09d8eaad" }],
       "packages/core/src/mcp.ts:691-721": [{ "text": "export interface McpToolBridgeActivationReceiptOptions {", "sha": "4a1b66bb6a21" }],
       "packages/core/src/mcp.ts:730-751": [{ "text": "export interface McpToolBridgeExecutionRequest {", "sha": "a7c1d6e7683c" }],
       "packages/core/src/mcp.ts:76-83": [{ "text": "/** Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. */", "sha": "676e8929bc10" }]

@@ -21,6 +21,7 @@ import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
 import {
   estimateContextTokens,
   estimatePromptOverheadTokens,
+  extractPlaybookFromRecord,
   formatUserMessageSanitizationNotice,
   sanitizeUserMessageText,
   InMemoryOmegaDurableTaskJournalStore,
@@ -79,7 +80,7 @@ import { currentGitBranch } from "./chat/git-branch.js";
 import { createChatActiveTurnActivity } from "./chat/active-turn-activity.js";
 import { resolveChatHomeShortcut } from "./chat/home-shortcuts.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "./chat/background-runtime.js";
-import { checkManagedModePolicy } from "./chat/managed-settings.js";
+import { checkManagedModePolicy, permittedBackend } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "./chat/notify-sinks.js";
@@ -792,7 +793,7 @@ async function runChatCommand(
     args,
     workspaceRoot,
     env: chatEnv,
-    resolvedModel: model,
+    resolvedModel: model, started: startup.runtime,
     ...(chatVendor !== undefined && chatVendor.length > 0 ? { resolvedVendor: chatVendor } : {})
   });
   if (!launchPolicy.ok) {
@@ -2589,12 +2590,12 @@ async function runChatCommand(
       });
       let finalLinePick = autoPick;
       if (autoPick.switched && Object.hasOwn(VENDOR_PROFILES, autoPick.vendor) && io.provider === undefined) {
-        const switched = await resolveConnectBackend({
+        const switched = permittedBackend(await resolveConnectBackend({
           vendor: autoPick.vendor as ConnectVendor,
           model: autoPick.model,
           ...(io.env !== undefined ? { env: io.env } : {}),
           totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env),
-        });
+        }), env, autoPick.vendor);
         if (switched.ok) {
           const nextProv = decorateReasoningProvider(switched.provider);
           registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
@@ -3094,6 +3095,13 @@ async function runChatCommand(
     }
 
     const run = runOutputWithAdditionalToolResults(output as RunOutput, memberToolTurn.additionalToolResults);
+    const recalledPlaybookIds = [...new Set((run.memoriesRecalled ?? [])
+      .filter((record) => extractPlaybookFromRecord(record)?.status !== "archived")
+      .filter((record) => extractPlaybookFromRecord(record) !== undefined)
+      .map((record) => record.id))];
+    if (recalledPlaybookIds.length > 0) {
+      livingMemoryCoordinator?.recordRecall(recalledPlaybookIds.length, recalledPlaybookIds);
+    }
     const workflowReceipt = buildChatWorkflowTurnReceipt({
       choice: workflowRun.choice,
       route: workflowRun.route,
@@ -3226,6 +3234,7 @@ async function runChatCommand(
           lessons: verifyTreeReceipt !== undefined && verifyTreeReceipt.findings.length > 0
             ? verifyTreeReceipt.findings.slice(0, 2).map((f) => f.message)
             : [],
+          ...(recalledPlaybookIds.length > 0 ? { recalledPlaybookIds } : {}),
           ...(recordedTrajectory !== undefined ? { trajectoryId: recordedTrajectory.id } : {}),
           sessionId: liveSessionId,
           runId: run.id

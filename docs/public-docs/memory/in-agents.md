@@ -124,6 +124,8 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 | `sourceTimestamps` | `boolean` | No | `true` | Add `metadata.source.timestamp` (ISO-8601 UTC) to automatic conversation writes: the run's accepted-input time for the user and canonical answer production time for the assistant, before persistence delays. Pending tool turns retain known production times across checkpoints; restored/replayed answers with unknown production times omit the timestamp, never assert resume time. Automatic capture still requires `enabled` and the corresponding write flag. For explicit writes through `OmegaRuntime`'s `context.remember` (including `memory_remember`), use the time of the remember call unless the caller supplied a timestamp. On by default. Only an own data property exactly equal to `false` (including non-enumerable data) opts out; inherited values and accessors are ignored without calling getters, so the default applies. Combine with the store's `sourceTimeEnvelope` to attach asserted envelopes. |
 | `tags` | `string[]` | No | `["conversation"]` | Tags stamped on the automatic conversation records. They do not filter recall. |
 | `extractionModel` | `string` | No | — | Optional registered provider id used for this agent's memory-side fact extraction when `retrieval.factResolve` is enabled. Precedes the runtime's `memoryModel` and the agent's own `model`; an id absent from the provider registry is ignored. Read as own data only. |
+| `recallPlacement` | `"system"` \| `"turn"` | No | `"system"` | Where the run places recalled memory. `"system"` renders it in the system message, as before. `"turn"` leaves recalled memory out of the system message and puts the rendered context pack, under a heading with no version id or token estimate, in a `<recalled-memory>` block at the start of the run's input user message; a caller that stores the run's `messages` (less the system message) and passes them back as `history` keeps each turn's block in place on later turns; that history grows by one pack per turn, and forgetting a record does not remove copies already in it. Only an own data property equal to `"turn"` selects it: other values, inherited values and accessors keep `"system"`, and an accessor is not invoked. With `"turn"`, a memory block edited during a run (the agent's own working memory or a shared block) puts the refreshed context pack in the system message for the rest of that run, and a fresh start keeps the run's block in the transcript it rebuilds. `omega chat` keeps `"system"`, and agent spec files cannot set it yet. |
+| `alwaysKinds` | `("working" \| "episodic" \| "semantic" \| "procedural" \| "preference")[]` | No | — | Record kinds that are admitted into every context pack without keyword overlap. This is useful for standing procedures and other small, high-signal rules that should remain visible across unrelated tasks. Tenant, expiry and admission gates still apply. At most 8 such records join a pack, the newest first, in addition to the ranked recall's entry limit (`topK`); the token budget still applies. A record that another visible record replaces is left out, and a record in the pack only because of this option is no evidence for the answer contract. A store that cannot list them adds none. |
 
 <!-- /fields -->
 
@@ -529,7 +531,7 @@ tools: update_working_memory
 user: When does my flight leave?
 ```
 
-Recalled memory reaches the model only through the system prompt, after the agent's instructions; the user message is the input as it was typed. The block starts with `Memory context:` and the current date, then the answer contract: standing instructions on how to answer from recalled records. After it comes a bounded `Source basis` line per record, then each recalled record under `Relevant memory`, with its citation, scope, the time it was said (`said-at=`) and its content. Evidence rows name the record's scope, not its kind; the legacy context (with `answerFromRecalledEvidence: false`) shows `scope/kind`. Shared blocks come first under `Shared core memory:`, and each block line carries `(read-only)` or `(editable)`, so the model knows whether the block can be changed. Recalled raw conversation turns (records written with a source session and turn index) are grouped by session under `Session <n> — <date>` headers, oldest session first; other records follow under `Other memories:`. Set `retrieval.sessionGroupedContext: false` for the ungrouped list. Record ids, the dates and the times change per run, so this block shows them as `<id>`, `<date>` and `<time>`.
+By default recalled memory reaches the model through the system prompt, after the agent's instructions; the user message is the input as typed. The block starts with `Memory context:` and the current date, then the answer contract: standing instructions on how to answer from recalled records. After it comes a bounded `Source basis` line per record, then each recalled record under `Relevant memory`, with its citation, scope, the time it was said (`said-at=`) and its content. Evidence rows name the record's scope, not its kind; the legacy context (with `answerFromRecalledEvidence: false`) shows `scope/kind`. Shared blocks come first under `Shared core memory:`, and each block line carries `(read-only)` or `(editable)`, so the model knows whether the block can be changed. Recalled raw conversation turns (records written with a source session and turn index) are grouped by session under `Session <n> — <date>` headers, oldest session first; other records follow under `Other memories:`. Set `retrieval.sessionGroupedContext: false` for the ungrouped list. Record ids, the dates and the times change per run, so this block shows them as `<id>`, `<date>` and `<time>`.
 
 Each row also shows `t=`, the record's own date (its event or source date, else the date it was written), as the line under `Relevant memory` says. The rows keep rank order; rows that give different values for one fact run oldest to newest, and only then does that line also name the order. The dates are added last, only when the whole pack fits the budget. Set `retrieval.recordTimes: false` for the rows without dates.
 
@@ -544,8 +546,8 @@ With `retrieval.jointAnswerSupport: true` (non-strict gate only), each subject a
 Before the first answer call the runtime makes one recall search, and after the answer it makes the automatic writes:
 
 1. **Query.** The text of the input, or the exact phrase or identifier it quotes.
-2. **Search.** The store's `search`, with the policy's `scopes`, `kinds`, `retrieval` and `topK`, and the run's `userId` (as `ownerId`), `orgId`, `workspaceId`, `sessionId` and the agent's id. The store admits a record only when it passes every gate ([The admission law](scopes-and-tenancy.md#the-admission-law)), then ranks what is left.
-3. **Pack.** The shared blocks and the results, bounded by `contextBudget`, rendered into the system prompt.
+2. **Search.** The store's `search`, with the policy's `scopes`, `kinds`, `retrieval` and `topK`, and the run's `userId` (as `ownerId`), `orgId`, `workspaceId`, `sessionId` and the agent's id. The store admits a record only when it passes every gate ([The admission law](scopes-and-tenancy.md#the-admission-law)), then ranks what is left. `alwaysKinds` records join too.
+3. **Pack.** The shared blocks and the results, bounded by `contextBudget`, rendered into the system prompt, or the input message under `recallPlacement: "turn"`.
 4. **Report.** `result.memoriesRecalled` lists the recalled records, and is absent when nothing was recalled. The trace's `memory.recalled` event has the query, record ids, counts and scores, not the content.
 5. **Write.** The records the write flags ask for, through the conflict gate when the agent has one. `result.memoriesWritten` lists them.
 
@@ -560,7 +562,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:181-353`. The system prompt: `packages/core/src/runtime.ts:9910-9916`. The `memory.recalled` event: `packages/core/src/runtime.ts:9860-9899`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:6048-6102`, `packages/memory/src/stores/memory.ts:6317-6375`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8995-8998`.
+The recall search and the pack: `packages/core/src/contexts.ts:181-352`. The system prompt: `packages/core/src/runtime.ts:9910-9916`. The `memory.recalled` event: `packages/core/src/runtime.ts:9860-9899`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:6048-6102`, `packages/memory/src/stores/memory.ts:6317-6375`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8995-8998`.
 
 </details>
 
@@ -694,7 +696,7 @@ The options: `scope` (`user`, the default, or `workspace`), `kind` (default `sem
 
 <details><summary>Source</summary>
 
-`memoryTools`: `packages/core/src/memory-tools.ts:75-207`.
+`memoryTools`: `packages/core/src/memory-tools.ts:75-208`.
 
 </details>
 
@@ -809,7 +811,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:241-271`. The automatic writes await `put`: `packages/core/src/runtime.ts:10075-10118`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12089-12099`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:12239-12249`, from `packages/core/src/runtime.ts:3647` and `packages/core/src/runtime.ts:7283`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:240-270`. The automatic writes await `put`: `packages/core/src/runtime.ts:10075-10118`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12089-12099`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:12239-12249`, from `packages/core/src/runtime.ts:3647` and `packages/core/src/runtime.ts:7283`.
 
 </details>
 
