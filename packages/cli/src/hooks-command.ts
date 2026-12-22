@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   LIFECYCLE_HOOK_EVENTS,
   MAX_HOOK_TIMEOUT_MS,
@@ -107,6 +108,31 @@ function addHook(
   const byEvent = current as Record<string, unknown>;
   const existing = byEvent[event];
   byEvent[event] = Array.isArray(existing) ? [...existing, hook] : [hook];
+}
+/** How many hooks the config holds, in any of the shapes `addHook` writes. */
+function hookCount(config: Record<string, unknown>): number {
+  const current = config.hooks;
+  if (Array.isArray(current)) return current.length;
+  const byEvent = isRecord(current) ? current : config;
+  return LIFECYCLE_HOOK_EVENTS.reduce((count, event) => {
+    const list = byEvent[event];
+    return count + (Array.isArray(list) ? list.length : 0);
+  }, 0);
+}
+/** Whether the config already runs this exact hook for this event. */
+function hasHook(
+  config: Record<string, unknown>,
+  event: LifecycleHookEvent,
+  hook: Record<string, unknown>,
+): boolean {
+  const current = config.hooks;
+  const wanted = Array.isArray(current) ? { event, ...hook } : hook;
+  const list = Array.isArray(current)
+    ? current
+    : isRecord(current)
+      ? current[event]
+      : config[event];
+  return Array.isArray(list) && list.some((entry) => isDeepStrictEqual(entry, wanted));
 }
 
 async function addCommand(
@@ -430,12 +456,33 @@ async function importHooks(
   }
 
   const targetPath = path.join(cwd, ".omega", "hooks.json");
+  // Hooks that are already there stay: one of them may be what keeps a command from running.
+  let config: Record<string, unknown>;
+  let added = 0;
+  let kept: number;
+  try {
+    config = await readConfig(targetPath);
+    kept = hookCount(config);
+    for (const event of LIFECYCLE_HOOK_EVENTS)
+      for (const hook of preview.config.hooks[event] ?? []) {
+        if (hasHook(config, event, { ...hook })) continue;
+        addHook(config, event, { ...hook });
+        added += 1;
+      }
+  } catch (error) {
+    out(
+      `Nothing was imported: cannot add to ${targetPath}: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    return 1;
+  }
   const result = {
     protocol: OMEGA_HOOKS_IMPORT_PROTOCOL,
     source: sourcePath,
     target: targetPath,
     commands: preview.commands,
     unsupported: preview.unsupported,
+    added,
+    kept,
     imported: false,
   };
   if (args.includes("--json")) {
@@ -448,24 +495,30 @@ async function importHooks(
     for (const issue of preview.unsupported) out(`  skipped: ${visibleText(issue)}\n`);
   }
 
-  const replaceNote = existsSync(targetPath)
-    ? ` and replace ${targetPath}`
-    : ` and write ${targetPath}`;
+  const keeps =
+    kept === 0
+      ? ""
+      : ` The ${kept} hook${kept === 1 ? "" : "s"} already there stay${kept === 1 ? "s" : ""}.`;
+  if (added === 0) {
+    if (!args.includes("--json")) out(`Nothing to import: ${targetPath} already has them.\n`);
+    return 0;
+  }
   const approved =
     args.includes("--yes") ||
-    (await confirmImport(io, `Trust these exact commands${replaceNote}?`));
+    (await confirmImport(
+      io,
+      `${keeps.trimStart()}${kept === 0 ? "" : " "}Trust these exact commands and add them to ${targetPath}?`,
+    ));
   if (!approved) {
     out("Import cancelled; no commands were trusted and no files were changed.\n");
     return 1;
   }
 
-  writeHooksFile(targetPath, `${JSON.stringify(preview.config, null, 2)}\n`);
+  writeHooksFile(targetPath, `${JSON.stringify(config, null, 2)}\n`);
   if (args.includes("--json")) {
     out(`${JSON.stringify({ ...result, imported: true })}\n`);
   } else {
-    out(
-      `Imported ${preview.commands.length} command hook${preview.commands.length === 1 ? "" : "s"} into ${targetPath}.\n`,
-    );
+    out(`Imported ${added} command hook${added === 1 ? "" : "s"} into ${targetPath}.${keeps}\n`);
   }
   return 0;
 }

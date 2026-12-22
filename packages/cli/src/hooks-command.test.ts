@@ -264,6 +264,41 @@ describe("Claude Code hook import", () => {
     expect(imported.hooks.PreToolUse[0]?.command).toBe("printf 'exact'");
   });
 
+  it("adds to the hooks that are already there, once, and says how many stay", async () => {
+    const root = tempProject();
+    writeFileSync(
+      path.join(root, "settings.json"),
+      JSON.stringify({
+        hooks: { PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "log" }] }] },
+      }),
+    );
+    let text = "";
+    const run = (...args: string[]) =>
+      hooksCommand(args, {
+        workspace: root,
+        ancestry: () => [],
+        stdout: { write: (chunk) => ((text += String(chunk)), true) },
+      });
+    const target = path.join(root, ".omega", "hooks.json");
+    const hooks = () => JSON.parse(readFileSync(target, "utf8")).hooks;
+    await run("add", "PreToolUse", "--command", "./guard.sh", "--name", "guard");
+    await run("add", "Stop", "--command", "./notify.sh", "--name", "note");
+    expect(await run("import", "settings.json", "--yes")).toBe(0);
+    expect(hooks()).toEqual({
+      PreToolUse: [{ name: "guard", command: "./guard.sh" }],
+      Stop: [{ name: "note", command: "./notify.sh" }],
+      PostToolUse: [{ matcher: ["shell", "terminal_exec"], type: "command", command: "log" }],
+    });
+    expect(text).toContain("The 2 hooks already there stay.");
+    const before = readFileSync(target, "utf8");
+    expect(await run("import", "settings.json", "--yes")).toBe(0);
+    expect(readFileSync(target, "utf8")).toBe(before);
+    expect(text).toContain("Nothing to import: ");
+    writeFileSync(target, "{ not json");
+    expect(await run("import", "settings.json", "--yes")).toBe(1);
+    expect(readFileSync(target, "utf8")).toBe("{ not json");
+    expect(text).toContain("Nothing was imported: cannot add to ");
+  });
   it("does not write the target when the operator declines", async () => {
     const project = tempProject();
     const settings = path.join(project, "settings.json");
@@ -365,7 +400,7 @@ describe("Claude Code hook import", () => {
   it("replaces a link planted at .omega/hooks.json instead of writing through it", async () => {
     const project = tempProject();
     const outside = path.join(project, "outside.txt");
-    writeFileSync(outside, "keep\n", "utf8");
+    writeFileSync(outside, '{"hooks":{}}\n', "utf8");
     mkdirSync(path.join(project, ".omega"), { recursive: true });
     symlinkSync(outside, path.join(project, ".omega", "hooks.json"));
     writeFileSync(
@@ -380,7 +415,7 @@ describe("Claude Code hook import", () => {
         workspace: project,
       }),
     ).toBe(0);
-    expect(readFileSync(outside, "utf8")).toBe("keep\n");
+    expect(readFileSync(outside, "utf8")).toBe('{"hooks":{}}\n');
     expect(lstatSync(path.join(project, ".omega", "hooks.json")).isSymbolicLink()).toBe(false);
     expect(
       await hooksCommand(["add", "Stop", "--command", "echo again"], {
@@ -388,6 +423,6 @@ describe("Claude Code hook import", () => {
         workspace: project,
       }),
     ).toBe(0);
-    expect(readFileSync(outside, "utf8")).toBe("keep\n");
+    expect(readFileSync(outside, "utf8")).toBe('{"hooks":{}}\n');
   });
 });
