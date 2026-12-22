@@ -1,0 +1,11 @@
+---
+"@omega/cli": patch
+---
+
+Fixed: `omega update rollback` waits its turn. While an update of the same user runs, it changes nothing and says so; before, both could report success and one of the two versions was lost.
+
+Fixed: a power cut soon after an update of an npm install no longer leaves an omega of empty files. The new copy is written through to the disk before it replaces the old one.
+
+Fixed: an update of an npm install keeps the installed copy when npm leaves out an optional package it has, such as the browser tools, and says which one.
+
+Fixed: the free space check looks at the disk npm really uses for its downloads when `cache` is set in an npmrc file.
