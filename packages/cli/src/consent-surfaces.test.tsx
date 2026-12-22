@@ -313,6 +313,22 @@ const SURFACES: readonly Surface[] = [
     },
   },
   {
+    name: "plugins inspect: a plugin with a valid name",
+    show: async (prose) => {
+      let out = "";
+      const io: PluginCommandIo = {
+        env: { OMEGA_HOME: tmp() },
+        stdout: (chunk) => {
+          out += chunk;
+        },
+      };
+      expect(await pluginCommand(["add", writePlugin({ prose }), "--yes"], io)).toBe(0);
+      out = "";
+      await pluginCommand(["inspect", "acme.fmt"], io);
+      return out;
+    },
+  },
+  {
     name: "a plugin's prompt command in chat's list of commands",
     show: (summary) => {
       const registry = new ChatSlashRegistry<ChatSlashRuntimeContext>();
