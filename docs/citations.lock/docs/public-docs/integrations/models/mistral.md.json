@@ -24,7 +24,8 @@
       "packages/core/src/models.ts:1298-1356": [{ "text": "}", "sha": "96bd2931c8b7" }],
       "packages/core/src/models.ts:1309-1315": [{ "text": "const refusal = typeof message?.refusal === \"string\" ? message.refusal : undefined;", "sha": "842a20e97e1d" }, { "text": "const refusal = typeof message?.refusal === \"string\" ? message.refusal : undefined;", "sha": "842a20e97e1d" }],
       "packages/core/src/models.ts:1409-1411": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }, { "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }],
-      "packages/core/src/models.ts:1629-1691": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "4c9d171b8c43" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "4c9d171b8c43" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "4c9d171b8c43" }],
+      "packages/core/src/models.ts:1629-1685": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }, { "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }],
+      "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "ef0e53680c53" }, { "text": "...(() => {", "sha": "ef0e53680c53" }, { "text": "...(() => {", "sha": "ef0e53680c53" }],
       "packages/core/src/models.ts:303": [{ "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }, { "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }],
       "packages/core/src/models.ts:6946-6961": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
       "packages/core/src/models.ts:6960": [{ "text": "resultMetadata: mergeJsonObjects(options.metadata, {", "sha": "1795f573b75f" }],
@@ -42,8 +43,11 @@
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/runtime.ts:5272-5303": [{ "text": "}", "sha": "fffee151696f" }],
-      "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
+      "packages/core/src/runtime.ts:10492-10495": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
+      "packages/core/src/runtime.ts:5399-5447": [{ "text": "// A run-level cap never raises a spend budget's per-call cap. A warn plan's cap (when present) is", "sha": "f4ede55a80a6" }],
+      "packages/core/src/runtime.ts:5402-5409": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
+      "packages/core/src/runtime.ts:5426-5428": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
+      "packages/core/src/runtime.ts:5429": [{ "text": "...(modelSettings?.topP !== undefined ? { topP: modelSettings.topP } : {}),", "sha": "0ee6c384c21f" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

@@ -42,7 +42,7 @@ Send traces to an OpenTelemetry collector over OTLP/HTTP with a JSON body by def
 
 <details><summary>Source</summary>
 
-Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:484-488`), request headers (`packages/core/src/otel-egress.ts:926-935`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1111`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:401-410`, `packages/core/src/otel-egress.ts:618-646`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1523-1527`, `packages/cli/src/a2a-command.ts:475-487`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2372-2377`, `packages/core/src/default-trace-sink.ts:271-279`).
+Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:484-488`), request headers (`packages/core/src/otel-egress.ts:926-935`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1111`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:401-410`, `packages/core/src/otel-egress.ts:618-646`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1523-1527`, `packages/cli/src/a2a-command.ts:475-487`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2374-2379`, `packages/core/src/default-trace-sink.ts:271-279`).
 
 </details>
 
@@ -348,7 +348,7 @@ collector got x-scope-orgid: acme
 
 <details><summary>Source</summary>
 
-`parseOtlpHeaders` (`packages/core/src/otel-egress.ts:1004-1023`); JSON header merging and the protobuf content type (`packages/core/src/otel-egress.ts:926-935`).
+`parseOtlpHeaders` (`packages/core/src/otel-egress.ts:1004-1023`); JSON header merging and the protobuf content type (`packages/core/src/otel-egress.ts:927-932`).
 
 </details>
 
@@ -456,7 +456,7 @@ invoke_agent d status code: 0 (unset: the run had not finished)
 
 <details><summary>Source</summary>
 
-The queue cap and eviction by first-seen time (`packages/core/src/otel-egress.ts:663-679`, `packages/core/src/otel-egress.ts:695-704`); the idle and age sweep and its five-minute default (`packages/core/src/otel-egress.ts:323-327`, `packages/core/src/otel-egress.ts:849-864`); retained starts and continuation spans (`packages/core/src/otel-egress-continuation.ts:112-136`, `packages/core/src/otel-egress-continuation.ts:139-172`); and the spans of a delivery posted in chunks of `batchSize` (`packages/core/src/otel-egress.ts:894-896`, `packages/core/src/otel-egress.ts:915-921`).
+The queue cap and eviction by first-seen time (`packages/core/src/otel-egress.ts:663-679`, `packages/core/src/otel-egress.ts:695-704`); the idle and age sweep and its five-minute default (`packages/core/src/otel-egress.ts:323-327`, `packages/core/src/otel-egress.ts:849-864`); retained starts and continuation spans (`packages/core/src/otel-egress-continuation.ts:112-136`, `packages/core/src/otel-egress-continuation.ts:139-172`); and the spans of a delivery posted in chunks of `batchSize` (`packages/core/src/otel-egress.ts:895`, `packages/core/src/otel-egress.ts:915-921`).
 
 </details>
 

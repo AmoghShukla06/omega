@@ -108,7 +108,7 @@ The runtime streams whenever a provider can, so each request carries `stream: tr
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1061-1063`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1242-1247`. The streaming body fields: `packages/core/src/models.ts:1680-1690`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:9988`.
+`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1061-1063`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1242-1247`. The streaming body fields: `packages/core/src/models.ts:1674-1684`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10510`.
 
 </details>
 
@@ -144,7 +144,7 @@ Omega's provider catalog records Ollama at `http://localhost:11434/v1` and LM St
 
 <details><summary>Source</summary>
 
-`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:249-270`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:376-387`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:348-360`. The provider class each live prefix builds: `packages/core/src/models.ts:6951-6961`, `packages/core/src/models.ts:7207-7243` and `packages/core/src/testing/live-model.ts:144-151`.
+`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:249-270`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:376-387`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:399-411`. The provider class each live prefix builds: `packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7201-7237` and `packages/core/src/testing/live-model.ts:144-151`.
 
 </details>
 
