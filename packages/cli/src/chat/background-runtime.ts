@@ -491,7 +491,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       const laneRecords: WorktreeSweepLaneRecord[] = [];
       const sessions = new Set([backgroundWorktreeSessionDirName(input.sessionId)]);
       for (const record of await input.sessionStore.list()) {
-        for (const sessionId of [record.metadata?.[CHAT_SESSION_METADATA_KEY], backgroundObjectField(record, "input")?.sessionId]) {
+        for (const sessionId of [record.metadata?.[CHAT_SESSION_METADATA_KEY], ownField(backgroundObjectField(record, "input") ?? {}, "sessionId")]) {
           if (typeof sessionId === "string") sessions.add(backgroundWorktreeSessionDirName(sessionId));
         }
         for (const lane of restoreBackgroundTaskRecords(record)) {
