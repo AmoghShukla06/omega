@@ -793,3 +793,117 @@ function partsPlan(count: number) {
     })),
   );
 }
+
+/**
+ * A member dispatched while the run still admitted members, whose start comes after the run's time limit (its setup,
+ * held here by `beforeMemberTask`, ran past it), does not start: the run's admission is checked again right before
+ * each member starts, on the default path (no run-wide limiter) as on a run-wide one.
+ */
+describe("no member starts after the run's time limit, though it was dispatched before it", () => {
+  const LIMIT_MS = 250;
+  /** Holds each member that reaches its start before the stop until well after it (`at` is when the run began). */
+  const holdPastStop = (at: () => number) => async () => {
+    const wait = at() + LIMIT_MS + 60 - Date.now();
+    if (wait > 0) await sleep(wait);
+  };
+
+  it.each([10, 30])(
+    "a nested society of %i members, with no run-wide limiter: none starts after the stop",
+    async (width) => {
+      let nestedStarts = 0;
+      let rootStarts = 0;
+      const t0 = Date.now();
+      await runSocietyTree(
+        {
+          goal: "parent",
+          successCriteria: ["done"],
+          budget: { steps: 20, depthRemaining: 1 },
+          authorityScope: ["inspect"],
+        },
+        candidates,
+        {},
+        {
+          runtimeOptions: {
+            termination: { maxWallClockMs: LIMIT_MS },
+            emergenceProvider: createMockEmergenceProvider(),
+            decompositionProvider: partsPlan(1),
+            workerExecutor: async () => {
+              rootStarts += 1;
+              await runSocietyTree(
+                {
+                  goal: "inner",
+                  successCriteria: ["done"],
+                  budget: { steps: 200, depthRemaining: 1 },
+                  authorityScope: ["inspect"],
+                },
+                candidates,
+                {},
+                {
+                  beforeMemberTask: holdPastStop(() => t0),
+                  runtimeOptions: {
+                    maxConcurrentSubtasks: width,
+                    emergenceProvider: createMockEmergenceProvider(),
+                    decompositionProvider: partsPlan(width),
+                    workerExecutor: async () => {
+                      nestedStarts += 1;
+                      return "done";
+                    },
+                  },
+                },
+              );
+              return "done";
+            },
+          },
+        },
+      );
+      expect(rootStarts).toBe(1);
+      expect(nestedStarts).toBe(0);
+    },
+    60_000,
+  );
+
+  it("a delegation cycle: a delegated member whose start comes after the stop does not start", async () => {
+    let t0 = 0;
+    const startsAfterStop: number[] = [];
+    let starts = 0;
+    const context = {} as unknown as ToolExecutionContext;
+    const delegate = createDelegateSocietyTool({
+      workerProvider: noModel,
+      emergenceProvider: createMockEmergenceProvider(),
+      decompositionProvider: partsPlan(3),
+      fanOutAdmission: false,
+      maxDepth: Number.POSITIVE_INFINITY,
+      beforeMemberTask: holdPastStop(() => t0),
+      workerExecutor: async () => {
+        starts += 1;
+        if (Date.now() >= t0 + LIMIT_MS + 60) startsAfterStop.push(Date.now() - t0);
+        await delegate.execute({ task: "delegate again" }, context);
+        return "done";
+      },
+    });
+    t0 = Date.now();
+    await runSocietyTree(
+      {
+        goal: "cycle",
+        successCriteria: ["done"],
+        budget: { steps: 20, depthRemaining: 1 },
+        authorityScope: ["inspect"],
+      },
+      candidates,
+      {},
+      {
+        runtimeOptions: {
+          termination: { maxWallClockMs: LIMIT_MS },
+          emergenceProvider: createMockEmergenceProvider(),
+          decompositionProvider: partsPlan(1),
+          workerExecutor: async () => {
+            await delegate.execute({ task: "delegate" }, context);
+            return "done";
+          },
+        },
+      },
+    );
+    expect(startsAfterStop).toEqual([]);
+    expect(starts).toBe(0); // every delegated member reached its start only after the stop
+  }, 60_000);
+});
