@@ -730,6 +730,7 @@ function formatOffloadList(store: SessionHandoffStore, json: boolean, runnerArme
           sessionId: record.sessionId,
           target: record.target,
           status: record.status,
+          ...(record.attempt !== undefined ? { attempt: record.attempt } : {}),
           ...(record.runId !== undefined ? { runId: record.runId } : {}),
           ...(record.artifact?.runId !== undefined ? { artifactRunId: record.artifact.runId } : {})
         }))
@@ -753,12 +754,21 @@ function formatOffloadList(store: SessionHandoffStore, json: boolean, runnerArme
   ].join("\n");
 }
 
+/** The failed attempt a pending handoff waits to retry; undefined when it has not been tried yet. */
+function offloadRetry(record: SessionHandoffRecord): SessionHandoffRecord["attempt"] {
+  return record.status === "pending" && record.attempt?.retryAt !== undefined ? record.attempt : undefined;
+}
+
 function offloadTail(record: SessionHandoffRecord): string {
   if (record.status === "completed" && record.artifact !== undefined) {
     return ` · artifact ready — /offload review ${shortHandoffId(record.id)}`;
   }
+  const retry = offloadRetry(record);
+  if (retry !== undefined) {
+    return ` · did not start, retrying after ${retry.retryAt}${retry.detail !== undefined ? `: ${truncate(retry.detail, 80)}` : ""}`;
+  }
   if (record.status === "failed") {
-    return ` · failed${record.detail !== undefined ? `: ${truncate(record.detail, 80)}` : ""}`;
+    return ` · failed${record.attempt?.state === "unknown" ? " (may have started)" : ""}${record.detail !== undefined ? `: ${truncate(record.detail, 80)}` : ""}`;
   }
   if (record.runId !== undefined) {
     return ` · run ${record.runId}`;
@@ -793,6 +803,7 @@ function formatOffloadReview(
         status: record.status,
         artifactOnly: true,
         ...(offloadAwaitsRunner(record) ? { runner: runnerArmed ? "armed" : "not-armed" } : {}),
+        ...(record.attempt !== undefined ? { attempt: record.attempt } : {}),
         ...(record.runId !== undefined ? { runId: record.runId } : {}),
         ...(review !== undefined ? { review } : {}),
         ...(record.detail !== undefined ? { detail: record.detail } : {})
@@ -810,7 +821,10 @@ function formatOffloadReview(
     ].join("\n");
   }
   if (record.status === "failed") {
-    return `\n  offload ${short} — failed${record.detail !== undefined ? `: ${record.detail}` : ""}\n  re-run: /offload ${truncate(record.instruction, 80)}\n`;
+    const rerun = record.attempt?.state === "unknown"
+      ? "it may have started, so it was not retried — check for work it left behind before you re-run"
+      : "re-run";
+    return `\n  offload ${short} — failed${record.detail !== undefined ? `: ${record.detail}` : ""}\n  ${rerun}: /offload ${truncate(record.instruction, 80)}\n`;
   }
   if (record.status === "completed") {
     // Settled, but no artifact came back to review (the artifact branch is above).
@@ -822,6 +836,12 @@ function formatOffloadReview(
     return runnerArmed
       ? `\n  offload ${short} — dispatched: the runner took it and is working on it · check back: /offload review ${short}\n`
       : `\n  offload ${short} — dispatched, but no runner is armed now (its heartbeat stopped), so it may not finish.\n  check /offload list later, or re-run: /offload ${truncate(record.instruction, 80)}\n`;
+  }
+  const retry = offloadRetry(record);
+  if (retry !== undefined) {
+    return `\n  offload ${short} — pending: attempt ${retry.count} did not start${retry.detail !== undefined ? `: ${retry.detail}` : ""}\n  ${runnerArmed
+      ? `the runner tries it again after ${retry.retryAt}.`
+      : `no runner is armed, so nothing will retry it. Run directly with: ${SHIPPED_OFFLOAD_RUNNER_HINT}`}\n`;
   }
   return runnerArmed
     ? `\n  offload ${short} — pending: not started yet — the runner is armed and picks it up on its next tick.\n`
