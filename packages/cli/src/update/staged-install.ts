@@ -354,7 +354,8 @@ function clearLeftovers(prefix: string, packageName: string): void {
       const dir = path.join(path.dirname(live), name);
       attempt(() => {
         if (!lstatSync(dir).isDirectory() || !ours(dir)) return;
-        if (readFileSync(path.join(dir, STAGING_MARK), "utf8") === stagingMark()) removeStaging(dir);
+        if (readFileSync(path.join(dir, STAGING_MARK), "utf8") === stagingMark())
+          removeStaging(dir);
       });
     }
   });
@@ -395,7 +396,9 @@ function droppedPackage(live: string, staged: string): string | undefined {
   const { optionalDependencies } = manifestOf(staged);
   const has = (dir: string, name: string): boolean =>
     existsSync(path.join(dir, "node_modules", name, "package.json"));
-  return Object.keys(optionalDependencies ?? {}).find((name) => has(live, name) && !has(staged, name));
+  return Object.keys(optionalDependencies ?? {}).find(
+    (name) => has(live, name) && !has(staged, name),
+  );
 }
 
 /** Why the staged copy may not replace the installed one, or undefined when it may. */
@@ -430,7 +433,9 @@ const NO_SYNC = new Set(["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"]);
  * and a power cut between the two would leave an omega of empty files where the old copy was.
  */
 async function syncFiles(dir: string): Promise<void> {
-  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) =>
+    entry.isFile(),
+  );
   let next = 0;
   const worker = async (): Promise<void> => {
     for (let entry = files[next++]; entry !== undefined; entry = files[next++]) {
