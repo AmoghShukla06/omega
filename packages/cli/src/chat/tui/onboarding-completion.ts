@@ -132,9 +132,10 @@ export function completeTuiOnboardingAfterProviderAuth(
   controller: Pick<ChatTuiController, "completeOnboarding" | "selectModel">,
   auth: TuiOnboardingAuthProviderResult,
   onboardingActive: boolean,
+  modelId?: string,
 ): Promise<TuiOnboardingSelectionCompletion | undefined> {
   if (!onboardingActive || !auth.ok || auth.vendor === undefined) {
     return Promise.resolve(undefined);
   }
-  return completeTuiOnboardingSelection(controller, auth.vendor);
+  return completeTuiOnboardingSelection(controller, auth.vendor, modelId);
 }

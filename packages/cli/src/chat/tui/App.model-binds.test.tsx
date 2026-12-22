@@ -207,6 +207,52 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     expect(controller.loginApiKey).not.toHaveBeenCalled();
   });
 
+  describe("`/model openai/<model>` when OpenRouter lists that id too", () => {
+    const listedTwice: readonly TuiModelOption[] = [
+      { vendor: "openrouter", label: "OpenRouter", defaultModel: "openai/gpt-5.6-terra", configured: false, via: "none" },
+      ...OPTIONS,
+    ];
+    const saveKey = async (stdin: { write: (s: string) => void }, lastFrame: () => string | undefined): Promise<void> => {
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI needs an API key"));
+      expect(lastFrame() ?? "").not.toContain("OpenRouter needs an API key");
+      await settle();
+      stdin.write(TEST_KEY);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
+      stdin.write("\r");
+    };
+
+    it("asks for the key of the provider it names and saves it there", async () => {
+      const controller = scriptedController(listedTwice);
+      const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, "/model openai/gpt-5.6-terra");
+      await saveKey(stdin, lastFrame);
+      await vi.waitFor(() => expect(controller.loginApiKey).toHaveBeenCalledWith("openai", TEST_KEY));
+      await vi.waitFor(() => expect(controller.switchModel.mock.calls[0]?.slice(0, 2)).toEqual(["openai", "gpt-5.6-terra"]));
+    });
+
+    it("typed on the start card, completes setup on the model it names", async () => {
+      const controller = scriptedController(listedTwice);
+      const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("how do you want to start?"));
+      stdin.write("/model openai/gpt-5.6-terra");
+      await settle();
+      stdin.write("\r");
+      await saveKey(stdin, lastFrame);
+      await vi.waitFor(() => expect(controller.completeOnboarding).toHaveBeenCalledWith("openai", "gpt-5.6-terra"));
+    });
+
+    it("starts a refused session on the model it names", async () => {
+      const retryStart = vi.fn(async () => ({ ok: true }));
+      const controller = Object.assign(scriptedController(listedTwice), { hasStartupFailure: () => true, retryStart });
+      const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, "/model openai/gpt-5.6-terra");
+      await saveKey(stdin, lastFrame);
+      await vi.waitFor(() => expect(retryStart).toHaveBeenCalledWith("openai", "gpt-5.6-terra"));
+    });
+  });
+
   it("typed `/model openai gpt-4o` (p21): the OpenAI key field, not the refusal", async () => {
     const controller = scriptedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={80} detectReusableLogins={NO_SAVED_LOGIN} />);

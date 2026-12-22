@@ -90,6 +90,17 @@ describe("resolveTypedModelTarget", () => {
     openai: ["gpt-5.5", "gpt-5.5-mini"], openrouter: ["openai/gpt-5.5", "openai/gpt-5.5-mini"], ollama: ["llama3.3"], acme: ["acme-large"],
   } as Record<string, readonly string[]>)[option.vendor] ?? [];
 
+  it("`openai/<model>` means the provider openai, although OpenRouter lists the same id", () => {
+    const both: readonly TuiModelOption[] = [
+      { vendor: "openrouter", label: "OpenRouter", defaultModel: "openai/gpt-5.6-terra", configured: false, via: "none" },
+      { vendor: "openai", label: "OpenAI", defaultModel: "gpt-4o", configured: false, via: "none" },
+    ];
+    const lists = (option: TuiModelOption): readonly string[] => [option.defaultModel];
+    expect(resolveTypedModelTarget("openai/gpt-5.6-terra", both, lists)).toEqual({ kind: "switch", vendor: "openai", modelId: "gpt-5.6-terra" });
+    const connected = both.map((option) => (option.vendor === "openrouter" ? { ...option, configured: true } : option));
+    expect(resolveTypedModelTarget("openai/gpt-5.6-terra", connected, lists)).toEqual({ kind: "switch", vendor: "openrouter", modelId: "openai/gpt-5.6-terra" });
+  });
+
   it.each([["acme"], [undefined]])("a bare id only a vendor with no key lists asks which provider is meant (active: %s)", (active) => {
     const target = resolveTypedModelTarget("gpt-5.5-mini", CUSTOM, customModels, active);
     expect(target.kind).toBe("picker");
