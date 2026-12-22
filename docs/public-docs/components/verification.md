@@ -199,7 +199,7 @@ A reply that only hands back the prompt, as a stub's does, is not a verdict: the
 
 <details><summary>Source</summary>
 
-The skeptic's prompt, reply parser and factory (`packages/core/src/adversarial-verify.ts:414-574`). The judgement check keys on text only the prompt contains (`packages/core/src/adversarial-verify-judgement.ts:24-39`). What the runtime sends: at most 20 messages, the newest ones with the first user message in place of the oldest when it falls outside them, and 128 tool observations within 30,000 characters (`packages/core/src/runtime-adversarial-evidence.ts:4-8`, `packages/core/src/runtime-adversarial-evidence.ts:61-90`), plus the tool calls (`packages/core/src/runtime.ts:3300-3335`). The receipts (`packages/core/src/adversarial-verify.ts:186-244`).
+The skeptic's prompt, reply parser and factory (`packages/core/src/adversarial-verify.ts:414-574`). The judgement check keys on text only the prompt contains (`packages/core/src/adversarial-verify-judgement.ts:24-39`). What the runtime sends: at most 20 messages, the newest ones with the first user message in place of the oldest when it falls outside them, and 128 tool observations within 30,000 characters (`packages/core/src/runtime-adversarial-evidence.ts:4-8`, `packages/core/src/runtime-adversarial-evidence.ts:61-90`), plus the tool calls (`packages/core/src/runtime.ts:3305-3340`). The receipts (`packages/core/src/adversarial-verify.ts:186-244`).
 
 </details>
 
@@ -770,7 +770,7 @@ charge_card fails fail_fast; search_orders fails forgiving
 
 <details><summary>Source</summary>
 
-The claim check (`packages/core/src/executed-completion-claim.ts:25-84`), where the runtime applies it (`packages/core/src/runtime.ts:3303-3321`) and sets `mutating` (`packages/core/src/runtime.ts:8802-8805`). The refusal patterns (`packages/core/src/agent-task-refusal.ts:38-57`). The judge's penalties and its repeat signature (`packages/core/src/tool-use-eval.ts:137-142`, `packages/core/src/tool-use-eval.ts:496-502`). The reliability lookup (`packages/core/src/reliability-policy.ts:19-27`).
+The claim check (`packages/core/src/executed-completion-claim.ts:25-84`), where the runtime applies it (`packages/core/src/runtime.ts:3308-3326`) and sets `mutating` (`packages/core/src/runtime.ts:8839-8842`). The refusal patterns (`packages/core/src/agent-task-refusal.ts:38-57`). The judge's penalties and its repeat signature (`packages/core/src/tool-use-eval.ts:137-142`, `packages/core/src/tool-use-eval.ts:496-502`). The reliability lookup (`packages/core/src/reliability-policy.ts:19-27`).
 
 </details>
 

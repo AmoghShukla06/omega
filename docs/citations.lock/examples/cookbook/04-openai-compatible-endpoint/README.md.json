@@ -18,7 +18,7 @@
       "packages/core/src/models.ts:7201-7237": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "56dc9376672a" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "56dc9376672a" }],
       "packages/core/src/models.ts:831-838": [{ "text": "/**", "sha": "9303a8fcfad9" }],
       "packages/core/src/native-protocol-routes.ts:32-43": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "407dbac9964b" }],
-      "packages/core/src/runtime.ts:10510": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }],
+      "packages/core/src/runtime.ts:10547": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }],
       "packages/core/src/spend-budget.ts:1017-1024": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "8b63adab7a3c" }],
       "packages/core/src/testing/live-model.ts:144-151": [{ "text": "if (vendor === \"openai-compatible\") {", "sha": "fb85f6f1a845" }, { "text": "if (vendor === \"openai-compatible\") {", "sha": "fb85f6f1a845" }],
       "packages/core/src/vertex-auth.ts:249-270": [{ "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "8901e02360db" }, { "text": "export function createVertexGeminiProvider(options: VertexGeminiProviderOptions): ModelProvider {", "sha": "8901e02360db" }],

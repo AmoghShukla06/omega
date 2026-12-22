@@ -485,7 +485,7 @@ LangChain's budgets are model-call and tool-call limits per run or thread, and i
 
 LangChain: [built-in middleware](https://docs.langchain.com/oss/python/langchain/middleware/built-in), checked 2026-09-27.
 
-The runtime enables a hard budget when `spendBudget` is present and its mode is omitted or `block` (`packages/core/src/runtime.ts:3251`). It checks the listed tools' nested-model metadata and refuses a nested-model tool whose ledger id does not match the task's hard-budget ledger (`packages/core/src/runtime.ts:4015-4028`). When a society finds a shared ledger among its configured providers, it rejects a non-free provider bound to a different ledger or no ledger (`packages/core/src/society-runtime.ts:2809-2818`). The ledger and the bound provider: [Shared ledgers](../production/cost-and-budgets.md#shared-ledgers).
+The runtime enables a hard budget when `spendBudget` is present and its mode is omitted or `block` (`packages/core/src/runtime.ts:3251`). It checks the listed tools' nested-model metadata and refuses a nested-model tool whose ledger id does not match the task's hard-budget ledger (`packages/core/src/runtime.ts:4047-4060`). When a society finds a shared ledger among its configured providers, it rejects a non-free provider bound to a different ledger or no ledger (`packages/core/src/society-runtime.ts:2809-2818`). The ledger and the bound provider: [Shared ledgers](../production/cost-and-budgets.md#shared-ledgers).
 
 </details>
 

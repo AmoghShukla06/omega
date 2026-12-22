@@ -106,7 +106,7 @@ The body also gets the call's id as an extra `callId` field in its input, which 
 
 <details><summary>Source</summary>
 
-The validator and the keywords it covers: `packages/core/src/tool-contract.ts:61-69`. The registry runs it before the body and returns `ok: false` with `Invalid input for <tool>: …` (`packages/core/src/tools.ts:631-665`), and the runtime calls that check before approval or execution (`packages/core/src/runtime.ts:7228-7246`). A failed result reaches the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7257-7266`). The body is called with `{ ...call.arguments, callId }` (`packages/core/src/runtime.ts:8283-8285`). Validation is on unless `validateToolInput` is `false` (`packages/core/src/runtime.ts:1633-1637`).
+The validator and the keywords it covers: `packages/core/src/tool-contract.ts:61-69`. The registry runs it before the body and returns `ok: false` with `Invalid input for <tool>: …` (`packages/core/src/tools.ts:631-665`), and the runtime calls that check before approval or execution (`packages/core/src/runtime.ts:7259-7277`). A failed result reaches the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7288-7297`). The body is called with `{ ...call.arguments, callId }` (`packages/core/src/runtime.ts:8320-8322`). Validation is on unless `validateToolInput` is `false` (`packages/core/src/runtime.ts:1633-1637`).
 
 </details>
 
@@ -183,7 +183,7 @@ export async function runPricingAgent({
 
 <details><summary>Source</summary>
 
-The option, its default and the final no-tools turn: `packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:2383`, `packages/core/src/runtime.ts:4527-4529`. A tool call on the final turn is refused once, then the run fails (`packages/core/src/runtime.ts:6134-6147`). Usage is summed per field over the run's model calls (`packages/core/src/runtime.ts:4041-4052`).
+The option, its default and the final no-tools turn: `packages/core/src/runtime.ts:1693-1701`, `packages/core/src/runtime.ts:2383`, `packages/core/src/runtime.ts:4559-4561`. A tool call on the final turn is refused once, then the run fails (`packages/core/src/runtime.ts:6165-6178`). Usage is summed per field over the run's model calls (`packages/core/src/runtime.ts:4073-4084`).
 
 </details>
 
