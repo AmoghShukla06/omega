@@ -19,7 +19,7 @@
       "packages/core/src/harness-os/process-queue/postgres-store.ts:21-98": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "62f741c991b5" }],
       "packages/core/src/harness-os/process-queue/queue.ts:1-27": [{ "text": "/**", "sha": "7820883f5152" }],
       "packages/core/src/harness-os/process-queue/queue.ts:151-181": [{ "text": "}", "sha": "1ad36ab7c30a" }, { "text": "}", "sha": "1ad36ab7c30a" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:255-297": [{ "text": "applyEvent(record);", "sha": "10765f138451" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:471-536": [{ "text": "lease(workerId: string, leaseOptions?: WorkQueueLeaseOptions): LeasedWork | undefined {", "sha": "f559dbda7b29" }],
       "packages/core/src/harness-os/process-queue/queue.ts:299-424": [{ "text": "};", "sha": "5982abcfb0c0" }],
       "packages/core/src/harness-os/process-queue/queue.ts:378-426": [{ "text": "/** Resolve the operation instant: explicit `now` (validated) or the injected clock. */", "sha": "dc64a9675627" }],
       "packages/core/src/harness-os/process-queue/queue.ts:446-479": [{ "text": "return { item: existing, deduped: true }; // a read: no event, no second effect", "sha": "dcf6863b767a" }],
