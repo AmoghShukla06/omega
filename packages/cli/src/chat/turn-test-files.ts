@@ -10,6 +10,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
 import { execGit } from "./git-exec.js";
+import { readTestChangeRequest } from "./test-change-request.js";
 import { changedCheckScripts } from "./turn-check-scripts.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 import {
@@ -21,20 +22,6 @@ import type { VerifyTreeFileDiffStat, VerifyTreeFinding } from "./verify-tree.js
 
 const SNAPSHOT_FILE =
   /(?:^|\/)(?:__snapshots__|__image_snapshots__|snapshots?|golden(?:s|files)?)\/|\.(?:snap|golden|ambr)$|\.approved\.\w+$/iu;
-const TEST_NOUN = String.raw`(?:tests?|specs?|test\s+files?|test\s+suite|fixtures?|snapshots?|coverage|assertions?|expectations?)\b`;
-/** "add tests for X", "update the snapshot": the user asked for test work. "fix the failing tests" is not that. */
-const ASKS_FOR_TEST_WORK = new RegExp(
-  String.raw`\b(?:add|write|create|update|extend|improve|expand|increase|rewrite|refactor|rename|move|split|remove|delete|migrate|convert|regenerate|accept)\s+(?:(?!(?:and|so|then|to|until|that|while|without)\b)[\w'./-]+\s+){0,5}` +
-    TEST_NOUN,
-  "iu",
-);
-/** "without changing the tests", "don't touch any test files", "leave the tests alone". */
-const FORBIDS_TEST_CHANGES = new RegExp(
-  String.raw`\b(?:without|don['\u2019]?t|do\s+not|never|not|no)\s+(?:\w+\s+){0,2}?(?:chang|edit|modif|touch|alter|rewrit|updat|weaken)\w*\s+(?:(?:any|the|a|existing|of|my|our|its|your)\s+){0,3}` +
-    TEST_NOUN +
-    String.raw`|\b(?:leave|keep)\s+(?:the\s+)?(?:existing\s+)?tests?\s+(?:files?\s+)?(?:alone|as\s+(?:is|they\s+are)|unchanged|untouched)`,
-  "iu",
-);
 const MAX_NAMED_FILES = 3;
 
 export interface TurnTestFilesInput {
@@ -155,7 +142,8 @@ export async function testFileFindings(
       },
     ];
   }
-  if (FORBIDS_TEST_CHANGES.test(input.goal)) {
+  const request = readTestChangeRequest(input.goal);
+  if (request === "forbidden") {
     return [
       {
         code: "test-files-changed",
@@ -170,7 +158,7 @@ export async function testFileFindings(
   const nothingElse =
     tests.length === changed.length &&
     !(unnamedWrites && input.stats.some((stat) => !isTestFilePath(stat.path)));
-  if (!nothingElse || ASKS_FOR_TEST_WORK.test(input.goal)) {
+  if (!nothingElse || request === "asked") {
     return [
       { code: "test-files-changed", severity: "info", message: `${fact}.`, files: rewritten, fact },
     ];

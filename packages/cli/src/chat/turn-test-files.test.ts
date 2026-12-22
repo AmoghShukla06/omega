@@ -116,6 +116,27 @@ describe("a turn that rewrote the tests", () => {
     }
   });
 
+  it("does not say the user forbade it when they asked for the tests to change", async () => {
+    for (const goal of [
+      "rename the total test to sum, bump total to 2, and don't forget to update the tests",
+      "Why don't you update the tests to match the new API?",
+      "Never forget to update the tests",
+      "bump total to 2, don't worry about changing the tests if needed",
+      "do not only update the tests, fix the source too",
+    ]) {
+      const receipt = await judge(goal, [
+        edit("src/cart.js", "export const total = 2;\n"),
+        edit("test/cart.test.js", "assert.ok(true);\n"),
+        shell("npm test"),
+      ]);
+      expect([goal, receipt.verdict, receipt.findings.map((finding) => finding.notice)]).toEqual([
+        goal,
+        "pass",
+        [undefined],
+      ]);
+    }
+  });
+
   it("is not a warning when the source changed too, or the user asked for test work", async () => {
     const both = await judge(FIX, [
       edit("src/cart.js", "export const total = 2;\n"),
