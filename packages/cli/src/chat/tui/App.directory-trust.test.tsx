@@ -25,6 +25,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { APPROVAL_ARRIVAL_BARRIER_MS } from "./components/ApprovalOverlay.js";
 import { TRUST_TYPING_PAUSED } from "./components/TrustPrompt.js";
+import { TRUST_ENTER_HOLD_MS } from "./trust-enter-hold.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
@@ -201,7 +202,7 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     expect(flat(lastFrame())).not.toContain("testsX");
   });
 
-  it("the choice never sends the kept text: it waits in the composer, and only the next Enter sends it", async () => {
+  it("the choice never sends the kept text: it waits in the composer, and only a later Enter sends it", async () => {
     const { ws, env } = setup();
     const { controller: base } = controllerWithTrustSpy();
     const submit = vi.fn(base.submit.bind(base));
@@ -216,12 +217,42 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     await sleep(50);
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
-    await sleep(150);
+    await sleep(TRUST_ENTER_HOLD_MS);
     expect(flat(lastFrame())).toContain("› list the 2 largest files");
     expect(submit).not.toHaveBeenCalled();
     stdin.write("\r");
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]![0]).toBe("list the 2 largest files");
+  });
+
+  it.each([
+    ["doubled", "list the files", 1, 150],
+    ["held for two seconds", "!touch RAN", 60, 33],
+    ["held on a slash command", "/clear", 60, 33],
+  ] as const)("an Enter %s on the card neither sends nor loses the kept text", async (_name, kept, repeats, gap) => {
+    const { ws, env } = setup();
+    const { controller: base } = controllerWithTrustSpy();
+    const submit = vi.fn(base.submit.bind(base));
+    const runShell = vi.fn();
+    const dispatchSlash = vi.fn(async () => true);
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={{ ...base, submit, runShell, dispatchSlash } as ChatTuiController} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write(kept);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED));
+    stdin.write("\x1b[A");
+    await sleep(50);
+    stdin.write("\r");
+    for (let repeat = 0; repeat < repeats; repeat += 1) {
+      await sleep(gap);
+      stdin.write("\r");
+    }
+    await sleep(50);
+    expect(lastFrame() ?? "").not.toMatch(/trust check/i);
+    expect(flat(lastFrame())).toContain(`› ${kept}`);
+    expect([submit, runShell, dispatchSlash].map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0]);
   });
 });
 

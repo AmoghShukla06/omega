@@ -2334,7 +2334,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // instructions from the fresh posture (it used to read it once at startup, so the deciding session kept AGENTS.md).
   // F29 — a remembered decision is ADOPTED: held in hand for this process before the write, so a write that fails
   // still applies the choice just made and the card is never re-asked this session; the failure is said once.
+  const trustEnterHold = useRef(createTrustEnterHold()).current;
   const decideDirectoryTrust = (choice: TrustPromptChoice): void => {
+    if (choice.kind === "decide") trustEnterHold.answered(composerDraft.editable());
     const fromCommand = trustCommand !== undefined;
     setTrustCeremonyOpen(false);
     setTrustCommand(undefined);
@@ -5859,7 +5861,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           uncontrolledDraft={slashQuestion === undefined}
           value={slashAnswer?.draft ?? ""}
           onChange={stableComposerChange}
-          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit}
+          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={trustEnterHold.holds}
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
           {...(slashQuestion === undefined ? {
@@ -5974,6 +5976,7 @@ import { PendingLoginLine } from "./components/PendingLoginLine.js";
 import { BackgroundTray } from "./components/BackgroundTray.js";
 import { useLiveActivity } from "./use-live-activity.js";
 import { useChatOnlyNote } from "./use-chat-only-note.js";
+import { createTrustEnterHold } from "./trust-enter-hold.js";
 
 /** `/model refresh` or `/models refresh`: the picker query is the one word `refresh` (any case). */
 function isModelListRefreshQuery(query: string | undefined): boolean {

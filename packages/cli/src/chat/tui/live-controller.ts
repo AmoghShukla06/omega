@@ -5897,7 +5897,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const restorePersistedTurnQueue = (value: unknown): number => {
     const live = queuePersistenceStore === undefined ? undefined : liveChatSessionRef(queuePersistenceStore);
     if (live !== undefined) queuePersistenceRecordId = live.recordId;
+    // Messages sent while the session was still starting are already queued; restoring must not drop them.
+    const typed = turnQueue.persistedState().items;
     const restored = turnQueue.restore(value);
+    for (const item of typed) turnQueue.add(item.input, item.display, item.echoOnDrain === false ? { echoOnDrain: false } : {});
     if (value !== undefined) queuePersisted = true;
     persistTurnQueue();
     return restored;

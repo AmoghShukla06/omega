@@ -412,6 +412,8 @@ export interface ComposerProps extends WithTheme {
   readonly uncontrolledDraft?: boolean;
   readonly onChange: (v: string) => void;
   readonly onSubmit: (v: string, options?: ComposerSubmitOptions) => void;
+  /** Asked before Enter does anything: true when it is still the key that closed the card before the composer. */
+  readonly holdsEnter?: (draft: string) => boolean;
   readonly placeholder?: string;
   readonly busy?: boolean;
   /**
@@ -981,6 +983,7 @@ export const Composer = memo(function Composer({
   uncontrolledDraft = false,
   onChange,
   onSubmit,
+  holdsEnter,
   placeholder = "",
   busy = false,
   modelTurnSteerable = true,
@@ -1380,6 +1383,7 @@ export const Composer = memo(function Composer({
   const handleChunk = (input: string, key: InputKey, forcePaste = false): void => {
     if (footerNotice !== undefined) { setFooterNotice(undefined); }
     const value = draftRef.current.value;
+    if (key.return && !key.shift && !key.meta && !forcePaste && holdsEnter?.(value) === true) { return; }
     const curCursor = Math.min(draftRef.current.cursor, value.length);
     const historyIndex = draftRef.current.historyIndex;
     const vim = liveVim();
