@@ -312,7 +312,7 @@ export class OmegaConnectStore {
       const parsed = JSON.parse(raw) as { credentials?: Record<string, unknown> };
       const entry = parsed.credentials?.anthropic as Record<string, unknown> | undefined;
       if (entry === undefined || entry === null || typeof entry !== "object" ||
-        !isUnusedClaudeToken("anthropic", entry.authMode) || entry.secret !== expected.reveal()) {
+        entry.authMode !== "oauth" || entry.secret !== expected.reveal()) {
         return false;
       }
       delete parsed.credentials!.anthropic;

@@ -237,7 +237,7 @@ describe("Claude login routes", () => {
  * deleted by Omega on its own. `omega auth logout --claude-token` removes only that token, and only after a
  * typed y in a terminal or an explicit --yes.
  */
-describe.skip("legacy omega auth logout --claude-token quarantine behavior", () => {
+describe("omega auth logout --claude-token removes only the stored Claude OAuth token", () => {
   const TOKEN = ["sk", "ant", "oat01", "QUARANTINEDtoken7171"].join("-");
   let home: string;
   let store: OmegaConnectStore;
@@ -367,7 +367,7 @@ describe.skip("legacy omega auth logout --claude-token quarantine behavior", () 
     expect(readFileSync(file, "utf8")).toBe(before);
   });
 
-  it("omega auth logout and --anthropic ask first when the anthropic entry holds a Claude OAuth token (legacy or active)", async () => {
+  it.skip("omega auth logout and --anthropic ask first when the anthropic entry holds a Claude OAuth token (legacy or active)", async () => {
     const before = readFileSync(file, "utf8");
     for (const args of [["logout"], ["logout", "--anthropic"], ["logout", "claude"]]) {
       const refused = io({ tty: false });
@@ -390,7 +390,7 @@ describe.skip("legacy omega auth logout --claude-token quarantine behavior", () 
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(withoutAnthropic(before));
   });
 
-  it("omega auth logout --yes removes the stored Claude OAuth token without a question; an API key is removed as before", async () => {
+  it.skip("omega auth logout --yes removes the stored Claude OAuth token without a question; an API key is removed as before", async () => {
     const before = readFileSync(file, "utf8");
     const r = io({ tty: false });
     expect(await authCommand(["logout", "--yes"], r.io)).toBe(0);
@@ -510,3 +510,106 @@ describe.skip("legacy API-key replacement over a quarantined Claude OAuth token"
     expect((await store.load()).credentials.anthropic?.secret.reveal()).toBe(KEY);
   });
 });
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * `omega auth logout --claude-token` removes the stored Claude OAuth token together with its refresh token,
+ * and, like `omega auth logout --anthropic`, it repairs a saved `backend: anthropic` default that no other
+ * Anthropic credential can serve any more. A default that still works, and every run that removes nothing,
+ * leave `config.json` as written.
+ */
+describe("omega auth logout --claude-token and the saved default backend", () => {
+  const TOKEN = ["sk", "ant", "oat01", "REMOVEDtoken6363"].join("-");
+  const REFRESH = ["sk", "ant", "ort01", "REMOVEDrefresh6464"].join("-");
+  let home: string;
+  let store: OmegaConnectStore;
+  let configFile: string;
+  beforeEach(async () => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-claude-token-default-"));
+    store = new OmegaConnectStore({ dir: home });
+    configFile = path.join(home, "config.json");
+    await store.acknowledgeTos("2026-12-22T00:00:00Z");
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret(TOKEN, "anthropic-oauth"),
+      refreshToken: new RedactedSecret(REFRESH, "anthropic-refresh"),
+      source: "login"
+    });
+    writeFileSync(configFile, `${JSON.stringify({ backend: "anthropic", model: "claude-sonnet-4-5" }, null, 2)}\n`);
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  function io(options: { readonly answers?: readonly string[]; readonly env?: NodeJS.ProcessEnv } = {}) {
+    const out: string[] = [];
+    const answers = [...(options.answers ?? [])];
+    return {
+      text: () => out.join(""),
+      io: {
+        stdout: { write: (value: string) => (out.push(value), true) },
+        // OMEGA_HOME keeps the keyring and providers.json inside the temp home.
+        env: { OMEGA_HOME: home, ...(options.env ?? {}) } as NodeJS.ProcessEnv,
+        store,
+        isTty: options.answers !== undefined,
+        ...(options.answers !== undefined ? { prompt: async () => answers.shift() ?? "" } : {})
+      } as unknown as AuthCommandIo
+    };
+  }
+
+  function savedDefault(): unknown {
+    return JSON.parse(readFileSync(configFile, "utf8"));
+  }
+
+  it("removes the access and refresh tokens and switches the default to the vendor that is left", async () => {
+    await store.setCredential({ vendor: "openai", authMode: "apiKey", secret: new RedactedSecret("sk-openai-KEPTkey", "openai-apiKey"), source: "manual" });
+    const r = io();
+    expect(await authCommand(["logout", "--claude-token", "--yes"], r.io)).toBe(0);
+    expect(r.text()).toBe(`Removed the Claude subscription token stored for anthropic from ${store.file}; nothing else in it was changed.\n`);
+    const after = readFileSync(store.file, "utf8");
+    expect(after).not.toContain(TOKEN);
+    expect(after).not.toContain(REFRESH);
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect((await store.load()).credentials.openai?.secret.reveal()).toBe("sk-openai-KEPTkey");
+    expect(savedDefault()).toEqual({ backend: "openai", model: defaultModelForVendor("openai", "apiKey") });
+  });
+
+  it("clears the default when no other vendor is stored", async () => {
+    expect(await authCommand(["logout", "--claude-token", "--yes"], io().io)).toBe(0);
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect(savedDefault()).toEqual({});
+  });
+
+  it("keeps the default when another Anthropic credential still serves it", async () => {
+    const before = readFileSync(configFile, "utf8");
+    const r = io({ env: { ANTHROPIC_API_KEY: "sk-ant-api03-ENVkeyKEPT" } });
+    expect(await authCommand(["logout", "--claude-token", "--yes"], r.io)).toBe(0);
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect(readFileSync(configFile, "utf8")).toBe(before);
+  });
+
+  it("changes nothing when the answer is not y, when the entry is an API key, or when nothing is stored", async () => {
+    const config = readFileSync(configFile, "utf8");
+    const declinedStore = readFileSync(store.file, "utf8");
+    const declined = io({ answers: ["n"] });
+    expect(await authCommand(["logout", "--claude-token"], declined.io)).toBe(1);
+    expect(declined.text()).toBe("Not removed.\n");
+    expect(readFileSync(store.file, "utf8")).toBe(declinedStore);
+    expect(readFileSync(configFile, "utf8")).toBe(config);
+
+    await store.setCredential({ vendor: "anthropic", authMode: "apiKey", secret: new RedactedSecret("sk-ant-api03-KEPT", "anthropic-apiKey"), source: "manual" });
+    const keyStore = readFileSync(store.file, "utf8");
+    expect(await authCommand(["logout", "--claude-token", "--yes"], io().io)).toBe(0);
+    expect(readFileSync(store.file, "utf8")).toBe(keyStore);
+    expect(readFileSync(configFile, "utf8")).toBe(config);
+
+    await store.clearCredential("anthropic");
+    const r = io();
+    expect(await authCommand(["logout", "--claude-token", "--yes"], r.io)).toBe(0);
+    expect(r.text()).toBe(`No Claude subscription token is stored in ${store.file}; nothing removed.\n`);
+    expect(readFileSync(configFile, "utf8")).toBe(config);
+  });
+});
+
+import { defaultModelForVendor } from "./connect/backend.js";

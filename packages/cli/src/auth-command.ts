@@ -750,11 +750,11 @@ async function authStatus(
 async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: NodeJS.ProcessEnv, rest: readonly string[]): Promise<number> {
   if (rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) {
     // Only the quarantined Claude subscription token, after a typed y or --yes.
-    const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
+    const repairStaleDefault = (await store.load().catch(() => undefined))?.credentials.anthropic?.authMode === "oauth";
     const code = await removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
     if (code === 0 && repairStaleDefault) {
       const remaining = await store.load().catch(() => undefined);
-      if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
+      if (remaining !== undefined && remaining.credentials.anthropic === undefined && !(await anthropicStillResolves(store, env))) {
         const fallbackVendor = VENDORS.find(
           (v) => v !== "anthropic" && remaining.credentials[v] !== undefined
         );
@@ -1711,3 +1711,15 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
 }
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * After `omega auth logout --claude-token` removed the stored Anthropic OAuth token: whether another Anthropic
+ * credential (the environment, `anthropic.key`, `providers.json` or the keyring) still resolves, so a saved
+ * `backend: anthropic` default keeps working and is left as written. With no anthropic entry in connect.json
+ * the resolution only reads: there is nothing to synchronize from a foreign store.
+ */
+async function anthropicStillResolves(store: OmegaConnectStore, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env }).catch(() => undefined);
+  return resolved?.ok === true;
+}
