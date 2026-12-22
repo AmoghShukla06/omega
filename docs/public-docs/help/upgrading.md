@@ -1,7 +1,7 @@
 # Upgrading
 <!-- page: type=meta status=ready -->
 
-How to move your copy of Omega to a newer release or commit, what to check afterwards, and what to change for each breaking change. For a Homebrew or a global npm installation, run `omega update`, which runs Homebrew or npm for you; for a source checkout, pull the repository and rebuild.
+How to move your copy of Omega to a newer release or commit, what to check afterwards, and what to change for each breaking change. For a Homebrew or a global npm installation, run `omega update`, which runs Homebrew or npm for you; for a source checkout, pull the repository and rebuild; a copy from `install.sh` updates itself from the release server you name.
 
 ## Defaults that are on in this release
 
@@ -14,6 +14,7 @@ These features are on without any setting. Each row says what it does, how to sw
 | [Native LangGraph stream payloads](../deploy/frameworks/langgraph.md#native-payloads-in-studio-stream-modes) | Studio asks LangGraph for its own state updates and message chunks on ordinary bridge runs. | `omega dev --content-lane=off`. | Stores intermediate graph state and message data in the local run event log. |
 | [Source timestamps](../memory/in-agents.md#memorypolicy) | Memory writes record when the input was accepted or the answer was produced, not when it was saved. | `memory.sourceTimestamps: false`. | One timestamp in stored metadata. |
 | [Predicate-pair recall](../memory/retrieval-options.md#memoryretrievalpolicy-options) | For a question that compares two elapsed times for one subject, recall searches each side separately. | `memory.retrieval.predicatePairRecall: false`, or `memory.retrieval: {}`. | Two local lexical searches for eligible questions. |
+| [Background update of an `install.sh` copy](#update-a-copy-installed-by-installsh) | With a release server named, `omega chat` checks it once a day and installs a newer version after that session exits. | `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0` or `"autoUpdate": false`; `OMEGA_NO_UPDATE_CHECK=1` or `OMEGA_OFFLINE=1` also stops the check. | One request a day to your release server, plus the download when it updates. |
 | [Background npm update](#update-a-homebrew-or-npm-install) | Once a day, `omega chat` in a terminal outside CI checks for a newer version. A global npm install updates itself after that session exits; a Homebrew install gets a notice. | `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0` or `"autoUpdate": false`; `OMEGA_NO_UPDATE_CHECK=1` or `OMEGA_OFFLINE=1` also stops the check. | One request a day to `registry.npmjs.org` or `raw.githubusercontent.com`, plus the npm download when it updates. |
 | Assistant statements on import | `ingestMemoryConversation` with a fact writer keeps the assistant's own statements as quotes attributed to the assistant. | `assistantStatements: false` in the import options. | Up to one extra bounded fact-writer call per import, and storage for accepted quotes. |
 | [Turn neighbours](../memory/retrieval-options.md#memoryretrievalpolicy-options) | A matching conversation turn also brings the turn before and after it from the same session. | `memory.retrieval: {}`. | Neighbours use slots in the existing result limit. |
@@ -76,7 +77,13 @@ pnpm build
 
 `install.sh` installs a packed copy of the CLI under `~/.local/share/omega`, which does not point back at your checkout. `omega update` on that copy downloads a release only from a server you name with `OMEGA_RELEASE_BASE_URL`, or `releaseBaseUrl` in `~/.omega/config.json`. There is no default server, so without one it prints `no release server is configured, so there is nothing to check (no network request was made)` and exits 1.
 
-With a server named, `omega update --yes` downloads the newer release, checks it against the sha256 the server publishes, and swaps it in. It keeps the copy it replaced beside the new one, in a sibling `.cli.previous` directory, so that `omega update rollback` can put it back ([Go back](#go-back-to-an-earlier-commit)). The next update replaces the kept copy, so it costs the disk of one more copy of the CLI.
+With a server named, `omega update --yes` downloads the newer release, checks it against the sha256 the server publishes, and swaps it in. It keeps the copy it replaced beside the new one, in a sibling `.cli.previous` directory, so that `omega update rollback` can put it back ([Go back](#go-back-to-an-earlier-commit)). The next update replaces the kept copy, so it costs the disk of one more copy of the CLI. Only one update or rollback runs at a time: a second one, say in another window, changes nothing and asks you to run it again.
+
+You do not have to run it: such a copy also updates itself. Once a day, `omega chat` starts a background process that asks your server for the latest version. When there is a newer one, the process waits until that chat session exits, then downloads, checks and swaps it in the same way. It changes nothing while another `omega` process runs from the same install, and it does not bring back a version you left with `omega update rollback`. The next launch says which version it moved to. To choose the time yourself, set `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, or `"autoUpdate": false` in `~/.omega/config.json`; the update notice stays, and `omega update --yes` installs the version. `OMEGA_NO_UPDATE_CHECK=1` and `OMEGA_OFFLINE=1` turn off the daily check too.
+
+A copy from the release installer (`scripts/install-remote.sh`) records the server it came from. `omega update` uses that server, but the background process does so only when you turn it on with `OMEGA_AUTO_UPDATE=1` or `"autoUpdate": true`.
+
+To also require a signature, set `OMEGA_RELEASE_PUBLIC_KEY` to your Ed25519 public key: the PEM text, the PEM text with its line ends written as `\n`, or the path of a PEM file. `omega update` and the release installer (`scripts/install-remote.sh`) then download `latest.json.sig` and refuse a `latest.json` the key did not sign. With GitHub Releases, the signed file is `SHA256SUMS.txt`. The signature covers the whole file, last newline included; the `.sig` file holds the 64 signature bytes or their base64. When the value is blank or not such a key, both stop before they request anything.
 
 If something that is not an Omega install is already at that path, the update still goes ahead and leaves that path as it is. It then prints that the copy could not be kept, so rollback has nothing to put back.
 
@@ -104,7 +111,7 @@ Once a day, when `omega chat` starts in a terminal, a background process checks 
 
 The background update never runs for Homebrew. A background `brew upgrade` could install a newer `node` for every formula that uses it, and `brew update` would hold Homebrew's lock while you run your own `brew` commands. Run `omega update` when the notice appears.
 
-Turn the background npm update off with `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, or `"autoUpdate": false` in `~/.omega/config.json`; the notice stays. `OMEGA_NO_UPDATE_CHECK=1` and `OMEGA_OFFLINE=1` turn off the daily check and the notice too. After `omega update rollback --yes`, the background update does not reinstall the version you left.
+Turn the background npm update off with `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, or `"autoUpdate": false` in `~/.omega/config.json`; the notice stays. A value of `OMEGA_AUTO_UPDATE` or `"autoUpdate"` that Omega does not know, such as `disabled`, turns it off too, and `omega update --check` says so. `OMEGA_NO_UPDATE_CHECK=1` and `OMEGA_OFFLINE=1` turn off the daily check and the notice too, for every kind of install. With `OMEGA_OFFLINE=1`, `omega update` itself also makes no request: it says that offline mode is on and exits 1. `omega update rollback` works offline for a copy installed by `install.sh`. After `omega update rollback --yes`, the background update does not reinstall the version you left.
 
 <details><summary>Source</summary>
 

@@ -34,6 +34,13 @@ export function failureCode(error: unknown, depth = 0): string | undefined {
   return undefined;
 }
 
+/** The name a failed DNS lookup was for, which Node puts on the innermost error. A redirect or a proxy can make it another one than the URL's. */
+function lookedUpName(error: unknown, depth = 0): string | undefined {
+  if (depth > 5 || typeof error !== "object" || error === null) return undefined;
+  const { hostname, cause } = error as { readonly hostname?: unknown; readonly cause?: unknown };
+  return typeof hostname === "string" && hostname.length > 0 ? hostname : lookedUpName(cause, depth + 1);
+}
+
 /** "the DNS lookup for <host> failed (ENOTFOUND)", "<host> refused the connection (ECONNREFUSED)", ... */
 export function describeFetchFailure(error: unknown, url: string): string {
   let host = url;
@@ -43,7 +50,7 @@ export function describeFetchFailure(error: unknown, url: string): string {
     // keep the text as given
   }
   const code = failureCode(error);
-  if (code === "ENOTFOUND" || code === "EAI_AGAIN" || code === "EAI_NONAME") return `the DNS lookup for ${host} failed (${code})`;
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN" || code === "EAI_NONAME") return `the DNS lookup for ${lookedUpName(error) ?? host} failed (${code})`;
   if (code === "ECONNREFUSED") return `${host} refused the connection (${code})`;
   if (code === "ECONNRESET" || code === "EPIPE" || code === "UND_ERR_SOCKET") return `the connection to ${host} was reset (${code})`;
   if (code === "ETIMEDOUT" || code === "UND_ERR_CONNECT_TIMEOUT" || code === "UND_ERR_HEADERS_TIMEOUT" || code === "UND_ERR_BODY_TIMEOUT" || code === "TimeoutError" || code === "AbortError") return `the connection to ${host} timed out (${code})`;
@@ -52,6 +59,12 @@ export function describeFetchFailure(error: unknown, url: string): string {
   const message = error instanceof Error ? error.message : String(error);
   const cause = error instanceof Error && error.cause instanceof Error && error.cause.message !== message ? `: ${error.cause.message}` : "";
   return `${message}${cause}${code !== undefined ? ` (${code})` : ""}`;
+}
+
+/** Whether a failed request ended in the TLS handshake: an untrusted or wrong certificate, or no TLS at the other end. */
+export function isTlsFailure(error: unknown): boolean {
+  const code = failureCode(error);
+  return code !== undefined && TLS_CODE.test(code);
 }
 
 /** The public repository, written as a URL; the github: source is built from its path. */

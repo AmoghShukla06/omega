@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -594,6 +595,7 @@ describe("F-123 — no default release server: a bundle install makes no network
 
   it("with OMEGA_RELEASE_BASE_URL set, `--yes` on install.sh's install against an up-to-date manifest reports up to date (no download)", async () => {
     const { installDir, entry } = installShLayout();
+    writeFileSync(path.join(path.dirname(entry), "package.json"), JSON.stringify({ ...THIN_MANIFEST, version: "0.2.0" }), "utf8");
     const argv = [...process.argv];
     process.argv[1] = entry; // the command swaps the install the running entry belongs to
     try {
@@ -678,6 +680,52 @@ describe("the startup refresh and the installer's recorded server", () => {
   });
 });
 
+describe("offline mode (OMEGA_OFFLINE)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const METHODS = [
+    BUNDLE,
+    { kind: "npm-registry", packageName: "@futureagi/omega", version: "0.0.1", prefix: "/nowhere" },
+    { kind: "homebrew", formula: "future-agi/tap/omega", version: "0.0.1", prefix: "/nowhere" },
+    { kind: "git-checkout", root: tmpdir() }
+  ] as const;
+
+  it("the chat launch starts no refresh and prints no notice, for any kind of install", () => {
+    for (const method of METHODS) {
+      const env = { ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+      persistUpdateCheckState({ latestVersion: "0.2.0", updateAvailable: true }, env);
+      const launch = (extra: NodeJS.ProcessEnv): { readonly spawned: number; readonly text: string } => {
+        const spawnSpy = makeSpawnSpy();
+        const out = captureOut({ ...env, ...extra });
+        maybeShowUpdateNotice(out.io, tmpdir(), { ...env, ...extra }, { spawn: spawnSpy, detectMethod: () => method, interactive: true });
+        return { spawned: spawnSpy.mock.calls.length, text: out.text() };
+      };
+      expect(launch({ OMEGA_OFFLINE: "1" }), method.kind).toEqual({ spawned: 0, text: "" });
+      expect(launch({ CI: undefined, GITHUB_ACTIONS: undefined }).text, method.kind).toContain("omega 0.2.0 is available");
+    }
+  });
+
+  it("`omega update` makes no request and changes nothing: it says why and exits 1, and the background refresh exits 0 in silence", async () => {
+    const fetchSpy = manifestFetchSpy();
+    vi.stubGlobal("fetch", fetchSpy);
+    const runStep = vi.fn(() => ({ status: 0 }));
+    for (const method of METHODS) {
+      const env = { ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "https://r.example", OMEGA_OFFLINE: "1" };
+      for (const args of [[], ["--check"], ["--yes"]]) {
+        const { io, text } = captureOut(env);
+        expect(await runUpdateCommand(args, io, method, { packageManager: { runStep, writable: () => true } }), `${method.kind} ${args.join(" ")}`).toBe(1);
+        expect(text()).toContain("offline mode is on (OMEGA_OFFLINE), so nothing was requested or changed");
+      }
+      const refresh = captureOut(env);
+      expect(await runUpdateCommand(["--check", "--background"], refresh.io, method)).toBe(0);
+      expect(refresh.text()).toBe("");
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(runStep).not.toHaveBeenCalled();
+  });
+});
+
 // F-107: a user-invoked `--check` that could not reach the release server exits non-zero (as the git
 // path does on a failed fetch); only the detached chat-launch refresh keeps exiting 0.
 describe("F-107 — unreachable release server", () => {
@@ -691,6 +739,44 @@ describe("F-107 — unreachable release server", () => {
     const code = await runUpdateCommand(["--check"], io, BUNDLE);
     expect(text()).toContain("couldn't reach the release server");
     expect(code).toBe(1);
+  });
+
+  it("says it could not reach the server only when no answer came, once, and names what was wrong with an answer that did", async () => {
+    const at = "https://r.example/stable/latest.json";
+    const key = generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" }).toString();
+    const signed = (sig: Response | Error): typeof fetch =>
+      (async (input: string | URL | Request) => {
+        if (!String(input).endsWith(".sig")) return new Response(MANIFEST_BODY, { status: 200 });
+        if (sig instanceof Error) throw sig;
+        return sig.clone();
+      }) as unknown as typeof fetch;
+    const cases: readonly [typeof fetch, string | undefined, string][] = [
+      [async () => { throw new Error("boom"); }, undefined, `couldn't reach the release server at ${at}: boom`],
+      [async () => new Response("", { status: 404 }), undefined, `the release server answered HTTP 404 for ${at}`],
+      [async () => new Response("", { status: 500 }), undefined, `the release server answered HTTP 500 for ${at}`],
+      [async () => new Response('{"version":'), undefined, `the release server answered with a bad manifest at ${at}: manifest is not valid JSON`],
+      [signed(new Response(new Uint8Array(64))), key, `refused ${at}: Ed25519 signature verification failed`],
+      [signed(new Response("", { status: 404 })), key, `the release server answered HTTP 404 for ${at}.sig, the signature OMEGA_RELEASE_PUBLIC_KEY requires`],
+      [signed(new Error("boom")), key, `couldn't reach the release server at ${at}.sig: boom`],
+      [signed(new Error("unused")), "junk", "OMEGA_RELEASE_PUBLIC_KEY is not a key"]
+    ];
+    const { installDir, entry } = installShLayout();
+    const argv = [...process.argv];
+    process.argv[1] = entry;
+    try {
+      for (const [fetchImpl, publicKey, expected] of cases) {
+        for (const [args, prefix] of [[["--check"], "omega update — ✗ "], [["--yes"], "  ✗ update failed: "]] as const) {
+          vi.stubGlobal("fetch", fetchImpl);
+          const { io, text } = captureOut({ ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "https://r.example", OMEGA_RELEASE_PUBLIC_KEY: publicKey });
+          expect(await runUpdateCommand(args, io, BUNDLE), expected).toBe(1);
+          expect(text()).toContain(prefix + expected);
+          expect(text().match(/reach the release server/g)?.length ?? 0).toBe(expected.startsWith("couldn't") ? 1 : 0);
+        }
+      }
+    } finally {
+      process.argv.splice(0, process.argv.length, ...argv);
+      rmSync(path.dirname(path.dirname(installDir)), { recursive: true, force: true });
+    }
   });
 
   it("the detached background refresh (spawned with --background) still exits 0", async () => {

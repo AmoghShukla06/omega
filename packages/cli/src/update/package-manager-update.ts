@@ -637,7 +637,7 @@ async function runUpdate(
 }
 
 /** Keep the version the user rolled back from, so a later check does not forget it. */
-function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
+export function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateCheckState {
   const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
   return skippedVersion === undefined ? state : { ...state, skippedVersion };
 }

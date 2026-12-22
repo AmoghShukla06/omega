@@ -78,6 +78,18 @@ describe("rollbackBundleInstall swaps the kept install back (in process)", () =>
     expect(versionOf(live)).toBe("0.2.0");
   });
 
+  it("refuses a kept copy of the version already installed, changing nothing, with the hint on installing a version", () => {
+    const { live, keptDir } = installWithKept("0.2.0", "0.2.0");
+    const outcome = rollbackBundleInstall(live, { reportedVersion: reports });
+    expect(outcome).toMatchObject({ kind: "refused", sameVersion: true });
+    const [text, code] = renderBundleRollback(outcome, "  HINT\n");
+    expect(code).toBe(1);
+    expect(text).toContain(`the copy kept at ${keptDir} is omega 0.2.0 too, the version already installed, so there is no earlier version to put back. Nothing was changed.`);
+    expect(text.endsWith("  HINT\n")).toBe(true);
+    expect(text).not.toContain("rolled back");
+    expect(readdirSync(path.dirname(live)).sort()).toEqual([".cli.previous", "cli"]);
+  });
+
   it("for a copy install.sh does not own (no receipt), says `omega update --yes` does not replace it, without the install.sh hint", () => {
     const { root, live } = installWithKept("0.2.0", undefined, { receipt: false });
     const outcome = rollbackBundleInstall(live, { reportedVersion: reports });

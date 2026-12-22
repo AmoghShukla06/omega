@@ -12,6 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   autoUpdateLockPath,
+  autoUpdateOffReason,
   isAutoUpdateDisabled,
   isAutoUpdateExplicitlyEnabled,
   readAutoUpdateConfig,
@@ -23,7 +24,7 @@ import {
   isGitHubReleasesSource,
   parseGitHubChecksumsManifest
 } from "./github-release-source.js";
-import { bundleAutoUpdatedNoticeFor, cachedUpdateNotice, readUpdateCheckState } from "./start-notice.js";
+import { bundleAutoUpdatedNoticeFor, cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState } from "./start-notice.js";
 import { checkBundleUpdate } from "./bundle-update.js";
 import { maybeShowUpdateNotice, runUpdateCommand } from "./update-command.js";
 
@@ -174,6 +175,47 @@ describe("auto-update opt-out & config rules (pure)", () => {
     expect(isAutoUpdateDisabled({ OMEGA_AUTO_UPDATE: "1" }, { autoUpdate: false })).toBe(false);
   });
 
+  it("counts a value it does not know as off, and names the setting that turned updates off", () => {
+    for (const value of ["disabled", "never", "none", "2", "enable"]) {
+      expect(isAutoUpdateDisabled({ OMEGA_AUTO_UPDATE: value }), value).toBe(true);
+      expect(isAutoUpdateDisabled({ OMEGA_AUTO_UPDATE: value }, { autoUpdate: true }), value).toBe(true);
+      expect(autoUpdateOffReason({ OMEGA_AUTO_UPDATE: value })).toContain("OMEGA_AUTO_UPDATE has a value Omega does not know");
+    }
+    for (const value of ["", "  ", "1", "ON", "yes"]) expect(isAutoUpdateDisabled({ OMEGA_AUTO_UPDATE: value }), value).toBe(false);
+    expect(autoUpdateOffReason({})).toBeUndefined();
+    expect(autoUpdateOffReason({ OMEGA_AUTO_UPDATE: "off" })).toBe("OMEGA_AUTO_UPDATE turns them off");
+    expect(autoUpdateOffReason({ OMEGA_OFFLINE: "1", OMEGA_AUTO_UPDATE: "never" })).toContain("OMEGA_OFFLINE");
+    const home = scratch("omega-auto-cfg-unknown-");
+    for (const [value, off] of [["false", true], ["off", true], [0, true], [null, false], [true, false]] as const) {
+      writeFileSync(path.join(home, "config.json"), JSON.stringify({ autoUpdate: value }));
+      expect(isAutoUpdateDisabled({}, readAutoUpdateConfig({ OMEGA_HOME: home })), String(value)).toBe(off);
+    }
+    writeFileSync(path.join(home, "config.json"), JSON.stringify({ autoUpdate: "false" }));
+    expect(autoUpdateOffReason({}, readAutoUpdateConfig({ OMEGA_HOME: home }))).toContain('"autoUpdate" in config.json has a value Omega does not know');
+  });
+
+  it("leaves the install alone under OMEGA_AUTO_UPDATE=disabled, on --auto and on the launch refresh, and `omega update --check` says why", async () => {
+    const bundle = installShBundle("0.1.0");
+    const bytes = bundleTarball(bundle.root, "0.2.0");
+    const applySwap = vi.fn(async () => undefined);
+    const env = { OMEGA_HOME: scratch("omega-auto-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example", OMEGA_AUTO_UPDATE: "disabled" };
+    const seams = { installDir: bundle.pkgDir, bundleSeams: { fetchImpl: serverFetch("0.2.0", bytes), applySwap }, ...noRunningBundleSessions };
+    const method = { kind: "npm-bundle", version: "0.1.0" } as const;
+    const auto = captureIo(env);
+    expect(await runUpdateCommand(["--auto"], auto.io, method, seams)).toBe(0);
+    expect(auto.text()).toContain("automatic updates are disabled: OMEGA_AUTO_UPDATE has a value Omega does not know");
+    expect(await runUpdateCommand(["--check", "--background"], captureIo(env).io, method, seams)).toBe(0);
+    const check = captureIo(env);
+    expect(await runUpdateCommand(["--check"], check.io, method, seams)).toBe(0);
+    expect(check.text()).toContain("automatic updates are off: OMEGA_AUTO_UPDATE has a value Omega does not know");
+    expect(check.text()).toContain("omega 0.2.0 is available");
+    expect(applySwap).not.toHaveBeenCalled();
+    // The same run with the switch unset does swap, so the refusals above come from it.
+    const on = { ...env, OMEGA_AUTO_UPDATE: undefined };
+    expect(await runUpdateCommand(["--auto"], captureIo(on).io, method, seams)).toBe(0);
+    expect(applySwap).toHaveBeenCalledTimes(1);
+  });
+
   it("detects explicit opt-in via OMEGA_AUTO_UPDATE=1 or config autoUpdate:true while still honoring opt-outs", () => {
     expect(isAutoUpdateExplicitlyEnabled({})).toBe(false);
     expect(isAutoUpdateExplicitlyEnabled({ OMEGA_AUTO_UPDATE: "1" })).toBe(true);
@@ -288,6 +330,54 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
     });
   });
 
+  it("`omega update --check` says the update installs by itself exactly when the background update would install it", async () => {
+    const bytes = bundleTarball(scratch("omega-auto-hint-"), "0.2.0");
+    const server = { OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    const cases: readonly [string, { readonly env: NodeJS.ProcessEnv; readonly recorded?: boolean; readonly skipped?: string; readonly owned?: false }, boolean][] = [
+      ["a server the user named", { env: server }, true],
+      ["updates turned off", { env: { ...server, OMEGA_NO_AUTO_UPDATE: "1" } }, false],
+      ["only the server the installer recorded", { env: {}, recorded: true }, false],
+      ["the recorded server and an opt-in", { env: { OMEGA_AUTO_UPDATE: "1" }, recorded: true }, true],
+      ["the version a rollback left", { env: server, skipped: "0.2.0" }, false],
+      ["a copy install.sh does not own", { env: server, owned: false }, false]
+    ];
+    for (const [label, options, promised] of cases) {
+      const bundle = installShBundle("0.1.0", options.recorded === true ? { base: "https://r.example" } : {});
+      if (options.owned === false) rmSync(path.join(bundle.installDir, ".omega-install-owner"));
+      const env = { OMEGA_HOME: scratch("omega-auto-hint-home-"), ...options.env };
+      if (options.skipped !== undefined) persistUpdateCheckState({ skippedVersion: options.skipped }, env);
+      vi.stubGlobal("fetch", serverFetch("0.2.0", bytes));
+      const method = { kind: "npm-bundle", version: "0.1.0" } as const;
+      await asEntry(bundle.entry, async () => {
+        const spawned: (readonly string[])[] = [];
+        maybeShowUpdateNotice(captureIo(env).io, tmpdir(), env, { spawn: (_command, args) => { spawned.push(args.slice(args.indexOf("update") + 1)); return { unref: () => undefined }; }, detectMethod: () => method });
+        const check = captureIo(env);
+        expect(await runUpdateCommand(["--check"], check.io, method), label).toBe(0);
+        expect(check.text(), label).toContain("omega 0.2.0 is available");
+        expect(check.text().includes("omega installs it by itself after an `omega chat` session closes"), label).toBe(promised);
+        // The promise is the truth: run what the launch started and see whether the install changed.
+        for (const args of spawned) await runUpdateCommand(args, captureIo(env).io, method, noRunningBundleSessions);
+        expect(versionOf(bundle.pkgDir), label).toBe(promised ? "0.2.0" : "0.1.0");
+      });
+    }
+  });
+
+  it("after a rollback, a check in between (one that works or one that fails) does not let the background update bring the version back", async () => {
+    const bundle = installShBundle("0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-auto-skip-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    const method = { kind: "npm-bundle", version: "0.1.0" } as const;
+    persistUpdateCheckState({ latestVersion: "0.2.0", updateAvailable: true, skippedVersion: "0.2.0" }, env); // what `omega update rollback` writes
+    const failing = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
+    for (const fetchImpl of [serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")), failing]) {
+      vi.stubGlobal("fetch", fetchImpl);
+      await runUpdateCommand(["--check"], captureIo(env).io, method, { installDir: bundle.pkgDir });
+      expect(readUpdateCheckState(env)?.skippedVersion).toBe("0.2.0");
+    }
+    vi.stubGlobal("fetch", serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")));
+    expect(await runUpdateCommand(["--check", "--background"], captureIo(env).io, method, { installDir: bundle.pkgDir, ...noRunningBundleSessions })).toBe(0);
+    expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
+  });
+
   it("`omega update --auto --background` works end-to-end against GitHub Releases SHA256SUMS.txt and preserves rollback", async () => {
     const bundle = installShBundle("1.0.0", { base: "https://github.com/future-agi/omega/releases", channel: "github" });
     const env = { OMEGA_HOME: scratch("omega-auto-gh-home-") };
@@ -396,6 +486,66 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
     });
+  });
+
+  it("two `omega update --yes` at once: one updates, the other says so and changes nothing, and rollback still has the old version", async () => {
+    const bundle = installShBundle("0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-two-updates-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    vi.stubGlobal("fetch", serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")));
+    const method = { kind: "npm-bundle", version: "0.1.0" } as const;
+    await asEntry(bundle.entry, async () => {
+      const windows = [captureIo(env), captureIo(env)];
+      const codes = await Promise.all(windows.map((window) => runUpdateCommand(["--yes"], window.io, method)));
+      expect([...codes].sort()).toEqual([0, 1]);
+      const [won, lost] = codes[0] === 0 ? [windows[0]!, windows[1]!] : [windows[1]!, windows[0]!];
+      expect(won.text()).toContain("updated omega 0.1.0 → 0.2.0");
+      expect(lost.text()).toContain(`another omega update is running (${autoUpdateLockPath(env)}); nothing was changed`);
+      expect([versionOf(bundle.pkgDir), versionOf(bundle.keptDir)]).toEqual(["0.2.0", "0.1.0"]);
+      expect(existsSync(autoUpdateLockPath(env))).toBe(false);
+    });
+  });
+
+  it("a window opened before another one updated does not install the same version again over the kept copy, on --yes or in the background", async () => {
+    const bundle = installShBundle("0.2.0");
+    writeBundle(bundle.keptDir, "0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-late-update-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    vi.stubGlobal("fetch", serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")));
+    const started = { kind: "npm-bundle", version: "0.1.0" } as const; // the version this process was started from
+    await asEntry(bundle.entry, async () => {
+      const yes = captureIo(env);
+      expect(await runUpdateCommand(["--yes"], yes.io, started)).toBe(0);
+      expect(yes.text()).toContain("already up to date (omega 0.2.0)");
+      expect(await runUpdateCommand(["--check", "--background"], captureIo(env).io, started, noRunningBundleSessions)).toBe(0);
+      expect([versionOf(bundle.pkgDir), versionOf(bundle.keptDir)]).toEqual(["0.2.0", "0.1.0"]);
+    });
+  });
+
+  it("`omega update rollback` waits its turn: with an update running it changes nothing, exit 1", async () => {
+    const bundle = installShBundle("0.2.0");
+    writeBundle(bundle.keptDir, "0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-rollback-lock-home-") };
+    const seams = { installDir: bundle.pkgDir, installAnchor: pathToFileURL(bundle.entry).href };
+    const method = { kind: "npm-bundle", version: "0.2.0" } as const;
+    const blocked = captureIo(env);
+    const held = await withAutoUpdateLock(env, () => runUpdateCommand(["rollback"], blocked.io, method, seams));
+    expect(held).toEqual({ acquired: true, value: 1 });
+    expect(blocked.text()).toContain("another omega update is running");
+    expect(versionOf(bundle.pkgDir)).toBe("0.2.0");
+    expect(await runUpdateCommand(["rollback"], captureIo(env).io, method, seams)).toBe(0);
+    expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
+  });
+
+  it("an OMEGA_HOME where no lock can be made does not stop an update the user asked for", async () => {
+    const bundle = installShBundle("0.1.0");
+    const home = path.join(scratch("omega-no-lock-home-"), "a-file");
+    writeFileSync(home, "not a directory\n");
+    const env = { OMEGA_HOME: home, OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    vi.stubGlobal("fetch", serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")));
+    await asEntry(bundle.entry, async () => {
+      const yes = captureIo(env);
+      expect(await runUpdateCommand(["--yes"], yes.io, { kind: "npm-bundle", version: "0.1.0" }), yes.text()).toBe(0);
+    });
+    expect(versionOf(bundle.pkgDir)).toBe("0.2.0");
   });
 
   it("non-blocking auto-update lock skips cleanly when another live updater holds the lock", async () => {

@@ -75,6 +75,8 @@ export type BundleRollbackOutcome =
       readonly reason: string;
       /** Set only when a rename failed and its restore failed too: the current install is left here, not in place. */
       readonly strandedAt?: string;
+      /** True when the kept copy is the version already installed: there is no earlier one to put back. */
+      readonly sameVersion?: true;
     };
 
 export interface BundleRollbackSeams {
@@ -132,6 +134,9 @@ export function rollbackBundleInstall(installDir: string, seams: BundleRollbackS
   if (kept.registryPackage && !(githubBundle && kept.name === "@future-agi/omega")) {
     return { kind: "refused", reason: `${keptDir} is the package npm installs from a registry (it carries a release identity), not the bundle install.sh installs` };
   }
+  if (kept.version === current?.version) {
+    return { kind: "refused", reason: `the copy kept at ${keptDir} is omega ${kept.version} too, the version already installed, so there is no earlier version to put back`, sameVersion: true };
+  }
   const reported = reportedVersion(keptDir);
   if (reported === undefined) {
     return { kind: "refused", reason: `the kept build at ${keptDir} failed its --version check on this Node (${process.version})` };
@@ -179,7 +184,7 @@ export function rollbackBundleInstall(installDir: string, seams: BundleRollbackS
 
 /**
  * The terminal text and exit code for a bundle rollback. Pure. `installHint` is the line on installing a
- * specific version the command prints for install.sh's copy when nothing is kept (update-command.ts).
+ * specific version the command prints for install.sh's copy when no earlier version is kept (update-command.ts).
  */
 export function renderBundleRollback(outcome: BundleRollbackOutcome, installHint = ""): readonly [string, number] {
   switch (outcome.kind) {
@@ -200,7 +205,7 @@ export function renderBundleRollback(outcome: BundleRollbackOutcome, installHint
         1
       ];
     case "refused":
-      return [`omega update rollback — ✗ ${outcome.reason}.${outcome.strandedAt === undefined ? " Nothing was changed." : ""}\n`, 1];
+      return [`omega update rollback — ✗ ${outcome.reason}.${outcome.strandedAt === undefined ? " Nothing was changed." : ""}\n${outcome.sameVersion === true ? installHint : ""}`, 1];
   }
 }
 
