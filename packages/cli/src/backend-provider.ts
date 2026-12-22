@@ -4,7 +4,7 @@ import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
 import { valueAfter } from "./chat/utils.js";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
-import { NATIVE_VENDOR_MODEL_HINT, UNKNOWN_PROVIDER_EXIT_CODE, isChatBackendName, isCoreModelVendor, unknownBackendMessage } from "./backend-name-refusal.js";
+import { overlayBackendUnavailable } from "./connect/model-registry-providers.js"; import { NATIVE_VENDOR_MODEL_HINT, UNKNOWN_PROVIDER_EXIT_CODE, isChatBackendName, isCoreModelVendor, unknownBackendMessage } from "./backend-name-refusal.js";
 import { UnknownProviderNameError } from "./provider-name-refusal.js";
 import { resolveExplicitMaxRetries } from "./chat/retry-policy.js";
 /**
@@ -46,7 +46,7 @@ async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, 
   const resolved = await resolveChatBackend({ env }, args);
   if (resolved.ok) return { ok: true, provider: resolved.provider, ...(resolved.model !== undefined ? { model: resolved.model } : {}) };
   const backend = valueAfter(args, "--backend");
-  if (/^unknown custom provider:/i.test(resolved.message) && chatProviderVendor(backend) === undefined) {
+  if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {
     // A name neither the chat nor @omega/core knows is refused here, before any key is read or request sent.
     if (backend !== undefined && !isChatBackendName(backend, env) && !isCoreModelVendor(backend)) {
       const hint = valueAfter(args, "--model") === undefined ? NATIVE_VENDOR_MODEL_HINT : undefined;

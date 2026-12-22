@@ -5677,7 +5677,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       : [];
     return [
       ...gatewayOpt,
-      ...base,
+      ...base, ...waitingProviderOptions(base, effectiveEnv),
       ...claudeCodeOpt,
       { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }
     ];
@@ -5952,8 +5952,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return { ok: false, reason: "the automatic failover was superseded before it could bind." };
     }
     const opt = modelOptions().find((m) => m.vendor === vendor);
-    if (opt === undefined) {
-      return { ok: false, reason: `unknown model provider: ${vendor}` };
+    if (opt === undefined || opt.waiting === true) {
+      return { ok: false, reason: overlayBackendUnavailable(vendor, options.io.env ?? process.env) ?? `unknown model provider: ${vendor}` };
     }
     // TUI-B06 (FR-02): a keyless local server binds with no key once it answers; it used to be refused here
     // as "not configured" although the picker said "no key needed".
@@ -6204,7 +6204,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             startup.actionable.summary.includes(' is not available on ');
           const fixes = hasPlainRestart || isUnknownModel
             ? rawFixes
-            : [...rawFixes, "Restart: run `omega chat` (or run `/login <vendor>` to connect a provider in this session)"];
+            : [...rawFixes, rawFixes.some((f) => f.endsWith(CONFIRM_PROVIDER_FIX)) ? "Or here: type /trust and choose to trust this folder; this chat then starts" : "Restart: run `omega chat` (or run `/login <vendor>` to connect a provider in this session)"];
           recordStartupFailure(h, {
             summary: startup.actionable.summary,
             fixes,
@@ -13965,8 +13965,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       rollbackActiveAutomaticFailover(true, FAILOVER_FAILURE_REASONS.routeChanged);
       const opt = modelOptions().find((m) => m.vendor === vendor);
-      if (opt === undefined) {
-        return { ok: false, reason: `unknown onboarding provider: ${vendor}` };
+      if (opt === undefined || opt.waiting === true) {
+        return { ok: false, reason: overlayBackendUnavailable(vendor, options.io.env ?? process.env) ?? `unknown onboarding provider: ${vendor}` };
       }
       // TUI-B06 (FR-02): a keyless local server completes setup once it answers, on an installed model.
       const local = await localServerPick(opt, undefined);
@@ -15326,7 +15326,7 @@ async function gitCheckIgnoredPaths(
 }
 
 // (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
-import { pendingChatRelaunch } from "../chat-relaunch.js";
+import { pendingChatRelaunch } from "../chat-relaunch.js"; import { overlayBackendUnavailable } from "../../connect/model-registry-providers.js"; import { waitingProviderOptions } from "../custom-providers/options.js"; import { CONFIRM_PROVIDER_FIX } from "../startup-runtime.js";
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import type { OAuthLoginFailure } from "../../auth-command.js";
 import { OAUTH_BROWSER_LOGIN_TIMEOUT_MS, oauthLoginCanWait, oauthLoginWaitInfo } from "./oauth-login-wait.js";
