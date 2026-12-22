@@ -41,6 +41,7 @@ import { createWebApprovalHandler, webApprovalPosture, webReducedTrustApprovalRe
 import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
+import { webBindHost, webOrigin, webRequestUrl } from "./web-address.js";
 import { createWebStreamText, webTextOf } from "./web-stream-text.js";
 import { createWebTurns, refuseWhileStopping, WEB_STOPPING, type WebTurns } from "./web-turns.js";
 /**
@@ -376,7 +377,7 @@ export function webRequestForbiddenReason(input: {
  * Every request passes {@link webRequestForbiddenReason} first (cross-site / DNS-rebinding → 403).
  */
 export async function createWebChatServer(options: CreateWebChatServerOptions = {}): Promise<WebChatServerHandle> {
-  const host = options.host ?? "127.0.0.1";
+  const host = webBindHost(options.host ?? "127.0.0.1");
   const resolvedProvider = options.provider !== undefined
     ? { provider: options.provider, model: options.provider.id }
     : await resolveWebProvider(options.backend, options.env ?? process.env, options.model);
@@ -470,7 +471,13 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
 
   const gate = webSessionGate(() => (server.address() as AddressInfo).port);
   const server = createServer((req, res) => {
-    const url = new URL(req.url ?? "/", `http://${host}`);
+    const url = webRequestUrl(req.url);
+    if (url === undefined) {
+      req.resume();
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "the request target is not a valid path" }));
+      return;
+    }
     const origin = req.headers.origin;
     const secFetchSite = req.headers["sec-fetch-site"];
     const forbidden = webRequestForbiddenReason({
@@ -591,9 +598,9 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   return {
     server,
     port,
-    url: `http://${host}:${port}`,
+    url: webOrigin(host, port),
     surfaceParity: attestedWebSurface.attestation,
-    launchUrl: `http://${host}:${port}/?token=${gate.launchToken}`,
+    launchUrl: `${webOrigin(host, port)}/?token=${gate.launchToken}`,
     cookie: gate.cookie(),
     runningRequests: () => turns.running(),
     close: () => turns.stop(server)

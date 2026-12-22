@@ -128,7 +128,7 @@ The session is what stops another program or user on the same machine: without t
 | `--spec <file>` | the built-in agent | An agent spec to serve instead of `omega-web-chat` |
 | `OMEGA_CHAT_LIVE` | unset | Selects `gateway` when no `--backend` is given |
 | `--port <n>` | `0` | The port, 0 to 65535. `0` lets the system pick a free one |
-| `--host <h>` | `127.0.0.1` | The bind address. A non-loopback address needs `--allow-remote` |
+| `--host <h>` | `127.0.0.1` | The bind address. An IPv6 address works with or without brackets: `::1` or `[::1]`. A non-loopback address needs `--allow-remote` |
 | `--allow-remote` | off | Allow a non-loopback `--host` |
 | `--workspace <dir>` | the current directory | The sandbox root for the agent's file and shell tools |
 | `--mind-dir <dir>` | `OMEGA_CODE_WORKER_MIND_DIR`, else none | A memory store on disk, instead of memory in the process |
