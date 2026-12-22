@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 102,
+  "maxEntries": 101,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1130,18 +1130,6 @@
       "package": "packages/memory",
       "file": "src/memory-delete-dispatch-options.test.ts",
       "reason": "Fails on main (8 of 8 tests fail). First failure: file delete snapshots options before the dispatch lease keeps first values through real lease contention: own: AssertionError: expected { allTenants: +0, actor: +0, …(6) } to deeply equal { allTenants: 1, actor: 1, …(6) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/255",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/memory",
-      "file": "src/memory-durability-r4-i4-writers.test.ts",
-      "tests": [
-        "I4 event log writers (erase, anchor, repair, vector cache, append) erase: the log is rewritten through a random temp opened O_CREAT|O_EXCL|O_NOFOLLOW, then flushes the directory",
-        "I4 event log writers (erase, anchor, repair, vector cache, append) anchor: the anchor is published through a random temp opened O_CREAT|O_EXCL|O_NOFOLLOW, then flushes the directory"
-      ],
-      "reason": "Fails on main (2 of 32 tests fail). First failure: I4 event log writers (erase, anchor, repair, vector cache, append) erase: the log is rewritten through a random temp opened O_CREAT|O_EXCL|O_NOFOLLOW, then flushes the directory: AssertionError: event log erase discipline: expected [ Arr...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/255",
       "reviewBy": "2027-03-16"
