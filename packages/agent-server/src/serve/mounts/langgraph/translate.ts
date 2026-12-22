@@ -1886,3 +1886,37 @@ function stateUpdateNamespace(value: unknown): string | undefined {
   const namespace = isObject(value) ? own(value, "checkpoint_ns") : undefined;
   return typeof namespace === "string" && namespace !== "" && namespace.length <= 1024 ? namespace : undefined;
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/** The fewest listed runs a filtered run list reads in its first round (see langgraphFilteredRunPage). */
+export const RUN_PAGE_READ_CHUNK = 25;
+/** How much larger each later round's floor is than the one before (25, 100, 400): a status no row has reads 200 rows in 3 rounds, not 8. */
+const RUN_PAGE_READ_GROWTH = 4;
+/**
+ * The page of a run list whose status the mount filters itself (langgraphRunListPostFilter), reading the listed rows in order
+ * and only until the page is full. A row's LangGraph status is the status its own read answers (`read`), as when every row is
+ * read at once, so the page is the same: the rows whose read has `filter.status`, in list order, from `offset` up to
+ * `offset + limit`. A filter with no status (a run list has one only with `limit` 0) keeps every row read.
+ *
+ * - A page with `limit` 0 reads no row.
+ * - Rows are read in rounds, each round at once: what the page still needs, and at least RUN_PAGE_READ_CHUNK rows in the
+ *   first round, then RUN_PAGE_READ_GROWTH times the previous floor (25, 100, 400).
+ * - Rows after the round that fills the page are never read, so a thread with no more than RUN_PAGE_READ_CHUNK (or
+ *   `offset + limit`) listed rows reads them all, and a status no row has reads every row.
+ * - A run list is never sorted by the mount: a filter with `sort` (a thread search's) is refused.
+ */
+export async function langgraphFilteredRunPage<R>(rows: readonly R[], filter: LangGraphPostFilter, read: (row: R) => Promise<Json>): Promise<readonly Json[]> {
+  if (Object.hasOwn(filter, "sort") && filter.sort !== undefined) throw new TypeError("A run list page is not sorted");
+  if (filter.limit <= 0) return [];
+  const status = Object.hasOwn(filter, "status") ? filter.status : undefined;
+  const need = filter.offset + filter.limit;
+  const matched: Json[] = [];
+  for (let next = 0, floor = RUN_PAGE_READ_CHUNK; next < rows.length && matched.length < need; floor *= RUN_PAGE_READ_GROWTH) {
+    const round = rows.slice(next, next + Math.max(need - matched.length, floor));
+    next += round.length;
+    for (const item of await Promise.all(round.map(read))) {
+      if (status === undefined || Object.hasOwn(item, "status") && item.status === status) matched.push(item);
+    }
+  }
+  return matched.slice(filter.offset, need);
+}
