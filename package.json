@@ -123,6 +123,7 @@
     "@types/node": "^22.15.21",
     "@xterm/addon-unicode11": "0.8.0",
     "@xterm/headless": "5.5.0",
+    "jsdom": "27.0.1",
     "typescript": "^5.8.3",
     "vitest": "^3.2.7",
     "zod": "4.6.7"
