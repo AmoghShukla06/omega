@@ -1,8 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LocalSandbox } from "./sandbox.js";
+import { DockerSandbox, LocalSandbox } from "./sandbox.js";
 
 let root: string;
 let sandbox: LocalSandbox;
@@ -14,6 +21,8 @@ beforeEach(() => {
     ".ssh/id",
     ".git/config",
     ".omega/state.json",
+    "secrets/key",
+    "sub/app.js",
     "app.js",
   ]) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -23,7 +32,7 @@ beforeEach(() => {
     mode: "local",
     root,
     antiLeak: {
-      forbiddenPaths: [".git", ".env", ".ssh", ".omega"],
+      forbiddenPaths: [".git", ".env", ".ssh", ".omega", "secrets"],
       forbiddenNames: [".git", ".env", ".ssh", ".omega"],
     },
   });
@@ -97,9 +106,90 @@ describe("a protected path in code or behind a separator", () => {
     "git diff -- ':!:.git'",
     "docker run -p 8080:80 -v ./src:/app/src image",
     "docker run -v ./.env.example:/app/.env image",
+    "jq '{env:.env}' app.js",
+    "jq '.env,.name' app.js",
+    "git log -1 && jq '{env:.env}' app.js",
+    "kubectl get pod -o custom-columns=E:.env",
+    "scp host:.env copy",
+    "rsync -a prod:.ssh/id .",
+    "docker cp app:.env copy",
+    "git push origin HEAD:refs/heads/x feat:secrets/x",
+    "git ls-remote deploy@host:secrets/x",
+    "git clone host:secrets/x",
+    "flake8 --exclude=.git,.env,venv",
+    "tool --ignore-pattern 'dist/,.git/'",
+    `cd sub && node -p "require('fs').readFileSync('../app.js','utf8')"`,
+    "cd sub && git show HEAD:app.js",
   ])("is not seen in: %s", async (text) => {
     expect((await line(text)).refusal).toBeUndefined();
   });
+
+  it.each([
+    [`cd sub && node -p "require('fs').readFileSync('../secrets/key','utf8')"`, "secrets"],
+    [`cd sub && python3 -c "print(open('../pkg/.env').read())"`, "pkg/.env"],
+    [`cd pkg && cd ../sub && python3 -c "print(open('../secrets/key').read())"`, "secrets"],
+    [`node -p "require('fs').readFileSync('$PWD/secrets/key','utf8')"`, "secrets"],
+    ["git show core@1.0.0:.env", ".env"],
+    ["git show feat@x:pkg/.env", "pkg/.env"],
+    ["git log -p -- ':/.env'", ".env"],
+    ["git log -p -- ':/pkg/.env'", "pkg/.env"],
+    ["git log -p -- ':(top)pkg/.env'", "pkg/.env"],
+    ["cd sub && git show HEAD:secrets/key", "secrets"],
+    ["cd sub && git -c a.b=c show HEAD:pkg/.env", "pkg/.env"],
+    ["cd sub && git diff HEAD:app.js HEAD:pkg/.env", "pkg/.env"],
+    ["cd sub && git cat-file -p :pkg/.env", "pkg/.env"],
+    ["openssl enc -pass file:pkg/.env", "pkg/.env"],
+    ["tool --body fileb://secrets/key", "secrets"],
+  ])("is refused from the directory it is read from: %s", async (text, matched) => {
+    expect((await line(text)).refusal).toContain(`protected path: ${matched}`);
+  });
+
+  it("is refused in the folder a command starts in", async () => {
+    const refusal = async (command: string, ...args: string[]) =>
+      (await sandbox.inspectCommand({ command, args, cwd: "sub" })).refusal;
+    expect(await refusal("bash", "-c", "git show HEAD:secrets/key")).toBe(refusalOf("secrets"));
+    expect(await refusal("git", "show", "HEAD:pkg/.env")).toBe(refusalOf("pkg/.env"));
+    expect(await refusal("git", "show", "HEAD:app.js")).toBeUndefined();
+  });
+
+  it("is refused by its real path when the workspace is opened through a link", async () => {
+    symlinkSync(root, `${root}-link`);
+    try {
+      const linked = new LocalSandbox({
+        mode: "local",
+        root: `${root}-link`,
+        antiLeak: { forbiddenPaths: ["secrets"] },
+      });
+      const code = `node -p "require('fs').readFileSync('${realpathSync(root)}/secrets/key','utf8')"`;
+      const seen = await linked.inspectCommand({ command: "bash", args: ["-c", code] });
+      expect(seen.refusal).toBe(refusalOf("secrets"));
+    } finally {
+      rmSync(`${root}-link`);
+    }
+  });
+
+  it("is refused in code a container runs", async () => {
+    const container = new DockerSandbox({
+      mode: "docker",
+      root,
+      dockerExecutable: path.join(root, "no-docker"),
+      antiLeak: { forbiddenPaths: ["secrets"], forbiddenNames: [".env"] },
+    });
+    const refusal = async (text: string) =>
+      (await container.inspectCommand({ command: "bash", args: ["-c", text] })).refusal;
+    expect(await refusal(`python3 -c "print(open('pkg/.env').read())"`)).toContain("pkg/.env");
+    expect(await refusal(`python3 -c "print(open('/workspace/secrets/key').read())"`)).toContain(
+      "secrets",
+    );
+    expect(await refusal(`python3 -c "print(open('app.js').read())"`)).toBeUndefined();
+  });
+
+  it("reads a long list of files once", async () => {
+    const jars = Array.from({ length: 2_000 }, (_, at) => `lib/part${at}.jar`).join(":");
+    const started = performance.now();
+    expect((await line(`java -cp ${jars} Main`)).refusal).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(10_000);
+  }, 60_000);
 
   it("is refused with the path alone when a word is that path", async () => {
     expect((await line("cat .env")).refusal).toBe(

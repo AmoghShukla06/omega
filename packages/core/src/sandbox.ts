@@ -1144,7 +1144,7 @@ export class LocalSandbox implements Sandbox {
       }, dockerCliSandboxExecutables.get(this));
     }
     // Walked only to list the programs for `commandApproval`: report nothing else, as before.
-    return denylist.length === 0 && forbidden.length === 0 ? { ...verdict, unresolved: [] } : verdict;
+    return denylist.length === 0 && forbidden.length === 0 && forbiddenNamesOf(this.antiLeak).length === 0 ? { ...verdict, unresolved: [] } : verdict;
   }
 
   /**
@@ -6652,7 +6652,7 @@ async function assertDockerCommandLineNotDenied(
     throw new Error(message);
   }
   // As LocalSandbox: what the guard could not resolve counts only when a denylist or protected path made it walk the line.
-  const unresolved = denylist.length === 0 && forbidden.length === 0 ? [] : verdict.unresolved;
+  const unresolved = denylist.length === 0 && forbidden.length === 0 && forbiddenNamesOf(ownField(policy, "antiLeak")).length === 0 ? [] : verdict.unresolved;
   return { unresolved, ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
 }
 
@@ -6981,13 +6981,13 @@ function commandPathTokenCandidates(command: SandboxRunCommand): Map<string, boo
   const values = [command.command, ...(command.args ?? []), ...Object.values(command.env ?? {})];
   const candidates = new Map<string, boolean>(); // whether the path was found only inside a longer word
   for (const value of values) {
-    for (const rawToken of value.split(/[\s;&|<>(){}\[\]]+/g)) {
+    for (const part of value.split(/[;&|\n]+/)) { const git = readsGitObjects(part.split(/[\s"'`,()[\]{}]+/)); for (const rawToken of part.split(WORD_BREAK)) {
       const token = normalizeCommandPathToken(rawToken);
       if (token !== undefined) {
         candidates.set(token, false);
       }
-      for (const piece of quotedPathPieces(rawToken)) if (!candidates.has(piece)) candidates.set(piece, true);
-    }
+      for (const piece of quotedPathPieces(rawToken, git)) if (!candidates.has(piece)) candidates.set(piece, true);
+    } }
   }
   return candidates;
 }
@@ -7877,7 +7877,7 @@ async function assertCommandEndedAndSnapshotsUnchanged(
 }
 
 // Declared last (imports are hoisted) so the line numbers cited above stay where they are.
-import { namedPlaces } from "./shell-line-paths.js";
+import { quotedPathPieces, readsGitObjects, WORD_BREAK } from "./shell-line-paths.js";
 import type { SandboxProtectedSearchPath, SandboxSearchProtection } from "./types.js";
 
 /**
@@ -7929,18 +7929,6 @@ function protectedNameOf(roots: readonly string[], candidates: readonly string[]
     }
   }
   return undefined;
-}
-
-/**
- * The paths in a word that holds code, such as `'.env','utf8'`: a name ends at a quote, a backtick or a comma too, and starts
- * where {@link namedPlaces} says. A bare `.git` is not one of them, because lists of folders to skip name it
- * (`['.git','node_modules']`); a path inside it is.
- */
-function quotedPathPieces(rawToken: string): string[] {
-  return rawToken.split(/(?:\\*["'`]|,)+/).flatMap(namedPlaces).flatMap((piece) => {
-    const token = normalizeCommandPathToken(piece);
-    return token === undefined || token === ".git" ? [] : [token];
-  });
 }
 
 /** The refusal of a command that names a protected path. `inWord`: the path was read out of a longer word (`HEAD:.env`), so the message says why. */
