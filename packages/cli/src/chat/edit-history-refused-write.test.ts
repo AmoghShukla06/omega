@@ -10,7 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { approvedEdit, closeEarlierEdits, dropRefusedEdit } from "./edit-history-surface.js";
+import {
+  approvedEdit,
+  closeEarlierEdits,
+  dropRefusedEdit,
+  dropUnwrittenEdits,
+} from "./edit-history-surface.js";
 
 const wrote = {
   id: "call_0",
@@ -93,6 +98,30 @@ describe("the undo entry of a refused or failed file_write", () => {
     change();
     dropRefusedEdit(stack, failed, { path: "a.txt", content: "two\n" });
     expect(stack).toMatchObject([{ path: "a.txt", before: "one\n" }]);
+  });
+
+  it("is dropped at /undo when its result never came or did not match it, and nothing was written", () => {
+    writeFileSync(at("a.txt"), "one\n");
+    writeFileSync(at("b.txt"), "one\n");
+    const good = approvedEdit(root, "a.txt", "one\n", "two\n", "call_1");
+    writeFileSync(at("a.txt"), "two\n");
+    const mismatched = approvedEdit(root, "b.txt", "one\n", "rewritten by a hook\n", "call_0");
+    const lost = approvedEdit(root, "new.txt", null, "x\n", "call_2");
+    const stack = [good, mismatched, lost];
+    dropRefusedEdit(stack, refused, { path: "b.txt", content: "two\n" });
+    closeEarlierEdits(stack);
+    dropUnwrittenEdits(stack);
+    expect(stack).toEqual([good]);
+  });
+
+  it("stays at /undo for a write that was made, also when its new file is gone again", () => {
+    const made = approvedEdit(root, "a.txt", null, "a\n", "call_0");
+    writeFileSync(at("a.txt"), "a\n");
+    const stack = [made];
+    dropRefusedEdit(stack, wrote, { path: "a.txt", content: "a\n" });
+    rmSync(at("a.txt"));
+    dropUnwrittenEdits(stack);
+    expect(stack).toEqual([made]);
   });
 
   it("says a file is new only when there was none", () => {
