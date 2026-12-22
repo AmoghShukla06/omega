@@ -60,6 +60,29 @@ describe("JSON files named on the command line", { timeout: 60_000 }, () => {
     expect([validated.error, validated.code]).toEqual([undefined, 0]);
   });
 
+  it("omega optimize --generate reads a plan and its suites that start with a byte order mark", async () => {
+    writeFileSync("omega.agent.json", withBom(agent));
+    writeFileSync("omega.eval.json", withBom(suite));
+    writeFileSync("omega.heldout.json", withBom({ ...suite, id: "bom-held-out" }));
+    const plan = {
+      candidates: [{ id: "baseline", spec: "omega.agent.json" }],
+      evalSuites: ["omega.eval.json"],
+      heldOutEvalSuites: ["omega.heldout.json"],
+    };
+    writeFileSync("omega.optimize.json", withBom(plan));
+    const bounds = ["--rounds", "1", "--candidates-per-round", "1"];
+    const result = await runCli([
+      "optimize",
+      "--plan",
+      "omega.optimize.json",
+      "--generate",
+      ...bounds,
+      "--json",
+    ]);
+    expect(result.error).toBeUndefined();
+    expect(result.stdout).toContain("bom-held-out");
+  });
+
   it("says where the JSON breaks when Node reports a position", async () => {
     writeFileSync("omega.agent.json", withBom(agent));
     writeFileSync("broken.json", '{"id": "a",}');
@@ -73,8 +96,11 @@ describe("JSON files named on the command line", { timeout: 60_000 }, () => {
     ["omega simulate", ["simulate", "--scenario", "broken.json"]],
     ["omega simulate", ["simulate", "--spec", "broken.json", "--scenario", "broken.json"]],
     ["omega workflow", ["workflow", "validate", "broken.json"]],
-    ["omega contract", ["contract", "--diff-from", "broken.json"]],
-    ["omega contract-policy", ["contract", "--policy-file", "broken.json"]],
+    ["omega contract", ["contract", "--spec", "omega.agent.json", "--diff-from", "broken.json"]],
+    [
+      "omega contract-policy",
+      ["contract", "--spec", "omega.agent.json", "--policy-file", "broken.json"],
+    ],
     ["omega delegated-work", ["delegated-work", "dispatch-plan", "broken.json"]],
   ])(
     "%s names an invalid file without quoting it, and does not count it as a crash: %j",
