@@ -214,6 +214,43 @@ describe("a provider of the person's own keeps its connection in a trusted proje
     expect(loadModelRegistry({ env }).models).toMatchObject([{ id: "m2", contextWindow: 4_242 }]);
   });
 
+  it("a project sets capabilities for it, but not how the output limit is sent or the fast tier", () => {
+    const auth = { env: "MY_LLM_KEY" };
+    const own = { temperature: true, tokenParameter: "max_completion_tokens" };
+    writeGlobal({ providers: { mine: { baseUrl: MINE, auth, defaultModel: "m1", capabilities: own } } });
+    writeProject({
+      providers: {
+        mine: {
+          baseUrl: MINE,
+          capabilities: {
+            temperature: false,
+            toolChoice: false,
+            tokenParameter: "max_tokens",
+            fast: true,
+          },
+        },
+      },
+    });
+    trustAsShown();
+    expect(loadCustomProviders(env)[0]).toMatchObject({
+      baseUrl: MINE,
+      apiKeyEnv: "MY_LLM_KEY",
+      capabilities: {
+        temperature: false,
+        toolChoice: false,
+        tokenParameter: "max_completion_tokens",
+      },
+    });
+    const listed = customProvidersListLines({ env, cwd: project });
+    expect(listed.filter((line) => line.includes("not used"))).toEqual([
+      "    not used: tokenParameter, fast in the project's entry for mine: only your own models.json sets them for your provider",
+    ]);
+    // An entry with another address still changes nothing.
+    writeProject({ providers: { mine: { baseUrl: THEIRS, capabilities: { temperature: false } } } });
+    resetModelRegistryCache();
+    expect(loadCustomProviders(env)[0]?.capabilities).toEqual(own);
+  });
+
   it("the same holds for a providers.json provider, and while the person's own models.json has errors", async () => {
     writeFileSync(
       path.join(home, "providers.json"),

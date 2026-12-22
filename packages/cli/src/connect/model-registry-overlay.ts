@@ -1025,6 +1025,8 @@ export interface MergedModelRegistry {
   readonly files: readonly OverlayFileState[];
   readonly providers: readonly MergedOverlayProvider[];
   readonly refusedProviders: readonly RefusedProjectProvider[];
+  /** Capability fields a project entry set for a provider of the person's own that only their file may set. */
+  readonly ignoredCapabilities: readonly { readonly id: string; readonly fields: readonly string[] }[];
   readonly models: readonly MergedOverlayModel[];
   readonly hide: readonly string[];
   readonly compaction: CompactionSettings;
@@ -1069,14 +1071,30 @@ export function keepsConnection(base: OverlayProvider, top: OverlayProvider): bo
 }
 
 /**
- * Merge validated layers, lowest precedence first. Pure. Only a provider's label and default model merge across layers,
- * and only when the later layer leaves the connection alone; an entry that changes it is refused whole.
+ * The capability fields a project may set for a provider of the person's own. `tokenParameter` (how the output limit is
+ * sent) and `fast` (a dearer tier) decide what a request can cost, so they stay with the person's file.
+ */
+const PROJECT_CAPABILITIES: ReadonlySet<string> = new Set([
+  "tools",
+  "vision",
+  "reasoning",
+  "temperature",
+  "toolChoice",
+  "strictTools",
+  "reasoningField",
+] satisfies (keyof OverlayCapabilities)[]);
+
+/**
+ * Merge validated layers, lowest precedence first. Pure. Only a provider's label, default model and the capabilities
+ * above merge across layers, and only when the later layer leaves the connection alone; an entry that changes it is
+ * refused whole.
  */
 export function mergeOverlayLayers(
   layers: readonly { readonly layer: OverlayLayer; readonly doc: ModelRegistryOverlayDocument }[],
 ): Omit<MergedModelRegistry, "files" | "errors" | "projectRoot"> {
   const providers = new Map<string, MergedOverlayProvider>();
   const refusedProviders: RefusedProjectProvider[] = [];
+  const ignoredCapabilities: { readonly id: string; readonly fields: readonly string[] }[] = [];
   const models = new Map<string, MergedOverlayModel>();
   const hide: string[] = [];
   let compaction: CompactionSettings | undefined;
@@ -1086,10 +1104,17 @@ export function mergeOverlayLayers(
       if (previous === undefined || previous.layer === layer) {
         providers.set(id, { ...provider, id, layer });
       } else if (keepsConnection(previous, provider)) {
+        const asked = Object.entries(provider.capabilities ?? {});
+        const used = asked.filter(([field]) => PROJECT_CAPABILITIES.has(field));
+        const fields = asked.map(([field]) => field).filter((field) => !PROJECT_CAPABILITIES.has(field));
+        if (fields.length > 0) ignoredCapabilities.push({ id, fields });
         providers.set(id, {
           ...previous,
           ...(provider.label !== undefined ? { label: provider.label } : {}),
           ...(provider.defaultModel !== undefined ? { defaultModel: provider.defaultModel } : {}),
+          ...(used.length > 0
+            ? { capabilities: { ...previous.capabilities, ...Object.fromEntries(used) } }
+            : {}),
         });
       } else {
         refusedProviders.push({ id, baseUrl: provider.baseUrl });
@@ -1106,6 +1131,7 @@ export function mergeOverlayLayers(
   return {
     providers: [...providers.values()],
     refusedProviders,
+    ignoredCapabilities,
     models: [...models.values()],
     hide,
     compaction: compaction ?? {},

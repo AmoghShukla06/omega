@@ -1603,12 +1603,18 @@ async function removeProvider(
   return 0;
 }
 
-/** One line per project entry that would have changed the person's own provider: it is not used, and theirs is. */
+/** One line per project entry, or part of one, that would have changed the person's own provider: theirs is used. */
 function refusedProviderLines(registry: MergedModelRegistry, env: NodeJS.ProcessEnv): string[] {
-  return registry.refusedProviders.map(
-    ({ id, baseUrl }) =>
-      `not used: the project's entry for ${id} (${connectedAddress(baseUrl)}): ${projectProviderConflict(id, {}, registry, env) ?? "it changes your own provider"}`,
-  );
+  return [
+    ...registry.refusedProviders.map(
+      ({ id, baseUrl }) =>
+        `not used: the project's entry for ${id} (${connectedAddress(baseUrl)}): ${projectProviderConflict(id, {}, registry, env) ?? "it changes your own provider"}`,
+    ),
+    ...registry.ignoredCapabilities.map(
+      ({ id, fields }) =>
+        `not used: ${fields.join(", ")} in the project's entry for ${id}: only your own models.json sets ${fields.length === 1 ? "it" : "them"} for your provider`,
+    ),
+  ];
 }
 
 /** The `omega providers list` section for custom providers (empty when the overlay defines none). */
