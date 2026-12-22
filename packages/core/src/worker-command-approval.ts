@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { nowIso } from "./id.js";
 import type { JsonObject, JsonValue } from "./types.js";
-import { formatOmegaShellArgv, omegaShellCommandWords, splitOmegaShellCommandSegments, type OmegaShellCommandWords } from "./worker-command-segments.js";
+import { formatOmegaShellArgv, omegaShellCommandWordDetails, splitOmegaShellCommandSegments, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
 
 export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
@@ -153,7 +153,7 @@ function mayBeLauncher(text: string, runtime: boolean): boolean {
  * An unknown word in the subcommand's place: `deploy`, or a flag (an env file) that moves the subcommand on to a later
  * word that may be `deploy`. `"$EDITOR" *.md` and `rg omega *.md` have no such later word.
  */
-function mayBeSubcommand(words: OmegaShellCommandWords, sub: number): boolean {
+function mayBeSubcommand(words: OmegaShellCommandWordDetails, sub: number): boolean {
   const deploy = (index: number): boolean => words.literals[index] === undefined
     ? mayBecome(words.texts[index]!, ["deploy"])
     : words.literals[index]!.toLowerCase() === "deploy";
@@ -216,7 +216,7 @@ function isDeploymentChange(command: string, depth = 0): boolean {
 }
 
 function readsAsDeployment(command: string, depth: number): boolean {
-  const { commands, anomalies } = omegaShellCommandWords(command);
+  const { commands, anomalies } = omegaShellCommandWordDetails(command);
   // `eval` reads its words again as a new line: `eval omega '{deploy,}' --yes`. A word may be a script another program
   // runs (`ssh host '…'`, `bash -c '…'`), and the shell that runs it removes its quotes and expands its braces, globs and
   // variables: `ssh host 'omega dep""loy --yes'`, `ssh host '{omega,deploy}'`, `ssh host 'omega${IFS}deploy'`. Such a
@@ -288,7 +288,7 @@ function readsAsDeployment(command: string, depth: number): boolean {
   };
   // The words a command runs for each value its variables may hold, when every word it does not spell is text and
   // `${NAME}` reads of plain values; an unquoted read splits on whitespace (`FLAGS='-v -x'; pytest $FLAGS`).
-  const spelled = ({ texts, literals, splits }: OmegaShellCommandWords): string[][] | undefined => {
+  const spelled = ({ texts, literals, splits }: OmegaShellCommandWordDetails): string[][] | undefined => {
     if (hidden) return undefined;
     const names = new Set<string>();
     for (const [index, text] of texts.entries()) {

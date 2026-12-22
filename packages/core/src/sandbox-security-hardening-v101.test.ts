@@ -1029,3 +1029,170 @@ describe("hardened command-risk classification for ripgrep, git, env, jq, ps, an
     }
   });
 });
+
+describe("operation-aware local Git discard risk", () => {
+  it("rates destructive local operations high, including reordered global flags and operation flags", () => {
+    const destructive = [
+      "git checkout -- .",
+      "git checkout .",
+      "git restore --staged --w .",
+      "git restore -S --work .",
+      "git restore -sSTABLE .",
+      "git restore -qsSTABLE .",
+      "git restore -s -S .",
+      "git restore --source -S .",
+      "git restore --so --staged .",
+      "git restore -- -S .",
+      "git restore -- --staged .",
+      "git restore --end-of-options -S/../.",
+      "git restore --end-of-options -S .",
+      "git restore --end-of-options --staged .",
+      "command git -C sub restore --end-of-options -S/../.",
+      "git restore --pathspec-from-file -S",
+      "git restore ':!x -S'",
+      "git restore ':^x --staged'",
+      "git restore 'x -S' .",
+      "git restore 'x\t-S' .",
+      "git -C sub restore ':!x --staged'",
+      "bash -lc \"git restore ':!x -S'\"",
+      "X=-W; git restore -S $X .",
+      "git restore --staged $X .",
+      "git restore -S -s $X .",
+      "git restore -S $(printf -- -W) .",
+      "git restore -S {-W,.}",
+      "echo -W | xargs git restore -S .",
+      "echo -W | xargs git -C sub restore -S .",
+      "cd sub && echo -W | xargs git restore -S .",
+      "xargs -a list git restore --staged .",
+      "parallel git restore -S ::: -W",
+      "git restore --staged *",
+      "git restore -S -? .",
+      "git restore --staged --w* .",
+      "git restore -S [-]W .",
+      "git restore $'-S\\0s' -W .",
+      "git restore -S $'-q\\0s' -W .",
+      "git -C sub restore $'-qS\\x00s' --worktree .",
+      "git restore $'-S\\c@s' -W .",
+      "git restore $'-S\\c`s' -W .",
+      "git restore $'-S\\c\u0905s' -W .",
+      "git restore $'-S\\u0000s' -W .",
+      "git restore $'-S\\U00000000s' -W .",
+      "git restore $'-S\\400s' -W .",
+      "git restore $'-S\\x{0}s' -W .",
+      "git restore $'-S\\x{100}s' -W .",
+      "git restore $'-S\\x{zz}s' -W .",
+      "git restore .\u0000 -S",
+      "$'gi\\0x't restore .",
+      "find . -exec git restore -S . \\;",
+      "find . -exec git restore . {} +",
+      "find . -exec sh -c 'cd x;git restore -S .' \\;",
+      "env git restore -S .",
+      "command git restore -S .",
+      "nice git restore --staged .",
+      "eval git restore -S .",
+      "eval 'git restore -S . $X'",
+      "sh -c 'git restore -S . \"$@\"' _ -W",
+      "bash -lc 'git restore --staged .'",
+      "git() { command git \"$@\" -W; }; git restore -S .",
+      "function git { command git \"$@\" -W; }; git restore -S .",
+      "shopt -s expand_aliases\nalias g=git\ng restore .",
+      "alias g='git restore'",
+      "x=restore; git $x .",
+      "git re* .",
+      "git submodule foreach 'git restore .'",
+      "git bisect run git restore .",
+      "G=git; $G restore -S .",
+      "/usr/bin/gi? restore -S .",
+      "$(echo git) restore -S .",
+      "X=$(git restore .)",
+      "X=`git restore -S . -W`",
+      "echo hi > $(git restore .)",
+      "true <<< $(git restore .)",
+      "cat <<EOF\n$(git restore .)\nEOF",
+      "BASH_ALIASES[git]='git -W'; git restore -S .",
+      "git checkout -f feature",
+      "git stash drop stash@{0}",
+      "git stash clear",
+      "git switch --discard-changes feature",
+      "git switch -f feature",
+      "git branch -D stale",
+      "git branch -d -f stale",
+      "git branch -df stale",
+      "git reset HEAD~1 --hard",
+      "git reset HEAD~1 --har",
+      "git clean -fdx",
+      "git clean --forc",
+      "git worktree remove --force worktree",
+      "git worktree remove --forc worktree",
+      "git switch --discard feature",
+      "git switch --forc feature",
+      "git branch --del --forc stale",
+      "git checkout --forc main",
+      "git --no-pager -C repo reset HEAD~1 --hard",
+      "git -C repo checkout feature -- ."
+    ];
+
+    for (const command of destructive) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("git_destructive_local");
+    }
+  });
+
+  it("grants the staged-only exemption only to a direct, fully literal git restore", () => {
+    for (const command of [
+      // dash reads `:!$\`, `-W`, `.` and a comment, so Git restores the work tree too.
+      "git restore -S :!$'\\' -W . #\\''",
+      // dash ends the string at the second quote and then runs `git restore -W .`.
+      "git restore -S $'\\'; git restore -W . #'",
+      // dash backgrounds `git restore .`; only Bash reads `&>` as a redirect.
+      "git restore . &>/dev/null --staged",
+      "(git restore --staged a.txt)",
+      "git restore --staged 'a;b.txt'",
+      "git restore -S $'--' -W .",
+      "git restore -S $'-s\\0' -W .",
+      "HOME=-W git restore -S ~",
+      "git restore --staged $'file.ts'",
+      "git restore --staged -- \"$f\"",
+      "\\git restore --staged \"file.ts\"",
+      "git restore -S \\-\\- -W .",
+      "git restore -qS .",
+      "git restore -Sq file.ts",
+      "git restore -S -sSTABLE file.ts",
+      "git restore -Ss STABLE file.ts",
+      "git restore -S -s STABLE file.ts",
+      "git restore --staged --source STABLE file.ts",
+      "git restore --staged --source=HEAD -- file.ts",
+      "git restore --staged --no-progress file.ts"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("git_destructive_local");
+    }
+  });
+
+  it("keeps safe Git neighbors low", () => {
+    for (const command of [
+      "git restore --staged file.ts",
+      "git restore -q --staged file.ts",
+      "git restore --staged file.ts 2>&1",
+      "git -C sub restore -S --quiet -- a.txt \"b c.txt\"",
+      "git restore --staged 'my file -W.ts'",
+      "git restore --staged --end-of-options file.ts",
+      "git restore --staged '*.ts'",
+      "git restore --staged -- *.ts",
+      "git log --grep restore",
+      "git commit -m 'restore the staged files'",
+      "git branch -d merged",
+      "git checkout feature",
+      "git checkout main && pnpm test -- --run",
+      "git checkout main && tail -f app.log",
+      "git checkout main 2>&1 | tail -f x",
+      "git status"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("low");
+      expect(risk.factors, command).not.toContain("git_destructive_local");
+    }
+  });
+});

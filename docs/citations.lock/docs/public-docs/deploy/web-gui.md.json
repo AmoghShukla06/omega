@@ -12,8 +12,8 @@
       "packages/cli/src/cli-main.ts:830-844": [{ "text": "", "sha": "9af1024c0d3f" }],
       "packages/cli/src/web-agent-spec.ts:16-35": [{ "text": "export async function loadWebAgentSpec(specPath: string): Promise<AgentSpec> {", "sha": "57a1ad8a22bc" }],
       "packages/cli/src/web-agent-spec.ts:37-46": [{ "text": "/** `omega web --backend vertex`: Gemini on Vertex AI from a service-account key, as `omega chat` resolves it. */", "sha": "936a8c80e0e3" }, { "text": "/** `omega web --backend vertex`: Gemini on Vertex AI from a service-account key, as `omega chat` resolves it. */", "sha": "936a8c80e0e3" }],
-      "packages/cli/src/web-approval-gate.ts:215-224": [{ "text": "/**", "sha": "da1269fc6338" }],
-      "packages/cli/src/web-approval-gate.ts:88-199": [{ "text": "export function createWebApprovalHandler(", "sha": "2fe52c85c204" }],
+      "packages/cli/src/web-approval-gate.ts:217-226": [{ "text": "/**", "sha": "da1269fc6338" }],
+      "packages/cli/src/web-approval-gate.ts:88-201": [{ "text": "export function createWebApprovalHandler(", "sha": "70c37c195490" }],
       "packages/cli/src/web-command.ts:105-129": [{ "text": "* Native multimodal input: build the turn input from a text message + an optional attached image", "sha": "743dac9a3fcb" }],
       "packages/cli/src/web-command.ts:131-143": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "ee292d90590a" }],
       "packages/cli/src/web-command.ts:134-150": [{ "text": "// \"automatic\" preset would wait for promoteAfter: 3 captures, so this policy sets 1.", "sha": "edaa15450403" }],
@@ -30,13 +30,13 @@
       "packages/cli/src/web-command.ts:390": [{ "text": "const workspaceRoot = options.workspace ?? process.cwd();", "sha": "30b94b2ccaa7" }],
       "packages/cli/src/web-command.ts:392": [{ "text": "process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92", "sha": "7c0b3735179e" }],
       "packages/cli/src/web-command.ts:425": [{ "text": "});", "sha": "29576b54e255" }],
-      "packages/cli/src/web-command.ts:479-589": [{ "text": "const url = new URL(req.url ?? \"/\", `http://${host}`);", "sha": "b190febc5b73" }],
+      "packages/cli/src/web-command.ts:479-589": [{ "text": "const url = new URL(req.url ?? \"/\", `http://${host}`);", "sha": "45d40b11ed09" }],
       "packages/cli/src/web-command.ts:480-494": [{ "text": "const origin = req.headers.origin;", "sha": "b142580bc155" }],
       "packages/cli/src/web-command.ts:514-518": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/api/traces\") {", "sha": "93a5ccdb59df" }],
       "packages/cli/src/web-command.ts:593": [{ "text": "server.listen(options.port ?? 0, host, () => resolve());", "sha": "e5a8ad948d2b" }],
       "packages/cli/src/web-command.ts:62-101": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "27b7936823e1" }],
-      "packages/cli/src/web-command.ts:623-692": [{ "text": "async function handleChat(", "sha": "1aff10e569ea" }],
-      "packages/cli/src/web-command.ts:700-794": [{ "text": "async function handleChatStream(", "sha": "abae77632093" }],
+      "packages/cli/src/web-command.ts:623-692": [{ "text": "async function handleChat(", "sha": "fedd6a0dc22d" }],
+      "packages/cli/src/web-command.ts:700-794": [{ "text": "async function handleChatStream(", "sha": "fbeac8cf5795" }],
       "packages/cli/src/web-command.ts:801-829": [{ "text": "async function handleMemory(memory: MemoryStore, res: import(\"node:http\").ServerResponse): Promise<void> {", "sha": "078a6278be9a" }]
     }
   }

@@ -32,6 +32,17 @@ export interface OmegaShellCommandSegments {
   readonly leaves: readonly string[];
 }
 
+/** One simple command of a line, as {@link omegaShellCommandWords} reads it. */
+export interface OmegaShellCommandWords {
+  /** The words after quote removal, each kept whole: `':!x -S'` stays one word. */
+  readonly words: readonly string[];
+  /**
+   * Per word, whether the shell passes it on exactly as shown: literal text with no unquoted glob or
+   * brace (`*`, `?`, `[`, `{`), on a line that lexed cleanly.
+   */
+  readonly exact: readonly boolean[];
+}
+
 const MAX_DEPTH = 8;
 
 /**
@@ -42,14 +53,28 @@ const MAX_DEPTH = 8;
  * expansion is shown as written (`$NAME`, `$(…)`).
  */
 export function splitOmegaShellCommandSegments(line: string): OmegaShellCommandSegments {
-  const all: string[] = [];
-  const leaves: string[] = [];
+  const all: OmegaShellCommandWords[] = [];
+  const leaves: OmegaShellCommandWords[] = [];
   collect(lexShellLine(line).tokens, 0, all, leaves);
-  return { all: unique(all), leaves: unique(leaves) };
+  return { all: unique(all.map(joinWords)), leaves: unique(leaves.map(joinWords)) };
+}
+
+/**
+ * The words of each command of {@link OmegaShellCommandSegments.all}, with every word's boundaries
+ * kept. A reader that weighs flags must use these: the joined text cannot tell the one argument
+ * `':!x -S'` from the two words `:!x` and `-S`. A command with no words (`X=1`, `> f`) is listed
+ * too, with none, so the count is every command of the line.
+ */
+export function omegaShellCommandWords(line: string): readonly OmegaShellCommandWords[] {
+  const lexed = lexShellLine(line);
+  const all: OmegaShellCommandWords[] = [];
+  collect(lexed.tokens, 0, all, []);
+  if (lexed.anomalies.length === 0) return all;
+  return all.map(({ words }) => ({ words, exact: words.map(() => false) }));
 }
 
 /** One simple command of a line, word by word, after bash's brace expansion (`d{e,}ploy` is `deploy`). */
-export interface OmegaShellCommandWords {
+export interface OmegaShellCommandWordDetails {
   /** Each word after quote removal; an expansion is shown as written (`$(…)`), a parameter as `${NAME}` (`$a'b'` is `${a}b`). */
   readonly texts: readonly string[];
   /**
@@ -75,11 +100,11 @@ export interface OmegaShellCommandWords {
  * @returns Every simple command (including those inside substitutions, `bash -c` scripts and after a
  * wrapper), and whether the lexer could not read some part of the line with certainty.
  */
-export function omegaShellCommandWords(line: string): {
-  readonly commands: readonly OmegaShellCommandWords[];
+export function omegaShellCommandWordDetails(line: string): {
+  readonly commands: readonly OmegaShellCommandWordDetails[];
   readonly anomalies: boolean;
 } {
-  const commands: OmegaShellCommandWords[] = [];
+  const commands: OmegaShellCommandWordDetails[] = [];
   const lexed = lexShellLine(line);
   collect(lexed.tokens, 0, [], [], commands);
   return { commands, anomalies: lexed.anomalies.length > 0 };
@@ -104,17 +129,12 @@ export function formatOmegaShellArgv(argv: readonly string[]): string {
 function collect(
   tokens: readonly ShellToken[],
   depth: number,
-  all: string[],
-  leaves: string[],
-  commands?: OmegaShellCommandWords[]
+  all: OmegaShellCommandWords[],
+  leaves: OmegaShellCommandWords[],
+  commands?: OmegaShellCommandWordDetails[]
 ): void {
   if (depth > MAX_DEPTH) return;
   for (const event of parseShellEvents(tokens)) {
-    // An assignment's value is text a later word may run (`c='omega deploy'; $c`), and its substitutions run now.
-    if (commands !== undefined && event.kind === "command" && event.assignments.length > 0) {
-      collectSubstitutions(event.assignments, depth, [], [], commands);
-      if (event.words.length === 0) commands.push(commandWords([], event.assignments));
-    }
     if (event.kind === "for") {
       // The list's substitutions run now, and each of its words is a value of the loop's variable.
       collectSubstitutions(event.words ?? [], depth, all, leaves, commands);
@@ -122,15 +142,24 @@ function collect(
       if (values.length > 0) commands?.push({ texts: [], literals: [], splits: [], assignments: values.map((value) => `${event.name}=${value}`) });
       continue;
     }
-    if (event.kind !== "command" || event.words.length === 0) {
-      if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves, commands);
+    if (event.kind === "data" || event.kind === "pattern") collectSubstitutions(event.words, depth, all, leaves, commands);
+    if (event.kind !== "command") continue;
+    // `X=$(…)`, `> $(…)` and a here-document's `$(…)` run their commands too.
+    const redirected = event.redirects.flatMap((redirect) => [
+      ...(redirect.target !== undefined ? [redirect.target] : []),
+      ...(redirect.heredoc !== undefined ? [{ kind: "word" as const, parts: redirect.heredoc }] : [])
+    ]);
+    collectSubstitutions([...event.assignments, ...event.words, ...redirected], depth, all, leaves, commands);
+    if (event.words.length === 0) {
+      // An assignment's value is text a later word may run (`c='omega deploy'; $c`).
+      if (event.assignments.length > 0) commands?.push(commandWords([], event.assignments));
+      all.push({ words: [], exact: [] });
       continue;
     }
-    collectSubstitutions(event.words, depth, all, leaves, commands);
-    const segment = event.words.map(renderWord).join(" ");
-    all.push(segment);
+    const command = { words: event.words.map(renderWord), exact: event.words.map(isExactWord) };
+    all.push(command);
     commands?.push(commandWords(event.words, event.assignments));
-    if (!collectInvocation(event.words, 0, depth, all, leaves, commands)) leaves.push(segment);
+    if (!collectInvocation(event.words, command, 0, depth, all, leaves, commands)) leaves.push(command);
   }
 }
 
@@ -140,11 +169,12 @@ function collect(
  */
 function collectInvocation(
   words: readonly ShellWord[],
+  command: OmegaShellCommandWords,
   start: number,
   depth: number,
-  all: string[],
-  leaves: string[],
-  commands?: OmegaShellCommandWords[]
+  all: OmegaShellCommandWords[],
+  leaves: OmegaShellCommandWords[],
+  commands?: OmegaShellCommandWordDetails[]
 ): boolean {
   const literals = words.map(literalText);
   const program = baseName(literals[start]);
@@ -160,9 +190,9 @@ function collectInvocation(
   if (wrapper !== undefined) {
     const scan = scanWrapper(wrapper, literals, start + 1);
     if (scan.program > start) {
-      all.push(words.slice(scan.program).map(renderWord).join(" "));
+      all.push({ words: command.words.slice(scan.program), exact: command.exact.slice(scan.program) });
       commands?.push(commandWords(words.slice(scan.program)));
-      collectInvocation(words, scan.program, depth, all, [], commands);
+      collectInvocation(words, command, scan.program, depth, all, [], commands);
     }
     if (scan.split !== undefined) collect(lexShellLine(scan.split).tokens, depth + 1, all, [], commands);
   }
@@ -172,9 +202,9 @@ function collectInvocation(
 function collectSubstitutions(
   words: readonly ShellWord[],
   depth: number,
-  all: string[],
-  leaves: string[],
-  commands?: OmegaShellCommandWords[]
+  all: OmegaShellCommandWords[],
+  leaves: OmegaShellCommandWords[],
+  commands?: OmegaShellCommandWordDetails[]
 ): void {
   for (const word of words) {
     for (const part of word.parts) {
@@ -216,7 +246,7 @@ const BRACE_SEQUENCE = /^(?:-?\d+\.\.-?\d+|[A-Za-z]\.\.[A-Za-z])(?:\.\.-?\d+)?$/
  * A word is literal only when nothing else can change it: no expansion, no unquoted glob character
  * and no brace sequence.
  */
-function commandWords(words: readonly ShellWord[], assignments: readonly ShellWord[] = []): OmegaShellCommandWords {
+function commandWords(words: readonly ShellWord[], assignments: readonly ShellWord[] = []): OmegaShellCommandWordDetails {
   const texts: string[] = [];
   const literals: (string | undefined)[] = [];
   const splits: boolean[] = [];
@@ -300,10 +330,22 @@ function literalText(word: ShellWord): string | undefined {
   return text;
 }
 
+/**
+ * Whether the shell passes the word on as written: literal text with no unquoted glob or brace, and no
+ * NUL, which ends a C string, so the program would see less than this text.
+ */
+function isExactWord(word: ShellWord): boolean {
+  return word.parts.every((part) => part.kind === "text" && !part.text.includes("\0") && (part.quoted || !/[*?[{]/.test(part.text)));
+}
+
 function baseName(program: string | undefined): string | undefined {
   if (program === undefined) return undefined;
   const slash = program.lastIndexOf("/");
   return slash >= 0 ? program.slice(slash + 1) : program;
+}
+
+function joinWords(command: OmegaShellCommandWords): string {
+  return command.words.join(" ");
 }
 
 function unique(values: readonly string[]): string[] {
