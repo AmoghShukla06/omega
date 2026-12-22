@@ -12,6 +12,7 @@ import {
   safeDefaultIndex
 } from "../consent-gesture.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
+import { useShownMs } from "./use-shown-ms.js";
 
 /**
  * W3-05 — the directory trust card: shown the first time the full-screen chat opens in a directory, and again on
@@ -265,10 +266,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   /** Anything typed or pasted has reached the card: Space is text for its lifetime (prose never saves). */
   const strayRef = useRef(false);
   const [locked, setLocked] = useState(false);
-  const shownAtRef = useRef<number | undefined>(undefined);
-  if (shownAtRef.current === undefined) {
-    shownAtRef.current = now();
-  }
+  const shownMs = useShownMs("trust", now);
   /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
 
@@ -304,7 +302,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       markStray();
     }
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
-    const armed = consentShortcutsArmed({ shownMs: now() - (shownAtRef.current ?? 0), strayText: strayRef.current, arrivalBarrier: false });
+    const armed = consentShortcutsArmed({ shownMs: shownMs(), strayText: strayRef.current, arrivalBarrier: false });
     const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current, armed);
     if (action.kind === "decide") {
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });

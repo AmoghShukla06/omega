@@ -18,6 +18,11 @@ import { Box, Text, render as inkRender, renderToString, useStdout } from "ink";
 import { Terminal } from "@xterm/headless";
 import type { ReactElement } from "react";
 import { ChatApp } from "./App.js";
+import { buildTrustCeremony } from "../directory-trust.js";
+import { ApprovalOverlay } from "./components/ApprovalOverlay.js";
+import { TrustPrompt } from "./components/TrustPrompt.js";
+import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { defaultTuiTheme } from "./theme.js";
 import type {
   ChatTuiController,
   TuiApprovalRequest,
@@ -525,4 +530,118 @@ describe("full-screen chat", () => {
     expect(stdout.written.includes(CLEAR)).toBe(true);
     expect(stdout.written.includes(CLEAR_SCROLLBACK)).toBe(false);
   }, 120_000);
+});
+describe("consent cards on a slow screen", () => {
+  const FRAME_MS = 300;
+  const ENTER = "\r";
+  /** A clock this test owns: only a frame moves it, by what the terminal takes to show it. */
+  function slowScreen() {
+    const clock = { now: 10_000 };
+    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    vi.spyOn(Date, "now").mockImplementation(() => clock.now);
+    const stdout = new ScreenStdout(100, 34);
+    const stdin = new QuietStdin();
+    let shownAt = 0;
+    let marker = "";
+    stdout.onWrite = (chunk) => {
+      if (!chunk.includes(FRAME_START)) return;
+      clock.now += FRAME_MS;
+      if (marker !== "" && chunk.includes(marker)) {
+        shownAt = clock.now;
+        marker = "";
+      }
+    };
+    const instance = mount(<Frame>{<Text>working</Text>}</Frame>, stdout, { stdin });
+    instance.rerender(<Frame>{<Text>working on it</Text>}</Frame>); // the screen now rests for 900 ms
+    return {
+      clock,
+      stdout,
+      instance,
+      watch: (text: string): void => {
+        shownAt = 0;
+        marker = text;
+      },
+      shownAt: (): number => shownAt,
+      press: async (key: string): Promise<void> => {
+        await new Promise((resolve) => setImmediate(resolve));
+        stdin.type(key);
+        await new Promise((resolve) => setImmediate(resolve));
+      },
+    };
+  }
+  const Frame = ({ children }: { readonly children: ReactElement }) => {
+    const { stdout } = useStdout();
+    return (
+      <Box flexDirection="column" height={stdout.rows} width={stdout.columns}>
+        {children}
+      </Box>
+    );
+  };
+  const approval = (id: string, onDecide: () => void, columns = 100) => (
+    <Frame>
+      <ApprovalOverlay
+        key={id}
+        theme={defaultTuiTheme}
+        request={{ ...APPROVAL, id, command: `touch /tmp/${id}` }}
+        columns={columns}
+        rows={34}
+        onDecide={onDecide}
+      />
+    </Frame>
+  );
+  /** Rule 9: refused until the card has been on the terminal for 600 ms, taken after that. */
+  it.each([
+    ["refuses a grant until it has been on the terminal for 600 ms", -1],
+    ["takes a grant after that", 1],
+  ])("an approval card, a second one in its place and a resized one: %s", async (_, offset) => {
+    const press = async (
+      screen: ReturnType<typeof slowScreen>,
+      decided: ReturnType<typeof vi.fn>,
+    ) => {
+      expect(screen.shownAt(), "on the terminal before it takes a key").toBeGreaterThan(0);
+      screen.clock.now = screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset;
+      await screen.press("1");
+      expect(decided.mock.calls).toEqual(offset < 0 ? [] : [["once"]]);
+    };
+    const screen = slowScreen();
+    const [first, second, resized] = [vi.fn(), vi.fn(), vi.fn()];
+    screen.watch("touch /tmp/first");
+    screen.instance.rerender(approval("first", first));
+    await press(screen, first);
+    // The screen rests after that frame: the next card must not wait for its turn, nor inherit the clock.
+    screen.watch("touch /tmp/second");
+    screen.instance.rerender(approval("second", second));
+    await press(screen, second);
+    screen.instance.rerender(approval("resized", resized));
+    screen.clock.now += 5_000;
+    screen.stdout.resizeTo(70, 34);
+    screen.watch("touch /tmp/resized");
+    screen.instance.rerender(approval("resized", resized, 70));
+    await press(screen, resized);
+  });
+  it.each([
+    ["ignores its remember key until it has been on the terminal for 600 ms", -1],
+    ["takes it after that", 1],
+  ])("the trust card %s", async (_, offset) => {
+    const screen = slowScreen();
+    const decided = vi.fn();
+    screen.watch("trust this directory");
+    screen.instance.rerender(
+      <Frame>
+        <TrustPrompt
+          theme={defaultTuiTheme}
+          ceremony={buildTrustCeremony({ workspaceRoot: "/work/repo", homeDir: "/home/dev" })}
+          columns={100}
+          onDecide={decided}
+        />
+      </Frame>,
+    );
+    expect(screen.shownAt(), "on the terminal before it takes a key").toBeGreaterThan(0);
+    screen.clock.now = screen.shownAt() + CONSENT_SHORTCUT_ARM_MS + offset;
+    await screen.press(" ");
+    await screen.press(ENTER);
+    if (offset > 0)
+      expect(decided).toHaveBeenCalledWith(expect.objectContaining({ remember: true }));
+    else expect(decided).not.toHaveBeenCalledWith(expect.objectContaining({ remember: true }));
+  });
 });

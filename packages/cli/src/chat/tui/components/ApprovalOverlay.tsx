@@ -1,6 +1,6 @@
 import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surface-envelope.js";
 import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useStdout } from "ink";
 import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, WithTheme } from "../types.js";
@@ -425,9 +425,11 @@ export function ApprovalOverlay({
   /** Display mirror of {@link arrivalBarrierRef}. */
   const [arrivalHint, setArrivalHint] = useState(preempted);
   const [, refreshShortcutHints] = useState(0);
-  const shownMs = (time: number) => time - Math.max(mountAtRef.current, barrierSinceRef.current);
+  const cardShownMs = useShownMs(`${request.id} ${panelWidth}`);
+  /** Rule 9's time on screen: since the terminal showed this card, or since its keys last went to what is underneath. */
+  const shownMs = (): number => Math.min(cardShownMs(), Date.now() - barrierSinceRef.current);
   const shortcutsArmed = mountedRequestRef.current === request.id && !submitting && consentShortcutsArmed({
-    shownMs: shownMs(Date.now()),
+    shownMs: shownMs(),
     strayText: strayHint,
     arrivalBarrier: arrivalHint
   });
@@ -577,14 +579,14 @@ export function ApprovalOverlay({
 
   useEffect(() => {
     if (arrivalHint || strayHint) return;
-    const remaining = Math.max(1, CONSENT_SHORTCUT_ARM_MS - shownMs(Date.now()));
+    const remaining = Math.max(1, CONSENT_SHORTCUT_ARM_MS - shownMs());
     // A single repaint is needed when the input affordance becomes live, even with motion off.
     const cancel = subscribeMotion({ level: "full", baseMs: remaining, onTick: () => {
       cancel();
       refreshShortcutHints((revision) => revision + 1);
     } });
     return cancel;
-  }, [request.id, arrivalHint, strayHint]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [request.id, arrivalHint, strayHint, panelWidth, rows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useApprovalAutoDeny({
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
@@ -673,7 +675,7 @@ export function ApprovalOverlay({
       // row was on screen. Either closes the view and decides through the path below. Digits stay viewer keys here:
       // the card's warning is not on screen in the full view, so a grant is only taken from the card itself.
       const viewLetter = isScriptCard && (ch === "a" || ch === "d") && key.meta !== true
-        && consentShortcutsArmed({ shownMs: shownMs(Date.now()), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current })
+        && consentShortcutsArmed({ shownMs: shownMs(), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current })
         && (ch === "d" || editReviewRef.current.allowed);
       if (viewLetter) {
         viewTopRef.current = undefined;
@@ -700,7 +702,7 @@ export function ApprovalOverlay({
     // mirror, which lags a commit and is frozen entirely at /motion off. Measured from when this card
     // appeared (not `requestedAt`: a queued card's request is old and would arm the instant it showed).
     const arm = {
-      shownMs: shownMs(Date.now()),
+      shownMs: shownMs(),
       strayText: strayTextRef.current,
       arrivalBarrier: arrivalBarrierRef.current
     };
@@ -969,6 +971,11 @@ export function ApprovalOverlay({
   const review = editReviewRef.current;
   const requiredRows = fullViewRows.flatMap((row, index) => !isEdit || row.main === true
     || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []);
+  // What a key decides on is on the terminal first: the highlight, a pending second Enter, and the rows the
+  // review below counts as seen. Frames wait their turn on a slow screen; these do not.
+  const { paintPending } = useStdout();
+  const shownRows = viewTop === undefined ? plan.body.map((row) => row.text).join("\n") : `${viewStart}+${viewRows}`;
+  useLayoutEffect(() => paintPending(), [paintPending, reviewKey, shownRows, sel, confirmHint]);
   useLayoutEffect(() => {
     paintFitsRef.current = viewTop === undefined ? plan.paintFits : viewPage.fits;
     warningVisibleRef.current = (!hidden && maskedSpanCount === 0) || paintFitsRef.current;
@@ -1064,3 +1071,4 @@ export function browserLoginDestination(value: string | undefined): string | und
 
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
 import { asConsentKey } from "../terminal-input-guard.js";
+import { useShownMs } from "./use-shown-ms.js";

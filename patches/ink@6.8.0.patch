@@ -40,6 +40,102 @@ index 0000000000000000000000000000000000000000..bc9cc5ee3f9b8f3b73b2359a38f82436
 +    return cells;
 +};
 +export default cellsAtMost;
+diff --git a/build/components/App.d.ts b/build/components/App.d.ts
+index e121e4a836f4ce800ec3cdc4075b38e50100e45a..543d9f9dddef8ab5c698c0a2061eb040968dc757 100644
+--- a/build/components/App.d.ts
++++ b/build/components/App.d.ts
+@@ -7,11 +7,12 @@ type Props = {
+     readonly stderr: NodeJS.WriteStream;
+     readonly writeToStdout: (data: string) => void;
+     readonly writeToStderr: (data: string) => void;
++    readonly paintPending: () => void;
+     readonly exitOnCtrlC: boolean;
+     readonly onExit: (errorOrResult?: unknown) => void;
+     readonly setCursorPosition: (position: CursorPosition | undefined) => void;
+ };
+-declare function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, exitOnCtrlC, onExit, setCursorPosition, }: Props): React.ReactNode;
++declare function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, paintPending, exitOnCtrlC, onExit, setCursorPosition, }: Props): React.ReactNode;
+ declare namespace App {
+     var displayName: string;
+ }
+diff --git a/build/components/App.js b/build/components/App.js
+index c80a9bfe2cca435b949819bbfb82963f8c14b5f8..670b02970644c0c14c7abe28955ca85e2edd751e 100644
+--- a/build/components/App.js
++++ b/build/components/App.js
+@@ -16,7 +16,7 @@ const escape = '\u001B';
+ // Root component for all Ink apps
+ // It renders stdin and stdout contexts, so that children can access them if needed
+ // It also handles Ctrl+C exiting and cursor visibility
+-function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, exitOnCtrlC, onExit, setCursorPosition, }) {
++function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, paintPending, exitOnCtrlC, onExit, setCursorPosition, }) {
+     const [isFocusEnabled, setIsFocusEnabled] = useState(true);
+     const [activeFocusId, setActiveFocusId] = useState(undefined);
+     // Focusables array is managed internally via setFocusables callback pattern
+@@ -307,7 +307,8 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+     const stdoutContextValue = useMemo(() => ({
+         stdout,
+         write: writeToStdout,
+-    }), [stdout, writeToStdout]);
++        paintPending,
++    }), [stdout, writeToStdout, paintPending]);
+     const stderrContextValue = useMemo(() => ({
+         stderr,
+         write: writeToStderr,
+diff --git a/build/components/StdoutContext.d.ts b/build/components/StdoutContext.d.ts
+index 8e25a54db43d83d4c9a44ed0125dfea9763d441a..a081b7dd59de5d51501438b88f3e956e5c537805 100644
+--- a/build/components/StdoutContext.d.ts
++++ b/build/components/StdoutContext.d.ts
+@@ -7,6 +7,10 @@ export type Props = {
+     Write any string to stdout while preserving Ink's output. It's useful when you want to display external information outside of Ink's rendering and ensure there's no conflict between the two. It's similar to `<Static>`, except it can't accept components; it only works with strings.
+     */
+     readonly write: (data: string) => void;
++    /**
++    Paint a frame that is waiting for its turn now. Nothing happens when the terminal already shows the last commit.
++    */
++    readonly paintPending: () => void;
+ };
+ /**
+ `StdoutContext` is a React context that exposes the stdout stream where Ink renders your app.
+diff --git a/build/components/StdoutContext.js b/build/components/StdoutContext.js
+index daf29bdd536dfc7d4c4e4a1918d2eb955aa71dbc..baca8180a91a8ba15a1be1129052c6cfe5ecdec7 100644
+--- a/build/components/StdoutContext.js
++++ b/build/components/StdoutContext.js
+@@ -7,6 +7,7 @@ import { createContext } from 'react';
+ const StdoutContext = createContext({
+     stdout: process.stdout,
+     write() { },
++    paintPending() { },
+ });
+ StdoutContext.displayName = 'InternalStdoutContext';
+ export default StdoutContext;
+diff --git a/build/hooks/use-input.js b/build/hooks/use-input.js
+index 1ea4320be03d198e4e3e6ca5166fe261f8ff5f35..7560bb87956ac7acfc7e82221c812a560073f3b5 100644
+--- a/build/hooks/use-input.js
++++ b/build/hooks/use-input.js
+@@ -1,7 +1,8 @@
+-import { useEffect } from 'react';
++import { useEffect, useLayoutEffect } from 'react';
+ import parseKeypress, { nonAlphanumericKeys } from '../parse-keypress.js';
+ import reconciler from '../reconciler.js';
+ import useStdin from './use-stdin.js';
++import useStdout from './use-stdout.js';
+ /**
+ This hook is used for handling user input. It's a more convenient alternative to using `StdinContext` and listening for `data` events. The callback you pass to `useInput` is called for each character when the user enters any input. However, if the user pastes text and it's more than one character, the callback will be called only once, and the whole string will be passed as `input`.
+ 
+@@ -26,6 +27,13 @@ const UserInput = () => {
+ const useInput = (inputHandler, options = {}) => {
+     // eslint-disable-next-line @typescript-eslint/naming-convention
+     const { stdin, setRawMode, internal_exitOnCtrlC, internal_eventEmitter } = useStdin();
++    const { paintPending } = useStdout();
++    // Omega patch: what starts taking keys is on the terminal before it gets the first one.
++    useLayoutEffect(() => {
++        if (options.isActive !== false) {
++            paintPending();
++        }
++    }, [options.isActive, paintPending]);
+     useEffect(() => {
+         if (options.isActive === false) {
+             return;
 diff --git a/build/index.d.ts b/build/index.d.ts
 index 91f3bc4f2c03bbf74878f7012e031d602014aee5..06fdd3329a4bfa75a46c22d64b460090e2e40680 100644
 --- a/build/index.d.ts
@@ -65,7 +161,7 @@ index 2324f29aa6b00acb66fb7f3a1364aac394d94898..952310c4f0de4699fadcbb69c5a652d4
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..c761f8001d148207ac739528178832d7715079c9 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..e31e28df0dcac285f2c428f1b84ed42375b4c947 100644
 --- a/build/ink.js
 +++ b/build/ink.js
 @@ -15,12 +15,17 @@ import reconciler from './reconciler.js';
@@ -152,10 +248,13 @@ index 30019a073d38ed05dca08f6221af187c429a536b..c761f8001d148207ac739528178832d7
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -355,6 +375,51 @@ export default class Ink {
+@@ -355,9 +375,57 @@ export default class Ink {
          this.lastOutputToRender = outputToRender;
          this.lastOutputHeight = outputHeight;
      };
++    paintPending = () => {
++        this.throttledOnRender?.flush();
++    };
 +    // A shell may have written to the terminal while the process was stopped.
 +    repaintAfterStop = () => {
 +        if (!this.isUnmounted) {
@@ -203,8 +302,12 @@ index 30019a073d38ed05dca08f6221af187c429a536b..c761f8001d148207ac739528178832d7
 +    }
      render(node) {
          const tree = (React.createElement(AccessibilityContext.Provider, { value: { isScreenReaderEnabled: this.isScreenReaderEnabled } },
-             React.createElement(App, { stdin: this.options.stdin, stdout: this.options.stdout, stderr: this.options.stderr, exitOnCtrlC: this.options.exitOnCtrlC, writeToStdout: this.writeToStdout, writeToStderr: this.writeToStderr, setCursorPosition: this.setCursorPosition, onExit: this.handleAppExit }, node)));
-@@ -372,6 +437,12 @@ export default class Ink {
+-            React.createElement(App, { stdin: this.options.stdin, stdout: this.options.stdout, stderr: this.options.stderr, exitOnCtrlC: this.options.exitOnCtrlC, writeToStdout: this.writeToStdout, writeToStderr: this.writeToStderr, setCursorPosition: this.setCursorPosition, onExit: this.handleAppExit }, node)));
++            React.createElement(App, { stdin: this.options.stdin, stdout: this.options.stdout, stderr: this.options.stderr, exitOnCtrlC: this.options.exitOnCtrlC, writeToStdout: this.writeToStdout, writeToStderr: this.writeToStderr, paintPending: this.paintPending, setCursorPosition: this.setCursorPosition, onExit: this.handleAppExit }, node)));
+         if (this.options.concurrent) {
+             // Concurrent mode: use updateContainer (async scheduling)
+             reconciler.updateContainer(tree, this.container, null, noop);
+@@ -372,6 +440,12 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
@@ -217,7 +320,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..c761f8001d148207ac739528178832d7
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -404,6 +475,13 @@ export default class Ink {
+@@ -404,6 +478,13 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
@@ -231,7 +334,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..c761f8001d148207ac739528178832d7
          const sync = shouldSynchronize(this.options.stdout);
          if (sync) {
              this.options.stdout.write(bsu);
-@@ -456,6 +534,7 @@ export default class Ink {
+@@ -456,6 +537,7 @@ export default class Ink {
          // that could re-enter exit() via synchronous write callbacks.
          this.isUnmounted = true;
          this.unsubscribeExit();
@@ -239,7 +342,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..c761f8001d148207ac739528178832d7
          if (typeof this.restoreConsole === 'function') {
              this.restoreConsole();
          }
-@@ -544,6 +623,9 @@ export default class Ink {
+@@ -544,6 +626,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {
