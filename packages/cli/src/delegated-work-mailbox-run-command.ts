@@ -954,7 +954,7 @@ function reachingAnswer(
   };
 }
 
-type UndeliveredWorkerEvents = Pick<DelegatedWorkMailboxWorkerEventStreamParser, "undelivered" | "undeliveredAnswers" | "unfinishedAnswers">;
+type UndeliveredWorkerEvents = Pick<DelegatedWorkMailboxWorkerEventStreamParser, "errors" | "undelivered" | "undeliveredAnswers" | "unfinishedAnswers">;
 
 /** "" when everything was confirmed. */
 function undeliveredWorkerEventsNote(parser: UndeliveredWorkerEvents | undefined): string {
@@ -967,7 +967,8 @@ function undeliveredWorkerEventsNote(parser: UndeliveredWorkerEvents | undefined
 
 /** Said at once, on stderr: the requests that follow may fail too, and the summary would then never be printed. */
 function warnOfUndeliveredWorkerEvents(parser: UndeliveredWorkerEvents, subagentSessionId: string, storePath: string): void {
-  const [first] = [...parser.undelivered, ...parser.undeliveredAnswers, ...parser.unfinishedAnswers];
+  const lost = new Set([...parser.undelivered, ...parser.undeliveredAnswers, ...parser.unfinishedAnswers]);
+  const first = parser.errors.find((error) => lost.has(error)); // what came first caused the rest
   if (first === undefined) return;
   process.stderr.write(
     `omega delegated-work mailbox-run:${undeliveredWorkerEventsNote(parser)} The first: ${cutForDisplay(first.reason.trim(), 1_000, "...")}\n` +

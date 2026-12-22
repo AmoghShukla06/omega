@@ -481,6 +481,18 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     );
   }, 30_000);
 
+  it("names the answer first when the server went silent on it, not the event that waited behind it", async () => {
+    limit.settleMs = 600;
+    let posted = 0;
+    replyAfterMs = (pathname) =>
+      pathname.endsWith("/deliveries") && (posted += 1) === 2 ? Number.POSITIVE_INFINITY : 0;
+    const { code, err } = await run(askAndEnd, ...answerAfter(0));
+    expect(code).toBe(1);
+    expect(err).toContain(
+      "The first: worker event delivered, but the answer to it is not confirmed: no answer for 0.6 s\n",
+    );
+  }, 30_000);
+
   it("gives up on a silent server, names what was not confirmed and does not report success", async () => {
     limit.settleMs = 600;
     replyAfterMs = slowEvents(Number.POSITIVE_INFINITY);
