@@ -31,7 +31,7 @@ from validate import redact
 STORY_PROMPT = "story echo prompt"
 STORY_UNKNOWN_MODEL = "tui-depth-no-such-model"
 STORY_UNKNOWN_MODEL_RESPONSE = "isn't a known model — opening the picker"
-STORY_TRUST_RESPONSE = "Decide later: this session runs reduced (nothing saved). The next launch here asks again; /trust decides it."
+STORY_TRUST_RESPONSE = "Decide later: this session runs reduced (answer not saved). The next launch here asks again; /trust decides it."
 STORY_SCHEMA = "omega.tui-e2e.story.v1"
 
 
