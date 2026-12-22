@@ -1056,6 +1056,7 @@ interface Sandbox {
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
     readonly toolOutputDir?: string;
     writeFile(path: string, content: string): Promise<void>;
@@ -1154,7 +1155,7 @@ interface SandboxMoveOptions {
     readonly overwrite?: boolean;
 }
 
-// @public (undocumented)
+// @public
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];
@@ -1181,6 +1182,13 @@ interface SandboxProgramCapabilityGrant {
 }
 
 // @public
+interface SandboxProtectedSearchPath {
+    readonly fromRoot: string;
+    readonly fromSearch: string;
+    readonly name: string;
+}
+
+// @public
 interface SandboxRunCommand {
     readonly args?: string[];
     readonly command: string;
@@ -1192,6 +1200,13 @@ interface SandboxRunCommand {
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
+}
+
+// @public
+interface SandboxSearchProtection {
+    readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly protectedPathOf: (path: string) => Promise<string | undefined>;
+    readonly readAllowed?: boolean;
 }
 
 // @public
@@ -1377,7 +1392,7 @@ interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput extends
     readonly returnsCommand?: true;
 }
 
-// @public (undocumented)
+// @public
 type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
 
 // @public

@@ -92,7 +92,7 @@ The first run uses the live model with one tool turn (`maxTurns: 1`) and at most
 
 <details><summary>Source</summary>
 
-The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6134-6146`).
+The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6135-6147`).
 
 </details>
 
@@ -165,7 +165,7 @@ In every case the call must also be to the same tool, from the same agent id, fo
 
 <details><summary>Source</summary>
 
-`ToolPermissionRequirement`: `packages/core/src/types.ts:1948`. The shortest duration wins, and no permissions means `per-call`: `mostRestrictiveDuration`, `packages/core/src/permissions.ts:1232`. The coverage rules, arguments included: `grantCoversApproval`, `packages/core/src/permissions.ts:1166`.
+`ToolPermissionRequirement`: `packages/core/src/types.ts:1949`. The shortest duration wins, and no permissions means `per-call`: `mostRestrictiveDuration`, `packages/core/src/permissions.ts:1232`. The coverage rules, arguments included: `grantCoversApproval`, `packages/core/src/permissions.ts:1166`.
 
 </details>
 

@@ -294,7 +294,7 @@ The fallback candidate fixes the three billing questions and keeps the password 
 
 <details><summary>Source</summary>
 
-Completed `tool.finished` events carry the name, call id, `ok` and any failure error, redacted and bounded (`packages/core/src/runtime.ts:8575-8585`, `packages/core/src/runtime-tool-result-screen.ts:56-61`); `--trace-out` (`packages/cli/src/cli-main.ts:6123-6127`, `packages/cli/src/cli-main.ts:6174-6178`, `packages/cli/src/cli-main.ts:6225-6229`, `packages/cli/src/cli-main.ts:2245-2249`); `feedback-from-eval` reads agent or workflow eval runs (`packages/cli/src/learning-command.ts:255-266`); recording with `eval` (`packages/cli/src/eval-registry-store.ts:55-69`), `workflow eval` (`packages/cli/src/cli-main.ts:2215-2240`) and `FileEvalRegistry.recordRun` (`packages/core/src/eval-registry.ts:880`); the missing-sandbox warning (`packages/core/src/agent-contract.ts:1145-1153`).
+Completed `tool.finished` events carry the name, call id, `ok` and any failure error, redacted and bounded (`packages/core/src/runtime.ts:8577-8587`, `packages/core/src/runtime-tool-result-screen.ts:56-61`); `--trace-out` (`packages/cli/src/cli-main.ts:6163-6167`, `packages/cli/src/cli-main.ts:6214-6218`, `packages/cli/src/cli-main.ts:6265-6269`, `packages/cli/src/cli-main.ts:2270-2274`); `feedback-from-eval` reads agent or workflow eval runs (`packages/cli/src/learning-command.ts:255-266`); recording with `eval` (`packages/cli/src/eval-registry-store.ts:55-69`), `workflow eval` (`packages/cli/src/cli-main.ts:2240-2265`) and `FileEvalRegistry.recordRun` (`packages/core/src/eval-registry.ts:880`); the missing-sandbox warning (`packages/core/src/agent-contract.ts:1145-1153`).
 
 </details>
 

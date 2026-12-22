@@ -40,6 +40,26 @@ type AgentCommitmentStatus = "proposed" | "accepted" | "active" | "fulfilled" | 
 // @public (undocumented)
 type AgentConfidentiality = "public" | "internal" | "confidential" | "restricted";
 
+// @public
+interface AgentControl {
+    // (undocumented)
+    readonly action: "steered";
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly receipt: AgentControlReceipt;
+    // (undocumented)
+    readonly scope: "member";
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public
+interface AgentControlReceipt {
+    readonly noteLength: number;
+    readonly noteSha256: string;
+}
+
 // @public (undocumented)
 interface AgentDeliberationContribution {
     // (undocumented)
@@ -112,6 +132,8 @@ interface AgentInteractionEvent {
     // (undocumented)
     readonly contextLease?: ContextLease;
     // (undocumented)
+    readonly control?: AgentControl;
+    // (undocumented)
     readonly decision?: AgentSocietyDecision;
     // (undocumented)
     readonly deliberation?: AgentDeliberationContribution;
@@ -134,7 +156,7 @@ interface AgentInteractionEvent {
 }
 
 // @public (undocumented)
-type AgentInteractionEventKind = "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
+type AgentInteractionEventKind = "agent.message.sent" | "agent.control" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision";
 
 // @public (undocumented)
 interface AgentMessage {
@@ -662,7 +684,7 @@ export const OMEGA_AGENT_SOCIETY_RESOLUTION_RECEIPT_PROTOCOL: "omega-agent-socie
 // @public
 export const OMEGA_AGENT_SOCIETY_SESSION_PROTOCOL: "omega-agent-society-session/v0";
 
-// @public (undocumented)
+// @public
 interface SandboxPolicy {
     readonly commandAllowlist?: string[];
     readonly commandDenylist?: string[];

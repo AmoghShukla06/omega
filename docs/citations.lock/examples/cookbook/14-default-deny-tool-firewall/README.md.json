@@ -12,16 +12,16 @@
       "packages/core/src/pre-action-authorization.ts:49": [{ "text": "/** A port consulted before a tool executes. Must not throw — return a deny on uncertainty (fail-closed). */", "sha": "1ced17c12597" }],
       "packages/core/src/pre-action-authorization.ts:50": [{ "text": "export interface OmegaPreActionAuthorizer {", "sha": "9fd6e3937053" }],
       "packages/core/src/pre-action-authorization.ts:80": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "a92ad714e544" }],
-      "packages/core/src/runtime.ts:11765-11770": [{ "text": "if (!annotations || (unannotatedTools === \"ask\" &&", "sha": "6eb23c5432be" }],
-      "packages/core/src/runtime.ts:6134-6198": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
-      "packages/core/src/runtime.ts:6963-6993": [{ "text": "if (!declinedToolTurn) appendAssistantMessage({", "sha": "e7a23c91619c" }],
-      "packages/core/src/runtime.ts:7228-7246": [{ "text": "metadata: {", "sha": "e8bc674bfc28" }],
-      "packages/core/src/runtime.ts:7228-7271": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
-      "packages/core/src/runtime.ts:7686-7690": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
-      "packages/core/src/runtime.ts:7772": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/runtime.ts:7772-7835": [{ "text": "}", "sha": "58cfc97b69fe" }],
-      "packages/core/src/runtime.ts:7794-7803": [{ "text": "}", "sha": "2946db185565" }],
-      "packages/core/src/runtime.ts:7862": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }]
+      "packages/core/src/runtime.ts:11767-11772": [{ "text": "if (!annotations || (unannotatedTools === \"ask\" &&", "sha": "6eb23c5432be" }],
+      "packages/core/src/runtime.ts:6135-6199": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:6964-6994": [{ "text": "if (!declinedToolTurn) appendAssistantMessage({", "sha": "e7a23c91619c" }],
+      "packages/core/src/runtime.ts:7229-7247": [{ "text": "metadata: {", "sha": "e8bc674bfc28" }],
+      "packages/core/src/runtime.ts:7229-7272": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/runtime.ts:7688-7692": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7774": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/runtime.ts:7774-7837": [{ "text": "}", "sha": "58cfc97b69fe" }],
+      "packages/core/src/runtime.ts:7796-7805": [{ "text": "}", "sha": "2946db185565" }],
+      "packages/core/src/runtime.ts:7864": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }]
     }
   }
 }

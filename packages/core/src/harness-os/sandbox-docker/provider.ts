@@ -1590,7 +1590,9 @@ export class ContainerSandboxProvider
         pidsLimit: positiveOr(input.pidsLimit, DEFAULT_BROWSER_CONTAINER_PIDS_LIMIT),
         shmSize: nonEmpty(input.shmSize) ?? DEFAULT_BROWSER_CONTAINER_SHM_SIZE,
         envArgs,
-        takeoverNetwork: takeoverNetwork.name
+        takeoverNetwork: takeoverNetwork.name,
+        ...(ownField(this.policy, "seccompProfile") !== undefined ? { seccompProfile: ownField(this.policy, "seccompProfile")! } : {}),
+        ...(ownField(this.policy, "apparmorProfile") !== undefined ? { apparmorProfile: ownField(this.policy, "apparmorProfile")! } : {})
       });
       browserRunAttempted = true;
       const run = await runContainer({

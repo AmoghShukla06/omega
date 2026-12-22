@@ -71,14 +71,14 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6720 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6757 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
 | `@omega/core/sdk-bindings` | No module comment. Values include `OMEGA_SDK_BINDING_LANGUAGES`, `createOmegaSdkBindingPlan`, `formatOmegaSdkBindingPlan`, `listOmegaSdkBindingLanguages`, `renderOmegaSdkBindingFiles`. | `packages/core/src/sdk-bindings.ts` | 5 |
 | `@omega/core/sdk-codegen` | No module comment. Values include `createOmegaSdkClientConformanceFixtures`, `createOmegaSdkCodegenPlan`, `createOmegaSdkConformanceReport`, `createOmegaSdkEnumDescriptors`, `createOmegaSdkModelDescriptors` and 9 more. | `packages/core/src/sdk-codegen.ts` | 14 |
 | `@omega/core/prompts` | No module comment. Values include `FilePromptRegistry`, `InMemoryPromptRegistry`, `applyPromptVersionToAgentSpec`, `createPromptVersion`, `createPromptVersionFromAgentSpec` and 5 more. | `packages/core/src/prompts.ts` | 10 |
-| `@omega/core/contexts` | No module comment. Values include `ASSEMBLY_ONLY_KEYS`, `FileContextRepairPolicyStore`, `FileContextVersionRegistry`, `FileContextVersionRepairPolicyApplicationStore`, `InMemoryContextRepairPolicyStore` and 72 more. | `packages/core/src/contexts.ts` | 77 |
+| `@omega/core/contexts` | No module comment. Values include `ASSEMBLY_ONLY_KEYS`, `FileContextRepairPolicyStore`, `FileContextVersionRegistry`, `FileContextVersionRepairPolicyApplicationStore`, `InMemoryContextRepairPolicyStore` and 73 more. | `packages/core/src/contexts.ts` | 78 |
 | `@omega/core/releases` | Agent releases: a fingerprinted record of one agent version, judged ready or not ready to ship to an environment. | `packages/core/src/releases.ts` | 117 |
 | `@omega/core/online-evals` | Online evaluation of a released agent: turn production runs and eval results into observations, then judge a release against a window of them. | `packages/core/src/online-evals.ts` | 5 |
 | `@omega/core/online-eval-worker` | A scheduled worker that re-judges releases against their online observations and, when allowed, promotes the ones that pass. | `packages/core/src/online-eval-worker.ts` | 8 |

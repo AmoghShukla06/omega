@@ -271,7 +271,7 @@ A store implements `DurableRunStore` (`create`, `get`, `list`, `update`, `checkp
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:503-744` (owner-only file modes at `packages/core/src/runs.ts:725-743`), `packages/core/src/runs.ts:1810-1867`, `packages/core/src/runs.ts:1919-1932`, `packages/core/src/sqlite.ts:1561-1739`.
+`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:503-744` (owner-only file modes at `packages/core/src/runs.ts:725-743`), `packages/core/src/runs.ts:1810-1867`, `packages/core/src/runs.ts:1919-1932`, `packages/core/src/sqlite.ts:1561-1745`.
 
 </details>
 
@@ -374,7 +374,7 @@ The CLI worker builds one model provider, and a queued run whose `model` it cann
 
 <details><summary>Source</summary>
 
-`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1457`, `packages/cli/src/cli-main.ts:1549-1575`. `omega worker`: `packages/cli/src/cli-main.ts:5888-5961`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7667-7745`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
+`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1482`, `packages/cli/src/cli-main.ts:1574-1600`. `omega worker`: `packages/cli/src/cli-main.ts:5914-6001`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7707-7785`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
 
 </details>
 
@@ -458,7 +458,7 @@ Each command takes `--run-store` (as `omega run --durable` does) and `--json`. `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/runs-command.ts:277-368`, dispatched at `packages/cli/src/cli-main.ts:1405-1408`. The test beside the example checks each output and exit code.
+`packages/cli/src/runs-command.ts:277-368`, dispatched at `packages/cli/src/cli-main.ts:1430-1433`. The test beside the example checks each output and exit code.
 
 The reason in the list row: `packages/cli/src/runs-command.ts:100-109`. The `get` lines: `packages/cli/src/runs-command.ts:369-377`, `packages/cli/src/runs-reason.ts:26-60`. The codes and the retry fields: `packages/core/src/runs-reason.ts:70-104`.
 
@@ -545,7 +545,7 @@ Run it after the wait. 15,000 ms is three missed 5,000 ms heartbeats, so live ru
 
 <details><summary>Source</summary>
 
-The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5893`, `packages/cli/src/cli-main.ts:8774` and `packages/cli/src/cli-main.ts:8790`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
+The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5908`, `packages/cli/src/cli-main.ts:8814` and `packages/cli/src/cli-main.ts:8830`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
 
 </details>
 

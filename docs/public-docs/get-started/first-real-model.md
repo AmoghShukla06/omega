@@ -66,7 +66,7 @@ export OPENAI_API_KEY="<your OpenAI API key>"
 
 <details><summary>Source</summary>
 
-The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7169-7182`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
+The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6952-6962`, `packages/core/src/models.ts:7176-7189`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
 
 </details>
 
@@ -252,7 +252,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1693-1701`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:119-126`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
+`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1694-1702`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:119-126`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
 
 </details>
 
@@ -357,7 +357,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:10182-10195`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
+Option contract: `packages/core/src/models.ts:10189-10202`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
 
 </details>
 
@@ -365,7 +365,7 @@ Option contract: `packages/core/src/models.ts:10182-10195`. Default, forced and 
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:741-778`, `packages/core/src/models.ts:7000-7001`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7221-7226`, `packages/core/src/models.ts:10205-10211`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1182-1184`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:741-778`, `packages/core/src/models.ts:7007-7008`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7228-7233`, `packages/core/src/models.ts:10212-10218`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1182-1184`.
 
 </details>
 

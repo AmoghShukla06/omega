@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/deploy/protect-an-agent-endpoint.md": {
-      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9750-9764": [{ "text": "turn,", "sha": "64b0423d5ae6" }],
-      "packages/core/src/runtime.ts:9785-9800": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
+      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:9752-9766": [{ "text": "turn,", "sha": "64b0423d5ae6" }],
+      "packages/core/src/runtime.ts:9787-9802": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
       "packages/memory/src/stores/memory.ts:13239-13249": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }]
     }
   }

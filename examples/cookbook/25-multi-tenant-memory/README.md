@@ -147,7 +147,7 @@ Recall copies the run's `userId` (as `ownerId`), `orgId` and `workspaceId` into 
 
 <details><summary>Source</summary>
 
-The recall query: `packages/core/src/contexts.ts:243-255`.
+The recall query: `packages/core/src/contexts.ts:242-254`.
 
 </details>
 
@@ -227,7 +227,7 @@ The selection is what the tenant owns, not what it can see: a tenant's view incl
 
 <details><summary>Source</summary>
 
-`verifiablyDeleteMemory` and its receipt: `packages/memory/src/memory-deletion.ts:120-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. The automatic writes stamp the run's `orgId`: `packages/core/src/runtime.ts:9760`, `packages/core/src/runtime.ts:9757`, documented at `packages/core/src/types.ts:1522-1526`.
+`verifiablyDeleteMemory` and its receipt: `packages/memory/src/memory-deletion.ts:120-218`. On a store with a data key, a live record that holds the erased text keeps the receipt at `verified: false` when it has the erased record's owner, has no owner and is in the erased record's workspace or session, has no readable place, or has metadata that links it to the erased record or to another record of that owner; a record of another owner with no such link is not compared: `packages/memory/src/memory-deletion.ts:194`, `packages/memory/src/memory-deletion.ts:721-738`, `packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101`. The automatic writes stamp the run's `orgId`: `packages/core/src/runtime.ts:9762`, `packages/core/src/runtime.ts:9759`, documented at `packages/core/src/types.ts:1523-1527`.
 
 </details>
 

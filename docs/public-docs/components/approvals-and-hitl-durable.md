@@ -178,7 +178,7 @@ A refused call's result is `ok: false` with `content: { error: "pre-action autho
 
 <details><summary>Source</summary>
 
-The runtime asks the authorizer after approval and before the syscall table (`packages/core/src/runtime.ts:7023-7064`). The default-deny and composition rules are in `packages/core/src/pre-action-authorization.ts:80-166`.
+The runtime asks the authorizer after approval and before the syscall table (`packages/core/src/runtime.ts:7024-7065`). The default-deny and composition rules are in `packages/core/src/pre-action-authorization.ts:80-166`.
 
 </details>
 
@@ -248,6 +248,6 @@ The guard reads the whole line, so `curl` after `&&` is refused like `curl` alon
 
 <details><summary>Source</summary>
 
-`inspectCommand` runs the same checks as `run` without spawning (`packages/core/src/sandbox.ts:783-809`), and reports what the guard could not resolve (`packages/core/src/types.ts:1909-1920`). It is optional on the interface (`packages/core/src/types.ts:2377-2383`), and of the sandboxes in `@omega/core`, `LocalSandbox`, `DockerSandbox` and `RemoteSandbox` implement it (`packages/core/src/sandbox.ts:569`, `packages/core/src/sandbox.ts:1879`). The runtime's tool loop does not call it.
+`inspectCommand` runs the same checks as `run` without spawning (`packages/core/src/sandbox.ts:785-811`), and reports what the guard could not resolve (`packages/core/src/types.ts:1910-1921`). It is optional on the interface (`packages/core/src/types.ts:2378-2384`), and of the sandboxes in `@omega/core`, `LocalSandbox`, `DockerSandbox` and `RemoteSandbox` implement it (`packages/core/src/sandbox.ts:571`, `packages/core/src/sandbox.ts:1852`). The runtime's tool loop does not call it.
 
 </details>

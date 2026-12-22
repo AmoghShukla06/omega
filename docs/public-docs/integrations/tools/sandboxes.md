@@ -55,7 +55,7 @@ Agent tools use `Sandbox` through `context.sandbox`, supplied by policy or `sand
 
 <details><summary>Source</summary>
 
-`createSandbox` maps `mode` to a class (`packages/core/src/sandbox.ts:6493-6523`); a `remote` policy whose `provider` is not registered throws (`packages/core/src/sandbox-remote.ts:177-190`). The harness takes `"local"`, `"container"` or any `SandboxProvider` (`packages/core/src/harness-os/sdk/types.ts:139-148`). The machine provider's isolation statement is `MACHINE_EXEC_ISOLATION_SUMMARY` (`packages/core/src/harness-os/machine/machine-exec-provider.ts:1-26`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:77-81`). The container provider's conformance test needs a runnable daemon and a dedicated-uid deletion capability (`packages/core/src/harness-os-sandbox-conformance.test.ts:161-176`).
+`createSandbox` maps `mode` to a class (`packages/core/src/sandbox.ts:6470-6500`); a `remote` policy whose `provider` is not registered throws (`packages/core/src/sandbox-remote.ts:177-190`). The harness takes `"local"`, `"container"` or any `SandboxProvider` (`packages/core/src/harness-os/sdk/types.ts:139-148`). The machine provider's isolation statement is `MACHINE_EXEC_ISOLATION_SUMMARY` (`packages/core/src/harness-os/machine/machine-exec-provider.ts:1-26`, `packages/core/src/harness-os/machine/machine-exec-provider.ts:77-81`). The container provider's conformance test needs a runnable daemon and a dedicated-uid deletion capability (`packages/core/src/harness-os-sandbox-conformance.test.ts:161-176`).
 
 </details>
 
@@ -117,7 +117,7 @@ With no runtime on the `PATH`, it prints `docker with alpine:latest: daemon_unav
 
 <details><summary>Source</summary>
 
-The probe and how it classifies a failure (`packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:21-129`); the default image (`packages/core/src/harness-os/sandbox-docker/types.ts:49`).
+The probe and how it classifies a failure (`packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:21-129`); the default image (`packages/core/src/harness-os/sandbox-docker/types.ts:48-49`).
 
 </details>
 

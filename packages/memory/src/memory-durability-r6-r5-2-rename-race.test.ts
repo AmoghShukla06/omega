@@ -22,10 +22,11 @@ const hook = vi.hoisted(() => ({
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   return {
     ...actual,
     rename: (async (from: Parameters<typeof actual.rename>[0], to: Parameters<typeof actual.rename>[1]) => {
-      const armed = hook.target !== "" && String(to) === hook.target;
+      const armed = hook.target !== "" && storePathOf(to) === hook.target;
       if (armed) hook.before?.();
       try { await actual.rename(from, to); } finally { if (armed) hook.after?.(); }
     }) as typeof actual.rename

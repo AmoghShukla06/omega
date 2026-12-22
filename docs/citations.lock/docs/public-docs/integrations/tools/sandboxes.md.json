@@ -33,7 +33,7 @@
       "packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:21-129": [{ "text": "/**", "sha": "a313b6d4fe53" }],
       "packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:26-58": [{ "text": "export function mapRuntimeFailure(result: RunContainerResult): ContainerSandboxErrorCode | undefined {", "sha": "5f86d4abd374" }],
       "packages/core/src/harness-os/sandbox-docker/runtime-probe.ts:84-129": [{ "text": "export async function isContainerRuntimeAvailable(config: {", "sha": "b9cc8f15f8c3" }],
-      "packages/core/src/harness-os/sandbox-docker/types.ts:49": [{ "text": "export const DEFAULT_CONTAINER_IMAGE = \"ghcr.io/future-agi/omega-sandbox:latest\";", "sha": "5db7ab58bc92" }],
+      "packages/core/src/harness-os/sandbox-docker/types.ts:48-49": [{ "text": "/** Default image for workspaces and the availability smoke test. Includes uv for approved user-space tool installs. */", "sha": "8fb8f82f3646" }],
       "packages/core/src/harness-os/sandbox-docker/types.ts:66": [{ "text": "export const DEFAULT_CONTAINER_PROBE_TIMEOUT_MS = 20_000;", "sha": "a0b8bdd6cbb7" }],
       "packages/core/src/harness-os/sandbox/exec.ts:19": [{ "text": "const MINIMAL_ENV_KEYS = [\"PATH\", \"HOME\", \"TMPDIR\", \"TMP\", \"TEMP\", \"LANG\", \"SystemRoot\", \"WINDIR\"] as const;", "sha": "287973b35b77" }],
       "packages/core/src/harness-os/sandbox/exec.ts:313-334": [{ "text": "}", "sha": "2c149f3b4354" }],
@@ -47,7 +47,7 @@
       "packages/core/src/harness-os/sdk/types.ts:139-148": [{ "text": "/**", "sha": "2f61a83f7008" }],
       "packages/core/src/sandbox-docker-preflight.ts:184-243": [{ "text": "/** Only Docker's userns option denotes remapping; unsupported or malformed info preserves prior behaviour. */", "sha": "fa966a4cce5c" }],
       "packages/core/src/sandbox-remote.ts:177-190": [{ "text": "/** Builds a {@link RemoteSandbox}; throws at once, before any machine exists, when the policy cannot be served (a policy without its own `provider` cannot). */", "sha": "1c39ba20ba4e" }],
-      "packages/core/src/sandbox.ts:6493-6523": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }]
+      "packages/core/src/sandbox.ts:6470-6500": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }]
     }
   }
 }

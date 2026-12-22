@@ -9,11 +9,11 @@
       "packages/core/src/framework.ts:688-694": [{ "text": "*/", "sha": "fe12ebc2ca50" }],
       "packages/core/src/framework.ts:7678-7680": [{ "text": "return `[${value.map(stableStringify).join(\",\")}]`;", "sha": "9633a90ae816" }],
       "packages/core/src/framework.ts:8366-8370": [{ "text": "/**", "sha": "a76a7152895c" }],
-      "packages/core/src/runtime.ts:11191-11195": [{ "text": "initial.messages = [", "sha": "d0c5a6832206" }],
-      "packages/core/src/runtime.ts:9719-9748": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "920e24c9d703" }],
-      "packages/core/src/runtime.ts:9754-9767": [{ "text": "}", "sha": "93013242c919" }],
-      "packages/core/src/runtime.ts:9788-9803": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
-      "packages/core/src/types.ts:1503-1512": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
+      "packages/core/src/runtime.ts:11193-11197": [{ "text": "initial.messages = [", "sha": "d0c5a6832206" }],
+      "packages/core/src/runtime.ts:9721-9750": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "920e24c9d703" }],
+      "packages/core/src/runtime.ts:9756-9769": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/core/src/runtime.ts:9790-9805": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
+      "packages/core/src/types.ts:1504-1513": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
     }
   }
 }

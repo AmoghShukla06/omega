@@ -17,11 +17,11 @@ test("writableRoots, kernelReadableProtectedPaths and the git probe", async (t) 
   assert.equal(readable.has("app/.env"), false, ".env is not a secret entry, so the downgrade ignores it");
   assert.ok(rules.secretPaths.map(rel).includes("app/.ssh"), "a downgraded secret stays write-protected");
   assert.ok(rules.secretPaths.map(rel).includes("cache/tokens"), "an absolute protected path is classified too");
-  assert.deepEqual(probes, ["git ls-files -z --cached -- .ssh creds"]);
+  assert.deepEqual(probes, ["git ls-files -z --stage -- .ssh creds"]);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
     "no move:  app, cache",
     "readable: app/.ssh (operator-downgrade), app/creds/ci.pub (git-tracked)",
-    "probe:    git ls-files -z --cached -- .ssh creds"
+    "probe:    git ls-files -z --stage -- .ssh creds"
   ]);
 });
 

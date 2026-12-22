@@ -29,8 +29,7 @@
  * Over-detection is the safe failure: an extra target makes the gate ASK. Under-detection is the
  * failure that ships a bypass, so ambiguous shapes resolve toward reporting a target.
  */
-
-import { lexShellLine, type ShellPart, type ShellToken } from "./shell-line-lexer.js";
+import { shellLineRedirects } from "./shell-redirects.js";
 
 /**
  * Shell-like tools whose `command` string is EVALUATED by a shell, so redirect syntax in it really
@@ -82,50 +81,29 @@ function collect(into: string[], found: readonly string[]): void {
 }
 
 /**
- * Every file a redirect on this line writes, read with bash's own quoting by the shell-line lexer, so
- * `x>f`, `1<>f`, `>&f`, `{fd}>f` and a redirect inside `$(…)` or an unquoted here-document are all
- * seen. Writes are `>`, `>>`, `>|`, `<>`, `&>`, `&>>` and `>&word`;
- * `>&` onto a descriptor (`2>&1`) or a close (`>&-`) names no file.
+ * `>`/`>>` (optionally fd-qualified: `1>`, `2>>`, `&>`), `>|`, `<>` (opens read-write, creating the file), `>&FILE`,
+ * and the `<< EOF > file` heredoc form, which needs no special case because its write is an ordinary redirect.
+ * Operators are found the way bash finds them ({@link shellLineRedirects}): glued to a word, a closing quote or a
+ * parenthesis too (`echo "1">out.txt`), never inside quotes.
  *
- * Writes to standard output sinks (`/dev/null`, `/dev/stdout`) are excluded. Other /dev spellings
- * must be resolved normally: `/dev/../tmp/file` can name an ordinary file. A target built at run time
- * (`> "$out"`) is reported as written, so the caller asks.
+ * Excluded on purpose: `2>&1` and friends — `>&` with a descriptor duplicates it, it does not name a file —
+ * and writes to standard output sinks (`/dev/null`, `/dev/stdout`). Other /dev spellings must be
+ * resolved normally: `/dev/../tmp/file` can name an ordinary file.
  */
 export function shellRedirectWriteTargets(command: string): readonly string[] {
   const targets: string[] = [];
-  const walk = (tokens: readonly ShellToken[]): void => {
-    for (const token of tokens) {
-      if (token.kind === "word") walkParts(token.parts);
-      else if (token.kind === "arith-command") token.nested.forEach(walk);
-      else if (token.kind === "redirect") {
-        walkParts([...(token.target?.parts ?? []), ...(token.heredoc ?? [])]);
-        const target = token.target === undefined ? undefined : wordSpelling(token.target.parts);
-        const writes = REDIRECT_WRITE_OPS.has(token.op) || (token.op === ">&" && !/^(?:[0-9]+-?|-)$/u.test(target ?? "-"));
-        if (writes && target !== undefined && target.length > 0 && !isDevicePath(target)) collect(targets, [target]);
-      }
-    }
-  };
-  const walkParts = (parts: readonly ShellPart[]): void => {
-    for (const part of parts) {
-      if (part.kind === "command-sub" || part.kind === "process-sub") walk(part.body);
-      else if (part.kind === "complex-param" || part.kind === "arith") part.nested.forEach(walk);
-    }
-  };
-  walk(lexShellLine(command).tokens);
-  // The older quote-blind reading stays on top: a redirect inside a quoted script (`sh -c '… > f'`,
-  // `eval "… > f"`, a here-string) is a write the lexer sees only as text.
-  for (const match of command.matchAll(/(?:^|[\s;|&(])(?:[0-9]+|&)?(?:>>|>\||>)\s*(?!&)("[^"]*"|'[^']*'|[^\s;|&<>()]+)/gu)) {
+  for (const { op, target } of shellLineRedirects(command)) {
+    if (!op.includes(">") || (op === ">&" && /^(?:\d+-?|-)$/u.test(target))) continue;
+    if (target.length > 0 && !isDevicePath(target)) targets.push(target);
+  }
+  // The earlier spacing-based reading as well, so this never reports less than it did (it also reports `>` inside
+  // quotes, which only makes a gate ask).
+  const pattern = /(?:^|[\s;|&(])(?:[0-9]+|&)?(?:>>|>\||>)\s*(?!&)("[^"]*"|'[^']*'|[^\s;|&<>()]+)/gu;
+  for (const match of command.matchAll(pattern)) {
     const target = unquote(match[1] ?? "");
-    if (target.length > 0 && !isDevicePath(target)) collect(targets, [target]);
+    if (target.length > 0 && !isDevicePath(target)) targets.push(target);
   }
   return targets;
-}
-
-const REDIRECT_WRITE_OPS: ReadonlySet<string> = new Set([">", ">>", ">|", "<>", "&>", "&>>"]);
-
-/** A redirect target as written, with any expansion left as its `$…` spelling. */
-function wordSpelling(parts: readonly ShellPart[]): string {
-  return parts.map((part) => part.kind === "text" ? part.text : part.kind === "param" ? `$${part.name}` : "$(…)").join("");
 }
 
 /** Commands that write through their own arguments, on any execution path. */
@@ -233,7 +211,8 @@ function simpleShellWords(command: string, shellEvaluated: boolean): readonly st
       quoted = char; active = true;
     } else if (shellEvaluated && /[$`~*?\[\]{};|&()\n<>]/u.test(char)) {
       if (char !== ">" && char !== "<") return undefined;
-      if (active && !/^\d+$/u.test(word)) return undefined;
+      // Only unquoted digits name a descriptor: `echo "1">f` passes `1` to echo and writes f.
+      if (active && (closedQuote || !/^\d+$/u.test(word))) return undefined;
       word = ""; active = false;
       // Only a final ordinary file redirect is provable. Chains, descriptor tricks and heredocs
       // are refused with an active decline, even when a heuristic also found a literal target.

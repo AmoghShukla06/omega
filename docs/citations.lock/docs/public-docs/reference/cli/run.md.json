@@ -4,23 +4,23 @@
   "docs": {
     "docs/public-docs/reference/cli/run.md": {
       "packages/cli/src/bin-process.ts:6-16": [{ "text": "let binOwnsProcess = false;", "sha": "29d780bc4d61" }],
-      "packages/cli/src/chat-command.ts:1034-1077": [{ "text": "// Outside the promise: a write that throws reaches the caller as an unwrapped write does.", "sha": "44aa18e7070e" }],
-      "packages/cli/src/chat-command.ts:1043": [{ "text": "const shutdownDeadline = (): Promise<void> => new Promise<void>((resolve) => {", "sha": "ce4bb10cf683" }],
-      "packages/cli/src/chat-command.ts:1062-1064": [{ "text": "inputCoordinator.close();", "sha": "34eb023dd3be" }],
-      "packages/cli/src/chat-command.ts:1088-1091": [{ "text": "eventStream?.finish(\"interrupted\", undefined, undefined, writeFinal);", "sha": "4ded9f0c6230" }],
-      "packages/cli/src/chat-command.ts:1102-1108": [{ "text": "// From here to the loop's own try, a throw in setup removes the listeners and stops the MCP children,", "sha": "184945797dc6" }],
-      "packages/cli/src/chat-command.ts:2475-2477": [{ "text": "model,", "sha": "d73a63a2ddaf" }],
-      "packages/cli/src/chat-command.ts:2494": [{ "text": "const maxAttempts = maxRetries + 1;", "sha": "93c1afc2c1ae" }],
-      "packages/cli/src/chat-command.ts:3425-3433": [{ "text": "// A legacy JSON turn whose error escaped the loop has no record: it gets the failure record a failed run writes.", "sha": "73a83bf42d9d" }],
-      "packages/cli/src/chat-command.ts:503": [{ "text": "writeOut(io, chatHelpText());", "sha": "d264d808c071" }],
-      "packages/cli/src/chat-command.ts:939-941": [{ "text": "getSocietyMemberCopies: () => resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: true, workspaceRoot, confirmMemberCopies: (request) => requestChatConfirmation(promptIo, isTty, request) } : undefined,", "sha": "baab62e4329a" }],
-      "packages/cli/src/cli-main.ts:1529": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/cli-main.ts:1584": [{ "text": "return;", "sha": "8beaabe25ab7" }],
-      "packages/cli/src/cli-main.ts:1600-1610": [{ "text": "let runAgent = await (await import(\"./chat/learned-skills-loader.js\")).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, \"--no-learned-skills\"), durable: hasFlag(args, \"--durable\"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)", "sha": "3f4e1a42047d" }],
-      "packages/cli/src/cli-main.ts:1602-1605": [{ "text": "const { resolveBackendProvider } = await import(\"./backend-provider.js\");", "sha": "d5d007d2e014" }],
-      "packages/cli/src/cli-main.ts:1656-1659": [{ "text": "const runMemory = runMemoryStoreFromArgs(args);", "sha": "1d8693a3367a" }],
-      "packages/cli/src/event-stream.ts:299-304": [{ "text": "finish(status: \"completed\" | \"failed\" | \"interrupted\", output?: string, error?: string, writeFinal?: (line: string) => void): void {", "sha": "b911194c518f" }],
-      "packages/core/src/mcp.ts:1655-1661": [{ "text": "const spawnOptions: SpawnOptionsWithoutStdio = {", "sha": "b58b2f125e9f" }]
+      "packages/cli/src/chat-command.ts:1055-1098": [{ "text": "// Outside the promise: a write that throws reaches the caller as an unwrapped write does.", "sha": "44aa18e7070e" }],
+      "packages/cli/src/chat-command.ts:1064": [{ "text": "const shutdownDeadline = (): Promise<void> => new Promise<void>((resolve) => {", "sha": "ce4bb10cf683" }],
+      "packages/cli/src/chat-command.ts:1083-1085": [{ "text": "inputCoordinator.close();", "sha": "34eb023dd3be" }],
+      "packages/cli/src/chat-command.ts:1109-1112": [{ "text": "eventStream?.finish(\"interrupted\", undefined, undefined, writeFinal);", "sha": "4ded9f0c6230" }],
+      "packages/cli/src/chat-command.ts:1123-1129": [{ "text": "// From here to the loop's own try, a throw in setup removes the listeners and stops the MCP children,", "sha": "184945797dc6" }],
+      "packages/cli/src/chat-command.ts:2519-2521": [{ "text": "model,", "sha": "d73a63a2ddaf" }],
+      "packages/cli/src/chat-command.ts:2538": [{ "text": "const maxAttempts = maxRetries + 1;", "sha": "93c1afc2c1ae" }],
+      "packages/cli/src/chat-command.ts:3530-3538": [{ "text": "// A legacy JSON turn whose error escaped the loop has no record: it gets the failure record a failed run writes.", "sha": "73a83bf42d9d" }],
+      "packages/cli/src/chat-command.ts:515": [{ "text": "writeOut(io, chatHelpText());", "sha": "d264d808c071" }],
+      "packages/cli/src/chat-command.ts:960-962": [{ "text": "getSocietyMemberCopies: () => resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: true, workspaceRoot, confirmMemberCopies: (request) => requestChatConfirmation(promptIo, isTty, request) } : undefined,", "sha": "baab62e4329a" }],
+      "packages/cli/src/cli-main.ts:1559": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:1609": [{ "text": "return;", "sha": "8beaabe25ab7" }],
+      "packages/cli/src/cli-main.ts:1625-1635": [{ "text": "let runAgent = await (await import(\"./chat/learned-skills-loader.js\")).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, \"--no-learned-skills\"), durable: hasFlag(args, \"--durable\"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)", "sha": "3f4e1a42047d" }],
+      "packages/cli/src/cli-main.ts:1627-1630": [{ "text": "const { resolveBackendProvider } = await import(\"./backend-provider.js\");", "sha": "d5d007d2e014" }],
+      "packages/cli/src/cli-main.ts:1681-1684": [{ "text": "const runMemory = runMemoryStoreFromArgs(args);", "sha": "1d8693a3367a" }],
+      "packages/cli/src/event-stream.ts:299-304": [{ "text": "finish(status: \"completed\" | \"failed\" | \"interrupted\", output?: string, error?: string, writeFinal?: (line: string) => void, structuredOutput?: JsonObject): void {", "sha": "82db6792691a" }],
+      "packages/core/src/mcp.ts:1684-1690": [{ "text": "const spawnOptions: SpawnOptionsWithoutStdio = {", "sha": "6e8b68357e02" }]
     }
   }
 }

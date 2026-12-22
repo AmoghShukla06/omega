@@ -19,10 +19,15 @@ import { clipboardWriteCommands, osc52Sequence } from "./tui/transcript-source.j
 /** How a copy actually landed. `none` means nothing carried it — never report success for this. */
 export type ClipboardDelivery = "clipboard" | "osc52" | "none";
 
+export function isSshSession(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.SSH_CONNECTION?.length ?? 0) > 0 || (env.SSH_TTY?.length ?? 0) > 0;
+}
+
 export interface ClipboardDeliveryDeps {
   /** Injected so tests never touch a real clipboard. */
   readonly spawn?: typeof spawnSync;
   readonly platform?: NodeJS.Platform;
+  readonly env?: NodeJS.ProcessEnv;
   /** Writes the OSC-52 escape to the terminal. Omitted (or absent TTY) means OSC-52 is unavailable. */
   readonly writeEscape?: (sequence: string) => void;
 }
@@ -35,10 +40,15 @@ export interface ClipboardDeliveryDeps {
 export function deliverClipboardText(text: string, deps: ClipboardDeliveryDeps = {}): ClipboardDelivery {
   const spawn = deps.spawn ?? spawnSync;
   const platform = deps.platform ?? process.platform;
-  const sequence = osc52Sequence(text);
+  const env = deps.env ?? process.env;
+  const sequence = osc52Sequence(text, { env });
   const escaped = sequence !== undefined && deps.writeEscape !== undefined;
   if (sequence !== undefined && deps.writeEscape !== undefined) {
     deps.writeEscape(sequence);
+  }
+  const overSsh = isSshSession(env);
+  if (overSsh) {
+    return escaped ? "osc52" : "none";
   }
   for (const bridge of clipboardWriteCommands(platform)) {
     try {

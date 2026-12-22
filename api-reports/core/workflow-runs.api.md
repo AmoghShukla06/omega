@@ -530,7 +530,7 @@ interface ToolCall {
     readonly providerMetadata?: JsonValue;
 }
 
-// @public (undocumented)
+// @public
 type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
 
 // @public (undocumented)

@@ -204,7 +204,7 @@ describe("seedTuiAppearance (W1-06 mount seeding)", () => {
       vimEnabled: false,
       verbose: false,
       motionLevel: "full",
-      hardwareCursor: false,
+      hardwareCursor: true,
       progressGrouping: true,
       tips: true,
     });

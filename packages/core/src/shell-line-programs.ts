@@ -13,13 +13,12 @@
  * are reported as `unresolvable_shell_construct` — and every word that could still be the program is
  * checked against the denylist anyway.
  */
-import path from "node:path";
 import { arithmeticHasSideEffects } from "./shell-line-expand.js";
 import { checkGitLauncher } from "./shell-line-git.js";
 import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
-import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, SHELL_PROGRAMS, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, stdinProgramGrammar } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, shellProgramName, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -122,7 +121,7 @@ export async function checkShellPrograms(
       return;
     }
     const program = field.literal;
-    const name = path.basename(program);
+    const name = shellProgramName(program);
     if (host.deniedProgram(program)) { host.deny(program); return; }
     if (host.functionNames().has(program)) {
       // `f() { "$@"; }; f rm x`: a function can run its arguments. Its body is checked on its own.
@@ -131,17 +130,19 @@ export async function checkShellPrograms(
     }
     const words = fields.map((entry) => entry.literal);
     host.program?.(words.slice(i), wrapped || fed || hop > 0);
-    if (SHELL_PROGRAMS.has(name)) { await shell(host, fields, words, i, stdin, fed); return; }
+    if (isShellProgram(name)) { await shell(host, fields, words, i, stdin, fed); return; }
     if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name) && readsProgramFromStdin(name, words, i)) {
       host.unresolve("unresolvable_shell_construct", `${name} executes code supplied via stdin`);
     }
-    if (name === "eval") { await host.nestedText(words.slice(i + 1), undefined, "eval runs its arguments as a command line"); return; }
+    // `eval -- rm f` and `trap -- 'rm f' EXIT`: `--` ends their options, it is not part of the line they run.
+    const operand = words[i + 1] === "--" ? i + 2 : i + 1;
+    if (name === "eval") { await host.nestedText(words.slice(operand), undefined, "eval runs its arguments as a command line"); return; }
     if (name === "source" || name === ".") {
       host.unresolve("unresolvable_shell_construct", `${name} runs the commands in a file`);
       if (stdin !== undefined) await host.nestedText([stdin], undefined, `${name} runs the commands in a file`);
       return;
     }
-    if (name === "trap" && words.length > i + 2) { await host.nestedText([words[i + 1]], undefined, "trap runs a command line later"); return; }
+    if (name === "trap" && words.length > operand + 1) { await host.nestedText([words[operand]], undefined, "trap runs a command line later"); return; }
     if (name === "alias" || name === "enable" || (name === "hash" && words.includes("-p"))) {
       // `alias ls='rm -rf'`, `hash -p /bin/rm ls`: a later, innocent-looking name runs something else.
       host.unresolve("unresolvable_shell_construct", `${name} changes which program a later name runs`);
@@ -267,12 +268,52 @@ async function find(host: ShellProgramHost, fields: readonly ShellFieldInfo[], s
   }
 }
 
+/**
+ * A launcher whose grammar is not modelled (`strace -f`, `flock FILE`, `unbuffer`): any later word may be the program
+ * it starts. Each word is checked against the denylist, and a word naming a program with structure of its own (git,
+ * find, a shell, eval, a wrapper) is followed as that program too, so `flock /tmp/l git commit` is the git commit it
+ * runs. Each word of a command is examined once however many launchers precede it, and one command follows at most
+ * {@link MAX_PROGRAM_HOPS} such words (a launcher among them nests another loop like this one), so chains stay linear;
+ * a command with more is asked about.
+ */
 async function generic(host: ShellProgramHost, fields: readonly ShellFieldInfo[], start: number): Promise<void> {
-  for (const field of fields.slice(start)) {
+  const seen = examinedByLaunchers.get(fields) ?? { examined: new Set<number>(), followed: 0 };
+  examinedByLaunchers.set(fields, seen);
+  for (let j = start; j < fields.length && !host.isDenied(); j += 1) {
+    if (seen.examined.has(j)) continue;
+    seen.examined.add(j);
+    const field = fields[j]!;
     if (field.literal === undefined) { host.unresolve("unresolvable_shell_construct", "a launcher whose program is decided only when the line runs"); continue; }
     denyIfNamed(host, field);
     if (HOLDS_COMMAND_LINE.test(field.literal)) await host.nestedText([field.literal], undefined, "a launcher runs a command line");
+    if (!startsProgramsOfItsOwn(host, field.literal)) continue;
+    seen.followed += 1;
+    if (seen.followed <= MAX_PROGRAM_HOPS) await checkShellPrograms(host, fields, j, undefined, false, true);
+    else if (seen.followed === MAX_PROGRAM_HOPS + 1) {
+      host.unresolve("unresolvable_shell_construct", "wrappers nested too deeply to follow to the program they run");
+      host.program?.(UNFOLLOWED_PROGRAMS, true);
+    }
   }
+}
+
+/**
+ * Stands for the programs a command starts past the words {@link generic} follows. It is listed as a program, so a
+ * sandbox's command approval treats the line as one it could not read to the end (it asks, or refuses with a deny
+ * rule) and an allowlist refuses it: nobody graded what those programs are.
+ */
+export const UNFOLLOWED_PROGRAMS: readonly (string | undefined)[] = Object.freeze(["<programs past the guard's limit>"]);
+
+/** The words of a command some launcher already examined, and how many it followed as programs (see {@link generic}). */
+const examinedByLaunchers = new WeakMap<readonly ShellFieldInfo[], { readonly examined: Set<number>; followed: number }>();
+
+/**
+ * Programs whose own words start or change other programs, read by {@link checkShellPrograms}. Launchers are left out:
+ * the loop that met one already examines every later word.
+ */
+function startsProgramsOfItsOwn(host: ShellProgramHost, word: string): boolean {
+  const name = shellProgramName(word);
+  return ["git", "find", "xargs", "eval", "source", ".", "trap", "alias", "enable", "hash"].includes(name)
+    || isShellProgram(name) || Object.hasOwn(COMMAND_WRAPPERS, name) || host.functionNames().has(word);
 }
 
 /** `/bin/r?` names `rm` if the glob can match a denylisted name. */

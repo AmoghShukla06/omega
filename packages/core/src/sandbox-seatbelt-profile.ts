@@ -19,6 +19,8 @@
  * ## What the profile enforces (seatbelt is last-match-wins, so order is the contract)
  *
  *   (allow default)                                   everything not named below
+ *   (deny lsopen appleevent-send) + their daemons     no app opened (`open`) and no Apple Event sent
+ *                                                     (`osascript`): both run work outside the profile
  *   (deny file-write*)                                writes: denied by default…
  *   (allow file-write* <writable roots> <devices>)    …except the workspace, scratch, stdio devices
  *   (deny file-write* <state + toolchain paths>)      `.git`, `.omega`, `.env`, `secrets` and the
@@ -80,6 +82,7 @@ import {
   isSystemControlFamily,
   type SandboxKernelRules
 } from "./sandbox-kernel-rules.js";
+import { SEATBELT_LAUNCH_DENY_RULES } from "./sandbox-seatbelt-launch.js";
 
 /**
  * Devices a child needs write access to in order to talk to its own stdio and allocate a pty.
@@ -113,9 +116,9 @@ function execRule(program: string): string | undefined {
 }
 
 /**
- * Build the seatbelt profile. `(allow default)`, then a blanket `(deny file-write*)`, then the
- * explicit allowances, then the kernel rules — seatbelt is last-match-wins, so the protected paths
- * win over the workspace allowance that contains them, and nothing else changes.
+ * Build the seatbelt profile. `(allow default)`, the launch denies, then a blanket `(deny file-write*)`,
+ * then the explicit allowances, then the kernel rules — seatbelt is last-match-wins, so the protected
+ * paths win over the workspace allowance that contains them, and nothing else changes.
  */
 export function buildMacosSeatbeltProfile(
   writableRoots: readonly string[],
@@ -127,6 +130,7 @@ export function buildMacosSeatbeltProfile(
   return [
     "(version 1)",
     "(allow default)",
+    ...SEATBELT_LAUNCH_DENY_RULES,
     "(deny file-write*)",
     ...block("(allow file-write*", [...subpaths(writableRoots), ...SEATBELT_WRITABLE_DEVICE_RULES]),
     // History/state, toolchain-config and read-only paths: readable, never written.

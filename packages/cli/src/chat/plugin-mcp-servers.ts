@@ -39,16 +39,36 @@ export interface PluginMcpServersOptions {
   readonly integrityOf?: typeof pluginIntegrityCheck;
 }
 
+/** Extension failures are reported without exposing registry contents or thrown error text. */
+function pluginFailureSkip(note: string, detail: string): OmegaPluginSkip {
+  return {
+    pluginId: "registry",
+    reason: { kind: "unavailable", availability: { status: "unreadable", detail } },
+    note
+  };
+}
+
+function pluginRegistrySkip(reason: string): OmegaPluginSkip {
+  return pluginFailureSkip(`registry: unreadable — NOT started: ${reason}`, reason);
+}
+
 /**
  * Resolve the plugin-contributed MCP servers for this session. Fail-soft by construction: a corrupt
- * registry reads as empty upstream, and any unexpected throw yields NO servers rather than aborting
- * chat startup — a broken plugin must never cost the user their session.
+ * registry still cannot abort chat startup, but it now produces a skip entry so the missing plugins
+ * are explainable in the startup notes and MCP inventory.
  */
 export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginMcpServersResult {
   const env = options.env ?? process.env;
+  let registryFailure: OmegaPluginSkip | undefined;
+  const reportRegistryFailure = (reason: string): void => {
+    registryFailure ??= pluginRegistrySkip(reason);
+  };
   try {
-    const registry = (options.readRegistry ?? readPluginRegistry)(env);
-    if (registry.plugins.length === 0) return EMPTY_PLUGIN_MCP_SERVERS;
+    const registry = (options.readRegistry ?? readPluginRegistry)(env, reportRegistryFailure);
+    const skipped = registryFailure === undefined ? [] : [registryFailure];
+    if (registry.plugins.length === 0) {
+      return skipped.length === 0 ? EMPTY_PLUGIN_MCP_SERVERS : { servers: [], skipped, contributed: [] };
+    }
     const resolution = resolveOmegaPluginMcpServers(registry.plugins, {
       env: env as Record<string, string | undefined>,
       omegaVersion: omegaCliVersion(),
@@ -72,11 +92,12 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
     }));
     return {
       servers,
-      skipped: resolution.skipped,
+      skipped: [...skipped, ...resolution.skipped],
       contributed: resolution.servers.map((server) => server.pluginId)
     };
   } catch {
-    return EMPTY_PLUGIN_MCP_SERVERS;
+    registryFailure ??= pluginFailureSkip("resolution failed — NOT started: an unexpected error prevented plugin resolution", "an unexpected error prevented plugin resolution");
+    return { servers: [], skipped: [registryFailure], contributed: [] };
   }
 }
 

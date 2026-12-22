@@ -19,6 +19,7 @@ import {
   summariseFileTrace,
   summariseProcessTrace,
 } from "./startup-lib.mjs";
+import { parseInstrumentOutput } from "./startup-syscalls.mjs";
 
 const HEADER = "% time     seconds  usecs/call     calls    errors syscall";
 const SEPARATOR = "------ ----------- ----------- --------- --------- ----------------";
@@ -257,6 +258,40 @@ test("the child env is built from scratch: only PATH comes from the parent, and 
   for (const key of ["NODE_OPTIONS", "OMEGA_ALLOW_INTRINSIC_MUTATION", "OMEGA_HOME"])
     assert.equal(Object.hasOwn(env, key), false, key);
   assert.equal(buildMinimalEnv({ path: undefined, home: "/h", tmp: "/t" }).PATH, "/usr/bin:/bin");
+});
+
+test("the startup instrumentation folds loader events and fd3 metrics", () => {
+  const parsed = parseInstrumentOutput({
+    output: [
+      null,
+      "",
+      "",
+      [
+        JSON.stringify({ kind: "module-load", url: "file:///omega/a.mjs" }),
+        JSON.stringify({ kind: "module-load", url: "file:///omega/a.mjs" }),
+        JSON.stringify({ kind: "module-load", url: "file:///omega/b.mjs" }),
+        JSON.stringify({
+          kind: "startup-metrics",
+          counters: {
+            readFileSync: 2,
+            statSync: 3,
+            lstatSync: 4,
+            realpathSync: 5,
+            childProcesses: 1,
+          },
+        }),
+      ].join("\n"),
+    ],
+  });
+  assert.deepEqual(parsed, {
+    moduleLoads: 2,
+    readFileSync: 2,
+    statSync: 3,
+    lstatSync: 4,
+    realpathSync: 5,
+    childProcesses: 1,
+  });
+  assert.equal(parseInstrumentOutput({ output: [null, "", "", ""] }), undefined);
 });
 
 test("summarize gives median, min and max", () => {

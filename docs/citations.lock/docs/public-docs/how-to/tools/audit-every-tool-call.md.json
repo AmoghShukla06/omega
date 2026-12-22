@@ -18,11 +18,11 @@
       "packages/core/src/harness-os/syscall/table.ts:129-130": [{ "text": "// Record EVERY decision (allow AND deny) to the shared hash-chained ledger before acting on it.", "sha": "aff762181091" }],
       "packages/core/src/harness-os/syscall/table.ts:224-241": [{ "text": "function mergePolicyWithCapabilities(base: OmegaAccessPolicy, capabilities: CapabilitySet): OmegaAccessPolicy {", "sha": "d7016c118f6b" }],
       "packages/core/src/harness-os/syscall/table.ts:81-173": [{ "text": "/** Construct the syscall table. Thin factory so wiring reads as composition, not construction. */", "sha": "71de502f2002" }],
-      "packages/core/src/runtime.ts:7790-7853": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "6fa07e7fd36b" }],
-      "packages/core/src/runtime.ts:7841-7892": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
-      "packages/core/src/runtime.ts:7862": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }],
-      "packages/core/src/runtime.ts:7862-7872": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
-      "packages/core/src/types.ts:1881-1900": [{ "text": "export type ToolPermissionSurface =", "sha": "0545faa3cf60" }]
+      "packages/core/src/runtime.ts:7792-7855": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "6fa07e7fd36b" }],
+      "packages/core/src/runtime.ts:7843-7894": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
+      "packages/core/src/runtime.ts:7864": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }],
+      "packages/core/src/runtime.ts:7864-7874": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
+      "packages/core/src/types.ts:1882-1901": [{ "text": "export type ToolPermissionSurface =", "sha": "0545faa3cf60" }]
     }
   }
 }

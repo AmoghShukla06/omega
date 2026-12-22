@@ -15,10 +15,10 @@
       "packages/core/src/testing/scripted-model.ts:81-168": [{ "text": "/**", "sha": "4fee9fa63b7e" }],
       "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "2b712e3ea88e" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
-      "packages/core/src/types.ts:1591-1697": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }],
-      "packages/core/src/types.ts:211-220": [{ "text": "export interface ToolResult {", "sha": "4c3051e84068" }],
-      "packages/core/src/types.ts:879-886": [{ "text": "export interface ModelProvider {", "sha": "4937466d08fa" }],
-      "packages/core/src/types.ts:952-958": [{ "text": "/** Makes one model call and resolves with the whole response: text, tool calls, usage. */", "sha": "a3d601348aee" }]
+      "packages/core/src/types.ts:1592-1698": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }],
+      "packages/core/src/types.ts:212-221": [{ "text": "export interface ToolResult {", "sha": "4c3051e84068" }],
+      "packages/core/src/types.ts:880-887": [{ "text": "export interface ModelProvider {", "sha": "4937466d08fa" }],
+      "packages/core/src/types.ts:953-959": [{ "text": "/** Makes one model call and resolves with the whole response: text, tool calls, usage. */", "sha": "a3d601348aee" }]
     }
   }
 }

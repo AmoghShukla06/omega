@@ -15,7 +15,7 @@ export type StudioReceiptAction =
   | "run.start" | "run.cancel" | "run.continue" | "run.resume" | "interrupt.resolve"
   | "thread.create" | "thread.update" | "thread.delete" | "breakpoints.set" | "write"
   | "deployment.stop" | "deployment.resume"
-  | "run.fork" | "run.replay" | "thread.copy" | "thread.import" | "run.pause" | "run.steer";
+  | "run.fork" | "run.replay" | "thread.copy" | "thread.import" | "run.pause" | "run.steer" | "society.control";
 
 /** The response header that names the receipt a write left. */
 export const STUDIO_RECEIPT_HEADER = "studio-receipt-id";

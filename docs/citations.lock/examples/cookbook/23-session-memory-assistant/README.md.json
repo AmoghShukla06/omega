@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/23-session-memory-assistant/README.md": {
-      "packages/core/src/contexts.ts:184-259": [{ "text": "if (!memoryPolicy.enabled || memoryPolicy.scopes.length === 0) {", "sha": "235b0fda30c0" }],
+      "packages/core/src/contexts.ts:184-258": [{ "text": "if (!memoryPolicy.enabled || memoryPolicy.scopes.length === 0) {", "sha": "1116660e7ba5" }],
       "packages/core/src/framework.ts:2987-3006": [{ "text": "* );", "sha": "ce80c1a08ff2" }],
       "packages/core/src/framework.ts:7665-7667": [{ "text": "let hash = 0xcbf29ce484222325n;", "sha": "55ec635e5103" }],
       "packages/core/src/framework.ts:7677-7688": [{ "text": "if (Array.isArray(value)) {", "sha": "2d0685c8bfe9" }],
       "packages/core/src/framework.ts:8576-8584": [{ "text": "}", "sha": "05be8d7ac495" }],
-      "packages/core/src/runtime.ts:10815-10821": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
-      "packages/core/src/runtime.ts:2754": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9750-9803": [{ "text": "turn,", "sha": "f17967176139" }],
+      "packages/core/src/runtime.ts:10817-10823": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
+      "packages/core/src/runtime.ts:2755": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
+      "packages/core/src/runtime.ts:9752-9805": [{ "text": "turn,", "sha": "f17967176139" }],
       "packages/memory/src/memory-embedding-default.ts:106-109": [{ "text": "export function resolveDefaultMemoryEmbedder(): MemoryEmbedder | undefined {", "sha": "b72c9039c95d" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
       "packages/memory/src/stores/memory.ts:13239-13249": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],

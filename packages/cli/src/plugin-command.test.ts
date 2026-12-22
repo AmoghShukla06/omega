@@ -97,6 +97,79 @@ describe("omega plugins registry safety", () => {
 });
 
 describe("omega plugins add", () => {
+  it("refuses a plugin that is incompatible with this Omega version", async () => {
+    const h = harness();
+    const code = await pluginCommand(["add", writePlugin({ engines: { omega: ">=999.0.0" } }), "--yes"], h.io);
+    expect(code).toBe(1);
+    expect(h.out()).toContain("incompatible Omega version");
+    expect(h.out()).toContain(">=999.0.0");
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("searches only reviewed Hub plugins and keeps the registry trust tier", async () => {
+    const h = harness({ HOME: "/tmp/omega-plugin-search-home" });
+    h.env.HOME = h.home;
+    const requests: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      requests.push(url);
+      if (url.includes("/blocklist")) {
+        return new Response(JSON.stringify({ schema: "omega-hub-blocklist/v1", generatedAt: "", entries: [], digests: [] }), { status: 200 });
+      }
+      if (url.includes("/entries?")) {
+        return new Response(JSON.stringify({
+          results: [{
+            ref: "acme/wordcount",
+            publisher: { handle: "acme", tier: "community" },
+            name: "wordcount",
+            kind: "plugin",
+            title: "Word Count",
+            tagline: "Count words from a governed MCP plugin.",
+            tags: ["text"],
+            latestVersion: "1.0.0",
+            likes: 0,
+            installs30d: 0,
+            noKeyNeeded: true,
+            remixOf: null,
+            ranked: true
+          }],
+          next: null
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: { code: "not_found", message: "not found" } }), { status: 404 });
+    };
+    let json = "";
+    const code = await pluginCommand(["search", "word", "--registry", "https://registry.example", "--json"], { ...h.io, fetch: fetchImpl, stdout: (chunk) => { json += chunk; } });
+    expect(code).toBe(0);
+    expect(new URL(requests.find((url) => url.includes("/entries?"))!).searchParams.get("kind")).toBe("plugin");
+    const payload = JSON.parse(json) as { entries: { ref: string; publisher: { tier: string } }[] };
+    expect(payload.entries[0]).toMatchObject({ ref: "acme/wordcount", publisher: { tier: "community" } });
+  });
+
+  it("does not treat an arbitrary URL as a trusted plugin source", async () => {
+    const h = harness();
+    expect(await pluginCommand(["add", "https://example.com/plugin.tgz", "--yes"], h.io)).toBe(1);
+    expect(h.out()).toContain("approved Hub entry");
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("installs a command-only plugin and exposes its chat command", async () => {
+    const h = harness();
+    const root = writePlugin({
+      config: [],
+      contributes: {
+        commands: [{ name: "triage", summary: "Triage an issue", prompt: "Investigate the issue." }]
+      }
+    });
+    const code = await pluginCommand(["add", root, "--yes", "--json"], h.io);
+    expect(code).toBe(0);
+    const payload = JSON.parse(h.out()) as { commands: string[]; servers: string[] };
+    expect(payload.commands).toEqual(["/plugin:acme.wordcount:triage"]);
+    expect(payload.servers).toEqual([]);
+    const plugin = readPluginRegistry(h.env).plugins[0];
+    expect(plugin?.manifest.contributes.commands[0]?.prompt).toBe("Investigate the issue.");
+  });
+
   it("installs a valid plugin and records it in the registry", async () => {
     const root = writePlugin();
     const h = harness();
@@ -197,14 +270,16 @@ describe("omega plugins add", () => {
     const root = writePlugin({
       contributes: {
         mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"] }],
-        commands: [{ name: "wc" }],
+        commands: [{ name: "wc", prompt: "Count the words in the latest response." }],
         hooks: { llmInput: "./hook.mjs" }
       }
     });
     const h = harness();
     await pluginCommand(["add", root, "--yes"], h.io);
     expect(h.out()).toContain("Declared, NOT loaded");
-    expect(h.out()).toContain("commands, hooks");
+    expect(h.out()).toContain("hooks");
+    expect(h.out()).not.toContain("commands, hooks");
+    expect(h.out()).toContain("/plugin:acme.wordcount:wc");
   });
 
   it("writes the registry 0600 — it records absolute paths and config variable names", async () => {

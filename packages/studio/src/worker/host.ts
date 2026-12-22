@@ -9,7 +9,8 @@ import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentWorkflowRunOutput, RunSteerOutcome } from "@omega/core";
 import {
-  StudioProtocolError, type StudioDevEvent, type StudioReloadMode, type StudioWorkerFailure, type StudioWorkerInfo, type StudioWorkerState
+  StudioProtocolError, type StudioDevEvent, type StudioReloadMode, type StudioSocietyControlAction, type StudioSocietyControlResult,
+  type StudioWorkerFailure, type StudioWorkerInfo, type StudioWorkerState
 } from "@omega/studio-protocol";
 import { StudioSecretValues } from "../http/redaction.js";
 import { MEMORY_UNAVAILABLE } from "../runs/memory-list.js";
@@ -217,6 +218,19 @@ export class StudioWorkerHost implements StudioDevControl {
     const current = this.current;
     if (current === undefined || this.state !== "ready") return { status: "not_running", runId: request.runId };
     return current.ipc.call("steer", request);
+  }
+
+  /** Apply a society control in the worker that owns the society entry. */
+  async societyControl(request: {
+    readonly runId: string;
+    readonly scope: "member" | "swarm";
+    readonly taskId?: string;
+    readonly action: StudioSocietyControlAction;
+    readonly note?: string;
+  }): Promise<StudioSocietyControlResult> {
+    const current = this.current;
+    if (current === undefined || this.state !== "ready") return { runId: request.runId, scope: request.scope, action: request.action, status: "not_running", ...(request.taskId === undefined ? {} : { taskId: request.taskId }) };
+    return current.ipc.call("societyControl", request);
   }
 
   /** The environment a worker starts from before session keys: the given one (or this process's) with the project's promoted policies named. */

@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/deploy/embed-in-a-node-server.md": {
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/models.ts:7199-7200": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
-      "packages/core/src/runtime.ts:11592-11600": [{ "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }],
-      "packages/core/src/types.ts:1534-1538": [{ "text": "/**", "sha": "b777b49bfae7" }]
+      "packages/core/src/models.ts:7206-7207": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
+      "packages/core/src/runtime.ts:11594-11602": [{ "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }],
+      "packages/core/src/types.ts:1535-1539": [{ "text": "/**", "sha": "b777b49bfae7" }]
     }
   }
 }

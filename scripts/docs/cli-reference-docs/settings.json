@@ -1,0 +1,15 @@
+{
+  "subcommandFlags": {
+    "export": {
+      "--out": "The path of the bundle file to write; the default is `omega-settings.json` in the current folder."
+    },
+    "import": {
+      "--allow-trust-changes": "Also apply the changes that widen trust: a higher permission mode, a disabled pre-action deny and trusted MCP servers."
+    }
+  },
+  "subcommandArguments": {
+    "import": {
+      "bundle.json": "The bundle written by `omega settings export`."
+    }
+  }
+}
