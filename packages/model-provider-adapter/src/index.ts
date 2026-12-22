@@ -40,14 +40,14 @@ export interface OmegaModelProviderStreamContext {
 
 /**
  * The `ModelProvider` declaration fields (`honorsMaxOutputTokens`, `hardBudget`, `billing`, `capabilities`,
- * `limits`, `route`) are forwarded unchanged onto the adapter. A hard spend budget refuses, before
+ * `limits`, `route`, `holdsConversation`) are forwarded unchanged onto the adapter. A hard spend budget refuses, before
  * dispatch, any provider that lacks `honorsMaxOutputTokens: true`, a `hardBudget` input estimator, or a
  * price (`billing: "free"` or a price-table entry), so an adapter around a real route must pass that
  * route's declarations through. Omitted fields stay absent: the adapter never claims what it was not given.
  */
 export interface OmegaModelProviderAdapterConfig extends Pick<
   ModelProvider,
-  "honorsMaxOutputTokens" | "hardBudget" | "billing" | "capabilities" | "limits" | "route"
+  "honorsMaxOutputTokens" | "hardBudget" | "billing" | "capabilities" | "limits" | "route" | "holdsConversation"
 > {
   readonly id: string;
   readonly supports?: readonly Modality[];
@@ -113,7 +113,7 @@ export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapte
     ...(config.capabilities !== undefined ? { capabilities: config.capabilities } : {}),
     ...(config.limits !== undefined ? { limits: config.limits } : {}),
     ...(config.route !== undefined ? { route: config.route } : {}),
-    ...(config.billing !== undefined ? { billing: config.billing } : {}),
+    ...(config.billing !== undefined ? { billing: config.billing } : {}), ...(config.holdsConversation !== undefined ? { holdsConversation: config.holdsConversation } : {}),
     descriptor,
     async generate(request) {
       return await config.generate({

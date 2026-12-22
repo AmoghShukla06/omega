@@ -421,6 +421,7 @@ pnpm --filter ./packages/model-chat-provider exec vitest run src/conformance-oll
 | `route` | `ModelRouteIdentity` | No | — | The canonical `provider/endpoint/model` this provider was built for, when known. |
 | `hardBudget` | `ModelProviderHardBudgetCapability` | No | — | Provider-owned hard-budget input estimator; absent means hard mode must fail closed. |
 | `billing` | `"free"` \| `"paid"` | No | — | Whether inference on this route is billed. Unspecified is conservatively treated as `paid`. |
+| `holdsConversation` | `boolean` | No | — | True when the route continues a conversation its server stores, so a tool result can answer a call only the server holds. The runtime then sends that result instead of leaving it out. |
 
 <!-- /fields -->
 
@@ -639,6 +640,8 @@ export async function main(log: (line: string) => void) {
 5. The price for the adapter's id. These numbers are placeholders.
 
 The test checks that the call went out with `max_tokens: 1024` and was priced, and that removing each of the three declarations makes the budget refuse the call before `generate` runs.
+
+Set `holdsConversation` to `true` when your endpoint continues a conversation it stores itself. A run then sends a tool result from `history` even when only the server holds its call. It is unset by default, and the run leaves such a result out of the request; an endpoint that waits for that result can refuse the call.
 
 <details><summary>Source</summary>
 

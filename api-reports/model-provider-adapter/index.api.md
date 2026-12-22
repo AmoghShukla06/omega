@@ -34,7 +34,7 @@ export interface OmegaModelProviderAdapter extends ModelProvider {
 }
 
 // @public
-export interface OmegaModelProviderAdapterConfig extends Pick<ModelProvider, "honorsMaxOutputTokens" | "hardBudget" | "billing" | "capabilities" | "limits" | "route"> {
+export interface OmegaModelProviderAdapterConfig extends Pick<ModelProvider, "honorsMaxOutputTokens" | "hardBudget" | "billing" | "capabilities" | "limits" | "route" | "holdsConversation"> {
     // (undocumented)
     readonly adapterFamily?: string;
     // (undocumented)

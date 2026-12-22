@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13835
+    "fields": 13836
   },
   "types": [
     {
@@ -26428,6 +26428,11 @@
         },
         {
           "name": "billing",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         }

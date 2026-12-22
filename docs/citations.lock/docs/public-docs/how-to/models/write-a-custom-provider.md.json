@@ -19,7 +19,7 @@
       "packages/core/src/types.ts:337-343": [{ "text": "export interface ModelToolSchema {", "sha": "37f74bbf19d4" }],
       "packages/core/src/types.ts:373-375": [{ "text": "readonly messages: Message[];", "sha": "cf9ff8d4e69f" }],
       "packages/model-provider-adapter/src/index.ts:197": [{ "text": "return uniqueStrings([...(forbiddenSubstrings ?? []), ...(redactionSecrets ?? [])]);", "sha": "fe73a0b9adba" }],
-      "packages/model-provider-adapter/src/index.ts:91-136": [{ "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "f64a69a90619" }]
+      "packages/model-provider-adapter/src/index.ts:91-136": [{ "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "4315f7cf1fc9" }]
     }
   }
 }
