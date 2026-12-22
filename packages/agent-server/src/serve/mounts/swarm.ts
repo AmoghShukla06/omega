@@ -779,9 +779,12 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       shard: Number(tenantId.slice(at + 1)),
     };
   };
+  const tenantOf = (item: WorkQueueItem): string | undefined =>
+    Object.hasOwn(item, "tenantId") ? item.tenantId : undefined;
   const ownsItem = (item: WorkQueueItem): boolean => {
-    if (item.tenantId?.startsWith(SHARD_PREFIX) !== true) return false;
-    const { swarm, shard } = shardOfTenant(item.tenantId);
+    const tenantId = tenantOf(item);
+    if (tenantId?.startsWith(SHARD_PREFIX) !== true) return false;
+    const { swarm, shard } = shardOfTenant(tenantId);
     return owned(swarm, shard);
   };
   /** Settled items of the shards this server owns whose result is not kept yet: a crash or another path left them. */
@@ -790,11 +793,11 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     for (const state of ["done", "failed", "dead"] as const)
       for (const item of queue.list({ state, ...(tenantId === undefined ? {} : { tenantId }) })) {
         if (kept.has(item.id)) continue;
-        const key = JSON.stringify([item.tenantId, item.idempotencyKey]);
+        const key = JSON.stringify([tenantOf(item), item.idempotencyKey]);
         const other = latest.get(key);
         // An older attempt's end says nothing about a member that ran again since.
         if (
-          queue.getLiveByIdempotencyKey(item.idempotencyKey, item.tenantId)?.id !== undefined &&
+          queue.getLiveByIdempotencyKey(item.idempotencyKey, tenantOf(item))?.id !== undefined &&
           state !== "done"
         )
           kept.add(item.id);
@@ -1079,8 +1082,10 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     queue.refresh();
     const tenants = new Set<string>();
     for (const state of ["queued", "leased", "done", "failed", "dead"] as const)
-      for (const { id, tenantId } of queue.list({ state }))
-        if (tenantId?.startsWith(SHARD_PREFIX) === true && !kept.has(id)) tenants.add(tenantId);
+      for (const item of queue.list({ state })) {
+        const tenantId = tenantOf(item);
+        if (tenantId?.startsWith(SHARD_PREFIX) === true && !kept.has(item.id)) tenants.add(tenantId);
+      }
     for (const tenantId of tenants) {
       const { swarm, shard } = shardOfTenant(tenantId);
       if (!Number.isInteger(shard) || shard < 0 || shard >= shardCount) continue;

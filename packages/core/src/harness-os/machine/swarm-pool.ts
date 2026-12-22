@@ -222,8 +222,8 @@ export function createSwarmWorkerPool(options: {
 }): SwarmWorkerPool {
   const { pool, driver } = options;
   const workers = new Map<string, SwarmPoolWorker>();
-  const prefix =
-    driver?.scope === undefined ? `${pool.id}-w` : `${pool.id.slice(0, 200)}-${driver.scope}-w`;
+  const scope = driver !== undefined && Object.hasOwn(driver, "scope") ? driver.scope : undefined;
+  const prefix = scope === undefined ? `${pool.id}-w` : `${pool.id.slice(0, 200)}-${scope}-w`;
   let adopted = driver?.list === undefined;
   let started = 0;
   let tail: Promise<unknown> = Promise.resolve();

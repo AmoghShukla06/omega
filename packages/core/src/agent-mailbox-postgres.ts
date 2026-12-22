@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { canonicalJson } from "./canonical-json.js";
 import { createWorkQueuePostgresEventStore } from "./harness-os/process-queue/postgres-store.js";
 import {
   WorkQueueError,
@@ -549,7 +550,7 @@ export function createAgentMailboxPostgresStore(
 /** Who sent what to whom, where: equal for a resend, different for another message under the same id. */
 function deliveryDigest({ sessionId, message }: AgentMailboxDelivery): string {
   return createHash("sha256")
-    .update(JSON.stringify([sessionId, message.from.id, message.to.id, message.content]))
+    .update(canonicalJson([sessionId, message.from.id, message.to.id, message.content]))
     .digest("hex");
 }
 

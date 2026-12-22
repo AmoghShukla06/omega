@@ -193,11 +193,11 @@ export class SwarmControlLedger {
   pendingSteer(swarm: string, taskId: string): readonly SwarmSteerNote[] {
     return this.db
       .all(
-        "SELECT id, actor, note FROM omega_swarm_steer WHERE swarm_id = ? AND task_key = ? ORDER BY id",
+        "SELECT id, actor AS sender, note FROM omega_swarm_steer WHERE swarm_id = ? AND task_key = ? ORDER BY id",
         swarm,
         taskId,
       )
-      .map((row) => ({ id: Number(row.id), note: String(row.note), from: String(row.actor) }));
+      .map((row) => ({ id: Number(row.id), note: String(row.note), from: String(row.sender) }));
   }
 
   /** The worker folded these notes into the member's input: they are never handed over again. */

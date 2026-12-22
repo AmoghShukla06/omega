@@ -1030,7 +1030,7 @@ function dedupScopeKey(idempotencyKey: string, tenantId: string | undefined): st
 }
 
 function tenantStateKey(state: WorkQueueItem["state"], tenantId: string | undefined): string {
-  return JSON.stringify([state, tenantId ?? null]);
+  return tenantId === undefined ? state : `${state}:${tenantId}`;
 }
 
 /** Fail-closed input validation: a malformed submission is rejected before any state changes. */
