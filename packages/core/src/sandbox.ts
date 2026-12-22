@@ -2076,7 +2076,7 @@ export class DockerSandbox implements Sandbox {
     command: SandboxRunCommand,
     { ask, report }: DockerPreflightOptions
   ): Promise<DockerPreflightResult> {
-    const policy = dockerPreflightPolicy(this.policy);
+    const policy = this.policy;
     // The policy's PATH is filtered (a refused one throws) before the program name is matched against the allowlist.
     assertSandboxCommandAllowed(policy, command.command, undefined, dockerAllowlistPathDirectories(policy));
     // The anti-leak token check keeps its earlier verdicts and messages; the denylist guard follows.
@@ -2675,11 +2675,11 @@ export class DockerSandbox implements Sandbox {
     const verifierResources = new ExecutedVerifierDockerResources();
     const verifierLifecycle = new ExecutedVerifierAttemptLifecycle();
     const dockerCliEnvironment = isolatedDockerCliEnvironment(dockerCliConfigRoot, this.dockerCliTransport);
+    const { dockerNetwork: _dockerNetwork, ...sourcePolicy } = heldDockerPolicy(this.policy); // an attempt has no network to join
     const verifierSandbox = new DockerSandbox(
       {
-        ...this.policy,
-        root: workspaceRoot,
-        network: "none",
+        ...sourcePolicy,
+        root: workspaceRoot, network: "none",
         ...(verifierWorkspacePolicy.antiLeak !== undefined
           ? { antiLeak: verifierWorkspacePolicy.antiLeak }
           : {})
@@ -2756,7 +2756,7 @@ export class DockerSandbox implements Sandbox {
 
   private fileSandbox(): LocalSandbox {
     return new LocalSandbox({
-      ...this.policy,
+      ...heldDockerPolicy(this.policy),
       mode: "local",
       root: ownField(this.policy, "root")!,
     });
@@ -6526,7 +6526,7 @@ export function createSandbox(policy?: SandboxPolicy): Sandbox {
     if (!ownField(policy, "image") || !ownField(policy, "root")) {
       throw new Error("Docker sandbox requires image and root.");
     }
-    return new DockerSandbox({ ...policy, image: ownField(policy, "image")!, root: ownField(policy, "root")! }, FIRST_USE_DOCKER_SANDBOX_EXECUTION);
+    return new DockerSandbox(policy as DockerSandboxPolicy, FIRST_USE_DOCKER_SANDBOX_EXECUTION);
   }
 
   if (ownField(policy, "mode") === "remote") {
@@ -6607,7 +6607,7 @@ async function assertDockerCommandLineNotDenied(
   const allowlist = ownField(policy, "commandAllowlist") ?? [];
   const trustedCommandLines = ownField(policy, "trustedCommandLines") ?? [];
   const forbidden = (ownFieldOf(ownField(policy, "antiLeak"), "forbiddenPaths") ?? []).filter((entry) => entry);
-  const approvalPolicy = ownField(policy, "commandApproval");
+  const approvalPolicy = dockerCommandApproval(policy);
   if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && approvalPolicy === undefined) {
     return { unresolved: [] };
   }
@@ -6663,7 +6663,7 @@ async function assertDockerCommandLineNotDenied(
       if (approval.decision === "allowed") continue;
       const refuse = (outcome: string): Error =>
         new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}`);
-      if (approval.decision === "denied" || (own === undefined && !commandApprovalAsksGate(policy))) throw refuse(approval.decision);
+      if (approval.decision === "denied" || (own === undefined && !commandApprovalAsksGate({ commandApproval: approvalPolicy }))) throw refuse(approval.decision);
       if (own === undefined) { gated.push({ approval, ...(context.program !== undefined ? { program: line } : {}) }); continue; } // the run's gate is asked once for the line, below
       if (!ask) continue; // inspectCommand reports a line the approver would decide as runnable, as LocalSandbox does
       if ((await Reflect.apply(own, policy, [approval, context])) !== true) throw refuse("requires_approval, not approved");
@@ -6960,16 +6960,16 @@ function resolveDockerNetworkName(value: string): string {
   return value;
 }
 
-/** A host Docker socket turns every container command into an approval-gated operation. */
-function dockerPreflightPolicy(policy: DockerSandboxPolicy): DockerSandboxPolicy {
-  if (ownField(policy, "dockerSocket") !== "host") return policy;
+/**
+ * The approval policy a Docker command is graded by. With the host's Docker socket, every command no `deny` rule refuses is asked about.
+ */
+function dockerCommandApproval(policy: DockerSandboxPolicy): OmegaWorkerCommandApprovalPolicy | undefined {
   const configured = ownField(policy, "commandApproval");
-  const commandApproval = ownCopy<OmegaWorkerCommandApprovalPolicy>({
-    ...(configured === undefined ? {} : ownCopy(configured)),
-    allow: [], defaultDecision: "requires_approval", // no rule has to match: what no deny rule refuses is asked about, whatever its text
-    ask: "approveTool"
-  });
-  return ownCopy({ ...ownCopy(policy), commandApproval }) as DockerSandboxPolicy;
+  if (ownField(policy, "dockerSocket") !== "host") return configured;
+  return {
+    ...ownOptionCopy<OmegaWorkerCommandApprovalPolicy, keyof OmegaWorkerCommandApprovalPolicy>(configured ?? {}, ["deny", "requireApprovalFor", "autoApproveMaxRisk"]),
+    allow: [], defaultDecision: "requires_approval", ask: "approveTool" // no rule has to match, whatever the command's text
+  };
 }
 
 function dockerEnvArgs(policy: SandboxPolicy, commandEnv: Record<string, string> | undefined): string[] {
@@ -7683,4 +7683,19 @@ function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunComman
 }
 function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): void {
   try { sandboxSpawnObservers.get(command)?.(spawn); } catch { /* an observer cannot change or fail the command */ }
+}
+
+/** Every field of {@link DockerSandboxPolicy}: a field added to the type and not here stops compiling. */
+const DOCKER_SANDBOX_POLICY_FIELDS = [
+  "mode", "provider", "egressAllowlist", "image", "containerWorkspaceRoot", "root", "network", "dockerNetwork", "dockerSocket", "timeoutMs", "env",
+  "inheritEnv", "secretEnv", "commandAllowlist", "trustedCommandLines", "commandDenylist", "maxOutputBytes",
+  "antiLeak", "commandApproval", "commandApprover", "confineShell", "egressAllowedPorts", "extraWritablePaths", "extraReadOnlyPaths",
+  "kernelReadableProtectedPaths", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "memory", "cpus", "userNamespace"
+] as const satisfies readonly (keyof DockerSandboxPolicy)[];
+const dockerSandboxPolicyFieldsComplete: EveryField<DockerSandboxPolicy, typeof DOCKER_SANDBOX_POLICY_FIELDS> = true;
+void dockerSandboxPolicyFieldsComplete;
+
+/** `{ ...policy }` with the fields the policy's class or base object holds too, which a plain spread drops. */
+function heldDockerPolicy(policy: DockerSandboxPolicy): DockerSandboxPolicy {
+  return { ...policy, ...ownOptionCopy(policy, DOCKER_SANDBOX_POLICY_FIELDS) };
 }
