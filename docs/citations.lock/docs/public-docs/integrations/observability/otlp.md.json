@@ -28,9 +28,11 @@
       "packages/core/src/otel-egress.ts:663-679": [{ "text": "private enforceQueueBound(): void {", "sha": "80f439477fa6" }],
       "packages/core/src/otel-egress.ts:695-704": [{ "text": "private oldestTraceId(): string | undefined {", "sha": "02ef4c34ba54" }],
       "packages/core/src/otel-egress.ts:849-864": [{ "text": "private async sweepStaleTraces(): Promise<void> {", "sha": "9c696e3fa314" }, { "text": "private async sweepStaleTraces(): Promise<void> {", "sha": "9c696e3fa314" }],
-      "packages/core/src/otel-egress.ts:894-896": [{ "text": "let allDelivered = true; // A trace that only partly arrived is a loss: its events count once, as failed.", "sha": "8928ec24fa08" }, { "text": "let allDelivered = true; // A trace that only partly arrived is a loss: its events count once, as failed.", "sha": "8928ec24fa08" }],
+      "packages/core/src/otel-egress.ts:894-896": [{ "text": "let allDelivered = true; // A trace that only partly arrived is a loss: its events count once, as failed.", "sha": "8928ec24fa08" }],
+      "packages/core/src/otel-egress.ts:895": [{ "text": "for (const request of requests) if (request.spanCount > 0 && !(await this.post(request))) allDelivered = false;", "sha": "c8412e796059" }],
       "packages/core/src/otel-egress.ts:915-921": [{ "text": "const requests: OtelTransportRequest[] = [];", "sha": "a371b2066096" }, { "text": "const requests: OtelTransportRequest[] = [];", "sha": "a371b2066096" }],
-      "packages/core/src/otel-egress.ts:926-935": [{ "text": "private async post(request: OtelTransportRequest): Promise<boolean> {", "sha": "edf7b9cbfcd7" }, { "text": "private async post(request: OtelTransportRequest): Promise<boolean> {", "sha": "edf7b9cbfcd7" }],
+      "packages/core/src/otel-egress.ts:926-935": [{ "text": "private async post(request: OtelTransportRequest): Promise<boolean> {", "sha": "edf7b9cbfcd7" }],
+      "packages/core/src/otel-egress.ts:927-932": [{ "text": "const binary = request.protobufBody;", "sha": "95c3bd17d2c3" }],
       "packages/core/src/otel-egress.ts:940-942": [{ "text": "this.failedPosts += outcome.failedAttempts;", "sha": "1047ce0793c5" }, { "text": "this.failedPosts += outcome.failedAttempts;", "sha": "1047ce0793c5" }],
       "packages/core/src/otel-egress.ts:953-970": [{ "text": "private withAllowedAttributes(span: OtlpSpan): OtlpSpan {", "sha": "fa5d5c1706f6" }],
       "packages/core/src/otel-egress.ts:974-988": [{ "text": "private envelope(spans: readonly OtlpSpan[]): OtlpTraceExportRequest {", "sha": "e8893638b174" }],
@@ -39,7 +41,7 @@
       "packages/core/src/otel-genai-metrics.ts:255-260": [{ "text": "const requestHeaders = new Headers(headers);", "sha": "4e5a9a5512dd" }],
       "packages/core/src/otel-genai-metrics.ts:40-48": [{ "text": "export function startOtelGenAiMetrics(env: Readonly<Record<string, string | undefined>>, headers: Readonly<Record<string, string>>) {", "sha": "779816035c39" }],
       "packages/core/src/otel-genai-spans.ts:432-437": [{ "text": "return {", "sha": "9c7a8974204c" }],
-      "packages/core/src/runtime.ts:2372-2377": [{ "text": "/** The resolved `spendBudget` option; see {@link OmegaRuntimeOptions.spendBudget}. */", "sha": "e1de74ab630b" }]
+      "packages/core/src/runtime.ts:2376-2381": [{ "text": "/** The resolved `spendBudget` option; see {@link OmegaRuntimeOptions.spendBudget}. */", "sha": "e1de74ab630b" }]
     }
   }
 }

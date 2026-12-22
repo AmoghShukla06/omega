@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/erase-a-users-data.md": {
-      "packages/cli/src/memory-command.ts:729-773": [{ "text": "]", "sha": "15b2b9f0ed16" }],
-      "packages/core/src/runtime.ts:9719-9732": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/cli/src/memory-command.ts:737-781": [{ "text": "]", "sha": "15b2b9f0ed16" }],
+      "packages/core/src/runtime.ts:9723-9736": [{ "text": "}", "sha": "93013242c919" }],
       "packages/memory/src/memory-deletion.ts:125-177": [{ "text": "allVerified: failures.length === 0,", "sha": "9c33a4e218dd" }],
       "packages/memory/src/memory-deletion.ts:148-195": [{ "text": "readonly redactAuditContent?: boolean;", "sha": "a8d06d3d1370" }, { "text": "readonly redactAuditContent?: boolean;", "sha": "a8d06d3d1370" }],
       "packages/memory/src/memory-deletion.ts:184-193": [{ "text": "readonly found: boolean;", "sha": "f2c5ac445ecc" }],
@@ -15,12 +15,12 @@
       "packages/memory/src/memory-deletion.ts:721-738": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
       "packages/memory/src/stores/memory-audit-digests.ts:85-101": [{ "text": "export function memoryErasedDigester(dataKey: Buffer | undefined): MemoryErasedDigester {", "sha": "8beb683799ec" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:11121-11129": [{ "text": "} else {", "sha": "e8a3e7275104" }],
-      "packages/memory/src/stores/memory.ts:3398-3434": [{ "text": "async put(", "sha": "3f82cba669fa" }],
-      "packages/memory/src/stores/memory.ts:4477-4487": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
-      "packages/memory/src/stores/memory.ts:4547-4554": [{ "text": "return false;", "sha": "f44acead4c1a" }],
-      "packages/memory/src/stores/memory.ts:4561-4573": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "6a57866460d9" }],
-      "packages/memory/src/stores/memory.ts:5042-5052": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "5417b18ad336" }]
+      "packages/memory/src/stores/memory.ts:11128-11136": [{ "text": "} else {", "sha": "e8a3e7275104" }],
+      "packages/memory/src/stores/memory.ts:3387-3423": [{ "text": "async put(", "sha": "3f82cba669fa" }],
+      "packages/memory/src/stores/memory.ts:4484-4494": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
+      "packages/memory/src/stores/memory.ts:4554-4561": [{ "text": "return false;", "sha": "f44acead4c1a" }],
+      "packages/memory/src/stores/memory.ts:4568-4580": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "6a57866460d9" }],
+      "packages/memory/src/stores/memory.ts:5049-5059": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "5417b18ad336" }]
     }
   }
 }

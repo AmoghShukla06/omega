@@ -26,7 +26,7 @@ The `get` methods take a record id, such as the `wfevalsuite_…` id `saveWorkfl
 
 <details><summary>Source</summary>
 
-The registry interface and the in-memory and file registries: `packages/core/src/eval-registry.ts:655-1038`. The SQLite registry: `packages/core/src/sqlite.ts:1371-1382`. Id normalization: `packages/core/src/eval-registry.ts:3301-3304`.
+The registry interface and the in-memory and file registries: `packages/core/src/eval-registry.ts:655-1038`. The SQLite registry: `packages/core/src/sqlite.ts:1360-1371`. Id normalization: `packages/core/src/eval-registry.ts:3301-3304`.
 
 </details>
 

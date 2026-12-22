@@ -271,7 +271,7 @@ A store implements `DurableRunStore` (`create`, `get`, `list`, `update`, `checkp
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:505-746` (owner-only file modes at `packages/core/src/runs.ts:727-745`), `packages/core/src/runs.ts:1822-1879`, `packages/core/src/runs.ts:1931-1944`, `packages/core/src/sqlite.ts:1572-1750`.
+`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:505-746` (owner-only file modes at `packages/core/src/runs.ts:727-745`), `packages/core/src/runs.ts:1822-1879`, `packages/core/src/runs.ts:1931-1944`, `packages/core/src/sqlite.ts:1561-1739`.
 
 </details>
 

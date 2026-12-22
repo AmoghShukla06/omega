@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/22-secret-safe-memory-writer/README.md": {
-      "packages/cli/src/memory-command.ts:496": [{ "text": "ungated ? { writeGate: false } : args.includes(\"--no-redact-pii\") ? { writeGate: KEEP_PERSONAL_DATA } : {}", "sha": "ce4a2ea5d7c6" }],
+      "packages/cli/src/memory-command.ts:497": [{ "text": "ungated ? { writeGate: false } : args.includes(\"--no-redact-pii\") ? { writeGate: KEEP_PERSONAL_DATA } : {}", "sha": "ce4a2ea5d7c6" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:478-481": [{ "text": "const memory = createGuardedMemoryEventLog(", "sha": "2fe0a306c3d7" }, { "text": "const memory = createGuardedMemoryEventLog(", "sha": "2fe0a306c3d7" }],
       "packages/core/src/harness-os/runtime/guarded-memory.ts:10-54": [{ "text": "const CONTENT_KINDS: ReadonlySet<MemoryEventKind> = new Set([\"observe\", \"claim\", \"lesson\", \"consolidate\"]);", "sha": "e94bb53c96c3" }],
       "packages/core/src/harness-os/runtime/guarded-memory.ts:25-26": [{ "text": "export function createGuardedMemoryEventLog(log: MemoryEventLog, options: GuardedMemoryEventLogOptions = {}): MemoryEventLog {", "sha": "14a339eae3fb" }],
       "packages/core/src/runtime-memory-write-screen.ts:23-30": [{ "text": "/** Resolves the option to a gate, or `undefined` when screening is off (`false` only). */", "sha": "6cd0d6c4a3cb" }],
-      "packages/core/src/runtime.ts:11442-11492": [{ "text": "* Sorting top-level keys keeps `{a:1,b:2}` and `{b:2,a:1}` equivalent across model turns.", "sha": "83c449302962" }],
-      "packages/core/src/runtime.ts:9685-9702": [{ "text": "contextOverflowRunStart = messages.length;", "sha": "0eebdf4e2227" }],
+      "packages/core/src/runtime.ts:12070-12097": [{ "text": "if (options.isCurrent === undefined) {", "sha": "37f385991469" }],
+      "packages/core/src/runtime.ts:9689-9706": [{ "text": "contextOverflowRunStart = messages.length;", "sha": "0eebdf4e2227" }],
       "packages/memory/src/guards/gate.ts:119-139": [{ "text": "/** Run one detector fail-closed: a crash becomes a `detector-error` finding, never a clean pass. */", "sha": "627ca74716ac" }],
       "packages/memory/src/guards/gate.ts:245-270": [{ "text": "export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): MemoryWriteGate {", "sha": "3a07f5a76c6b" }],
       "packages/memory/src/guards/gate.ts:247": [{ "text": "const blockPoison = options.blockOn?.poison ?? false;", "sha": "5b08f9e29ba9" }],

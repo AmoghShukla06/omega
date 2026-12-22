@@ -4,8 +4,9 @@
   "docs": {
     "docs/public-docs/integrations/memory/opensearch.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10628-10631": [{ "text": "/**", "sha": "97b3cba5c54a" }],
-      "packages/core/src/runtime.ts:9653-9729": [{ "text": "messages.push(...freshStartReseedMessages(messages, review.freshStartMessages));", "sha": "b45a4072d7af" }],
+      "packages/core/src/runtime.ts:10063-10126": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "13412306cfcb" }],
+      "packages/core/src/runtime.ts:11093": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/runtime.ts:12290-12302": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
       "packages/memory/src/backends/memory-elastic.ts:115-123": [{ "text": "return {", "sha": "79042c283e6d" }],
       "packages/memory/src/backends/memory-elastic.ts:380-382": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
       "packages/memory/src/backends/memory-elastic.ts:386-394": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "f74b81749fd1" }],
@@ -15,14 +16,14 @@
       "packages/memory/src/backends/memory-opensearch.ts:132-142": [{ "text": "static async open(options: OpenSearchStoreOptions = {}): Promise<OpenSearchMemoryStore> {", "sha": "af1369d5b8fc" }],
       "packages/memory/src/backends/memory-opensearch.ts:132-149": [{ "text": "static async open(options: OpenSearchStoreOptions = {}): Promise<OpenSearchMemoryStore> {", "sha": "7812d2ad3ada" }],
       "packages/memory/src/backends/memory-opensearch.ts:152": [{ "text": "const inner = await ElasticMemoryStore.open({ ...shared, client, retrievalMode: \"exact\" });", "sha": "2f9113c1ee87" }],
-      "packages/memory/src/backends/memory-opensearch.ts:162-181": [{ "text": "put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "ddbd928df9dc" }],
+      "packages/memory/src/backends/memory-opensearch.ts:173-192": [{ "text": "put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "ddbd928df9dc" }],
       "packages/memory/src/backends/memory-opensearch.ts:57-70": [{ "text": "export interface OpenSearchFetchClientOptions {", "sha": "ad923d3b447c" }],
       "packages/memory/src/backends/memory-opensearch.ts:73-80": [{ "text": "export function createOpenSearchFetchClient(options: OpenSearchFetchClientOptions = {}): ElasticHttpClient {", "sha": "dcfaf259cfbc" }],
       "packages/memory/src/backends/memory-opensearch.ts:85-99": [{ "text": "export async function assertOpenSearchDistribution(client: ElasticHttpClient): Promise<string> {", "sha": "dd930368b987" }],
-      "packages/memory/src/stores/memory.ts:11121-11129": [{ "text": "} else {", "sha": "e8a3e7275104" }],
-      "packages/memory/src/stores/memory.ts:284-293": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:6273-6279": [{ "text": "const lines: string[] = [];", "sha": "e570706533d4" }],
+      "packages/memory/src/stores/memory.ts:11128-11136": [{ "text": "} else {", "sha": "e8a3e7275104" }],
+      "packages/memory/src/stores/memory.ts:285-294": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:6308-6315": [{ "text": "/** Renders cited blocks and records, selecting evidence rendering for the opt-in flag or an own string answer policy. */", "sha": "2fc36eb04f86" }],
       "packages/memory/src/types.ts:1056-1060": [{ "text": "/**", "sha": "90d7a8be5f1a" }],
       "packages/memory/src/types.ts:1097-1101": [{ "text": "/**", "sha": "7ae365dc9d02" }, { "text": "/**", "sha": "7ae365dc9d02" }]
     }

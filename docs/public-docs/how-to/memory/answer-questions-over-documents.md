@@ -60,7 +60,7 @@ export async function ingestFiles(store: MemoryStore, dir: URL) {
 
 <details><summary>Source</summary>
 
-The connectors, tried in order: `packages/memory/src/ingest/connector-registry.ts:40-42`. Page and row units: `packages/memory/src/ingest/connector-pdf.ts:1268-1276`, `packages/memory/src/ingest/connector-tabular.ts:179-191`. The HTML elements the sanitizer drops: `packages/memory/src/ingest/html-sanitize.ts:36-40`. The citation fields on each chunk: `packages/memory/src/ingest/pipeline.ts:434-455`, `packages/memory/src/ingest/pipeline.ts:460-497`. Replace on re-ingest: `packages/memory/src/ingest/pipeline.ts:311-318`.
+The connectors, tried in order: `packages/memory/src/ingest/connector-registry.ts:40-42`. Page and row units: `packages/memory/src/ingest/connector-pdf.ts:1268-1276`, `packages/memory/src/ingest/connector-tabular.ts:179-191`. The HTML elements the sanitizer drops: `packages/memory/src/ingest/html-sanitize.ts:36-40`. The citation fields on each chunk: `packages/memory/src/ingest/pipeline.ts:435-456`, `packages/memory/src/ingest/pipeline.ts:461-498`. Replace on re-ingest: `packages/memory/src/ingest/pipeline.ts:312-319`.
 
 </details>
 
@@ -84,7 +84,7 @@ export const handbookQa = agent({
 
 <details><summary>Source</summary>
 
-The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:10564-10567`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:5902`, `packages/memory/src/stores/memory.ts:6104`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:9716-9729`, `packages/core/src/runtime.ts:9750-9765`).
+The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:11093`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:5938`, `packages/memory/src/stores/memory.ts:6140`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:10111-10113`, `packages/core/src/runtime.ts:10147`).
 
 </details>
 
@@ -115,7 +115,7 @@ export function withSources(result: RunOutput) {
 
 <details><summary>Source</summary>
 
-`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:9828-9830`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
+`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:10232-10234`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
 
 </details>
 
@@ -144,7 +144,7 @@ export async function main(question = "Do I need approval for a 700 EUR expense?
 
 <details><summary>Source</summary>
 
-The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:251`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:13186-13191`).
+The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:251`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:13193-13198`).
 
 </details>
 <!-- /steps -->
@@ -194,7 +194,7 @@ For a website or database rows, use `crawlSite`, `crawlPuller` or `databasePulle
 
 <details><summary>Source</summary>
 
-`ingestMemoryDocument` checks the provenance and binding, then chunks the text itself: `packages/memory/src/ingest/pipeline.ts:183-195`. A chunk gets `sourceUnit` only from a connector: `packages/memory/src/ingest/pipeline.ts:434-455`.
+`ingestMemoryDocument` checks the provenance and binding, then chunks the text itself: `packages/memory/src/ingest/pipeline.ts:184-196`. A chunk gets `sourceUnit` only from a connector: `packages/memory/src/ingest/pipeline.ts:435-456`.
 
 </details>
 

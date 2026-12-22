@@ -66,7 +66,7 @@ Only the in-process agent changes: its answer comes from the live model. Its run
 
 <details><summary>Source</summary>
 
-The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6132-6144`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7676-7743`.
+The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6136-6148`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7676-7743`.
 
 </details>
 
@@ -127,7 +127,7 @@ The store is chosen by its path. A path ending in `.sqlite`, `.sqlite3` or `.db`
 
 <details><summary>Source</summary>
 
-`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1540-1554`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:793-799`. The store is picked at `packages/cli/src/run-stores.ts:16-20`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2512-2524`.
+`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1540-1554`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:793-799`. The store is picked at `packages/cli/src/run-stores.ts:16-20`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2539-2552`.
 
 </details>
 
@@ -167,7 +167,7 @@ With `--server <url>` instead of a run store, `omega worker` claims runs from an
 
 <details><summary>Source</summary>
 
-A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1241-1261`, with the order from `packages/core/src/sqlite.ts:1593-1597`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1637-1648`, and the JSON store under its lock at `packages/core/src/runs.ts:656-666`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:5939-5954` and `packages/cli/src/cli-main.ts:5991-5997`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:5912-5913`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
+A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1241-1261`, with the order from `packages/core/src/sqlite.ts:1582-1587`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1626-1637`, and the JSON store under its lock at `packages/core/src/runs.ts:656-666`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:5939-5954` and `packages/cli/src/cli-main.ts:5991-5997`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:5912-5913`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
 
 </details>
 

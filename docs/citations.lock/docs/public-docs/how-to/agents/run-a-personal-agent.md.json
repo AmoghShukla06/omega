@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/agents/run-a-personal-agent.md": {
       "packages/cli/src/chat/session-handoff.ts:9-28": [{ "text": "/**", "sha": "a859c271f3a4" }],
-      "packages/cli/src/chat/session-lifecycle-surface.ts:520-579": [{ "text": "function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {", "sha": "e319ff9c6d99" }],
+      "packages/cli/src/chat/session-lifecycle-surface.ts:522-581": [{ "text": "function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {", "sha": "e319ff9c6d99" }],
       "packages/cli/src/cli-main.ts:5389-5415": [{ "text": "\"--policy-file\",", "sha": "b7b97fcabd07" }],
       "packages/cli/src/cli-main.ts:5571-5593": [{ "text": "if (json) {", "sha": "10f5f29ec1f5" }],
       "packages/cli/src/personal-recovery.ts:30-86": [{ "text": "export function createPersonalRecoveryPlan(input: PersonalRecoveryPlanInput): PersonalRecoveryPlan {", "sha": "4804350bbb7d" }],

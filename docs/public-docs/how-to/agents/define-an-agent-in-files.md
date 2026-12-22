@@ -206,7 +206,7 @@ The project comes from `GOOGLE_CLOUD_PROJECT`, or else from the key file, and th
 
 <details><summary>Source</summary>
 
-`--backend vertex` reads the key file named by the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS`, the project and the location (`packages/core/src/vertex-credentials.ts:3-18`, `packages/cli/src/chat/vertex-backend.ts:69-93`). `parseAgentSpec` runs the same schema check as `omega validate`, and throws when it fails (`packages/core/src/schema.ts:1507-1509`, `packages/core/src/schema.ts:1494-1496`).
+`--backend vertex` reads the key file named by the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS`, the project and the location (`packages/core/src/vertex-credentials.ts:3-18`, `packages/cli/src/chat/vertex-backend.ts:92-116`). `parseAgentSpec` runs the same schema check as `omega validate`, and throws when it fails (`packages/core/src/schema.ts:1507-1509`, `packages/core/src/schema.ts:1494-1496`).
 
 </details>
 

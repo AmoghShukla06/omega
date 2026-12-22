@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/custom-auth.md": {
-      "packages/agent-server/src/index.ts:5-8": [{ "text": "export {", "sha": "68ecdd8bc899" }],
+      "packages/agent-server/src/index.ts:5-14": [{ "text": "export {", "sha": "e1d880a24cf0" }],
       "packages/agent-server/src/serve/agent-server.ts:123-142": [{ "text": "/**", "sha": "a63c9dcdb818" }],
       "packages/agent-server/src/serve/agent-server.ts:175-205": [{ "text": "export interface AgentServerHandle {", "sha": "877dfda8f1c5" }],
       "packages/agent-server/src/serve/agent-server.ts:227-255": [{ "text": "export async function startAgentServer(options: AgentServerOptions): Promise<AgentServerHandle> {", "sha": "cb27b2b01d3e" }],

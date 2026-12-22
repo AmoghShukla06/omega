@@ -181,7 +181,7 @@ To keep a worker polling for new runs, add `idleTimeoutMs: Number.POSITIVE_INFIN
 
 <details><summary>Source</summary>
 
-The lease store interface and the in-memory one: `packages/core/src/runs-lease-fencing.ts:10-88`. `leaseStore` and `leaseTtlMs`: `packages/core/src/runs.ts:321-334`, `packages/core/src/runs.ts:772-780`. A claim writes the lease: `packages/core/src/runs.ts:1203-1218`. `claimNext` and stale recovery with the lease check: `packages/core/src/runs.ts:1241-1261`, `packages/core/src/runs.ts:1325-1391`. Leases released when a run ends: `packages/core/src/runs.ts:1263-1323`, through the fenced writes (`packages/core/src/runs-lease-fencing.ts:109-199`). The SQLite claim: `packages/core/src/sqlite.ts:1637-1648`.
+The lease store interface and the in-memory one: `packages/core/src/runs-lease-fencing.ts:10-88`. `leaseStore` and `leaseTtlMs`: `packages/core/src/runs.ts:321-334`, `packages/core/src/runs.ts:772-780`. A claim writes the lease: `packages/core/src/runs.ts:1203-1218`. `claimNext` and stale recovery with the lease check: `packages/core/src/runs.ts:1241-1261`, `packages/core/src/runs.ts:1325-1391`. Leases released when a run ends: `packages/core/src/runs.ts:1263-1323`, through the fenced writes (`packages/core/src/runs-lease-fencing.ts:109-199`). The SQLite claim: `packages/core/src/sqlite.ts:1626-1637`.
 
 </details>
 
@@ -239,7 +239,7 @@ The CLI worker builds its controller with no lease store: `packages/cli/src/cli-
 
 <details><summary>Source</summary>
 
-Each stale run is checked in turn, and one held by a live lease is skipped: `packages/core/src/runs.ts:1329-1342`, `packages/core/src/runs.ts:1381-1391`. The lease is renewed while the run works: `packages/core/src/runs-supervision.ts:134-150`. Runs are listed oldest first: `packages/core/src/sqlite.ts:1593-1598`. Recovery runs the agent again after its latest saved tool turn: `packages/core/src/runs.ts:932-1149`.
+Each stale run is checked in turn, and one held by a live lease is skipped: `packages/core/src/runs.ts:1329-1342`, `packages/core/src/runs.ts:1381-1391`. The lease is renewed while the run works: `packages/core/src/runs-supervision.ts:134-150`. Runs are listed oldest first: `packages/core/src/sqlite.ts:1582-1587`. Recovery runs the agent again after its latest saved tool turn: `packages/core/src/runs.ts:932-1149`.
 
 </details>
 

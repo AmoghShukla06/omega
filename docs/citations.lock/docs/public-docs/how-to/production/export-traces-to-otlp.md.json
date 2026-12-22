@@ -17,7 +17,7 @@
       "packages/core/src/otel-egress.ts:510-519": [{ "text": "if (options.flushOnExit ?? true) {", "sha": "5f6f46e3daaa" }],
       "packages/core/src/otel-egress.ts:581-587": [{ "text": "if (OTEL_RUN_TERMINAL_KINDS.has(event.kind) &&", "sha": "257cab96337e" }],
       "packages/core/src/otel-genai-spans.ts:436": [{ "text": "name: `chat ${stringAttr(request.data.requestModel) ?? stringAttr(request.data.model) ?? \"model\"}`,", "sha": "126abed94f06" }],
-      "packages/core/src/runtime.ts:2374-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
+      "packages/core/src/runtime.ts:2378-2380": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
     }
   }
 }
