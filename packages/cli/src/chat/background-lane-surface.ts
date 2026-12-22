@@ -30,7 +30,6 @@ export interface BackgroundMergeRoute {
   readonly merges?: readonly {
     readonly taskId: string;
     readonly artifactId: string;
-    readonly paths: readonly string[];
   }[];
   readonly preview?: readonly {
     readonly taskId: string;

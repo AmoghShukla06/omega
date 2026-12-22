@@ -10,7 +10,6 @@ export interface ChatPendingBackgroundMerge {
   readonly merges?: readonly {
     readonly taskId: string;
     readonly artifactId: string;
-    readonly paths: readonly string[];
   }[];
   readonly editStackStart: number;
 }
@@ -22,40 +21,40 @@ export interface ChatBackgroundMergeReceiptRecordInput {
   readonly deltas: readonly ChatBackgroundMergeEditDelta[];
 }
 
+export interface ChatBackgroundMergeReceipts {
+  readonly artifacts: readonly ChatBackgroundArtifact[];
+  /** One line per receipt and per kept lane, for the chat to print. */
+  readonly notices: readonly string[];
+}
+
 export async function recordChatBackgroundMergeReceipts(
   input: ChatBackgroundMergeReceiptRecordInput
-): Promise<readonly ChatBackgroundArtifact[]> {
+): Promise<ChatBackgroundMergeReceipts> {
   if (input.runtime === undefined || input.merge === undefined) {
-    return [];
+    return { artifacts: [], notices: [] };
   }
-  const entries = input.merge.merges ?? [{
-    taskId: input.merge.taskId,
-    artifactId: input.merge.artifactId,
-    paths: []
-  }];
   const artifacts: ChatBackgroundArtifact[] = [];
-  for (const entry of entries) {
-    const deltas = entry.paths.length === 0
-      ? input.deltas
-      : input.deltas.filter((delta) => entry.paths.includes(delta.path));
+  const notices: string[] = [];
+  for (const entry of input.merge.merges ?? [input.merge]) {
+    const kept: string[] = [];
     const artifact = await input.runtime.recordMergeReceipt({
       taskId: entry.taskId,
       artifactId: entry.artifactId,
       turn: input.turn,
-      deltas
+      deltas: input.deltas,
+      ...(input.merge.merges !== undefined ? { batch: true } : {}),
+      onKept: () => {
+        kept.push(`kept ${entry.taskId}: the workspace does not hold all of its changes, so its checkout and branch stay; review it with /merge-task ${entry.taskId}`);
+      }
     });
     if (artifact !== undefined) artifacts.push(artifact);
+    const notice = formatChatBackgroundMergeReceiptNotice(artifact);
+    notices.push(...(notice !== undefined ? [notice] : []), ...kept);
   }
-  return artifacts;
+  return { artifacts, notices };
 }
 
-export async function recordChatBackgroundMergeReceipt(
-  input: ChatBackgroundMergeReceiptRecordInput
-): Promise<ChatBackgroundArtifact | undefined> {
-  return (await recordChatBackgroundMergeReceipts(input))[0];
-}
-
-export function formatChatBackgroundMergeReceiptNotice(
+function formatChatBackgroundMergeReceiptNotice(
   artifact: ChatBackgroundArtifact | undefined
 ): string | undefined {
   const latestReceipt = artifact?.mergeReceipts?.at(-1);

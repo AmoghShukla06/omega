@@ -91,7 +91,7 @@ import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
 import { chatOrchestrationScriptsRequested, createChatOrchestrationScriptStudioRecorder, ORCHESTRATION_SCRIPT_TOOL_NAME } from "./chat/orchestration-script-tool.js";
-import { formatChatBackgroundMergeReceiptNotice, recordChatBackgroundMergeReceipts, type ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
+import { recordChatBackgroundMergeReceipts, type ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
 import {
   runOutputWithAdditionalToolResults
 } from "./chat/elastic-member-tool-events.js";
@@ -3270,17 +3270,14 @@ async function runChatCommand(
     pendingBackgroundMerge = undefined;
     if (completedBackgroundMerge !== undefined) {
       // `/merge-task all` carries one entry per applied lane; each lane gets its own receipt.
-      const receiptArtifacts = await recordChatBackgroundMergeReceipts({
+      const { notices } = await recordChatBackgroundMergeReceipts({
         runtime: backgroundRuntime,
         merge: completedBackgroundMerge,
         turn,
         deltas: editUndoStack.slice(completedBackgroundMerge.editStackStart)
       });
       if (!json) {
-        for (const receiptArtifact of receiptArtifacts) {
-          const notice = formatChatBackgroundMergeReceiptNotice(receiptArtifact);
-          if (notice !== undefined) writeOut(io, `  ${notice}\n`);
-        }
+        for (const notice of notices) writeOut(io, `  ${notice}\n`);
       }
     }
     // Settle-time capture under the SAME per-result identity the tool-boundary capture used, so

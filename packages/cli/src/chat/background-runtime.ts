@@ -83,6 +83,7 @@ import {
   summarizeBackgroundWorktree
 } from "./background-worktrees.js";
 import {
+  backgroundLaneMergeState,
   commitTaskTreeLaneBase,
   previewBackgroundMergeBatch,
   taskTreeLaneAgentId,
@@ -97,6 +98,7 @@ import {
   type WorktreeSweepLaneRecord
 } from "./worktree-sweep.js";
 import { chatStyleFor } from "./theme.js";
+import path from "node:path";
 import type { ChatBrowserAutonomy, ChatPermissionMode } from "./operator-state.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { originForTaskPlanNode } from "./task-tree-dispatch/receipts.js";
@@ -215,7 +217,6 @@ export interface ChatBackgroundMergeRoute {
   readonly merges?: readonly {
     readonly taskId: string;
     readonly artifactId: string;
-    readonly paths: readonly string[];
   }[];
   /** The complete preview, including conflicting and unavailable lanes left for a later review. */
   readonly preview?: readonly BackgroundMergeBatchPreview[];
@@ -375,10 +376,20 @@ export interface ChatBackgroundMergeReceiptInput {
   readonly taskId: string;
   readonly artifactId: string;
   readonly turn: number;
+  /** The merge turn's edits. */
   readonly deltas: readonly ChatBackgroundMergeEditDelta[];
+  /** One lane of `/merge-task all`: the turn's edits may be another lane's, so only a lane applied in full gets a receipt. */
+  readonly batch?: boolean;
+  /** Called when the lane's checkout and branch stay because the workspace does not hold all of its changes. */
+  readonly onKept?: () => void;
 }
 
 const laneAutoEditAtLaunch = new AsyncLocalStorage<boolean>();
+
+/** An edit's path as git names it from the workspace: `./a.md` and an absolute path under the workspace read `a.md`. */
+function workspaceRelativePath(workspaceRoot: string, file: string): string {
+  return path.relative(workspaceRoot, path.resolve(workspaceRoot, file)).split(path.sep).join("/");
+}
 
 /** Resolve the permission mode for a run on the shared chat runtime. */
 export function permissionModeForChatRun(mode: ChatPermissionMode): ChatPermissionMode {
@@ -1704,7 +1715,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       taskId: "all",
       artifactId: "background-merge-batch",
       prompt,
-      merges: clean.map((row) => ({ taskId: row.taskId, artifactId: row.artifactId, paths: row.paths })),
+      merges: clean.map((row) => ({ taskId: row.taskId, artifactId: row.artifactId })),
       preview
     };
   };
@@ -1717,16 +1728,25 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task === undefined || artifact === undefined || artifact.id !== receiptInput.artifactId) {
       return undefined;
     }
-    const receiptArtifact = appendBackgroundMergeReceipt(artifact, receiptInput.turn, receiptInput.deltas);
+    const worktree = task.worktree;
+    const merge = worktree !== undefined && (receiptInput.batch === true || receiptInput.deltas.length > 0)
+      ? await backgroundLaneMergeState(input.workspaceRoot, worktree.path)
+      : undefined;
+    if (receiptInput.batch === true && merge?.applied !== true) {
+      receiptInput.onKept?.();
+      return undefined;
+    }
+    const deltas = receiptInput.batch === true
+      ? receiptInput.deltas.filter((delta) => merge!.paths.includes(workspaceRelativePath(input.workspaceRoot, delta.path)))
+      : receiptInput.deltas;
+    const receiptArtifact = appendBackgroundMergeReceipt(artifact, receiptInput.turn, deltas);
     task.artifact = receiptArtifact;
     task.result = receiptArtifact.result;
     // A no-change review leaves the source payload unmerged; keep it available for another review.
-    // Only an applied receipt releases the checkout under the existing merge cleanup policy.
-    if (task.worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
-      const released = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
-      if (released) {
-        delete task.worktree;
-      }
+    // Only an applied receipt releases the checkout, and only when the workspace holds all of the lane's changes.
+    if (worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
+      if (merge?.applied !== true) receiptInput.onKept?.();
+      else if (await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree })) delete task.worktree;
     }
     await checkpointBackgroundArtifacts();
     return receiptArtifact;

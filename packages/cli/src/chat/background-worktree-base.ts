@@ -110,18 +110,20 @@ export function taskTreeLaneBaseFor(
     if (task === undefined) continue;
     const worktree = backgroundObjectField(task, "worktree");
     const worktreePath = worktree === undefined ? undefined : ownField(worktree, "path");
-    if (typeof worktreePath === "string" && exists(worktreePath)) {
-      sources.push({ taskId: task.id, nodeId, path: worktreePath });
-      continue;
-    }
+    // A merged lane whose checkout stayed (not all of its changes were applied) still counts as merged: the workspace
+    // holds what the merge turn made of it.
     const artifact = backgroundObjectField(task, "artifact");
-    const summary = backgroundObjectField(artifact, "worktree") ?? worktree;
-    if (summary === undefined || !worktreeSummaryHasChanges(summary)) continue;
     const receipts = (backgroundArrayField(artifact, "mergeReceipts") ?? []).flatMap((receipt) => {
       if (receipt === null || typeof receipt !== "object" || Array.isArray(receipt)) return [];
       const status = ownField(receipt, "status");
       return status === "applied" || status === "no_changes" ? [status] : [];
     });
+    if (!receipts.includes("applied") && typeof worktreePath === "string" && exists(worktreePath)) {
+      sources.push({ taskId: task.id, nodeId, path: worktreePath });
+      continue;
+    }
+    const summary = backgroundObjectField(artifact, "worktree") ?? worktree;
+    if (summary === undefined || !worktreeSummaryHasChanges(summary)) continue;
     if (receipts.length > 0) {
       mergedTaskIds.push(task.id);
       // M-A: a merge that applied something is a normal merge. One that changed nothing
@@ -433,6 +435,35 @@ export async function previewBackgroundMergeBatch(input: {
     }
   }
   return previews;
+}
+
+/** Whether the workspace holds everything a lane changed, and the files it changed (workspace-relative; outside a subfolder workspace they are left out). */
+export interface BackgroundLaneMergeState {
+  readonly applied: boolean;
+  readonly paths: readonly string[];
+}
+
+/**
+ * Compares content, not paths: merging the lane's checkout (its commits, uncommitted and new files) into the
+ * workspace as it is now must change nothing. A conflict, a git failure or a missing checkout reads as not applied.
+ */
+export async function backgroundLaneMergeState(workspaceRoot: string, checkout: string): Promise<BackgroundLaneMergeState> {
+  try {
+    const scope = await taskTreeWorkspaceScope(workspaceRoot);
+    if (scope === undefined || !existsSync(checkout)) return { applied: false, paths: [] };
+    const git = (...args: string[]) => gitText(scope.topLevel, args, GIT_SNAPSHOT_TIMEOUT_MS);
+    // Two messages: equal trees with one message would be one commit, and the lane would read as unchanged.
+    const workspace = await snapshotCheckout(scope.topLevel, "omega: background merge check, workspace");
+    const lane = await snapshotCheckout(checkout, "omega: background merge check, lane");
+    const merged = (await git("merge-tree", "--write-tree", workspace, lane)).split("\n")[0]!.trim();
+    const changed = await git("diff", "--no-renames", "--name-only", "-z", await git("merge-base", workspace, lane), lane);
+    return {
+      applied: merged === await git("rev-parse", `${workspace}^{tree}`),
+      paths: changed.split("\0").flatMap((file) => file.length === 0 ? [] : taskTreeWorkspacePath(file, scope.prefix) ?? [])
+    };
+  } catch {
+    return { applied: false, paths: [] };
+  }
 }
 
 /**

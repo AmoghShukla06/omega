@@ -3,19 +3,24 @@ import { recordChatBackgroundMergeReceipts } from "./background-merge-receipt.js
 import type { ChatBackgroundArtifact, ChatBackgroundMergeEditDelta } from "./background-tasks.js";
 
 describe("background merge receipts", () => {
-  it("records one receipt per applied lane of /merge-task all, each with its own files", async () => {
-    const recorded: Array<{ taskId: string; artifactId: string; paths: string[] }> = [];
+  it("asks for one receipt per lane of /merge-task all, and prints a line for a lane that was kept", async () => {
+    const recorded: Array<{ taskId: string; artifactId: string; batch: boolean | undefined }> = [];
     const runtime = {
       recordMergeReceipt: async (input: {
         taskId: string;
         artifactId: string;
-        deltas: readonly ChatBackgroundMergeEditDelta[];
+        batch?: boolean;
+        onKept?: () => void;
       }) => {
         recorded.push({
           taskId: input.taskId,
           artifactId: input.artifactId,
-          paths: input.deltas.map((delta) => delta.path),
+          batch: input.batch,
         });
+        if (input.taskId === "bg-2") {
+          input.onKept?.();
+          return undefined;
+        }
         return { id: input.artifactId } as unknown as ChatBackgroundArtifact;
       },
     };
@@ -24,14 +29,14 @@ describe("background merge receipts", () => {
       { path: "b.md" },
     ] as unknown as ChatBackgroundMergeEditDelta[];
 
-    const artifacts = await recordChatBackgroundMergeReceipts({
+    const { artifacts, notices } = await recordChatBackgroundMergeReceipts({
       runtime: runtime as never,
       merge: {
         taskId: "all",
         artifactId: "background-merge-batch",
         merges: [
-          { taskId: "bg-1", artifactId: "artifact-1", paths: ["a.md"] },
-          { taskId: "bg-2", artifactId: "artifact-2", paths: ["b.md"] },
+          { taskId: "bg-1", artifactId: "artifact-1" },
+          { taskId: "bg-2", artifactId: "artifact-2" },
         ],
         editStackStart: 0,
       },
@@ -39,10 +44,11 @@ describe("background merge receipts", () => {
       deltas,
     });
 
-    expect(artifacts).toHaveLength(2);
+    expect(artifacts).toHaveLength(1);
+    expect(notices).toEqual([expect.stringContaining("kept bg-2")]);
     expect(recorded).toEqual([
-      { taskId: "bg-1", artifactId: "artifact-1", paths: ["a.md"] },
-      { taskId: "bg-2", artifactId: "artifact-2", paths: ["b.md"] },
+      { taskId: "bg-1", artifactId: "artifact-1", batch: true },
+      { taskId: "bg-2", artifactId: "artifact-2", batch: true },
     ]);
     expect(recorded.some((entry) => entry.taskId === "all")).toBe(false);
   });

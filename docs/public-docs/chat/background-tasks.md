@@ -233,6 +233,8 @@ In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>
 
 `/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact, inspects the workspace, and applies the change with the normal tools, so the approval gate and the sandbox decide what lands. The turn ends by answering your original request, not with the merge status alone.
 
+`/merge-task all` does the same for every finished coder lane that applies cleanly. After either merge, chat removes a lane's checkout and branch only when your workspace holds all of that lane's changes, compared by content. Otherwise both stay, and chat prints `kept <id>` with the `/merge-task <id>` to run next.
+
 Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
 
 | Command | What you see and what to do |
