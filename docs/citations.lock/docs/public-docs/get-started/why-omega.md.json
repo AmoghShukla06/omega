@@ -42,7 +42,7 @@
       "packages/core/src/society-tree-budget.ts:123-126": [{ "text": "export function helperTokenBudget(parentTokens: number | undefined, parentBudget: SocietyTreeNodeBudget): number | undefined {", "sha": "54c95e93b5ca" }],
       "packages/core/src/society-tree-budget.ts:98-110": [{ "text": "blockReason: () => spentEntry(entry)?.cap?.blockReason(),", "sha": "65e3c6560bf3" }],
       "packages/core/src/society-tree.ts:1924-1930": [{ "text": "getWorkBlockReason: () => treeWorkBlockReason(options) ?? tokenBudget?.blockReason(),", "sha": "6146270ff3be" }],
-      "packages/core/src/society-tree.ts:2144-2160": [{ "text": "// The helper is never wider than its parent: half its steps, rounded up; half its tokens,", "sha": "732201ea645b" }],
+      "packages/core/src/society-tree.ts:2144-2160": [{ "text": "// The helper is never wider than its parent: half its steps, rounded up; half its tokens,", "sha": "cce183148e79" }],
       "packages/core/src/society-tree.ts:2318-2320": [{ "text": "function charterSubtaskRunCap(charter: Charter, configured: number | undefined): number {", "sha": "c37c36befa14" }],
       "packages/core/src/society-tree.ts:2472-2477": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "319e6fb3045f" }],
       "packages/core/src/society-tree.ts:2648-2659": [{ "text": "// Share one deadline across formation, children, parent, and repair. User cancellation", "sha": "e4d285edd11f" }],

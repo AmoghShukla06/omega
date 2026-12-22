@@ -12,7 +12,7 @@
       "packages/core/src/elastic-society.ts:309-425": [{ "text": "// FORK — solve units in PARALLEL (bounded concurrency), each isolated; a member failure is captured, not fatal.", "sha": "6a17847da0f9" }],
       "packages/core/src/elastic-society.ts:44-52": [{ "text": "/** One independent unit of parallel work the society will assign to a member. */", "sha": "ef8fde8def3a" }],
       "packages/core/src/society-tree.ts:1780-1815": [{ "text": "", "sha": "83ab5c58ca1e" }],
-      "packages/core/src/society-tree.ts:2118-2159": [{ "text": "if (growth.kind !== \"none\") {", "sha": "45cb1466a467" }],
+      "packages/core/src/society-tree.ts:2118-2159": [{ "text": "if (growth.kind !== \"none\") {", "sha": "0bf468a9d780" }],
       "packages/core/src/society-tree.ts:2434-2443": [{ "text": "export async function runSocietyTree(", "sha": "43fb7b20b56b" }],
       "packages/core/src/society-tree.ts:908-926": [{ "text": "/**", "sha": "c64d55fae2ef" }]
     }

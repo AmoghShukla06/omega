@@ -5,11 +5,13 @@
 
 Fixed: a society no longer leaves out part of the work when there is more of it than members or teams. When the planner splits a request into more parts than there are members (`omega society run --route elastic --max-agents 3`, or the elastic route in `omega chat`), the extra parts are shared out among the members; before, they were dropped and the answer looked complete. Every team named in `parallelTeams` now runs; before, the fifth and later ones were dropped. More than 4 teams share one limit of 16 model calls at once, as many as 4 teams run (or `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` when it is set), so a run of many teams does not send more at once than one of 4.
 
-Fixed: the run-wide limit (`runLimiter`, `--max-concurrent-subtasks`) now counts every model call of a society, not only its members' work: proposing roles, bidding, planning, naming a helper, the integrating step and the fix round take turns with the members. Before, every team's planning call started at once.
+Fixed: the run-wide limit (`runLimiter`, `--max-concurrent-subtasks`) now counts every model call of a society, not only its members' work: proposing roles, bidding, planning, naming a helper, the integrating step and the fix round take turns with the members. Before, every team's planning call started at once. Several societies that one member starts at once still plan side by side, on that member's one place. A paused member no longer keeps its place in the width: the others go on, and it takes one again when it is resumed.
 
 Fixed: in `omega chat`, a model call of a society that the provider refuses with a rate limit is sent again after a wait, as in any other turn. A team whose planning call still fails is named with the reason, the other teams' work is kept, and the run is reported as not delivered (`omega society run` exits 1). That team still works on generic subtasks, as before, but no longer counts as done because of it.
 
 Fixed: a society stopped by its budget or time limit names the parts nobody finished, under the partial result and as `unfinished` in `omega society run --json`.
+
+Fixed: `runSocietyTree` keeps every node's finished work when the budget is spent or the time is up just before a helper is named, or, with a spent budget, before a helper's proof (`specialistAdmission`). Only the helper is skipped or refused; before, the whole run was rejected with nothing. A cancel still ends the run.
 
 Added: `SocietyRunResult.planningFailure` says why the planning call failed, when the run used its own fallback lanes for that reason.
 

@@ -42,6 +42,10 @@ interface TeamsModelOptions {
   readonly refusal?: string;
   /** The planned parts form a chain: each needs the one before it. */
   readonly chain?: boolean;
+  /** Parts whose member call always fails. */
+  readonly cannotDo?: RegExp;
+  /** A call that names a team's helper is answered only by its cancel. */
+  readonly namingHangs?: boolean;
 }
 
 /** Plans `parts` parts for each named team and one for the root, and records every call made and answered. */
@@ -52,6 +56,8 @@ function teamsModel({
   cannotPlan = [],
   refusal = "the planner is not available",
   chain = false,
+  cannotDo,
+  namingHangs = false,
 }: TeamsModelOptions = {}) {
   const stats = {
     inFlight: 0,
@@ -60,6 +66,7 @@ function teamsModel({
     planned: [] as string[],
     done: [] as string[],
     started: [] as string[],
+    naming: 0,
   };
   const usage = { inputTokens: 100, outputTokens: 10, totalTokens: 110 };
   const answer = async (request: ModelRequest): Promise<ModelResponse> => {
@@ -90,8 +97,10 @@ function teamsModel({
     }
     const own = /Complete subtask s\d+: inspect (team-\d+ area \d+)/u.exec(prompt)?.[1];
     if (own !== undefined) stats.started.push(own);
+    const names = prompt.includes("Name the ONE specialist role");
+    if (names) stats.naming += 1;
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(resolve, memberMs);
+      const timer = setTimeout(resolve, names && namingHangs ? 60_000 : memberMs);
       request.signal?.addEventListener(
         "abort",
         () => {
@@ -101,6 +110,7 @@ function teamsModel({
         { once: true },
       );
     });
+    if (own !== undefined && cannotDo?.test(own) === true) throw new Error("cannot be inspected");
     if (own === undefined) return { content: "All areas are inspected.", usage };
     stats.done.push(own);
     return { content: `Inspected ${own}: it is in order.`, usage };
@@ -221,9 +231,50 @@ describe("holding the run and pausing one member still work when many teams shar
     expect([...stats.done].sort()).toEqual(everyPart(teams, 3));
   }, 60_000);
 
-  it("a paused member's next part waits while every other team finishes, and a resume ends the run", async () => {
-    const { provider, stats } = teamsModel({ parts: 3, chain: true, memberMs: 20 });
-    const teams = teamsOf(8);
+  it.each([
+    ["at the default width", undefined],
+    ["at a width of 1", 1],
+  ])(
+    "%s, a paused member's next part waits while every other team finishes, and a resume ends the run",
+    async (_name, width) => {
+      const { provider, stats } = teamsModel({ parts: 3, chain: true, memberMs: 20 });
+      const teams = teamsOf(8);
+      const control = createSocietyTreeControl();
+      let paused: string | undefined;
+      const run = runSocietyChatTurn({
+        text: "Inspect it all",
+        provider,
+        parallelTeams: teams,
+        control,
+        ...(width !== undefined ? { maxConcurrentSubtasks: width } : {}),
+        beforeMemberTask: (input) => {
+          // A pause holds the member's next task, and the same member has part 3.
+          if (input.objective.includes("team-03 area 2") && control.pause(input.taskId, "wait"))
+            paused = input.taskId;
+        },
+      });
+      await until(() => stats.done.length === 23);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(stats.started.filter((part) => part.startsWith("team-03"))).toEqual(
+        everyPart(["team-03"], 2),
+      );
+      expect(control.resume(paused!)).toBe(true);
+      const result = await run;
+      expect(result.deliverable).toBeUndefined();
+      expect(stats.started.filter((part) => part.startsWith("team-03"))).toEqual(
+        everyPart(["team-03"], 3),
+      );
+      if (width !== undefined) expect(stats.peak).toBe(width);
+      expect([...stats.done].sort()).toEqual(everyPart(teams, 3));
+    },
+    60_000,
+  );
+});
+
+describe("a member stopped while it is paused", () => {
+  it("at a width of 1: only its own parts are left undone, and the run ends", async () => {
+    const { provider, stats } = teamsModel({ parts: 3, chain: true });
+    const teams = teamsOf(4);
     const control = createSocietyTreeControl();
     let paused: string | undefined;
     const run = runSocietyChatTurn({
@@ -231,24 +282,23 @@ describe("holding the run and pausing one member still work when many teams shar
       provider,
       parallelTeams: teams,
       control,
+      maxConcurrentSubtasks: 1,
       beforeMemberTask: (input) => {
-        // A pause holds the member's next task, and the same member has part 3.
-        if (input.objective.includes("team-03 area 2") && control.pause(input.taskId, "wait"))
+        if (input.objective.includes("team-02 area 1") && control.pause(input.taskId, "wait"))
           paused = input.taskId;
       },
     });
-    await until(() => stats.done.length === 23);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(stats.started.filter((part) => part.startsWith("team-03"))).toEqual(
-      everyPart(["team-03"], 2),
-    );
-    expect(control.resume(paused!)).toBe(true);
+    await until(() => stats.done.length === 10);
+    expect(control.stop(paused!, "not needed")).toBe(true);
     const result = await run;
-    expect(result.deliverable).toBeUndefined();
-    expect(stats.started.filter((part) => part.startsWith("team-03"))).toEqual(
-      everyPart(["team-03"], 3),
+    expect([...stats.done].sort()).toEqual(
+      everyPart(teams, 3).filter((part) => !/^team-02 area [23]$/u.test(part)),
     );
-    expect([...stats.done].sort()).toEqual(everyPart(teams, 3));
+    expect(result.unfinished?.map((entry) => entry.part)).toEqual([
+      "inspect team-02 area 2",
+      "inspect team-02 area 3",
+    ]);
+    expect(stats.peak).toBe(1);
   }, 60_000);
 });
 
@@ -396,6 +446,79 @@ describe("a run that stops names the parts nobody finished", () => {
     expect(undone.length).toBeGreaterThan(0);
     expect([...stats.done, ...undone].sort()).toEqual(everyPart(teams, 3));
     for (const part of undone) expect(result.text).toContain(`"inspect ${part}"`);
+  }, 60_000);
+
+  for (const [count, width, members, depth] of [
+    [4, 2, 5, 3],
+    [8, 2, 6, 3],
+    [20, undefined, 24, 3],
+    [8, 2, 6, 2],
+    [20, undefined, 24, 2],
+  ] as const) {
+    it(`at its budget while teams wait to name a helper: ${count} teams, width ${width ?? "not set"}, depth ${depth}`, async () => {
+      const { provider, stats } = teamsModel({ cannotDo: / area 2$/u });
+      const teams = teamsOf(count);
+      const result = await runSocietyChatTurn({
+        text: "Inspect it all",
+        provider,
+        parallelTeams: teams,
+        depth,
+        ...(width !== undefined ? { maxConcurrentSubtasks: width } : {}),
+        getWorkBlockReason: () =>
+          stats.started.length >= members ? "the budget is spent" : undefined,
+      });
+      expect(result.deliverable).toBe(false);
+      expect(result.text).toContain("the budget is spent");
+      expect(result.usage.inputTokens).toBeGreaterThan(0);
+      expect(stats.done.length).toBeGreaterThan(0);
+      for (const part of stats.done) expect(result.text).toContain(`Inspected ${part}:`);
+      const undone = (result.unfinished ?? []).map((entry) => entry.part.replace("inspect ", ""));
+      expect([...stats.done, ...undone].sort()).toEqual(everyPart(teams, 2));
+    }, 60_000);
+  }
+
+  it("at its time limit while teams wait to name a helper: 4 teams, width 2, depth 3", async () => {
+    // Two teams ask for a helper's name and two wait for a place when each limit ends.
+    const runs = [1_500, 1_510, 1_520, 1_530, 1_540, 1_550].map(async (maxWallClockMs) => {
+      const { provider, stats } = teamsModel({ cannotDo: / area 2$/u, namingHangs: true });
+      const teams = teamsOf(4);
+      const result = await runSocietyChatTurn({
+        text: "Inspect it all",
+        provider,
+        parallelTeams: teams,
+        depth: 3,
+        maxConcurrentSubtasks: 2,
+        maxWallClockMs,
+      });
+      expect(stats.naming).toBe(2);
+      expect(result.deliverable).toBe(false);
+      expect(result.text).toContain(`maxWallClockMs:${maxWallClockMs}`);
+      expect(result.usage.inputTokens).toBeGreaterThan(0);
+      expect([...stats.done].sort()).toEqual(teams.map((team) => `${team} area 1`));
+      for (const part of stats.done) expect(result.text).toContain(`Inspected ${part}:`);
+      expect(result.unfinished?.map((entry) => entry.part).sort()).toEqual(
+        teams.map((team) => `inspect ${team} area 2`),
+      );
+    });
+    await Promise.all(runs);
+  }, 60_000);
+
+  it("a cancel by the user while teams wait to name a helper still ends the turn", async () => {
+    const { provider, stats } = teamsModel({ cannotDo: / area 2$/u, namingHangs: true });
+    const stop = new AbortController();
+    const turn = runSocietyChatTurn({
+      text: "Inspect it all",
+      provider,
+      parallelTeams: teamsOf(4),
+      depth: 3,
+      maxConcurrentSubtasks: 2,
+      signal: stop.signal,
+    });
+    const outcome = expect(turn).rejects.toThrow("stopped by the user");
+    await until(() => stats.naming === 2);
+    stop.abort(new Error("stopped by the user"));
+    await outcome;
+    expect(stats.naming).toBe(2);
   }, 60_000);
 
   it("at its time limit: the same, with each team's finished work under its own name only", async () => {

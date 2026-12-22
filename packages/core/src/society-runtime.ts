@@ -8685,7 +8685,8 @@ export interface SocietyRuntimeOptions {
    * in `runSocietyTree`'s `runtimeOptions` and every node of the tree shares it. Absent, the society runs
    * `maxConcurrentSubtasks` members at once on a limit of its own, as before, which a society its member starts does not
    * share. A society started from inside a member's work takes that member's run's admission (`getWorkBlockReason`),
-   * and, on a run-wide limiter, that limiter, giving the member's turn back while it runs.
+   * and, on a run-wide limiter, that limiter: it plans on the member's turn (several started at once plan side by side on
+   * that one turn, the one way a run can pass `n`) and gives it back while its members work.
    */
   readonly runLimiter?: SocietyRunLimiter;
 }

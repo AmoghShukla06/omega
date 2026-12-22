@@ -348,7 +348,7 @@ async function awaitSocietyTreeControlBoundary(
   if (!parked(state, input.taskId)) return;
   // An abort or deadline while parked returns: the runtime then settles the task as canceled and the tree reports
   // its deadline as it does for any member. Throwing here would turn a deadline into a member lifecycle failure.
-  await awaitControlRelease(state, input.taskId, signal).catch(() => undefined);
+  await offTurnWhilePaused(state, input, () => awaitControlRelease(state, input.taskId, signal)).catch(() => undefined);
 }
 
 /**
@@ -1548,10 +1548,10 @@ function blockedNodeExecution(node: SocietyNode, options: RunSocietyTreeOptions,
 }
 
 /** Verification cannot start or outlive the same deadline as member work. */
-async function awaitTreeWork<T>(options: RunSocietyTreeOptions, work: () => Promise<T>): Promise<T> {
+async function awaitTreeWork<T>(options: RunSocietyTreeOptions, work: () => Promise<T>, blocked = (reason: string): T => { throw new Error(reason); }): Promise<T> {
   await awaitSwarmRelease(options);
   const reason = treeWorkBlockReason(options);
-  if (reason !== undefined) throw new Error(reason);
+  if (reason !== undefined) return blocked(reason);
   const signal = options.signal;
   if (signal === undefined) return work();
   throwIfSocietyTreeAborted(signal);
@@ -2129,7 +2129,7 @@ async function executeNodeTree(
       const helperCanGrow = updatedNode.charter.budget.depthRemaining - 1 > 0 && candidates.length > 0 &&
         pendingChildSocieties(updatedNode).length < treeSpanLimit(options);
       const specialist = growth.kind === "add-specialist" && helperCanGrow
-        ? await onTreeTurn(options, signal, () => planGrownSpecialist({
+        ? await onTreeStep(options, signal, () => planGrownSpecialist({
           goal: updatedNode.charter.goal,
           runResult,
           ...(verifyReason !== undefined && !verifiedOk ? { verifyReason } : {}),
@@ -2142,9 +2142,9 @@ async function executeNodeTree(
         : undefined;
       const helpCandidates = specialist?.pool ?? candidates;
       // The helper is never wider than its parent: half its steps, rounded up; half its tokens,
-      // clipped to what the parent has left after the naming call (no helper when nothing is left); the tree's one
+      // clipped to what the parent has left after the naming call (none left, or a stopped run: no helper); the tree's one
       // deadline; the parent's runtime options (tools, approval, tenant, shared memory) and its authorityScope.
-      const helperTokens = helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);
+      const helperTokens = specialist === null ? 0 : helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);
       const helpCharter: Charter = {
         goal: (specialist?.subGoal ?? `Resolve the unmet goal (the team struggled — ${struggleNote}): ${updatedNode.charter.goal}`)
           + (namedChildren.length > 0 ? ` ${failedChildrenCharterNote(namedChildren)}` : ""),
@@ -2161,7 +2161,7 @@ async function executeNodeTree(
         growth: growth.kind,
         reason: growth.reason,
         trigger: "grow-on-struggle",
-        ...(specialist !== undefined
+        ...(specialist
           ? {
               specialistRole: specialist.role.name,
               specialistRoleDescription: specialist.role.description,
@@ -2172,7 +2172,7 @@ async function executeNodeTree(
           : {}),
       });
       if (helpChild !== null) {
-        if (specialist !== undefined) {
+        if (specialist) {
           const roles = grownSpecialistRoles.get(options) ?? new Map<string, SocietyRole>();
           roles.set(helpChild.id, specialist.role);
           grownSpecialistRoles.set(options, roles);
@@ -2196,12 +2196,12 @@ async function executeNodeTree(
               parentNodeId: updatedNode.id,
               capability: growth.capability,
               ...(growth.failClass !== undefined ? { failClass: growth.failClass } : {}),
-              ...(specialist !== undefined ? { role: specialist.role.name, roleDescription: specialist.role.description } : {}),
+              ...(specialist ? { role: specialist.role.name, roleDescription: specialist.role.description } : {}),
               seatedCandidateIds: seatedMemberIds(helpResult.runResult),
               reason: growth.reason,
               goal: updatedNode.charter.goal,
               artifact: helpResult.mergedArtifact,
-            }, updatedNode.manager.endpoint.id, updatedNode.id));
+            }, updatedNode.manager.endpoint.id, updatedNode.id), (reason) => skippedTreeStep(options, signal, { admitted: false, reason: `refused: ${reason}` }));
           } catch (error) {
             if (treeDeadlineReason(options) === undefined) throw error;
             admission = { admitted: false, reason: `refused: ${treeDeadlineReason(options)}` };
@@ -2815,23 +2815,44 @@ function swarmRunGate(options: RunSocietyTreeOptions): { readonly [SOCIETY_RUN_G
   const gate = swarmGateOf(options);
   return gate === undefined ? {} : { [SOCIETY_RUN_GATE]: gate };
 }
-/** Tree-level work that calls a model: `awaitTreeWork` on a turn of the run-wide limit, when the tree has one. */
-async function onTreeTurn<T>(options: RunSocietyTreeOptions, signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
+/** What a step the run no longer starts gives instead (`value`); a cancel rejects. */
+function skippedTreeStep<T>(options: RunSocietyTreeOptions, signal: AbortSignal | undefined, value: T): T {
+  if (treeDeadlineReason(options) === undefined) throwIfSocietyTreeAborted(signal);
+  return value;
+}
+/**
+ * Tree-level work that calls a model: `awaitTreeWork` on a turn of the run-wide limit, when the tree has one. `null`
+ * when the run no longer starts work once the step may start (its budget is spent, or its time is up): only this step
+ * is skipped, and the nodes keep what they finished. A cancel rejects, as anywhere in the tree.
+ */
+async function onTreeStep<T>(options: RunSocietyTreeOptions, signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T | null> {
   const limiter = options.runtimeOptions?.runLimiter;
-  if (limiter === undefined) return awaitTreeWork(options, work);
-  let started = false;
+  const step = (): Promise<T | null> => awaitTreeWork<T | null>(options, work, () => skippedTreeStep(options, signal, null));
   try {
-    return await onSocietyRunTurn({ limiter, gate: swarmGateOf(options), signal, blockReason: () => treeWorkBlockReason(options) },
-      () => { started = true; return awaitTreeWork(options, work); });
+    if (limiter === undefined) return await step();
+    return await onSocietyRunTurn({ limiter, gate: swarmGateOf(options), signal, blockReason: () => treeWorkBlockReason(options) }, step);
   } catch (error) {
-    if (!started && signal?.aborted === true) throw societyTreeAbortError(signal);
-    throw error;
+    if (signal?.aborted !== true) throw error;
+    // The run's own deadline ends the wait, or the call itself, through the same signal as a cancel does.
+    if (treeDeadlineReason(options) !== undefined) return null;
+    throw societyTreeAbortError(signal);
   }
+}
+/**
+ * A member the user paused gives its place in the width back until it is resumed, then takes one again, in order. One
+ * stopped meanwhile takes none: it starts no work.
+ */
+async function offTurnWhilePaused(state: SocietyTreeControlState, input: SocietyMemberTaskLifecycleInput, wait: () => Promise<void>): Promise<void> {
+  if (!state.paused.has(laneOf(input))) return wait();
+  const takeTurnBack = giveBackSocietyRunTurn();
+  await wait();
+  if (!state.stopReasons.has(laneOf(input))) await takeTurnBack();
 }
 // Imports for the run-wide member limit, at the end so the lines above do not move.
 import {
   currentSocietyRunAdmission,
   currentSocietyRunLimiter,
+  giveBackSocietyRunTurn,
   nestedSocietyRunOptions,
   onSocietyRunTurn,
   SOCIETY_RUN_GATE,

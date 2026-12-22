@@ -229,6 +229,189 @@ describe("a run-wide limit covers the society's own model calls", () => {
   }, 60_000);
 });
 
+describe("a run that stops while teams wait to name a helper", () => {
+  /** Every team finishes part 1 and fails part 2, so each asks the model to name a helper; `naming` runs in that call. */
+  function helperProvider(naming?: (nth: number, signal?: AbortSignal) => Promise<void>) {
+    const seen = { members: 0, done: [] as string[], naming: 0 };
+    const provider: ModelProvider = {
+      id: "helpers",
+      supports: ["text"],
+      async generate(request) {
+        const text = textOf(request);
+        await sleep(3);
+        if (/planner/.test(request.agent.id ?? "")) {
+          const goal = /Society goal: (\S+)/.exec(text)?.[1] ?? "root";
+          return {
+            content: JSON.stringify({
+              mode: "society",
+              rationale: "independent parts",
+              subtasks: [1, 2].map((part) => ({
+                id: `s${part}`,
+                objective: `write part ${part} of ${goal}`,
+                role: "implement",
+                dependsOn: [],
+                successCriterion: `part ${part} is written`,
+              })),
+            }),
+          };
+        }
+        const part = /Complete subtask s\d: write (part (\d) of \S+)/.exec(text);
+        if (part !== null) {
+          seen.members += 1;
+          if (part[2] === "2") throw new Error("this part cannot be written");
+          seen.done.push(part[1]!);
+          return { content: `WROTE ${part[1]}.` };
+        }
+        seen.naming += 1;
+        await naming?.(seen.naming, request.signal);
+        return { content: "Finisher: writes the part that is missing" };
+      },
+    };
+    return { provider, seen };
+  }
+  const helperRun = (
+    teams: number,
+    width: number,
+    provider: ModelProvider,
+    tree: Partial<RunSocietyTreeOptions> = {},
+  ) => {
+    const limiter = createSocietyRunLimiter(width);
+    const team = (goal: string, depthRemaining: number) => ({
+      goal,
+      successCriteria: ["done"],
+      budget: { steps: 20, depthRemaining },
+      authorityScope: ["inspect"],
+    });
+    const result = runSocietyTree(
+      team("root", 3),
+      candidates,
+      {},
+      {
+        initialSubSocietyCharters: Array.from({ length: teams }, (_, i) =>
+          team(`team-${i + 1}`, 2),
+        ),
+        spanOfControl: Math.max(teams, 5),
+        ...tree,
+        runtimeOptions: {
+          workerProvider: provider,
+          runLimiter: limiter,
+          askMember: false,
+          roleSource: "fixed",
+          maxPeerRounds: 0,
+          maxConcurrentSubtasks: 4,
+        },
+      },
+    );
+    return { limiter, result };
+  };
+  /** Blocks each naming call until its request is aborted, and says when `count` of them hold their turn. */
+  function stuckNaming(count: number) {
+    let ready!: () => void;
+    const waiting = new Promise<void>((resolve) => (ready = resolve));
+    return {
+      waiting,
+      naming: (nth: number, signal?: AbortSignal) => {
+        if (nth === count) ready();
+        return new Promise<void>((_resolve, reject) =>
+          signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }),
+        );
+      },
+    };
+  }
+
+  for (const [teams, width, members] of [
+    [4, 2, 5],
+    [8, 2, 6],
+    [20, 16, 24],
+  ] as const) {
+    it(`a spent budget, ${teams} teams at width ${width}: every finished part is kept and no helper starts`, async () => {
+      const { provider, seen } = helperProvider();
+      const { limiter, result } = helperRun(teams, width, provider, {
+        getWorkBlockReason: () => (seen.members >= members ? "budget spent" : undefined),
+      });
+      const { rootResult, usage } = await result;
+      expect(rootResult.terminationReason).toBe("terminated: budget spent");
+      expect(rootResult.subResults.size).toBe(teams);
+      expect(seen.done.length).toBeGreaterThan(0);
+      for (const part of seen.done) expect(rootResult.mergedArtifact).toContain(`WROTE ${part}.`);
+      expect(usage).toBeDefined();
+      expect(seen.naming).toBe(0);
+      for (const team of rootResult.subResults.values()) expect(team.subResults.size).toBe(0);
+      expect(limiter.active() + limiter.waiting()).toBe(0);
+    }, 60_000);
+  }
+
+  it("a budget spent during a hold: the same after the release, with and without a limit", async () => {
+    for (const width of [2, Number.POSITIVE_INFINITY]) {
+      const control = createSocietyTreeControl();
+      let spent = false;
+      const { provider, seen } = helperProvider();
+      let checks = 0;
+      const { result } = helperRun(1, width, provider, {
+        control,
+        // The team's own check comes just before it asks for a helper.
+        verifyNode: async () => {
+          checks += 1;
+          if (checks === 1) control.hold("look first");
+          return { ok: true };
+        },
+        getWorkBlockReason: () => (spent ? "budget spent" : undefined),
+      });
+      while (checks === 0) await sleep(1);
+      await sleep(30);
+      expect(seen.naming).toBe(0);
+      spent = true;
+      control.release();
+      const { rootResult } = await result;
+      expect(rootResult.terminationReason).toBe("terminated: budget spent");
+      expect(rootResult.mergedArtifact).toContain("WROTE part 1 of team-1.");
+    }
+  }, 60_000);
+
+  it("the run's own time limit: every finished part is kept", async () => {
+    const { waiting, naming } = stuckNaming(2);
+    const { provider, seen } = helperProvider(naming);
+    const { limiter, result } = helperRun(6, 2, provider, { maxWallClockMs: 1_000 });
+    await waiting;
+    const { rootResult } = await result;
+    expect(rootResult.terminationReason).toBe("terminated: maxWallClockMs:1000");
+    expect(seen.done.length).toBeGreaterThan(0);
+    for (const part of seen.done) expect(rootResult.mergedArtifact).toContain(`WROTE ${part}.`);
+    expect(seen.naming).toBe(2);
+    expect(limiter.active() + limiter.waiting()).toBe(0);
+  }, 60_000);
+
+  for (const how of ["signal", "stopAll"] as const) {
+    it(`a stop by the user (${how}) still ends the whole run, also once the budget is spent`, async () => {
+      for (const budgetSpent of [false, true]) {
+        const stop = new AbortController();
+        const control = createSocietyTreeControl();
+        let spent = false;
+        const { waiting, naming } = stuckNaming(2);
+        const { provider, seen } = helperProvider(naming);
+        const { limiter, result } = helperRun(6, 2, provider, {
+          signal: stop.signal,
+          control,
+          getWorkBlockReason: () => (spent ? "budget spent" : undefined),
+        });
+        const outcome = result.then(
+          () => "a result",
+          (error: Error) => error.message,
+        );
+        await waiting;
+        spent = budgetSpent;
+        if (how === "signal") stop.abort(new Error("stopped by the user"));
+        else control.stopAll("stopped by the user");
+        expect(await outcome).toContain("stopped by the user");
+        const { members, naming: named } = seen;
+        await sleep(30);
+        expect([seen.members, seen.naming]).toEqual([members, named]);
+        expect(limiter.active() + limiter.waiting()).toBe(0);
+      }
+    }, 60_000);
+  }
+});
+
 describe("a planning call that fails is on the record", () => {
   it("says why in planningFailure, and has none when the model declines to split", async () => {
     const run = (generate: ModelProvider["generate"]) =>

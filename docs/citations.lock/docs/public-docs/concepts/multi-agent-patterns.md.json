@@ -39,7 +39,7 @@
       "packages/core/src/society-runtime.ts:876": [{ "text": "readonly dependsOn: readonly string[];", "sha": "196028d4b753" }],
       "packages/core/src/society-tree.ts:1785-1789": [{ "text": "// PARALLEL SUB-SOCIETIES (the \"teams work concurrently like a human team on one shared project\" model):", "sha": "f34eff930cec" }, { "text": "// PARALLEL SUB-SOCIETIES (the \"teams work concurrently like a human team on one shared project\" model):", "sha": "f34eff930cec" }],
       "packages/core/src/society-tree.ts:2061-2089": [{ "text": "if (options.verifyNode !== undefined && !escalated) {", "sha": "1595652261a4" }],
-      "packages/core/src/society-tree.ts:2147-2155": [{ "text": "const helperTokens = helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);", "sha": "61af91772d38" }],
+      "packages/core/src/society-tree.ts:2147-2155": [{ "text": "const helperTokens = specialist === null ? 0 : helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);", "sha": "981937393314" }],
       "packages/core/src/society-tree.ts:2155": [{ "text": "depthRemaining: updatedNode.charter.budget.depthRemaining - 1,", "sha": "7cf13bb27e52" }],
       "packages/core/src/society-tree.ts:2472-2478": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "f61a1fc1111f" }],
       "packages/core/src/society-tree.ts:2529": [{ "text": "const deadlineAtMs = clock() + maxWallClockMs;", "sha": "920ebb634bb6" }, { "text": "const deadlineAtMs = clock() + maxWallClockMs;", "sha": "920ebb634bb6" }],

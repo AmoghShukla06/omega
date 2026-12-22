@@ -140,7 +140,7 @@
       "packages/core/src/society-tree.ts:1778-1779": [{ "text": "// This node's entry in the tree's token ledger: its calls and its children's are charged to it and its ancestors.", "sha": "9b8ccec62e4c" }],
       "packages/core/src/society-tree.ts:1833-1842": [{ "text": "// Delegated children that failed (F-TREE-03): they make this node partial unless something covers them.", "sha": "772369f3f911" }],
       "packages/core/src/society-tree.ts:1947-1957": [{ "text": "// Every model call is counted on the tree ledger (society-tree-budget.ts). The tree's own capability scorer is", "sha": "aa13aec53205" }],
-      "packages/core/src/society-tree.ts:2118-2159": [{ "text": "if (growth.kind !== \"none\") {", "sha": "45cb1466a467" }],
+      "packages/core/src/society-tree.ts:2118-2159": [{ "text": "if (growth.kind !== \"none\") {", "sha": "0bf468a9d780" }],
       "packages/core/src/society-tree.ts:2269-2287": [{ "text": "const ownSucceeded = treeDeadlineReason(options) === undefined && !escalated", "sha": "7eefb80d3c75" }],
       "packages/core/src/society-tree.ts:2434-2501": [{ "text": "export async function runSocietyTree(", "sha": "0d1ef115a706" }],
       "packages/core/src/society-tree.ts:2486-2528": [{ "text": "const wallClockIsDefault = options.maxWallClockMs === undefined", "sha": "90967a458646" }],
