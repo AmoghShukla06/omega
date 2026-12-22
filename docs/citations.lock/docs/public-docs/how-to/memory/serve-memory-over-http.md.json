@@ -4,12 +4,12 @@
   "docs": {
     "docs/public-docs/how-to/memory/serve-memory-over-http.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/memory/src/stores/memory.ts:12944-12947": [{ "text": "admitted: false,", "sha": "550254063061" }],
-      "packages/memory/src/stores/memory.ts:13133-13144": [{ "text": "withheld: partitioned.withheld.map((entry) => ({ record: entry.item, visibility: entry.visibility }))", "sha": "257eb90219c6" }],
-      "packages/memory/src/stores/memory.ts:13146-13152": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
-      "packages/memory/src/stores/memory.ts:13182-13191": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "4e3540a29452" }],
-      "packages/memory/src/stores/memory.ts:13212-13215": [{ "text": "// tenant's memory.", "sha": "ce3420722871" }],
-      "packages/memory/src/stores/memory.ts:274-287": [{ "text": "record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">,", "sha": "a529cfa50a65" }]
+      "packages/memory/src/stores/memory.ts:12951-12954": [{ "text": "admitted: false,", "sha": "550254063061" }],
+      "packages/memory/src/stores/memory.ts:13140-13151": [{ "text": "withheld: partitioned.withheld.map((entry) => ({ record: entry.item, visibility: entry.visibility }))", "sha": "257eb90219c6" }],
+      "packages/memory/src/stores/memory.ts:13153-13159": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
+      "packages/memory/src/stores/memory.ts:13189-13198": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "4e3540a29452" }],
+      "packages/memory/src/stores/memory.ts:13219-13222": [{ "text": "// tenant's memory.", "sha": "ce3420722871" }],
+      "packages/memory/src/stores/memory.ts:275-288": [{ "text": "record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">,", "sha": "a529cfa50a65" }]
     }
   }
 }

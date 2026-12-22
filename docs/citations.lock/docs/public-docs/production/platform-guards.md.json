@@ -43,7 +43,7 @@
       "packages/core/src/secret-redaction.ts:264-270": [{ "text": "*/", "sha": "ab8456eed069" }],
       "packages/core/src/secret-redaction.ts:46-88": [{ "text": "", "sha": "28eae44ae205" }],
       "packages/core/src/secret-redaction.ts:5-17": [{ "text": "", "sha": "4e96a16ca89b" }],
-      "packages/core/src/shell-file-writes.ts:40": [{ "text": "export const SHELL_EVALUATING_TOOL_NAMES: ReadonlySet<string> = new Set([\"shell\", \"bash\", \"exec\", \"run_command\"]);", "sha": "4d24afc5f878" }]
+      "packages/core/src/shell-file-writes.ts:39": [{ "text": "export const SHELL_EVALUATING_TOOL_NAMES: ReadonlySet<string> = new Set([\"shell\", \"bash\", \"exec\", \"run_command\"]);", "sha": "4d24afc5f878" }]
     }
   }
 }

@@ -163,7 +163,7 @@ The test behind this Checkpoint also checks what the model was shown: the three 
 
 <details><summary>Source</summary>
 
-Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:11368-11387`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:10272`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2402`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:11368-11387`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:10272`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2454`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -419,7 +419,7 @@ The test checks that the run made two model calls before it stopped and one afte
 
 <details><summary>Source</summary>
 
-The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10511-10519`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:10589-10605`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7684-7690`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3911-3913`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5643-5658`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:649-670`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:250-259`), and `--json` adds only their names (`packages/core/src/permissions.ts:948-979`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10885-10893`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:10963-10979`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7684-7690`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3911-3913`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5643-5658`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:649-670`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:250-259`), and `--json` adds only their names (`packages/core/src/permissions.ts:948-979`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -655,7 +655,7 @@ The CLI bridge starts only servers that could provide a tool the spec names, and
 
 <details><summary>Source</summary>
 
-Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:144-212`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:420-424`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4417-4460`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1357-1403`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1247-1346`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:692-709`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:196`).
+Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:144-212`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:383-387`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4417-4460`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1357-1403`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1247-1346`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:692-709`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:196`).
 
 </details>
 
