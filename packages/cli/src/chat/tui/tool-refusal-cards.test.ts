@@ -181,6 +181,34 @@ describe("a tool stopped by a rule", () => {
     expect(text).not.toContain("TUI-TOOL-001");
   });
 
+  it("names the managed settings when the hook comes from them, in a folder with no hooks file", async () => {
+    const root = await folder();
+    const env = await managedBy({ hooks: hooksRefusing("env", "company rule says no") });
+    const { message, text } = await hookRefusal(root, "wc -l .env", env);
+    expect(message).toBe(
+      "Blocked by a PreToolUse hook in the managed settings of this computer: company rule says no",
+    );
+    expect(text).toContain("Tool shell was not run — a hook refused it. [TUI-TOOL-011]");
+    expect(text).toContain(message);
+    expect(text).toContain("Ask whoever manages these settings if you need it.");
+    expect(text).not.toContain("hooks.json");
+    expect(text).not.toContain(CONNECTION);
+  });
+
+  it("names the right one when the managed settings and the folder both have hooks", async () => {
+    const root = await folder();
+    await writeWorkspaceHooks(root, hooksRefusing("folderword", "folder rule"));
+    const env = await managedBy({ hooks: hooksRefusing("companyword", "company rule") });
+
+    const managed = await hookRefusal(root, "echo companyword", env);
+    expect(managed.text).toContain("in the managed settings of this computer: company rule");
+    expect(managed.text).not.toContain("hooks.json");
+
+    const own = await hookRefusal(root, "echo folderword", env);
+    expect(own.text).toContain("in .omega/hooks.json: folder rule");
+    expect(own.text).not.toContain("managed settings");
+  });
+
   it("names the permission profile that refused it", async () => {
     const text = await gateCard(denies("fetch_url"), { ...process.env });
     expect(text).toContain(

@@ -12,7 +12,7 @@ import {
   UNKNOWN_MODEL_FIX,
 } from "../backend-resolution.js";
 import { DECLINED_WRITE_REFUSAL_PREFIX } from "@omega/core";
-import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, HOOK_REFUSAL_PREFIX, SANDBOX_REFUSED_BEFORE_PROMPT, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
+import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX, SANDBOX_REFUSED_BEFORE_PROMPT, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
 import {
   decorateTurnError,
   formatTlsSetupCard,
@@ -435,11 +435,12 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       "Nothing failed and nothing was changed. Start the chat with --sandbox-network full to run commands without this rule."
     ].join("\n");
   }
-  if (error.startsWith(HOOK_REFUSAL_PREFIX)) {
+  const managedHook = error.startsWith(MANAGED_HOOK_REFUSAL_PREFIX);
+  if (managedHook || error.startsWith(HOOK_REFUSAL_PREFIX)) {
     return [
       `Tool ${toolName} was not run — a hook refused it. [${TUI_TOOL_HOOK_CODE}]`,
       safeTuiDetailText(error, Number.POSITIVE_INFINITY),
-      "Nothing failed. The rule is in this folder's .omega/hooks.json."
+      managedHook ? "Nothing failed. Ask whoever manages these settings if you need it." : "Nothing failed. The rule is in this folder's .omega/hooks.json."
     ].join("\n");
   }
   const profile = PROFILE_REFUSED_RE.exec(error);

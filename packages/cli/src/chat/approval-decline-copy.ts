@@ -90,3 +90,6 @@ export function withoutScriptDeniedNextStep(reason: string): string {
  * a hook was the cause, so the model and the reader both took a block for a broken tool.
  */
 export const HOOK_REFUSAL_PREFIX = "Blocked by a PreToolUse hook in .omega/hooks.json";
+
+/** {@link HOOK_REFUSAL_PREFIX} for a hook the managed settings define: it runs in every folder, with or without a hooks file. */
+export const MANAGED_HOOK_REFUSAL_PREFIX = "Blocked by a PreToolUse hook in the managed settings of this computer";

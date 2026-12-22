@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 import { environmentSecretValues } from "../connect/known-secret-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
-import { HOOK_REFUSAL_PREFIX } from "./approval-decline-copy.js";
+import { HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX } from "./approval-decline-copy.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { loadManagedSettings } from "./managed-settings.js";
 
@@ -84,6 +84,8 @@ export interface ParsedLifecycleHook {
   readonly args?: readonly string[];
   readonly timeoutMs: number;
   readonly enabled: boolean;
+  /** Set on a hook the managed settings define; absent on one from the workspace's `.omega/hooks.json`. */
+  readonly managed?: true;
 }
 
 export type ParseLifecycleHooksConfigResult =
@@ -149,6 +151,8 @@ export interface RunLifecycleHooksResult {
   readonly skipped?: LifecycleHookSkipReason;
   readonly blocked: boolean;
   readonly blockReason?: string;
+  /** True when the hook that blocked comes from the managed settings, not from `.omega/hooks.json`. */
+  readonly blockedByManagedHook?: true;
   readonly message?: string;
   readonly updatedInput?: Readonly<Record<string, unknown>>;
   readonly outcomes: readonly LifecycleHookExecutionOutcome[];
@@ -655,7 +659,9 @@ export function loadWorkspaceLifecycleHooks(input: {
       errors: managedParsed.errors
     };
   }
-  const managedMap = managedParsed?.ok ? managedParsed.hooksByEvent : undefined;
+  const managedMap = managedParsed?.ok
+    ? new Map([...managedParsed.hooksByEvent].map(([event, hooks]) => [event, hooks.map((hook) => ({ ...hook, managed: true as const }))]))
+    : undefined;
   const managedTotal = managedParsed?.ok ? managedParsed.totalHooks : 0;
 
   if (managed.settings.allowManagedHooksOnly === true) {
@@ -1401,6 +1407,7 @@ export async function runWorkspaceLifecycleHooks(
         trusted: true,
         blocked: true,
         blockReason,
+        ...(hook.managed === true ? { blockedByManagedHook: true as const } : {}),
         ...(lastMessage !== undefined ? { message: lastMessage } : {}),
         ...(updatedInput !== undefined ? { updatedInput } : {}),
         outcomes,
@@ -1437,10 +1444,11 @@ export async function runWorkspaceLifecycleHooks(
 
 const HOOK_REFUSAL_MESSAGE_MAX_CHARS = 200;
 
-function clampHookRefusalMessage(reason: string | undefined): string {
+function clampHookRefusalMessage(reason: string | undefined, managed: boolean): string {
+  const prefix = managed ? MANAGED_HOOK_REFUSAL_PREFIX : HOOK_REFUSAL_PREFIX;
   const said = regExpReplace(reason ?? "", WHITESPACE_COLLAPSE_PATTERN, " ").trim();
-  if (said.length === 0 || said === "Blocked by PreToolUse hook.") return `${HOOK_REFUSAL_PREFIX}.`;
-  return `${HOOK_REFUSAL_PREFIX}: ${said.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS ? said : `${said.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`}`;
+  if (said.length === 0 || said === "Blocked by PreToolUse hook.") return `${prefix}.`;
+  return `${prefix}: ${said.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS ? said : `${said.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`}`;
 }
 
 /**
@@ -1472,7 +1480,7 @@ export function createChatLifecycleHooksMiddleware(
       if (result.blocked) {
         return {
           limit: "refuse",
-          message: clampHookRefusalMessage(result.blockReason)
+          message: clampHookRefusalMessage(result.blockReason, result.blockedByManagedHook === true)
         };
       }
       if (result.updatedInput !== undefined) {

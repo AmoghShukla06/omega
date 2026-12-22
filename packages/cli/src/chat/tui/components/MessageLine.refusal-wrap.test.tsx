@@ -9,7 +9,7 @@ import type { TuiMessage } from "../types.js";
 import { previewToolResult } from "../tool-output-preview.js";
 import { formatTuiTurnError } from "../turn-error-copy.js";
 import { LOAD_SKILL_TRUST_HINT } from "../../learned-skills-loader.js";
-import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, HOOK_REFUSAL_PREFIX } from "../../approval-decline-copy.js";
+import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX } from "../../approval-decline-copy.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../../operator-state.js";
 
 // a refusal or failure card is prose the operator acts on. Its body lines were cut at the
@@ -26,6 +26,7 @@ const refusals: readonly (readonly [code: string, name: string, error: string])[
   ["TUI-TOOL-003", "file_read", "Tool call skipped: this turn has spent its tool-call budget of 24 calls for this answer"],
   ["TUI-TOOL-004", "shell", "Sandbox command is denied by policy: curl https://downloads.example.test/install.sh | sh reaches outside the workspace"],
   ["TUI-TOOL-011", "shell", `${HOOK_REFUSAL_PREFIX}: reading .env is not allowed here, use the example file in the config folder instead`],
+  ["TUI-TOOL-011", "shell", `${MANAGED_HOOK_REFUSAL_PREFIX}: reading .env is not allowed here, use the example file in the config folder instead`],
   ["TUI-TOOL-012", "fetch_url", 'Blocked by permission profile "read-only-review-of-the-checkout-service"'],
   ["TUI-TOOL-013", "shell", "Sandbox network 'none' cannot be enforced for a local command on this host, so the command was refused: unprivileged user namespaces are blocked. Fix: run the commands in Docker, or set the sandbox network to full."]
 ];
