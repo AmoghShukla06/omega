@@ -57,7 +57,8 @@ function addedProviderNamed(name: string, env: NodeJS.ProcessEnv): AddedProvider
  * arguments come back unchanged when:
  *
  * - `--model` does not start with an added provider's id and `/` or `:`, or names no model after it;
- * - `--backend` names another provider: that flag alone says where the text may go;
+ * - `--backend` names another provider, or a provider is given as `--backend=<name>`, a form chat does not read: that
+ *   flag alone says where the text may go;
  * - the provider in force lists the whole text as one of its model ids, as a proxy that serves `other/model` does;
  * - only a saved backend is in force (`savedBackend`) and it takes `<vendor>/<model>` as model ids.
  *
@@ -68,6 +69,7 @@ export function addedProviderModelArgs(
   env: NodeJS.ProcessEnv,
   savedBackend?: string,
 ): readonly string[] {
+  if (args.some((arg) => arg.startsWith("--backend="))) return args;
   const model = valueAfter(args, "--model")?.trim();
   const match = model === undefined ? null : /^([^/:\s]+)([/:])(\S.*)$/u.exec(model);
   if (match === null) return args;
