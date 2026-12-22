@@ -21,7 +21,7 @@
       "packages/cli/src/plugin-store.ts:364-430": [{ "text": "/**", "sha": "7c51166d057b" }],
       "packages/cli/src/plugin-store.ts:39-49": [{ "text": "/**", "sha": "9f5384a73874" }],
       "packages/cli/src/plugin-store.ts:392-408": [{ "text": "// A stdio command that points INSIDE the plugin must actually exist — otherwise the failure only", "sha": "704312dd8b72" }],
-      "packages/cli/src/plugin-store.ts:449-463": [{ "text": "export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {", "sha": "0e7898832709" }],
+      "packages/cli/src/plugin-store.ts:449-463": [{ "text": "export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {", "sha": "5a72f6267e7b" }],
       "packages/cli/src/plugin-store.ts:557-571": [{ "text": "/** Write the registry with 0600 permissions (it records absolute paths and config variable names). */", "sha": "1f54c9b6154c" }],
       "packages/cli/src/plugin-store.ts:94-97": [{ "text": "/** Absolute path of the installed-plugin registry (honours `OMEGA_HOME` through `connectHomeDir`). */", "sha": "81e87ea0b399" }],
       "packages/core/src/mcp.ts:1039-1081": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "2b5d10a57740" }],
