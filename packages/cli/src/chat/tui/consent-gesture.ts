@@ -353,3 +353,19 @@ export function safeDefaultIndex<T>(opts: readonly T[], safe: T): number {
   const at = opts.indexOf(safe);
   return at >= 0 ? at : 0;
 }
+
+/** The Ctrl chords that edit or move in the composer: delete, kill, yank, line start/end, back/forward. */
+const DRAFT_EDIT_CHORDS = "abdefhkuwy";
+
+/**
+ * Is this key aimed at a message the person is still writing? A prompt that keeps their draft on screen
+ * must read it as typing (rule 2): Backspace and then Enter is how that message is fixed and sent, not an
+ * answer to the prompt.
+ */
+export function isDraftEditKey(
+  ch: string,
+  key: { readonly backspace?: boolean; readonly delete?: boolean; readonly ctrl?: boolean }
+): boolean {
+  return key.backspace === true || key.delete === true
+    || (key.ctrl === true && ch.length === 1 && DRAFT_EDIT_CHORDS.includes(ch));
+}

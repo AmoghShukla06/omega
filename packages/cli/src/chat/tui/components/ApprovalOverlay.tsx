@@ -305,6 +305,8 @@ export interface ApprovalOverlayProps extends WithTheme {
   readonly coversPager?: boolean;
   /** The pager's `q` reached this card: close the pager underneath (the card stays). */
   readonly onClosePager?: () => void;
+  /** Is a message the person was writing kept on screen under this card? Read at the keypress. */
+  readonly draftKept?: () => boolean;
 }
 
 /** An SGR mouse report after Ink has stripped its ESC: `[<button;col;row` then `M` (press) or `m`. */
@@ -348,7 +350,8 @@ export function ApprovalOverlay({
   onAbandonSubmit,
   preempted = false,
   coversPager = false,
-  onClosePager
+  onClosePager,
+  draftKept
 }: ApprovalOverlayProps) {
   const browserLoginTakeover = request.takeover?.kind === "browser_login_takeover";
   const opts = approvalOptionsForRequest(request);
@@ -626,6 +629,19 @@ export function ApprovalOverlay({
     setSel(safe);
   };
 
+  /**
+   * The person typed at the card, or edited the draft kept under it: Enter is refused until a navigation
+   * key hands the keyboard back, and (rule 9) the digits stop being keys for the rest of this card's life.
+   */
+  const noteTyping = (): void => {
+    typedRef.current = true;
+    setTypedHint(true);
+    strayTextRef.current = true;
+    setStrayHint(true);
+    demoteUntouchedDefault();
+    setRefusal(undefined);
+  };
+
   /** Ctrl-C at the card: deny it and stop the turn (see {@link ApprovalOverlayProps.onInterrupt}). */
   const interruptCard = (): void => {
     // Latch only when a deny actually goes out. A card that offers no deny is refused by the host
@@ -694,6 +710,13 @@ export function ApprovalOverlay({
         setViewTop(next);
         return;
       }
+    }
+    // Backspace (or another editing key) over a kept draft is aimed at that draft, so it is typing too.
+    if (isDraftEditKey(ch, key) && !pagerUnderRef.current && draftKept?.() === true) {
+      awaitingConfirmRef.current = undefined;
+      setConfirmHint(undefined);
+      noteTyping();
+      return;
     }
     // Rule 9's arming state is read HERE, at the keypress: refs, and the clock — never the `now` render
     // mirror, which lags a commit and is frozen entirely at /motion off. Measured from when this card
@@ -834,13 +857,7 @@ export function ApprovalOverlay({
         if (routed.closesPager) { onClosePager?.(); }
         return;
       }
-      typedRef.current = true;
-      setTypedHint(true);
-      // Rule 9 — and the digits stop being keys for the rest of this card's life.
-      strayTextRef.current = true;
-      setStrayHint(true);
-      demoteUntouchedDefault();
-      setRefusal(undefined);
+      noteTyping();
       onStrayInput?.(spoken);
     } else if (action.kind === "refuse") {
       // Never silent: tell the user why their Enter did not decide.
@@ -1063,3 +1080,4 @@ export function browserLoginDestination(value: string | undefined): string | und
 
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
 import { asConsentKey } from "../terminal-input-guard.js";
+import { isDraftEditKey } from "../consent-gesture.js";
