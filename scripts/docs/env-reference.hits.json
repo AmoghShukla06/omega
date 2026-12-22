@@ -1777,7 +1777,7 @@
         "packages/cli/src/chat/auth-actions.ts:105",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:286",
-        "packages/cli/src/memory-multimodal.ts:124",
+        "packages/cli/src/memory-multimodal.ts:125",
         "packages/cli/src/model-resolver.ts:87",
         "packages/core/src/builder.ts:312"
       ],
@@ -1820,7 +1820,7 @@
         "packages/cli/src/chat/auth-actions.ts:109",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:287",
-        "packages/cli/src/memory-multimodal.ts:124",
+        "packages/cli/src/memory-multimodal.ts:125",
         "packages/cli/src/model-resolver.ts:87",
         "packages/core/src/builder.ts:312"
       ],
@@ -5128,7 +5128,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/memory-living-command.ts:382"
+        "packages/cli/src/memory-living-command.ts:383"
       ],
       "named": [],
       "literals": []
@@ -8968,7 +8968,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:915",
-        "packages/cli/src/memory-multimodal.ts:131",
+        "packages/cli/src/memory-multimodal.ts:132",
         "packages/core/src/builder.ts:313"
       ],
       "named": [

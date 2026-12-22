@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/portability.md": {
       "packages/cli/src/memory-portable-command.ts:181-189": [{ "text": "function sealKeyFromArgs(args: string[]): string | undefined {", "sha": "fe713b3eaf9f" }],
-      "packages/cli/src/memory-portable-command.ts:67-163": [{ "text": "async function memoryExport(args: string[], io: MemoryCommandIo, storePath: string): Promise<number> {", "sha": "ba0f7e66b4a1" }],
+      "packages/cli/src/memory-portable-command.ts:67-163": [{ "text": "async function memoryExport(args: string[], io: MemoryCommandIo, storePath: string): Promise<number> {", "sha": "a35953002b50" }],
       "packages/memory/src/memory-portability-import-state.ts:104-114": [{ "text": "function rewriteIds(value: unknown, rewrite: ReadonlyMap<string, string>): unknown {", "sha": "9fb6662ff45d" }],
       "packages/memory/src/memory-portability-import-state.ts:43-95": [{ "text": "export function planPortableMemoryImport(", "sha": "2c906b9b6405" }],
       "packages/memory/src/memory-portability-transfer.ts:127-203": [{ "text": "export async function importPortableMemoryBundle(", "sha": "5c69242ecc9a" }],
