@@ -236,3 +236,20 @@ test("Installation's npm-prefix steps put a global pnpm on PATH for a user who o
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.trim(), "10.12.1");
 });
+
+test("The installation and support matrix link the Termux path and its no-sandbox boundary", () => {
+  const installation = readFileSync(new URL("../../../docs/public-docs/get-started/installation.md", import.meta.url), "utf8");
+  assert.match(installation, /^## \[Android\/Termux\]\(termux\.md\)$/m);
+
+  const support = readFileSync(new URL("../../../docs/public-docs/reference/supported-environments.md", import.meta.url), "utf8");
+  assert.match(support, /\| Android\/Termux arm64 \| Not tested \| None; see \[Termux install steps\]\(\.\.\/get-started\/termux\.md\) \|/);
+
+  const termux = readFileSync(new URL("../../../docs/public-docs/get-started/termux.md", import.meta.url), "utf8");
+  assert.match(termux, /pkg update/);
+  assert.match(termux, /pkg install nodejs/);
+  assert.match(termux, /npm install --global @future-agi\/omega/);
+  assert.match(termux, /omega doctor sandbox/);
+  assert.match(termux, /omega init --sandbox none/);
+  assert.match(termux, /not tested in CI/);
+  assert.match(termux, /untrusted code/);
+});

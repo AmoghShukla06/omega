@@ -185,7 +185,7 @@ Give a job `priority: "critical"`, `"high"` or `"low"` (the default is `"normal"
 
 <details><summary>Source</summary>
 
-Lease errors: `packages/core/src/harness-os/process-queue/queue.ts:255-276`, `packages/core/src/harness-os/process-queue/errors.ts:40-88`. The fairness ledger counts every lease and is rebuilt by replay: `packages/core/src/harness-os/process-queue/queue.ts:140-146`. The sweep runs inside `lease` and `expireLeases`: `packages/core/src/harness-os/process-queue/queue.ts:341-385`, `packages/core/src/harness-os/process-queue/queue.ts:501-503`.
+Lease errors: `packages/core/src/harness-os/process-queue/queue.ts:398-414`, `packages/core/src/harness-os/process-queue/errors.ts:40-88`. The fairness ledger counts every lease and is rebuilt by replay: `packages/core/src/harness-os/process-queue/queue.ts:140-146`. The sweep runs inside `lease` and `expireLeases`: `packages/core/src/harness-os/process-queue/queue.ts:341-385`, `packages/core/src/harness-os/process-queue/queue.ts:501-503`.
 
 </details>
 

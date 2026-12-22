@@ -262,6 +262,24 @@ describe("omega account run", () => {
     expect(submit!.body).toEqual({ input: "hello" });
   });
 
+  it("passes the triggering identity in the remote run header", async () => {
+    const daemon = fakeDaemon();
+
+    await accountCommand(["run", "hello"], {
+      stdout: collector().stream,
+      env: { GITHUB_ACTOR: "release-bot" },
+      store: await signedInStore(),
+      fetch: daemon.impl
+    });
+
+    const submit = daemon.seen.find((request) => request.method === "POST" && request.url.endsWith("/workspace/conversations"));
+    expect(JSON.parse(submit!.headers["x-omega-initiator"]!)).toEqual({
+      kind: "automation",
+      id: "release-bot",
+      source: "github-actions"
+    });
+  });
+
   it("says where the memory and the money will go BEFORE the run, not after", async () => {
     const out = collector();
 

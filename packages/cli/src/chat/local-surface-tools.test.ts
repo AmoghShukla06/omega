@@ -40,6 +40,15 @@ describe("buildLocalSurfaceTools — the local-surface toolkit invariant", () =>
     expect(notes.some((note) => note.includes("keyless default"))).toBe(false);
   });
 
+  it("selects an explicitly configured fetch provider without changing search", async () => {
+    const { notes } = await buildLocalSurfaceTools([toolNamed("file_read")], {
+      env: { OMEGA_FETCH_PROVIDER: "firecrawl", FIRECRAWL_API_KEY: "fetch-key" },
+      platform: NO_PLATFORM,
+    });
+
+    expect(notes.find((note) => note.startsWith("web_fetch:"))).toContain("Firecrawl");
+  });
+
   it("does not shadow a base toolkit that already provides search", async () => {
     const base = [toolNamed("file_read"), toolNamed(LOCAL_SURFACE_WEB_SEARCH_TOOL)];
 

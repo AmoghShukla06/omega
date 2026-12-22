@@ -1,6 +1,7 @@
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { authorizedHeaders, normalizeServerUrl, AccountAuthError, type FetchLike } from "./attach-client.js";
 import type { RedactedSecret } from "../connect/redacted-secret.js";
+import { chatInitiatorHeader, type ChatInitiator } from "../chat/run-initiator.js";
 
 /**
  * The HTTP client for an ATTACHED run — a turn the terminal starts but the SERVER executes, under the
@@ -117,7 +118,7 @@ const TERMINAL_STATUSES = new Set(["done", "completed", "failed", "denied", "can
 export async function runAttached(
   serverUrl: string,
   token: RedactedSecret,
-  input: { readonly prompt: string; readonly agentId?: string },
+  input: { readonly prompt: string; readonly agentId?: string; readonly initiator?: ChatInitiator },
   fetchImpl: FetchLike,
   watch: WatchOptions = {}
 ): Promise<AttachedRun> {
@@ -125,7 +126,10 @@ export async function runAttached(
   const created = await postJson(base, token, "/workspace/conversations", {
     input: input.prompt,
     ...(input.agentId !== undefined ? { agentId: input.agentId } : {})
-  }, fetchImpl, "The server refused to start this run.", { [SURFACE_HEADER]: TUI_SURFACE });
+  }, fetchImpl, "The server refused to start this run.", {
+    [SURFACE_HEADER]: TUI_SURFACE,
+    ...(input.initiator !== undefined ? { "x-omega-initiator": chatInitiatorHeader(input.initiator) } : {})
+  });
 
   // The create route answers `{conversation: {...}, firstMessage: {...}}`; older/other shapes put the
   // record at the top level. Read both, because a terminal that cannot find the id it was just given

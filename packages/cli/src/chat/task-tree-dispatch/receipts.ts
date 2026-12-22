@@ -54,6 +54,8 @@ export function nodeBackgroundTask(rootTask: string, node: ChatTaskPlanNode): st
     "",
     "Expected evidence:",
     ...node.expectedEvidence.map((evidence) => `- ${evidence}`),
+    ...(node.writeScope !== undefined && node.writeScope.length > 0 ? ["", "Write scope:", ...node.writeScope.map((path) => `- ${path}`)] : []),
+    ...(node.resourceClaims !== undefined && node.resourceClaims.length > 0 ? ["", "Reserved resources:", ...node.resourceClaims.map((resource) => `- ${resource}`)] : []),
   ];
   return lines.join("\n");
 }
@@ -73,6 +75,8 @@ export function originForTaskPlanNode(rootTask: string, node: ChatTaskPlanNode):
       dependsOn: [...node.dependsOn],
       successCriteria: [...node.successCriteria],
       expectedEvidence: [...node.expectedEvidence],
+      ...(node.writeScope !== undefined ? { writeScope: [...node.writeScope] } : {}),
+      ...(node.resourceClaims !== undefined ? { resourceClaims: [...node.resourceClaims] } : {}),
     },
   };
 }
@@ -121,15 +125,17 @@ export function startedNode(node: ChatTaskPlanNode, result: BackgroundTaskToolSt
   if (result.cancelCommand !== undefined) out.cancelCommand = result.cancelCommand;
   if (result.scope !== undefined) out.scope = result.scope;
   if (result.worktree !== undefined) out.worktree = result.worktree;
+  if (result.claim !== undefined) out.claim = result.claim;
   return out;
 }
 
-export function failedNode(node: ChatTaskPlanNode, reason: string): JsonObject {
+export function failedNode(node: ChatTaskPlanNode, reason: string, claim?: JsonObject): JsonObject {
   return {
     nodeId: node.id,
     title: node.title,
     lane: node.lane,
     reason,
+    ...(claim !== undefined ? { claim } : {}),
   };
 }
 

@@ -6,7 +6,7 @@ import {
 } from "../command-discovery-metadata.js";
 import { buildSlashCommandPreview, slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { formatRetiredChatCommandLine } from "../command-retirement.js";
-import { allSlashCommandEntries, allSlashCommandNames, resolveTuiSlash, renderTuiHelp, sessionMutationCommandOf, shouldDispatchSlashToRemoteController, TUI_NATIVE_COMMANDS } from "./slash.js";
+import { allSlashCommandEntries, allSlashCommandNames, projectSlashCommandEntriesFromSpecs, resolveTuiSlash, renderTuiHelp, sessionMutationCommandOf, shouldDispatchSlashToRemoteController, TUI_NATIVE_COMMANDS } from "./slash.js";
 
 describe("resolveTuiSlash", () => {
   it("maps native commands (and aliases) to actions", () => {
@@ -33,6 +33,8 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash(":q").kind).toBe("exit");
     expect(resolveTuiSlash("/stop").kind).toBe("interrupt");
     expect(resolveTuiSlash("/cancel").kind).toBe("interrupt");
+    expect(resolveTuiSlash("/manage")).toEqual({ kind: "manage" });
+    expect(resolveTuiSlash("/manage schedules").kind).toBe("usage");
   });
 
   it("passes a plain task through verbatim", () => {
@@ -146,6 +148,8 @@ describe("resolveTuiSlash", () => {
     // `/mcp key <ENV_VAR>` opens the masked secret overlay (3b)
     expect(resolveTuiSlash("/mcp key NOTION_TOKEN")).toEqual({ kind: "mcpKey", envVar: "NOTION_TOKEN" });
     expect(resolveTuiSlash("/mcp key")).toEqual({ kind: "passthrough", text: "/mcp key" }); // no var → passthrough
+    expect(resolveTuiSlash("/secret DEPLOY_TOKEN")).toEqual({ kind: "secret", envVar: "DEPLOY_TOKEN" });
+    expect(resolveTuiSlash("/secret")).toEqual({ kind: "usage", command: "/secret", text: "/secret needs a variable name — usage: /secret <ENV_VAR>" });
     // `/mcp reconnect [name]` is now TUI-native (MCP.4 real in-session re-bridge), not receipt-only passthrough
     expect(resolveTuiSlash("/mcp reconnect gh")).toEqual({ kind: "mcpReconnect", target: "gh" });
     expect(resolveTuiSlash("/mcp reconnect")).toEqual({ kind: "mcpReconnect" }); // no name → all not-yet-loaded
@@ -285,6 +289,25 @@ describe("resolveTuiSlash", () => {
   it("resolves `/overview` and `/glance` to the session overview (R18)", () => {
     expect(resolveTuiSlash("/overview")).toEqual({ kind: "overview" });
     expect(resolveTuiSlash("/glance")).toEqual({ kind: "overview" });
+  });
+
+  it("surfaces trusted project commands in the picker metadata and /help", () => {
+    const [project] = projectSlashCommandEntriesFromSpecs([{
+      name: "/user:deploy",
+      summary: "deploy the current service",
+      effect: { kind: "prompt", prompt: "Deploy the current service", usage: "/user:deploy [environment]" },
+    }]);
+    expect(project).toMatchObject({
+      name: "/user:deploy",
+      summary: "deploy the current service",
+      source: "project",
+      category: "extension",
+      acceptsArgs: true,
+    });
+    const help = renderTuiHelp([project!]);
+    expect(help).toContain("Project commands");
+    expect(help).toContain("/user:deploy");
+    expect(help).toContain("[project] deploy the current service");
   });
 
   it("renderTuiHelp is a one-screen plain-language card (≤22 lines) with a layered escape hatch", () => {
