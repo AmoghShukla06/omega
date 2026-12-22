@@ -1,0 +1,11 @@
+{
+  "name": "langgraph-js-deploy-starter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@langchain/core": "1.5.6",
+    "@langchain/langgraph": "1.8.1",
+    "@langchain/openai": "1.9.0"
+  }
+}

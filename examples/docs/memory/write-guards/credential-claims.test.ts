@@ -90,7 +90,7 @@ test("a snapshot restore is described as unscreened, never as re-writing only ad
   );
 });
 
-// The splitter itself, on cookbook 22's header (row RL1155-567bbaa91b52ac6906): the bound seal wording, wrapped over
+// The splitter itself, on cookbook 22's header (row 567bbaa91b52ac6906): the bound seal wording, wrapped over
 // two JSDoc lines, is one unit and is rejected; site's replacement passes; Markdown list items stay separate units.
 test("the unit splitter reads a wrapped comment claim whole and keeps Markdown items apart", () => {
   const header = (claim: string) => `/**\n * Cookbook 22: a secret-safe memory writer.\n *\n${claim}\n *\n */`;

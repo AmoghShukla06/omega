@@ -31,6 +31,7 @@ export interface PlanSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly getHistory: () => Message[];
+  readonly appendHistory?: (...messages: Message[]) => void;
   readonly runModel: (input: string, history: readonly Message[]) => Promise<RunOutput>;
   readonly confirmStep: (request: ChatPlanStepConfirm, json: boolean) => Promise<ChatPlanStepDecision>;
   readonly persistTranscript: (history: Message[]) => Promise<void>;
@@ -178,7 +179,7 @@ async function executeReviewedPlan(
     const stepRun = await input.runModel(stepInput, input.getHistory());
     const text = contentToText(stepRun.content).trim();
     const history = input.getHistory();
-    history.push(
+    (input.appendHistory ?? ((...messages: Message[]) => history.push(...messages)))(
       { role: "user", content: `[plan step ${step.id}] ${step.title}` },
       { role: "assistant", content: text }
     );

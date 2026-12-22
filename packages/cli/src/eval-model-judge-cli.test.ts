@@ -13,7 +13,7 @@ describe("AC4: omega eval --json CLI path with model.judge reports judge usage, 
   let judgeCalls = 0;
 
   beforeAll(async () => {
-    workDir = mkdtempSync(path.join(tmpdir(), "omega-ome1566-cli-"));
+    workDir = mkdtempSync(path.join(tmpdir(), "omega-ref1566-cli-"));
     server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(Buffer.from(chunk));

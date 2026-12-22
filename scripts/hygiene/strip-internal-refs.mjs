@@ -20,8 +20,11 @@ import { TextDecoder } from "node:util";
 
 // Assembled by concatenation so this script never matches the hygiene gate's own rules.
 const TRACKER_PREFIX = "OME" + "-";
-const TRACKER_ID_CORE = TRACKER_PREFIX + "\\d{2,}[A-Za-z]?";
-const TRACKER_ID_LIST = `${TRACKER_ID_CORE}(?:\\s*(?:/|,|&|\\+)\\s*(?:${TRACKER_ID_CORE}|\\d{2,}))*`;
+const TRACKER_OME_ANY = "[Oo][Mm]" + "[Ee][-_]?[0-9]{3,}";
+const TRACKER_RL_ANY = "[Rr]" + "[Ll][-_]?[0-9]{4}";
+const TRACKER_ID_CORE = `(?:${TRACKER_PREFIX}\\d{2,}[A-Za-z]?|${TRACKER_OME_ANY}|${TRACKER_RL_ANY})`;
+const TRACKER_ID_ITEM = `${TRACKER_ID_CORE}(?:\\s+r\\d+)?`;
+const TRACKER_ID_LIST = `${TRACKER_ID_ITEM}(?:\\s*(?:/|,|&|\\+)\\s*(?:${TRACKER_ID_ITEM}|\\d{2,}))*`;
 const TRACKER_ID_PATTERN = new RegExp(`\\b${TRACKER_ID_CORE}\\b`, "g");
 const TRACKER_ID_TEST = new RegExp(`\\b${TRACKER_ID_CORE}\\b`);
 
@@ -68,6 +71,11 @@ const SLASH_PAIR_IDS = new RegExp(
   `\\b${TRACKER_ID_CORE}(?:\\s*/\\s*(?:${TRACKER_ID_CORE}|\\d{2,}))+(?:\\s*[:;\\u2014\\u2013-]\\s*|[ \\t]+)?`,
   "g",
 );
+const INLINE_CLAUSE_END = new RegExp(
+  `[ \\t]+${TRACKER_ID_CORE}(?=[,;.?!](?!\\s*${TRACKER_ID_CORE}))`,
+  "g",
+);
+const INLINE_FOLLOWED_HYPHEN = new RegExp(`\\b${TRACKER_ID_CORE}-(?=[A-Za-z0-9])`, "g");
 const INLINE_WITH_SEP = new RegExp(
   `\\b${TRACKER_ID_CORE}[ \\t]*(?:[:;\\u2014\\u2013]|,[ \\t]+)[ \\t]*`,
   "g",
@@ -135,35 +143,52 @@ export function planPathRenames(trackedFiles) {
   return renames;
 }
 
-const TRACKER_ID_CAPTURE = new RegExp(`\\b${TRACKER_PREFIX}(\\d{2,}[A-Za-z]?)\\b`, "g");
-const LOWER_TRACKER_PREFIX = "ome" + "-";
-const NEUTRAL_TOKEN_UPPER = "REF-";
-const NEUTRAL_TOKEN_LOWER = "ref-";
+const TRACKER_ID_CAPTURE = new RegExp(
+  `\\b(?:(${TRACKER_PREFIX.slice(0, -1)})(-)(\\d{2,}[A-Za-z]?)|([Oo][Mm]${"[Ee]"})([-_]?)([0-9]{3,})|([Rr]${"[Ll]"})([-_]?)([0-9]{4}))\\b`,
+  "g",
+);
+const BACKTICK_CODE_ID_RE = new RegExp(`\`(${TRACKER_ID_CORE})\``, "g");
+const REGEX_LITERAL_RE = /\/(?:\\.|[^/\\\n])+\/[a-z]*/g;
 const TEST_TITLE_LINE_RE = /^\s*(?:describe|it|test|suite|context)(?:\.[A-Za-z]+)*\s*\(/;
 const COMMENT_OR_DOCSTRING_LINE_RE = /^\s*(?:\/\/|\/\*|\*|#|"""|''')/;
 const METADATA_OR_LOG_LINE_RE =
   /^\s*(?:"(?:reviewed|accepted|reason|tracking|note|description)"\s*:|console\.)/;
 const QUOTED_LITERAL_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g;
 const PROSE_PREFIX_AFTER_ID_RE = new RegExp(
-  `^\\s*${TRACKER_ID_CORE}(?:\\s*[:;\\u2014\\u2013-]|\\s+round\\b|\\s+r\\d)`,
+  `^\\s*${TRACKER_ID_CORE}(?:\\s*[:;\\u2014\\u2013]|\\s+-\\s+|\\s+round\\b|\\s+r\\d|-[A-Z0-9-]+\\s*:)`,
 );
-const WHOLE_QUOTED_ID_RE = new RegExp(`^\\s*${TRACKER_ID_CORE}\\s*$`);
 const PAREN_WRAPPED_ID_RE = new RegExp(`\\([^)]*\\b${TRACKER_ID_CORE}\\b[^)]*\\)`);
 const BRACKET_WRAPPED_ID_RE = new RegExp(`\\[[^\\]]*\\b${TRACKER_ID_CORE}\\b[^\\]]*\\]`);
-const DATA_PROP_VALUE_PREFIX_RE =
-  /(?:^|[{,\s])(?:id|name|label|title|key|token|value|input|query|text|code|slug)\s*:\s*$/;
+
+function neutralizeTrackerIds(text) {
+  return text.replace(
+    TRACKER_ID_CAPTURE,
+    (_full, hPre, hSep, hNum, oPre, oSep, oNum, rPre, rSep, rNum) => {
+      const prefix = hPre ?? oPre ?? rPre;
+      const sep = hSep ?? oSep ?? rSep ?? "";
+      const num = hNum ?? oNum ?? rNum;
+      const neutral = /^[A-Z]/.test(prefix) ? "REF" : "ref";
+      return `${neutral}${sep}${num}`;
+    },
+  );
+}
 
 /**
- * Inside non-title code string literals, replace tracker ids with a neutral token (`REF-<n>`,
- * plus matching lowercase `ref-<n>` when paired on the same line) so data fixtures (empty-name
- * refusal, paired query/expected tokens, device labels) never silently break on `--write`.
+ * Inside non-title code string literals (and inline regex literals), replace tracker ids with
+ * a case- and separator-preserving neutral token (`REF-<n>` / `ref-<n>` / `REF<n>` / `ref<n>`)
+ * so data fixtures (empty-name refusal, temp dir prefixes, paired query/expected tokens, device
+ * labels, credential markers) never silently break on `--write`.
  */
 function substituteNonTitleStringLiterals(line) {
-  if (
-    COMMENT_OR_DOCSTRING_LINE_RE.test(line) ||
-    TEST_TITLE_LINE_RE.test(line) ||
-    METADATA_OR_LOG_LINE_RE.test(line)
-  ) {
+  if (COMMENT_OR_DOCSTRING_LINE_RE.test(line)) {
+    // Preserve backticked code-example identifiers inside doc comments (e.g. `ref-2453`).
+    if (BACKTICK_CODE_ID_RE.test(line)) {
+      BACKTICK_CODE_ID_RE.lastIndex = 0;
+      return line.replace(BACKTICK_CODE_ID_RE, (_m, id) => `\`${neutralizeTrackerIds(id)}\``);
+    }
+    return line;
+  }
+  if (TEST_TITLE_LINE_RE.test(line) || METADATA_OR_LOG_LINE_RE.test(line)) {
     return line;
   }
 
@@ -196,12 +221,11 @@ function substituteNonTitleStringLiterals(line) {
   const commentPart = line.slice(codeEnd);
   if (!TRACKER_ID_TEST.test(codePart)) return line;
 
-  const pairedLowerNumbers = new Set();
-  const replacedCode = codePart.replace(QUOTED_LITERAL_RE, (literal, offset) => {
+  let replacedCode = codePart.replace(QUOTED_LITERAL_RE, (literal) => {
     if (!TRACKER_ID_TEST.test(literal)) return literal;
     const inner = literal.slice(1, -1);
     const quoteChar = literal[0];
-    // Skip parenthesized/bracketed annotations and colon-prefixed prose inside assertion messages.
+    // Skip parenthesized/bracketed annotations and colon/test-case-prefixed prose inside messages.
     if (
       PAREN_WRAPPED_ID_RE.test(inner) ||
       BRACKET_WRAPPED_ID_RE.test(inner) ||
@@ -209,40 +233,16 @@ function substituteNonTitleStringLiterals(line) {
     ) {
       return literal;
     }
-    const before = codePart.slice(0, offset);
-    const isWholeId = WHOLE_QUOTED_ID_RE.test(inner);
-    const isDataPropValue = DATA_PROP_VALUE_PREFIX_RE.test(before);
-    let hasPairedLower = false;
-    TRACKER_ID_CAPTURE.lastIndex = 0;
-    let m;
-    while ((m = TRACKER_ID_CAPTURE.exec(inner)) !== null) {
-      const lowerNeedle = `${LOWER_TRACKER_PREFIX}${m[1].toLowerCase()}`;
-      if (codePart.includes(lowerNeedle)) {
-        hasPairedLower = true;
-        pairedLowerNumbers.add(m[1].toLowerCase());
-      }
-    }
-    if (!isWholeId && !isDataPropValue && !hasPairedLower) {
-      return literal;
-    }
-    const updatedInner = inner.replace(
-      TRACKER_ID_CAPTURE,
-      (_full, num) => `${NEUTRAL_TOKEN_UPPER}${num}`,
-    );
-    return `${quoteChar}${updatedInner}${quoteChar}`;
+    return `${quoteChar}${neutralizeTrackerIds(inner)}${quoteChar}`;
   });
 
-  if (pairedLowerNumbers.size === 0) {
-    return replacedCode + commentPart;
+  if (TRACKER_ID_TEST.test(replacedCode)) {
+    replacedCode = replacedCode.replace(REGEX_LITERAL_RE, (literal) =>
+      TRACKER_ID_TEST.test(literal) ? neutralizeTrackerIds(literal) : literal,
+    );
   }
 
-  // Rewrite matching lowercase expectation tokens in the same statement.
-  let syncedCode = replacedCode;
-  for (const num of pairedLowerNumbers) {
-    const lowerRe = new RegExp(`\\b${LOWER_TRACKER_PREFIX}${escapeRegExp(num)}\\b`, "g");
-    syncedCode = syncedCode.replace(lowerRe, `${NEUTRAL_TOKEN_LOWER}${num}`);
-  }
-  return syncedCode + commentPart;
+  return replacedCode + commentPart;
 }
 
 /**
@@ -281,6 +281,8 @@ export function stripTrackerIdsFromLine(line) {
 
   if (TRACKER_ID_TEST.test(next)) {
     next = next.replace(SLASH_PAIR_IDS, "");
+    next = next.replace(INLINE_CLAUSE_END, "");
+    next = next.replace(INLINE_FOLLOWED_HYPHEN, "");
     next = next.replace(INLINE_WITH_SEP, "");
     next = next.replace(INLINE_SURROUNDED_SPACE, " ");
     next = next.replace(INLINE_FOLLOWED_SPACE, "");

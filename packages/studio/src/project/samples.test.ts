@@ -91,8 +91,8 @@ describe("the house model with no key", () => {
     const cases: ReadonlyArray<readonly [Record<string, string>, string]> = [
       [{ ANTHROPIC_API_KEY: "test-anthropic-key" }, "anthropic:claude-sonnet-4-5"],
       [{ OPENAI_API_KEY: "test-openai-key" }, "openai:gpt-4o-mini"],
-      [{ GOOGLE_API_KEY: "test-google-key" }, "google:gemini-2.5-flash"],
-      [{ GEMINI_API_KEY: "test-gemini-key" }, "google:gemini-2.5-flash"],
+      [{ GOOGLE_API_KEY: "test-google-key" }, "google:gemini-3.5-flash-lite"],
+      [{ GEMINI_API_KEY: "test-gemini-key" }, "google:gemini-3.5-flash-lite"],
       [{ OPENROUTER_API_KEY: "test-openrouter-key" }, "openrouter:openai/gpt-4o-mini"],
       [{ FUTUREAGI_API_KEY: "test-futureagi-key" }, "openai:gpt-4o-mini"],
       [{ OMEGA_SAMPLE_MODEL: "openrouter:anthropic/claude-sonnet-4.5", OPENROUTER_API_KEY: "test-openrouter-key" }, "openrouter:anthropic/claude-sonnet-4.5"]
@@ -138,7 +138,7 @@ describe("the house model with no key", () => {
     const seenAuth: string[] = [];
     const seenUrls: string[] = [];
     const seenModels: string[] = [];
-    const vendorKey = ["sk", "ome1544", "vendor", "smoke", "12345678"].join("-");
+    const vendorKey = ["sk", "ref1544", "vendor", "smoke", "12345678"].join("-");
     const reply = "Your order A-1003 (Wool scarf) is currently in transit and expected soon.";
 
     const origFetch = globalThis.fetch;
@@ -188,7 +188,7 @@ describe("the house model with no key", () => {
     for (const k of Object.keys(savedEnv)) delete process.env[k];
     process.env.OPENAI_API_KEY = vendorKey;
 
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1544-smoke-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1544-smoke-"));
     const devStore = await StudioDevStore.open({ location: path.join(dir, "studio.sqlite") });
     const { project } = await loadSamples();
     const server = await startStudioServer({ project, devStore });
@@ -450,4 +450,83 @@ describe("the Order router, run for real (no model)", () => {
     }
     expect(graph.edges.filter((edge) => row.get(edge.target)! - row.get(edge.source)! !== 1).map((edge) => edge.id)).toEqual([]);
   });
+});
+
+describe("support entry plain-string and listed-example API runs", () => {
+  it("runs listed support examples and plain string 'hello' through POST /studio/v1/runs and thread runs without input errors", async () => {
+    const vendorKey = ["sk", "sample", "string", "input", "12345678"].join("-");
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (!url.startsWith("https://api.openai.com/")) return origFetch(input, init);
+      const bodyText = typeof init?.body === "string" ? init.body : "";
+      const parsed = bodyText ? (JSON.parse(bodyText) as { model?: string; messages?: Array<{ content?: string }>; input?: unknown }) : {};
+      const model = String(parsed.model ?? "gpt-4o-mini");
+      const promptBlob = JSON.stringify(parsed);
+      const reply = promptBlob.includes("Decided:")
+        ? "Checked your order details and confirmed the status."
+        : JSON.stringify({ route: "answer", reason: "Provided the order update." });
+      if (parsed && typeof parsed === "object" && "stream" in parsed && (parsed as { stream?: boolean }).stream === true) {
+        const sse = url.includes("/responses")
+          ? `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: reply })}\n\n` +
+            `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp_str_1", object: "response", status: "completed", model, output: [{ id: "m1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: reply }] }], usage: { input_tokens: 15, output_tokens: 10, total_tokens: 25 } } })}\n\n`
+          : `data: ${JSON.stringify({ id: "cmpl_str_1", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: { role: "assistant", content: reply }, finish_reason: null }] })}\n\n` +
+            `data: ${JSON.stringify({ id: "cmpl_str_1", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 15, completion_tokens: 10, total_tokens: 25 } })}\n\ndata: [DONE]\n\n`;
+        return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      if (url.includes("/responses")) {
+        return Response.json({ id: "resp_str_1", object: "response", status: "completed", model, output: [{ id: "m1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: reply }] }], usage: { input_tokens: 15, output_tokens: 10, total_tokens: 25 } });
+      }
+      return Response.json({ id: "cmpl_str_1", object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content: reply }, finish_reason: "stop" }], usage: { prompt_tokens: 15, completion_tokens: 10, total_tokens: 25 } });
+    }) as typeof fetch;
+
+    const savedEnv: Record<string, string | undefined> = {
+      GOOGLE_APPLICATION_CREDENTIALS: process.env.GOOGLE_APPLICATION_CREDENTIALS,
+      OMEGA_VERTEX_CREDS: process.env.OMEGA_VERTEX_CREDS,
+      OMEGA_VERTEX_SA: process.env.OMEGA_VERTEX_SA,
+      ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+      OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+      GOOGLE_API_KEY: process.env.GOOGLE_API_KEY,
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      FUTUREAGI_API_KEY: process.env.FUTUREAGI_API_KEY,
+      AGENTCC_API_KEY: process.env.AGENTCC_API_KEY,
+      OMEGA_API_KEY: process.env.OMEGA_API_KEY,
+      AGENTCC_BASE_URL: process.env.AGENTCC_BASE_URL,
+      OMEGA_GATEWAY_URL: process.env.OMEGA_GATEWAY_URL,
+      FUTUREAGI_GATEWAY_URL: process.env.FUTUREAGI_GATEWAY_URL,
+      OMEGA_SAMPLE_MODEL: process.env.OMEGA_SAMPLE_MODEL,
+      OPENAI_API_KEY: process.env.OPENAI_API_KEY
+    };
+    for (const k of Object.keys(savedEnv)) delete process.env[k];
+    process.env.OPENAI_API_KEY = vendorKey;
+
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-support-string-input-"));
+    const devStore = await StudioDevStore.open({ location: path.join(dir, "studio.sqlite") });
+    const { project } = await loadSamples();
+    const server = await startStudioServer({ project, devStore });
+    cleanups.push(async () => {
+      globalThis.fetch = origFetch;
+      await server.close();
+      devStore.close();
+      for (const [k, v] of Object.entries(savedEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    const client = new StudioClient({ baseUrl: server.url, token: server.token });
+    const { entries } = await client.entries();
+    const supportEntry = entries.find((entry) => entry.id === "support");
+    expect(supportEntry?.examples?.length).toBeGreaterThan(0);
+
+    for (const sampleText of [...(supportEntry?.examples ?? []), "hello"]) {
+      const run = await client.run({ entry: "support", input: sampleText });
+      expect(run.status, `stateless run failed for ${JSON.stringify(sampleText)}: ${JSON.stringify(run.error)}`).toBe("succeeded");
+    }
+
+    const thread = await client.createThread({ entryId: "support" });
+    const threadRun = await client.send<StudioRunView>("POST", `/studio/v1/threads/${encodeURIComponent(thread.id)}/runs`, { input: supportEntry!.examples![0]! });
+    expect(threadRun.status, `thread run failed: ${JSON.stringify(threadRun.error)}`).toBe("succeeded");
+  }, 30_000);
 });

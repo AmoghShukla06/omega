@@ -16,7 +16,63 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
-### v1.4.1 (2026-12-16)
+### v1.8.2 (2026-12-20)
+
+- **Saved provider and account files load on Windows.** Omega 1.8.2 stops `omega provider` and the account commands from refusing the saved `providers.json` and `account.json` on Windows, where Node reports mode 0666 for every file. See the [Omega 1.8.2 release notes](docs/public-docs/releases/1.8.2.md).
+
+### v1.8.1 (2026-12-20)
+
+- **A2A push watchers survive a restart.** Omega 1.8.1 restores persisted A2A push notification watchers when the agent server starts, and refuses any whose stored authorization no longer holds. See the [Omega 1.8.1 release notes](docs/public-docs/releases/1.8.1.md).
+
+### v1.8.0 (2026-12-20)
+
+- **Deep verify mode, launcher env files, and crash-report privacy.** Omega 1.8.0 adds an opt-in deep verify mode with shell-probed contract checks and counterexample rollback, gateway image detection and wall-budget verification helpers, loads leading `--env-file` flags in the CLI launcher, drops more local folder and file names from crash reports, names the module `omega dev` refused, and makes keyless one-shot and `--json` chat launches fail before sending a prompt. See the [Omega 1.8.0 release notes](docs/public-docs/releases/1.8.0.md).
+
+### v1.7.0 (2026-12-19)
+
+- **GPU deploy sizes, signed install provenance, and runtime hardening.** Omega 1.7.0 adds GPU deployment sizes and Studio deploy refusal reasons, verifies signed release provenance for CLI installs, adds atomic one-shot permission grants, Astra DB Secure Connect Bundle support, Anthropic-native gateway routing and opt-in stream-cut retries, and fixes durable memory rollback, Windows framework checks, package-runner approval and long `omega chat` sessions. See the [Omega 1.7.0 release notes](docs/public-docs/releases/1.7.0.md).
+
+### v1.6.0 (2026-12-18)
+
+- **npm packaging, self-updating CLI, and runtime hardening.** Omega 1.6.0 adds seven more public packages to the npm release set, lets `omega update` upgrade Homebrew and global npm installs, adds the `omega features` editor and faster chat start-up, and hardens the Postgres harness stores, dream rollback, the command approval gate and the Linux shared-tools sandbox. See the [Omega 1.6.0 release notes](docs/public-docs/releases/1.6.0.md).
+
+### v1.5.0 (2026-12-17)
+
+- **CLI activity status, explicit sandbox enforcement, and scale hardening.** Omega 1.5.0 adds live TUI activity status and fuzzy slash-command picking, `omega deploy` lifecycle subcommands, explicit sandbox configuration requirements, stricter write-guard confirmation parsing, and A2A and mailbox scale hardening. See the [Omega 1.5.0 release notes](docs/public-docs/releases/1.5.0.md).
+
+### v1.5.0 (2026-12-17)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.5.0 release notes](docs/public-docs/releases/1.5.0.md).
+
+### Security
+
+- Write-guard confirmation parsing refuses hedged or questioning replies and requires bound ids and arguments to appear as whole tokens.
+- Untrusted tool-result secret floor scanning uses a frozen copy of its recorded detectors within bounded scan budgets.
+
+### Added
+
+- Full-screen `omega chat` adds a live activity status line with stall notices, background task trays, fuzzy slash-command picking, `/btw` side questions, model-aware effort fitting, and terminal title status.
+- `omega deploy` adds `logs`, `revisions`, `rollback`, and `teardown` support on `--platform`, and `browserToolsReadiness()` reports Playwright and Chromium readiness.
+
+### Changed
+
+- Harness and work-agent constructors require explicit sandbox configuration rather than defaulting to silent local host execution.
+- Remote A2A agents add configurable conversation slot bounds, TTLs, and `remote_a2a.conversation_evicted` trace events, and default model first-byte timeout lowers from 180s to 60s.
+
+### Fixed
+
+- `FileAgentMailboxStore` uses an epoch-tracked write-ahead log and indexed active deliveries under concurrency, and multi-society startup avoids full-directory rescans and event-loop queue fsync overhead.
+- `omega worker --model` serves queued runs matching the model alias, `omega serve` Ready output reflects printed Studio tokens, MCP tool calls reconnect stale pooled sockets, and `/rewind` previews file restores safely.
+
+## v1.4.2 (2026-12-16)
+
+A patch release on the `1.x` line with no breaking changes to stable exports.
+
+### Fixed
+
+- In-TUI `/login` recovers sessions that failed startup in place via `retryStart`, safely clears stale `anthropic` backend defaults after quarantined Claude subscription token cleanup, and surfaces direct `claude-code` recovery actions.
+
+## v1.4.1 (2026-12-16)
 
 - **Hardening and local Claude Code subscription chat.** Omega 1.4.1 adds `omega chat --backend claude-code`, pins `FileMemoryStore` sidecar cleanup to the store root, spawns sandbox commands with prototype-free environments, and closes OAuth loopback sockets on exit. See the [Omega 1.4.1 release notes](docs/public-docs/releases/1.4.1.md).
 
@@ -59,8 +115,140 @@ omega provider catalog --json
 
 ### Docs
 
-- Added `v1.1.0` through `v1.4.1` changelog sections and removed internal tracker references and pre-publication checklists from repository documentation.
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.8.2 (2026-12-20)
+
+A patch release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.8.2 release notes](docs/public-docs/releases/1.8.2.md).
+
+### Fixed
+
+- On Windows, `omega provider` and the account commands no longer refuse to load the saved `providers.json` or `account.json` with "it is group/other-accessible (mode 666)". Windows files have no POSIX group/other bits, and Node reports 0666 for every file there, so the check refused every saved file, and the suggested `chmod 600` could not fix it. The check is skipped on Windows, as the connections store already does; on macOS and Linux a group/other-readable secret file is still refused.
+
+## v1.8.1 (2026-12-20)
+
+A patch release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.8.1 release notes](docs/public-docs/releases/1.8.1.md).
+
+### Fixed
+
+- The agent server restores persisted A2A push notification watchers automatically at front-server startup, with fail-closed per-principal authorization: it refuses scopes whose metadata is missing or invalid, whose policy denies or scopes the caller, or whose token-mode principal is no longer valid under project authentication.
+
+## v1.8.0 (2026-12-20)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.8.0 release notes](docs/public-docs/releases/1.8.0.md).
+
+### Added
+
+- Opt-in deep verify mode (`verifyMode: "deep"`, `OMEGA_DEEP_VERIFY=1`): shell-probed executable contract verification, `PidBudgetController.remainingDeadlineMs` deadline gating, and monotone counterexample rollback through `workspaceTransactions`, failing closed without unlinking unsnapshotted files when a checkpoint is truncated. Upgrade: `buildContractRepairPrompt` takes an optional third `rolledBackCheckpointId?: string` parameter; two-argument callers need no change.
+- `gatewayRouteReadsImages` for gateway multimodal image detection, and `PidBudgetController` wall-budget helpers for final verification and graceful conclusion (`hasSufficientDeadlineForFinalVerification`, `shouldForceGracefulConclude`).
+
+### Fixed
+
+- The CLI launcher (`omega-launch.cjs` and `bin/omega.mjs`) loads leading `--env-file`, `--env-file=<path>`, `--env-file-if-exists` and `--env-file-if-exists=<path>` flags with Node's `--env-file` precedence, without overwriting variables already set, and keeps `#!/usr/bin/env node` for Windows `cmd-shim` and Alpine portability.
+- Crash reports no longer send the folders after the home or workspace directory, Windows drive paths or UNC paths; they read `<path>`, `<home>/<path>` or `<workspace>/<path>`, and the raw message and stack are capped at 64 KB before scrubbing.
+- The implicit offline echo identifies itself and shows the `/login` path in the TUI, and one-shot (`omega chat "..."`) and `--json` launches without a model fail before sending a prompt instead of returning echo text.
+- `omega dev` lists the module it refused to load, the admitted project root and the installed Omega runtime directory on the terminal; the refusal message itself is unchanged and carries no local paths.
+- In Studio, previewing or starting a state-edited fork of a LangGraph (bridge) entry no longer advertises or stores saved breakpoints that `updateAndContinue` does not run; plain replay forks keep theirs.
+
+## v1.7.0 (2026-12-19)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.7.0 release notes](docs/public-docs/releases/1.7.0.md).
+
+### Security
+
+- `npm exe <pkg>`, `npm init <pkg>` (and npm's aliases and unique prefixes of `init` and `create`), and `pnpm`, `yarn` and `bun` `create <pkg>` are rated high risk (`remote_code_execution`) and ask for approval in chat, like `npm exec <pkg>`; a bare `npm init` stays low.
+- `PermissionStore`, `InMemoryPermissionStore` and `FilePermissionStore` add `consumePerCallGrant(input)`, which validates and revokes a matching active `per-call` grant under the store lock, so concurrent processes cannot run the same one-shot grant twice.
+
+### Added
+
+- GPU deployment sizes (`gpu-t4`, `gpu-l4`, `gpu-a10g`, `gpu-a100`) and `DeploymentSizesOptions` (`includeGpu`) across the deployment APIs, SDK types and `omega deploy --size`, and signed release provenance verification for Omega CLI installs.
+- `StudioDeployEvent` has a `refusal` arm (`{ refusal: { reason, dependency?, packageManager? } }`) and `StudioDeploySnapshot` a `failureReason`. Upgrade: code that switches over `StudioDeployEvent` must handle `refusal` (and the `"gpu_unsupported"` reason).
+- DataStax Astra DB Secure Connect Bundle (`secureConnectBundle`) on `CassandraClientOptions`.
+- `OMEGA_ANTHROPIC_NATIVE=1` gateway routing over Anthropic `/v1/messages`, `LocalSandboxPolicy.extraReadOnlyPaths`, DeepSeek V4 and hybrid reasoning effort profiles, and prompt-prefix caching of the Turn-0 system prompt.
+- Runtime middleware tool-result short-circuiting, scoped spend budget ledgers, learned-skills library exports, and workflow agent step `history` and `maxToolCalls` options.
+- Structured metadata on `ModelStreamInterruptedError`, `isStreamTransportCutError`, and opt-in `resendStreamCutAfterOutput` on `ModelRetryOptions` and `RuntimeModelRetryOptions`.
+- `PostgresWorkflowRunStore` and `SqliteWorkflowRunStore` implement `appendCheckpoint` (one checkpoint row per round), and `FileOmegaDurableTaskJournalStore` takes `maxTerminalRecords`, `minTerminalRecordAgeMs` and `autoCompactDeadLines`. A run that stopped mid-flight under this version keeps its rounds in the checkpoint table, which an earlier version does not read.
+- `DreamRollbackResult.skippedRecordIds` and the dream undo snapshot hashes for selective, lock-safe dream rollback, encrypted compact dream receipts, bounded memory store queries, and single-flight gateway and Vertex AI auth.
+
+### Changed
+
+- Gemini 3.5 Flash-Lite, the default Google model of `omega chat`, has a list price on its Google and Gemini routes, so `--max-budget-usd` accepts it and `/cost` shows its turns in dollars.
+
+### Fixed
+
+- Undoing a durable `memory_write` step that uses `consolidation` now removes or puts back only that step's record, as for a direct step. The step used to keep a snapshot of the whole memory store and restore it, which removed every record written after the step, by any tenant, and its receipt returned that snapshot with every tenant's records.
+- `omega workflow resume` refuses a resume whose remaining steps need an agent the CLI has not loaded before it claims the run, and the `Answer it:` hint names the `--spec` files a missing agent needs.
+- `omega init` writes the bundle's own path in the scaffold's `framework` script instead of a `*` glob that cmd.exe never expands, and `omega framework check` expands a glob the same way on every OS.
+- `omega memory block attach` and `detach` and the local `omega runs` commands resolve printed 8-character short ids, and `omega memory link create` checks that both ids exist.
+- `omega dev` names the TypeScript source when a project imports `./tools.js` and only `tools.ts` exists.
+- In Studio, a rerun or replay of a LangGraph (bridge) entry honours a saved "pause before" breakpoint on its first node.
+- `omega run`, `omega validate` and `omega contract` read an `omega.agent.json` or `omega.capabilities.json` saved with a UTF-8 byte order mark.
+- Everyday-use problems in long `omega chat` sessions.
+
+### Docs
+
+- Added `v1.1.0` through `v1.4.1` changelog sections and removed internal tracker references and pre-publication checklists from repository documentation.
+
+## v1.6.0 (2026-12-18)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.6.0 release notes](docs/public-docs/releases/1.6.0.md).
+
+### Security
+
+- The command risk classifier and the chat approval gate harden their reading of ripgrep, git, environment wrappers and declarations, `jq`, `ps`, `sort`, `uniq`, `tree`, `xxd` and package runners, and find `npm exec`, `pnpm dlx`, `yarn dlx` and `bun x` behind global options they do not know (such as `npm --otp <code> exec`), so a remote-code subcommand still asks for approval.
+- On Linux, the shared-tools sandbox (`OMEGA_SOCIETY_SHARE_TOOLS`) no longer reports `network: off` or kernel read confinement it does not have, and refuses to run where nothing confines reads.
+
+### Added
+
+- Seven more public packages (`@future-agi/omega-studio`, `@future-agi/omega-agent-server`, `@future-agi/omega-computer-use-provider`, `@future-agi/omega-langchain-adapter`, `@future-agi/omega-hub`, `@future-agi/omega-bridge-runtime-node` and `@future-agi/omega-studio-adapter-bridge`) join the npm release set, every publishable package carries npm search metadata and a README, and staged libraries add a `default` export condition for Node 22+ CommonJS `require()`.
+- `omega features` and the `/features` editor, fast CLI dispatch and chat fast-boot, API key checks in `omega login`, `omega setup` and `omega doctor --online`, and `keepsTurnHints` on Chat Completions routes for prefix-cache reuse.
+- `@future-agi/omega-core` exports `societyFiles`, `readOnlyBinaryWriteTargets`, `listLearnedStandingRules`, `maybeRunMemoryConsolidation` and the learning distillation helpers, and context assembly takes `includeLearnedRules` and `autoConsolidate`.
+- `PostgresWorkflowRunStore` and `SqliteWorkflowRunStore` append each workflow round as one checkpoint row, and `FileOmegaDurableTaskJournalStore` takes opt-in terminal-record pruning options.
+
+### Changed
+
+- The harness's Postgres stores send only what changed, take `queryTimeoutMs` (default 10000) and throw `PostgresQueryTimeoutError`; an earlier version cannot read the process-kernel or society snapshot rows this version writes.
+- Scale and runtime hardening across TrajectDB batching (bounded by `OMEGA_TRAJECTDB_MAX_TRAJECTORIES`), dreaming deduplication, sandbox orphan reaping, elastic society exits, transient `429` retries and remote A2A conversation stores.
+- Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`.
+
+### Fixed
+
+- `omega update` upgrades Homebrew and global npm installs instead of only printing advice, and a global npm install updates itself in the background once a day unless `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, `OMEGA_OFFLINE=1` or `"autoUpdate": false` turns it off.
+- Rolling back a dream no longer restores records erased after it, erasing a record scrubs it from saved dream receipts, and the receipt file is sealed when the memory store is encrypted at rest.
+- `omega memory put` reports `already stored` for a deduplicated record, and a plain `omega memory search` reads the folder workspace that a plain `omega memory put` wrote to.
+- Cold-CLI `FileAgentMailboxStore` synchronization archives terminal deliveries, quarantines corrupt WAL records and retries acknowledgement lock timeouts; Gemini and Vertex AI requests no longer send `prompt_cache_key`; `--model github-copilot/<model>` exchanges the GitHub token for a Copilot token; and `omega worker` drains runs queued with `--backend` and `--model`.
+
+## v1.5.0 (2026-12-17)
+
+A minor feature and hardening release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.5.0 release notes](docs/public-docs/releases/1.5.0.md).
+
+### Security
+
+- Write-guard confirmation parsing refuses hedged or questioning replies and requires bound ids and arguments to appear as whole tokens.
+- Untrusted tool-result secret floor scanning uses a frozen copy of its recorded detectors within bounded scan budgets.
+
+### Added
+
+- Full-screen `omega chat` adds a live activity status line with stall notices, background task trays, fuzzy slash-command picking, `/btw` side questions, model-aware effort fitting, and terminal title status.
+- `omega deploy` adds `logs`, `revisions`, `rollback`, and `teardown` support on `--platform`, and `browserToolsReadiness()` reports Playwright and Chromium readiness.
+
+### Changed
+
+- Harness and work-agent constructors require explicit sandbox configuration rather than defaulting to silent local host execution.
+- Remote A2A agents add configurable conversation slot bounds, TTLs, and `remote_a2a.conversation_evicted` trace events, and default model first-byte timeout lowers from 180s to 60s.
+
+### Fixed
+
+- `FileAgentMailboxStore` uses an epoch-tracked write-ahead log and indexed active deliveries under concurrency, and multi-society startup avoids full-directory rescans and event-loop queue fsync overhead.
+- `omega worker --model` serves queued runs matching the model alias, `omega serve` Ready output reflects printed Studio tokens, MCP tool calls reconnect stale pooled sockets, and `/rewind` previews file restores safely.
+
+## v1.4.2 (2026-12-16)
+
+A patch release on the `1.x` line with no breaking changes to stable exports.
+
+### Fixed
+
+- In-TUI `/login` recovers sessions that failed startup in place via `retryStart`, safely clears stale `anthropic` backend defaults after quarantined Claude subscription token cleanup, and surfaces direct `claude-code` recovery actions.
 
 ## v1.4.1 (2026-12-16)
 
@@ -745,7 +933,7 @@ Initial open-source v1.0.0 release: model providers, Future AGI tracing, securit
 - `probeSandboxDocker` also reads `docker info`'s security options. A daemon with user-namespace remapping (`name=userns`) is no longer usable: `usable: false`, `userNamespaceRemap: true` and the reason `SANDBOX_DOCKER_USERNS_REMAP_REASON`. Its container's user is another host user, which cannot write the sandbox's owner-only root. `describeSandboxNetworkNoneHost` then reports `refused`, and its `fix` says to turn off the daemon's `userns-remap`. [Sandbox options](docs/public-docs/components/sandbox-options.md#image-and-network)
 - `probeSandboxDocker` does not use a rootless Docker daemon either (`docker info` lists `name=rootless`): `usable: false`, `rootless: true` and the reason `SANDBOX_DOCKER_ROOTLESS_REASON`. This is a precaution until a measurement shows that a rootless daemon's user mapping lets the container write the owner-only root. `describeSandboxNetworkNoneHost` then reports `refused`, `sandboxNetworkFix` takes `dockerRootless`, and the fix says to switch to a rootful Docker daemon. [Sandbox options](docs/public-docs/components/sandbox-options.md#image-and-network)
 - `antiLeak.readOnlyPaths` hold against commands: the macOS kernel refuses the write under `confineShell`, a `DockerSandbox` mounts each existing one read-only, and elsewhere the sandbox puts them back after the command and throws `SandboxProtectedPathMutationError` with `reverted: true` (`… reverted to its contents before the command)`). Before, the change stayed, and in Docker it went undetected. [Sandbox options](docs/public-docs/components/sandbox-options.md#forbiddenpaths-and-readonlypaths)
-- Under macOS shell confinement the kernel denies every `LocalSandbox` command reads and writes of the home directory's credential stores (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `SANDBOX_DEFAULT_HOME_SECRET_PATHS`), whatever the policy names. Restore reads of one with `kernelReadableProtectedPaths` (its absolute path). Where no mechanism confines the shell, the confinement report adds `SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING`, and the first-run checklist says a local sandbox's reads are not confined. [Known issues](docs/public-docs/help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)
+- Under macOS shell confinement the kernel denies every `LocalSandbox` command reads and writes of the home directory's credential stores (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `SANDBOX_DEFAULT_HOME_SECRET_PATHS`), whatever the policy names. Restore reads of one with `kernelReadableProtectedPaths` (its absolute path). Where no mechanism confines the shell, the confinement report adds `SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING`, and the first-run checklist says a local sandbox's reads are not confined. [Known issues](docs/public-docs/help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)
 - A command's result keeps at most `maxOutputBytes` of each stream, 16 MiB when unset: the first and last halves, a marker line, and `truncated: true` with `stdoutTotalBytes` and `stderrTotalBytes`. Before, `LocalSandbox` and `DockerSandbox` kept everything, and 700 MB of output ended the agent's process with an uncaught `RangeError: Invalid string length`. [Sandbox options](docs/public-docs/components/sandbox-options.md#maxoutputbytes)
 - The CLI's subagent workers start from a minimal environment too. Pass `--pass-env NAME` for each variable a worker needs, or `--inherit-env`. [Upgrading](docs/public-docs/help/upgrading.md#subagent-workers-start-from-a-minimal-environment) <!-- id: doc:557 -->
 - Command approval grades every program a shell line starts, inside `sh -c` and behind `env`, `xargs` or `sudo`: an allow list must cover each one, and a deny rule matches any of them. In Docker mode `commandDenylist` does the same. Add each program to the list, or give the sandbox a `commandApprover`. <!-- id: doc:453 doc:456 -->

@@ -47,7 +47,7 @@ function makeAgent(
   retrievalOverrides?: Record<string, unknown>,
 ): AgentSpec {
   return {
-    id: "ome1378-agent",
+    id: "ref1378-agent",
     name: "Flip Gate Agent",
     instructions: "Answer concisely from memory.",
     model: "agent-model",

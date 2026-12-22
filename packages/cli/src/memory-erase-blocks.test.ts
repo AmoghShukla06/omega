@@ -9,12 +9,12 @@ import { FileMemoryStore } from "@omega/memory";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
-const GOAL = "SYNTH-dana-goal-ome1160-blocks";
+const GOAL = "SYNTH-dana-goal-ref1160-blocks";
 const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 
 async function seed(): Promise<{ dir: string; file: string; receipts: string; dana: string; ravi: string; owned: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-erase-blocks-")); dirs.push(dir);
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-erase-blocks-")); dirs.push(dir);
   const file = path.join(dir, "memory.json");
   const store = new FileMemoryStore(file);
   await store.put({ scope: "workspace", workspaceId: "dana", content: "Dana note SYNTH-record", tags: [], importance: 0.5, metadata: {} } as Parameters<FileMemoryStore["put"]>[0]);

@@ -43,7 +43,7 @@
  * tested without Ink; {@link installTerminalInputGuard} is the thin emitter hook.
  */
 
-import { createTerminalReplyFilter } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, createTerminalReplyFilter } from "./terminal-input.js";
 
 const ESC = "\u001b";
 
@@ -148,7 +148,7 @@ export interface TerminalInputGuardOptions {
 
 export interface TerminalInputGuard {
   /** The event to broadcast (possibly unchanged), or `undefined` to drop it. */
-  filter(event: string): string | undefined;
+  filter(event: string): string | SplitEscape | undefined;
   /**
    * Forget the armed Ctrl-C. A handler calls this when the press it just saw did something ELSE —
    * idle Ctrl-C with a draft clears the draft — so the next press is a first press again and cannot
@@ -214,6 +214,11 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       if (crashesInkKeyParser(normalized) || SGR_SEQUENCE.test(normalized)) {
         return undefined;
       }
+      // Rule 6 (see splitCoalescedEscape below): ESC + a key that is no live Alt chord is Esc, then the key.
+      const coalesced = splitCoalescedEscape(normalized);
+      if (coalesced !== undefined && options.metaChordIsLive?.(coalesced) === false) {
+        return { kind: "split-escape", char: coalesced };
+      }
       return metaPunctuationAsKitty(normalized) ?? normalized;
     },
     disarm() {
@@ -231,7 +236,11 @@ export interface GuardableEmitter {
 /**
  * Put `guard` in front of every `input` listener on Ink's stdin emitter, and contain a listener that
  * throws (`onListenerError`) so one bad handler costs one key instead of the process. Returns the
- * uninstaller, which restores the original `emit`.
+ * uninstaller, which restores the original `emit` and drops a held split (rule 6).
+ *
+ * A split Esc (rule 6) reaches the listeners at once. Its character is held for
+ * {@link ESC_SPLIT_CHAR_DELAY_MS}, and every later raw event waits behind it in order, then runs
+ * through `filter` when the hold ends (filter state such as paste and Ctrl-C timing is clock-based).
  */
 export function installTerminalInputGuard(
   emitter: GuardableEmitter,
@@ -239,26 +248,62 @@ export function installTerminalInputGuard(
   onListenerError: (error: unknown) => void,
 ): () => void {
   const originalEmit = emitter.emit;
-  const guardedEmit = function (this: GuardableEmitter, event: string | symbol, ...args: unknown[]): boolean {
-    if (event !== "input") {
-      return originalEmit.call(this, event, ...args);
-    }
-    const filtered = guard.filter(typeof args[0] === "string" ? args[0] : String(args[0] ?? ""));
-    if (filtered === undefined) {
-      return false;
-    }
+  let held: { readonly timer: ReturnType<typeof setTimeout>; readonly queue: string[] } | undefined;
+  const currentHold = (): typeof held => held; // read after a call that may have started a new hold
+  const broadcast = (event: string): boolean => {
     const listeners = emitter.rawListeners("input");
     for (const listener of listeners) {
       try {
-        listener.call(this, filtered);
+        listener.call(emitter, event);
       } catch (error) {
         onListenerError(error);
       }
     }
     return listeners.length > 0;
   };
+  const deliver = (raw: string): boolean => {
+    const filtered = guard.filter(raw);
+    if (filtered === undefined) {
+      return false;
+    }
+    if (typeof filtered === "string") {
+      return broadcast(filtered);
+    }
+    const sent = broadcast(ESC);
+    const queue: string[] = [];
+    held = { queue, timer: setTimeout(() => release(filtered.char, queue), ESC_SPLIT_CHAR_DELAY_MS) };
+    return sent;
+  };
+  const release = (char: string, queue: string[]): void => {
+    held = undefined;
+    asHeldSplitKey(() => broadcast(char)); // a consent surface reads it as the Alt+key it arrived as
+    while (queue.length > 0) {
+      deliver(queue.shift()!);
+      const next = currentHold();
+      if (next !== undefined) {
+        // A queued event split again: what is left waits behind ITS character, still in order.
+        next.queue.push(...queue.splice(0));
+        return;
+      }
+    }
+  };
+  const guardedEmit = function (this: GuardableEmitter, event: string | symbol, ...args: unknown[]): boolean {
+    if (event !== "input") {
+      return originalEmit.call(this, event, ...args);
+    }
+    const raw = typeof args[0] === "string" ? args[0] : String(args[0] ?? "");
+    if (held !== undefined) {
+      held.queue.push(raw);
+      return true;
+    }
+    return deliver(raw);
+  };
   emitter.emit = guardedEmit;
   return () => {
+    if (held !== undefined) {
+      clearTimeout(held.timer);
+      held = undefined;
+    }
     if (emitter.emit === guardedEmit) {
       emitter.emit = originalEmit;
     }
@@ -327,6 +372,81 @@ export function normalizeKittyKeypadEnter(event: string): string | undefined {
     return undefined;
   }
   return `${ESC}[13${match[1] ?? ""}u`;
+}
+
+// ── Rule 6: an Esc that arrived in the same read as the next key ─────────────────────────────────
+//
+// A terminal using the legacy key encoding sends Alt+f as ESC then `f`, and a lone Esc as ESC alone.
+// When the event loop stalls (launch, the first turn) or a link batches keys, Esc and the next key land
+// in ONE stdin read, and Ink 6.8's parser joins them into one Alt+key event. Most Alt chords are not
+// bound, so the Composer, vim NORMAL and every overlay ignore the event: the letter AND the Esc (stop
+// the turn, close the card, clear the draft) both vanished. A merged read carries no timing, so the
+// binding decides, as in vim and Neovim: when the chord would act (`metaChordIsLive`), it stays Alt+key;
+// otherwise the guard delivers Esc now and the key after ESC_SPLIT_CHAR_DELAY_MS. The App defers every
+// Esc action by COMPOSER_ALT_ENTER_MS, so the key lands after those timers, exactly like Esc, a pause,
+// then the key. The kitty keyboard protocol never merges (Esc is `ESC[27u`), so it is unaffected.
+
+/** What `filter` returns for a merged ESC + key that is no live chord: deliver Esc, then `char`. */
+export interface SplitEscape {
+  readonly kind: "split-escape";
+  readonly char: string;
+}
+
+export interface TerminalInputGuardOptions {
+  /**
+   * Rule 6: would Alt+`ch` act right now? Asked only for a legacy ESC + printable ASCII event. False
+   * splits it into Esc then `ch`. Omitted: every chord is live (the event passes as before).
+   */
+  readonly metaChordIsLive?: (ch: string) => boolean;
+}
+
+/**
+ * Consent safety. The held key was typed as part of ESC + key, and the Esc delivered ahead of it can
+ * leave an ARMED approval card under it: the Esc was spent handing a card the keys (its arrival
+ * barrier), closing the card's full view, or abandoning a submit the controller never acknowledged.
+ * A `1` landing there would grant the command. So while the held key is broadcast, consent surfaces
+ * (the approval card, the trust prompt) read it through {@link asConsentKey}: still Alt+key, which
+ * every consent rule treats as stray text that never decides. Listeners run synchronously inside the
+ * broadcast, so the flag never reaches any other key.
+ */
+let deliveringHeldSplitKey = false;
+
+function asHeldSplitKey(send: () => void): void {
+  const outer = deliveringHeldSplitKey;
+  deliveringHeldSplitKey = true;
+  try {
+    send();
+  } finally {
+    deliveringHeldSplitKey = outer;
+  }
+}
+
+/** The key as a consent surface must judge it: the held key of a split Esc keeps its Alt (meta) flag. */
+export function asConsentKey<K extends { readonly meta?: boolean }>(key: K): K {
+  return deliveringHeldSplitKey ? { ...key, meta: true } : key;
+}
+
+/** How long a split character waits behind its Esc: past the App's Esc deferral, tied to it. */
+export const ESC_SPLIT_CHAR_DELAY_MS = COMPOSER_ALT_ENTER_MS + 5;
+
+/** ESC + one printable ASCII character (space included): the legacy Alt+key form. */
+const COALESCED_ESCAPE_EVENT = /^\u001b([ -~])$/;
+/**
+ * Never split: after ESC these open CSI (`[`) or SS3 (`O`), or start/end a control string (OSC `]`,
+ * ST `\`, DCS `P`, SOS `X`, PM `^`, APC `_`), so a split could turn a late terminal reply into an Esc.
+ */
+const NEVER_SPLIT: ReadonlySet<string> = new Set(["[", "O", "]", "\\", "P", "X", "^", "_"]);
+
+/**
+ * The key of a legacy ESC + key event that may be split into Esc then the key, or `undefined` for
+ * everything else (CSI/SS3/kitty reports, ESC+CR, ESC+DEL, ESC+ESC, non-ASCII, the never-split set). Pure.
+ */
+export function splitCoalescedEscape(event: string): string | undefined {
+  const match = COALESCED_ESCAPE_EVENT.exec(event);
+  if (match === null || NEVER_SPLIT.has(match[1]!)) {
+    return undefined;
+  }
+  return match[1];
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.

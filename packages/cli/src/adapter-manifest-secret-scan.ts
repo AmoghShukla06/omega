@@ -92,7 +92,7 @@ function isCountSetting(name: string, value: unknown): boolean {
 function nameWords(name: string): string[] {
   return splitLiteral(regExpReplace(
     regExpReplace(name, /([a-z0-9])([A-Z])/g, "$1 $2"), /[^A-Za-z0-9]+/g, " "), " ")
-    // A literal separator, split without consulting String.prototype[Symbol.split] (RL1906 r2).
+    // A literal separator, split without consulting String.prototype[Symbol.split].
     .filter((word) => word.length > 0)
     .map((word) => word.toLowerCase());
 }

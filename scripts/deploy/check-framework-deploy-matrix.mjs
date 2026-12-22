@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /**
- * Per-framework `--local-docker` live deployment verification matrix runner.
+ * Per-framework `--local-docker` live deployment verification matrix runner
+ * and starter harness entrypoint.
  *
- * Scaffolds a project (via `omega init --template` or configured fixture),
- * runs `omega deploy --local-docker`, sends a `/studio/v1/runs` request checking
- * `modelCalls >= 1`, tears down the local deployment, and writes structured
- * results JSON consumed by `scripts/docs/update-deploy-matrix.mjs`.
+ * For each framework configured with a `starterDir` or `initTemplate`, runs
+ * `omega deploy --local-docker` forwarding declared `--secret <NAME>` flags,
+ * sends a `/studio/v1/runs` request checking `modelCalls >= 1`, tears down the
+ * local deployment, and writes structured results JSON consumed by
+ * `scripts/docs/update-deploy-matrix.mjs`.
  *
- * Fails non-zero unless `--dry-run` is passed or every selected framework
- * completes live deployment verification with `modelCalls >= 1`.
+ * Fails non-zero unless `--dry-run` is passed, `--starter-harness` passes for
+ * all selected starters, or every selected framework completes live deployment
+ * verification with `modelCalls >= 1`.
  */
 
 import { execFile } from "node:child_process";
@@ -17,6 +20,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { extractModelCalls, runStarterHarnessCli } from "./starter-harness.mjs";
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -35,25 +39,69 @@ export function loadMatrixSpec(matrixPath = DEFAULT_MATRIX_PATH) {
   return JSON.parse(readFileSync(matrixPath, "utf8"));
 }
 
+export function buildDeploySecretArgs(fw, env = process.env) {
+  const args = [];
+  const requiredSecrets = Array.isArray(fw.requiredSecrets) ? fw.requiredSecrets : [];
+  const secretSet = new Set();
+  for (const name of requiredSecrets) {
+    if (typeof name === "string" && name.trim().length > 0) {
+      const trimmed = name.trim();
+      args.push("--secret", trimmed);
+      secretSet.add(trimmed);
+    }
+  }
+  if (secretSet.size === 0 || secretSet.has("OPENAI_API_KEY")) {
+    if (typeof env.OPENAI_BASE_URL === "string" && env.OPENAI_BASE_URL.trim().length > 0) {
+      args.push("--env", `OPENAI_BASE_URL=${env.OPENAI_BASE_URL.trim()}`);
+    }
+    if (typeof env.OPENAI_MODEL === "string" && env.OPENAI_MODEL.trim().length > 0) {
+      args.push("--env", `OPENAI_MODEL=${env.OPENAI_MODEL.trim()}`);
+    }
+  }
+  if (secretSet.has("ANTHROPIC_API_KEY")) {
+    if (typeof env.ANTHROPIC_BASE_URL === "string" && env.ANTHROPIC_BASE_URL.trim().length > 0) {
+      args.push("--env", `ANTHROPIC_BASE_URL=${env.ANTHROPIC_BASE_URL.trim()}`);
+    }
+    if (typeof env.ANTHROPIC_MODEL === "string" && env.ANTHROPIC_MODEL.trim().length > 0) {
+      args.push("--env", `ANTHROPIC_MODEL=${env.ANTHROPIC_MODEL.trim()}`);
+    }
+  }
+  return args;
+}
+
 export function buildDryRunPlan(spec, selectedIds = undefined) {
   const entries = (spec.frameworks ?? []).filter(
     (fw) => !selectedIds || selectedIds.includes(fw.id),
   );
-  return entries.map((fw) => ({
-    id: fw.id,
-    name: fw.name,
-    initTemplate: fw.initTemplate ?? null,
-    liveVerified: false,
-    liveStatus: fw.liveStatus ?? "Not yet",
-    modelCalls: 0,
-    steps: [
-      fw.initTemplate ? `omega init --template ${fw.initTemplate}` : `fixture:${fw.id}`,
-      "omega deploy --local-docker --json",
-      "POST /studio/v1/runs (assert modelCalls >= 1)",
-      "omega deploy teardown --local-docker --yes",
-    ],
-    reason: fw.reason ?? "dry-run only; live Docker deployment check not executed",
-  }));
+  return entries.map((fw) => {
+    const secretFlags = (fw.requiredSecrets ?? []).map((s) => `--secret ${s}`).join(" ");
+    const deployCmd = secretFlags
+      ? `omega deploy --local-docker ${secretFlags} --json`
+      : "omega deploy --local-docker --json";
+    return {
+      id: fw.id,
+      name: fw.name,
+      initTemplate: fw.initTemplate ?? null,
+      starterDir: fw.starterDir ?? null,
+      requiredSecrets: fw.requiredSecrets ?? [],
+      starterVerified: Boolean(fw.starterVerified),
+      starterStatus: fw.starterStatus ?? "Not yet",
+      liveVerified: false,
+      liveStatus: fw.liveStatus ?? "Not yet",
+      modelCalls: 0,
+      steps: [
+        fw.starterDir
+          ? `starter:${fw.starterDir}`
+          : fw.initTemplate
+            ? `omega init --template ${fw.initTemplate}`
+            : `fixture:${fw.id}`,
+        deployCmd,
+        "POST /studio/v1/runs (assert modelCalls >= 1)",
+        "omega deploy teardown --local-docker --yes",
+      ],
+      reason: fw.reason ?? "dry-run only; live Docker deployment check not executed",
+    };
+  });
 }
 
 async function runOmegaCli(args, cwd, env = process.env) {
@@ -83,49 +131,75 @@ export async function runLiveFrameworkCheck(
       id: fw.id,
       name: fw.name,
       initTemplate: fw.initTemplate ?? null,
+      starterDir: fw.starterDir ?? null,
       liveVerified: false,
       liveStatus: "Failed",
       modelCalls: 0,
       reason: `Built CLI missing at ${CLI_DIST_ENTRY}; run pnpm build first.`,
     };
   }
-  if (!fw.initTemplate) {
+
+  const starterPath = fw.starterDir ? path.resolve(REPO_ROOT, fw.starterDir) : null;
+  if (!starterPath && !fw.initTemplate) {
     return {
       id: fw.id,
       name: fw.name,
       initTemplate: null,
+      starterDir: null,
       liveVerified: false,
       liveStatus: "Not yet",
       modelCalls: 0,
       reason:
         fw.reason ??
-        `No runnable omega init --template deployment fixture registered for ${fw.id}.`,
+        `No runnable starterDir or omega init --template fixture registered for ${fw.id}.`,
     };
   }
 
-  const workDir = mkdtempSync(path.join(tmpdir(), `omega-deploy-matrix-${fw.id}-`));
+  const requiredSecrets = Array.isArray(fw.requiredSecrets) ? fw.requiredSecrets : [];
+  for (const secretName of requiredSecrets) {
+    const value = env[secretName];
+    if (typeof value !== "string" || value.trim().length === 0) {
+      return {
+        id: fw.id,
+        name: fw.name,
+        initTemplate: fw.initTemplate ?? null,
+        starterDir: fw.starterDir ?? null,
+        liveVerified: false,
+        liveStatus: "Not yet",
+        modelCalls: 0,
+        reason: `Required secret ${secretName} is not set in environment; refusing unverified live run.`,
+      };
+    }
+  }
+
+  const createdTempDir = !starterPath;
+  const workDir = starterPath ?? mkdtempSync(path.join(tmpdir(), `omega-deploy-matrix-${fw.id}-`));
   const prefix = `mx${fw.id
     .replace(/[^a-z0-9]/giu, "")
     .slice(0, 8)
     .toLowerCase()}`;
   try {
-    const initRes = await cliRunner(
-      ["init", "--template", fw.initTemplate, workDir, "--json"],
-      workDir,
-      env,
-    );
-    if (initRes.code !== 0) {
-      return {
-        id: fw.id,
-        name: fw.name,
-        initTemplate: fw.initTemplate,
-        liveVerified: false,
-        liveStatus: "Failed",
-        modelCalls: 0,
-        reason: `omega init --template ${fw.initTemplate} exited ${initRes.code}: ${(initRes.stderr || initRes.stdout).trim().slice(0, 240)}`,
-      };
+    if (!starterPath) {
+      const initRes = await cliRunner(
+        ["init", "--template", fw.initTemplate, workDir, "--json"],
+        workDir,
+        env,
+      );
+      if (initRes.code !== 0) {
+        return {
+          id: fw.id,
+          name: fw.name,
+          initTemplate: fw.initTemplate,
+          starterDir: null,
+          liveVerified: false,
+          liveStatus: "Failed",
+          modelCalls: 0,
+          reason: `omega init --template ${fw.initTemplate} exited ${initRes.code}: ${(initRes.stderr || initRes.stdout).trim().slice(0, 240)}`,
+        };
+      }
     }
 
+    const secretArgs = buildDeploySecretArgs(fw, env);
     const deployRes = await cliRunner(
       [
         "deploy",
@@ -136,6 +210,7 @@ export async function runLiveFrameworkCheck(
         prefix,
         "--timeout",
         "300",
+        ...secretArgs,
         "--json",
       ],
       workDir,
@@ -145,7 +220,8 @@ export async function runLiveFrameworkCheck(
       return {
         id: fw.id,
         name: fw.name,
-        initTemplate: fw.initTemplate,
+        initTemplate: fw.initTemplate ?? null,
+        starterDir: fw.starterDir ?? null,
         liveVerified: false,
         liveStatus: "Failed",
         modelCalls: 0,
@@ -161,15 +237,19 @@ export async function runLiveFrameworkCheck(
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ input: { messages: [{ role: "user", content: "Reply with OK." }] } }),
+      body: JSON.stringify({
+        entry: "agent",
+        input: { messages: [{ role: "user", content: "Reply with OK." }] },
+      }),
     });
     const runBody = await runRes.json().catch(() => ({}));
-    const modelCalls = Number(runBody?.usage?.modelCalls ?? runBody?.modelCalls ?? 0);
+    const modelCalls = extractModelCalls(runBody);
     const passed = runRes.ok && Number.isFinite(modelCalls) && modelCalls >= 1;
     return {
       id: fw.id,
       name: fw.name,
-      initTemplate: fw.initTemplate,
+      initTemplate: fw.initTemplate ?? null,
+      starterDir: fw.starterDir ?? null,
       liveVerified: passed,
       liveStatus: passed ? "Verified (live)" : "Failed",
       modelCalls: Number.isFinite(modelCalls) ? modelCalls : 0,
@@ -183,7 +263,9 @@ export async function runLiveFrameworkCheck(
       workDir,
       env,
     ).catch(() => undefined);
-    rmSync(workDir, { recursive: true, force: true });
+    if (createdTempDir) {
+      rmSync(workDir, { recursive: true, force: true });
+    }
   }
 }
 
@@ -191,6 +273,12 @@ export async function runMatrixCli(
   argv = process.argv.slice(2),
   io = { stdout: (s) => process.stdout.write(s), stderr: (s) => process.stderr.write(s) },
 ) {
+  if (argv.includes("--starter-harness") || argv.includes("--mock")) {
+    return runStarterHarnessCli(
+      argv.filter((arg) => arg !== "--starter-harness" && arg !== "--mock"),
+      io,
+    );
+  }
   const dryRun = argv.includes("--dry-run");
   const json = argv.includes("--json");
   const matrixIdx = argv.indexOf("--matrix");

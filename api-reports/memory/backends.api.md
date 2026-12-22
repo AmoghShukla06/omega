@@ -362,6 +362,7 @@ export interface CassandraClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly secureConnectBundle?: string;
     readonly tls?: boolean | MemoryTlsOptions;
     readonly url?: string;
     readonly username?: string;

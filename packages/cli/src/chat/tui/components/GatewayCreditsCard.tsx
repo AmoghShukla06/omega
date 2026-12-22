@@ -2,6 +2,7 @@ import { Box, Text, useInput } from "ink";
 import type { GatewayCreditsResponse } from "../../../gateway-client.js";
 import { osc8Link, sanitizeLinkUrl } from "../markdown-format.js";
 import type { WithTheme } from "../types.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface GatewayCreditsCardProps extends WithTheme {
   readonly accountLabel: string;
@@ -52,7 +53,7 @@ export function GatewayCreditsCard({
         ? theme.warn
         : theme.success;
   const safeTopUp = sanitizeLinkUrl(credits.topUpUrl);
-  const maxWidth = columns !== undefined && columns > 20 ? Math.min(columns, 110) : undefined;
+  const maxWidth = boundedOverlayWidth(columns, 110);
 
   return (
     <Box

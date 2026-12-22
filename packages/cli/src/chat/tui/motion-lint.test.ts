@@ -49,6 +49,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "managed-stream.ts",
   "mock-controller.ts",
   "terminal-background.ts",
+  // Non-animation: an Esc read together with the next key delivers that key after the Esc deadline
+  // (COMPOSER_ALT_ENTER_MS), so it must fire with motion off or the typed key is lost.
+  "terminal-input-guard.ts",
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",

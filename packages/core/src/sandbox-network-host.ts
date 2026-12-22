@@ -120,7 +120,7 @@ export interface SandboxNetworkNoneHostReport {
  * the words a surface uses in `fix` for its own way to switch to Docker or opt in to full network.
  */
 export interface SandboxNetworkNoneHostInput
-  extends Pick<SandboxNetworkConfinementInput, "platform" | "hasExecutable" | "probeNamespace"> {
+  extends Pick<SandboxNetworkConfinementInput, "platform" | "hasExecutable" | "probeNamespace" | "probeEgressNamespace"> {
   /** Test seam: Docker's answer. Defaults to {@link probeSandboxDocker}. */
   readonly probeDocker?: () => SandboxDockerProbe;
   /** `fix` wording: how the reader switches to Docker (see `SandboxNetworkFixInput.dockerSwitch`). */

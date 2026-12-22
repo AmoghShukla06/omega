@@ -1,14 +1,31 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+// Ink emits colour only when chalk detects a colour terminal, and chalk reads FORCE_COLOR once at
+// module load. Pin TrueColor before importing ink so ANSI background assertions run deterministically.
+const savedForceColor = vi.hoisted(() => {
+  const saved = process.env.FORCE_COLOR;
+  process.env.FORCE_COLOR = "3";
+  return saved;
+});
+
 import { render } from "ink-testing-library";
-import { StatusBar, fmtTokens, fmtCost, permissionModeChipLabel } from "./StatusBar.js";
+import { DESIGNER_TUI_THEMES } from "../themes.js";
+import { StatusBar, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel } from "./StatusBar.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import type { TuiStatus } from "../types.js";
 
+afterAll(() => {
+  if (savedForceColor === undefined) delete process.env.FORCE_COLOR;
+  else process.env.FORCE_COLOR = savedForceColor;
+});
+
+const ESC = String.fromCharCode(27);
+const ANSI_SGR_RE = new RegExp(`${ESC}\\[[0-9;]*m`, "g");
+
 /** Strip ANSI escapes so assertions on pressure-colored composites work on the plain text. */
 function plain(frame: string): string {
-  // eslint-disable-next-line no-control-regex
-  return frame.replace(/\[[0-9;]*m/g, "");
+  return frame.replace(ANSI_SGR_RE, "");
 }
 
 function baseStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
@@ -117,8 +134,8 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
       />
     );
     const frame = plain(lastFrame() ?? "");
-    expect(frame).toContain("no model — /login");
-    expect(frame).not.toContain("echo");
+    expect(frame).toContain("offline echo — /login");
+    expect(frame).toContain("/login");
   });
 
   it("an EXPLICIT --backend echo run shows 'echo' honestly — never 'no model'", () => {
@@ -235,7 +252,7 @@ describe("context figure labelling (WOW-4)", () => {
     expect(frame).toContain("ctx 42% (42k / 100k)");
   });
 
-  it("BUG-014: hides ctx% when running in keylessFallback ('no model — /login') mode", () => {
+  it("BUG-014: hides ctx% when running in keylessFallback ('offline echo — /login') mode", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
@@ -244,7 +261,7 @@ describe("context figure labelling (WOW-4)", () => {
       />
     );
     const frame = plain(lastFrame() ?? "");
-    expect(frame).toContain("no model — /login");
+    expect(frame).toContain("offline echo — /login");
     expect(frame).not.toContain("ctx");
   });
 });
@@ -366,5 +383,60 @@ describe("StatusBar — how the last busy period ended", () => {
       <StatusBar theme={defaultTuiTheme} status={baseStatus({ busy: true, statusLabel: "thinking" })} columns={120} settle={{ text: "■ interrupted after 9s", outcome: "interrupted" }} />
     );
     expect(plain(busy.lastFrame() ?? "")).not.toContain("interrupted after");
+  });
+});
+
+describe("StatusBar — light-theme background canvas on dark terminals", () => {
+  it("paints an explicit light ANSI background behind footer and key hints for paper-light and solarized-light", () => {
+    const darkSurface = resolveStatusBarSurface(defaultTuiTheme);
+    expect(darkSurface.isLightTheme).toBe(false);
+    expect(darkSurface.backgroundColor).toBeUndefined();
+    expect(darkSurface.footerTextColor).toBe(defaultTuiTheme.muted);
+
+    // Dark theme emits no explicit ANSI background color escape sequence.
+    const darkRaw = render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        status={baseStatus({ model: "gpt-4o-mini", contextUsed: 12_000, contextMax: 100_000 })}
+        columns={100}
+      />
+    ).lastFrame() ?? "";
+    expect(darkRaw).not.toContain(`${ESC}[48;`);
+
+    const expectedBgSgr: Record<"paper-light" | "solarized-light", string> = {
+      "paper-light": `${ESC}[48;2;241;240;236m`,
+      "solarized-light": `${ESC}[48;2;238;232;213m`
+    };
+
+    for (const themeId of ["paper-light", "solarized-light"] as const) {
+      const lightTheme = DESIGNER_TUI_THEMES[themeId];
+      const surface = resolveStatusBarSurface(lightTheme);
+      expect(surface.isLightTheme).toBe(true);
+      expect(surface.backgroundColor).toBe(lightTheme.surface);
+      expect(surface.footerTextColor).toBe(lightTheme.text);
+
+      const mainRaw = render(
+        <StatusBar
+          theme={lightTheme}
+          status={baseStatus({ model: "gpt-4o-mini", contextUsed: 12_000, contextMax: 100_000 })}
+          columns={100}
+        />
+      ).lastFrame() ?? "";
+      expect(plain(mainRaw)).toContain("gpt-4o-mini");
+      expect(plain(mainRaw)).toContain("ctx 12%");
+      // Explicit 24-bit light surface background SGR is painted behind footer segments.
+      expect(mainRaw).toContain(expectedBgSgr[themeId]);
+
+      const keysRaw = render(
+        <StatusBar
+          theme={lightTheme}
+          status={baseStatus()}
+          columns={100}
+          keys="Enter confirm · Esc cancel"
+        />
+      ).lastFrame() ?? "";
+      expect(plain(keysRaw)).toContain("Enter confirm · Esc cancel");
+      expect(keysRaw).toContain(expectedBgSgr[themeId]);
+    }
   });
 });

@@ -86,7 +86,8 @@ function formatScoreDelta(value: number): string {
 }
 
 const renderHelp = () => [
-  "omega experiment run --goal <text> --variants <variants.json> [--baseline <baseline.json>] [--baseline-margin <n>] [--repeats <n>] [--json]",
+  "omega experiment run --goal <text> --variants <variants.json> [--baseline <baseline.json>] [--baseline-margin <n>] [--repeats <n>] [--upload --dataset <name> --workflow <id> [--id <id>] [--name <text>] [--server <url> --token-file <path>]] [--json]",
+  EXPERIMENT_IMPORT_USAGE,
   ...EXPERIMENT_REMOTE_USAGE, EXPERIMENT_START_USAGE,
   studioConnectionHelp("experiment"),
   "",
@@ -105,6 +106,7 @@ const renderHelp = () => [
   "  --baseline <file.json>    Optional baseline ExperimentVariant for comparison.",
   "  --baseline-margin <n>     Emit a retain proposal only when the winner beats the baseline by more than n (default 0).",
   "  --repeats <n>             Score each variant and the baseline n times; each scores the mean of its runs (default 1).",
+  "  --upload                  Persist the local run directly to Studio (requires --dataset <name> --workflow <id>; alias: --record).",
   "  --json                    Print structured JSON instead of text.",
   "",
   "Exit codes: 0=ran (winner found), 1=blocked/error, 2=usage/input error, 130=start --wait stopped by Ctrl-C",
@@ -125,6 +127,10 @@ export async function experimentCommand(
   if (sub === "help" || sub === "--help" || sub === "-h") {
     out.write(renderHelp() + "\n");
     return 0;
+  }
+
+  if (sub === "import") {
+    return experimentImportCommand(args.slice(1), io);
   }
 
   if (sub === "list" || sub === "get" || sub === "compare" || sub === "inspect" || sub === "start") {
@@ -183,6 +189,23 @@ export async function experimentCommand(
   }
   // Without the flag each variant, and the baseline, is scored once.
   const repeats = repeatsArg.repeats ?? 1;
+
+  // --- Optional Studio upload (`--upload` / `--record`) ---
+  const uploadToStudio = hasFlag(runArgs, "--upload") || hasFlag(runArgs, "--record");
+  let uploadTarget: ReturnType<typeof validateLocalImportTarget> | undefined;
+  if (uploadToStudio) {
+    const uploadMap = new Map<string, string>();
+    for (const flag of ["--dataset", "--workflow", "--id", "--name", "--server", "--token-file", "--timeout"] as const) {
+      const val = valueAfter(runArgs, flag);
+      if (val !== undefined) uploadMap.set(flag, val);
+    }
+    try {
+      uploadTarget = validateLocalImportTarget(uploadMap);
+    } catch (error) {
+      err.write(`experiment run --upload: ${error instanceof Error ? error.message : String(error)}\n`);
+      return 2;
+    }
+  }
 
   // --- Load variants file ---
   let variantsRaw: string;
@@ -269,9 +292,27 @@ export async function experimentCommand(
 
   const summary = summarizeExperiment(outcome);
 
+  // --- Optional Studio upload ---
+  let studioExperiment: Record<string, unknown> | undefined;
+  if (uploadTarget !== undefined) {
+    if (isExperimentBlocked(outcome)) {
+      err.write("experiment run --upload: blocked local experiment runs have no evaluated variants and cannot be imported into Studio comparison.\n");
+      return 1;
+    }
+    try {
+      const normalized = normalizeLocalExperimentOutcome({ outcome, summary });
+      const uploaded = await uploadLocalExperimentToStudio(normalized, uploadTarget);
+      studioExperiment = uploaded.redactValue(uploaded.experiment) as Record<string, unknown>;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      err.write(`experiment run --upload: ${maskCaughtErrorText(error, msg)}\n`);
+      return 1;
+    }
+  }
+
   // --- Output ---
   if (json) {
-    out.write(JSON.stringify({ outcome, summary }) + "\n");
+    out.write(JSON.stringify(studioExperiment === undefined ? { outcome, summary } : { outcome, summary, studioExperiment }) + "\n");
   } else if (isExperimentBlocked(outcome)) {
     out.write(`experiment BLOCKED: ${outcome.blockedReason}\n`);
   } else {
@@ -304,11 +345,23 @@ export async function experimentCommand(
     }
   }
 
+  if (!json && studioExperiment !== undefined) {
+    const sid = String(studioExperiment["id"] ?? "");
+    out.write(`\n  studio: imported as ${sid} (compare with: omega experiment compare ${sid} --baseline <baseline-id>)\n`);
+  }
+
   // Exit 1 when blocked; 0 otherwise (winner always present when not blocked)
   return isExperimentBlocked(outcome) ? 1 : 0;
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js";
+import {
+  EXPERIMENT_IMPORT_USAGE,
+  experimentImportCommand,
+  normalizeLocalExperimentOutcome,
+  uploadLocalExperimentToStudio,
+  validateLocalImportTarget
+} from "./experiment-import.js";
 import { experimentStartCommand, EXPERIMENT_START_USAGE } from "./experiment-start.js";
 import { repeatsFromArgs } from "./repeats-arg.js";

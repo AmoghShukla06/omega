@@ -174,6 +174,7 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     egressAllowlist: { poison: () => ["ppoll.invalid"] },
     env: { poison: () => ({ PPOLL_POLICY_ENV: "inherited" }) },
     // Read when shell confinement is on (`confineShell: "auto"` confines on macOS; elsewhere it is inactive).
+    extraReadOnlyPaths: { poison: () => ["/ppoll-inherited-readonly"], setup: policy({ confineShell: "auto" }) },
     extraWritablePaths: { poison: () => ["/ppoll-inherited-writable"], setup: policy({ confineShell: "auto" }) },
     inheritEnv: { poison: () => true },
     kernelReadableProtectedPaths: { poison: () => [".ppoll-inherited-secret"], setup: policy({ confineShell: "auto" }) },

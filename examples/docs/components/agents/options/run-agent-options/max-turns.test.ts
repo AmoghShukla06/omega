@@ -15,9 +15,13 @@ test("after maxTurns tool turns the runtime asks for the answer with tools off, 
   assert.equal(result.content, "It has shipped.");
   assert.equal(requests.length, 3, "2 tool turns plus the final-response call");
   assert.equal(requests[2]!.body.tool_choice, "none");
-  assert.match(requests[0]!.view.system, /\n\n\[BUDGET\] 2 turns remain in this run\./, "the last two tool turns carry a budget warning");
-  assert.match(requests[1]!.view.system, /\n\n\[BUDGET\] 1 turn remain in this run\./);
-  assert.match(requests[2]!.view.system, /\n\n\[FINAL RESPONSE REQUIRED\] Tool execution has ended\./);
+  // Each notice is a developer message added where it was shown; the instructions never change.
+  const notices = (index: number) => requests[index]!.view.messages.filter((m) => m.role === "developer").map((m) => m.text);
+  assert.ok(requests.every((request) => request.view.system === "Call lookup_order, then answer."));
+  assert.match(notices(0).at(-1)!, /^\[BUDGET\] 2 turns remain in this run\./, "the last two tool turns carry a budget warning");
+  assert.match(notices(1).at(-1)!, /^\[BUDGET\] 1 turn remain in this run\./);
+  assert.match(notices(2).at(-1)!, /^\[FINAL RESPONSE REQUIRED\] Tool execution has ended\./);
+  assert.deepEqual(notices(2).slice(0, 2), notices(1), "earlier notices stay in later requests");
 });
 
 test("a model that keeps calling tools gets maxTurns + 2 calls, then OmegaFinalResponseRequiredError", async () => {
@@ -44,6 +48,7 @@ test("unboundedTurns removes the limit: no finalization call, the model answers 
   assert.equal(result.toolResults.length, 4);
   assert.ok(requests.every((request) => request.body.tool_choice === undefined));
   assert.ok(requests.every((request) => !request.view.system.includes("[BUDGET]")));
+  assert.ok(requests.every((request) => !request.view.messages.some((m) => m.text.includes("[BUDGET]"))));
 });
 
 test("the page's notices block: the budget notice on the last two tool turns, then the final-response notice", async () => {

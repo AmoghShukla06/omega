@@ -9,6 +9,7 @@ sys.path.insert(0, str(HERE))
 
 from drive_story_echo import (  # noqa: E402
     STORY_PROMPT,
+    STORY_TRUST_RESPONSE,
     STORY_UNKNOWN_MODEL,
     classify_story_transcript,
     story_actions,
@@ -24,6 +25,15 @@ class DriveStoryEchoTests(unittest.TestCase):
         self.assertNotIn(b"t", payloads)
         self.assertNotIn(b"R", payloads)
         self.assertNotIn(b"T", payloads)
+
+    def test_trust_request_and_card_echo_does_not_count_as_response(self) -> None:
+        raw = (
+            "New directory — trust check\n"
+            "run reduced\n"
+            f"{STORY_PROMPT}\n"
+        )
+        results = {item.id: item.status for item in classify_story_transcript(raw)}
+        self.assertEqual(results["story.trust-esc"], "fail")
 
     def test_command_is_local_echo_lean_no_onboarding(self) -> None:
         argv = story_command("/opt/node/bin/node", Path("/repo"), "/tmp/ws")
@@ -43,7 +53,7 @@ class DriveStoryEchoTests(unittest.TestCase):
         raw = (
             "New directory — trust check\n"
             "run reduced\n"
-            "Running untrusted — recorded.\n"
+            f"{STORY_TRUST_RESPONSE}\n"
             f"{STORY_PROMPT}\n"
             f"Echo: {STORY_PROMPT}\n"
             "interrupted\n"
@@ -57,6 +67,12 @@ class DriveStoryEchoTests(unittest.TestCase):
         self.assertEqual(results["story.cancel-esc"], "pass")
         self.assertEqual(results["story.error"], "pass")
 
+    def test_trust_response_matches_when_the_terminal_wraps_it(self) -> None:
+        wrapped = STORY_TRUST_RESPONSE.replace(" asks again", "                \n asks again")
+        raw = f"New directory — trust check\n{wrapped}\n"
+        results = {item.id: item.status for item in classify_story_transcript(raw)}
+        self.assertEqual(results["story.trust-esc"], "pass")
+
     def test_classify_is_honest_when_cancel_never_appears(self) -> None:
         raw = (
             "type a task, or /help\n"
@@ -66,5 +82,13 @@ class DriveStoryEchoTests(unittest.TestCase):
         )
         results = {item.id: item.status for item in classify_story_transcript(raw)}
         self.assertEqual(results["story.cancel-esc"], "unsupported")
-        self.assertEqual(results["story.error"], "pass")
+        self.assertEqual(results["story.error"], "fail")
         self.assertNotEqual(results["story.cancel-esc"], "pass")
+
+    def test_request_echo_does_not_count_as_model_error(self) -> None:
+        raw = (
+            "type a task, or /help\n"
+            f"/model {STORY_UNKNOWN_MODEL}\n"
+        )
+        results = {item.id: item.status for item in classify_story_transcript(raw)}
+        self.assertEqual(results["story.error"], "fail")

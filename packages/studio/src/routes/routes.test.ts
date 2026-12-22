@@ -108,18 +108,24 @@ describe("Studio /studio/v1 routes", () => {
       // No memory record exists in this project, so the memory writes have no sample.
       ...["deleteRunMemory", "updateRunMemory"].flatMap((id) => [`${id} 200`, `${id} 409`, `${id} 422`]),
       "createRunMemory 201", "createRunMemory 409", "createRunMemory 422",
+      "listProjectMemoryRecords 200", "listProjectMemoryBlocks 200",
       // No entry here nests a workflow or map graph, so there is no namespace to read.
       "getEntrySubgraph 200",
       // No entry here declares generative UI components, so there is no component file to read.
       "getEntryUiFile 200",
       "getDeployToken 200", "getDeploy 200", "startDeploy 202", "startDeploy 400", "startDeploy 409", "startDeploy 413",
+      // A fast single-row deterministic experiment can finish before /cancel arrives, and a 500 bulk write needs fault injection.
+      "addDatasetRows 500", "cancelExperiment 200",
       // Reviewing an item another caller holds a live claim on needs a second caller.
       "reviewAnnotationQueueItem 409",
       // Deleting another actor's feedback needs a second caller.
       "addRunFeedback 409", "deleteRunFeedback 403",
       // The orchestration-script run event cap (409) needs 64 events on one run; the script-runs test exercises it.
       "appendScriptRunEvent 409",
-      "cancelRuns 503", "listThreadSubgraphCheckpoints 200", "cancelRun 202", "cancelRun 503", "putRunBreakpoints 422", "getThreadState 502", "getThreadHistory 502", "getChatSessionTranscript 200"]);
+      "cancelRuns 503", "listThreadSubgraphCheckpoints 200", "cancelRun 202", "cancelRun 503",
+      "steerRun 409", "addTeamMember 200", "addTeamMember 400", "addTeamMember 404", "addTeamMember 409",
+      "putRunBreakpoints 422", "getThreadState 502", "getThreadHistory 502", "getChatSessionTranscript 200",
+      "seedThread 200", "seedThread 502", "copyThread 422"]);
     expect(report.ok).toBe(true);
     const info = await (await fetch(`${server.url}/studio/v1/info`)).json();
     expect(info).toMatchObject({ project: { name: "routes-test", source: "manifest", entries: 4, loadErrors: 1, found: ["langgraph.json"] }, tracing: { futureAgi: "off" } });

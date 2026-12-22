@@ -427,20 +427,21 @@ import { appendFileSync } from "node:fs";
 const chunks = [];
 for await (const c of process.stdin) chunks.push(c);
 appendFileSync(${JSON.stringify(counterFile)}, "+\\n");
-await new Promise((r) => setTimeout(r, 40));
+await new Promise((r) => setTimeout(r, 120));
 appendFileSync(${JSON.stringify(counterFile)}, "-\\n");
 process.stdout.write('[{"ok":true}]\\n');
 `,
       { mode: 0o755 },
     );
     try {
-      // 12 concurrent queries with maxConnections: 2 -> total wall time ~240ms (> timeoutMs 150ms!)
+      // 12 concurrent queries with maxConnections: 2 -> total wall time >= 720ms (> timeoutMs 500ms!)
       // Timeout starts AFTER acquiring the semaphore slot, so 0 queries time out and peak <= 2.
+      // Per-subprocess budget (500ms for a 120ms sleep) tolerates Node.js startup jitter under parallel CI load.
       const client = createPsqlBridge({
         command: process.execPath,
         commandArgs: [script],
         maxConnections: 2,
-        timeoutMs: 150,
+        timeoutMs: 500,
       });
       expect(isSessionPerQueryClient(client)).toBe(true);
       const results = await Promise.all(

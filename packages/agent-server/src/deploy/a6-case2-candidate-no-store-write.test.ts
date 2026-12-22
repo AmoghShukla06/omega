@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { StudioDevStore } from "@omega/studio";
+import { StudioCronStore, StudioDevStore } from "@omega/studio";
 import { StudioClient } from "@omega/studio-protocol/client";
 import { afterEach, expect, it, vi, beforeEach } from "vitest";
 import * as serving from "../serve/agent-server.js";
@@ -94,13 +94,16 @@ it("a prepared candidate leaves the live bootstrap's store bytes untouched until
   const bootstrapIdentity = JSON.parse(String(populated.admission!.identity)) as { revision: number };
   expect(bootstrapIdentity.revision).toBe(1);
 
-  // 2. The bootstrap's only idle writer is its lease renewal (every 10s for the default 30s lease, revision-runtime.ts).
-  // Align to a renewal that has just happened so the windows below cannot straddle the next one.
+  // 2. The bootstrap has two idle writers: lease renewal (every 10s, revision-runtime.ts) and the
+  // cron-process heartbeat (every 3s, studio_cron_processes). Align to a lease renewal and pause the
+  // bootstrap's idle cron heartbeat across the quiet + candidate-prepare window so only candidate
+  // activity could touch studio.sqlite-wal; restore it before activation.
   const renewed = leaseSequence(storePath, bootstrapIdentity);
   const deadline = Date.now() + 15_000;
   while (leaseSequence(storePath, bootstrapIdentity) === renewed && Date.now() < deadline) await pause(50);
   expect(leaseSequence(storePath, bootstrapIdentity)).toBeGreaterThan(renewed);
   const aligned = Date.now();
+  const cronHeartbeat = vi.spyOn(StudioCronStore.prototype, "heartbeat").mockImplementation(() => {});
   // Quiet window: the live bootstrap alone does not change the durable bytes over a comparable interval.
   await pause(300);
   const before = await fingerprint(storePath);
@@ -145,6 +148,8 @@ it("a prepared candidate leaves the live bootstrap's store bytes untouched until
   expect(start.mock.calls[1]![0]).toHaveProperty("stage");
   expect(await fingerprint(storePath)).toEqual(before);
   expect(readAdmission(storePath)).toEqual(populated);
+
+  cronHeartbeat.mockRestore();
 
   // 4. Only the authenticated, exact activation elects the candidate; the same detector now sees the write.
   const activated = await control("activate", { method: "POST",

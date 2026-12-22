@@ -90,6 +90,9 @@ function factoryArgs(name: string, parameters: readonly string[]): unknown[] {
   if (parameters.length === 0) return [];
   if (parameters[0] === "subtasks" || parameters[0] === "recordings") return [[]];
   if (name === "echoModel") return ["renamed-billing-echo"];
+  if (name === "createClthFusionProvider") {
+    return [{ config: { model: "billing-probe", baseUrl: "https://models.example/v1", apiMode: "chat" }, sessionId: "billing-probe", fetch: noFetch }];
+  }
   if (name === "createProviderFromModel") return ["openai:billing-probe", { env: {}, fetch: noFetch, retry: false, oneKey: false }];
   if (name === "createNativeProtocolProviderFromModelSpec") return ["cohere", "cohere:billing-probe", "billing-probe", env(), { fetch: noFetch }];
   if (parameters[0] === "modelSpec") {

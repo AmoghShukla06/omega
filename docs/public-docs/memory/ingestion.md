@@ -135,7 +135,7 @@ Each call returns `{ rawRecords, factRecords }`: the screened episodic turn reco
 
 Input and binding: `packages/memory/src/ingest/types.ts:124-136`, `packages/memory/src/internal/source-position.ts:19-31`.
 
-Receipts and re-import: `packages/memory/src/ingest/pipeline.ts:411-429`, `packages/memory/src/ingest/pipeline.ts:440-442`.
+Receipts and re-import: `packages/memory/src/ingest/pipeline.ts:412-430`, `packages/memory/src/ingest/pipeline.ts:441-443`.
 
 </details>
 
@@ -150,11 +150,11 @@ Run the two-session import from a built checkout: `node --import tsx --import ./
 
 <details><summary>Source</summary>
 
-Binding and participants: `packages/memory/src/ingest/pipeline.ts:141-165`, `packages/memory/src/ingest/pipeline.ts:256-262`, `packages/memory/src/ingest/pipeline.ts:390-399`.
+Binding and participants: `packages/memory/src/ingest/pipeline.ts:142-166`, `packages/memory/src/ingest/pipeline.ts:257-263`, `packages/memory/src/ingest/pipeline.ts:391-400`.
 
-Turn validation: `packages/memory/src/ingest/types.ts:110-121`, `packages/memory/src/ingest/pipeline.ts:400-410`.
+Turn validation: `packages/memory/src/ingest/types.ts:110-121`, `packages/memory/src/ingest/pipeline.ts:401-411`.
 
-Screening and write order: `packages/memory/src/ingest/pipeline.ts:263-275`, `packages/memory/src/ingest/pipeline.ts:411-429`.
+Screening and write order: `packages/memory/src/ingest/pipeline.ts:264-276`, `packages/memory/src/ingest/pipeline.ts:412-430`.
 
 </details>
 
@@ -164,7 +164,7 @@ Omit `factWriter` to store raw turns without a model call; `factRecords` is empt
 
 <details><summary>Source</summary>
 
-Fact extraction: `packages/memory/src/ingest/pipeline.ts:220-239`, `packages/memory/src/ingest/pipeline.ts:611-628`, `packages/memory/src/ingest/pipeline.ts:644-670`, `packages/memory/src/ingest/pipeline.ts:683-691`, `packages/memory/src/ingest/conversation-facts.test.ts:215-228`.
+Fact extraction: `packages/memory/src/ingest/pipeline.ts:221-240`, `packages/memory/src/ingest/pipeline.ts:612-629`, `packages/memory/src/ingest/pipeline.ts:645-671`, `packages/memory/src/ingest/pipeline.ts:684-692`, `packages/memory/src/ingest/conversation-facts.test.ts:215-228`.
 
 </details>
 
@@ -180,9 +180,9 @@ Position also lets `turnNeighbours` serve nearby turns and `replyPromotion` pair
 
 <details><summary>Source</summary>
 
-Stored positions: `packages/memory/src/ingest/pipeline.ts:413-421`, `packages/memory/src/internal/source-position.ts:4-31`, `packages/memory/src/internal/session-summary.ts:34-54`, `packages/memory/src/stores/memory.ts:11957-11962`.
+Stored positions: `packages/memory/src/ingest/pipeline.ts:414-422`, `packages/memory/src/internal/source-position.ts:4-31`, `packages/memory/src/internal/session-summary.ts:34-54`, `packages/memory/src/stores/memory.ts:12106-12111`.
 
-Session recap: `packages/core/src/contexts.ts:163-173`, `packages/core/src/contexts.ts:204-214`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11820-11822`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:12350-12358`.
+Session recap: `packages/core/src/contexts.ts:163-173`, `packages/core/src/contexts.ts:204-214`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11969-11971`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:12499-12507`.
 
 Other position readers: `packages/memory/src/types.ts:623-644`, `packages/memory/src/types.ts:589-608`, `packages/memory/src/memory-session-groups.ts:46-65`, `packages/memory/src/memory-session-groups.ts:136-150`, `packages/memory/src/memory-rerank-learned-v1.ts:187-206`, `packages/memory/src/memory-rerank-learned-v1.ts:283-305`.
 
@@ -214,7 +214,7 @@ You supply the content. Ingestion reads no file and makes no request of its own;
 
 <details><summary>Source</summary>
 
-Validation, chunking and the hand-off are `ingestMemoryDocument` (`packages/memory/src/ingest/pipeline.ts:183-195`). The receipt is `MemoryIngestReceipt` (`packages/memory/src/ingest/types.ts:276-305`), and `stages` gains `model` only from an entity or relation a model stage produced (`packages/memory/src/ingest/pipeline.ts:325-343`).
+Validation, chunking and the hand-off are `ingestMemoryDocument` (`packages/memory/src/ingest/pipeline.ts:184-196`). The receipt is `MemoryIngestReceipt` (`packages/memory/src/ingest/types.ts:276-305`), and `stages` gains `model` only from an entity or relation a model stage produced (`packages/memory/src/ingest/pipeline.ts:326-344`).
 
 </details>
 
@@ -232,7 +232,7 @@ Every chunk carries a full copy of its document's tenant and provenance, so the 
 
 <details><summary>Source</summary>
 
-The replace loop matches `ingestDocumentIdOf(existing) === document.id && sameTenancy(existing, binding)` before any write (`packages/memory/src/ingest/pipeline.ts:311-318`), and the matched chunks are erased only after every new chunk is stored (`packages/memory/src/ingest/pipeline.ts:373`); a `put` that throws attempts to erase this ingest's new chunks before rethrowing, preserving the previous records (`packages/memory/src/ingest/pipeline.ts:581-594`); `sameTenancy` compares the whole tuple (`packages/memory/src/ingest/pipeline.ts:399-408`). The record's fields and metadata are written at `packages/memory/src/ingest/pipeline.ts:345-359` and `packages/memory/src/ingest/pipeline.ts:449-513`. The default importance is `DEFAULT_INGEST_IMPORTANCE` (`packages/memory/src/ingest/types.ts:203`), clamped at `packages/memory/src/ingest/pipeline.ts:524-529`.
+The replace loop matches `ingestDocumentIdOf(existing) === document.id && sameTenancy(existing, binding)` before any write (`packages/memory/src/ingest/pipeline.ts:964-971`), and the matched chunks are erased only after every new chunk is stored (`packages/memory/src/ingest/pipeline.ts:1042`); a `put` that throws attempts to erase this ingest's new chunks before rethrowing, preserving the previous records (`packages/memory/src/ingest/pipeline.ts:582-595`); `sameTenancy` compares the whole tuple (`packages/memory/src/ingest/pipeline.ts:400-409`). The record's fields and metadata are written at `packages/memory/src/ingest/pipeline.ts:1008-1037` and `packages/memory/src/ingest/pipeline.ts:450-514`. The default importance is `DEFAULT_INGEST_IMPORTANCE` (`packages/memory/src/ingest/types.ts:203`), clamped at `packages/memory/src/ingest/pipeline.ts:525-530`.
 
 </details>
 
@@ -244,7 +244,7 @@ For a document import, see the [tested tenant-binding example](ingestion-options
 
 <details><summary>Source</summary>
 
-`requireDocumentBinding` holds the scope-to-id table and the refusal messages (`packages/memory/src/ingest/pipeline.ts:128-155`). Missing provenance fields are refused at `packages/memory/src/ingest/pipeline.ts:169-178`.
+`requireDocumentBinding` holds the scope-to-id table and the refusal messages (`packages/memory/src/ingest/pipeline.ts:129-156`). Missing provenance fields are refused at `packages/memory/src/ingest/pipeline.ts:170-179`.
 
 </details>
 
@@ -849,7 +849,7 @@ The exception to "writes nothing": re-ingest removes the old records only after 
 
 <details><summary>Source</summary>
 
-The codes are `MemoryIngestErrorCode` (`packages/memory/src/ingest/types.ts:33-40`). The feed catches per document at `packages/memory/src/ingest/source-pull.ts:261-271`, and an error of the pull loop itself at `packages/memory/src/ingest/source-pull.ts:273-279`; the receipt is `ok` only with no failure (`packages/memory/src/ingest/source-pull.ts:291`). Re-ingest extracts every chunk first (`packages/memory/src/ingest/pipeline.ts:933-945`), finds the previous generation (`packages/memory/src/ingest/pipeline.ts:962-969`), writes chunk by chunk with a rollback on a failed `put` (`packages/memory/src/ingest/pipeline.ts:1247-1259`), and erases the old chunks last (`packages/memory/src/ingest/pipeline.ts:1040`). The store's persistability check is `assertPersistableMemoryRecord` (`packages/memory/src/stores/memory.ts:11020-11037`).
+The codes are `MemoryIngestErrorCode` (`packages/memory/src/ingest/types.ts:33-40`). The feed catches per document at `packages/memory/src/ingest/source-pull.ts:261-271`, and an error of the pull loop itself at `packages/memory/src/ingest/source-pull.ts:273-279`; the receipt is `ok` only with no failure (`packages/memory/src/ingest/source-pull.ts:291`). Re-ingest extracts every chunk first (`packages/memory/src/ingest/pipeline.ts:934-946`), finds the previous generation (`packages/memory/src/ingest/pipeline.ts:963-970`), writes chunk by chunk with a rollback on a failed `put` (`packages/memory/src/ingest/pipeline.ts:1248-1260`), and erases the old chunks last (`packages/memory/src/ingest/pipeline.ts:1041`). The store's persistability check is `assertPersistableMemoryRecord` (`packages/memory/src/stores/memory.ts:11169-11186`).
 
 </details>
 

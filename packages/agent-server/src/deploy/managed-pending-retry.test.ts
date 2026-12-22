@@ -216,7 +216,10 @@ it("the previousState closure reads the previous boot with its own credential, a
   const previousCredential = readControlCredential(root, NAME, 1);
   expect(previousCredential).toMatch(/^revision-control-/);
   await launch(18553);
-  const reads = inputs.filter(item => item.id === pending.previous.containerId && item.action === "state");
+  // Filter to the anchored previousState read (distinguishing it from the subsequent pre-cutover refresh read).
+  const reads = inputs.filter(
+    item => item.id === pending.previous.containerId && item.action === "state" && item.input.request !== undefined
+  );
   expect(reads).toHaveLength(1);
   const receipt = pending.previous.receipt;
   expect(reads[0]!.input).toMatchObject({ credential: previousCredential,

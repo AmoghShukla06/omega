@@ -433,6 +433,13 @@ export type LocalSandboxPolicy = SandboxPolicy & {
    */
   readonly extraWritablePaths?: readonly string[];
   /**
+   * Absolute directories outside `root` that read-only sandbox operations (`readFile`, `readFileBytes`)
+   * may read (for example, OS temp scratch directories). Writes, deletes, moves, and shell working
+   * directories stay confined to `root`, and the `antiLeak` rules and canonical symlink containment
+   * still apply to every read.
+   */
+  readonly extraReadOnlyPaths?: readonly string[];
+  /**
    * Protected secret paths that a confined command may read (writes stay denied), for a toolchain
    * that must read a credentials file, without turning `confineShell` off.
    *
@@ -555,6 +562,7 @@ export class LocalSandbox implements Sandbox {
   /** Always `local`. */
   readonly mode = "local" as const;
   private readonly root: string;
+  private readonly extraReadOnlyRoots: readonly string[];
   private readonly policy: LocalSandboxPolicy;
   private readonly antiLeak: SandboxAntiLeakPolicy | undefined;
   private readonly commandApproval: OmegaWorkerCommandApprovalPolicy | undefined;
@@ -577,6 +585,12 @@ export class LocalSandbox implements Sandbox {
   constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {
     this.policy = typeof rootOrPolicy === "string" ? { mode: "local", root: rootOrPolicy } : rootOrPolicy;
     this.root = path.resolve(typeof rootOrPolicy === "string" ? rootOrPolicy : ownField(rootOrPolicy, "root") ?? process.cwd());
+    const rawExtraReadOnly = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "extraReadOnlyPaths");
+    this.extraReadOnlyRoots = Array.isArray(rawExtraReadOnly)
+      ? [...new Set(rawExtraReadOnly
+          .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0 && path.isAbsolute(entry))
+          .map((entry) => path.resolve(entry)))]
+      : [];
     this.antiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
     this.commandApproval = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "commandApproval");
     effectiveSandboxMaxOutputBytes(undefined, ownField(this.policy, "maxOutputBytes"));
@@ -1004,7 +1018,7 @@ export class LocalSandbox implements Sandbox {
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
     const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpIsolation !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
-    if (mountPlan !== undefined && mountPlan.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+    if (mount?.tools !== undefined && mount.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).
       if (bridge === undefined && mountPlan === undefined) return { command: namespace.executable, args: [...namespace.args, targetCmd.command, ...targetCmd.args] };
@@ -1248,11 +1262,11 @@ export class LocalSandbox implements Sandbox {
     }));
   }
 
-  /** Reads a UTF-8 file inside the root. Throws for a path outside it or one `antiLeak` forbids. */
+  /** Reads a UTF-8 file inside the root (or an allowed read-only root). Throws for a path outside allowed roots or one `antiLeak` forbids. */
   async readFile(filePath: string): Promise<string> {
-    const resolved = this.resolveInsideRoot(filePath);
+    const { resolved, allowedRoot } = this.resolveReadablePath(filePath);
     await this.assertPathAntiLeakAllowed("read", filePath, resolved);
-    await this.assertCanonicalPathInsideRoot(filePath, resolved, true);
+    await this.assertCanonicalPathInsideAllowedRoot(filePath, resolved, allowedRoot, true);
     return readFile(resolved, "utf8");
   }
 
@@ -1515,9 +1529,9 @@ export class LocalSandbox implements Sandbox {
 
   /** Raw bytes under the same read governance as {@link readFile}, optionally bounded at I/O. */
   async readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array> {
-    const resolved = this.resolveInsideRoot(filePath);
+    const { resolved, allowedRoot } = this.resolveReadablePath(filePath);
     await this.assertPathAntiLeakAllowed("read", filePath, resolved);
-    await this.assertCanonicalPathInsideRoot(filePath, resolved, true);
+    await this.assertCanonicalPathInsideAllowedRoot(filePath, resolved, allowedRoot, true);
     if (maxBytes === undefined) return readFile(resolved);
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
       throw new Error(`Sandbox byte-read maxBytes must be a positive safe integer; received ${maxBytes}.`);
@@ -1637,9 +1651,33 @@ export class LocalSandbox implements Sandbox {
     return resolved;
   }
 
+  private resolveReadablePath(inputPath: string): { readonly resolved: string; readonly allowedRoot: string } {
+    const resolved = path.resolve(this.root, inputPath);
+    if (isPathInsideRoot(this.root, resolved)) {
+      return { resolved, allowedRoot: this.root };
+    }
+    if (path.isAbsolute(inputPath)) {
+      for (const extraRoot of this.extraReadOnlyRoots) {
+        if (isPathInsideRoot(extraRoot, resolved)) {
+          return { resolved, allowedRoot: extraRoot };
+        }
+      }
+    }
+    throw new Error(`Sandbox path escapes root: ${inputPath}`);
+  }
+
   private async assertCanonicalPathInsideRoot(requested: string, resolved: string, mustExist: boolean): Promise<void> {
+    await this.assertCanonicalPathInsideAllowedRoot(requested, resolved, this.root, mustExist);
+  }
+
+  private async assertCanonicalPathInsideAllowedRoot(
+    requested: string,
+    resolved: string,
+    allowedRoot: string,
+    mustExist: boolean
+  ): Promise<void> {
     const [canonicalRoot, canonicalTarget] = await Promise.all([
-      canonicalizeFromNearestExistingAncestor(this.root, false),
+      canonicalizeFromNearestExistingAncestor(allowedRoot, false),
       canonicalizeFromNearestExistingAncestor(resolved, false)
     ]);
     if (!isPathInsideRoot(canonicalRoot, canonicalTarget)) {

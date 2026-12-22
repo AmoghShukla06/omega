@@ -85,11 +85,23 @@ describe("CLI polish regressions (memory -h/did-you-mean, experiment flat varian
     }
   });
 
-  it("identity instructions include /theme, /model, and omega update self-help", () => {
+  it("identity instructions include /theme, all 7 theme names, /model, and omega update/rollback self-help", () => {
     const lines = identityCapabilityInstructions({ names: new Set() }).join("\n");
     expect(lines).toContain("/theme");
     expect(lines).toContain("/model");
     expect(lines).toContain("omega update");
+    expect(lines).toContain("omega update rollback");
+    for (const themeId of [
+      "future-agi",
+      "midnight-obsidian",
+      "tokyo-night",
+      "catppuccin-mocha",
+      "nord-frost",
+      "solarized-light",
+      "paper-light"
+    ]) {
+      expect(lines).toContain(themeId);
+    }
   });
 
   it("install.sh warns on PATH shadowing and names npm switch steps on refusal", () => {

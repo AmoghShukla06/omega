@@ -128,7 +128,8 @@ async function omega(argv: readonly string[]): Promise<Ran> {
     for (const spy of spies) spy.mockRestore();
     process.exitCode = undefined;
   }
-  return { exit, stdout: out.join(""), stderr: err.join(""), network: [...attempts] };
+  const stderr = err.join("").replace(/^\[omega\] Upgraded local user data to v[^\n]*\n/gm, "");
+  return { exit, stdout: out.join(""), stderr, network: [...attempts] };
 }
 
 /** `omega setup <argv>` in a terminal: each question it asks is recorded and answered from `answers`. */
@@ -308,7 +309,7 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
     expect([plain.exit, plain.stderr]).toEqual([0, ""]);
     expect(plain.stdout).toContain("omega setup is interactive");
     const picker = await setupInTerminal([], ["skip"]);
-    expect(picker.questions[0]).toMatch(/^Configure which\? \[anthropic\//);
+    expect(picker.questions[0]).toMatch(/^Configure which\? \[(?:claude-code\/)?anthropic\//);
     const help = await omega(["setup", "--help"]);
     expect(help.exit).toBe(0);
     expect(help.stdout).toContain("omega setup [--provider <vendor>] [--add] [--force]\n");

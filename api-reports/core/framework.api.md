@@ -887,6 +887,12 @@ interface AgentWorkflowNode {
 }
 
 // @public (undocumented)
+interface AgentWorkflowNode {
+    readonly history?: readonly Message[];
+    readonly maxToolCalls?: number;
+}
+
+// @public (undocumented)
 type AgentWorkflowNodeKind = "input" | "agent" | "tool" | "decision" | "wait" | "approval" | "output" | "workflow" | "map";
 
 // @public
@@ -1720,6 +1726,7 @@ interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOp
     readonly defaultMaxOutputTokens?: number;
     readonly extraBody?: JsonObject;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly id: string;
     readonly imageDetailPolicy?: "standard" | "original";
     readonly keepsTurnHints?: boolean;
@@ -1798,6 +1805,7 @@ interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOp
     readonly replayReasoningContent?: boolean;
     readonly replayReasoningRecentTurns?: number;
     readonly requestThinkingDisableExtraBody?: JsonObject;
+    readonly streamIdleTimeoutMs?: number;
     readonly streamOptions?: JsonObject | null;
     readonly strictTools?: boolean | null;
     readonly thinkingOnlyReask?: boolean;
@@ -4702,6 +4710,7 @@ interface ModelRetryOptions {
         request: ModelRequest;
     }) => void;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly resendStreamCutBeforeOutput?: boolean;
     readonly resendStreamCutRunBudget?: number;
     readonly sleep?: (ms: number) => Promise<void>;
@@ -5272,6 +5281,7 @@ export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" |
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
+    readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
@@ -7068,6 +7078,7 @@ type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "stall_reco
 class PidBudgetController {
     constructor(options?: PidBudgetControllerOptions);
     consumeFinalVerificationPrompt(_turn: number): string | undefined;
+    hasSufficientDeadlineForFinalVerification(nowMs?: number): boolean;
     hasUnverifiedMutations(): boolean;
     isHeadlessAutonomousMode(): boolean;
     markFinalVerificationCompleted(): void;
@@ -7075,6 +7086,8 @@ class PidBudgetController {
     observeTurn(observation: PidTurnObservation): void;
     planTurn(turn: number, nowMs?: number): PidTurnDecision;
     recordVerificationCheckpoint(_turn: number, passed: boolean): void;
+    remainingDeadlineMs(nowMs?: number): number | undefined;
+    shouldForceGracefulConclude(nowMs?: number): boolean;
     shouldRequestFinalVerification(): boolean;
     // (undocumented)
     snapshot(): PidBudgetTelemetrySnapshot;
@@ -7809,10 +7822,11 @@ interface RuntimeMiddleware {
         readonly output: RunOutput["content"];
     }>;
     readonly beforeModel?: (request: ModelRequest, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<ModelRequest | RuntimeMiddlewareModelLimit | RuntimeMiddlewareJump>;
-    readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit>;
+    readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit | RuntimeMiddlewareToolCallResult>;
+    readonly externalToolExecution?: boolean;
     readonly name: string;
     readonly wrapModelCall?: (request: ModelRequest, next: (request?: ModelRequest) => Promise<ModelResponse>, context: RuntimeMiddlewareContext) => Promise<ModelResponse>;
-    readonly wrapToolCall?: (call: ToolCall, next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>, context: RuntimeMiddlewareContext) => Promise<ToolResult>;
+    readonly wrapToolCall?: (call: ToolCall, next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>, context: RuntimeMiddlewareToolWrapContext) => Promise<ToolResult>;
     readonly wrapToolExecution?: (call: ToolCall, next: () => Promise<ToolResult>, context: RuntimeMiddlewareToolExecutionContext) => Promise<ToolResult>;
 }
 
@@ -7857,6 +7871,11 @@ interface RuntimeMiddlewareToolCallEdit {
 }
 
 // @public
+interface RuntimeMiddlewareToolCallResult {
+    readonly result: ToolResult;
+}
+
+// @public
 interface RuntimeMiddlewareToolExecutionContext extends RuntimeMiddlewareContext {
     readonly tool?: ToolDefinition;
 }
@@ -7873,6 +7892,11 @@ interface RuntimeMiddlewareToolResultContext extends RuntimeMiddlewareContext {
     readonly call: ToolCall;
     readonly retry?: () => Promise<ToolResult>;
     readonly signal?: AbortSignal;
+}
+
+// @public
+interface RuntimeMiddlewareToolWrapContext extends RuntimeMiddlewareContext {
+    readonly declareToolExecuted?: () => void;
 }
 
 // @public
@@ -7899,6 +7923,7 @@ interface RuntimeModelRetryOptions {
     readonly maxDelayMs?: number;
     readonly maxRetries?: number;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -8599,6 +8624,7 @@ interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions 
     readonly defaultHeaders?: Record<string, string>;
     readonly defaultPromptCacheKey?: string;
     readonly fetch?: typeof fetch;
+    readonly firstByteTimeoutMs?: number;
     readonly honorsMaxOutputTokens?: boolean;
     readonly hostedTools?: {
         readonly webSearch?: true | ResponsesWebSearchOptions;
@@ -8631,6 +8657,7 @@ interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions 
     readonly safetyIdentifier?: string;
     readonly serviceTier?: "auto" | "default" | "flex" | "priority" | "fast" | "scale" | false;
     readonly store?: boolean;
+    readonly streamIdleTimeoutMs?: number;
     readonly strictTools?: boolean | null;
     readonly supportsOriginalImageDetail?: boolean;
     readonly supportsTemperature?: boolean;

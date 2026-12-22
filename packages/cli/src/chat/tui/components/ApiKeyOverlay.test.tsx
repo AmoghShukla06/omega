@@ -49,9 +49,11 @@ describe("apiKeyOverlayAction (pure reducer)", () => {
 });
 
 describe("ApiKeyOverlay (render + masking)", () => {
-  it("keeps every rendered row within a narrow terminal", () => {
-    const frame = render(<ApiKeyOverlay theme={defaultTuiTheme} columns={40} onSubmit={() => {}} />).lastFrame() ?? "";
-    for (const line of frame.split("\n")) expect(line.length, line).toBeLessThanOrEqual(40);
+  it("keeps every rendered row within narrow terminals", () => {
+    for (const columns of [40, 20, 16]) {
+      const frame = render(<ApiKeyOverlay theme={defaultTuiTheme} columns={columns} onSubmit={() => {}} />).lastFrame() ?? "";
+      for (const line of frame.split("\n")) expect(line.length, line).toBeLessThanOrEqual(columns);
+    }
   });
 
   it("a bracketed paste stores the key itself, not `[200~<key>[201~`", async () => {

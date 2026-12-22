@@ -130,7 +130,7 @@ export function checkDeployProject(projectPath: string, buildOverrides?: BuildOv
   const overridden = buildOverrides === undefined ? undefined : parseBuildOverrides(buildOverrides);
   const build = { ...read, config: applyBuildOverrides(read.config, overridden?.overrides) };
   problems.push(...read.problems, ...(overridden?.problems ?? []));
-  let stages: StagePlan[] = [];
+  let stages: StagePlan[] = [], refusalCause: unknown;
   if (packageJson.problems.length === 0 && read.problems.length === 0 && (overridden?.problems.length ?? 0) === 0) {
     try {
       stages = planStages({
@@ -140,10 +140,10 @@ export function checkDeployProject(projectPath: string, buildOverrides?: BuildOv
       });
     } catch (error) {
       if (!(error instanceof DependencyPlanError)) throw error;
-      problems.push(...error.problems);
+      problems.push(...error.problems); refusalCause ??= error.cause;
     }
   }
-  if (problems.length > 0) throw new DeployProjectError(problems);
+  if (problems.length > 0) throw withProjectCause(new DeployProjectError(problems), refusalCause);
   const init = source.source === "fallback";
   const first = source.declarations[0];
   return {
@@ -239,4 +239,9 @@ import { discoverBundleProject as discoverStudioProject } from "./project-bundle
 /** `Entry "<id>"`, the id shown only in the safe shown-name shape (an id may be a token pasted into the file). */
 function entryLabel(id: string): string {
   return isShownName(id) ? `Entry "${id}"` : `An entry whose id is not shown (${id.length} chars)`;
+}
+
+function withProjectCause(error: DeployProjectError, cause: unknown): DeployProjectError {
+  if (cause !== undefined) Object.defineProperty(error, "cause", { value: cause, configurable: true, writable: true });
+  return error;
 }

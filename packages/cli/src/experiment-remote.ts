@@ -22,6 +22,8 @@ function object(value: unknown): value is Record<string, unknown> { return value
 // ownField also reads non-Object prototypes; a reply field must be the object's own property.
 export function field(value: unknown, key: string): unknown { return object(value) && Object.hasOwn(value, key) ? ownField(value, key) : undefined; }
 export function experimentId(value: unknown): value is string { return typeof value === "string" && regExpTest(/^[A-Za-z0-9_-]{1,128}(?![\s\S])/, value); }
+/** Studio entry ids: STUDIO_ENTRY_ID_PATTERN in packages/studio-protocol/src/manifest.ts. */
+export function studioEntryId(value: unknown): value is string { return typeof value === "string" && regExpTest(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?![\s\S])/, value); }
 function strings(value: unknown, keys: readonly string[]): boolean { return keys.every((key) => typeof field(value, key) === "string"); }
 function rows(value: unknown, check: (row: unknown) => boolean): value is unknown[] { return Array.isArray(value) && value.every(check); }
 // JSON.parse turns 1e400 into Infinity, which --json would print as null: refuse any non-finite number anywhere in a reply.

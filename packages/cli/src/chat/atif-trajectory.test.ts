@@ -1,0 +1,330 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chatCommand } from "../chat-command.js";
+import {
+  ATIF_LICENSE,
+  ATIF_SCHEMA_VERSION,
+  resolveAtifPath,
+  resolveLaunchReasoningEffort,
+  resolvePositiveIntLaunchOption,
+} from "./atif-trajectory.js";
+
+describe("atif-trajectory", () => {
+  let workspace: string;
+  beforeEach(() => {
+    workspace = mkdtempSync(join(tmpdir(), "omega-atif-unit-"));
+    vi.stubEnv("HOME", workspace);
+    vi.stubEnv("OMEGA_HOME", join(workspace, ".omega-home"));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  it("resolves CLI flags and env variables cleanly", () => {
+    expect(resolveAtifPath(["--atif-path", "/logs/agent/trajectory.json"], {})).toBe(
+      "/logs/agent/trajectory.json",
+    );
+    expect(resolveAtifPath([], { OMEGA_ATIF_PATH: "/tmp/t.json" })).toBe("/tmp/t.json");
+    expect(resolveAtifPath([], {})).toBeUndefined();
+
+    expect(resolveLaunchReasoningEffort(["--effort", "high"], {})).toEqual({
+      raw: "high",
+      wire: "high",
+    });
+    expect(resolveLaunchReasoningEffort(["--reasoning-effort", "low"], {})).toEqual({
+      raw: "low",
+      wire: "low",
+    });
+    expect(resolveLaunchReasoningEffort([], { OMEGA_REASONING_EFFORT: "default" })).toEqual({
+      raw: "default",
+    });
+    expect(resolveLaunchReasoningEffort([], {})).toBeUndefined();
+
+    expect(
+      resolvePositiveIntLaunchOption(["--context-window", "131072"], "--context-window", {}, [
+        "OMEGA_CONTEXT_WINDOW",
+      ]),
+    ).toBe(131072);
+    expect(
+      resolvePositiveIntLaunchOption(
+        [],
+        "--max-output-tokens",
+        { OMEGA_MAX_OUTPUT_TOKENS: "16384" },
+        ["OMEGA_MAX_OUTPUT_TOKENS"],
+      ),
+    ).toBe(16384);
+  });
+
+  it("emits valid ATIF-v1.6 trajectory from shipped omega chat over gateway with reasoning_effort, max_tokens, tool calls, observations, per-turn usage, and USD cost", async () => {
+    const outPath = join(workspace, "logs", "agent", "trajectory.json");
+    const wireBodies: Record<string, unknown>[] = [];
+    let callCount = 0;
+
+    const mockFetch: typeof fetch = async (_url, init) => {
+      callCount += 1;
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      wireBodies.push(body);
+      const streamRequested = body.stream === true;
+
+      if (callCount === 1) {
+        // First LLM turn: emit reasoning + tool call to write hello.txt
+        if (streamRequested) {
+          const chunks = [
+            {
+              id: "chatcmpl-1",
+              object: "chat.completion.chunk",
+              model: "deepseek-ai/DeepSeek-V4.1-Flash",
+              choices: [
+                {
+                  index: 0,
+                  delta: {
+                    role: "assistant",
+                    reasoning_content: "Plan: create hello.txt using write_file.",
+                    content: "Creating hello.txt.",
+                  },
+                  finish_reason: null,
+                },
+              ],
+            },
+            {
+              id: "chatcmpl-1",
+              object: "chat.completion.chunk",
+              model: "deepseek-ai/DeepSeek-V4.1-Flash",
+              choices: [
+                {
+                  index: 0,
+                  delta: {
+                    tool_calls: [
+                      {
+                        index: 0,
+                        id: "call_write_1",
+                        type: "function",
+                        function: {
+                          name: "file_write",
+                          arguments: JSON.stringify({
+                            path: "hello.txt",
+                            content: "Hello World\n",
+                          }),
+                        },
+                      },
+                    ],
+                  },
+                  finish_reason: "tool_calls",
+                },
+              ],
+            },
+            {
+              id: "chatcmpl-1",
+              object: "chat.completion.chunk",
+              model: "deepseek-ai/DeepSeek-V4.1-Flash",
+              choices: [],
+              usage: {
+                prompt_tokens: 1200,
+                completion_tokens: 80,
+                total_tokens: 1280,
+                prompt_tokens_details: { cached_tokens: 400 },
+                cost: 0.00038,
+              },
+              agentcc_metadata: { cost: 0.00038 },
+            },
+          ];
+          const sse =
+            chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n";
+          return new Response(sse, {
+            status: 200,
+            headers: { "content-type": "text/event-stream", "x-cost-usd": "0.00038" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            id: "chatcmpl-1",
+            object: "chat.completion",
+            model: "deepseek-ai/DeepSeek-V4.1-Flash",
+            choices: [
+              {
+                index: 0,
+                message: {
+                  role: "assistant",
+                  reasoning_content: "Plan: create hello.txt using write_file.",
+                  content: "Creating hello.txt.",
+                  tool_calls: [
+                    {
+                      id: "call_write_1",
+                      type: "function",
+                      function: {
+                        name: "file_write",
+                        arguments: JSON.stringify({ path: "hello.txt", content: "Hello World\n" }),
+                      },
+                    },
+                  ],
+                },
+                finish_reason: "tool_calls",
+              },
+            ],
+            usage: {
+              prompt_tokens: 1200,
+              completion_tokens: 80,
+              total_tokens: 1280,
+              prompt_tokens_details: { cached_tokens: 400 },
+              cost: 0.00038,
+            },
+            agentcc_metadata: { cost: 0.00038 },
+          }),
+          { status: 200, headers: { "content-type": "application/json", "x-cost-usd": "0.00038" } },
+        );
+      }
+
+      // Second LLM turn: final answer
+      if (streamRequested) {
+        const chunks = [
+          {
+            id: "chatcmpl-2",
+            object: "chat.completion.chunk",
+            model: "deepseek-ai/DeepSeek-V4.1-Flash",
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content: "Done: wrote Hello World to hello.txt." },
+                finish_reason: "stop",
+              },
+            ],
+          },
+          {
+            id: "chatcmpl-2",
+            object: "chat.completion.chunk",
+            model: "deepseek-ai/DeepSeek-V4.1-Flash",
+            choices: [],
+            usage: {
+              prompt_tokens: 1500,
+              completion_tokens: 40,
+              total_tokens: 1540,
+              prompt_tokens_details: { cached_tokens: 1100 },
+              cost: 0.000415,
+            },
+            agentcc_metadata: { cost: 0.000415 },
+          },
+        ];
+        const sse =
+          chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n";
+        return new Response(sse, {
+          status: 200,
+          headers: { "content-type": "text/event-stream", "x-cost-usd": "0.000415" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl-2",
+          object: "chat.completion",
+          model: "deepseek-ai/DeepSeek-V4.1-Flash",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "Done: wrote Hello World to hello.txt." },
+              finish_reason: "stop",
+            },
+          ],
+          usage: {
+            prompt_tokens: 1500,
+            completion_tokens: 40,
+            total_tokens: 1540,
+            prompt_tokens_details: { cached_tokens: 1100 },
+            cost: 0.000415,
+          },
+          agentcc_metadata: { cost: 0.000415 },
+        }),
+        { status: 200, headers: { "content-type": "application/json", "x-cost-usd": "0.000415" } },
+      );
+    };
+
+    let stdout = "";
+    const code = await chatCommand(
+      [
+        "--backend",
+        "gateway",
+        "--model",
+        "deepseek-ai/DeepSeek-V4.1-Flash",
+        "--effort",
+        "high",
+        "--context-window",
+        "131072",
+        "--max-output-tokens",
+        "16384",
+        "--trust-directory",
+        "trusted",
+        "--dangerously-allow-all-tools",
+        "--no-tui",
+        "--no-onboarding",
+        "--no-learning",
+        "--verify-gate",
+        "off",
+        "--atif-path",
+        outPath,
+        "--json",
+        "--events",
+        "Create hello.txt with Hello World",
+      ],
+      {
+        workspace,
+        isTty: false,
+        stdin: Readable.from([]),
+        stdout: {
+          write: (s) => {
+            stdout += s;
+            return true;
+          },
+        },
+        fetch: mockFetch,
+        env: {
+          ...process.env,
+          HOME: workspace,
+          OMEGA_HOME: join(workspace, ".omega-home"),
+          OMEGA_MODEL_BASE_URL: "http://127.0.0.1:18080/v1",
+          OMEGA_MODEL_API_KEY: "hlb-sandbox-dummy-key",
+        },
+      },
+    );
+
+    expect(code, stdout).toBe(0);
+    expect(existsSync(join(workspace, "hello.txt"))).toBe(true);
+    expect(readFileSync(join(workspace, "hello.txt"), "utf8")).toBe("Hello World\n");
+
+    // Verify wire request honored --effort high and --max-output-tokens 16384
+    expect(wireBodies.length).toBeGreaterThanOrEqual(2);
+    expect(wireBodies[0]!.reasoning_effort).toBe("high");
+    expect(wireBodies[0]!.max_tokens).toBe(16384);
+
+    // Verify ATIF-v1.6 trajectory.json
+    const raw = readFileSync(outPath, "utf8");
+    expect(raw).not.toContain("hlb-sandbox-dummy-key");
+    const traj = JSON.parse(raw);
+    expect(traj.schema_version).toBe(ATIF_SCHEMA_VERSION);
+    expect(traj.agent.name).toBe("omega");
+    expect(traj.agent.model_name).toBe("deepseek-ai/DeepSeek-V4.1-Flash");
+    expect(traj.agent.extra.license).toBe(ATIF_LICENSE);
+    expect(traj.steps.length).toBeGreaterThanOrEqual(3);
+    expect(traj.steps[0]).toMatchObject({
+      step_id: 1,
+      source: "user",
+      message: "Create hello.txt with Hello World",
+    });
+    expect(traj.steps[1]).toMatchObject({
+      step_id: 2,
+      source: "agent",
+      model_name: "deepseek-ai/DeepSeek-V4.1-Flash",
+      reasoning_effort: "high",
+      metrics: { prompt_tokens: 1200, completion_tokens: 80, cached_tokens: 400 },
+    });
+    expect(traj.steps[1].tool_calls?.[0]?.function_name).toBe("file_write");
+    expect(traj.steps[1].observation?.results?.[0]?.source_call_id).toBe("call_write_1");
+    expect(traj.final_metrics.total_prompt_tokens).toBeGreaterThanOrEqual(2700);
+    expect(traj.final_metrics.total_completion_tokens).toBeGreaterThanOrEqual(120);
+    expect(traj.final_metrics.total_cached_tokens).toBeGreaterThanOrEqual(1500);
+    expect(traj.final_metrics.total_steps).toBe(traj.steps.length);
+    expect(traj.final_metrics.total_cost_usd).toBeGreaterThan(0);
+  });
+});

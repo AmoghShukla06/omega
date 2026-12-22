@@ -115,7 +115,7 @@ export async function main(workspace = process.cwd()) {
 
 <details><summary>Source</summary>
 
-`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:909-923`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:6739-6747`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1704-1732`, `packages/core/src/worker-command-approval.ts:306`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:202`, `packages/core/src/baseline-bash-tools.ts:228-256`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:658`).
+`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:923-937`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:6777-6785`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1742-1770`, `packages/core/src/worker-command-approval.ts:306`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:202`, `packages/core/src/baseline-bash-tools.ts:228-256`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:659`).
 
 </details>
 
@@ -173,13 +173,13 @@ CI builds this sandbox and checks its file rules. The Docker test under [When to
 
 <details><summary>Source</summary>
 
-Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2067-2109`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6776-6778`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2793-2800`). The field is optional (`packages/core/src/sandbox.ts:1895-1896`); without it, the constructor resolves `docker` from `PATH` (`packages/core/src/sandbox.ts:2778-2792`, `packages/core/src/sandbox.ts:2869-2899`).
+Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2105-2147`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6814-6816`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2831-2838`). The field is optional (`packages/core/src/sandbox.ts:1933-1934`); without it, the constructor resolves `docker` from `PATH` (`packages/core/src/sandbox.ts:2816-2830`, `packages/core/src/sandbox.ts:2907-2937`).
 
 </details>
 
 > [!WARNING]
 > **Limits.**
-> - Commands can read any file your user can (except secrets under macOS confinement); only file tools stay inside `root` ([Known issues](../../help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)).
+> - Commands can read any file your user can (except secrets under macOS confinement); only file tools stay inside `root` ([Known issues](../../help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)).
 > - Off macOS, writes are unconfined: `commandApproval` inspects command lines, not child process behavior.
 > - `inheritEnv: true` exposes your full environment; otherwise commands receive `PATH`, `HOME`, temp variables, `env` and `secretEnv`.
 > - `commandApproval` refuses commands above threshold without prompting.
@@ -194,7 +194,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 <details><summary>Source</summary>
 
-The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:310-329`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2388-2392`, `packages/core/src/sandbox.ts:507-509`).
+The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:310-329`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2391-2395`, `packages/core/src/sandbox.ts:514-516`).
 
 </details>
 

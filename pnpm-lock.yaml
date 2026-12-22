@@ -12,6 +12,11 @@ overrides:
   vite: ~6.4.6
   ws@>=8.0.0 <8.23.0: 8.23.1
 
+patchedDependencies:
+  ink@6.8.0:
+    hash: 594aa81c0b8666935fb5256aeeecfad95aca69735b383d3a44b0f472b471f88b
+    path: patches/ink@6.8.0.patch
+
 importers:
 
   .:
@@ -229,7 +234,7 @@ importers:
         version: link:../studio
       ink:
         specifier: ^6.8.0
-        version: 6.8.0(@types/react@19.2.17)(react@19.2.7)
+        version: 6.8.0(patch_hash=594aa81c0b8666935fb5256aeeecfad95aca69735b383d3a44b0f472b471f88b)(@types/react@19.2.17)(react@19.2.7)
       react:
         specifier: ^19.2.7
         version: 19.2.7
@@ -4130,7 +4135,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.17
 
-  ink@6.8.0(@types/react@19.2.17)(react@19.2.7):
+  ink@6.8.0(patch_hash=594aa81c0b8666935fb5256aeeecfad95aca69735b383d3a44b0f472b471f88b)(@types/react@19.2.17)(react@19.2.7):
     dependencies:
       '@alcalzone/ansi-tokenize': 0.2.5
       ansi-escapes: 7.3.0

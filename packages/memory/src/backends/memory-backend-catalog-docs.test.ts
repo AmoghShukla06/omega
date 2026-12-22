@@ -190,13 +190,15 @@ describe("docs/memory/16-backends.md states each store's evidence exactly", () =
     expect(inCi).toHaveLength(11);
   });
 
-  it("names, for every store run by hand, the record of that run, and any linked record exists", () => {
+  it("names, for every store run by hand, the record of that run (a link, or the date of a record the page names), and any linked record exists", () => {
     const byHand = rows.filter((row) =>
       labelsOf(row).some((label) => label === "DAEMON-PROVEN" || label === "KIT-PASS(OPTDEP)" || label === "KIT-PASS(EMULATOR)")
     );
     expect(byHand).toHaveLength(20);
+    const recordDates = new Set([...page.matchAll(/\bBACKENDS-(\d{4}-\d{2}-\d{2})\.md\b/g)].map((match) => match[1]));
     const unrecorded = byHand
-      .filter((row) => !/(?:\]\([^)#]+\.md(?:#[^)]*)?\)|\b20\d{2}-\d{2}-\d{2}\b)/.test(row.provenAgainst))
+      .filter((row) => !/\]\([^)#]+\.md(?:#[^)]*)?\)/.test(row.provenAgainst) &&
+        ![...row.provenAgainst.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].some(([date]) => recordDates.has(date)))
       .map((row) => row.name);
     expect(unrecorded).toEqual([]);
     const missing = byHand.flatMap((row) =>

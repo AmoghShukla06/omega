@@ -166,19 +166,41 @@ export function collectProcessGroupMembers(rows: readonly PsProcessRow[], leader
   return [...members];
 }
 
+/** All transitive descendants of the given roots in one pre-signal process-table snapshot. */
+export function collectProcessDescendants(rows: readonly PsProcessRow[], roots: readonly number[]): number[] {
+  const rootSet = new Set(roots.filter((pid) => Number.isInteger(pid) && pid > 0));
+  const descendants = new Set<number>();
+  let parents = [...rootSet];
+  while (parents.length > 0) {
+    const parentSet = new Set(parents);
+    parents = [];
+    for (const row of rows) {
+      if (!parentSet.has(row.ppid) || rootSet.has(row.pid) || descendants.has(row.pid)) {
+        continue;
+      }
+      descendants.add(row.pid);
+      parents.push(row.pid);
+    }
+  }
+  return [...descendants];
+}
+
 function defaultKill(pid: number, signal: NodeJS.Signals | 0): void {
   process.kill(pid, signal);
 }
 
 /**
- * SIGTERM the given process groups, wait the grace period, SIGKILL any group with survivors.
- * `killedProcesses` counts the group members alive when SIGTERM landed — every one of them is
- * either dead by the grace check or covered by the uncatchable SIGKILL, so the count is honest.
+ * SIGTERM the given process groups and their detached descendants, wait the grace period, then
+ * SIGKILL any survivor. `descendantPids` is a pre-signal snapshot: it closes the POSIX gap where a
+ * child calls `setsid` and escapes its parent's process group before Esc reaches the group.
+ * `killedProcesses` counts every targeted pid alive when SIGTERM landed — every one is either dead
+ * by the grace check or covered by the uncatchable SIGKILL, so the count is honest.
  */
 export async function killProcessGroups(
   leaders: readonly number[],
   rows: readonly PsProcessRow[],
-  io: KillTreeIo = {}
+  io: KillTreeIo = {},
+  descendantPids: readonly number[] = []
 ): Promise<KillTreeResult> {
   const kill = io.kill ?? defaultKill;
   const sleep = io.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -206,15 +228,22 @@ export async function killProcessGroups(
   };
 
   const memberOf = new Map<number, number[]>();
+  const groupMembers = new Set<number>();
   for (const leader of uniqueLeaders) {
-    memberOf.set(leader, collectProcessGroupMembers(rows, [leader]));
-  }
-  const aliveBefore = new Set<number>();
-  for (const members of memberOf.values()) {
+    const members = collectProcessGroupMembers(rows, [leader]);
+    memberOf.set(leader, members);
     for (const pid of members) {
-      if (alive(pid)) {
-        aliveBefore.add(pid);
-      }
+      groupMembers.add(pid);
+    }
+  }
+  const detachedDescendants = [
+    ...new Set(descendantPids.filter((pid) => Number.isInteger(pid) && pid > 0 && !groupMembers.has(pid)))
+  ];
+  const targetedPids = [...new Set([...groupMembers, ...detachedDescendants])];
+  const aliveBefore = new Set<number>();
+  for (const pid of targetedPids) {
+    if (alive(pid)) {
+      aliveBefore.add(pid);
     }
   }
   if (aliveBefore.size === 0) {
@@ -223,6 +252,15 @@ export async function killProcessGroups(
 
   for (const leader of uniqueLeaders) {
     signalGroup(leader, "SIGTERM");
+  }
+  for (const pid of detachedDescendants) {
+    if (aliveBefore.has(pid)) {
+      try {
+        kill(pid, "SIGTERM");
+      } catch {
+        // died as part of its parent's group — the aliveness accounting decides the count.
+      }
+    }
   }
   await sleep(graceMs);
 
@@ -266,7 +304,9 @@ export async function killGovernedShellTree(opts: {
   if (targets.length === 0) {
     return { targetedGroups: 0, killedProcesses: 0, escalatedGroups: 0 };
   }
-  return killProcessGroups(targets.map((t) => t.pid), rows, io);
+  const leaders = targets.map((target) => target.pid);
+  const descendants = collectProcessDescendants(rows, leaders);
+  return killProcessGroups(leaders, rows, io, descendants);
 }
 
 /** Convenience for the `/processes` snapshot: the live governed shell children (no hint filter). */

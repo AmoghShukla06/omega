@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
@@ -50,6 +53,29 @@ const OPTIONS: readonly TuiModelOption[] = [
 const flat = (frame: string | undefined): string => (frame ?? "").replace(/\x1b\[[0-9;]*m/g, "").replace(/[│\s]+/g, " ");
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 const pause = (ms = 60): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+function authTestEnv(): { readonly env: NodeJS.ProcessEnv; readonly root: string } {
+  const root = mkdtempSync(path.join(tmpdir(), "omega-auth-live-switch-"));
+  const env = { OMEGA_HOME: path.join(root, "omega-home") } as NodeJS.ProcessEnv;
+  mkdirSync(env.OMEGA_HOME!, { recursive: true });
+  const credential = (provider: string, label: string) => ({
+    provider,
+    label,
+    authMethod: "api_key",
+    accessToken: `test-token-${provider}`,
+    connectedAt: "2026-12-18T00:00:00.000Z",
+    updatedAt: "2026-12-18T00:00:00.000Z"
+  });
+  writeFileSync(path.join(env.OMEGA_HOME!, "auth.json"), JSON.stringify({
+    schemaVersion: 2,
+    activeProvider: "future-agi",
+    providers: {
+      "future-agi": credential("future-agi", "Future AGI Gateway"),
+      openai: credential("openai", "OpenAI")
+    }
+  }));
+  return { env, root };
+}
 
 /** A scripted controller: a key saved for a vendor makes its switch succeed; every call is recorded. */
 function scriptedController(options: readonly TuiModelOption[] = OPTIONS): ChatTuiController & {
@@ -207,6 +233,76 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     stdin.write("\r");
     await vi.waitFor(() => expect(controller.completeOnboarding).toHaveBeenCalledWith("together"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ setup complete — saved your together API key."));
+  });
+});
+
+describe("/auth provider changes rebind the current TUI session", () => {
+  it("calls the live controller and reports a session switch only after it succeeds", async () => {
+    const { env, root } = authTestEnv();
+    try {
+      const controller = scriptedController([
+        { vendor: "openai", label: "OpenAI", defaultModel: "gpt-4o", configured: true, via: "env" },
+      ]);
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} env={env} detectReusableLogins={NO_SAVED_LOGIN} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, "/auth");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Multi-Provider Auth & Subscription Keyring"));
+      stdin.write("j");
+      stdin.write("\r");
+      await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("openai"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ Active provider switched to openai for this session"));
+      expect(lastFrame() ?? "").not.toContain("new sessions");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not claim a live switch when the controller rejects it", async () => {
+    const { env, root } = authTestEnv();
+    try {
+      const controller = scriptedController([
+        { vendor: "openai", label: "OpenAI", defaultModel: "gpt-4o", configured: true, via: "env" },
+      ]);
+      controller.switchModel.mockResolvedValue({ ok: false, reason: "OpenAI is unavailable in this session." });
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} env={env} detectReusableLogins={NO_SAVED_LOGIN} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, "/auth");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Multi-Provider Auth & Subscription Keyring"));
+      stdin.write("j");
+      stdin.write("\r");
+      await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("openai"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("current session unchanged"));
+      expect(lastFrame() ?? "").toContain("OpenAI is unavailable in this session.");
+      expect(lastFrame() ?? "").not.toContain("✓ Active provider switched to openai for this session");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("states that the keyring choice is for new sessions when no live switch exists", async () => {
+    const { env, root } = authTestEnv();
+    try {
+      const controller = scriptedController([
+        { vendor: "openai", label: "OpenAI", defaultModel: "gpt-4o", configured: true, via: "env" },
+      ]);
+      Reflect.deleteProperty(controller, "switchModel");
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={STATUS} columns={110} env={env} detectReusableLogins={NO_SAVED_LOGIN} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, "/auth");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Multi-Provider Auth & Subscription Keyring"));
+      stdin.write("j");
+      stdin.write("\r");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("applies to new sessions"));
+      expect(lastFrame() ?? "").toContain("current session unchanged");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

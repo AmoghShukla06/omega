@@ -1,5 +1,5 @@
 {
-  "$comment": "Versioned source of truth for headline sealed internal December 2026 evaluation figures published in README.md and synced with the product site. Checked by scripts/check-benchmark-claims.mjs.",
+  "$comment": "Versioned source of truth for headline sealed internal December 2026 evaluation figures published in README.md and synced with the product site. Checked against release/benchmark-claims.sha256 by scripts/check-benchmark-claims.mjs.",
   "schemaVersion": 1,
   "date": "2026-12-14",
   "status": "sealed-internal-evaluation-not-independently-audited",
@@ -9,8 +9,8 @@
       "name": "Terminal-Bench 4.1",
       "headline": "65.15%",
       "counts": "43/66",
-      "model": "claude-opus-5-5",
-      "cohort": "66/66 official Harbor tasks (sealed v60-k1 single-pass 43/66 = 65.15% strict ITT; 43/65 = 66.15% excl. 1 zero-call preflight timeout)",
+      "model": "gpt-6.2-astra + claude-opus-5-5 (dual-family multi-model)",
+      "cohort": "66/66 official Harbor tasks (sealed v60-k1 single-run multi-model: dual-family gpt-6.2-astra + claude-opus-5-5, fallback claude-fable-5-2, grok-4.7; 43/66 = 65.15% strict ITT; 43/65 = 66.15% excl. 1 zero-call preflight timeout; exploratory 48/66 = 72.73% is a best-of union of 2 runs — this run plus a retry of failed tasks only — not single-run or single-model)",
       "scope": "oss-runtime"
     },
     {
@@ -82,7 +82,7 @@
       "headline": "0.7699",
       "counts": null,
       "model": "claude-opus-5-5",
-      "cohort": "claude-opus-5-5 Virtual MCP 0.7699 (-82.04% prompt tokens); gpt-6.3-astra v11 96/96 paired ablation OFF 0.6681 -> ON 0.7111 (+0.0430, 69W/3T/24L, p = 2.59e-8, -73.82% prompt tokens, -65.71% tool calls)",
+      "cohort": "claude-opus-5-5 Virtual MCP v3.1 0.7699 on 90 runnable of 104 official tasks (8 U.S. NPS-key tasks excluded; non-official gpt-4o judge, official uses o4-mini; -82.04% prompt tokens); gpt-6.3-astra v11 96/96 paired ablation OFF 0.6681 -> ON 0.7111 (+0.0430, 69W/3T/24L, p = 2.59e-8, -73.82% prompt tokens, -65.71% tool calls)",
       "scope": "oss-runtime"
     },
     {
@@ -92,7 +92,7 @@
       "counts": "24/24",
       "model": "TrajectDB v1.4.0 parity cohort vs unreleased ClickHouse master 26.12.1.1499",
       "cohort": "24-query, 10.34M spans, Hot SSD (1.94× per-query median, 1.44× P50, 2.16× P95 excl. A5/A6; 138.6× tail P95 needle footnote only)",
-      "scope": "a separate Apache-2.0 project in its own repository (future-agi/trajectdb); Omega ships a client"
+      "scope": "public-apache-2-0-companion-engine-v1-12-0"
     },
     {
       "id": "longmemeval-s",
@@ -100,7 +100,7 @@
       "headline": "98.60%",
       "counts": "493/500",
       "model": "claude-opus-5-5",
-      "cohort": "500/500 Omega Memory opt-in reconstructive=true: primary claude-opus-5-5 493/500 (98.60% J1 / 98.80% J2); Dec-14 gpt-6.3-astra (2,213/2,213 100% pure) matched ablation OFF 74/500 (14.80% J1) / 75/500 (15.00% J2) -> ON 468/500 (93.60% J1 & J2, +78.80 pp, 396W/2L, McNemar p = 2.46e-115)",
+      "cohort": "500/500 Omega Memory opt-in reconstructive=true (proxy judges gpt-6.2-sol J1 / gpt-6.2-astra J2; official judge is gpt-4o-2024-08-06): primary claude-opus-5-5 493/500 (98.60% J1 / 98.80% J2); claude-haiku-5-5 matched ablation recency-window OFF 83/500 (16.60% J1; 14,129 mean tokens vs 17,499 ON, not full-context) -> ON 477/500 (95.40% J1, +78.80 pp, p = 8.26e-114); Dec-14 gpt-6.3-astra (2,213/2,213 100% pure) matched ablation recency-window OFF 74/500 (14.80% J1) / 75/500 (15.00% J2; truncated to 48,000 chars / ~8.7K mean tokens, not full-context) -> ON 468/500 (93.60% J1 & J2, +78.80 pp, 396W/2L, McNemar p = 2.46e-115)",
       "scope": "oss-omega-memory-opt-in"
     },
     {
@@ -108,17 +108,17 @@
       "name": "BEAM 10M",
       "headline": "75.74%",
       "counts": "200/200",
-      "model": "claude-opus-5-5",
-      "cohort": "200/200, 115.68M tokens, GPT-5.6 Luna judge: claude-opus-5-5 Omega Memory v5.5 75.74% Partial / 72.12% Strict (443.5x compression); gpt-6.3-astra v6.0 66.98% Partial / 63.28% Strict (580.4x compression)",
+      "model": "claude-opus-5-5 + claude-sonnet-5-5 (2-model scout/zoom)",
+      "cohort": "200/200, 115.68M tokens, non-official proxy triple judges gpt-5.6-luna / gpt-6-luna / claude-sonnet-4-6 (official BEAM judge is gpt-4.1-mini; not directly comparable across judges to published gpt-4.1-mini refs such as Mastra OM 66.4% or Graphon 73.0%): Omega Memory v5.5 (2-model: claude-opus-5-5 answerer + claude-sonnet-5-5 scout/zoom) 75.74% Partial / 72.12% Strict (gpt-5.6-luna), 74.76% / 70.66% (gpt-6-luna), 74.50% / 69.78% (claude-sonnet-4-6; 443.5x compression); gpt-6.3-astra v6.0 66.98% Partial / 63.28% Strict (580.4x compression)",
       "scope": "oss-omega-memory-opt-in"
     },
     {
       "id": "tau2-bench",
       "name": "tau2-bench v1.0.1",
       "headline": "91.37%",
-      "counts": "2,224",
+      "counts": "1,540 paired eps (770/arm, mixed k=4/4/1)",
       "model": "claude-opus-5-5",
-      "cohort": "full 3 domains macro pass^1 (micro 90.79% pass^1 / 83.68% pass^4)",
+      "cohort": "full 3 domains macro pass^1 under non-official gpt-5.6-sol low UserSim (official taubench.com uses gpt-5.2) with mixed k=4/4/1 (Airline k=4 87.50%, Retail k=4 88.38%, Telecom k=1/t=0 98.25%; prior aggregate ref 90.79% pass^1 / 83.68% pass^4)",
       "scope": "oss-runtime"
     },
     {
@@ -136,7 +136,7 @@
       "headline": "99.56%",
       "counts": "224/225",
       "model": "claude-opus-5-5",
-      "cohort": "official --tries 2 (217/225 blind; 94.67% 213/225 zero-hidden-test RSI)",
+      "cohort": "official --tries 2 (217/225 blind; 94.67% 213/225 zero-hidden-test evolutionary run, +1 task vs matched 212/225 seed, NS)",
       "scope": "oss-runtime"
     },
     {

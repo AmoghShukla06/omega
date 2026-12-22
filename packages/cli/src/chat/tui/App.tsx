@@ -8,6 +8,7 @@ import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } fro
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
+import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js";
 import { FULLSCREEN_WHEEL_ROWS, useFullscreenTranscript } from "./use-fullscreen-transcript.js";
@@ -81,7 +82,7 @@ import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
-import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
+import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
@@ -122,6 +123,7 @@ import {
   bindingMatches,
   describeTuiKeymap,
   fileTuiKeymapStore,
+  metaChordActs,
   resolveTuiKeymap,
   type TuiKeymapStore
 } from "./keymap.js";
@@ -219,7 +221,7 @@ import {
   notifySettingsFilePath,
   type NotifySettingsStore,
 } from "../notify-sinks.js";
-import { createTuiTurnQueue, formatQueuePreviewFooter, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
+import { createTuiTurnQueue, formatQueuePreviewFooter, formatTuiTurnQueueAddRefusal, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
 import { tuiMcpToggleOf } from "./mcp-toggle.js";
 import {
   parseSteerCommand,
@@ -259,6 +261,11 @@ import {
   type CopyDelivery,
   type TranscriptSource,
 } from "./transcript-source.js";
+
+/** Ink flushes a lone trailing ESC in its own immediate; submit only after that immediate runs. */
+export function deferControllerSubmitUntilInkFlush(submit: () => void): void {
+  queueMicrotask(() => { setImmediate(submit); });
+}
 
 const BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
 const BRACKETED_PASTE_DISABLE = "\x1b[?2004l";
@@ -319,7 +326,7 @@ export interface ChatAppProps {
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** Backend slash-command bridge (real registry). Injectable for tests; defaults to the live bridge. */
-  readonly dispatchBackend?: (command: string) => Promise<string>;
+  readonly dispatchBackend?: (command: string, signal?: AbortSignal) => Promise<string>;
   /**
    * I3 — Ctrl-G "edit the draft in $EDITOR" round-trip. Injectable for tests; defaults to the real
    * {@link editLineInEditor} (temp file + $VISUAL/$EDITOR on the TTY, fail-soft to the unchanged line).
@@ -352,6 +359,14 @@ export interface ChatAppProps {
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
   readonly motionOverride?: MotionLevel;
+  /** Reports a render crash; the presentation boundary uses its first call for one in-session reset. */
+  readonly onRenderCrash?: (detail: string, error?: unknown, recoverable?: boolean) => void;
+}
+
+interface AppBridgeTicket {
+  readonly generation: number;
+  readonly controller: AbortController;
+  readonly claimsBusy: boolean;
 }
 
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
@@ -426,7 +441,7 @@ function uniqueTuiMessage(message: TuiMessage, usedIds: Set<string>): TuiMessage
  *  fallback) there is nothing to keep, and its internal provider name must never be shown as a model. */
 function modelKeptLine(status: TuiStatus, modelId: string): string {
   return status.keylessFallback === true
-    ? "no model connected — /login or /model <vendor> <model> to choose one"
+    ? "offline echo — /login or /model <vendor> <model> to choose one"
     : `model unchanged — kept ${modelId}`;
 }
 
@@ -555,7 +570,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -1091,6 +1106,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const queuedCount = queuedItems.length;
   // Live mirror of busy, so the (once-registered) scheduled-fire handler can decide enqueue-vs-run without stale state.
   const busyRef = useRef(false);
+  const bridgeGenerationRef = useRef(0);
+  const bridgeTicketsRef = useRef(new Set<AppBridgeTicket>());
+  const bridgeBusyOwnerRef = useRef<AppBridgeTicket | undefined>(undefined);
   busyRef.current = state.status.busy; sessionVendorRef.current = state.status.keylessFallback === true ? "echo" : (state.status.vendor ?? "echo"); // `/model edit <id>` edits this provider's model (on echo, gateway or vertex, --provider names one)
   // `/rewind` · `/checkpoint` · `/delete confirm` rewrite the live model history in place and settle
   // like any command. Armed when one is dispatched; the settle frame reloads the visible transcript
@@ -1284,6 +1302,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // visible transcript described two different conversations.
   const resumeSessionInTui = (id: string, options: { readonly json?: boolean } = {}): void => {
     if (refuseSessionMutationWhileBusy("/resume")) { return; }
+    cancelBridgedCommands();
     // A pending /rewind re-sync belongs to the session being left.
     pendingTranscriptReloadRef.current = undefined;
     const previousMessages = state.messages;
@@ -1477,6 +1496,41 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
 
+  const releaseBridgeBusy = (ticket: AppBridgeTicket, render = true): void => {
+    if (bridgeBusyOwnerRef.current !== ticket) {
+      return;
+    }
+    bridgeBusyOwnerRef.current = undefined;
+    controllerBusyRef.current = false;
+    if (!render) {
+      return;
+    }
+    lastBusyCtrlCRef.current = 0;
+    clearTimeout(busyCtrlCHintTimerRef.current);
+    busyCtrlCHintTimerRef.current = undefined;
+    clearTimeout(ctrlCExitHintTimerRef.current);
+    ctrlCExitHintTimerRef.current = undefined;
+    setCtrlCExitHint(false);
+    disarmCtrlCExitRef.current();
+    liveStreamStore.setStatusLabel(controller.idleStatusLabel ?? "ready");
+    dispatch({ type: "status", status: { busy: false, statusLabel: controller.idleStatusLabel ?? "ready", settledTurn: true } });
+  };
+
+  // The bridge can wait on a command that chatCommand itself cannot abort. Disown every ticket before
+  // releasing App-owned busy state; generation + membership checks below then make late settlements inert.
+  const cancelBridgedCommands = (renderBusy = true): void => {
+    bridgeGenerationRef.current += 1;
+    const tickets = [...bridgeTicketsRef.current];
+    bridgeTicketsRef.current.clear();
+    for (const ticket of tickets) {
+      ticket.controller.abort();
+    }
+    const owner = bridgeBusyOwnerRef.current;
+    if (owner !== undefined) {
+      releaseBridgeBusy(owner, renderBusy);
+    }
+  };
+
   const runBackendSlash = (command: string): void => {
     // Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,
     // output rendered by the controller's own handlers). Fallback: the fresh-session bridge (read-only).
@@ -1491,35 +1545,44 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Command-busy is not turn-busy (same rule the live controller enforces): a slash fired while a
     // turn streams runs quietly beside it — settling busy:false here would flip the HUD mid-turn and
     // the settle frame would drain the queue into a concurrent turn.
-    const claimedBusy = !busyRef.current;
-    if (claimedBusy) {
+    const ticket: AppBridgeTicket = {
+      generation: bridgeGenerationRef.current,
+      controller: new AbortController(),
+      claimsBusy: !busyRef.current,
+    };
+    bridgeTicketsRef.current.add(ticket);
+    if (ticket.claimsBusy) {
+      bridgeBusyOwnerRef.current = ticket;
       // The busy Ctrl-C exit keys on controllerBusyRef: a hung bridge command is busy work the
-      // controller's interrupt() cannot stop, so a second Ctrl-C must still be able to exit.
+      // controller's interrupt() cannot stop, so App owns an abortable busy claim for it.
       controllerBusyRef.current = true;
       liveStreamStore.setStatusLabel(`running ${command.split(/\s+/)[0]}`);
       dispatch({ type: "status", status: { busy: true, statusLabel: `running ${command.split(/\s+/)[0]}` } });
     }
-    const bridge = dispatchBackend
-      ? dispatchBackend(command)
+    const isCurrentTicket = (): boolean =>
+      bridgeGenerationRef.current === ticket.generation &&
+      bridgeTicketsRef.current.has(ticket) &&
+      !ticket.controller.signal.aborted;
+    // The real chatCommand still takes no signal, so this aborts App's wait and drops its result;
+    // the underlying command may continue until its own work finishes.
+    const bridge = Promise.resolve().then(() => dispatchBackend
+      ? dispatchBackend(command, ticket.controller.signal)
       : import("./backend-bridge.js").then((m) =>
-          m.dispatchBackendSlashCommand(command, { workspaceRoot: workspaceRoot ?? process.cwd(), ...(env !== undefined ? { env } : {}) })
-        );
+          m.dispatchBackendSlashCommand(command, { workspaceRoot: workspaceRoot ?? process.cwd(), ...(env !== undefined ? { env } : {}), signal: ticket.controller.signal })
+        ));
     void bridge
-      .then((output) => dispatch({ type: "system", text: safeTuiText(output) }))
-      .catch(() => dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") }))
+      .then((output) => {
+        if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiText(output) });
+      })
+      .catch(() => {
+        if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") });
+      })
       .finally(() => {
-        if (claimedBusy) {
-          controllerBusyRef.current = false;
-          lastBusyCtrlCRef.current = 0;
-          clearTimeout(busyCtrlCHintTimerRef.current);
-          busyCtrlCHintTimerRef.current = undefined;
-          clearTimeout(ctrlCExitHintTimerRef.current);
-          ctrlCExitHintTimerRef.current = undefined;
-          setCtrlCExitHint(false);
-          disarmCtrlCExitRef.current();
-          liveStreamStore.setStatusLabel(controller.idleStatusLabel ?? "ready");
-          dispatch({ type: "status", status: { busy: false, statusLabel: controller.idleStatusLabel ?? "ready", settledTurn: true } });
+        if (!isCurrentTicket()) {
+          return;
         }
+        bridgeTicketsRef.current.delete(ticket);
+        releaseBridgeBusy(ticket);
       });
   };
 
@@ -1571,6 +1634,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (typeof status.busy === "boolean") {
           const wasBusy = controllerBusyRef.current;
           controllerBusyRef.current = status.busy;
+          if (pendingTurnSubmitRef.current) {
+            // Any explicit controller status ends the submit-to-status window. A normal busy edge
+            // clears the optimistic paint before the real busy frame; an immediate idle edge means
+            // the controller rejected the submit without starting a turn.
+            pendingTurnSubmitRef.current = false;
+            setPendingTurnSubmit(false);
+          }
           if (wasBusy && !status.busy) {
             // Once a busy turn interrupted by Ctrl-C settles cleanly, disarm both App-level and
             // inputGuard-level double-Ctrl-C timers so a single Ctrl-C on the next turn (or back at
@@ -1681,6 +1751,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       elic?.onElicitation(undefined);
       questions?.onChange(undefined);
       streamBatcher.dispose();
+      cancelBridgedCommands(false);
       preserveDraftOnExit();
       controller.stop();
     };
@@ -1912,12 +1983,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       if (busyRef.current) {
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
-        // queued copy per fire (the queue has no cap), then drain them back-to-back. One pending
+        // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
         // coalesced into it — silently, since the first fire already announced it.
         if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return; }
-        turnQueue.add(prompt);
-        dispatch({ type: "system", text: `⏰ scheduled task queued — runs after the current turn: ${prompt}` });
+        const queued = turnQueue.add(prompt);
+        dispatch({ type: "system", text: queued.accepted
+          ? `⏰ scheduled task queued — runs after the current turn: ${prompt}`
+          : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       dispatch({ type: "system", text: `⏰ scheduled task firing: ${prompt}` });
@@ -1966,6 +2039,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     if (stopping) {
       dispatch({ type: "system", text: "⏹ approval denied (ctrl-c) — nothing ran. Stopping the turn." });
+      cancelBridgedCommands();
       if (!requestManagedControl("cancel")) {
         controller.interrupt();
         returnHeldWorkToComposer();
@@ -2014,6 +2088,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
   const exitSession = (): void => {
+    cancelBridgedCommands();
     preserveDraftOnExit();
     controller.stop();
     dispatch({ type: "exit" });
@@ -2038,6 +2113,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       return true; // clicks have no target in the transcript; nothing reaches the composer as text
     },
+    // Esc and the next key read as one Alt+key event stay Alt+key only when that chord acts;
+    // otherwise the guard delivers Esc, then the key. The LIVE draft decides (a submit in the same read
+    // has already emptied it before React repaints).
+    metaChordIsLive: (ch) => metaChordActs(ch, { composerFocused: !overlayActive, draft: liveInput(), keymap: resolvedKeymap }),
     onListenerError: (error) => {
       const text = safeTuiError("TUI-INPUT-001", "Handling that key", error);
       if (reportedInputErrorsRef.current.has(text)) { return; }
@@ -2364,11 +2443,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // ran only after some LATER turn settled — out of order, behind whatever the user typed next.
   // Deferred a microtask so the Composer's own handling of the same key can't re-set the old draft
   // over the restored text. Controllers without steering (mock/demo) keep the queue as it was.
-  const returnHeldWorkToComposer = (): void => {
+  const returnHeldWorkToComposer = (onlyIds?: ReadonlySet<number>): void => {
     if (steerController === undefined) { return; }
     const steers = steerController.takePendingSteers();
-    const queued = turnQueue.snapshot().items.map((it) => it.input);
-    if (queued.length > 0) { turnQueue.clear(); }
+    const queuedItems = turnQueue.snapshot().items;
+    const heldItems = onlyIds === undefined ? queuedItems : queuedItems.filter((item) => onlyIds.has(item.id));
+    const queued = heldItems.map((it) => it.input);
+    if (onlyIds === undefined) {
+      if (queued.length > 0) { turnQueue.clear(); }
+    } else {
+      for (const item of heldItems) { turnQueue.remove(item.id); }
+    }
     // T7 — the draft this composes with is the LIVE one. The key lands straight off the last
     // keystroke, and the flush then WRITES the composer: composing with the painted copy meant the
     // uncommitted tail was not merely left out of the restored text, it was overwritten by it.
@@ -2400,6 +2485,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // this handler still aborted the turn. Waiting one window lets the CR cancel it and lets the
   // Composer's claim (`composerEscAtRef`) land before the decision is made.
   const busyEscTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const busyEscAtRef = useRef(0);
   const cancelBusyEsc = (): void => {
     if (busyEscTimerRef.current === undefined) {
       return;
@@ -2428,16 +2514,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // before React re-renders still sees the busy:false a successful interrupt emitted, and stays put.
   const lastBusyCtrlCRef = useRef(0);
   const controllerBusyRef = useRef(initialStatus.busy === true);
+  const [pendingTurnSubmit, setPendingTurnSubmit] = useState(false);
   const busyCtrlCHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // A model submit can synchronously start setup before its first busy status reaches React. Keep
+  // the turn-owned state in refs so an Esc coalesced with that submit still interrupts the new turn.
+  const pendingTurnSubmitRef = useRef(false);
+  const pendingTurnSubmitSeqRef = useRef(0);
   useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
-  const stopTurnAndFlushHeldWork = (): void => {
+  const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
+    pendingTurnSubmitRef.current = false;
+    setPendingTurnSubmit(false);
+    cancelBridgedCommands();
+    // Return only the work that was already held when Esc arrived. A follow-up submitted after Esc
+    // belongs to the next turn and must stay queued while the interrupted turn is flushed.
+    returnHeldWorkToComposer(queuedAtEsc);
     if (!requestManagedControl("cancel")) { controller.interrupt(); }
     lastEscRef.current = 0;
     lastBusyEscAtRef.current = Date.now();
-    // W2-02 — the held work comes back into the composer, exactly as Ctrl-C returns it.
-    returnHeldWorkToComposer();
   };
 
   // Global keys when no overlay owns input: Ctrl-C / Esc interrupt an active turn (Ctrl-C exits when idle);
@@ -2465,7 +2560,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // and do not stop the turn.
     if (key.return) {
       cancelIdleEscClear();
-      cancelBusyEsc();
+      // A Return inside the window is Alt+Enter and cancels the deferred stop. Once the window has
+      // elapsed, keep the timer armed: the stop may already be due but queued behind this input.
+      if (Date.now() - busyEscAtRef.current < COMPOSER_ALT_ENTER_MS) {
+        cancelBusyEsc();
+      }
     }
     // W1-03 — alt+↑ pops the MOST RECENT queued item back into the composer for editing (its queue
     // slot is released; submitting queues it again while busy). Deferred a microtask so the composer's
@@ -2540,6 +2639,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         lastBusyCtrlCRef.current = now;
+        cancelBridgedCommands();
         if (!requestManagedControl("cancel")) { controller.interrupt(); }
         // Settle lane — Ctrl-C holds the queue exactly like Esc (see returnHeldWorkToComposer).
         returnHeldWorkToComposer();
@@ -2584,19 +2684,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // submitted message back into the composer for editing (single Esc primes the rewind).
     if (key.escape) {
       cancelIdleEscClear();
-      if (state.status.busy) {
+      if (state.status.busy || pendingTurnSubmitRef.current || controllerBusyRef.current) {
         lastEscRef.current = 0;
         const escAt = Date.now();
+        const queuedAtEsc = new Set(turnQueue.snapshot().items.map((item) => item.id));
+        busyEscAtRef.current = escAt;
         cancelBusyEsc();
         busyEscTimerRef.current = setTimeout(() => {
           busyEscTimerRef.current = undefined;
           // The Composer closed a menu / left vim INSERT with this Esc, or the turn settled on its
           // own inside the window (stopping it now would only fake an "interrupted" and pull the
           // queue back out from under the drain).
-          if (composerClaimedEscSince(escAt) || !busyRef.current) {
+          if (composerClaimedEscSince(escAt) || (!busyRef.current && !controllerBusyRef.current && !pendingTurnSubmitRef.current)) {
             return;
           }
-          stopTurnAndFlushHeldWork();
+          pendingTurnSubmitRef.current = false;
+          stopTurnAndFlushHeldWork(queuedAtEsc);
         }, COMPOSER_ALT_ENTER_MS);
         return;
       }
@@ -2700,8 +2803,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       // Not steerable: keep the text as the next turn instead of dropping it, and say so.
       dispatch({ type: "localEcho", text: display });
-      turnQueue.add(payload, display, { echoOnDrain: false });
-      dispatch({ type: "system", text: formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel) });
+      const added = turnQueue.add(payload, display, { echoOnDrain: false });
+      dispatch({ type: "system", text: added.accepted
+        ? formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel)
+        : formatTuiTurnQueueAddRefusal(added) });
       composerDraft.setPastes([]);
       queueMicrotask(composerDraft.clear);
       return;
@@ -2896,11 +3001,41 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // replace the active objective.
     const sendAsMessage = (echo: string, payload: string): void => {
       if (state.status.busy) {
-        turnQueue.add(payload, echo);
+        const queued = turnQueue.add(payload, echo);
+        if (!queued.accepted) {
+          dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) });
+        }
         return;
       }
+      // Paint the composer as busy in the same batch as the local echo. Otherwise the deferred
+      // submit briefly renders the idle prompt, and PTY drivers that wait for that prompt can send
+      // the next command while this turn is only queued on the event loop.
+      const submitSeq = ++pendingTurnSubmitSeqRef.current;
+      pendingTurnSubmitRef.current = true;
+      setPendingTurnSubmit(true);
       dispatch({ type: "localEcho", text: echo });
-      controller.submit(payload);
+      // Ink holds a trailing ESC for one turn of the event loop so it can join an Alt chord. A
+      // synchronous provider submit can keep that flush from running, causing the next letter to
+      // arrive as Alt+letter and disappear. Let Ink flush its pending escape before starting work;
+      // the pending ref keeps Esc in this submit-to-busy window an interrupt rather than an idle edit.
+      deferControllerSubmitUntilInkFlush(() => {
+        try {
+          controller.submit(payload);
+        } catch (error) {
+          dispatch({ type: "system", text: safeTuiError("TUI-TURN-001", "Starting the turn", error) });
+        } finally {
+          // The optimistic busy paint must never outlive the submit call. A started turn has already
+          // reported busy (onStatus cleared this); a refused or held submit ("Not sent — no working
+          // backend", "still starting up", managed daemon unavailable) reports only a message, and
+          // a chained controller reports busy one microtask later. Either way, end it here.
+          queueMicrotask(() => {
+            if (pendingTurnSubmitSeqRef.current === submitSeq && pendingTurnSubmitRef.current) {
+              pendingTurnSubmitRef.current = false;
+              setPendingTurnSubmit(false);
+            }
+          });
+        }
+      });
     };
     // F2 — the user accepted "send this as a message" on a line the registry did not know: it is a
     // sentence, so it bypasses every slash route below.
@@ -3040,8 +3175,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // steer: queue it (submitting here would start a SECOND turn beside that work). Not registered
       // + idle is an ordinary message, which is what the idle notice has always said.
       if (resolveSteerDisposition({ busy: state.status.busy, modelTurnSteerable: false }) === "queue") {
-        turnQueue.add(steerCmd.text, steerCmd.text, { echoOnDrain: false });
-        dispatch({ type: "system", text: formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel) });
+        const queued = turnQueue.add(steerCmd.text, steerCmd.text, { echoOnDrain: false });
+        dispatch({ type: "system", text: queued.accepted
+          ? formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel)
+          : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       dispatch({ type: "system", text: formatSteerIdleNotice() });
@@ -3178,6 +3315,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // streaming yet) it clears as it always did; beside live work it would drop the live stream.
         // `/cls` is this same clear (f0004/f0021), so its refusal quotes `/cls`.
         if (state.status.statusLabel !== STARTUP_STATUS_LABEL && refuseSessionMutationWhileBusy(command ?? "/clear")) { return; }
+        cancelBridgedCommands();
         pendingTranscriptReloadRef.current = undefined;
         clearScreen();
         liveStreamStore.clearAll();
@@ -3199,6 +3337,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Never beside live work: the running turn's stream would keep painting into the fresh screen
         // and its settle would push into the reset history (and /continue would lose its input).
         if (refuseSessionMutationWhileBusy(command ?? "/new")) { return; } // `/clear context` refuses in its own words
+        cancelBridgedCommands();
         pendingTranscriptReloadRef.current = undefined;
         // Continue-after-cancel belongs to the cancelled session, not this new one.
         controller.clearInterruptedTurn?.();
@@ -3217,6 +3356,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       interrupt: () => {
         dispatch({ type: "localEcho", text: line });
         const action = line === "/cancel" ? "cancel" : "stop";
+        cancelBridgedCommands();
         if (requestManagedControl(action)) { return; }
         if (!state.status.busy) {
           // GATE-RW-205 — /stop only stops the FOREGROUND turn; the next step names what is still
@@ -3701,8 +3841,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (state.status.busy) {
-          turnQueue.add(prompt);
-          dispatch({ type: "system", text: `⏳ queued (${turnQueue.size()}) — will run after the current turn finishes` });
+          const queued = turnQueue.add(prompt);
+          dispatch({ type: "system", text: queued.accepted
+            ? `⏳ queued (${turnQueue.size()}) — will run after the current turn finishes`
+            : formatTuiTurnQueueAddRefusal(queued) });
           return;
         }
         controller.submit(prompt);
@@ -4309,6 +4451,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
 
+  // Keep the rendered prompt busy during the one event-loop turn between Enter and the controller's
+  // first status callback. This is a paint-only guard; key ownership still reads the synchronous refs.
+  const composerBusy = state.status.busy || pendingTurnSubmit;
   const activityLineShown = state.status.busy && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
   const workflowReceipt = state.status.workflowReceipt;
   // Post-turn run report: NEVER auto-rendered after an ordinary reply. Default is one plain settled
@@ -4441,10 +4586,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const activeConfigurator = configurator !== undefined ? buildConfigurator(configurator) : undefined;
 
   return (
-    // R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
-    // flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
-    // + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript.
-    <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
+    <TuiCrashBoundary
+      recoverOnce
+      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}
+    >
+      {/* R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
+          flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
+          + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript. */}
+      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
       {fullscreen ? (
         <>
           {fullscreenTrustCeremony || compactFullscreen ? null : (
@@ -4880,8 +5029,31 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(authProvidersOverlay.statusMessage !== undefined ? { statusMessage: authProvidersOverlay.statusMessage } : {})}
           onSwitch={(pid) => {
             const res = switchActiveProvider(pid, env);
-            setAuthProvidersOverlay({
-              statusMessage: res.ok ? `✓ Active provider switched to ${pid}` : (res.error ?? `Unable to switch to ${pid}`)
+            if (!res.ok) {
+              setAuthProvidersOverlay({ statusMessage: res.error ?? `Unable to switch to ${pid}` });
+              return;
+            }
+            // `future-agi` is the persisted keyring name for the live `gateway` backend. The
+            // controller owns the actual session rebind; changing auth.json alone only affects
+            // sessions created later.
+            const liveVendor = pid === "future-agi" ? "gateway" : pid;
+            if (controller.switchModel === undefined) {
+              setAuthProvidersOverlay({
+                statusMessage: `✓ Active provider set to ${pid}; applies to new sessions (current session unchanged)`
+              });
+              return;
+            }
+            void controller.switchModel(liveVendor).then((result) => {
+              setAuthProvidersOverlay({
+                statusMessage: result.ok
+                  ? `✓ Active provider switched to ${pid} for this session`
+                  : `${pid} saved for new sessions; current session unchanged: ${safeTuiText(result.reason)}`
+              });
+            }).catch((error: unknown) => {
+              const reason = error instanceof Error ? error.message : String(error);
+              setAuthProvidersOverlay({
+                statusMessage: `${pid} saved for new sessions; current session unchanged: ${safeTuiText(reason)}`
+              });
             });
           }}
           onRefresh={(pid) => {
@@ -4942,6 +5114,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <ModelPicker
           theme={theme}
           options={state.modelOptions}
+          {...(env !== undefined ? { env } : {})}
           // F31 — `vendor` names the picker row; `providerId` is a provider INSTANCE id (the model id on
           // the OpenAI route), kept only as the fallback for controllers that do not report a vendor.
           // The implicit fallback is not a bound model: start at entry 1 even though echo is
@@ -5191,9 +5364,44 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 type: "system",
                 text: "Future AGI AI Gateway: run `omega login --device` or `omega login --api-key <key> --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
               });
+            } else if (method === "oauth-azure") {
+              if (controller.loginAzureCli === undefined) {
+                reopenAfterFailure("Azure CLI sign-in is only available in live local chat. Run `az login`, then `omega auth login --azure --reuse`.");
+                return;
+              }
+              const notice = "Azure CLI signs in with your Microsoft Entra ID session and sends a bearer token to your Azure OpenAI or AI Services resource. Usage follows your Azure subscription, resource configuration, and Microsoft terms.";
+              setTermsCard({
+                request: { vendor: "azure", notice },
+                answer: (accepted) => {
+                  if (!accepted) {
+                    dispatch({ type: "system", text: "Azure sign-in terms not acknowledged; nothing changed." });
+                    return;
+                  }
+                  dispatch({ type: "system", text: "reading your Azure CLI Entra ID session (`az account get-access-token`)..." });
+                  void controller.loginAzureCli!().then(async (r) => {
+                    const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+                    if (completed?.ok) {
+                      dispatch({ type: "onboarding", show: false });
+                      dispatch({ type: "system", text: "✓ setup complete — connected to Azure OpenAI / AI Services." });
+                      return;
+                    }
+                    if (completed !== undefined && !completed.ok) {
+                      dispatch({ type: "system", text: signInFailureText(completed.reason, safeTuiError("TUI-PROVIDER-002", "Provider setup")) });
+                      return;
+                    }
+                    if (r.ok) {
+                      await recoverOrSwitchAfterAuth(r.vendor, "✓ connected to Azure OpenAI / AI Services. Starting session...", "✓ connected to Azure OpenAI / AI Services. Switching to it...");
+                      return;
+                    }
+                    reopenAfterFailure(signInFailureText(r.reason, "Azure CLI sign-in did not complete."));
+                  }).catch(() => {
+                    reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Reading the Azure CLI sign-in"));
+                  });
+                }
+              });
             } else if (oauthMethodToVendor(method) !== undefined) {
               const vendor = oauthMethodToVendor(method)!;
-              const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? vendor;
+              const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? configuredOAuthProviderLabel(vendor) ?? vendor;
               // The vendor's own subscription/OAuth terms are acknowledged on a card first, and
               // "opening your browser" / device instructions appear only after acceptance. While the
               // browser or device step waits, one status line says so (with its elapsed time), and Esc or
@@ -5426,7 +5634,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // this user under-uses, from the live registry so nothing advertised is missing.
         <QuickHelp
           theme={theme}
-          mode={state.status.busy ? "busy" : "idle"}
+          mode={composerBusy ? "busy" : "idle"}
           history={history}
           commands={commandEntries.map((e) => ({ name: e.name, summary: e.summary }))}
           columns={cols}
@@ -5486,14 +5694,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(clipboardBinding !== undefined ? { clipboardBinding } : {})}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
-          busy={state.status.busy}
+          busy={composerBusy}
           columns={cols}
           placeholder={
             // OMEGA-QA-011 — an open question owns the composer. Saying "working… Esc to interrupt"
             // while the command is waiting on the user is the exact inversion of what is happening.
             slashQuestion !== undefined
               ? "type your answer · ⏎ submit · esc cancel"
-              : state.status.busy
+              : composerBusy
               ? `working…${queuedCount > 0 ? ` (${queuedCount} queued)` : ""} Esc or Ctrl-C to interrupt`
               : addressee !== undefined
                 ? `talking to ${addressee} · type a message (/talk all to clear)`
@@ -5524,6 +5732,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {pendingLogin.view !== undefined ? (
         <PendingLoginLine theme={theme} view={pendingLogin.view} escCancels={!vimEnabled} motion={motionLevel} />
       ) : null}
+      {/* The idle tip: above the status bar (the frame's last row), hidden while the draft holds text. */}
+      <TipsBar
+        theme={theme}
+        visible={tipsEnabled && state.status.statusline !== false && !overlayActive && rows > 12}
+        draftStore={composerDraft} turnCount={state.turnsSettled}
+        motion={motionLevel} columns={cols}
+      />
       <StatusBar
         theme={theme}
         status={effectiveStatus}
@@ -5540,15 +5755,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* W4-01 — the ambient crew strip, pinned under the status area. Only a genuine multi-agent turn
           (>1 agent) yields a model; a solo turn renders nothing (zero height). */}
       {crewStrip !== undefined ? <CrewStrip theme={theme} model={crewStrip} /> : null}
-      <TipsBar
-        theme={theme}
-        visible={tipsEnabled && state.status.statusline !== false && !overlayActive && rows > 12}
-        turnCount={state.turnsSettled}
-        motion={motionLevel}
-        columns={cols}
-      />
       </Box>{/* end of the chrome group below the live block */}
-    </Box>
+      </Box>
+    </TuiCrashBoundary>
   );
 }
 

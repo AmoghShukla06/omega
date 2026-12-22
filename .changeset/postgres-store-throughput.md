@@ -1,9 +1,0 @@
----
-"@omega/core": minor
----
-
-Changed: the harness's Postgres stores hold the event loop only for a statement's round trip and send only what changed. On localhost PostgreSQL 16 (16 vCPU), 400 operations over 100 items run at about 1,300 a second on the work queue, 1,870-1,890 on tenant leases, 795-800 on the society store and 425-435 on the process kernel with the data directory in memory, and at 420-435, 475-520, 350-355 and 265-270 with it on a persistent disk, where each commit waits for the disk. No operation took more than 10 ms. A work-queue operation is now one statement: the write checks that no other writer has stored a newer event and, when one has, returns those events in the same round trip (new optional `WorkQueueEventStore.appendIfCurrent`; the Postgres store has it on its default client). The process-kernel snapshot row holds the header and process ids, and the society snapshot row holds counts, with members, assignments and commitments one row per entry in `<snapshotsTable>_parts` and the ledger read back from the events table; each change writes only the rows that changed. Staging a process-kernel mutation no longer copies every record.
-
-Added: `queryTimeoutMs` (default 10000) on the work-queue and tenant-lease Postgres stores, and `PostgresQueryTimeoutError` from `@omega/core/harness-os-runtime`, thrown when a statement does not answer in time (the bridge then opens a new connection). `TenantLeaseStore.renewAsync` (optional; the Postgres store has it), which the tenant-lease manager's heartbeat uses so renewals do not hold the process.
-
-Upgrade: rows the earlier version wrote still load. An earlier version cannot read process-kernel or society snapshot rows this version wrote and refuses them, so roll back only with the snapshot tables restored. Catch `PostgresQueryTimeoutError` where you catch store errors: the timed-out statement may still have committed.

@@ -1,5 +1,0 @@
----
-"@omega/cli": patch
----
-
-Fixed: a browser or device sign-in in the chat TUI (ChatGPT, Claude Pro/Max, GitHub Copilot, xAI, OpenRouter and the other subscription logins) now shows one status line while it waits, for example `waiting for ChatGPT (OpenAI) browser login · 0:42 · esc cancel`. Esc on an empty prompt, or `/login cancel`, stops the wait: the callback listener closes (or device polling stops), nothing is stored, the TUI says so, and the next login can start at once. A login that runs out of time says what happened and how to try again. With no model connected, the prompt hint and the status bar say `/login to connect a model`; the `/model` picker's last row reads "＋ connect another provider" and opens the login menu; and a first run with no model, no saved route and no login to reuse opens the login menu by itself after the directory-trust card (Esc shows the setup guide, and a setup closed once still never opens on its own). A failed automatic failover names its reason in the rollback line, such as `(key rejected)`, `(out of credit)`, `(no route to that model)` or `(timed out)`, without printing the provider's error text or the key.

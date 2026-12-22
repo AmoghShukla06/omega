@@ -104,9 +104,9 @@ import { StoreDirectoryPin, StoreFileRefusedError, removeEntryNoFollowSync, stor
 import { MemoryFileKeyError, isSealedMemoryFile, memoryFileKeyId, openMemoryTombstoneSidecar, sealMemoryTombstoneSidecar, sealedMemoryFileDocumentId, sealedMemoryFileKeyId } from "./memory-file-encryption.js";
 import { MemoryFileLockError, currentMemoryFileLockKey } from "../memory-file-lock.js";
 import path from "node:path";
-import { ownField } from "../internal/own-fields.js";
+import { holdsField, ownField } from "../internal/own-fields.js"; import { MEMORY_IDENTITY_FIELDS } from "./memory-tenant-refusals.js";
 import { refuseBlockedMemoryWrites } from "./memory-store-write-gate.js";
-import { heldTombstoneAuditEntryIds, MEMORY_TOMBSTONE_AUDIT_ENTRY_IDS, memoryOperationMentionedIds, tombstoneAuditMetadata } from "./memory-audit-erasure.js"; import { erasedRecordPlace, erasureCloseAudit, erasureIdentityOf, erasureOwnDeletePlace, erasureOwnEntryWritable, noteErasedRecordPlace, type ErasureIdentity } from "./memory-audit-erasure-copy.js";
+import { heldTombstoneAuditEntryIds, MEMORY_TOMBSTONE_AUDIT_ENTRY_IDS, memoryOperationMentionedIds, tombstoneAuditMetadata } from "./memory-audit-erasure.js"; import { erasedRecordPlace, erasureCloseAudit, erasureIdentityOf, erasureOwnDeletePlace, erasureOwnEntryWritable, noteErasedRecordPlace, ERASURE_TENANT_REDACTION_GUARD, erasureCallViaTenantView, type ErasureIdentity } from "./memory-audit-erasure-copy.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { isStoreTempName, onDocumentPublished, resolveStorePathSync, resolveStoreTargetSync } from "../memory-file-durability.js";
 import type { JsonObject, MemoryRecord, MemoryScope } from "../types.js";
@@ -1500,62 +1500,21 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
 
     // delete(id) erases a tombstone for real, under the same identity rule as a live delete, so every erase path that
     // goes through the store (verifiablyDeleteMemory, the CLI, the tools) reaches the record it parked.
-    const readNonProtoField = (obj: object, key: string): { readonly present: boolean; readonly value: unknown } => {
-      if (!(key in obj)) return { present: false, value: undefined };
-      let cur: object | null = obj;
-      let foundBeforeObjectProto = false;
-      while (cur !== null && cur !== Object.prototype) {
-        if (Object.prototype.hasOwnProperty.call(cur, key)) { foundBeforeObjectProto = true; break; }
-        cur = Object.getPrototypeOf(cur);
-      }
-      if (!foundBeforeObjectProto) {
-        const desc = Object.getOwnPropertyDescriptor(obj, key);
-        if (desc === undefined) return { present: false, value: undefined };
-      }
-      return { present: true, value: (obj as Record<string, unknown>)[key] };
-    };
-    const snapshotSubObject = (raw: unknown): unknown => {
-      if (raw === null || typeof raw !== "object") return raw;
-      const out: Record<string, unknown> = Object.create(null);
-      const seen = new Set<string>();
-      let cur: object | null = raw;
-      while (cur !== null && cur !== Object.prototype) {
-        for (const key of Object.getOwnPropertyNames(cur)) {
-          if (!seen.has(key)) { seen.add(key); out[key] = (raw as Record<string, unknown>)[key]; }
-        }
-        cur = Object.getPrototypeOf(cur);
-      }
-      return Object.freeze(out);
-    };
-    const snapshotDeleteOptions = (options: MemoryDeleteOptions | undefined): MemoryDeleteOptions | undefined => {
-      if (options === null || typeof options !== "object") return options;
-      const out: Record<PropertyKey, unknown> = Object.create(null);
-      for (const key of ["allTenants", "actor", "identity", "redactContent", "signal", "lockTimeoutMs"] as const) {
-        const read = readNonProtoField(options, key);
-        if (!read.present) continue;
-        out[key] = key === "actor" || key === "identity" ? snapshotSubObject(read.value) : read.value;
-      }
-      for (const sym of Object.getOwnPropertySymbols(options)) {
-        out[sym] = (options as Record<PropertyKey, unknown>)[sym];
-      }
-      return Object.freeze(out) as MemoryDeleteOptions;
-    };
     const original = proto["delete"] as (this: StoreInternals, id: string, options?: MemoryDeleteOptions) => Promise<boolean>;
     Object.defineProperty(proto, "delete", {
       configurable: true,
       writable: true,
-      value: async function (this: StoreInternals, id: string, options?: MemoryDeleteOptions): Promise<boolean> {
-        const snapped = snapshotDeleteOptions(options);
-        bindReadLogErasedCheck(this);
+      value: async function (this: StoreInternals, id: string, given?: MemoryDeleteOptions): Promise<boolean> {
+        const options = memoryDeleteOptionsAtCall(given); bindReadLogErasedCheck(this); // read once, before the first await: a caller that changes them while this erase waits changes nothing it does
         await pinDocument(this, id); // dev/ino of the document at the start of this erase, rechecked in every locked step and before the receipt
         const release = holdId(this, id); // this erase redacts its own id and counts what it redacted; no other step does while it runs
         const tolerated = tolerateDamagedSidecar(this); // an erase runs without a damaged sidecar: it lists the id and redacts the log text it can reach
         return await runWithDeferredReceiptScrubs(async () => { try {
-          const captured = memoryCaptureDeleteCall(snapped, () => original.call(this, id, snapped)); // the gate, the options snapshot and a plain live delete, in their own order
+          const captured = memoryCaptureDeleteCall(options, () => original.call(this, id, options)); // the gate, the options snapshot and a plain live delete, in their own order
           try {
-            const answer = await eraseWithTombstone.call(this, id, snapped, captured);
+            const answer = await eraseWithTombstone.call(this, id, options, captured);
             return answer;
-          } finally { memoryDiscardHeldDeleteCall(snapped, captured.held); } // this delete's own holder, with any call it did not take
+          } finally { memoryDiscardHeldDeleteCall(options, captured.held); } // this delete's own holder, with any call it did not take
         } finally { release(); tolerated(); } });
       }
     });
@@ -2768,4 +2727,33 @@ function bindReadLogErasedCheck(store: StoreInternals): void {
   if (bridge === undefined) return;
   erasedCheckBound.add(readLog);
   bridge.setErasedCheck((id) => listedErased(store, id));
+}
+
+/**
+ * One delete's options, read once at the call into a frozen copy with no prototype, so a caller that changes them while the erase
+ * waits (for its document pin or a lock) cannot change what it deletes, logs or waits on. Each field is read as its reader on the
+ * delete path reads it, so the copy answers every later read as the options would have answered at the call: the gate's fields
+ * (`holdsField`, then `ownField`; an `identity` key that holds no object still names a caller) and, of `actor` and `identity`, only
+ * the fields the gate reads; `redactContent`, `signal` and `lockTimeoutMs` as the stores read them; and a tenant view's redaction
+ * mark wherever the erasure would find one. It checks nothing: the gate still refuses what it refuses.
+ */
+function memoryDeleteOptionsAtCall(options: MemoryDeleteOptions | undefined): MemoryDeleteOptions | undefined {
+  if (options === null || typeof options !== "object") return options;
+  const copy = Object.create(null) as Record<PropertyKey, unknown>;
+  const fieldsOf = (value: object, fields: readonly string[]): object => {
+    const held = Object.create(null) as Record<string, unknown>;
+    for (const field of fields) { const read: unknown = ownField(value, field); if (read !== undefined) held[field] = read; }
+    return Object.freeze(held);
+  };
+  for (const [key, fields] of [["allTenants", undefined], ["actor", ["agentId", "userId", "metadata"]], ["identity", MEMORY_IDENTITY_FIELDS]] as const) {
+    if (!holdsField(options, key)) continue;
+    const value: unknown = ownField(options, key);
+    copy[key] = fields === undefined || value === null || typeof value !== "object" ? value : fieldsOf(value, fields);
+  }
+  for (const key of ["redactContent", "signal", "lockTimeoutMs"] as const) {
+    const value: unknown = (options as MemoryDeleteOptions & { readonly signal?: unknown; readonly lockTimeoutMs?: unknown })[key];
+    if (value !== undefined) copy[key] = value;
+  }
+  if (erasureCallViaTenantView(options)) copy[ERASURE_TENANT_REDACTION_GUARD] = true;
+  return Object.freeze(copy) as MemoryDeleteOptions;
 }

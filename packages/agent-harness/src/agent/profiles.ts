@@ -286,8 +286,8 @@ export interface HarnessProfile {
   readonly toolLoading?: "eager" | "deferred";
   /**
    * Characters of one command's output the model sees inline: shell, terminal_exec, grep and fetch_url. Unset keeps
-   * core's defaults (shell and terminal_exec 25,000, terminal_exec stderr 15,000, grep and fetch_url 20,000). A longer
-   * shell or terminal_exec output comes back as its head (80%) and tail after a notice, and the full text is saved for
+   * core's defaults (shell and terminal_exec 10,000, terminal_exec stderr 4,000, grep and fetch_url 20,000). A longer
+   * shell or terminal_exec output comes back as its head (60%) and tail after a notice, and the full text is saved for
    * the model to read, so raising this buys a bigger first view (a long document whole), not completeness; every cut
    * output costs up to this much context.
    */

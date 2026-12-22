@@ -15,7 +15,7 @@ function slash(env: NodeJS.ProcessEnv, enabled: boolean) {
       },
     } as never,
     json: false,
-    workspaceRoot: "/tmp/omega-ome1156-no-runs",
+    workspaceRoot: "/tmp/omega-ref1156-no-runs",
     getRuns: () => (enabled ? createOrchestrationRunRegistry() : undefined),
     now: () => 5_000,
   });
@@ -98,7 +98,7 @@ describe("/scripts launch-scoped affordances", () => {
       (await import("./orchestration-script-slash.js")).createOrchestrationScriptSlashCommands({
         io: { env: {}, stdout: { write: () => true } } as never,
         json: false,
-        workspaceRoot: "/tmp/omega-ome1156-no-runs",
+        workspaceRoot: "/tmp/omega-ref1156-no-runs",
         getRuns: () => undefined,
       })[0]?.summary,
     ).toBe(

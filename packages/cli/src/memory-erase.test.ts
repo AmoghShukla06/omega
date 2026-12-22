@@ -60,7 +60,7 @@ afterAll(async () => {
 });
 
 async function scratch(): Promise<{ readonly file: string; readonly receipts: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1254-erase-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1254-erase-"));
   dirs.push(dir);
   return { file: path.join(dir, "chat-memory.json"), receipts: path.join(dir, "erase-receipts") };
 }
@@ -103,7 +103,7 @@ const approveTool: ToolApprovalHandler = () => ({ approved: true });
 /** A scripted model: "remember ..." calls the `remember` tool with the sentence; every other turn gets a set reply per question. */
 function scripted(user: string): ModelProvider {
   return {
-    id: "ome1254-scripted",
+    id: "ref1254-scripted",
     supports: ["text"],
     async generate(request: ModelRequest): Promise<ModelResponse> {
       if (request.agent.id !== CHAT_AGENT_ID) return { content: "Noted." };

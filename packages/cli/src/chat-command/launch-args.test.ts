@@ -27,6 +27,17 @@ describe("chatPromptArgument", () => {
     expect(chatPromptArgument(["--json", "  "])).toBeUndefined();
   });
 
+  it("treats every token after -- as positional prompt text, even when starting with -", () => {
+    expect(chatPromptArgument(["--json", "--events", "--", "- You are given a PyTorch state dictionary"])).toEqual({
+      text: "- You are given a PyTorch state dictionary",
+      rest: ["--json", "--events"]
+    });
+    expect(chatPromptArgument(["--json", "--", "--not-a-flag", "rest"])).toEqual({
+      text: "--not-a-flag rest",
+      rest: ["--json"]
+    });
+  });
+
   it("yields the prompt as the only line of input", async () => {
     const lines: string[] = [];
     for await (const line of singleTurnInput("hello")) {
@@ -85,13 +96,23 @@ describe.skipIf(!existsSync(bin))("omega chat --json from a script (built CLI, n
       .map((line) => JSON.parse(line) as Record<string, unknown>);
 
   it("a positional prompt is answered: one JSON turn record, exit 0", () => {
-    const result = run(["chat", "--json", "hello"]);
+    const result = run(["chat", "--json", "--backend", "echo", "hello"]);
     expect(result.status, result.stderr).toBe(0);
     const turns = records(result.stdout);
     expect(turns).toHaveLength(1);
     expect(turns[0]).toMatchObject({ turn: 1, input: "hello" });
     expect(String(turns[0]!.content)).toContain("Echo: hello");
     expect(String(turns[0]!.content)).not.toContain("/login");
+  }, 150_000);
+
+  it("--json --model echo is an explicit quiet offline choice", () => {
+    const result = run(["chat", "--json", "--model", "echo", "hello"]);
+    expect(result.status, result.stderr).toBe(0);
+    const turns = records(result.stdout);
+    expect(turns).toHaveLength(1);
+    expect(String(turns[0]!.content)).toBe("Echo: hello");
+    expect(result.stdout).not.toContain("No model is connected");
+    expect(result.stdout).not.toContain("/login to connect a model");
   }, 150_000);
 
   it("--model <vendor>:<model> with no key fails with JSON naming the key, exit 1, never echo", () => {
