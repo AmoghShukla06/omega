@@ -498,7 +498,7 @@ Selection defaults on unless the agent's retrieval policy disables it or selects
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1788-1789`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:248-270`).
+Declaration (`packages/core/src/types.ts:1788-1789`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:250-272`).
 
 </details>
 
@@ -506,7 +506,7 @@ Declaration (`packages/core/src/types.ts:1788-1789`); shell validation, timeout 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1790-1791`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:251-270`).
+Declaration (`packages/core/src/types.ts:1790-1791`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:253-272`).
 
 </details>
 
@@ -514,7 +514,7 @@ Declaration (`packages/core/src/types.ts:1790-1791`); default, validation and co
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1792-1796`); runtime propagation (`packages/core/src/runtime.ts:8143-8144`) and separate result screening (`packages/core/src/runtime.ts:10830-10844`); shell reader (`packages/core/src/baseline-bash-tools.ts:275-285`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
+Declaration (`packages/core/src/types.ts:1792-1796`); runtime propagation (`packages/core/src/runtime.ts:8143-8144`) and separate result screening (`packages/core/src/runtime.ts:10830-10844`); shell reader (`packages/core/src/baseline-bash-tools.ts:277-287`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
 
 </details>
 

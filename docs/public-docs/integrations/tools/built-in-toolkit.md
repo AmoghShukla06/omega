@@ -39,7 +39,7 @@ Give an agent tools to read, write and search files, run commands and fetch URLs
 
 <details><summary>Source</summary>
 
-The file tools call the sandbox's file operations, the extraction tools parse in-process, and `terminal_exec` calls `sandbox.run` (`packages/core/src/personal-tools.ts:452-1277`). `shell`, `grep`, `find_files` and `fetch_url` run `bash` in the sandbox, with `rg`, `grep`, `find` or `curl` (`packages/core/src/baseline-bash-tools.ts:200-587`, and `fetch_url` with its destination checks at `packages/core/src/fetch-url-tool.ts:170-337`). The default profile sets the approvals to `never` (`packages/core/src/agent-toolkit.ts:216-227`).
+The file tools call the sandbox's file operations, the extraction tools parse in-process, and `terminal_exec` calls `sandbox.run` (`packages/core/src/personal-tools.ts:452-1277`). `shell`, `grep`, `find_files` and `fetch_url` run `bash` in the sandbox, with `rg`, `grep`, `find` or `curl` (`packages/core/src/baseline-bash-tools.ts:202-603`, and `fetch_url` with its destination checks at `packages/core/src/fetch-url-tool.ts:170-337`). The default profile sets the approvals to `never` (`packages/core/src/agent-toolkit.ts:216-227`).
 
 **Run the live tests.** The examples use recorded model replies. Two live tests add a real network fetch and a real model; CI runs neither:
 
@@ -162,7 +162,7 @@ Read-only file tools carry `risk: "high"` with an approval mode of `never`. Thei
 
 <details><summary>Source</summary>
 
-The file and terminal tools are `packages/core/src/personal-tools.ts:452-1277`, with their risk and permissions from `OMEGA_BUILTIN_PERSONAL_TOOLS` (`packages/core/src/personal-tools.ts:147-184`, `packages/core/src/personal-tools.ts:1325-1360`). The shell-backed tools are `packages/core/src/baseline-bash-tools.ts:200-587`, and `fetch_url` is `packages/core/src/fetch-url-tool.ts:170-337`. `tool_search` is `packages/core/src/agent-toolkit.ts:177-202`, ranked by `packages/core/src/tool-search.ts:37-39` and `packages/core/src/tool-search.ts:89-121`; `forge_tool` is `packages/core/src/agent-toolkit.ts:113-175`, and `compose_tool` and its composites are `packages/core/src/agent-toolkit-compose.ts:41-182`, with their annotations from `packages/core/src/attached-tool-annotations.ts:52-101`.
+The file and terminal tools are `packages/core/src/personal-tools.ts:452-1277`, with their risk and permissions from `OMEGA_BUILTIN_PERSONAL_TOOLS` (`packages/core/src/personal-tools.ts:147-184`, `packages/core/src/personal-tools.ts:1325-1360`). The shell-backed tools are `packages/core/src/baseline-bash-tools.ts:202-603`, and `fetch_url` is `packages/core/src/fetch-url-tool.ts:170-337`. `tool_search` is `packages/core/src/agent-toolkit.ts:177-202`, ranked by `packages/core/src/tool-search.ts:37-39` and `packages/core/src/tool-search.ts:89-121`; `forge_tool` is `packages/core/src/agent-toolkit.ts:113-175`, and `compose_tool` and its composites are `packages/core/src/agent-toolkit-compose.ts:41-182`, with their annotations from `packages/core/src/attached-tool-annotations.ts:52-101`.
 
 </details>
 
@@ -196,14 +196,14 @@ tool_search          query*, limit
 - `file_read` returns a window of lines: `offset` is the first line (1-based) and `limit` the number of lines, 2,000 by default. A cut result gives the `nextOffset` to continue from, and `lineNumbers: true` prefixes each line with its number.
 - `file_write` writes [binary files](#binary-writes-maxbinarywritebytes).
 - `terminal_exec` takes the program in `command` and its arguments in `args`. `shell` takes a bash command line in `command`. Both accept a `cwd`, a `timeoutMs` for this call and text to send on `stdin`.
-- `grep` returns matching lines by default; `mode: "files"` returns only the paths and `mode: "count"` the matches per file. `context` adds up to 20 lines around each match, and `literal: true` searches for the pattern as plain text.
+- `grep` returns matching lines by default; `mode: "files"` returns the paths and `mode: "count"` matches per file. `context` adds up to 20 lines around each match, and `literal: true` searches plain text. Both searches skip paths `file_read` refuses.
 - `edit_file` replaces `oldString` with `newString`, which must match exactly once unless `replaceAll` is set. To change several places in one call, pass `edits`: all of them apply, or none does.
 - `fetch_url` takes a `url` and a `timeoutSec`, 30 by default.
 - `tool_search` returns the 10 best matches unless the call sets `limit`.
 
 <details><summary>Source</summary>
 
-The schemas are declared with the tools: `file_read` at `packages/core/src/personal-tools.ts:555-586`, `terminal_exec` at `packages/core/src/personal-tools.ts:1210-1228`, `grep` at `packages/core/src/baseline-bash-tools.ts:304-323`, `edit_file` at `packages/core/src/baseline-bash-tools.ts:508-532` and `fetch_url` at `packages/core/src/fetch-url-tool.ts:225-235`. The search's default limit is `packages/core/src/tool-search.ts:37`.
+The schemas are declared with the tools: `file_read` at `packages/core/src/personal-tools.ts:555-586`, `terminal_exec` at `packages/core/src/personal-tools.ts:1210-1228`, `grep` at `packages/core/src/baseline-bash-tools.ts:306-325`, `edit_file` at `packages/core/src/baseline-bash-tools.ts:524-548` and `fetch_url` at `packages/core/src/fetch-url-tool.ts:225-235`. The search's default limit is `packages/core/src/tool-search.ts:37`.
 
 </details>
 
@@ -275,7 +275,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 
 <details><summary>Source</summary>
 
-`createCoreAgentToolkit` joins the two sets at `packages/core/src/baseline-bash-tools.ts:680-693`, as `createFullAccessAgentToolkit` does before it adds its own tools (`packages/core/src/agent-toolkit.ts:229-274`), and the register functions are `packages/core/src/baseline-bash-tools.ts:674-678` and `packages/core/src/personal-tools.ts:1318-1323`. Neither factory reads `fullAccess`: each approval option replaces one tool's `on-risk` default directly (`packages/core/src/personal-tools.ts:1023`, `packages/core/src/personal-tools.ts:1111`, `packages/core/src/personal-tools.ts:1174`, `packages/core/src/personal-tools.ts:1234`, `packages/core/src/baseline-bash-tools.ts:246`, `packages/core/src/baseline-bash-tools.ts:549`, `packages/core/src/fetch-url-tool.ts:247`).
+`createCoreAgentToolkit` joins the two sets at `packages/core/src/baseline-bash-tools.ts:696-709`, as `createFullAccessAgentToolkit` does before it adds its own tools (`packages/core/src/agent-toolkit.ts:229-274`), and the register functions are `packages/core/src/baseline-bash-tools.ts:690-694` and `packages/core/src/personal-tools.ts:1318-1323`. Neither factory reads `fullAccess`: each approval option replaces one tool's `on-risk` default directly (`packages/core/src/personal-tools.ts:1023`, `packages/core/src/personal-tools.ts:1111`, `packages/core/src/personal-tools.ts:1174`, `packages/core/src/personal-tools.ts:1234`, `packages/core/src/baseline-bash-tools.ts:248`, `packages/core/src/baseline-bash-tools.ts:565`, `packages/core/src/fetch-url-tool.ts:247`).
 
 </details>
 
@@ -340,7 +340,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 
 <details><summary>Source</summary>
 
-Inherited from `packages/core/src/baseline-bash-tools.ts:60-61` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The schema and execution checks are `packages/core/src/baseline-bash-tools.ts:514-552`; preflight and partial-write reporting are `packages/core/src/baseline-bash-tools.ts:701-730`.
+Inherited from `packages/core/src/baseline-bash-tools.ts:60-61` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The schema and execution checks are `packages/core/src/baseline-bash-tools.ts:530-568`; preflight and partial-write reporting are `packages/core/src/baseline-bash-tools.ts:717-746`.
 
 </details>
 
@@ -348,7 +348,7 @@ Inherited from `packages/core/src/baseline-bash-tools.ts:60-61` by `packages/cor
 
 <details><summary>Source</summary>
 
-Inherited from `packages/core/src/baseline-bash-tools.ts:87-92` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The multi-file branch is `packages/core/src/baseline-bash-tools.ts:551-553`; snapshot creation, bounds and failure handling are `packages/core/src/baseline-bash-tools.ts:596-624`.
+Inherited from `packages/core/src/baseline-bash-tools.ts:87-92` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The multi-file branch is `packages/core/src/baseline-bash-tools.ts:567-569`; snapshot creation, bounds and failure handling are `packages/core/src/baseline-bash-tools.ts:612-640`.
 
 </details>
 
@@ -356,7 +356,7 @@ Inherited from `packages/core/src/baseline-bash-tools.ts:87-92` by `packages/cor
 
 <details><summary>Source</summary>
 
-Inherited from `packages/core/src/baseline-bash-tools.ts:93-100` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The multi-file branch is `packages/core/src/baseline-bash-tools.ts:551-553`; authorization, execution, readback and result construction are `packages/core/src/baseline-bash-tools.ts:623-660`.
+Inherited from `packages/core/src/baseline-bash-tools.ts:93-100` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The multi-file branch is `packages/core/src/baseline-bash-tools.ts:567-569`; authorization, execution, readback and result construction are `packages/core/src/baseline-bash-tools.ts:639-676`.
 
 </details>
 
@@ -742,7 +742,7 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 
 <details><summary>Source</summary>
 
-The two option types are `packages/core/src/personal-tools.ts:72-115` and `packages/core/src/baseline-bash-tools.ts:37-86`, and `createCoreAgentToolkit` passes one options object to both factories (`packages/core/src/baseline-bash-tools.ts:686-693`).
+The two option types are `packages/core/src/personal-tools.ts:72-115` and `packages/core/src/baseline-bash-tools.ts:37-86`, and `createCoreAgentToolkit` passes one options object to both factories (`packages/core/src/baseline-bash-tools.ts:702-709`).
 
 </details>
 
@@ -750,7 +750,7 @@ The two option types are `packages/core/src/personal-tools.ts:72-115` and `packa
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/baseline-bash-tools.ts:60-61`; schema and execution checks are `packages/core/src/baseline-bash-tools.ts:514-552`, and preflight, writes and failures are `packages/core/src/baseline-bash-tools.ts:701-730`.
+The declaration is `packages/core/src/baseline-bash-tools.ts:60-61`; schema and execution checks are `packages/core/src/baseline-bash-tools.ts:530-568`, and preflight, writes and failures are `packages/core/src/baseline-bash-tools.ts:717-746`.
 
 </details>
 
@@ -758,7 +758,7 @@ The declaration is `packages/core/src/baseline-bash-tools.ts:60-61`; schema and 
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/baseline-bash-tools.ts:87-92`; the multi-file branch is `packages/core/src/baseline-bash-tools.ts:551-553`, and snapshot handling, limits and failures are `packages/core/src/baseline-bash-tools.ts:596-624`.
+The declaration is `packages/core/src/baseline-bash-tools.ts:87-92`; the multi-file branch is `packages/core/src/baseline-bash-tools.ts:567-569`, and snapshot handling, limits and failures are `packages/core/src/baseline-bash-tools.ts:612-640`.
 
 </details>
 
@@ -766,7 +766,7 @@ The declaration is `packages/core/src/baseline-bash-tools.ts:87-92`; the multi-f
 
 <details><summary>Source</summary>
 
-The declaration and host obligations are `packages/core/src/baseline-bash-tools.ts:93-100`; the multi-file branch is `packages/core/src/baseline-bash-tools.ts:551-553`, and authorization, execution, readback and result construction are `packages/core/src/baseline-bash-tools.ts:623-660`.
+The declaration and host obligations are `packages/core/src/baseline-bash-tools.ts:93-100`; the multi-file branch is `packages/core/src/baseline-bash-tools.ts:567-569`, and authorization, execution, readback and result construction are `packages/core/src/baseline-bash-tools.ts:639-676`.
 
 </details>
 

@@ -1615,7 +1615,7 @@ export class LocalSandbox implements Sandbox {
     }
     await unlinkInside(this.root, resolved, this.admitAntiLeak("write", true));
   }
-
+  /** What a search under `searchPath` must leave out ({@link Sandbox.searchProtection}), from the rules `readFile` is checked against. Throws as `readFile` does when `searchPath` itself is protected. */ async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> { const resolved = this.resolveInsideRoot(searchPath); await this.assertPathAntiLeakAllowed("read", searchPath, resolved); await this.assertCanonicalPathInsideRoot(searchPath, resolved, true); return searchProtectionOf(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths")); }
   private resolveInsideRoot(inputPath: string): string {
     const resolved = path.resolve(this.root, inputPath);
     if (!isPathInsideRoot(this.root, resolved)) {
@@ -2499,7 +2499,7 @@ export class DockerSandbox implements Sandbox {
   async realPath(filePath: string): Promise<string> {
     return this.withFileOperationLease(() => this.fileSandbox().realPath(filePath));
   }
-
+  /** What a search under `searchPath` must leave out, for the host workspace root the container mounts; see `LocalSandbox.searchProtection`. */ async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> { return this.withFileOperationLease(() => this.fileSandbox().searchProtection(searchPath)); }
   /** Moves a file within the host workspace root, preserving its bytes. */
   async moveFile(from: string, to: string, options?: SandboxMoveOptions): Promise<void> {
     return this.withFileOperationLease(() => this.fileSandbox().moveFile(from, to, options));
@@ -7848,4 +7848,34 @@ async function assertCommandEndedAndSnapshotsUnchanged(
     // The collector is a side channel; never let it mask the guard.
   }
   throw new SandboxProtectedPathMutationError(message, restored.matched, result, false);
+}
+
+// Declared last (imports are hoisted) so the line numbers cited above stay where they are.
+import type { SandboxProtectedSearchPath, SandboxSearchProtection } from "./types.js";
+
+/**
+ * {@link LocalSandbox.searchProtection}: the forbidden paths below `searchRoot`, and the read rule for any path a search
+ * prints. Both come from {@link antiLeakPathMatcher} and {@link antiLeakResolvedPathCandidates}, which decide `readFile`.
+ */
+async function searchProtectionOf(root: string, searchRoot: string, forbiddenPaths: readonly string[] | undefined): Promise<SandboxSearchProtection | undefined> {
+  const entries = (forbiddenPaths ?? []).filter((entry) => entry);
+  if (entries.length === 0) return undefined;
+  const matches = antiLeakPathMatcher(root, entries);
+  const searchRoots = await antiLeakResolvedPathCandidates(root, searchRoot);
+  const excluded = new Map<string, SandboxProtectedSearchPath>();
+  await Promise.all(entries.map(async (entry) => {
+    const absolute = path.resolve(root, entry);
+    const present = await lstat(absolute).then(() => true, () => false);
+    if (!present) return;
+    // As written and as it is on disk: a link's target, and the stored case on a case-insensitive disk.
+    for (const candidate of await antiLeakResolvedPathCandidates(root, absolute)) {
+      for (const base of searchRoots) {
+        if (candidate === base || !isPathInsideRoot(base, candidate)) continue;
+        const fromSearch = path.relative(base, candidate).split(path.sep).join("/");
+        const fromRoot = path.relative(root, path.join(searchRoot, fromSearch)).split(path.sep).join("/");
+        excluded.set(fromSearch, { name: relativeToRoot(root, absolute), fromSearch, fromRoot });
+      }
+    }
+  }));
+  return { excluded: [...excluded.values()], protectedPathOf: (found) => matches(path.resolve(root, found)) };
 }

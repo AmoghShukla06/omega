@@ -14843,7 +14843,7 @@ export interface BuildFreshStartBriefInput {
 export function buildGapFeedbackPrompt(gaps: readonly string[]): string;
 
 // @public
-export function buildGrepArgs(request: GrepToolRequest): GrepArgumentPlan;
+export function buildGrepArgs(request: GrepToolRequest, protection?: GrepProtection): GrepArgumentPlan;
 
 // @public
 export function buildInterpretationExtractionPrompt(instruction: string): readonly PromptMessage[];
@@ -30306,6 +30306,7 @@ export class DockerSandbox implements Sandbox {
     readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array>;
     realPath(filePath: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined>;
     writeFile(filePath: string, content: string): Promise<void>;
     writeFileBytes(filePath: string, content: Uint8Array): Promise<void>;
 }
@@ -38633,6 +38634,11 @@ export interface GrepArgumentPlan {
 // @public
 export type GrepOutputMode = "content" | "files" | "count";
 
+// @public
+export interface GrepProtection {
+    readonly ripgrepGlobs: readonly string[];
+}
+
 // @public (undocumented)
 export interface GrepToolRequest {
     readonly context?: number;
@@ -46093,6 +46099,7 @@ export class LocalSandbox implements Sandbox {
     readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array>;
     realPath(filePath: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined>;
     // (undocumented)
     suggestReadPaths(filePath: string): Promise<readonly string[]>;
     writeFile(filePath: string, content: string): Promise<void>;
@@ -85355,6 +85362,7 @@ export interface Sandbox {
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
     readonly toolOutputDir?: string;
     writeFile(path: string, content: string): Promise<void>;
@@ -86055,6 +86063,13 @@ export class SandboxProtectedPathMutationError extends Error {
 }
 
 // @public
+export interface SandboxProtectedSearchPath {
+    readonly fromRoot: string;
+    readonly fromSearch: string;
+    readonly name: string;
+}
+
+// @public
 export interface SandboxProvider {
     // (undocumented)
     collectArtifacts(workspace: SandboxWorkspace, patterns: readonly string[], artifactFs: ArtifactFS, options?: CollectArtifactsOptions): Promise<readonly ArtifactRef[]>;
@@ -86105,6 +86120,13 @@ export interface SandboxRunCommand {
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
+}
+
+// @public
+export interface SandboxSearchProtection {
+    readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly protectedPathOf: (path: string) => Promise<string | undefined>;
+    readonly readAllowed?: boolean;
 }
 
 // @public

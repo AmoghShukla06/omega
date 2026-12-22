@@ -251,7 +251,7 @@ For a line a person should decide, pass a `commandApprover` next to `commandAppr
 Sandbox anti-leak policy forbids read of protected path: .env
 ```
 
-**Why.** The path is in `antiLeak.forbiddenPaths`, which refuses every operation on it. A path in `readOnlyPaths` gives `… forbids write of read-only path: <path>` instead. When the message ends in `unknown, because the line names more paths or directories than can be checked`, part of the line was never checked: split it into shorter commands.
+**Why.** The path is in `antiLeak.forbiddenPaths`, which refuses every operation on it. A `grep` or `find_files` over a folder that holds it still runs, leaves it out and names it in `protectedPathsSkipped`. A path in `readOnlyPaths` gives `… forbids write of read-only path: <path>` instead. When the message ends in `unknown, because the line names more paths or directories than can be checked`, part of the line was never checked: split it into shorter commands.
 
 **Fix.** Keep the file protected, and pass the one value a command needs through `secretEnv`:
 
