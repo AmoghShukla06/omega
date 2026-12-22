@@ -29,6 +29,7 @@ export function isSameToolCall(left: ToolCallIdentity, right: ToolCallIdentity):
   return left.name === right.name;
 }
 
-function callIdOf(value: JsonValue | undefined): string | undefined {
+/** The call id `isSameToolCall` compares: a non-empty string, else undefined. */
+export function callIdOf(value: JsonValue | undefined): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
