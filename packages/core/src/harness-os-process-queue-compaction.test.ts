@@ -9,25 +9,25 @@ import {
   createWorkQueue,
   createWorkQueuePostgresEventStore,
   createWorkQueueSqliteEventStore,
-  type WorkQueueEvent,
+  type WorkQueueLogEvent,
   type WorkQueueEventStore,
   type WorkQueuePostgresQueryClient,
 } from "./harness-os/process-queue/index.js";
 
 class BatchRecordingStore implements WorkQueueEventStore {
-  readonly events: WorkQueueEvent[] = [];
-  readonly batches: readonly WorkQueueEvent[][] = [];
+  readonly events: WorkQueueLogEvent[] = [];
+  readonly batches: readonly WorkQueueLogEvent[][] = [];
 
-  load(): readonly WorkQueueEvent[] {
+  load(): readonly WorkQueueLogEvent[] {
     return this.events;
   }
 
-  append(event: WorkQueueEvent): void {
+  append(event: WorkQueueLogEvent): void {
     this.events.push(event);
   }
 
-  appendBatch(events: readonly WorkQueueEvent[]): void {
-    (this.batches as WorkQueueEvent[][]).push([...events]);
+  appendBatch(events: readonly WorkQueueLogEvent[]): void {
+    (this.batches as WorkQueueLogEvent[][]).push([...events]);
     this.events.push(...events);
   }
 }
@@ -87,12 +87,12 @@ describe("work queue checkpoint and shard persistence", () => {
       .trim()
       .split("\n")
       .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as WorkQueueEvent);
+      .map((line) => JSON.parse(line) as WorkQueueLogEvent);
     expect(lines.map((event) => event.type)).toEqual(["checkpoint", "enqueued"]);
 
     const restarted = createWorkQueue({ filePath, now: () => 0, shardEpoch: "epoch-b" });
     expect(restarted.list().map((item) => item.idempotencyKey)).toEqual(["live", "tail"]);
-    expect(restarted.listEvents().map((event) => event.type)).toEqual(["checkpoint", "enqueued"]);
+    expect(restarted.listEvents().map((event) => event.type)).toEqual(["enqueued"]);
   });
 
   it("gives a takeover a fresh grace window for a lease past its old deadline", () => {
@@ -222,7 +222,7 @@ describe("work queue checkpoint and shard persistence", () => {
       maxAttempts: 3,
       enqueueAt: 0,
     };
-    const legacyEvent: WorkQueueEvent = {
+    const legacyEvent: WorkQueueLogEvent = {
       protocol: "omega-work-queue-event/v0",
       seq: 0,
       type: "enqueued",

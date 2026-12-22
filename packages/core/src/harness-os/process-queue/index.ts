@@ -47,11 +47,12 @@ export type {
   WorkQueueOptions,
   WorkQueueEventStore,
   WorkQueueAppendIfCurrentResult,
-  WorkQueue
+  WorkQueue,
+  ShardWorkQueue
 } from "./types.js";
 
 export { OMEGA_WORK_QUEUE_EVENT_PROTOCOL, isWorkQueueEvent } from "./events.js";
-export type { WorkQueueEventType, WorkQueueEvent, WorkQueueMutationEvent, WorkQueueCheckpointEvent } from "./events.js";
+export type { WorkQueueEventType, WorkQueueEvent, WorkQueueCheckpointEvent, WorkQueueLogEvent } from "./events.js";
 
 export {
   WORK_PRIORITY_RANK,

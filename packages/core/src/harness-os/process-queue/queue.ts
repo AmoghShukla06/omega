@@ -33,7 +33,7 @@ import type { JsonObject } from "../../types.js";
 import { withJsonlLogLock } from "../runtime/jsonl-log-lock.js";
 import { appendJsonlSync, readJsonlSync, writeBytesAtomicSync } from "../runtime/persistence.js";
 import { WorkQueueError, WorkQueueLeaseExpiredError, WorkQueueStaleLeaseError, WorkQueueUnknownLeaseError } from "./errors.js";
-import { OMEGA_WORK_QUEUE_EVENT_PROTOCOL, isWorkQueueEvent, type WorkQueueCheckpointEvent, type WorkQueueEvent, type WorkQueueEventType } from "./events.js";
+import { OMEGA_WORK_QUEUE_EVENT_PROTOCOL, isWorkQueueEvent, type WorkQueueCheckpointEvent, type WorkQueueEvent, type WorkQueueEventType, type WorkQueueLogEvent } from "./events.js";
 import { createTenantLeaseWindow } from "./lease-window.js";
 import { DEFAULT_AGE_UP_MS, pickNextWorkItem, tenantKeyOf, type TenantFairnessRecord } from "./scheduler.js";
 import type {
@@ -44,7 +44,7 @@ import type {
   FailWorkOptions,
   LeasedWork,
   ListWorkFilter,
-  WorkQueue,
+  ShardWorkQueue,
   WorkQueueCheckpointOptions,
   WorkQueueItem,
   WorkQueueLeaseOptions,
@@ -77,7 +77,7 @@ const STATE_REFUSALS: ReadonlySet<string> = new Set(["unknown_lease", "stale_lea
  * fail-closed) and every mutation appends synchronously. Without persistence it is a pure in-memory
  * fixture (Article XI: not for production state).
  */
-export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
+export function createWorkQueue(options: WorkQueueOptions = {}): ShardWorkQueue {
   const filePath = options.filePath;
   const eventStore = options.eventStore;
   if (filePath !== undefined && eventStore !== undefined) {
@@ -213,7 +213,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   }
 
   /** The ONE reducer: both live mutation (after append) and boot replay go through here. */
-  function applyEvent(event: WorkQueueEvent): void {
+  function applyEvent(event: WorkQueueLogEvent): void {
     if (event.type === "checkpoint") {
       // Another writer's checkpoint cannot know the heartbeats this queue holds in memory: keep the later deadline.
       const deadlines = new Map([...currentLease].map(([leaseId, id]) => [leaseId, items.get(id)?.leaseExpiresAt ?? 0]));
@@ -246,9 +246,9 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
 
   // --- rehydrate (replay): boot state IS replayed state -----------------------------------
   /** Keep one applied event; a checkpoint, this queue's or another writer's, stands for every event before it. */
-  function remember(event: WorkQueueEvent): void {
+  function remember(event: WorkQueueLogEvent): void {
     if (event.type === "checkpoint") events.length = 0;
-    events.push(event);
+    else events.push(event);
     nextSeq = Math.max(nextSeq, event.seq + 1);
   }
   /** Apply events from the shared event store that this queue has not seen (all, at boot). */
@@ -374,7 +374,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   }
 
   /** Append (durably first), then apply to memory, in that order - see LOG BEFORE MEMORY. */
-  function recordBatch(batch: readonly WorkQueueEvent[]): void {
+  function recordBatch(batch: readonly WorkQueueLogEvent[]): void {
     if (batch.length === 0) return;
     for (let offset = 0; offset < batch.length; offset += groupCommitSize) {
       const chunk = batch.slice(offset, offset + groupCommitSize);
@@ -411,7 +411,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   }
 
   function record(
-    type: Exclude<WorkQueueEventType, "checkpoint">,
+    type: WorkQueueEventType,
     item: WorkQueueItem,
     at: number,
     extra: { workerId?: string; leaseId?: string; error?: string; reason?: string } = {}
@@ -572,14 +572,12 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     return affected;
   }
 
-  function compactQueue(options?: WorkQueueCheckpointOptions): WorkQueueEvent {
+  function compactQueue(options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent {
     const at = atOf(options);
     const retention = nonNegativeMs(options?.settledEventRetentionMs ?? defaultSettledRetentionMs, "settledEventRetentionMs");
     const cutoff = at - retention;
     const lastAtByItem = new Map<string, number>();
-    for (const event of events) {
-      if (event.type !== "checkpoint") lastAtByItem.set(event.itemId, event.at);
-    }
+    for (const event of events) lastAtByItem.set(event.itemId, event.at);
     const retainedItems = [...items.values()].filter((item) =>
       item.state === "queued" || item.state === "leased" || (lastAtByItem.get(item.id) ?? item.enqueueAt) >= cutoff || options?.keep?.(item) === true
     );
@@ -620,7 +618,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     return checkpoint;
   }
 
-  const queue: WorkQueue = {
+  const queue: ShardWorkQueue = {
     enqueue(input: EnqueueWorkInput, timeOptions?: WorkQueueTimeOptions): EnqueueWorkResult {
       validateEnqueueInput(input);
       const at = atOf(timeOptions);
@@ -928,7 +926,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     };
   }
   // Catch up first, then replace the log; a writer that appended in between makes the store refuse, and this tries again.
-  const compactShared = (options?: WorkQueueCheckpointOptions): WorkQueueEvent => sharedLog(() => { refresh(); return queue.checkpoint(options); });
+  const compactShared = (options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent => sharedLog(() => { refresh(); return queue.checkpoint(options); });
   if (appendIfCurrent !== undefined) {
     return {
       ...queue,

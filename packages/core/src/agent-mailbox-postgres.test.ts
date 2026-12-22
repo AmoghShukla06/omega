@@ -4,22 +4,22 @@ import { PostgresAgentMailboxStore } from "./agent-mailbox-postgres.js";
 import type { AgentMailboxStore } from "./agent-mailbox.js";
 import {
   WorkQueueError,
-  type WorkQueueEvent,
+  type WorkQueueLogEvent,
   type WorkQueueEventStore,
 } from "./harness-os/process-queue/index.js";
 
 class MemoryEventStore implements WorkQueueEventStore {
-  readonly events: WorkQueueEvent[] = [];
+  readonly events: WorkQueueLogEvent[] = [];
 
-  load(): readonly WorkQueueEvent[] {
+  load(): readonly WorkQueueLogEvent[] {
     return [...this.events];
   }
 
-  loadAfter(seq: number): readonly WorkQueueEvent[] {
+  loadAfter(seq: number): readonly WorkQueueLogEvent[] {
     return this.events.filter((event) => event.seq > seq);
   }
 
-  append(event: WorkQueueEvent): void {
+  append(event: WorkQueueLogEvent): void {
     if (this.events.some((current) => current.seq === event.seq)) {
       throw new WorkQueueError("append_conflict", "sequence already exists");
     }
@@ -27,11 +27,11 @@ class MemoryEventStore implements WorkQueueEventStore {
   }
 
   appendIfCurrent(
-    event: WorkQueueEvent,
+    event: WorkQueueLogEvent,
     expectedLastSeq: number,
   ):
     | { readonly appended: true }
-    | { readonly appended: false; readonly newer: readonly WorkQueueEvent[] } {
+    | { readonly appended: false; readonly newer: readonly WorkQueueLogEvent[] } {
     const last = this.events.at(-1)?.seq ?? -1;
     if (last !== expectedLastSeq)
       return { appended: false, newer: this.loadAfter(expectedLastSeq) };
@@ -39,7 +39,7 @@ class MemoryEventStore implements WorkQueueEventStore {
     return { appended: true };
   }
 
-  replace(events: readonly WorkQueueEvent[]): void {
+  replace(events: readonly WorkQueueLogEvent[]): void {
     const first = events[0]!.seq;
     if (this.events.some((event) => event.seq >= first))
       throw new WorkQueueError("append_conflict", "sequence already exists");

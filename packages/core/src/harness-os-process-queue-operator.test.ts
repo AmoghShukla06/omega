@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createWorkQueue,
   createWorkQueueSqliteEventStore,
-  type WorkQueue,
+  type ShardWorkQueue,
 } from "./harness-os/process-queue/index.js";
 
 let directory: string;
@@ -16,12 +16,12 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
-const open = (file = "queue.sqlite"): WorkQueue =>
+const open = (file = "queue.sqlite"): ShardWorkQueue =>
   createWorkQueue({
     eventStore: createWorkQueueSqliteEventStore({ databasePath: path.join(directory, file) }),
     leaseVisibilityMs: 1_000,
   });
-const add = (queue: WorkQueue, key: string, tenantId = "a") =>
+const add = (queue: ShardWorkQueue, key: string, tenantId = "a") =>
   queue.enqueue(
     { idempotencyKey: key, kind: "work", payload: { key }, tenantId, maxAttempts: 1 },
     { now: 0 },
@@ -101,7 +101,7 @@ describe("work queue checkpoints on a shared log", () => {
       expect(queue.get(kept.id)).toMatchObject({ state: "done" });
       expect(queue.get(late.id)).toMatchObject({ state: "queued" });
       expect(queue.size()).toBe(2);
-      expect(queue.listEvents()).toHaveLength(1);
+      expect(queue.listEvents()).toHaveLength(0);
     }
     first.close?.();
     second.close?.();

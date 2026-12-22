@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { WorkQueueError } from "./errors.js";
-import { isWorkQueueEvent, type WorkQueueEvent } from "./events.js";
+import { isWorkQueueEvent, type WorkQueueLogEvent } from "./events.js";
 import type { WorkQueueEventStore } from "./types.js";
 
 export interface WorkQueueSqliteEventStoreOptions {
@@ -94,13 +94,13 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
     return new WorkQueueSqliteEventStore(db, databasePath, streamId);
   }
 
-  load(): readonly WorkQueueEvent[] {
+  load(): readonly WorkQueueLogEvent[] {
     const rows = this.stmtLoadAll.all(this.streamId) as readonly { readonly event_seq?: unknown; readonly payload_json?: unknown }[];
     return this.parse(rows);
   }
 
-  private parse(rows: readonly { readonly event_seq?: unknown; readonly payload_json?: unknown }[]): readonly WorkQueueEvent[] {
-    const events: WorkQueueEvent[] = [];
+  private parse(rows: readonly { readonly event_seq?: unknown; readonly payload_json?: unknown }[]): readonly WorkQueueLogEvent[] {
+    const events: WorkQueueLogEvent[] = [];
     for (const [index, row] of rows.entries()) {
       const raw = String(row.payload_json ?? "");
       let parsed: unknown;
@@ -117,16 +117,16 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
     return events;
   }
 
-  loadAfter(seq: number): readonly WorkQueueEvent[] {
+  loadAfter(seq: number): readonly WorkQueueLogEvent[] {
     const rows = this.stmtLoadAfter.all(this.streamId, seq) as readonly { readonly event_seq?: unknown; readonly payload_json?: unknown }[];
     return this.parse(rows);
   }
 
-  append(event: WorkQueueEvent): void {
+  append(event: WorkQueueLogEvent): void {
     this.appendBatch([event]);
   }
 
-  appendBatch(events: readonly WorkQueueEvent[]): void {
+  appendBatch(events: readonly WorkQueueLogEvent[]): void {
     if (events.length === 0) return;
     try {
       this.db.exec("BEGIN IMMEDIATE;");
@@ -138,7 +138,7 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
     }
   }
 
-  replace(events: readonly WorkQueueEvent[]): void {
+  replace(events: readonly WorkQueueLogEvent[]): void {
     try {
       this.db.exec("BEGIN IMMEDIATE;");
       const deleteOlder = this.db.prepare("DELETE FROM omega_work_queue_events WHERE stream_id = ? AND event_seq < ?");
@@ -151,7 +151,7 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
     }
   }
 
-  private insert(event: WorkQueueEvent): void {
+  private insert(event: WorkQueueLogEvent): void {
     const item = event.type === "checkpoint" ? event.items[0] : event.item;
     this.stmtInsert.run(
       this.streamId,
@@ -191,7 +191,7 @@ class WorkQueueSqliteEventStore implements WorkQueueEventStore {
 }
 
 /** A sequence number another writer already stored is an `append_conflict`; any other error is itself. */
-function conflictOr(error: unknown, event: WorkQueueEvent | undefined): unknown {
+function conflictOr(error: unknown, event: WorkQueueLogEvent | undefined): unknown {
   if (event === undefined || !/UNIQUE constraint failed|PRIMARY KEY/i.test(error instanceof Error ? error.message : String(error))) return error;
   return new WorkQueueError("append_conflict", `Work-queue event ${event.seq} was already stored by another writer.`, { seq: event.seq });
 }

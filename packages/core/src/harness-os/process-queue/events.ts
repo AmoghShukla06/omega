@@ -40,15 +40,14 @@ export type WorkQueueEventType =
   | "failed"
   | "expired"
   | "rescheduled"
-  | "dead_lettered"
-  | "checkpoint";
+  | "dead_lettered";
 
 /** One appended queue mutation. Ordering is carried by `seq`, never by `at`. */
-export interface WorkQueueMutationEvent {
+export interface WorkQueueEvent {
   readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
   /** Monotonic sequence within a stream. */
   readonly seq: number;
-  readonly type: Exclude<WorkQueueEventType, "checkpoint">;
+  readonly type: WorkQueueEventType;
   /** Epoch ms from the injected clock. Display/fairness input only; never sort by this. */
   readonly at: number;
   /** Shard stream. Older logs omit this and are treated as the default stream. */
@@ -81,18 +80,19 @@ export interface WorkQueueCheckpointEvent {
   readonly fairness?: readonly { readonly tenant: string; readonly count: number; readonly lastServedAt: number }[];
 }
 
-export type WorkQueueEvent = WorkQueueMutationEvent | WorkQueueCheckpointEvent;
+/** What a log holds: mutations, and the checkpoints that replace settled history. */
+export type WorkQueueLogEvent = WorkQueueEvent | WorkQueueCheckpointEvent;
 
 /**
  * Structural guard used on rehydration. Torn (unparseable) lines are already skipped by
  * `readJsonlSync`; a line that PARSES but is not one of our events means the file is corrupt
  * or foreign, and the queue must refuse to boot on it (fail-closed) rather than guess.
  */
-export function isWorkQueueEvent(value: unknown): value is WorkQueueEvent {
+export function isWorkQueueEvent(value: unknown): value is WorkQueueLogEvent {
   if (typeof value !== "object" || value === null) {
     return false;
   }
-  const event = value as Partial<WorkQueueMutationEvent> & Partial<WorkQueueCheckpointEvent>;
+  const event = value as Partial<WorkQueueEvent> & Partial<WorkQueueCheckpointEvent>;
   if (
     event.protocol !== OMEGA_WORK_QUEUE_EVENT_PROTOCOL ||
     typeof event.seq !== "number" ||

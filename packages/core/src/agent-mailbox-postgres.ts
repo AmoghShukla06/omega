@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createWorkQueuePostgresEventStore } from "./harness-os/process-queue/postgres-store.js";
 import {
   WorkQueueError,
-  type WorkQueueEvent,
+  type WorkQueueLogEvent,
   type WorkQueueEventStore,
   type WorkQueueItem,
   type WorkQueuePostgresEventStoreOptions,
@@ -444,7 +444,7 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     body:
       | { readonly changes: readonly MailboxChange[] }
       | { readonly snapshot: MailboxSnapshotState },
-  ): WorkQueueEvent {
+  ): WorkQueueLogEvent {
     const seq = this.nextSequence;
     const payload = { protocol: MAILBOX_EVENT_PROTOCOL, ...body } as unknown as JsonObject;
     const item: WorkQueueItem = {
@@ -469,7 +469,7 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     };
   }
 
-  private ingest(events: readonly WorkQueueEvent[]): void {
+  private ingest(events: readonly WorkQueueLogEvent[]): void {
     for (const event of events) {
       if (event.streamId !== undefined && event.streamId !== this.streamId) continue;
       if (event.seq <= this.lastSequence) continue;

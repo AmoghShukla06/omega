@@ -15,7 +15,7 @@ import {
   type SocietyTreeStreamEvent,
   type TenantLeaseManager,
   type TenantLeaseStore,
-  type WorkQueue,
+  type ShardWorkQueue,
   type WorkQueueItem,
   type WorkQueueItemPriority,
 } from "@omega/core";
@@ -189,7 +189,7 @@ export interface SwarmHubOptions {
   readonly shardCount?: number;
   readonly ownerId?: string;
   readonly databasePath?: string;
-  readonly queue?: WorkQueue;
+  readonly queue?: ShardWorkQueue;
   readonly leaseStore?: TenantLeaseStore;
   readonly now?: () => number;
   readonly operatorToken?: string;
@@ -838,7 +838,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     if (options.queue !== undefined) return; // the caller's queue: its owner compacts it
     const settled =
       settledSinceCheckpoint >= CHECKPOINT_SETTLED && 2 * settledSinceCheckpoint >= queue.size();
-    if (settled || (now() - checkpointAt >= CHECKPOINT_MS && queue.listEvents().length > 1))
+    if (settled || (now() - checkpointAt >= CHECKPOINT_MS && queue.listEvents().length > 0))
       checkpoint();
   };
   const findCandidate = (

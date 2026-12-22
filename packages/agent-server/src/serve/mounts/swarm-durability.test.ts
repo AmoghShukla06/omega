@@ -8,7 +8,7 @@ import {
   createWorkQueue,
   createWorkQueueSqliteEventStore,
   type SocietyWorkerExecutorContext,
-  type WorkQueue,
+  type ShardWorkQueue,
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSwarmHub, type SwarmHub, type SwarmHubOptions, type SwarmLease } from "./swarm.js";
@@ -229,9 +229,9 @@ describe("swarm hub upkeep", () => {
   }, 120_000);
 
   it("reads no settled item and no other swarm's item while workers wait for work", async () => {
-    const queue: WorkQueue = createWorkQueue({});
+    const queue: ShardWorkQueue = createWorkQueue({});
     const reads: number[] = [];
-    const counting: WorkQueue = {
+    const counting: ShardWorkQueue = {
       ...queue,
       list: (filter) => {
         const items = queue.list(filter);
