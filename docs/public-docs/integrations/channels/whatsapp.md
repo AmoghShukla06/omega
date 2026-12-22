@@ -248,7 +248,7 @@ The signature is Meta's, `sha256=` and the HMAC-SHA256 of the raw body, made wit
 
 <details><summary>Source</summary>
 
-The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:274-330`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:175-222`), which the server answers with 500. The handshake is `packages/gateway/src/adapters/whatsapp.ts:35-45`.
+The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:274-330`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:198-245`), which the server answers with 500. The handshake is `packages/gateway/src/adapters/whatsapp.ts:35-45`.
 
 `examples/docs/integrations/channels/servers.test.ts` also checks the handshake and 405 for any method but GET and POST; `servers-utf8.test.ts` signs a 210 KB body of three-byte characters. `server-process.test.ts` runs the server as a process and checks the access token the stand-in received.
 

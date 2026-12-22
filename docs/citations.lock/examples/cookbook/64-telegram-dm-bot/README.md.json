@@ -41,7 +41,7 @@
       "packages/gateway/src/adapters/telegram.ts:367-385": [{ "text": "const loop = async (): Promise<void> => {", "sha": "27738dc2e1b0" }, { "text": "const loop = async (): Promise<void> => {", "sha": "27738dc2e1b0" }],
       "packages/gateway/src/adapters/telegram.ts:388-399": [{ "text": "async start(): Promise<boolean> {", "sha": "32aabe91c8e7" }],
       "packages/gateway/src/delivery.ts:76": [{ "text": "const startTyping = (): void => { void Promise.resolve(adapter.typing?.(chatId)).catch(() => undefined); };", "sha": "ce5ef2fb5826" }],
-      "packages/gateway/src/runner.ts:225": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }]
+      "packages/gateway/src/runner.ts:248": [{ "text": "try { opts?.onAdmitted?.(); } catch { /* a caller hook must not break the turn */ }", "sha": "f2e514928af5" }]
     }
   }
 }

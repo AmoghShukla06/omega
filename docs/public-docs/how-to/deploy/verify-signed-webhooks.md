@@ -149,7 +149,7 @@ export async function sendSigned(url: string, secret: string, message: object) {
 
 <details><summary>Source</summary>
 
-The brain is called once per accepted message, and a brain that throws becomes a fixed error reply: `packages/gateway/src/runner.ts:137-164`. Without `authorize` every sender is denied: `packages/gateway/src/runner.ts:115`. The registry's checks and answers: `packages/gateway/src/webhook-registry.ts:274-329`; the callbacks that reject `handle`: `packages/gateway/src/webhook-registry.ts:14-16`. The signature helpers: `packages/gateway/src/signature.ts:46-76`. The `echo` body: `packages/gateway/src/adapters/echo.ts:33-53`.
+The brain is called once per accepted message, and a brain that throws becomes a fixed error reply: `packages/gateway/src/runner.ts:148-176`. Without `authorize` every sender is denied: `packages/gateway/src/runner.ts:123`. The registry's checks and answers: `packages/gateway/src/webhook-registry.ts:274-329`; the callbacks that reject `handle`: `packages/gateway/src/webhook-registry.ts:14-16`. The signature helpers: `packages/gateway/src/signature.ts:46-76`. The `echo` body: `packages/gateway/src/adapters/echo.ts:33-53`.
 
 </details>
 
@@ -257,7 +257,7 @@ The test sends a fresh request (200), one ten minutes old (401), one signed over
 
 <details><summary>Source</summary>
 
-The dedupe ring and its size: `packages/gateway/src/runner.ts:20-21`, `packages/gateway/src/runner.ts:179-194`. The registry waits for the turn before it answers: `packages/gateway/src/webhook-registry.ts:249-257`.
+The dedupe ring and its size: `packages/gateway/src/runner.ts:20-21`, `packages/gateway/src/runner.ts:202-217`. The registry waits for the turn before it answers: `packages/gateway/src/webhook-registry.ts:249-257`.
 
 </details>
 
