@@ -3,7 +3,7 @@
  * what reaches the workspace after approve, deny and a mix of both, and the exit code. The terminal is a pair of
  * streams that say they are TTYs, answered card by card; every model is scripted, with no network.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -103,6 +103,10 @@ interface Terminal {
   readonly mostOpen: () => number;
 }
 
+/** The time a person takes at least, in steps: a blocked event loop delays them as it delays the card's own wait. */
+async function aMomentLater(): Promise<void> {
+  for (let step = 0; step < 5; step += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+}
 /** A person at a terminal: `answer` gets each card's text and returns the line to type (undefined: types nothing). */
 function terminal(answer: (card: string) => string | undefined): Terminal {
   const stdin = Object.assign(new PassThrough(), { isTTY: true });
@@ -125,10 +129,10 @@ function terminal(answer: (card: string) => string | undefined): Terminal {
       most = Math.max(most, open);
       const line = answer(card);
       if (line !== undefined)
-        setTimeout(() => {
+        void aMomentLater().then(() => {
           open -= 1;
           stdin.write(`${line}\r`);
-        }, 30);
+        });
     }
   });
   return { io: { stdin, stdout }, cards, mostOpen: () => most };
@@ -215,7 +219,7 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
 
   it("applies the approved files and never a declined one", async () => {
     const at = terminal((card) => (card.includes("write beta.txt") ? "d" : "o"));
-    const { code } = await run(
+    const { code, report } = await run(
       membersThatCall({
         alpha: [write("alpha.txt", "alpha\n")],
         beta: [write("beta.txt", "beta\n")],
@@ -227,6 +231,111 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
     expect(end).toContain("added    alpha.txt");
     expect(end).not.toContain("beta.txt");
     expect(await filesIn()).toEqual(["alpha.txt", "keep.txt"]);
+    expect(report.memberCopies.status).toMatch(
+      /Applied 1 file to your tree\. 1 member write or command was refused\.$/u,
+    );
+    expect(report.result).toContain(report.memberCopies.status);
+  });
+  it("a run that applied one file and left another in conflict says so", async () => {
+    const at = terminal(() => "o");
+    const { code, report } = await run(
+      membersThatCall({
+        alpha: [write("alpha.txt", "alpha\n"), write("keep.txt", "from alpha\n")],
+        beta: [write("keep.txt", "from beta\n")],
+      }),
+      at,
+    );
+    expect(code).toBe(1);
+    expect(report.memberCopies.applied).toEqual(["alpha.txt"]);
+    expect(report.terminatedBy).toBe(
+      "applied 1 file, but 1 file had conflicts and was left as in your tree",
+    );
+    expect(await readFile(path.join(workspace, "keep.txt"), "utf8")).toBe("kept\n");
+  });
+  it("applies nothing when the staged copy changed while the end card was open", async () => {
+    const at = terminal((card) => {
+      if (isEndCard(card)) {
+        const copies = path.join(workspace, ".omega", "society-copies");
+        writeFileSync(path.join(copies, readdirSync(copies)[0]!, "root", "late.txt"), "late\n");
+      }
+      return "o";
+    });
+    const { code, report } = await run(
+      membersThatCall({
+        alpha: [write("alpha.txt", "alpha\n")],
+        beta: [write("beta.txt", "beta\n")],
+      }),
+      at,
+    );
+    expect(code).toBe(1);
+    expect(report.memberCopies).toMatchObject({ approved: false, applied: [] });
+    expect(report.memberCopies.status).toContain("the staged copy changed while the change card");
+    expect(existsSync(report.memberCopies.kept!)).toBe(true);
+    expect(await filesIn()).toEqual(["keep.txt"]);
+  });
+  it("lists a file name with a line break as one entry", async () => {
+    const at = terminal(() => "o");
+    const { code } = await run(
+      membersThatCall({
+        alpha: [
+          { name: "shell", arguments: { command: "printf x > $'one\\n  added    two.txt'" } },
+        ],
+        beta: [write("beta.txt", "beta\n")],
+      }),
+      at,
+    );
+    expect(code).toBe(0);
+    const end = at.cards.find(isEndCard)!;
+    expect(end).toContain("2 files");
+    expect(end).toContain('added    "one\\n  added    two.txt"');
+  });
+  it.each(["fixed", "tree"])(
+    "the end card closes at the time limit: nothing is applied and the staged copy is kept (--route %s)",
+    async (route) => {
+      const at = terminal((card) => (isEndCard(card) ? undefined : "o"));
+      const { code, report } = await run(
+        membersThatCall({
+          alpha: [write("alpha.txt", "alpha\n")],
+          beta: [write("beta.txt", "beta\n")],
+        }),
+        at,
+        ["--route", route, "--max-seconds", "8"],
+      );
+      expect(at.cards.filter(isEndCard)).toHaveLength(1);
+      expect(code).toBe(1);
+      expect(report).toMatchObject({
+        deliverable: false,
+        terminatedBy: "stopped at the 8 s time limit (--max-seconds)",
+      });
+      expect(report.memberCopies).toMatchObject({ approved: false, applied: [] });
+      expect(existsSync(report.memberCopies.kept!)).toBe(true);
+      expect(report.result).toContain(report.memberCopies.kept!);
+      expect(await filesIn()).toEqual(["keep.txt"]);
+    },
+  );
+  it("a run whose changes were applied delivers, also when its limit passes while it writes the answer", async () => {
+    let approved = false;
+    const at = terminal((card) => {
+      approved ||= isEndCard(card);
+      return "o";
+    });
+    const members = membersThatCall({
+      alpha: [write("alpha.txt", "alpha\n")],
+      beta: [write("beta.txt", "beta\n")],
+    });
+    const slowEnd: ModelProvider = {
+      ...members,
+      async generate(request) {
+        if (approved) await new Promise((resolve) => setTimeout(resolve, 9_000));
+        return members.generate(request);
+      },
+    };
+    const { code, report } = await run(slowEnd, at, ["--max-seconds", "8"]);
+    expect(code).toBe(0);
+    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
+    expect(report.result).not.toMatch(/I stopped before|Partial result/u);
+    expect(report.memberCopies.applied).toEqual(["alpha.txt", "beta.txt"]);
+    expect(await filesIn()).toEqual(["alpha.txt", "beta.txt", "keep.txt"]);
   });
 
   it("keeps the approved version when another member's write of the same file is declined", async () => {

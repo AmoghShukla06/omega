@@ -191,19 +191,20 @@ function newRunId(): string {
 function conflictNote(conflict: SocietyWorkDirectoryConflict): string {
   const who = conflict.members.map((member) => `${member.memberId} (${member.subtaskId})`).join(" and ");
   return conflict.underConflict !== undefined
-    ? `${conflict.path}: ${who} changed it under ${conflict.underConflict}, which is a conflict; it keeps the version from before their wave.`
+    ? `${shownName(conflict.path)}: ${who} changed it under ${shownName(conflict.underConflict)}, which is a conflict; it keeps the version from before their wave.`
     : conflict.taskDirectoryChanged === true
-      ? `${conflict.path}: ${who} changed it while the work directory itself changed too; it keeps the version from before their wave.`
-      : `${conflict.path}: ${who} changed it differently; it keeps the version from before their wave.`;
+      ? `${shownName(conflict.path)}: ${who} changed it while the work directory itself changed too; it keeps the version from before their wave.`
+      : `${shownName(conflict.path)}: ${who} changed it differently; it keeps the version from before their wave.`;
 }
 
 /** How the card names one staged path: a symbolic link with its target, an executable file as executable. */
 function describeEntry(after: SocietyWorkDirectorySnapshot, relative: string): string {
   const entry = after.entries.get(relative);
-  if (entry?.kind === "symlink") return `${relative} (symbolic link to ${entry.target})`;
-  if (entry?.kind === "file" && (entry.mode & 0o111) !== 0) return `${relative} (executable)`;
-  if (entry?.kind === "directory") return `${relative}/`;
-  return relative;
+  const name = shownName(relative);
+  if (entry?.kind === "symlink") return `${name} (symbolic link to ${shownName(entry.target)})`;
+  if (entry?.kind === "file" && (entry.mode & 0o111) !== 0) return `${name} (executable)`;
+  if (entry?.kind === "directory") return `${name}/`;
+  return name;
 }
 
 function diffOf(before: SocietyWorkDirectorySnapshot, after: SocietyWorkDirectorySnapshot): SocietyStagedDiff {
@@ -221,7 +222,7 @@ function diffOf(before: SocietyWorkDirectorySnapshot, after: SocietyWorkDirector
     else if (!sameSocietyWorkDirectoryEntry(was, entry) && !(was.kind === "directory" && entry.kind === "directory")) changed.push(describeEntry(after, relative));
   }
   for (const relative of before.entries.keys()) {
-    if (!after.entries.has(relative) && shown(before.entries, relative)) removed.push(relative);
+    if (!after.entries.has(relative) && shown(before.entries, relative)) removed.push(shownName(relative));
   }
   return { added: added.sort(), changed: changed.sort(), removed: removed.sort() };
 }
@@ -427,7 +428,8 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       await removeTeams();
       const conflicts = conflictsOf(reports);
       const mergedCopies = reports.reduce((sum, report) => sum + mergedCopiesOf(report.merges), 0) + mergedCopiesOf(teamMerges);
-      const diff = await stagedDiff();
+      const staged = await snapshotSocietyWorkDirectory(stagingRoot, options);
+      const diff = diffOf(startSnapshot, staged);
       const keptLine = (why: string): string => `${why}; your tree is as it was, and the staged copy is kept at ${stagingRoot}.`;
       if (diffSize(diff) === 0 && conflicts.length === 0) {
         await removeSocietyWorkDirectoryCopy(staging);
@@ -443,8 +445,11 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       if (confirm !== undefined) {
         try { approved = (await confirm(request)) === true; } catch { approved = false; }
       }
-      if (!approved) {
-        const why = confirm === undefined ? "Not applied: nobody could answer the change card" : "Not applied: the change card was not approved";
+      // What is applied is what the card listed: a staged copy that changed since is not.
+      const changed = approved && !sameSnapshot(staged, await snapshotSocietyWorkDirectory(stagingRoot, options));
+      if (!approved || changed) {
+        const why = confirm === undefined ? "Not applied: nobody could answer the change card"
+          : changed ? "Not applied: the staged copy changed while the change card was open" : "Not applied: the change card was not approved";
         return { runId, mergedCopies, diff, conflicts, asked: confirm !== undefined, approved: false, applied: [], heldBack: [],
           kept: runDirectory, stagingRoot, status: `${mergeLine(mergedCopies, conflicts)} ${keptLine(why)}` };
       }
@@ -467,7 +472,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       const appliedLine = failed !== undefined
         ? `Not applied: ${failed}; the staged copy is kept at ${stagingRoot}.`
         : heldBack.length > 0
-          ? `Applied ${plural(appliedPaths.length, "file", "files")} to your tree; ${heldBack.join(", ")} changed in your tree during the run, so ${heldBack.length === 1 ? "it was" : "they were"} not applied, and the staged copy is kept at ${stagingRoot}.`
+          ? `Applied ${plural(appliedPaths.length, "file", "files")} to your tree; ${heldBack.map(shownName).join(", ")} changed in your tree during the run, so ${heldBack.length === 1 ? "it was" : "they were"} not applied, and the staged copy is kept at ${stagingRoot}.`
           : `Applied ${plural(appliedPaths.length, "file", "files")} to your tree${keep ? `; the run's folder is kept at ${runDirectory}` : ""}.`;
       return { runId, mergedCopies, diff, conflicts, asked: true, approved: failed === undefined, applied: appliedPaths, heldBack,
         ...(keep ? { kept: runDirectory, stagingRoot } : {}), status: `${mergeLine(mergedCopies, conflicts)} ${appliedLine}` };
@@ -506,3 +511,16 @@ export function withSocietyMemberCopiesStatus(text: string, outcome: Pick<Societ
   if (trimmed.endsWith(outcome.status)) return text;
   return trimmed.length > 0 ? `${trimmed}\n\n${outcome.status}` : outcome.status;
 }
+
+/** A path as one entry on the card: one with a line break or another control character is quoted, with it escaped. */
+function shownName(name: string): string {
+  return hasHiddenApprovalText(name) || /[\n\t]/u.test(name) ? stringifyTerminalSafeJson(name) : name;
+}
+
+function sameSnapshot(left: SocietyWorkDirectorySnapshot, right: SocietyWorkDirectorySnapshot): boolean {
+  return left.entries.size === right.entries.size && left.skipped.length === right.skipped.length
+    && [...left.entries].every(([relative, entry]) => sameSocietyWorkDirectoryEntry(entry, right.entries.get(relative)));
+}
+
+// Imported at the end so the cited lines above keep their numbers.
+import { hasHiddenApprovalText, stringifyTerminalSafeJson } from "../chat/terminal-text-sanitizer.js";

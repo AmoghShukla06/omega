@@ -78,11 +78,15 @@ What it prints:
 
 ### Member copies
 
-The cards appear on the terminal, on standard error, so standard output can go to a file. They come one at a time, also when several members work at once, and a member's card names the member. Answer `o` to approve once; `d`, Enter or anything else refuses. Ctrl-C stops the run (exit 130).
+The cards appear on the terminal, on standard error, so standard output can go to a file. They come one at a time, also when several members work at once, and a member's card names the member. Answer `o` to approve once; `d`, Enter or anything else refuses. A card takes an answer once the terminal has been quiet for a tenth of a second after the card appears: what was typed or pasted before that answers nothing, and a pasted block of several lines refuses the card. Ctrl-C stops the run (exit 130).
 
-A member's card shows the change against the file as that member's copy has it. A write you refuse does not reach the directory, and the member's shell cannot make the same write instead. The card at the end lists only what the members' copies hold: approve one member's file, refuse another's, and only the first is on it.
+A member's card shows the change against the file as that member's copy has it. A write you refuse does not reach the directory, and the member's shell cannot make the same write instead. The card at the end lists only what the members' copies hold: approve one member's file, refuse another's, and only the first is on it. It lists paths, not line-by-line diffs: a file that a member's command changed, not its file tools, has its content on no card, so read it in the staged copy the card names. If the staged copy changes while the card is open, nothing is applied.
+
+The run's time limit closes an open card too, unanswered. At the end card that applies nothing and keeps the staged copy, which the output names. A run whose changes were applied is not stopped by the limit after that.
 
 Standard input and standard error must both be a terminal. In a script or a CI job, where nobody can answer, `--member-copies` is refused (exit 2) and nothing runs.
+
+When you refused some writes and approved others, the status line says how many were refused. A run that applied some files and left others in conflict exits 1, and `terminatedBy` says how many of each.
 
 A run whose members proposed changes and applied none exits 1, with `deliverable: false` and a `terminatedBy` that says why: the writes were refused or failed, or you denied the card at the end. A refused command counts as a proposed change, because a command can write files. A run whose members proposed no change, such as one that only answers a question, exits 0 when it delivers its result, as it does without `--member-copies`.
 
