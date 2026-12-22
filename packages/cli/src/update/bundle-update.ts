@@ -144,7 +144,7 @@ export async function checkBundleUpdate(input: {
     return { kind: "error", reason: pinned.reason, manifestUrl: probeUrl, baseUrl };
   }
 
-  let raw: string;
+  let published: Uint8Array;
   const probe: ReleaseRequest = { url: probeUrl, at: probeUrl };
   try {
     const response = await fetchFollowing(fetchImpl, probe, DEFAULT_FETCH_TIMEOUT_MS);
@@ -154,7 +154,7 @@ export async function checkBundleUpdate(input: {
     if (!response.ok) {
       return { kind: "error", reason: `the release server answered HTTP ${response.status} for ${shownUrl}`, manifestUrl: probeUrl, baseUrl };
     }
-    raw = await response.text();
+    published = new Uint8Array(await response.arrayBuffer());
   } catch (error) {
     return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}: ${requestFailure(error, probe)}`), manifestUrl: probeUrl, baseUrl };
   }
@@ -173,7 +173,7 @@ export async function checkBundleUpdate(input: {
     } catch (error) {
       return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}.sig: ${requestFailure(error, sigProbe)}`), manifestUrl: probeUrl, baseUrl };
     }
-    if (!verifyReleaseSignature(Buffer.from(raw, "utf8"), sigBytes, pinned.key)) {
+    if (!verifyReleaseSignature(published, sigBytes, pinned.key)) {
       return {
         kind: "error",
         reason: `refused ${shownUrl}: Ed25519 signature verification failed, so the key in OMEGA_RELEASE_PUBLIC_KEY did not sign this file. It may have been changed on the server or on the way; nothing was installed`,
@@ -183,6 +183,8 @@ export async function checkBundleUpdate(input: {
     }
   }
 
+  // Decoded only after the check: decoding drops a byte order mark and replaces invalid bytes, and the signature covers both.
+  const raw = new TextDecoder().decode(published);
   const parsed = githubMode
     ? parseGitHubChecksumsManifest(raw, githubDownloadBaseUrl(baseUrl))
     : parseLatestManifest(raw);

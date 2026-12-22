@@ -43,8 +43,14 @@ interface Signed {
   readonly requests: string[];
 }
 
-/** A release server whose latest.json ends with a newline, as a JSON file normally does, and whose .sig file is `sigOf(its bytes)`. */
-async function signedRelease(sigOf: (manifest: Buffer) => string | Uint8Array): Promise<Signed> {
+/**
+ * A release server whose latest.json ends with a newline, as a JSON file normally does, and whose .sig file is
+ * `sigOf(its bytes)`. `publish` turns that JSON text into the bytes of the published file.
+ */
+async function signedRelease(
+  sigOf: (manifest: Buffer) => string | Uint8Array,
+  publish: (json: string) => Buffer = (json) => Buffer.from(json),
+): Promise<Signed> {
   const dir = mkdtempSync(path.join(tmpdir(), "omega-signed-release-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const pkg = path.join(dir, "bundle", "package");
@@ -64,7 +70,7 @@ async function signedRelease(sigOf: (manifest: Buffer) => string | Uint8Array): 
     { env: { ...process.env, COPYFILE_DISABLE: "1" } },
   );
   const tarball = readFileSync(path.join(dir, "b.tgz"));
-  let manifest = Buffer.alloc(0);
+  let manifest: Buffer = Buffer.alloc(0);
   const requests: string[] = [];
   const server = createServer((request, response) => {
     requests.push(request.url ?? "");
@@ -76,7 +82,7 @@ async function signedRelease(sigOf: (manifest: Buffer) => string | Uint8Array): 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   cleanups.push(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  manifest = Buffer.from(
+  manifest = publish(
     `${JSON.stringify({ version: "0.2.0", url: `${base}/stable/b.tgz`, sha256: createHash("sha256").update(tarball).digest("hex") }, null, 2)}\n`,
   );
   let run = 0;
@@ -150,6 +156,43 @@ describe("a signed release means the same to `omega update` and to the installer
           expect(code, text).toBe(0);
           expect(text).toContain("verified Ed25519 signature for");
         }
+      }
+    }
+  });
+
+  it("checks the file's bytes, not its decoded text, when the two differ", async () => {
+    const byteOrderMark = Buffer.from([0xef, 0xbb, 0xbf]);
+    const withMark = (json: string): Buffer => Buffer.concat([byteOrderMark, Buffer.from(json)]);
+    // A lone 0xff is no UTF-8: decoding turns it into U+FFFD, which is three other bytes.
+    const withInvalidByte = (json: string): Buffer =>
+      Buffer.concat([
+        Buffer.from('{ "note": "'),
+        Buffer.from([0xff]),
+        Buffer.from(json.replace("{", '",')),
+      ]);
+    for (const publish of [withMark, withInvalidByte]) {
+      const release = await signedRelease(signature, publish);
+      const file = path.join(release.dir, "release-key.pem");
+      writeFileSync(file, PEM);
+      for (const key of [PEM, escaped(PEM), file]) {
+        expect(await release.check(key)).toMatchObject({ kind: "checked", remoteVersion: "0.2.0" });
+        for (const { code, text } of await release.install(key)) {
+          expect(code, text).toBe(0);
+          expect(text).toContain("verified Ed25519 signature for");
+        }
+      }
+      // A signature of the decoded text is not one of the file.
+      const decoded = await signedRelease(
+        (bytes) => signature(Buffer.from(new TextDecoder().decode(bytes))),
+        publish,
+      );
+      expect(await decoded.check(PEM)).toMatchObject({
+        kind: "error",
+        reason: expect.stringContaining("signature verification failed"),
+      });
+      for (const { code, text } of await decoded.install(PEM)) {
+        expect(code).toBe(1);
+        expect(text).toContain("Ed25519 signature verification failed");
       }
     }
   });

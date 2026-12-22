@@ -33,7 +33,7 @@ function fakeFetch(opts: { manifest?: unknown; manifestStatus?: number; tarball?
       return {
         ok: status >= 200 && status < 300,
         status,
-        text: async () => (typeof opts.manifest === "string" ? opts.manifest : JSON.stringify(opts.manifest ?? {}))
+        arrayBuffer: async () => new TextEncoder().encode(typeof opts.manifest === "string" ? opts.manifest : JSON.stringify(opts.manifest ?? {})).buffer
       } as Response;
     }
     const status = opts.tarballStatus ?? 200;
