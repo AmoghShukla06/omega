@@ -18,6 +18,7 @@ import {
 } from "./managed-settings.js";
 import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-state.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
+import { requestedChatBackend } from "./requested-backend.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
 import type { ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 
@@ -43,7 +44,9 @@ interface StartedChatRoute {
 /** The provider a started session sends to: its backend (flag or saved config), else the one its route names. */
 function startedModelProvider(started: StartedChatRoute): string | undefined {
   const backend = started.requestedBackend ?? started.impliedBackend;
-  return backend !== undefined ? chatProviderBackendId(backend) : started.provider.route?.providerId;
+  return backend !== undefined
+    ? chatProviderBackendId(backend)
+    : started.provider.route?.providerId;
 }
 
 /** The providers an allowlist names outright (`together/*`, `anthropic:claude-*`). */
@@ -124,20 +127,28 @@ export function evaluateChatManagedLaunchPolicy(
 
   const explicitModel = launchArgValue(input.args, "--model");
   const explicitBackend = launchArgValue(input.args, "--backend");
-  const effectiveModel = input.resolvedModel ?? explicitModel;
+  // The route's id is the one sent; the session may still show the name typed (`--model together/meta-llama/x`).
+  const effectiveModel =
+    input.started?.provider.route?.modelId ?? input.resolvedModel ?? explicitModel;
   const effectiveVendor = input.resolvedVendor ?? explicitBackend;
 
   if (effectiveModel !== undefined && effectiveModel.length > 0) {
-    const modelProvider = input.started !== undefined ? startedModelProvider(input.started) : effectiveVendor;
+    const modelProvider =
+      input.started !== undefined ? startedModelProvider(input.started) : effectiveVendor;
     const modelCheck = checkManagedModelPolicy(managed.settings, effectiveModel, modelProvider);
-    // Before startup a saved backend is not known yet, so `--model x` may still be allowed as `provider/x`.
+    // Before startup a saved backend is not known yet, so `--model x` may still be allowed as `provider/x`, and
+    // `--model provider/x` as `x`.
+    const namedProvider = requestedChatBackend(input.args);
+    const typedId = effectiveModel.slice(effectiveModel.indexOf("/") + 1);
     // The started session is checked again with its real provider, before anything is sent.
     const decidedAfterStartup =
       input.preflightOnly === true &&
       modelProvider === undefined &&
-      allowlistedProviders(managed.settings.models?.allowlist).some(
+      (allowlistedProviders(managed.settings.models?.allowlist).some(
         (provider) => checkManagedModelPolicy(managed.settings, effectiveModel, provider).allowed,
-      );
+      ) ||
+        (namedProvider !== undefined &&
+          checkManagedModelPolicy(managed.settings, typedId, namedProvider).allowed));
     if (!modelCheck.allowed && !decidedAfterStartup) {
       return { ok: false, blockedByManagedSettings: true, reason: modelCheck.reason };
     }

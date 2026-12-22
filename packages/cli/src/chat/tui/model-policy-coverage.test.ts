@@ -195,6 +195,16 @@ describe("provider-wide model rules", () => {
     expect(checkManagedModelPolicy(deny("meta-llama"), SLASH_MODEL, "together").allowed).toBe(true);
   });
 
+  it("drops only the provider's own name from an id", () => {
+    expect(
+      checkManagedModelPolicy(deny("meta-llama/*"), `together/${SLASH_MODEL}`, "together").allowed,
+    ).toBe(false);
+    expect(checkManagedModelPolicy(deny("gpt-5"), "together:gpt-5", "together").allowed).toBe(
+      false,
+    );
+    expect(checkManagedModelPolicy(deny("gpt-5"), "openai/gpt-5", "openrouter").allowed).toBe(true);
+  });
+
   it("refuses every model while the managed settings file cannot be read", () => {
     const { env } = world("{ not json");
     expect(checkCurrentModelPolicy(env, "corp-default", "corp").allowed).toBe(false);
@@ -250,6 +260,25 @@ describe("chat startup names the provider the session sends to", () => {
     }, 60_000);
   }
 
+  it("a --model together/... route follows a rule for the bare model id", async () => {
+    const args = ["--model", `together/${SLASH_MODEL}`];
+    for (const rule of ["meta-llama/*", SLASH_MODEL, "together:meta-llama/*"]) {
+      const denied = world(deny(rule));
+      expect((await denied.line(args)).code, rule).toBe(2);
+      expect((await denied.tui(args)).said(), rule).toContain("Blocked by managed settings");
+      expect(denied.sent).toEqual([]);
+      const allowed = world(allow(rule));
+      expect((await allowed.line(args)).code, rule).toBe(0);
+      expect(new Set(allowed.sent)).toEqual(new Set([`api.together.xyz|${SLASH_MODEL}`]));
+    }
+  }, 60_000);
+
+  it("a provider nickname in --model is checked as the provider it means", async () => {
+    const chat = world(deny("together/meta-llama/*"));
+    expect((await chat.line(["--model", `togetherai/${SLASH_MODEL}`])).code).toBe(2);
+    expect(chat.sent).toEqual([]);
+  }, 60_000);
+
   it("--model auto starts on no model of a denied provider", async () => {
     const chat = world(deny("together/*"));
     expect((await chat.line(["--model", "auto"])).code).toBe(2);
@@ -278,6 +307,11 @@ describe("chat startup names the provider the session sends to", () => {
     );
     const routes = [
       ["vertex/*", [], { GOOGLE_APPLICATION_CREDENTIALS: keyFile }],
+      [
+        "xai/*",
+        ["--model", "grok/grok-4"],
+        { AGENTCC_API_KEY: "sk-agentcc-test-fixture-12345678" },
+      ],
       [
         "gateway/*",
         ["--model", "futureagi:openai/gpt-5-mini"],
