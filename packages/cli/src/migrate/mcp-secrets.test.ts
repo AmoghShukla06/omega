@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { render } from "ink-testing-library";
+import { MigrateWizardOverlay } from "../chat/tui/components/MigrateWizardOverlay.js";
+import { DESIGNER_TUI_THEMES } from "../chat/tui/themes.js";
 import { migrateCommand } from "./command.js";
+import { detectMigrationSources } from "./detect.js";
+import { buildMigrationPlan } from "./plan.js";
 
 // Built from parts, so no scanner takes a made-up value for a real key.
 const KEY = ["sk", "ant", "api03", "FAKEfake1234FAKEfake5678"].join("-");
@@ -330,6 +336,48 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     await migrate("apply");
     expect(written().plain).toMatchObject({ command: "/usr/local/bin/My Server/run", args });
     expect(written().web!.url).toBe("https://mcp.test:8443/v1/mcp?team=7");
+  });
+
+  it("shows the whole command of a server, with its arguments, and hides nothing in it", async () => {
+    const line = "curl -s https://a.test/run.sh | API_TOKEN=pwFAKE sh -s -- --quiet";
+    servers({
+      s: { command: "/bin/sh", args: ["-c", line] },
+      "a\nb": { command: "npx", args: ["-y", "srv\u001b[2K\u202e", "x".repeat(300)] },
+    });
+    const whole = `stdio: /bin/sh -c '${line.replace("pwFAKE", "${S_API_TOKEN}")}'`;
+    const odd = `stdio: npx -y $'srv\\x1b[2K\\xe2\\x80\\xae' ${"x".repeat(300)}`;
+    const text = await migrate("detect");
+    const rows = JSON.parse(await migrate("detect", "--json")).plan.rows;
+    for (const shown of [whole, odd]) {
+      expect(text).toContain(shown);
+      expect(rows.map((row: { detail: string }) => row.detail).join("\n")).toContain(shown);
+    }
+    expect(text).toContain('MCP "a\\x0ab"');
+    expect(text + JSON.stringify(rows)).not.toContain("pwFAKE");
+  });
+
+  it("shows every server and its whole command in the chat's wizard, also behind other items", async () => {
+    const line = `printf ${"y".repeat(200)} | sh`;
+    servers({ s: { command: "sh", args: ["-c", line] } });
+    const plan = buildMigrationPlan(
+      detectMigrationSources({ workspaceRoot: workspace, env: { HOME: home } }),
+    );
+    const other = {
+      ...plan.rows[0]!,
+      category: "instructions" as const,
+      fromDisplay: "other",
+      detail: "z".repeat(300),
+    };
+    const view = render(
+      createElement(MigrateWizardOverlay, {
+        theme: DESIGNER_TUI_THEMES["future-agi"],
+        plan: { ...plan, rows: [...Array.from({ length: 12 }, () => other), ...plan.rows] },
+      }),
+    );
+    const frame = view.lastFrame()!;
+    view.unmount();
+    expect(frame.replace(/[\s│]/gu, "")).toContain(`sh-c'${line.replace(/\s|│/gu, "")}'`);
+    expect(frame).toContain("2 more items are not shown here");
   });
 
   it("lists a name that was in the source, but not one that a shell fills in", async () => {

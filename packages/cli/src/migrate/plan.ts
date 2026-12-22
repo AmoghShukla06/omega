@@ -9,6 +9,7 @@ import type {
   MigrationPlan,
   MigrationSourceId
 } from "./types.js";
+import { commandLine, visibleText } from "../update/registry-rollback.js";
 
 /**
  * Build a deterministic, side-by-side migration plan from a detection report.
@@ -54,14 +55,17 @@ export function buildMigrationPlan(
         mcpByName.set(srv.name, srv);
       }
       targetFiles.add(".omega/mcp.json");
-      const endpoint = srv.transport === "stdio" ? (srv.command ?? "stdio") : (srv.url ?? srv.transport);
-      const envHint = srv.envKeys.length > 0 ? ` · env: ${srv.envKeys.join(", ")}` : "";
+      // The whole command, as it is written to the target: `sh` alone would not say what a server runs.
+      const endpoint = srv.transport === "stdio"
+        ? [visibleText(srv.command ?? "stdio"), ...(srv.args?.length ? [commandLine(srv.args, "linux")] : [])].join(" ")
+        : visibleText(srv.url ?? srv.transport);
+      const envHint = srv.envKeys.length > 0 ? ` · env: ${visibleText(srv.envKeys.join(", "))}` : "";
       const secretHint = srv.secretPlaceholders !== undefined ? ` · replace by hand: ${srv.secretPlaceholders.map((name) => `\${${name}}`).join(", ")}` : "";
       rows.push({
         sourceId: src.id,
         sourceLabel: src.label,
         category: "mcp",
-        fromDisplay: `MCP "${srv.name}"`,
+        fromDisplay: `MCP "${visibleText(srv.name)}"`,
         toTarget: ".omega/mcp.json",
         detail: `${srv.transport}: ${endpoint}${envHint}${secretHint} (trusted: false)`
       });
