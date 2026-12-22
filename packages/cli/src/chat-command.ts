@@ -1493,7 +1493,7 @@ async function runChatCommand(
     // The runtime writes into the SAME shared sink `/why` reads back, and — only when an
     // operator configured a collector or a trace file — into the egress beside it. The activity
     // adapter observes only the foreground run's existing lifecycle, never its draft content.
-    trace: teeWithDefaultTraceEgress(turnActivityTrace),
+    trace: teeWithDefaultTraceEgress(turnActivityTrace), onSkepticUsage: (usage) => sessionSpend.add(usage),
     isTty,
     json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
     onLifecycleHookAudit: createLifecycleHookConfigWarner((line) => { if (json) process.stderr.write(`omega chat: ${line}\n`); else writeOut(io, `omega chat: ${line}\n`); }), io // skipped .omega/hooks.json entries, once per error set

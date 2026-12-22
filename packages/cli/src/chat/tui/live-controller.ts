@@ -6954,7 +6954,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ? { executedVerifierSandboxFactory: wrapGovernedSandboxFactory(toolRuntime.executedVerifierSandboxFactory) }
             : {}),
           hardIsolationProven: toolRuntime.hardIsolationProven, forgeHost: { workspaceRoot: options.workspaceRoot, toolSearch: toolRuntime, writeReceipt: (text) => h.onMessage({ id: `forge-receipt-${createIdentifierSuffix()}`, role: "system", text: redactSensitiveText(text.trim()) }) }, // Visible repair receipts, including explicit full-access calls.
-          trace,
+          trace, onSkepticUsage: (usage) => sessionSpendFn()?.add(usage),
           ...(runtimeUnbounded ? { unboundedTurns: true } : {}),
           // The skeptic judges every effectful turn it is armed for with the turn's reproducer
           // commands and the workspace diff; a red→green turn (proportional audit only) gets that one

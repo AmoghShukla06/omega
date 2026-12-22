@@ -186,6 +186,21 @@ describe("TUI turns and the interactive adversarial verifier", () => {
     expect(provider.skepticCalls).toBe(4);
   }, 60_000);
 
+  it("adds the skeptic's tokens to the session", async () => {
+    class MeteredProvider extends RefutingSkepticProvider {
+      override async generate(request: ModelRequest): Promise<ModelResponse> {
+        const response = await super.generate(request);
+        const inputTokens = request.agent.id === SKEPTIC_ID ? 3_000 : 0;
+        return { ...response, usage: { inputTokens, outputTokens: inputTokens / 100 } };
+      }
+    }
+    const provider = new MeteredProvider("file_write", "Added the line to notes.txt.");
+    const { c } = await runOneTurn(provider, "add a hello line to notes.txt");
+    expect(provider.skepticCalls).toBe(4);
+    const spent = c.status.filter((status) => status.inputTokens !== undefined).at(-1);
+    expect([spent?.inputTokens, spent?.outputTokens]).toEqual([12_000, 120]);
+  }, 60_000);
+
   it("never consults the skeptic for a read-only turn", async () => {
     const provider = new RefutingSkepticProvider("file_read", "The README is empty.");
     const { c } = await runOneTurn(provider, "fix my understanding: what does README.md say?");
