@@ -655,10 +655,13 @@ export function createChatMcpClient(server: ChatMcpServerConfig, env: NodeJS.Pro
   // shell-set `NOTION_TOKEN` reaches it only when named here. An empty placeholder (`{NOTION_TOKEN: ""}`) is filled
   // from the shell, then the in-chat secret store; one still unset is left out rather than sent as an empty value.
   const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;
+  const pluginId = server.pluginId;
   return new McpStdioClient({
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
-    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {})
+    ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
+    // A plugin's server starts again by itself after it dies: every start checks the plugin, not only the first.
+    ...(pluginId !== undefined ? { beforeStart: () => assertPluginMayStart(pluginId, env) } : {})
   });
 }
 
@@ -842,3 +845,4 @@ function heldMcpBearer(bearer: string): string {
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
 import { ownField } from "../own-fields.js";
+import { assertPluginMayStart } from "./plugin-mcp-servers.js";

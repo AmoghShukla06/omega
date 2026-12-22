@@ -109,6 +109,12 @@ export interface McpStdioClientOptions {
   readonly onLog?: McpLogHandler;
   /** Log level requested with `logging/setLevel` right after initialize, when the server declared `capabilities.logging`. */
   readonly logLevel?: McpLogLevel;
+  /**
+   * Called before each start of the server process: the first, and every later one after the process ended.
+   * When it throws or rejects, no process starts and the request that needed it fails with that error; the next
+   * request asks again.
+   */
+  readonly beforeStart?: () => void | Promise<void>;
 }
 
 /** One filesystem root the client exposes to an MCP server. */
@@ -1376,6 +1382,8 @@ export class McpStdioClient implements McpClient {
   private completionsChild: ChildProcessWithoutNullStreams | undefined;
   /** Whether the connected server declared `capabilities.logging` in its initialize result. */
   private serverLogging = false;
+  /** Counts `close()` calls, so a start still waiting on `beforeStart` is dropped by one. */
+  private closes = 0;
 
   /** Stores the options; nothing starts until the first request. */
   constructor(private readonly options: McpStdioClientOptions) { MCP_CLIENT_GRANTED_VALUES.set(this, () => Object.values(this.options.env ?? {})); // its env grants mask the failure text it returns
@@ -1585,6 +1593,7 @@ export class McpStdioClient implements McpClient {
    * call when not connected.
    */
   async close(): Promise<void> {
+    this.closes += 1;
     if (!this.child) {
       return;
     }
@@ -1613,6 +1622,12 @@ export class McpStdioClient implements McpClient {
     }
 
     this.connecting = (async () => {
+      const allowed = this.child === undefined ? this.options.beforeStart?.() : undefined;
+      if (allowed !== undefined) {
+        const closes = this.closes;
+        await allowed;
+        if (this.closes !== closes) throw new Error("MCP stdio client closed.");
+      }
       this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
       const child = this.child;
       const initialized = await this.requestRaw("initialize", {
