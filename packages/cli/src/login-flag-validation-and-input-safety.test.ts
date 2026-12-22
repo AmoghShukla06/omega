@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -288,14 +296,19 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
         stdout: gwOut.stdout,
         env: gwEnv,
         fetch: (async (url: string | URL | Request, init?: RequestInit) => {
-          gwLogoutCalls.push({ url: String(url), ...(init?.method ? { method: init.method } : {}) });
+          gwLogoutCalls.push({
+            url: String(url),
+            ...(init?.method ? { method: init.method } : {}),
+          });
           return new Response("{}", { status: 200 });
         }) as typeof fetch,
       }),
     );
     expect(gwCode).toBe(0);
     expect(loadGatewayAuth(gwEnv)).toBeUndefined();
-    expect(gwLogoutCalls).toEqual([{ url: "https://gateway.example.com/v1/auth/logout", method: "POST" }]);
+    expect(gwLogoutCalls).toEqual([
+      { url: "https://gateway.example.com/v1/auth/logout", method: "POST" },
+    ]);
 
     // --all clears all stored vendor credentials including config-declared OAuth providers and revokes gateway session.
     saveGatewayAuth(
@@ -317,7 +330,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
         stdout: allOut.stdout,
         env: gwEnv,
         fetch: (async (url: string | URL | Request, init?: RequestInit) => {
-          allLogoutCalls.push({ url: String(url), ...(init?.method ? { method: init.method } : {}) });
+          allLogoutCalls.push({
+            url: String(url),
+            ...(init?.method ? { method: init.method } : {}),
+          });
           return new Response("{}", { status: 200 });
         }) as typeof fetch,
       }),
@@ -327,7 +343,9 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(allOut.text()).toContain("anthropic");
     expect(allOut.text()).toContain("corp-sso");
     expect(allOut.text()).toContain("gateway");
-    expect(allLogoutCalls).toEqual([{ url: "https://gateway.example.com/v1/auth/logout", method: "POST" }]);
+    expect(allLogoutCalls).toEqual([
+      { url: "https://gateway.example.com/v1/auth/logout", method: "POST" },
+    ]);
     expect(loadGatewayAuth(gwEnv)).toBeUndefined();
     const after = await store.load();
     expect(after.credentials.openai).toBeUndefined();
@@ -405,7 +423,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       authMethod: "api-key",
       material: {
         kind: "api-key",
-        secret: new RedactedSecret(fakeKey("corp", "endpoint", "key", "9999"), "corp-endpoint-api-key"),
+        secret: new RedactedSecret(
+          fakeKey("corp", "endpoint", "key", "9999"),
+          "corp-endpoint-api-key",
+        ),
       },
       makeDefault: true,
     });
@@ -667,10 +688,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(getProviderCredential("openai", env)?.accessToken).toBe(openaiKey);
 
     const out2 = capture();
-    const code2 = await authCommand(
-      ["logout", "custom"],
-      makeIo({ stdout: out2.stdout, env }),
-    );
+    const code2 = await authCommand(["logout", "custom"], makeIo({ stdout: out2.stdout, env }));
     expect(code2).toBe(0);
     expect(out2.text()).toContain("No custom credential stored; nothing removed.");
   });
@@ -683,7 +701,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       authMethod: "api-key",
       material: {
         kind: "api-key",
-        secret: new RedactedSecret(fakeKey("mistral", "secret", "store", "123456"), "mistral-api-key"),
+        secret: new RedactedSecret(
+          fakeKey("mistral", "secret", "store", "123456"),
+          "mistral-api-key",
+        ),
       },
       makeDefault: true,
     });
@@ -727,10 +748,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(badAllErr.text()).toContain("providers.json");
 
     const badBareErr = capture();
-    const badBareCode = await authCommand(
-      ["logout"],
-      makeIo({ stderr: badBareErr.stdout }),
-    );
+    const badBareCode = await authCommand(["logout"], makeIo({ stderr: badBareErr.stdout }));
     expect(badBareCode).toBe(1);
     expect(badBareErr.text()).not.toContain("No stored vendor credentials found.");
     expect(badBareErr.text()).toContain("providers.json");
@@ -867,7 +885,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       if (scenario === "malformed-json") {
         // Cut off the trailing bytes so the file is damaged JSON while keys remain inside.
         const raw = readFileSync(authPath, "utf8");
-        writeFileSync(authPath, raw.slice(0, Math.max(10, raw.length - 12)), { encoding: "utf8", mode: 0o600 });
+        writeFileSync(authPath, raw.slice(0, Math.max(10, raw.length - 12)), {
+          encoding: "utf8",
+          mode: 0o600,
+        });
       } else {
         chmodSync(authPath, 0o000);
       }
@@ -915,14 +936,21 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
         // 4. `omega logout` and `omega logout --json` must also report auth.json and exit 1.
         const topOut = capture();
         const topErr = capture();
-        const topCode = await gatewayLogoutCommand([], { stdout: topOut.stdout, stderr: topErr.stdout, env: subEnv });
+        const topCode = await gatewayLogoutCommand([], {
+          stdout: topOut.stdout,
+          stderr: topErr.stdout,
+          env: subEnv,
+        });
         expect(topCode).toBe(1);
         expect(topOut.text()).not.toContain("Not currently logged in");
         expect(topErr.text()).toContain("Could not read auth store");
         expect(topErr.text()).toContain("auth.json");
 
         const topJsonOut = capture();
-        const topJsonCode = await gatewayLogoutCommand(["--json"], { stdout: topJsonOut.stdout, env: subEnv });
+        const topJsonCode = await gatewayLogoutCommand(["--json"], {
+          stdout: topJsonOut.stdout,
+          env: subEnv,
+        });
         expect(topJsonCode).toBe(1);
         expect(JSON.parse(topJsonOut.text())).toMatchObject({ ok: false, loggedOut: false });
         expect(topJsonOut.text()).toContain("auth.json");
@@ -937,7 +965,12 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
         const mixedErr = capture();
         const mixedCode = await authCommand(
           ["logout", "--all"],
-          makeIo({ stdout: mixedOut.stdout, stderr: mixedErr.stdout, env: subEnv, store: subStore }),
+          makeIo({
+            stdout: mixedOut.stdout,
+            stderr: mixedErr.stdout,
+            env: subEnv,
+            store: subStore,
+          }),
         );
         expect(mixedCode).toBe(1);
         expect(mixedOut.text()).toContain("Removed stored credentials for: groq.");
@@ -949,7 +982,12 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
         const openaiErr = capture();
         const openaiCode = await authCommand(
           ["logout", "openai"],
-          makeIo({ stdout: openaiOut.stdout, stderr: openaiErr.stdout, env: subEnv, store: subStore }),
+          makeIo({
+            stdout: openaiOut.stdout,
+            stderr: openaiErr.stdout,
+            env: subEnv,
+            store: subStore,
+          }),
         );
         expect(openaiCode).toBe(1);
         expect(openaiOut.text()).not.toContain("No openai credential stored; nothing removed.");
@@ -963,11 +1001,14 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
 
   it("never leaks secret bytes from JSON parser text when credential stores are damaged", async () => {
     const sentinel = fakeKey("sk", "MARKkro", "sentinel", "9876543210");
-    const secretFragments = [sentinel, "MARKkro", "sentinel", sentinel.slice(0, 7), "Unexpected token"];
-    const damagedPayloads = [
-      `{"version": 1, "accessToken": ${sentinel}}`,
+    const secretFragments = [
       sentinel,
+      "MARKkro",
+      "sentinel",
+      sentinel.slice(0, 7),
+      "Unexpected token",
     ];
+    const damagedPayloads = [`{"version": 1, "accessToken": ${sentinel}}`, sentinel];
 
     for (let idx = 0; idx < damagedPayloads.length; idx += 1) {
       const subHome = path.join(home, `damaged-secret-${idx}`);
@@ -988,54 +1029,92 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       const allOut = capture();
       const allErr = capture();
       expect(
-        await authCommand(["logout", "--all"], makeIo({ stdout: allOut.stdout, stderr: allErr.stdout, env: subEnv, store: subStore })),
+        await authCommand(
+          ["logout", "--all"],
+          makeIo({ stdout: allOut.stdout, stderr: allErr.stdout, env: subEnv, store: subStore }),
+        ),
       ).toBe(1);
       assertNoLeak(allErr.text(), "auth.json");
       expect(allOut.text()).not.toContain("No stored credentials; nothing removed.");
 
       const bareErr = capture();
       expect(
-        await authCommand(["logout"], makeIo({ stderr: bareErr.stdout, env: subEnv, store: subStore })),
+        await authCommand(
+          ["logout"],
+          makeIo({ stderr: bareErr.stdout, env: subEnv, store: subStore }),
+        ),
       ).toBe(1);
       assertNoLeak(bareErr.text(), "auth.json");
 
       const gwErr = capture();
       expect(
-        await authCommand(["logout", "gateway"], makeIo({ stderr: gwErr.stdout, env: subEnv, store: subStore })),
+        await authCommand(
+          ["logout", "gateway"],
+          makeIo({ stderr: gwErr.stdout, env: subEnv, store: subStore }),
+        ),
       ).toBe(1);
       assertNoLeak(gwErr.text(), "auth.json");
 
       const customErr = capture();
       expect(
-        await authCommand(["logout", "custom"], makeIo({ stderr: customErr.stdout, env: subEnv, store: subStore })),
+        await authCommand(
+          ["logout", "custom"],
+          makeIo({ stderr: customErr.stdout, env: subEnv, store: subStore }),
+        ),
       ).toBe(1);
       assertNoLeak(customErr.text(), "auth.json");
 
       const openaiOut = capture();
       const openaiErr = capture();
       expect(
-        await authCommand(["logout", "openai"], makeIo({ stdout: openaiOut.stdout, stderr: openaiErr.stdout, env: subEnv, store: subStore })),
+        await authCommand(
+          ["logout", "openai"],
+          makeIo({
+            stdout: openaiOut.stdout,
+            stderr: openaiErr.stdout,
+            env: subEnv,
+            store: subStore,
+          }),
+        ),
       ).toBe(1);
       expect(openaiOut.text()).not.toContain("No openai credential stored; nothing removed.");
       assertNoLeak(openaiErr.text(), "auth.json");
 
       const topErr = capture();
-      expect(await gatewayLogoutCommand([], { stdout: capture().stdout, stderr: topErr.stdout, env: subEnv })).toBe(1);
+      expect(
+        await gatewayLogoutCommand([], {
+          stdout: capture().stdout,
+          stderr: topErr.stdout,
+          env: subEnv,
+        }),
+      ).toBe(1);
       assertNoLeak(topErr.text(), "auth.json");
 
       const topJsonOut = capture();
-      expect(await gatewayLogoutCommand(["--json"], { stdout: topJsonOut.stdout, env: subEnv })).toBe(1);
-      const parsedJson = JSON.parse(topJsonOut.text()) as { ok: boolean; loggedOut: boolean; error: string };
+      expect(
+        await gatewayLogoutCommand(["--json"], { stdout: topJsonOut.stdout, env: subEnv }),
+      ).toBe(1);
+      const parsedJson = JSON.parse(topJsonOut.text()) as {
+        ok: boolean;
+        loggedOut: boolean;
+        error: string;
+      };
       expect(parsedJson).toMatchObject({ ok: false, loggedOut: false });
       assertNoLeak(parsedJson.error, "auth.json");
       assertNoLeak(topJsonOut.text(), "auth.json");
 
       // Same protection when connect.json or providers.json has unquoted secret text.
       writeFileSync(subStore.file, damagedPayloads[idx]!, { encoding: "utf8", mode: 0o600 });
-      writeFileSync(path.join(subHome, "providers.json"), damagedPayloads[idx]!, { encoding: "utf8", mode: 0o600 });
+      writeFileSync(path.join(subHome, "providers.json"), damagedPayloads[idx]!, {
+        encoding: "utf8",
+        mode: 0o600,
+      });
       const multiErr = capture();
       expect(
-        await authCommand(["logout", "openai"], makeIo({ stderr: multiErr.stdout, env: subEnv, store: subStore })),
+        await authCommand(
+          ["logout", "openai"],
+          makeIo({ stderr: multiErr.stdout, env: subEnv, store: subStore }),
+        ),
       ).toBe(1);
       assertNoLeak(multiErr.text(), "connect.json");
       assertNoLeak(multiErr.text(), "providers.json");
