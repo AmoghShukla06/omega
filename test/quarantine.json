@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 99,
+  "maxEntries": 96,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -144,17 +144,6 @@
         "omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes"
       ],
       "reason": "Fails on main (1 of 6 tests fail). First failure: omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes: AssertionError: expected 'd786b6b69e677307bc887868191dece06163c…' to be '5b0e72507d249dcb245b739347a80c827cd58…' /...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/memory-masked-notice.test.ts",
-      "tests": [
-        "omega chat (line mode) and masked memory writes a fact the model stores with the chat's remember tool: one line, and the tool result says what the store kept"
-      ],
-      "reason": "Fails on main (1 of 77 tests fail). First failure: omega chat (line mode) and masked memory writes a fact the model stores with the chat's remember tool: one line, and the tool result says what the store kept: AssertionError: expected [] to deeply equal [ Array(1) ]",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -514,17 +503,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/unattended-trust-gate.test.ts",
-      "tests": [
-        "ruling 92 — the forge's tools in a REDUCED directory omega chat's session line says what happens there: it asks, the run stops (nobody can answer), or full access approves every call"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: ruling 92 — the forge's tools in a REDUCED directory omega chat's session line says what happens there: it asks, the run stops (nobody can answer), or full access approves every call: AssertionError: omega chat: this directory is running...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/cli-redteam-regressions.test.ts",
       "tests": [
         "CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false",
@@ -747,17 +725,6 @@
         "direct surfaces stay default-off and byte-identical pins reviewed CLI search and web lookup source bytes"
       ],
       "reason": "Fails on main (1 of 3 tests fail): reviewed CLI search and web lookup source sha256 pin diverges from current source bytes.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/model-catalog-list.test.ts",
-      "tests": [
-        "omega models with no models.dev snapshot (a fresh install) still lists Anthropic and every vendor's default model"
-      ],
-      "reason": "Fails on main (1 of 9 tests fail): expects claude-sonnet-4-6 in default model catalog output.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
