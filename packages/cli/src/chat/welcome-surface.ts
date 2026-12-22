@@ -34,6 +34,8 @@ export interface ChatWelcomeOptions {
    * the turn.
    */
   readonly oneShot?: boolean;
+  /** The session has no saved record (its folder cannot be written), so the welcome does not promise a resume. */
+  readonly unsaved?: boolean;
 }
 
 /** Strip a leading `claude-`/vendor noise for a compact model label (display only). */
@@ -100,7 +102,7 @@ export function chatWelcome(
     "",
     ...actions,
     "",
-    `  ${s.dim(`session ${sessionId} · resume later with /resume`)}`,
+    `  ${s.dim(options.unsaved === true ? `session ${sessionId} · not saved` : `session ${sessionId} · resume later with /resume`)}`,
     `  ${s.muted("⏎ send   ⇧⏎ newline   ⌃C stop   ⇥ complete")}`,
     ""
   ];

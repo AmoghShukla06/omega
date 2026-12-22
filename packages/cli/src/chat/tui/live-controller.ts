@@ -511,6 +511,7 @@ import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
+import { sessionNotSavedNotice, sessionStoreUnavailableReason } from "../save-failure.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
 import { collectProjectInstructions, projectInstructionSystemText } from "../project-instructions.js";
@@ -8929,6 +8930,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               text: `↺ no saved turns for ${requestedSessionId} in this project — starting fresh under that id. /sessions lists the ${otherSessions.length} this project does have.`
             });
           }
+        }
+        // A session with no saved record says so here, not first at exit.
+        const notSavedReason = sessionStoreUnavailableReason(session.sessionStore);
+        if (notSavedReason !== undefined) {
+          h.onMessage({ id: `sys-not-saved-${createIdentifierSuffix()}`, role: "system", text: sessionNotSavedNotice(notSavedReason) });
         }
         // Fresh startup (nothing resumed), before any held input drains below: the same one
         // Sandbox: line the line-mode first run prints, only where chat's own shell runs here without a mount namespace or

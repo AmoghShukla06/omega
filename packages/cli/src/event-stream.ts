@@ -105,6 +105,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
   let canBindRoot = true, completedBeforeTrace = false, respondedAt: string | undefined;
   let outputTruncation: JsonObject | undefined;
   let unregister: (() => void) | undefined;
+  const warnings: JsonObject[] = [];
   const starts = new Map<string, number>();
   const callPermissions = new Map<string, { readonly requestId?: string; readonly grantId?: string }>();
   let secrets: ReturnType<typeof printedErrorSecrets> | undefined;
@@ -296,9 +297,14 @@ export function createEventStream(write: (line: string) => void, options: { appr
         ...(typeof costUsd === "number" && Number.isFinite(costUsd) ? { cost_usd: screen(costUsd) } : {})
       });
     },
+    /** Something the run could not keep (`session_not_saved`, `memory_not_saved`): one `run.warning` line before `run.finished`. */
+    warn(code: string, message: string): void {
+      warnings.push({ code, message });
+    },
     finish(status: "completed" | "failed" | "interrupted", output?: string, error?: string, writeFinal?: (line: string) => void): void {
       if (finished) return;
       ensureStarted(); close();
+      for (const warning of warnings.splice(0)) emit("run.warning", { code: warning.code!, message: screen(warning.message!) });
       emit("run.finished", { status, ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}) }, undefined, writeFinal);
       finished = true;
     },

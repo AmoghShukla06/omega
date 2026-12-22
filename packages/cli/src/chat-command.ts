@@ -246,7 +246,8 @@ import {
   turnMadeProgress,
   usageTokenCount
 } from "./chat/stream-records.js";
-import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./chat/turn-output.js";
+import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
+import { saveFailureReason, sessionNotSavedExitLine, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { openSocietyBrain } from "./society/brain-store.js";
 import type { SocietyBrain } from "./society/brain.js";
@@ -1738,7 +1739,8 @@ async function runChatCommand(
     restoredTurns: liveRestoredTurns, restoredTurnCount,
     mcpNotes,
     setupConfigured: setupCompleted,
-    keylessFallback
+    keylessFallback,
+    notSavedReason: sessionStoreUnavailableReason(sessionStore)
   });
   if (!json && isTty && restoredTurns === 0 && io.oneShot !== true) {
     // Fresh startup, before the first command: one Sandbox: line, only where chat's own shell runs here without a mount
@@ -2612,6 +2614,8 @@ async function runChatCommand(
         if (stopping) break;
         eventStream ??= newTurnEventStream();
         eventStreamProvisional = false;
+        const notSavedReason = sessionStoreUnavailableReason(sessionStore);
+        if (notSavedReason !== undefined) eventStream?.warn("session_not_saved", sessionNotSavedNotice(notSavedReason));
       }
       signalTurnController = controller;
       turnInFlight = true;
@@ -3143,8 +3147,12 @@ async function runChatCommand(
     if (outputSchemaFailed) {
       break;
     }
-    if (eventStream !== undefined) takeReducedRunRefusals(reducedRunStop);
-    else renderSuccessfulTurnOutput({
+    if (eventStream !== undefined) {
+      takeReducedRunRefusals(reducedRunStop);
+      const saveWarnings = turnSaveWarnings({ traceEvents: turnTraceEvents, ...(checkpoint.memoryWarning !== undefined ? { memoryWarning: checkpoint.memoryWarning } : {}), ...(checkpoint.sessionWarning !== undefined ? { sessionWarning: checkpoint.sessionWarning } : {}) });
+      if (saveWarnings.sessionWarning !== undefined && sessionStoreUnavailableReason(sessionStore) === undefined) eventStream.warn("session_not_saved", saveWarnings.sessionWarning);
+      if (saveWarnings.memoryWarning !== undefined) eventStream.warn("memory_not_saved", saveWarnings.memoryWarning);
+    } else renderSuccessfulTurnOutput({
       io: legacyRecordIo,
       json,
       isTty,
@@ -3374,6 +3382,8 @@ async function runChatCommand(
       writeOut(io, oneShotResume !== undefined
         ? `session saved — continue it: ${oneShotResume}\n`
         : `session saved — resume: omega chat --continue (or --session ${finalSessionId})\n`);
+    } else if (turn > 0) {
+      writeOut(io, sessionNotSavedExitLine(sessionRecord.id));
     }
   }
   } catch (error) {
@@ -3452,11 +3462,19 @@ async function resolveContinueSessionArgs(
   const sessionStore = io.sessionStore ?? openChatSessionStore(args, workspaceRoot, {}, io.env ?? process.env);
   const projectId = resolveProjectId(args, workspaceRoot);
   let summaries: ReturnType<typeof chatSessionSummaries> = [];
+  let unreadable: string | undefined;
   try {
     const userId = resolveChatUserId(args);
     summaries = chatSessionSummaries(await sessionStore.list(), projectId, "", userId);
-  } catch {
+  } catch (error) {
     summaries = [];
+    unreadable = saveFailureReason(error);
+  }
+  if (unreadable !== undefined) {
+    // The store is there but Omega cannot open it: "no saved sessions" would be a guess.
+    if (json) writeOut(io, `${JSON.stringify({ continue: { ok: false, reason: "sessions_unreadable", message: unreadable } })}\n`);
+    else writeOut(io, `saved sessions in this project could not be opened (${unreadable}) — ${flag.title === undefined ? "starting a new session" : `"${flag.title}" was not reopened`}.\n`);
+    return flag.title === undefined ? { args } : { args, exitCode: 1 };
   }
   const resolution = resolveContinueTarget(summaries, flag.title);
   if (resolution.kind === "resolved") {

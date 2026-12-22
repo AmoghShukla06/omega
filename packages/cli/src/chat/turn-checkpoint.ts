@@ -12,6 +12,7 @@ import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from 
 import { toToolResultRecord } from "./stream-records.js";
 import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
+import { saveFailureReason } from "./save-failure.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import {
   CHAT_FAILED_TURN_METADATA_KEY,
@@ -334,7 +335,7 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
     const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
     const memoryWarning = code === "MEMORY_LOCK_TIMEOUT"
       ? "not saved to project memory: the project is busy"
-      : "not saved to project memory: write failed";
+      : `not saved to project memory: ${saveFailureReason(error)}`;
     return { memoryRecorded: false, memorySkipped: false, memoryWarning, ...sessionFields };
   }
 }

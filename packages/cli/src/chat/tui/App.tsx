@@ -115,6 +115,7 @@ import { isChatNativeEffortLevel } from "../model-effort-profile.js";
 import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
 import { currentLiveChatSessionRef } from "../session-switch.js";
+import { sessionNotSavedExitLine } from "../save-failure.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
 import { readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
@@ -1796,7 +1797,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (durable && hasSavedTurn) {
           parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
         } else if (!durable && hasSavedTurn) {
-          parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
+          parts.push(sessionNotSavedExitLine(liveSession.recordId));
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }

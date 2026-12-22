@@ -32,6 +32,7 @@ import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
+import { noteSessionStoreAvailable, noteSessionStoreUnavailable, saveFailureReason } from "./save-failure.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
 import {
@@ -228,10 +229,11 @@ export async function resolveSessionRecord(
 ): Promise<DurableRunRecord> {
   const existing = await findSessionRecord(store, sessionId, projectId, userId);
   if (existing !== undefined) {
+    noteSessionStoreAvailable(store);
     return existing;
   }
   try {
-    return await store.create({
+    const created = await store.create({
       agent,
       input: { input: "", sessionId, workspaceId: projectId },
       metadata: {
@@ -242,8 +244,12 @@ export async function resolveSessionRecord(
         ...sessionUserMetadata(userId)
       }
     });
-  } catch {
-    return ephemeralSessionRecord(agent, sessionId, projectId, userId);
+    noteSessionStoreAvailable(store);
+    return created;
+  } catch (error) {
+    const standIn = ephemeralSessionRecord(agent, sessionId, projectId, userId);
+    noteSessionStoreUnavailable(store, standIn.id, error);
+    return standIn;
   }
 }
 
@@ -449,7 +455,7 @@ export async function persistTranscriptToRecord(
         saved: false,
         warning: isTransientTranscriptStoreError(error)
           ? "not saved to session transcript: the session store is busy"
-          : "not saved to session transcript: write failed"
+          : `not saved to session transcript: ${saveFailureReason(error)}`
       };
     }
   }

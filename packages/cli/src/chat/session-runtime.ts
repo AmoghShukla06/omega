@@ -23,6 +23,7 @@ import {
   restoreChatUsageAccounting,
   type ChatUsageAccounting
 } from "./session-controls.js";
+import { sessionNotSavedNotice } from "./save-failure.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
   latestAssistantMessageText,
@@ -112,6 +113,8 @@ export interface RenderChatSessionStartOptions {
   readonly setupConfigured?: boolean;
   /** True only for the implicit keyless echo fallback; the welcome model chip then says "no model yet". */
   readonly keylessFallback?: boolean;
+  /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
+  readonly notSavedReason?: string | undefined;
 }
 
 export async function createChatSessionRuntime(options: ChatSessionRuntimeOptions): Promise<ChatSessionRuntime> {
@@ -370,11 +373,15 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
         color: resolveChatColor(options.io),
         ...(options.keylessFallback === true ? { keylessFallback: true } : {}),
         ...(options.requestedModel !== undefined ? { requestedModel: options.requestedModel } : {}),
-        ...(options.io.oneShot === true ? { oneShot: true } : {})
+        ...(options.io.oneShot === true ? { oneShot: true } : {}),
+        ...(options.notSavedReason !== undefined ? { unsaved: true } : {})
       })
     );
     for (const note of options.mcpNotes) {
       writeOut(options.io, `${note}\n`);
+    }
+    if (options.notSavedReason !== undefined) {
+      writeOut(options.io, `  ${sessionNotSavedNotice(options.notSavedReason)}\n`);
     }
     if (resumedSomething(options)) {
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));
