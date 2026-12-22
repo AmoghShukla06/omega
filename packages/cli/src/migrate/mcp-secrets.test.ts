@@ -7,6 +7,7 @@ import { migrateCommand } from "./command.js";
 // Built from parts, so no scanner takes a made-up value for a real key.
 const KEY = ["sk", "ant", "api03", "FAKEfake1234FAKEfake5678"].join("-");
 const OPAQUE = ["Zm9vYmFy", "QmF6UXV4", "MTIzNDU2", "Nzg5MA"].join("");
+const COMMIT = "0123456789abcdef".repeat(3).slice(0, 40);
 
 describe("omega migrate keeps credentials out of what it prints and writes", () => {
   let root: string;
@@ -77,6 +78,18 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       ["--token", "pwFAKE", "--token", "pwFAKE2"],
       ["--token", "${MY_SRV_TOKEN}", "--token", "${MY_SRV_TOKEN_2}"],
     ],
+    [
+      "a number that is a password, and a long value of a key",
+      ["--password", "12345678", "--api-key", `/${OPAQUE}/${OPAQUE}`, "--auth", "user:pwFAKE"],
+      [
+        "--password",
+        "${MY_SRV_PASSWORD}",
+        "--api-key",
+        "${MY_SRV_API_KEY}",
+        "--auth",
+        "${MY_SRV_AUTH}",
+      ],
+    ],
   ])("replaces %s", async (_what, args, expected) => {
     servers({ "my-srv": { command: "npx", args } });
     const shown =
@@ -84,7 +97,7 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       (await migrate("detect", "--json")) +
       (await migrate("apply", "--json"));
     expect(written()["my-srv"]!.args).toEqual(expected);
-    for (const secret of ["pwFAKE", KEY]) {
+    for (const secret of ["pwFAKE", KEY, OPAQUE]) {
       expect(shown).not.toContain(secret);
       expect(readFileSync(path.join(workspace, ".omega", "mcp.json"), "utf8")).not.toContain(
         secret,
@@ -125,6 +138,39 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       "C:\\Tools\\Me\\srv.js",
       "--keyboard",
       "us",
+      "--max-tokens",
+      "4096",
+      "--maxTokens=4096",
+      "--tokens",
+      "9",
+      "--token-limit",
+      "12345678",
+      "--tokenizer",
+      "o200k_base",
+      "--sort-key",
+      "created",
+      "--partitionKey",
+      "tenant",
+      "--auth",
+      "none",
+      "--auth-mode",
+      "oauth",
+      "--credentials",
+      "include",
+      "--api-key-header",
+      "X-Api-Key",
+      "--commit",
+      COMMIT,
+      `--rev=${COMMIT}`,
+      `https://git.test/o/r/tree/${COMMIT}?ref=${COMMIT}`,
+      "--model",
+      "meta-llama/Llama-3.3-70B-Instruct",
+      "--cert",
+      "cert.pem",
+      "--key",
+      "/etc/tls/server.key",
+      "--token",
+      "-v",
     ];
     servers({
       plain: { command: "/usr/local/bin/My Server/run", args },

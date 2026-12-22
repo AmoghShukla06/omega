@@ -17,22 +17,62 @@ export interface McpSecretPlaceholders {
 }
 
 const REFERENCE = /^(?:\$\{(?:env:|input:)?\w+\}|\$\w+)$/u;
+const ANY_REFERENCE = /(\$\{(?:env:|input:)?\w+\}|\$\w+|\$\((?:[^()]|\([^()]*\))*\))/u;
 const KEY_PREFIX = /^(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AIza|AKIA|hf_|glpat-)[\w-]{6,}/u;
 const URL_START = /^[a-z][a-z0-9+.-]*:\/\//iu;
 const FILE_PATH = /^(?:[~.]{0,2}[\\/]|[A-Za-z]:[\\/])/u;
 const REDACTED = /\[redacted[^\]]*\]/gu;
+const FLAG = /^--?[A-Za-z][\w.-]*$/u;
+
+/** A last word that says something about a credential, or where it is: `--token-limit`, `--auth-mode`. */
+const ABOUT_WORD =
+  /^(?:env|file|path|dir|url|uri|type|name|id|count|limit|budget|size|length|ttl|mode|method|provider|format|algorithm|policy|prefix|header)$/u;
+/** `--sort-key`, `partitionKey`: the word before `key` says it is a field, not a credential. */
+const FIELD_KEY_WORD =
+  /^(?:sort|primary|partition|foreign|order|row|index|object|cache|hash|public|idempotency)$/u;
+/** `--max-tokens`, `input_tokens`: an amount of text. */
+const AMOUNT_WORD = /^(?:max|min|num|total|input|output|prompt|completion|context|new)$/u;
+/** `--commit`, `--sha`, `databaseId`: a long hexadecimal value here is an identifier. */
+const HEX_ID_WORD =
+  /^(?:commit|sha\d*|rev|revision|ref|digest|hash|checksum|integrity|version|branch|tag|tree|blob|id)$/u;
+/** What `--auth` and `--credentials` take besides a credential. */
+const AUTH_MODE =
+  /^(?:yes|no|on|off|auto|default|required|optional|enabled|disabled|anonymous|basic|bearer|digest|oauth2?|oidc|jwt|sso|iam|api-?key|token|password|env|header|include|omit|same-origin)$/iu;
+
+/** The lower-case words of a name: `--maxTokens` is `max` and `tokens`. */
+function nameWords(name: string): string[] {
+  return regExpReplace(name, /([a-z\d])([A-Z])/gu, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z\d]+/u)
+    .filter((word) => word !== "");
+}
 
 /** `--api-key`, `GITHUB_TOKEN`, `X-Auth`, `sig`: the name says its value is a credential. */
 function isSecretName(name: string): boolean {
+  const words = nameWords(name);
+  const last = words.at(-1) ?? "";
+  if (regExpTest(ABOUT_WORD, last) || words.some((word) => word.startsWith("tokeni"))) return false;
+  if (/^keys?$/u.test(last) && regExpTest(FIELD_KEY_WORD, words.at(-2) ?? "")) return false;
+  if (last === "tokens" && words.some((word) => regExpTest(AMOUNT_WORD, word))) return false;
   const bare = regExpReplace(name, /^-+/u, "");
-  if (/(?:^|[-_.])(?:env|file|path|url|uri|type|name|id)$/iu.test(bare)) return false;
   return (
     isSensitiveSecretFieldName(bare) ||
     isCredentialKeyName(bare) ||
-    /(?:^|[-_.])(?:key|auth|bearer|pass|passwd|pwd|pat|sig|signature|cookie|credentials?)$/iu.test(
-      bare,
-    )
+    /^(?:key|auth|bearer|pass|passwd|pwd|pat|sig|signature|cookie|credentials?)$/u.test(last)
   );
+}
+
+/** Whether `value`, given under a secret name, is a credential and not a setting, an amount or a key file. */
+function isSecretValue(name: string, value: string): boolean {
+  if (/^(?:true|false|none|null)$/iu.test(value)) return false;
+  const last = nameWords(name).at(-1) ?? "";
+  if (last === "tokens" && /^\d+$/u.test(value)) return false;
+  if (/^(?:auth|authorization|credentials?)$/u.test(last) && regExpTest(AUTH_MODE, value))
+    return false;
+  const isPath =
+    /^(?:~|\.{1,2}|[A-Za-z]:)[\\/]\S|^\/[^/]+\//u.test(value) ||
+    /^[^\s=]+\.(?:pem|key|crt|cer|p8|p12|pfx|json|ya?ml|toml|txt|env)$/iu.test(value);
+  return !isPath || isRandom(value);
 }
 
 export function createMcpSecretPlaceholders(
@@ -59,10 +99,13 @@ export function createMcpSecretPlaceholders(
     return `\${${name}}`;
   };
 
-  /** Keeps `Bearer ` or `Basic ` in front of a header's credential. */
-  const header = (name: string, value: string): string => {
+  /** The value of a secret name. The quotes around it stay, and so does `Bearer ` or `Basic ` in front of it. */
+  const credential = (name: string, value: string): string => {
+    const [, quote = "", quoted = ""] = /^(["'])([\s\S]*)\1$/u.exec(value) ?? [];
+    if (quote !== "") return quote + credential(name, quoted) + quote;
+    if (value.startsWith("$(")) return text(value);
     const [, scheme = "", rest = ""] = /^((?:bearer|basic|token)\s+)?([\s\S]*)$/iu.exec(value)!;
-    return scheme + placeholder(name, rest);
+    return isSecretValue(name, rest) ? scheme + placeholder(name, rest) : value;
   };
 
   const assignments = (part: string): string =>
@@ -73,7 +116,8 @@ export function createMcpSecretPlaceholders(
         if (eq < 0) return pair;
         const name = pair.slice(0, eq);
         const value = pair.slice(eq + 1);
-        return `${name}=${isSecretName(name) || isKeyMaterial(value) ? placeholder(name, value) : value}`;
+        if (isSecretName(name)) return `${name}=${credential(name, value)}`;
+        return `${name}=${isKeyMaterial(value, name) ? placeholder(name, value) : value}`;
       })
       .join("&");
 
@@ -100,7 +144,9 @@ export function createMcpSecretPlaceholders(
     const pathPart = rest
       .slice(at + 1)
       .split("/")
-      .map((segment) => (isKeyMaterial(segment) ? placeholder("url_key", segment) : segment))
+      .map((segment, index, all) =>
+        isKeyMaterial(segment, all[index - 1]) ? placeholder("url_key", segment) : segment,
+      )
       .join("/");
     return (
       scheme +
@@ -111,46 +157,65 @@ export function createMcpSecretPlaceholders(
     );
   };
 
-  const text = (value: string): string => {
+  /** `name` is the flag, variable or field that `value` belongs to, if there is one. */
+  const text = (value: string, name = ""): string => {
     if (REFERENCE.test(value)) return value;
     if (URL_START.test(value) && !/\s/u.test(value)) return url(value);
+    const words = value.split(/(\s+)/u);
     const assigned = /^(-{0,2}[A-Za-z][\w.-]*)=([\s\S]*)$/u.exec(value);
     if (assigned !== null)
-      return `${assigned[1]}=${isSecretName(assigned[1]!) ? placeholder(assigned[1]!, assigned[2]!) : text(assigned[2]!)}`;
+      return `${assigned[1]}=${isSecretName(assigned[1]!) ? credential(assigned[1]!, assigned[2]!) : text(assigned[2]!, assigned[1])}`;
     const headed = /^([A-Za-z][\w-]*)(:\s*)(?!\/\/)([\s\S]*)$/u.exec(value);
     if (headed !== null && isSecretName(headed[1]!))
-      return headed[1]! + headed[2]! + header(headed[1]!, headed[3]!);
-    if (isKeyMaterial(value)) return placeholder("arg", value);
-    const words = /\s/u.test(value) ? args(value.split(/(\s+)/u)).join("") : value;
-    // What is left is a credential in the middle of a longer text.
-    const parts = redactSecretsInText(words).split(REDACTED);
-    return parts.length === 1
-      ? words
-      : parts.reduce((left, right) => `${left}${placeholder("arg", words)}${right}`);
+      return headed[1]! + headed[2]! + credential(headed[1]!, headed[3]!);
+    if (isKeyMaterial(value, name)) return placeholder("arg", value);
+    const line = words.length > 1 ? args(words).join("") : value;
+    // What is left is a credential in the middle of a longer text. References are not read as one.
+    return line
+      .split(ANY_REFERENCE)
+      .map((piece, index) =>
+        index % 2 === 1
+          ? piece
+          : redactSecretsInText(piece)
+              .split(REDACTED)
+              .reduce((left, right) => left + placeholder("arg", `${left} ${piece}`) + right),
+      )
+      .join("");
   };
 
   const args = (list: readonly string[]): string[] => {
-    let flag: string | undefined;
+    let flag = "";
     return list.map((arg) => {
       if (/^\s*$/u.test(arg)) return arg;
       const name = flag;
-      flag = /^--?[A-Za-z][\w.-]*$/u.test(arg) && isSecretName(arg) ? arg : undefined;
-      if (name !== undefined && flag === undefined && !arg.startsWith("--"))
-        return placeholder(name, arg);
-      return text(arg);
+      flag = "";
+      if (isSecretName(name) && !isOption(arg)) return credential(name, arg);
+      if (FLAG.test(arg)) flag = arg;
+      return text(arg, name);
     });
   };
 
   return { text, args, url, names };
 }
 
-function isKeyMaterial(value: string): boolean {
-  return (
-    regExpTest(KEY_PREFIX, value) ||
-    (!regExpTest(FILE_PATH, value) &&
-      !regExpTest(/\.[a-z]{1,4}$/iu, value) &&
-      looksLikeSecretValue(value))
-  );
+/** Whether an argument is an option of its own, and not the value of the flag before it. */
+function isOption(arg: string): boolean {
+  return arg.startsWith("--") || /^-[A-Za-z]$/u.test(arg) || (FLAG.test(arg) && isSecretName(arg));
+}
+
+/** Whether `value` has the shape of a key. `name` is the flag, variable or field it belongs to, if any. */
+function isKeyMaterial(value: string, name = ""): boolean {
+  if (regExpTest(KEY_PREFIX, value)) return true;
+  if (regExpTest(FILE_PATH, value) || regExpTest(/\.[a-z]{1,4}$/iu, value)) return false;
+  if (!looksLikeSecretValue(value)) return false;
+  if (/^[A-Fa-f\d]+$/u.test(value)) return !regExpTest(HEX_ID_WORD, nameWords(name).at(-1) ?? "");
+  return /^(?:eyJ|ya29\.)/u.test(value) || isRandom(value);
+}
+
+/** Whether a text is mostly random characters: `meta-llama/Llama-3.3-70B-Instruct` is made of words. */
+function isRandom(value: string): boolean {
+  const size = (text: string): number => regExpReplace(text, /[^A-Za-z\d]/gu, "").length;
+  return size(regExpReplace(value, /[A-Z]?[a-z]{3,}/gu, "")) > size(value) * 0.4;
 }
 
 /** A copy of a rule or hook in which the credentials inside its texts are masked. */
