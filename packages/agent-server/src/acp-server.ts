@@ -1002,7 +1002,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
       : `${vendorPrefix}:${defaultModelForBackend(vendorPrefix)}`;
     const vendor = spec.slice(0, spec.indexOf(":")).toLowerCase();
     const envHasKey = hasVendorEnvKey(vendor, env);
-    if (!envHasKey && customBaseUrl) {
+    if (!envHasKey && customBaseUrl && vendor === "openai") {
       const storedOpenAiKey = storedKey("openai");
       if (storedOpenAiKey) return buildCustomBaseProvider(storedOpenAiKey, customBaseUrl);
       throw new Error(

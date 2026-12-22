@@ -1024,6 +1024,12 @@ describe("resolveOmegaAcpProvider connect.json credential reading", () => {
       const headers = new Headers(init?.headers);
       seenAuth = headers.get("authorization") ?? undefined;
       seenApiKeyHeader = headers.get("x-api-key") ?? undefined;
+      if (seenUrl.includes("/v1/models")) {
+        return new Response(
+          JSON.stringify({ object: "list", data: [{ id: "groq/llama-3.3-70b-versatile", object: "model" }] }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
       return new Response(
         JSON.stringify({
           id: "chatcmpl-test",
@@ -1248,7 +1254,7 @@ describe("resolveOmegaAcpProvider connect.json credential reading", () => {
     try {
       const storedOld = ["stored", "old", "key"].join("-");
       const envFresh = ["env", "fresh", "key"].join("-");
-      const gatewayKey = ["gateway", "agentcc", "key"].join("-");
+      const gatewayKey = ["sk", "agentcc", "test", "key"].join("-");
       writeConnectStore(dir, {
         together: { vendor: "together", authMode: "apiKey", secret: storedOld },
         perplexity: { vendor: "perplexity", authMode: "apiKey", secret: storedOld },
