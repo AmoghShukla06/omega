@@ -2,7 +2,7 @@ import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surfa
 import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { Box, Text, useInput } from "ink";
 import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, WithTheme } from "../types.js";
 import { approvalFactorSuffix } from "../../approval-risk-gloss.js";
 import { CONSENT_DISARM_NOTICE, CONSENT_SHORTCUT_ARM_MS, consentConfirmMiniNotice, consentConfirmNotice, consentShortcutsArmed } from "../consent-gesture.js";
@@ -363,21 +363,26 @@ export function ApprovalOverlay({
   const cardKind = approvalCardKind(browserLoginTakeover ? undefined : request.kind, request.allowedDecisions);
   const isEdit = cardKind === "file_edit";
   const factor = request.factor ?? request.risk;
-  const hidden = request.hasHiddenControlCharacters === true || hasHiddenApprovalText([
-    request.command, request.origin, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl, error
-  ]) || hasHiddenApprovalText(request.takeover?.loginUrl, true);
+  // The request's own text is screened, masked and wrapped once per request, not on every tick of the wait clock:
+  // a change can run to thousands of lines.
+  const requestHidden = useMemo(() => hasHiddenApprovalText([
+    request.command, request.origin, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl
+  ]) || hasHiddenApprovalText(request.takeover?.loginUrl, true),
+  [request.command, request.origin, request.detail, request.risk, request.factor, request.kind, request.takeover?.loginUrl]);
+  const hidden = request.hasHiddenControlCharacters === true || requestHidden || hasHiddenApprovalText([error]);
   // Only layout/rendering consumes this projection; choices and callbacks keep request.
-  const commandSanitized = sanitizeExternalTerminalText(request.command);
-  const detailSanitized = request.detail !== undefined ? sanitizeExternalTerminalText(request.detail) : undefined;
   const shouldRedactUnscreened = request.maskedSpanCount === undefined && request.kind !== "orchestration-script";
-  const originSanitized = request.origin !== undefined ? sanitizeExternalTerminalText(request.origin) : undefined;
-  const commandRedacted = shouldRedactUnscreened ? redactApprovalTextWithCount(commandSanitized) : { text: commandSanitized, maskedSpans: 0 };
-  const detailRedacted = detailSanitized === undefined
-    ? undefined
-    : shouldRedactUnscreened ? redactApprovalTextWithCount(detailSanitized) : { text: detailSanitized, maskedSpans: 0 };
-  const originRedacted = originSanitized === undefined
-    ? undefined
-    : shouldRedactUnscreened ? redactApprovalTextWithCount(originSanitized) : { text: originSanitized, maskedSpans: 0 };
+  const { commandRedacted, detailRedacted, originRedacted } = useMemo(() => {
+    const screened = (text: string): { readonly text: string; readonly maskedSpans: number } => {
+      const sanitized = sanitizeExternalTerminalText(text);
+      return shouldRedactUnscreened ? redactApprovalTextWithCount(sanitized) : { text: sanitized, maskedSpans: 0 };
+    };
+    return {
+      commandRedacted: screened(request.command),
+      detailRedacted: request.detail === undefined ? undefined : screened(request.detail),
+      originRedacted: request.origin === undefined ? undefined : screened(request.origin)
+    };
+  }, [request.command, request.detail, request.origin, shouldRedactUnscreened]);
   const k1RedactedSpans = request.decisionDisplay?.fields.reduce((total, field) => {
     if (field.redactions.length === 0) return total;
     const added = field.redactions.reduce((sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(field.original, redaction.replacement)), 0);
@@ -992,13 +997,13 @@ export function ApprovalOverlay({
           ? theme.warn
           : theme.muted;
   // X06 — `v` shows everything the request carries, scrolled inside the card's own rows.
-  const fullViewRows: ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> = [
+  const fullViewRows = useMemo((): ReadonlyArray<ApprovalDetailRow & { readonly main?: true }> => [
     { text: approvalBodyLabel(cardKind), tone: "hunk" },
-    ...displayRequest.command.split("\n").flatMap((l) => wrapWords(l, plan.bodyWidth)).map((text) => ({ text, tone: "plain" as const, main: true as const })),
-    ...(displayRequest.detail !== undefined
-      ? [{ text: approvalDetailLabel(cardKind), tone: "hunk" as const }, ...layoutDetailRows(displayRequest.detail, plan.bodyWidth, isEdit, cardKind === "orchestration-script")]
+    ...commandRedacted.text.split("\n").flatMap((l) => wrapWords(l, plan.bodyWidth)).map((text) => ({ text, tone: "plain" as const, main: true as const })),
+    ...(detailRedacted !== undefined
+      ? [{ text: approvalDetailLabel(cardKind), tone: "hunk" as const }, ...layoutDetailRows(detailRedacted.text, plan.bodyWidth, isEdit, cardKind === "orchestration-script")]
       : [])
-  ];
+  ], [cardKind, commandRedacted, detailRedacted, isEdit, plan.bodyWidth]);
   // The page is measured exactly as it is painted, its position string included (approval-card-layout.ts).
   const viewPage = planApprovalView({
     columns: panelWidth, rows, body: fullViewRows, bodyWidth: plan.bodyWidth, top: viewTop ?? 0,
@@ -1013,13 +1018,16 @@ export function ApprovalOverlay({
   fullViewSizeRef.current = { total: fullViewRows.length, page: Math.max(1, viewRows) };
   // Row identities are positional. Same-looking additions and revisits never
   // stand in for an unseen continuation. Authority and width changes reset them.
-  const reviewKey = JSON.stringify([request.id, request.command, request.origin, request.detail, request.takeover, plan.bodyWidth]);
+  const reviewKey = useMemo(
+    () => JSON.stringify([request.id, request.command, request.origin, request.detail, request.takeover, plan.bodyWidth]),
+    [request.id, request.command, request.origin, request.detail, request.takeover, plan.bodyWidth]
+  );
   if (editReviewRef.current.key !== reviewKey) {
     editReviewRef.current = { key: reviewKey, seen: new Set<number>(), allowed: false };
   }
   const review = editReviewRef.current;
-  const requiredRows = fullViewRows.flatMap((row, index) => !isEdit || row.main === true
-    || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []);
+  const requiredRows = useMemo(() => fullViewRows.flatMap((row, index) => !isEdit || row.main === true
+    || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []), [fullViewRows, isEdit]);
   useLayoutEffect(() => {
     paintFitsRef.current = viewTop === undefined ? plan.paintFits : viewPage.fits;
     warningVisibleRef.current = (!hidden && maskedSpanCount === 0) || paintFitsRef.current;

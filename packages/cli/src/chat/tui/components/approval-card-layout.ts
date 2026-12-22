@@ -254,7 +254,9 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
     (sum, row) => sum + wrappedRows(row.text || " ", bodyWidth), 0);
   const fitsWidth = (text: string, width: number): boolean => wrapApprovalText(text || " ", width)
     .every((row) => approvalCellWidth(row) <= width);
+  // Every painted row takes at least one terminal row: a body longer than the budget is refused before wrapping it.
   const paintFits = (frame: ApprovalCardChrome, painted: readonly ApprovalPaintRow[]): boolean => panelWidth >= 7
+    && painted.length <= budget
     && (input.takeover !== true || input.takeoverBody !== undefined)
     && chromeHeight(frame) + bodyHeight(painted) <= budget
     && chromeTexts(frame).every((text) => fitsWidth(text, chromeWidth(frame)))
