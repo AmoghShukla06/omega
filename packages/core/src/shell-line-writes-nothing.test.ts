@@ -22,3 +22,11 @@ describe("shellLineWritesNothing: one case per rule", () => {
     expect(shellLineWritesNothing("mkdir made")).toBe(false);
   });
 });
+
+describe("shellLineWritesNothing: a redirect is read the way bash reads it", () => {
+  it("a redirect glued to a word or a closing quote writes", () => {
+    expect(shellLineWritesNothing('echo "1">hello.txt')).toBe(false);
+    expect(shellLineWritesNothing("echo '1'>>notes.md")).toBe(false);
+    expect(shellLineWritesNothing("echo hi>out.txt")).toBe(false);
+  });
+});
