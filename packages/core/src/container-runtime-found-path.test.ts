@@ -109,6 +109,8 @@ describe.skipIf(process.platform === "win32")("the runtime file that is run", ()
     rmSync(link);
     symlinkSync(stub(folder("lib"), "other"), link);
     expect(await run()).toContain("file identity changed");
+    rmSync(link);
+    expect(await run()).toContain("is missing or not executable");
     expect(calls()).toHaveLength(before);
   });
 
@@ -185,9 +187,11 @@ describe("names that steer Podman", () => {
   it.each([
     "CONTAINER_HOST",
     "CONTAINER_CONNECTION",
+    "CONTAINER_SSHKEY",
     "CONTAINERS_CONF",
     "CONTAINERS_CONF_OVERRIDE",
     "CONTAINERS_STORAGE_CONF",
+    "CONTAINERS_HELPER_BINARY_DIR",
     "_CONTAINERS_USERNS_CONFIGURED",
     "PODMAN_CONNECTIONS_CONF",
     "REGISTRY_AUTH_FILE",
@@ -203,6 +207,17 @@ describe("names that steer Podman", () => {
     expect(() => check(name)).toThrow("reserved variable name");
     expect(() => check("DOCKER_HOST")).toThrow("reserved variable name");
     expect(check("STORAGE_TOKEN").names).toEqual(["STORAGE_TOKEN"]);
+  });
+
+  it.each([
+    "CONTAINER_REGISTRY_TOKEN",
+    "CONTAINER_API_KEY",
+    "CONTAINERS_TEAM_TOKEN",
+    "PODMAN_PASSWORD",
+    "MY_CONTAINER_HOST",
+  ])("takes %s, which Podman does not read, as a sensitive variable", (name) => {
+    const entry = { name, value: "omega-test-value" };
+    expect(validateSensitiveEnvironment({ command: "true" }, [entry]).names).toEqual([name]);
   });
 
   it("passes no host value of them on when the sandbox has its own engine", () => {
@@ -239,5 +254,161 @@ describe.skipIf(process.platform === "win32")("the HOME DockerSandbox gives the 
       expect(path.isAbsolute(seen ?? "")).toBe(true);
       expect(["/tmp", realpathSync("/tmp"), tmpdir()]).not.toContain(seen);
     }
+  });
+});
+
+describe.skipIf(process.platform === "win32")("a home folder sandboxed commands can write", () => {
+  const CONFIG = path.join(".config", "containers");
+  /** Each way Podman's own files can lie inside the project: `[HOME, root]`. */
+  const layouts: Record<string, () => readonly [string, string]> = {
+    "is the project": () => [folder("project"), folder("project")],
+    "is a folder below the project": () => [folder("project", "home"), folder("project")],
+    "is a link into the project": () => {
+      symlinkSync(folder("project", "home"), path.join(outer, "home-link"));
+      return [path.join(outer, "home-link"), folder("project")];
+    },
+    "is below the project, which is given as a link": () => {
+      symlinkSync(folder("real-project"), path.join(outer, "project-link"));
+      return [folder("real-project", "home"), path.join(outer, "project-link")];
+    },
+    "keeps Podman's settings in the project": () => [
+      folder("home"),
+      folder("home", ".config", "containers").replace(`${path.sep}containers`, ""),
+    ],
+    "links Podman's settings folder to the project": () => {
+      symlinkSync(folder("project", "containers"), path.join(folder("home", ".config"), "containers"));
+      return [folder("home"), folder("project")];
+    },
+    "links one settings file to a file the project does not have yet": () => {
+      const link = path.join(folder("home", CONFIG), "containers.conf");
+      symlinkSync(path.join(folder("project"), "containers.conf"), link);
+      return [folder("home"), folder("project")];
+    },
+    "links an extra settings file to the project": () => {
+      const link = path.join(folder("home", CONFIG, "containers.conf.d"), "10-own.conf");
+      symlinkSync(path.join(folder("project"), "own.conf"), link);
+      return [folder("home"), folder("project")];
+    },
+    "links Podman's images to the project": () => {
+      const link = path.join(folder("home", ".local", "share"), "containers");
+      symlinkSync(folder("project"), link);
+      return [folder("home"), folder("project")];
+    },
+  };
+  const useRuntime = (name: string): string => {
+    const file = stub(folder("bin"), name);
+    process.env["PATH"] = `${path.dirname(file)}${path.delimiter}/usr/bin:/bin`;
+    return file;
+  };
+  const sandbox = (root: string, dockerExecutable?: string) =>
+    new DockerSandbox({
+      mode: "docker",
+      image: "unused:test",
+      root,
+      ...(dockerExecutable === undefined ? {} : { dockerExecutable }),
+    });
+  const run = (target: DockerSandbox) => target.run({ command: "true" }).then(String, String);
+  const REFUSAL = "Podman is refused: it reads its settings and images from the home folder";
+
+  it.each(Object.keys(layouts))("is refused with Podman when it %s", async (layout) => {
+    const podman = useRuntime("podman");
+    const [home, root] = layouts[layout]!();
+    process.env["HOME"] = home;
+    expect(await run(sandbox(root))).toContain(REFUSAL);
+    expect(await run(sandbox(root, podman))).toContain(REFUSAL);
+    await expect(sandbox(root).beginExecutedVerificationAttempt()).rejects.toThrow(REFUSAL);
+    expect(() => createContainerSandboxProvider({ baseDir: root })).toThrow(REFUSAL);
+    expect(calls()).toEqual([]);
+  });
+
+  it("is checked again before each command", async () => {
+    useRuntime("podman");
+    process.env["HOME"] = folder("home");
+    const target = sandbox(folder("project"));
+    expect(await run(target)).not.toContain(REFUSAL);
+    const before = calls().length;
+    expect(before).toBeGreaterThan(0);
+    symlinkSync(folder("project", "containers"), path.join(folder("home", ".config"), "containers"));
+    expect(await run(target)).toContain(REFUSAL);
+    expect(calls()).toHaveLength(before);
+  });
+
+  it("is used with Podman when only the project lies in it", async () => {
+    useRuntime("podman");
+    process.env["HOME"] = folder("home");
+    folder("home", CONFIG);
+    await run(sandbox(folder("home", "code", "project")));
+    expect([...new Set(calls().map((call) => call.home))]).toEqual([path.join(outer, "home")]);
+    expect(() => createContainerSandboxProvider({ baseDir: folder("home", "base") })).not.toThrow();
+  });
+
+  it("is not given to Docker, which gets the folder made for the call", async () => {
+    useRuntime("docker");
+    for (const [home, root] of [
+      [folder("project"), folder("project")],
+      [folder("project", "home"), folder("project")],
+    ]) {
+      process.env["HOME"] = home;
+      rmSync(path.join(outer, "calls"), { force: true });
+      await run(sandbox(root!));
+      const homes = calls().map((call) => call.home);
+      expect(homes.length).toBeGreaterThan(0);
+      for (const seen of homes) {
+        expect(path.basename(seen)).toBe("docker-cli");
+        expect(path.relative(root!, seen).startsWith("..")).toBe(true);
+      }
+    }
+  });
+});
+
+describe.skipIf(process.platform === "win32")("DockerSandbox with Podman", () => {
+  /** Answers as Podman 4.9 does: its template has no `.Id`, only `.ID`, and its image ID has no `sha256:`. */
+  const PODMAN = `#!/bin/sh
+state='STATE'
+id=$(printf 'c%.0s' $(seq 64))
+image=$(printf 'd%.0s' $(seq 64))
+case "$1 $2" in
+  "info "*) echo true ;;
+  "create "*)
+    labels=
+    mount=
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --label) labels="$labels\${labels:+,}\\"\${2%%=*}\\":\\"\${2#*=}\\"" ;;
+        --volume | -v) mount="\${2%%:*}" ;;
+      esac
+      shift
+    done
+    printf '{%s}' "$labels" > "$state"
+    printf '%s' "$mount" > "$state.mount"
+    echo "$id"
+    ;;
+  "container inspect")
+    [ -e "$state" ] || { echo "Error: no such container $5" >&2; exit 125; }
+    case "$4" in
+      *'.Id}'*) echo "[Error: template: inspect:1:19: can't evaluate field Id" >&2; exit 125 ;;
+      *.Mounts*)
+        case "$4" in *'"sha256:{{.Image}}"'*) image="sha256:$image" ;; esac
+        printf '["%s",%s,"%s",[{"Type":"bind","Source":"%s","Destination":"/app","RW":true}]]\\n' "$id" "$(cat "$state")" "$image" "$(cat "$state.mount")"
+        ;;
+      *) printf '["%s",%s,{"Running":false,"Paused":false}]\\n' "$id" "$(cat "$state")" ;;
+    esac
+    ;;
+  "start "*) echo from-podman ;;
+  "rm "*) rm -f "$state" ;;
+esac
+`;
+  const podmanSandbox = () => {
+    const file = path.join(folder("bin"), "podman");
+    writeFileSync(file, PODMAN.replace("STATE", path.join(outer, "container")), { mode: 0o755 });
+    process.env["PATH"] = `${path.dirname(file)}${path.delimiter}/usr/bin:/bin`;
+    process.env["HOME"] = folder("home");
+    return new DockerSandbox({ mode: "docker", image: "unused:test", root: folder("w") });
+  };
+
+  it("runs a command and removes the container", async () => {
+    const result = await podmanSandbox().run({ command: "true" });
+    expect(result).toMatchObject({ exitCode: 0, stdout: "from-podman\n" });
+    expect(existsSync(path.join(outer, "container"))).toBe(false);
   });
 });

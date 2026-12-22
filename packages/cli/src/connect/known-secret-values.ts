@@ -69,6 +69,14 @@ function heldSecretValues(): string[] {
 }
 
 /**
+ * {@link knownSecretValues} without reading the connect store again, for a caller that cannot wait: the environment's
+ * values and every value registered so far (a session save registers the connect store's keys).
+ */
+export function heldSecretValuesNow(env: NodeJS.ProcessEnv = process.env): string[] {
+  return [...new Set([...environmentSecretValues(env), ...heldSecretValues()])];
+}
+
+/**
  * A credential as the collector supplies it: the value and, when it differs, its trimmed form, because a reader can trim
  * before use (core futureagi-tracing.ts trims FI_API_KEY and FI_SECRET_KEY); each kept when 8+ characters.
  */

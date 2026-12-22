@@ -161,7 +161,7 @@ import {
 } from "./chat/session-runtime.js";
 import {
   chatOutputColumns,
-  createChatInputCoordinator,
+  createChatInputCoordinator, reportUnreadableInput,
   installInterruptTrigger,
   isChatOutputTty,
   isInteractiveChatIo
@@ -3613,6 +3613,11 @@ async function runChatCommand(
   }
 
   if (operatorInputEnded && !stopping) {
+    const failure = inputCoordinator.inputError();
+    if (failure !== undefined) {
+      structuredIoExitCode ??= 2;
+      reportUnreadableInput(io, json, failure);
+    }
     await settleLanesAfterInputEnded();
   }
 

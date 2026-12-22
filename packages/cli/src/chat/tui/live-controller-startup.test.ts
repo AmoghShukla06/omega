@@ -62,8 +62,8 @@ class RecordingProvider implements ModelProvider {
   }
 }
 
-/** A stdio MCP server with one tool. It answers after `delayMs`, or exits then when `exits` is set. */
-const stdioServer = (name: string, delayMs = 0, exits = false) => ({
+/** A stdio MCP server with one tool, or `toolCount`. It answers after `delayMs`, or exits then when `exits` is set. */
+const stdioServer = (name: string, delayMs = 0, exits = false, toolCount = 1) => ({
   name,
   command: process.execPath,
   trusted: true,
@@ -77,7 +77,7 @@ const stdioServer = (name: string, delayMs = 0, exits = false) => ({
       if (message.id === undefined || ${String(exits)}) return;
       const result = message.method === "initialize"
         ? { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }
-        : { tools: [{ name: "ping", description: "ping", inputSchema: { type: "object" } }] };
+        : { tools: Array.from({ length: ${toolCount} }, (_, n) => ({ name: "ping" + (n || ""), description: "ping", inputSchema: { type: "object" } })) };
       setTimeout(() => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n"), Math.max(0, ${delayMs} - (Date.now() - since)));
     });`,
   ],
@@ -306,6 +306,35 @@ describe("chat startup with MCP servers that do not answer", () => {
     await vi.waitFor(() => expect(chat.turnsFor("use it")).toHaveLength(1), { timeout: 20_000 });
     expect(chat.turnsFor("use it")[0]!.tools).toContain("slow_ping");
   }, 60_000);
+
+  it("keeps all MCP tools behind tool_search when a server that joins late takes them over the limit", async () => {
+    const chat = await launch(
+      [stdioServer("fast", 0, false, 8), stdioServer("slow", 6_000, false, 8)],
+      { mcpStartupWaitMs: 3_000 },
+    );
+    await chat.started;
+    const offered = async (message: string) => {
+      chat.live.submit(message);
+      await vi.waitFor(() => expect(chat.turnsFor(message)).toHaveLength(1), { timeout: 20_000 });
+      return chat.turnsFor(message)[0]!.tools;
+    };
+    const mcp = (names: readonly string[]) => names.filter((name) => /^(?:fast|slow)_ping/u.test(name));
+    const before = await offered("list the files before it joins");
+    expect(mcp(before)).toHaveLength(8);
+    await vi.waitFor(() => expect(chat.text()).toContain("+ 8 tools from MCP server 'slow'"), {
+      timeout: 20_000,
+    });
+    const after = await offered("list the files after it joined");
+    expect(mcp(after)).toEqual([]);
+    expect(after).toContain("tool_search");
+    // Fewer than the limit again: the ones left are shown, and nothing else that waits behind tool_search.
+    expect((await tuiMcpToggleOf(chat.live)!("fast", false)).ok).toBe(true);
+    const left = await offered("list the files without the first server");
+    expect(mcp(left)).toHaveLength(8);
+    expect(left.filter((name) => !name.startsWith("slow_")).sort()).toEqual(
+      before.filter((name) => !name.startsWith("fast_")).sort(),
+    );
+  }, 90_000);
 
   it("does not add a server that was disabled while it was still connecting", async () => {
     const chat = await launch([stdioServer("slow", 2_500)], { mcpStartupWaitMs: 200 });

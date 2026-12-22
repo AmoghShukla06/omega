@@ -7,7 +7,7 @@ import {
   realpathSync,
 } from "node:fs";
 import path from "node:path";
-import { pathsFollowed, UntrustedContainerRuntimeError } from "./container-runtime-trust.js";
+import { insideRoot, pathsFollowed, UntrustedContainerRuntimeError } from "./container-runtime-trust.js";
 import { ownField } from "./own-fields.js";
 
 /** The environment variable that picks the container runtime: `auto` (the default), `docker` or `podman`. */
@@ -94,26 +94,6 @@ export function resolveDefaultContainerRuntimeExecutable(
   if (!skipped) throw new Error(refusal);
   throw new UntrustedContainerRuntimeError(
     `${refusal} One was skipped: its PATH entry is relative, or it is inside the workspace or reached through a link there.`,
-  );
-}
-
-/** Whether one of `candidates` lies inside `root`, as written or through links. */
-function insideRoot(root: string | undefined, candidates: readonly string[]): boolean {
-  if (root === undefined) return false;
-  const roots = new Set([path.resolve(root)]);
-  try {
-    roots.add(realpathSync(path.resolve(root)));
-  } catch {
-    // A root that does not exist yet is matched as written.
-  }
-  return [...roots].some((base) =>
-    candidates.some((candidate) => {
-      const relative = path.relative(base, candidate);
-      return (
-        relative === "" ||
-        (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
-      );
-    }),
   );
 }
 

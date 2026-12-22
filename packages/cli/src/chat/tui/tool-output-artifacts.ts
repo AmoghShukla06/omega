@@ -1,5 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import type { DurableRunStore, JsonValue } from "@omega/core";
 import type { TuiMessage, TuiToolCard, TuiToolState } from "./types.js";
@@ -59,6 +68,41 @@ export function isToolOutputFilePath(outputPath: string): boolean {
   );
 }
 
+/** Whether one of `folders` is a symbolic link; a folder that does not exist is not. */
+function anyLinked(...folders: readonly string[]): boolean {
+  return folders.some((folder) => lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink());
+}
+
+/**
+ * The saved output files that go with a session: those of its folder, then those its record lists that are files in
+ * another session folder of this store. Nothing is reached through a linked folder.
+ */
+export function savedToolOutputFiles(
+  outputRoot: string,
+  sessionId: string,
+  record: { readonly metadata?: Record<string, unknown> },
+): string[] {
+  const own = toolOutputSessionDirectory(outputRoot, sessionId);
+  const listed = restoreToolOutputArtifacts(record).map((artifact) =>
+    path.resolve(artifact.outputPath),
+  );
+  const files = [
+    ...(anyLinked(outputRoot, own) || !existsSync(own)
+      ? []
+      : readdirSync(own, { withFileTypes: true })
+          .filter((entry) => !entry.isDirectory())
+          .map((entry) => path.join(own, entry.name))),
+    ...listed.filter(
+      (file) =>
+        path.dirname(path.dirname(file)) === path.resolve(outputRoot) &&
+        path.extname(file) === ".txt" &&
+        !anyLinked(outputRoot, path.dirname(file)) &&
+        lstatSync(file, { throwIfNoEntry: false })?.isFile() === true,
+    ),
+  ];
+  return [...new Set(files)].sort();
+}
+
 /** Write a complete sanitized tool body below the local session store, atomically and owner-only. */
 export function writeToolOutputFile(
   outputRoot: string,
@@ -68,6 +112,8 @@ export function writeToolOutputFile(
 ): WrittenToolOutput | undefined {
   try {
     const directory = toolOutputSessionDirectory(outputRoot, sessionId);
+    // A checked-in `.omega` can carry a linked folder, which would put the output (and a chmod) somewhere else.
+    if (anyLinked(path.dirname(outputRoot), outputRoot, directory)) return undefined;
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     chmodSync(directory, 0o700);
     const artifactId = `${safeSegment(toolId)}-${randomUUID()}`;
@@ -87,6 +133,8 @@ export function writeToolOutputFile(
 export function readToolOutputFile(outputPath: string): string | undefined {
   try {
     if (!isToolOutputFilePath(outputPath) || !lstatSync(outputPath).isFile()) return undefined;
+    const directory = path.dirname(path.resolve(outputPath));
+    if (anyLinked(path.dirname(directory), directory)) return undefined;
     return readFileSync(outputPath, "utf8");
   } catch {
     return undefined;

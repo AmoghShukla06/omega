@@ -92,7 +92,7 @@ import {
   utimes,
   writeFile
 } from "node:fs/promises";
-import { tmpdir, userInfo } from "node:os";
+import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
 import { isPathInsideRoot } from "./path-containment.js";
@@ -2072,7 +2072,7 @@ export class DockerSandbox implements Sandbox {
       ownField(policy, "root")
     );
     this.containerRuntime = this.dockerExecutable.runtime;
-    this.dockerCliTransport = captureDockerCliTransport();
+    this.dockerCliTransport = captureDockerCliTransport(this.dockerExecutable.home);
   }
 
   /**
@@ -2901,7 +2901,7 @@ const DOCKER_SOURCE_SANDBOX_LABEL = "com.futureagi.omega.docker-sandbox";
 const DOCKER_SOURCE_RUN_LABEL = "com.futureagi.omega.docker-sandbox-run";
 
 interface DockerCli {
-  readonly executable: string;
+  readonly executable: string; readonly runtime: ContainerRuntime;
   run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
 }
 
@@ -2910,12 +2910,12 @@ class ValidatedDockerExecutable {
   private readonly expectedSha256: string | undefined;
   private readonly expectedDevice: string | undefined;
   private readonly expectedInode: string | undefined;
-  private readonly runtimeValue: ContainerRuntime;
+  private readonly runtimeValue: ContainerRuntime; readonly home: string | undefined; // the HOME it runs with
   private lastVerifiedSignature: string | undefined;
   /** The default lookup's refusal at construction, kept to be thrown where the executable is first needed. */
   private readonly deferredRefusal: unknown;
 
-  constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false, runtime: ContainerRuntimePreference = "auto", root?: string) {
+  constructor(configured: string | DockerExecutableTrust | undefined, deferDefaultRefusal = false, runtime: ContainerRuntimePreference = "auto", private readonly root?: string) {
     if (configured === undefined) {
       let resolved: ResolvedDefaultDockerExecutable | undefined;
       try {
@@ -2925,14 +2925,14 @@ class ValidatedDockerExecutable {
         this.deferredRefusal = error;
       }
       this.resolvedPath = resolved?.path; this.linkTarget = resolved?.resolvedPath;
-      this.runtimeValue = resolved?.runtime ?? (runtime === "podman" ? "podman" : "docker");
+      this.runtimeValue = resolved?.runtime ?? (runtime === "podman" ? "podman" : "docker"); this.home = containerCliHomeOutside(root, this.runtimeValue);
       this.expectedSha256 = undefined;
       this.expectedDevice = resolved?.device;
       this.expectedInode = resolved?.inode;
       return;
     }
     const configuredPath = typeof configured === "string" ? configured : configured.path;
-    this.runtimeValue = containerRuntimeFromExecutable(configuredPath);
+    this.runtimeValue = containerRuntimeFromExecutable(configuredPath); this.home = containerCliHomeOutside(root, this.runtimeValue);
     if (
       configuredPath.includes("\0") ||
       !path.isAbsolute(configuredPath) ||
@@ -2975,15 +2975,15 @@ class ValidatedDockerExecutable {
     return this.resolvedPath!;
   }
 
-  /** Throws the refusal construction kept, if any: the same error a direct `new DockerSandbox` throws, raised at first use. */
+  /** Throws the refusal construction kept, if any (the error a direct `new DockerSandbox` throws, raised at first use), or Podman's over its home folder. */
   assertResolved(): void {
-    if (this.resolvedPath === undefined) throw this.deferredRefusal;
+    if (this.resolvedPath === undefined) throw this.deferredRefusal; if (this.runtimeValue === "podman") refusePodmanHomeInside(this.root, this.home);
   }
 
   async verifyBeforeInvocation(): Promise<void> {
     let before: BigIntStats;
     // A refusal kept from construction is thrown here, before any check, as the lookup's own error.
-    const executable = this.linkTarget ?? this.path; if (this.linkTarget !== undefined && await realpath(this.path).catch(() => undefined) !== this.linkTarget) throw dockerExecutableRefusal.identityChanged(this.path);
+    const executable = this.linkTarget ?? this.path; if (this.linkTarget !== undefined && await realpath(this.path).catch((error: unknown) => { throw dockerExecutableRefusal.inaccessible(this.path, error); }) !== this.linkTarget) throw dockerExecutableRefusal.identityChanged(this.path);
     try {
       await access(executable, fsConstants.X_OK);
       before = await lstat(executable, { bigint: true });
@@ -3078,7 +3078,7 @@ function dockerContainerLabelArgs(container: DockerContainerIdentity): string[] 
   return Object.entries(container.labels).flatMap(([key, value]) => ["--label", `${key}=${value}`]);
 }
 
-function captureDockerCliTransport(): CapturedDockerCliTransport {
+function captureDockerCliTransport(home: string | undefined): CapturedDockerCliTransport {
   const environment: Record<string, string> = {};
   for (const key of DOCKER_CLI_TRANSPORT_ENV_KEYS) {
     const value = hostVariable(key);
@@ -3088,7 +3088,7 @@ function captureDockerCliTransport(): CapturedDockerCliTransport {
     environment,
     sourceConfigRoot: sourceDockerCliConfigRoot(),
     explicitContext: nonEmptyDockerContextName(hostVariable("DOCKER_CONTEXT")),
-    dockerHostConfigured: hostVariable("DOCKER_HOST") !== undefined, home: containerCliHome()
+    dockerHostConfigured: hostVariable("DOCKER_HOST") !== undefined, home
   };
 }
 
@@ -3145,7 +3145,7 @@ class EphemeralIsolatedDockerCli implements DockerCli {
 
   get executable(): string {
     return this.trustedExecutable.path;
-  }
+  } get runtime(): ContainerRuntime { return this.trustedExecutable.runtime; }
 
   async run(command: SandboxRunCommand): Promise<SandboxCommandResult> {
     if (command.command !== this.executable) {
@@ -3205,7 +3205,7 @@ class ConfiguredLocalDockerCli implements DockerCli {
 
   get executable(): string {
     return this.trustedExecutable.path;
-  }
+  } get runtime(): ContainerRuntime { return this.trustedExecutable.runtime; }
 
   async run(command: SandboxRunCommand): Promise<SandboxCommandResult> {
     if (command.command !== this.executable) {
@@ -4521,7 +4521,7 @@ async function observeExecutedVerifierDockerContainer(input: {
       "container",
       "inspect",
       "--format",
-      DOCKER_EXECUTED_VERIFIER_PROVENANCE_INSPECT_FORMAT,
+      containerInspectFormat(input.docker, DOCKER_EXECUTED_VERIFIER_PROVENANCE_INSPECT_FORMAT),
       input.containerId
     ],
     ...boundedDockerCommandOptions(input.operation)
@@ -4606,7 +4606,7 @@ async function inspectKnownDockerContainer(
         "container",
         "inspect",
         "--format",
-        DOCKER_CONTAINER_IDENTITY_INSPECT_FORMAT,
+        containerInspectFormat(docker, DOCKER_CONTAINER_IDENTITY_INSPECT_FORMAT),
         containerId
       ],
       ...(operation !== undefined
@@ -4672,7 +4672,7 @@ async function inspectOwnedDockerContainer(
         "container",
         "inspect",
         "--format",
-        DOCKER_CONTAINER_IDENTITY_INSPECT_FORMAT,
+        containerInspectFormat(docker, DOCKER_CONTAINER_IDENTITY_INSPECT_FORMAT),
         container.name
       ],
       ...(operation !== undefined
@@ -8013,17 +8013,23 @@ async function searchProtectionOf(root: string, searchRoot: string, forbiddenPat
 
 /**
  * The HOME the container CLI runs with: the user's own. Podman reads its configuration and its images there (Docker's
- * configuration comes from the private `DOCKER_CONFIG`), so a folder other users can write, such as `/tmp`, will not do.
- * Undefined when the user has none; the caller then uses the private folder it made for the call.
+ * configuration comes from the private `DOCKER_CONFIG`), so a folder other users can write, such as `/tmp`, will not do;
+ * nor will one in the workspace, with which Podman is refused. Undefined when Docker is to use the private folder made
+ * for the call: the user has no home, or it is in the workspace.
  */
-function containerCliHome(): string | undefined {
-  const home = hostVariable("HOME");
-  if (home !== undefined && path.isAbsolute(home)) return home;
-  try {
-    return userInfo().homedir || undefined;
-  } catch {
-    return undefined;
-  }
+function containerCliHomeOutside(root: string | undefined, runtime: ContainerRuntime): string | undefined {
+  const home = containerCliHome(hostVariable("HOME"));
+  return runtime === "docker" && home !== undefined && insideRoot(root, pathsFollowed(home)) ? undefined : home;
+}
+import { containerCliHome, insideRoot, pathsFollowed, refusePodmanHomeInside } from "./container-runtime-trust.js";
+
+/**
+ * An inspect template in the runtime's own terms: Podman's has `.ID` where Docker's has `.Id`, and Podman gives an image's
+ * ID without the `sha256:` Docker puts before it.
+ */
+function containerInspectFormat(docker: DockerCli, format: string): string {
+  if (docker.runtime !== "podman") return format;
+  return format.replace("{{json .Id}}", "{{json .ID}}").replace("{{json .Image}}", '"sha256:{{.Image}}"');
 }
 
 /** Every field of {@link DockerSandboxPolicy}: a field added to the type and not here stops compiling. */

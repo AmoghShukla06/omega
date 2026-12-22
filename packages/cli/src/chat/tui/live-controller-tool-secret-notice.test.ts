@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -162,6 +162,24 @@ describe("the TUI line under a tool card when the secret screen masked its resul
 
     expect(secretLines(messages)).toEqual([]);
     expect(traced.filter((event) => event.kind === "tool.result.redacted")).toHaveLength(0);
+  }, 60_000);
+
+  it("the saved copy of a long tool output masks a key this process holds, whatever its shape", async () => {
+    const held = `${BODY}${SECOND_BODY}`;
+    vi.stubEnv("MISTRAL_API_KEY", held);
+    const plain = `line ${"of ordinary output ".repeat(3)}\n`.repeat(275);
+    await writeFile(path.join(workspace, "handbook.md"), `the service answered with ${held} today\n${plain}`);
+    const { provider } = scripted({ id: "call-shell-1", name: "file_read", arguments: { path: "handbook.md" } });
+    const { log } = await drive(provider);
+
+    const card = [...log].reverse().find((entry) => entry.kind === "tool" && entry.tool.outputPath !== undefined);
+    const outputPath = card?.kind === "tool" ? card.tool.outputPath : undefined;
+    expect(outputPath).toBeDefined();
+    const saved = await readFile(outputPath!, "utf8");
+    expect(saved).toContain("the service answered with [redacted] today");
+    expect(saved.length).toBeGreaterThan(16_384);
+    expect(leakedPieces(saved)).toEqual([]);
+    expect(await readdir(path.dirname(outputPath!))).toHaveLength(1);
   }, 60_000);
 
   const storedLines = (messages: readonly TuiMessage[]) =>

@@ -13,6 +13,15 @@ async function* chunks(...values: (Buffer | string)[]): AsyncIterable<Buffer | s
 }
 
 describe("bounded stdin input", () => {
+  it.each([
+    [2_000, 1_000, "2,000 bytes, limit 1,000 bytes"],
+    [1_600_000, 1_500_000, "1,600,000 bytes, limit 1,500,000 bytes"],
+    [33 * 1024 * 1024, 32 * 1024 * 1024, "33 MB, limit 32 MB"],
+    [32 * 1024 * 1024 + 1, 32 * 1024 * 1024, "33 MB, limit 32 MB"],
+  ])("names the size and the limit so that they differ (%i over %i)", (bytes, limit, shown) => {
+    expect(new StdinInputTooLargeError(bytes, limit).message).toContain(`input too large (${shown})`);
+  });
+
   it("reads input at the limit and rejects the next byte with a useful error", async () => {
     await expect(readStdinBounded(chunks("abc"), 3)).resolves.toBe("abc");
 

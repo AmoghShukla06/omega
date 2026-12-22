@@ -53,6 +53,8 @@ export interface ChatSessionIndexEntry {
   readonly revision: string;
   /** Bytes in the record file, for callers that need list sizing without opening records. */
   readonly size: number;
+  /** When the record file was last written, in ms. A row whose size or time differs from the file's is out of date. */
+  readonly mtimeMs?: number;
   /** Number of user-visible turns, including turns folded into compact summaries. */
   readonly turns: number;
   /** `metadata.chatSessionId` — the chat identity `--session <id>` stamps (session-controls contract). */
@@ -153,6 +155,24 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
   } as Omit<ChatSessionIndexEntry, "size"> & { readonly size?: number };
 }
 
+/** A folder of the session store is a symbolic link; the message names it relative to the store's parent. */
+export class LinkedChatSessionStoreError extends Error {}
+
+/**
+ * Throws when a folder of the store at `root` is a symbolic link. A checked-in `.omega` can carry one, and the store would
+ * then read, quarantine (rename), chmod and erase files elsewhere: refused before anything is touched.
+ */
+export async function refuseLinkedChatSessionStore(root: string): Promise<void> {
+  for (const dir of [root, path.join(root, "records"), path.join(root, TOOL_OUTPUT_DIRECTORY)]) {
+    const linked = await lstat(dir).then((info) => info.isSymbolicLink(), (error: unknown) => {
+      if (isMissingFileError(error)) return false;
+      throw error;
+    });
+    // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
+    if (linked) throw new LinkedChatSessionStoreError(`chat session store folder ${path.relative(path.dirname(root), dir)} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
+  }
+}
+
 export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionIndexLookup {
   private readonly legacyPath: string;
   private readonly root: string;
@@ -203,15 +223,21 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  /** O(index): list identity and picker fields without opening any transcript record. */
+  /**
+   * List identity and picker fields without opening a transcript record whose row is up to date. The rows are checked
+   * against the names, sizes and times of the record files first: a turn writes its record and then the index, so a crash
+   * or a full disk between the two leaves an old row, or none for a new session.
+   */
   async listSessionIndexEntries(): Promise<readonly ChatSessionIndexEntry[]> {
     await this.ensureReady();
     let read = await this.readIndex();
-    if (!read.ok || indexNeedsSummaryFields(read.index?.entries)) {
+    if (!read.ok || indexNeedsSummaryFields(read.index?.entries) || indexIsOutOfDate(read.index.entries, await this.statRecordFiles())) {
       await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
         const current = await this.readIndex();
         if (!current.ok || indexNeedsSummaryFields(current.index?.entries)) {
           await this.rebuildIndexLocked("missing");
+        } else {
+          await this.reconcileIndexLocked();
         }
       });
       read = await this.readIndex();
@@ -337,14 +363,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   private async ensureDirsLocked(): Promise<void> {
     await mkdir(this.recordsDir, { recursive: true, mode: 0o700 });
-    // A store folder that is a symbolic link (a checked-in `.omega` can carry one) would read, quarantine (rename) and
-    // chmod files elsewhere: refused before anything is touched.
-    for (const dir of [this.root, this.recordsDir]) {
-      if ((await lstat(dir)).isSymbolicLink()) {
-        // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
-        throw new Error(`chat session store folder ${path.relative(path.dirname(this.root), dir)} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
-      }
-    }
+    await refuseLinkedChatSessionStore(this.root);
     // mkdir's mode is unreliable (umask/recursive quirks) — tighten explicitly (owner-only transcripts).
     for (const dir of [path.dirname(this.root), this.root, this.recordsDir]) {
       // Never through a link: chmod would change the folder it points at.
@@ -409,19 +428,21 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
     const file = chatSessionRecordFileName(record.id);
     const targetPath = path.join(this.recordsDir, file);
+    let written: string;
     try {
-      await this.writeJsonAtomic(targetPath, record);
+      written = await this.writeJsonAtomic(targetPath, record);
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
       }
       await this.ensureDirsLocked();
-      await this.writeJsonAtomic(targetPath, record);
+      written = await this.writeJsonAtomic(targetPath, record);
     }
     const read = await this.readIndex();
     const index = read.ok ? read.index : await this.rebuildIndexLocked(read.reason);
-    const entry = await this.indexEntryForRecord(record, file);
-    const kept = index.entries.filter((row) => row.id !== record.id);
+    // The row is cut from the masked record on disk: a label cut from the raw one could end inside a key and keep its start.
+    const entry = await this.indexEntryForRecord(JSON.parse(written) as DurableRunRecord, file);
+    const kept = index.entries.filter((row) => row.id !== entry.id && row.file !== file);
     // The search index is refreshed when a search needs it, so a turn's write stays O(session).
     await this.writeIndexLocked([...kept, entry]);
   }
@@ -504,19 +525,19 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return index;
   }
 
-  /** Cheap stale-index repair: add rows for unindexed record files, drop rows whose file vanished. */
+  /** Cheap stale-index repair: read again the record files that have no up-to-date row, drop rows whose file vanished. */
   private async reconcileIndexLocked(): Promise<void> {
     const read = await this.readIndex();
     if (!read.ok) {
       await this.rebuildIndexLocked(read.reason);
       return;
     }
-    const files = new Set(await this.listRecordFiles());
-    const known = new Set(read.index.entries.map((row) => row.file));
-    const kept = read.index.entries.filter((row) => files.has(row.file));
+    const files = await this.statRecordFiles();
+    const kept = read.index.entries.filter((row) => rowMatchesFile(row, files.get(row.file)));
+    const upToDate = new Set(kept.map((row) => row.file));
     const added: ChatSessionIndexEntry[] = [];
-    for (const file of files) {
-      if (!known.has(file)) {
+    for (const file of files.keys()) {
+      if (!upToDate.has(file)) {
         const record = await this.readRecordFile(file);
         if (record !== undefined) {
           added.push(await this.indexEntryForRecord(record, file));
@@ -528,10 +549,20 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
   }
 
+  /** Size and time of every record file, by name. */
+  private async statRecordFiles(): Promise<ReadonlyMap<string, RecordFileStat>> {
+    const files = new Map<string, RecordFileStat>();
+    await Promise.all((await this.listRecordFiles()).map(async (file) => {
+      const info = await stat(path.join(this.recordsDir, file)).catch(() => undefined); // removed since it was listed
+      if (info !== undefined) files.set(file, { size: info.size, mtimeMs: info.mtimeMs });
+    }));
+    return files;
+  }
+
   private async indexEntryForRecord(record: DurableRunRecord, file: string): Promise<ChatSessionIndexEntry> {
     const entry = chatSessionIndexEntry(record);
-    const size = await stat(path.join(this.recordsDir, file)).then((result) => result.size, () => 0);
-    return { ...entry, file, size } as ChatSessionIndexEntry;
+    const { size, mtimeMs } = await stat(path.join(this.recordsDir, file)).catch(() => ({ size: 0, mtimeMs: 0 }));
+    return { ...entry, file, size, mtimeMs };
   }
 
   private async writeIndexLocked(entries: readonly ChatSessionIndexEntry[]): Promise<ChatSessionIndexFile> {
@@ -608,8 +639,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return next;
   }
 
-  /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. */
-  private async writeJsonAtomic(filePath: string, value: unknown, space = 2): Promise<void> {
+  /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. Returns the masked text written. */
+  private async writeJsonAtomic(filePath: string, value: unknown, space = 2): Promise<string> {
     const tmpPath = `${filePath}.${process.pid}.tmp`;
     // A key typed into a prompt or printed by a tool must not outlive the turn in a plaintext file: each string is
     // masked by shape and by the values of the keys this process holds (env and connect store).
@@ -629,6 +660,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       await rm(tmpPath, { force: true }).catch(() => undefined);
       throw error;
     }
+    return text;
   }
 }
 
@@ -649,6 +681,20 @@ function isIndexFile(value: unknown): value is ChatSessionIndexFile {
 /** A record file name as `records/` holds it: one plain `.json` name, no folder part, so it cannot name a file elsewhere. */
 function isRecordFileName(file: string): boolean {
   return /^[^/\\\0]+\.json$/.test(file);
+}
+
+interface RecordFileStat {
+  readonly size: number;
+  readonly mtimeMs: number;
+}
+
+/** Whether a row was made from the file as it is now. A row an older version wrote has no time, so its file is read once more. */
+function rowMatchesFile(row: ChatSessionIndexEntry, file: RecordFileStat | undefined): boolean {
+  return file !== undefined && row.size === file.size && row.mtimeMs === file.mtimeMs;
+}
+
+function indexIsOutOfDate(entries: readonly ChatSessionIndexEntry[], files: ReadonlyMap<string, RecordFileStat>): boolean {
+  return entries.length !== files.size || entries.some((row) => !rowMatchesFile(row, files.get(row.file)));
 }
 
 function indexNeedsSummaryFields(entries: readonly ChatSessionIndexEntry[] | undefined): boolean {
@@ -793,3 +839,4 @@ function isMissingFileError(error: unknown): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { TOOL_OUTPUT_DIRECTORY } from "./tui/tool-output-artifacts.js";

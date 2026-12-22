@@ -395,7 +395,7 @@ import {
 } from "./types.js";
 
 import { regExpTest } from "../../own-fields.js";
-import { PODMAN_STEERING_ENVIRONMENT } from "../../container-runtime-trust.js";
+import { containerCliHome, PODMAN_STEERING_ENVIRONMENT, refusePodmanHomeInside } from "../../container-runtime-trust.js";
 
 /** Whether a host variable could point the CLI at another engine than the sandbox's own: Docker's names and Podman's. */
 function namesHostEngine(key: string): boolean {
@@ -412,4 +412,14 @@ export function refusePodmanForOwnEngine(runtime: "docker" | "podman"): void {
     `${name} names a Docker engine for container sandboxes, but the container CLI here is Podman, which does not use it. ` +
       `Install the Docker CLI, or unset ${name} to run the containers with Podman on this host.`
   );
+}
+
+/** Refuses Podman when a sandboxed command could change the files it takes its settings, programs and images from. */
+export function refusePodmanHome(runtime: "docker" | "podman", baseDir: string): void {
+  if (runtime !== "podman") return;
+  try {
+    refusePodmanHomeInside(baseDir, containerCliHome(hostVariable("HOME")));
+  } catch (error) {
+    throw new ContainerSandboxError("invalid_config", error instanceof Error ? error.message : String(error));
+  }
 }
