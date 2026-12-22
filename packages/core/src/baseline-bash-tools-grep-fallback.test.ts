@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -81,8 +81,34 @@ describe("grep tool without ripgrep", () => {
     const out = await grep("(unclosed");
     expect(out.engine).toBe("grep");
     expect(out.exitCode).not.toBe(0);
-    expect(out.error).toMatch(/did not run/);
+    expect(out.error).toMatch(/search failed or was incomplete/);
   });
+
+  // Root reads every folder, so there is nothing to refuse it.
+  it.skipIf(process.getuid?.() === 0)(
+    "says the search was incomplete, not that it did not run, when one folder cannot be read",
+    async () => {
+      const closed = path.join(root, "closed");
+      mkdirSync(closed);
+      writeFileSync(path.join(closed, "a.ts"), "ONLY_IN_CLOSED\n", "utf8");
+      chmodSync(closed, 0o000);
+      try {
+        const missed = await grep("ONLY_IN_CLOSED");
+        expect(missed.matchCount).toBe(0);
+        expect(missed.error).toMatch(
+          /incomplete .*finding nothing does not mean there is no match/,
+        );
+        expect(missed.error).toMatch(/closed/);
+        // A match found before the refusal still counts.
+        const found = await grep("fooBaz");
+        expect(found.matchCount).toBe(1);
+        expect(found.error).toBeUndefined();
+      } finally {
+        chmodSync(closed, 0o700);
+        rmSync(closed, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("still reports a real miss as a clean zero", async () => {
     const out = await grep("NO_SUCH_TOKEN_999");
