@@ -2970,15 +2970,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const authPath = resolveGatewayAuthPath(env);
 
         const [
-          { OmegaConnectStore, isUnusedClaudeToken, scrubConnectStoreBackup },
+          { OmegaConnectStore, connectHomeDir, isUnusedClaudeToken, scrubConnectStoreBackup },
           { OmegaProviderStore },
           { repairDefaultUserChatBackendOnLogout, repairProjectChatBackendOnLogout },
-          { CONNECT_VENDORS, DEFAULT_MODELS }
+          { CONNECT_VENDORS, DEFAULT_MODELS },
+          { scrubConnectBackups }
         ] = await Promise.all([
           import("../../connect/store.js"),
           import("../../providers/provider-store.js"),
           import("../config.js"),
-          import("../../connect/backend.js")
+          import("../../connect/backend.js"),
+          import("../../user-data-migration.js")
         ]);
         const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
         const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
@@ -3095,6 +3097,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
                 }
               }
+              if (scrubConnectBackups(connectHomeDir(env), lowerVendor) > 0 && !removedAny) {
+                removedNotes.push(`${vendorKey} upgrade backup`);
+                removedVendors.push(lowerVendor);
+              }
             }
             if (removedAny) {
               const remaining = await connectStore.load().catch(() => ({
@@ -3150,6 +3156,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               scrubAuthKeyringBackup("all", env);
             } catch (error) {
               storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
+            }
+            if (scrubConnectBackups(connectHomeDir(env)) > 0 && removedNotes.length === 0) {
+              removedNotes.push("upgrade backup credentials");
             }
           }
         }

@@ -127,12 +127,29 @@ describe("opt-in memory retrieval (T1-M1; provider-free)", () => {
     // Entire state/capability bytes are additionally compared by the paired cloud golden driver.
   });
 
-  it("2 ignores a process default even when installed", async () => {
+  it("2 uses an installed process default for semantic recall and stays lexical without one", async () => {
     const host = semantic(), source = vi.fn(() => host); setDefaultMemoryEmbedderSource(source);
     const root = await workspace(), disk = await scope(root);
-    const id = await disk.remember(fixture[0]!.content, [], "alpha", undefined);
-    expect(JSON.parse((await run(root, { query: "Citrus orchards", limit: 1 })).seen).results[0].id).toBe(id);
-    expect(host.embed).not.toHaveBeenCalled(); // unrelated runtime stores may resolve the process default, but the battery must never embed with it
+    await disk.remember(fixture[0]!.content, [], "alpha", undefined);
+    const id = await disk.remember(fixture[1]!.content, [], "alpha", undefined);
+    expect(host.embed).not.toHaveBeenCalled(); // writes never embed
+    expect((await disk.recall("puppy", 1, 2000)).map((row) => row.id)).toEqual([id]);
+    await disk.recall("puppy", 1, 2000);
+    // Two recalls over two records embed each record once: the scope's memo holds the default's document vectors.
+    expect(host.embed.mock.calls.filter(([, kind]) => kind === "document")).toHaveLength(2);
+    expect(host.embed.mock.calls.filter(([, kind]) => kind === "query")).toHaveLength(2);
+    const result = await run(root, { query: "puppy", limit: 1 });
+    expect(JSON.parse(result.seen).results[0].id).toBe(id);
+    expect(host.embed).toHaveBeenCalledWith("puppy", "query");
+    expect(source).toHaveBeenCalledOnce();
+    const state = JSON.parse(await readFile(sessionPaths(root, "alpha").state, "utf8"));
+    expect(state.config.features).toEqual({ memory: { scope: "project" } }); // the default never pins the session to an embedder
+
+    setDefaultMemoryEmbedderSource(undefined);
+    const lexicalRoot = await workspace(), lexical = await scope(lexicalRoot);
+    const lexicalId = await lexical.remember(fixture[1]!.content, [], "alpha", undefined);
+    const lexicalResult = await run(lexicalRoot, { query: "puppy", limit: 1 });
+    expect(JSON.parse(lexicalResult.seen).results.map((row: { id: string }) => row.id)).not.toContain(lexicalId);
   });
 
   it("3 the public battery finds a zero-overlap paraphrase only with the injected leg", async () => {

@@ -488,7 +488,7 @@ import { createChatOperatorState, describePermissionMode, operatorSnapshot, appl
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
+import { checkManagedModePolicy, loadManagedSettings, managedModelRefusal } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -3095,6 +3095,11 @@ function memoryResultId(r: unknown): string | undefined {
   return undefined;
 }
 
+interface TurnRecalledPlaybook {
+  readonly recordId: string;
+  readonly name: string;
+}
+
 /** True only for DELIBERATE facts (the `remember` tool tags "user-fact") — filters out accumulated conversation
  *  noise (old prompts) so the recalled soft-prior block stays clean + short, not a dump of unrelated history. */
 function memoryResultIsUserFact(r: unknown): boolean {
@@ -5452,7 +5457,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let memoryStore: MemoryStore | undefined;
   // The last recalled fact-set signature — so the "💭 recalled …" chip fires only when what's applied CHANGES,
   // not every turn (a stable fact like your name would otherwise re-announce on every message).
-  let lastRecallSig = ""; let turnRecalledFactCount = 0; // active route chat S6: facts this turn's recall put in front of the model, for the turn-end recall line
+  let lastRecallSig = "";
+  let turnRecalledFactCount = 0;
+  let turnRecalledPlaybooks: TurnRecalledPlaybook[] = [];
+  // active route chat S6: facts and playbooks this turn's recall put in front of the model, for the turn-end recall line
   // Builds a live process snapshot (Phase U) from background tasks + society + MCP — set at startup.
   let buildProcessSnapshot: (() => ProcessSnapshot) | undefined;
   // R23 — per-process kill: set during start (the background runtime is start-scoped), so `/processes` can cancel a
@@ -5661,26 +5669,34 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const observedProvider = releaseRuntimeObservation === undefined
       ? provider
       : instrumentTuiReleaseProviderOperations(provider, releaseRuntimeObservation);
+    const prepared = guardLiveProvider(decorateReasoningProvider(observedProvider));
+    retryingProviders.set(provider, prepared);
+    return prepared;
+  };
+  /**
+   * The held-secret admission gate, transport retry and operation deadline every physical model call of the session
+   * takes. `fresh` must be a wrapper this session owns: the gate is installed on it in place, so its existing
+   * metadata/capability projection is unchanged.
+   */
+  const guardLiveProvider = (fresh: ModelProvider): ModelProvider => {
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
-    // Modify only the fresh reasoning wrapper; its existing metadata/capability projection is unchanged.
-    const reasoningProvider = decorateReasoningProvider(observedProvider);
-    const generate = reasoningProvider.generate;
-    reasoningProvider.generate = async (request) => {
+    const generate = fresh.generate;
+    fresh.generate = async (request) => {
       assertControllerHeldAdmission();
-      return heldAdmissionApply(generate, reasoningProvider, [request]);
+      return heldAdmissionApply(generate, fresh, [request]);
     };
-    const stream = reasoningProvider.stream;
+    const stream = fresh.stream;
     if (stream !== undefined) {
-      reasoningProvider.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
+      fresh.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
-        yield* heldAdmissionApply(stream, reasoningProvider, [request]) as AsyncIterable<ModelStreamEvent>;
+        yield* heldAdmissionApply(stream, fresh, [request]) as AsyncIterable<ModelStreamEvent>;
       };
     }
     const retrying =
       providerRetryMaxRetries === 0
-        ? reasoningProvider
+        ? fresh
         : createRetryingModelProvider(
-            reasoningProvider,
+            fresh,
             {
               ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
@@ -5690,11 +5706,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               onRetryResume: transportRetryHud.onRetryResume,
             },
           );
-    const prepared = providerDeadlinePolicy.providerOperationDeadlineMs === undefined
+    return providerDeadlinePolicy.providerOperationDeadlineMs === undefined
       ? retrying
       : withModelProviderOperationDeadline(retrying, providerDeadlinePolicy.providerOperationDeadlineMs);
-    retryingProviders.set(provider, prepared);
-    return prepared;
   };
   const applyLiveProviderRebind = (
     rebind: TuiResolvedProviderRebind,
@@ -5839,12 +5853,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // Resolve first, then enforce policy on the canonical model/provider pair. This is the single
     // mutation boundary shared by picker, /model, auto-model, and failover; keeping it here also
     // prevents any persistence callback from observing a refused switch.
-    const managed = loadManagedSettings(options.io.env ?? process.env);
-    const managedModelCheck = managed.failClosed === true
-      ? { allowed: false as const, reason: "Model switching is blocked because managed settings failed closed." }
-      : checkManagedModelPolicy(managed.settings, resolved.rebind.model, resolved.rebind.vendor);
-    if (!managedModelCheck.allowed) {
-      return { ok: false, reason: managedModelCheck.reason };
+    const refusal = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor);
+    if (refusal !== undefined) {
+      return { ok: false, reason: refusal };
     }
     // Provider resolution may await credential/network work. Re-check ownership at the exact
     // mutation boundary so a superseding submit, Esc, stop, or binding revision wins the race.
@@ -8066,6 +8077,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             },
           },
           getActiveProviderId: () => activeProviderId, setActiveProviderId: (next) => { activeProviderId = next; },
+          resolveCompactionProvider: async (target) => {
+            // Compaction stays on the active route where a second route could escape a session guarantee: the
+            // Terminal-Bench release route, and the --max-budget-usd cap, which prices the active route's calls.
+            if (providerDeadlinePolicy.providerOperationDeadline === "none" || tuiHardBudgetFlag.budgetUsd !== undefined) return undefined;
+            const resolved = await resolveTuiProviderRebind({
+              vendor: activeProvider,
+              model: target,
+              workspaceRoot: options.workspaceRoot,
+              env: options.io.env ?? process.env,
+              cwd: options.workspaceRoot,
+              ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+            });
+            if (!resolved.ok) return { refused: resolved.reason };
+            // models.json (a user's or a trusted project's) names this model, so the managed policy decides as for /model.
+            const refused = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor);
+            if (refused !== undefined) return { refused };
+            // A fresh provider for this summary only: gated and retried like every live call, but never the session's
+            // route (no /effort or /fast bookkeeping, and no reasoning level chosen for the active model).
+            return { model: resolved.rebind.model, provider: guardLiveProvider(resolved.rebind.provider) };
+          },
           // /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
           getActiveRoute: () => ({ backend: activeBackend, provider: activeProvider }),
           prepareProvider: prepareLiveProvider,
@@ -9660,7 +9691,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // memory store — so remembered facts (the `remember` tool, prior sessions) would never resurface without
           // this. Prepend relevant workspace facts and this agent's own failed-tool cautions to THIS turn's model input only (transient; the stored
           // user message stays clean). Applies to normal AND society turns. Best-effort — never breaks a turn.
-          turnRecalledFactCount = 0; if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
+          turnRecalledFactCount = 0;
+          turnRecalledPlaybooks = [];
+          if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
             try {
               emitLifecycle("memory.recall.start");
               // Best-effort by design, so it is also BOUNDED: a slow memory backend costs this turn
@@ -9693,8 +9726,24 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   h.onMessage({ id: `mem-${turn}`, role: "system", text: `◇ recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
                 }
               }
+              const recalledPlaybooks = selectRecalledPlaybooks(hits as unknown[]);
+              if (recalledPlaybooks.length > 0) {
+                turnRecalledPlaybooks = recalledPlaybooks.map(({ recordId, playbook }) => ({
+                  recordId,
+                  name: playbook.slug
+                }));
+                const playbookHints = recalledPlaybooks.map(({ playbook }) => {
+                  const title = redactSensitiveText(playbook.title).replace(/\s+/gu, " ").trim();
+                  const description = redactSensitiveText(playbook.description).replace(/\s+/gu, " ").trim();
+                  return `- ${title}: ${description}`;
+                });
+                modelInput = `Relevant procedural playbooks (guidance only — verify before trusting):\n${playbookHints.join("\n")}\n\n${modelInput}`;
+              }
               if (caution.length > 0) modelInput = caution + modelInput;
-              if (turnRecalledFactCount > 0) liveLivingMemory?.recordRecall(turnRecalledFactCount);
+              const recalledCount = turnRecalledFactCount + turnRecalledPlaybooks.length;
+              if (recalledCount > 0) {
+                liveLivingMemory?.recordRecall(recalledCount, turnRecalledPlaybooks.map(({ recordId }) => recordId));
+              }
             } catch { /* recall is best-effort */ }
           }
           // Closed-loop pre-turn trajectory recall (TrajectDB / local JSONL store, bounded <= 1,500 chars).
@@ -12227,7 +12276,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const memoryMaskedNotice = formatMemoryMaskedNotice(out?.memoriesMasked);
           if (memoryMaskedNotice !== undefined) {
             h.onMessage({ id: `memory-masked-${turn}-${createIdentifierSuffix()}`, role: "system", text: memoryMaskedNotice });
-          } const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []); if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice }); const searchedSessions = sessionSearchRecall(out?.toolResults ?? []); if (searchedSessions !== undefined) h.onMessage({ id: `mem-search-${turn}-${createIdentifierSuffix()}`, role: "system", text: formatTuiRecallSourcesLine(turnRecalledFactCount, searchedSessions) }); // a remember fact that held masked spans; chat S6: a turn that ran session_search gets one recall line counting memories and earlier sessions
+          }
+          const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []);
+          if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice });
+          const searchedSessions = sessionSearchRecall(out?.toolResults ?? []);
+          // The recall line is emitted after verification below so a playbook can report whether it helped or failed.
+          // A remember fact that held masked spans still gets its own notice above.
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
           turn += 1;
@@ -12380,6 +12434,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 lessons: verifyReceipt !== undefined && verifyReceipt.findings.length > 0
                   ? verifyReceipt.findings.slice(0, 2).map((f) => f.message)
                   : [],
+                ...(turnRecalledPlaybooks.length > 0
+                  ? { recalledPlaybookIds: turnRecalledPlaybooks.map(({ recordId }) => recordId) }
+                  : {}),
                 ...(recordedTraj !== undefined ? { trajectoryId: recordedTraj.id } : {}),
                 sessionId: currentSessionId(),
                 runId: settledRun.id
@@ -12391,6 +12448,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   text: episodeResult.dreamNotice
                 });
               }
+            }
+            // Facts alone never add this line: they are recalled on every turn, and the chip above already names a changed set.
+            if ((searchedSessions !== undefined || turnRecalledPlaybooks.length > 0) && !signal.aborted && ownsTurn()) {
+              const outcome = verifyReceipt?.verdict === "pass"
+                ? "helped" as const
+                : verifyReceipt?.verdict === "fail"
+                  ? "failed" as const
+                  : undefined;
+              h.onMessage({
+                id: `mem-search-${turn}-${createIdentifierSuffix()}`,
+                role: "system",
+                text: formatTuiRecallSourcesLine(
+                  turnRecalledFactCount,
+                  searchedSessions,
+                  turnRecalledPlaybooks.map((playbook) => ({
+                    ...playbook,
+                    ...(outcome !== undefined ? { outcome } : {})
+                  }))
+                )
+              });
             }
           }
           finalizeReleaseRuntimeWitness?.();
@@ -13599,13 +13676,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return { ok: false, reason: safeTuiError("TUI-PROVIDER-002", "Provider setup") };
         }
         // Setup saves and binds a model, so it takes the policy check `switchLiveModel` makes, before either.
-        const managed = loadManagedSettings(options.io.env ?? process.env);
-        const managedModelCheck = managed.failClosed === true
-          ? { allowed: false as const, reason: "Provider setup is blocked because managed settings failed closed." }
-          : checkManagedModelPolicy(managed.settings, resolved.rebind.model, resolved.rebind.vendor);
-        if (!managedModelCheck.allowed) {
-          return { ok: false, reason: managedModelCheck.reason };
-        }
+        const refusal = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor, "Provider setup");
+        if (refusal !== undefined) return { ok: false, reason: refusal };
         const persisted = persistOnboardingProviderChoice({
           workspaceRoot: options.workspaceRoot,
           backend: resolved.rebind.vendor,
@@ -14909,7 +14981,7 @@ import { withChatTurnAuthor } from "../session-controls.js";
 
 import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";
-import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
+import { createLivingMemoryCoordinator, selectRecalledPlaybooks, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
 import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";

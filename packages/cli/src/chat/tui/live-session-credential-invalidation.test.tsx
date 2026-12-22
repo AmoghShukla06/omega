@@ -1044,6 +1044,12 @@ describe("live session credential invalidation, redaction, and logout hardening"
         secret: new RedactedSecret(["groq", "stay", "key", "66778899"].join("-")),
       },
     });
+    // Simulate an older-version `providers.json.bak` containing the mistral key so we prove
+    // `/logout` scrubs legacy backups too (current writeNative never writes secrets to `.bak`).
+    writeFileSync(`${provStore1.file}.bak`, readFileSync(provStore1.file, "utf8"), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
     expect(existsSync(`${provStore1.file}.bak`)).toBe(true);
 
     const inv1 = vi.fn(async () => ({ invalidatedActive: false }));

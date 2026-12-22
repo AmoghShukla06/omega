@@ -259,7 +259,7 @@ describe("omega deploy build --tag", () => {
     if (shape === "no project files") {
       const diagnosis = `${target} has no omega.studio.json, and no omega.workflow.json or omega.agent.json from omega init, so it has ` +
         "nothing to deploy. Run `omega init` there, or list its entries in omega.studio.json (run omega dev in it to see what it serves).";
-      expect(local.err).toEqual([diagnosis, "Next: run omega deploy frameworks. Configure bridge.command in omega.studio.json per docs/public-docs/deploy/any-language.md, or run omega init for a native project."]);
+      expect(local.err).toEqual([diagnosis, "Next: run omega deploy frameworks. Configure bridge.command in omega.studio.json per https://docs.futureagi.com/docs/omega/deploy/any-language, or run omega init for a native project."]);
     }
     expect(built.err).toEqual(local.err);
     expect(calls).toEqual([]);
