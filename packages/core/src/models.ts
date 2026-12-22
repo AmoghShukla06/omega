@@ -17,7 +17,7 @@ import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js"
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
-import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints } from "./prompt-cache.js";
+import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, chatCompletionsPromptCacheKeyField, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints, geminiBodyWritesCache, hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
 import { maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
 import {
@@ -1227,7 +1227,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
           providerFramingAllowance(request)
         );
       }
-    };
+    }; if (options.model.startsWith("google/gemini") && isOpenRouterRoute(options.id, options.baseUrl, ownField(options, "openRouter"))) hardBudgetCacheWriteChecks.set(this.hardBudget, (request) => geminiBodyWritesCache(this.chatBody(chatCompletionsPostUrl(this.options.baseUrl), request, true, this.chatToolNames(request))));
   }
 
   /** The `id` given in the options. */

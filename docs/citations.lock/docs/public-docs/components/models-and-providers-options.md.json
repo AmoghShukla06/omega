@@ -157,7 +157,7 @@
       "packages/core/src/spend-budget.ts:446-461": [{ "text": "const mode = policy.mode ?? \"block\";", "sha": "e00d81ae531b" }],
       "packages/core/src/spend-budget.ts:45-105": [{ "text": "/** USD price for one model, per million tokens (input vs output priced separately). */", "sha": "7674d79720d4" }],
       "packages/core/src/spend-budget.ts:552-582": [{ "text": "export function settleSpendBudgetCall(input: {", "sha": "dba5abee35f0" }],
-      "packages/core/src/spend-budget.ts:775-822": [{ "text": "/**", "sha": "334e477e79f7" }],
+      "packages/core/src/spend-budget.ts:775-822": [{ "text": "/**", "sha": "dd114e12b99c" }],
       "packages/core/src/spend-budget.ts:80": [{ "text": "readonly cacheWrite1hInputTokens?: number;", "sha": "7396bd1be0c8" }],
       "packages/core/src/spend-usage.ts:15-19": [{ "text": "/** Output that counts against a call's `maxOutputTokens`: the billed output less what a compaction pass wrote (`compactionOutputTokens`). */", "sha": "41abf7b9d418" }],
       "packages/core/src/tool-wire-aliases.ts:168-187": [{ "text": "export function toolWireNameMaps(", "sha": "cf705733ff51" }],

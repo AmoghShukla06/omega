@@ -31,7 +31,7 @@
       "packages/core/src/runtime.ts:8684-8692": [{ "text": "if (!isSuspendableTool(toolDefinition)) error = new Error(`Tool ${call.name} paused the run, but it does not declare that it may suspend.`);", "sha": "4965427e8d2c" }],
       "packages/core/src/spend-budget.ts:1004-1024": [{ "text": "", "sha": "3cd5762462a8" }],
       "packages/core/src/spend-budget.ts:1469-1493": [{ "text": "* Step 3 is the repair for GATE-EE-001. This number is not only a spend estimate: `reserveHardBudget` sends", "sha": "53db67e5c068" }],
-      "packages/core/src/spend-budget.ts:774-820": [{ "text": "", "sha": "6e5ebdc960d8" }],
+      "packages/core/src/spend-budget.ts:774-820": [{ "text": "", "sha": "df3a038b4a0d" }],
       "packages/core/src/types.ts:176-179": [{ "text": "/** Tool calls this (assistant) message issued, required to replay a tool turn back to providers. */", "sha": "48dc26ef98ba" }],
       "packages/core/src/types.ts:186-206": [{ "text": "/** A tool call the model asked for: which tool, with which arguments. */", "sha": "950d4c1edb8a" }],
       "packages/core/src/types.ts:336-358": [{ "text": "/** A tool as the model sees it: its name, what it does and the JSON Schema of its input. */", "sha": "02774bf1d5e9" }],
