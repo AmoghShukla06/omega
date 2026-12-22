@@ -111,6 +111,20 @@ describe("file_read of a file too large for one read", () => {
     ).toMatchObject({ text: "export const a = 1;\n", truncated: false });
   });
 
+  it("keeps the plain window when an outline would say less: one big class, or a short window asked for", () => {
+    const methods = Array.from(
+      { length: 900 },
+      (_, i) => `  method${i}(input: number): number {\n    return input + ${i} * 1000;\n  }\n`,
+    );
+    const bigClass = ["export class Big {", ...methods, "}"].join("\n");
+    const window = readFileWindow(bigClass, { maxChars: 40_000, outline: true });
+    expect(window.outline).toBeUndefined();
+    expect(window.text).toContain("method300(");
+    const short = readFileWindow(largeSource(), { maxChars: 500, outline: true });
+    expect(short.outline).toBeUndefined();
+    expect(short.text).toContain("export function step1(");
+  });
+
   it("outlines Markdown by its headings", () => {
     const doc = Array.from(
       { length: 400 },

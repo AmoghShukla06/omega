@@ -30,15 +30,16 @@ export interface FileReadOutlineRequest extends FileReadWindowRequest {
 export type FileReadOutlineWindow = FileReadWindow & { readonly outline?: true };
 
 /**
- * {@link windowFileContent}, except that a file that does not fit one window comes back as its outline, when it has
- * one. It has none when most of its lines sit at the margin (prose, data, one long line): the plain window says more.
+ * {@link windowFileContent}, except that a file that does not fit one window comes back as its outline, unless the
+ * window says more: most lines sit at the margin (prose, data), under one in 400 does (one big class), or it is short.
  */
 export function readFileWindow(
   content: string,
   request: FileReadOutlineRequest,
 ): FileReadOutlineWindow {
   const window = windowFileContent(content, request);
-  if (!request.outline || !window.truncated) return window;
+  if (!request.outline || !window.truncated || window.text.length <= FILE_READ_OUTLINE_CHARS)
+    return window;
   const lines = content.split("\n");
   if (content.endsWith("\n")) lines.pop();
   const markdown = request.path !== undefined && /\.mdx?$/iu.test(request.path);
@@ -50,7 +51,7 @@ export function readFileWindow(
       entries.push(`${index + 1}: ${line.slice(0, OUTLINE_LINE_CHARS)}`);
     }
   });
-  if (entries.length * 2 > lines.length) return window;
+  if (entries.length * 2 > lines.length || entries.length * 400 < lines.length) return window;
   const budget = Math.min(FILE_READ_OUTLINE_CHARS, Math.floor(request.maxChars));
   const shown: string[] = [];
   let used = 0;
