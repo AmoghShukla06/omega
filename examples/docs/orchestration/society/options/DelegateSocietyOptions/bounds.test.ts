@@ -8,7 +8,7 @@ test("defaultDepth, maxConcurrentSubtasks and termination", async () => {
   const result = await main();
   assert.equal(result.tooDeep, "defaultDepth must be an integer from 0 to 3");
   assert.equal(result.noRoles, "defaultRoles must contain 1-8 bounded role names");
-  assert.equal(result.tooWide, "maxConcurrentSubtasks must be an integer from 1 to 32");
+  assert.equal(result.noWidth, "maxConcurrentSubtasks must be a whole number of at least 1");
   assert.deepEqual(result.advertised, { maxDepth: 3, maxRoles: 8, maxConcurrentSubtasks: 4 });
   assert.deepEqual(result.timedOut, { ok: false, terminationReason: "terminated: maxWallClockMs:50" });
 });

@@ -73,6 +73,8 @@ export interface RawElicitationRequest {
   readonly requestedSchema?: unknown;
   /** Optional explicit id (else one is minted); lets the producer correlate its call. */
   readonly id?: string;
+  /** Cancels the pending form when the MCP tool call is interrupted or the client closes. */
+  readonly signal?: AbortSignal;
 }
 
 export type ElicitationContentValue = string | number | boolean;
@@ -352,9 +354,26 @@ export function createTuiElicitationController(deps: ElicitationControllerDeps):
         await settle(entry, declineElicitation(), false);
         return declineElicitation();
       }
-      const answered = new Promise<ElicitationResult>((resolve) => pending.set(request.id, { request, recordId, resolve }));
-      surface(request);
-      return answered;
+      let abort: (() => void) | undefined;
+      const answered = new Promise<ElicitationResult>((resolve) => {
+        pending.set(request.id, { request, recordId, resolve });
+        if (raw.signal !== undefined) {
+          const onAbort = (): void => {
+            raw.signal?.removeEventListener("abort", onAbort);
+            abort = undefined;
+            void settle({ request, recordId, resolve }, cancelElicitation(), false);
+          };
+          if (raw.signal.aborted) onAbort();
+          else {
+            raw.signal.addEventListener("abort", onAbort, { once: true });
+            abort = () => raw.signal?.removeEventListener("abort", onAbort);
+          }
+        }
+      });
+      if (pending.has(request.id)) surface(request);
+      const result = await answered;
+      abort?.();
+      return result;
     },
     onElicitation(next) {
       surface = next;

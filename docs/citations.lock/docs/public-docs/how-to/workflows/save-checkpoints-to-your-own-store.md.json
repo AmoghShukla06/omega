@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/workflows/save-checkpoints-to-your-own-store.md": {
       "packages/core/src/framework.ts:2423-2437": [{ "text": "workflow: OmegaWorkflowLike,", "sha": "79c4286b45d2" }],
-      "packages/core/src/sqlite.ts:2534-2538": [{ "text": "const sqlite = (await importNodeSqlite()) as SqliteModule;", "sha": "51bbd803e001" }],
+      "packages/core/src/sqlite.ts:2540-2544": [{ "text": "const sqlite = (await importNodeSqlite()) as SqliteModule;", "sha": "51bbd803e001" }],
       "packages/core/src/tools.ts:584-590": [{ "text": "return names.map((name) => {", "sha": "5f128794009f" }],
       "packages/core/src/workflow-graph-fingerprint.ts:57-74": [{ "text": "export function assertWorkflowGraphUnchanged(", "sha": "2b5602977b5a" }],
       "packages/core/src/workflow.ts:1089-1106": [{ "text": "for (const nodeId of frontier) {", "sha": "97441dce225e" }],

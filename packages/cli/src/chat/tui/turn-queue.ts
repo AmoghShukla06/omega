@@ -54,6 +54,20 @@ export interface TuiTurnQueueAddRejected {
 
 export type TuiTurnQueueAddResult = TuiTurnQueueAddAccepted | TuiTurnQueueAddRejected;
 
+export const TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL = "omega-tui-turn-queue/v1" as const;
+
+export interface TuiTurnQueuePersistedItem {
+  readonly id: number;
+  readonly input: string;
+  readonly display?: string;
+  readonly echoOnDrain?: false;
+}
+
+export interface TuiTurnQueuePersistedState {
+  readonly protocol: typeof TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL;
+  readonly items: readonly TuiTurnQueuePersistedItem[];
+}
+
 export interface TuiTurnQueue {
   /**
    * Queue a line submitted while a turn is in flight. `display` is the short transcript-echo form
@@ -61,7 +75,10 @@ export interface TuiTurnQueue {
    * form pass just the text. The result is explicit so callers cannot silently drop a rejected turn.
    */
   readonly add: (text: string, display?: string, options?: TuiTurnQueueAddOptions) => TuiTurnQueueAddResult;
-  /** Dequeue the OLDEST item for the next turn (drain order preserved). Undefined when empty. */
+  /**
+   * Dequeue the OLDEST item that is not held for the next turn (drain order preserved). Items
+   * restored from an earlier session are held until /queue edit or /queue move releases them.
+   */
   readonly shiftNext: () => TuiTurnQueueDrainedItem | undefined;
   /** Remove + return the NEWEST item's text (alt+↑ pop-to-edit). Undefined when empty. */
   readonly popLast: () => string | undefined;
@@ -70,7 +87,16 @@ export interface TuiTurnQueue {
   readonly snapshot: () => ChatActiveTurnQueueSnapshot;
   readonly remove: (id: number) => ChatActiveTurnQueueMutationReceipt;
   readonly edit: (id: number, text: string) => ChatActiveTurnQueueMutationReceipt;
+  /** Move an item to a one-based queue position without changing its id or payload. */
+  readonly move: (id: number, position: number) => ChatActiveTurnQueueMutationReceipt;
   readonly clear: () => ChatActiveTurnQueueMutationReceipt;
+  /** Return only the durable queue state; payloads are local prompts, never model output. */
+  readonly persistedState: () => TuiTurnQueuePersistedState;
+  /**
+   * Replace the queue from a validated session record. Invalid or oversized state is ignored.
+   * Restored items are held: they never drain on their own until /queue edit or /queue move.
+   */
+  readonly restore: (value: unknown) => number;
   /** Mirror the App's busy flag so snapshot.activeTurn/status stay honest for /queue. */
   readonly noteTurnActive: (active: boolean) => void;
   /** Subscribe to item changes (add/drain/pop/remove/edit/clear); returns unsubscribe. */
@@ -83,6 +109,9 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   // the items so the /queue snapshot shape stays byte-identical to the line-mode contract.
   const displays = new Map<number, string>();
   const suppressDrainEcho = new Set<number>();
+  // Restored prompts from an earlier session wait for the operator instead of draining on the
+  // next settle; an explicit /queue edit or /queue move releases one.
+  const held = new Set<number>();
   const listeners = new Set<(snapshot: ChatActiveTurnQueueSnapshot) => void>();
   let queuedPayloadBytes = 0;
   let nextId = 1;
@@ -154,10 +183,11 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       return { accepted: true, item };
     },
     shiftNext() {
-      const item = items.shift();
-      if (item === undefined) {
+      const index = items.findIndex((candidate) => !held.has(candidate.id));
+      if (index < 0) {
         return undefined;
       }
+      const [item] = items.splice(index, 1) as [ChatActiveTurnQueueItem];
       queuedPayloadBytes -= utf8ByteLength(item.input);
       const display = displays.get(item.id) ?? item.input;
       displays.delete(item.id);
@@ -173,6 +203,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(item.input);
       displays.delete(item.id);
       suppressDrainEcho.delete(item.id);
+      held.delete(item.id);
       notify();
       return item.input;
     },
@@ -190,6 +221,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes -= utf8ByteLength(removed[0]?.input ?? "");
       displays.delete(id);
       suppressDrainEcho.delete(id);
+      held.delete(id);
       const out = receipt({ action: "remove", status: "removed", requestedId: id, removed, before });
       notify();
       return out;
@@ -218,8 +250,31 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes += nextBytes - currentBytes;
       displays.delete(id);
       suppressDrainEcho.delete(id);
+      held.delete(id);
       const out = receipt({ action: "edit", status: "edited", requestedId: id, removed: [], edited: [edited], before });
       notify();
+      return out;
+    },
+    move(id, position) {
+      const before = snapshot().totals;
+      const from = items.findIndex((item) => item.id === id);
+      if (from < 0) {
+        return receipt({ action: "move", status: "not-found", requestedId: id, removed: [], before });
+      }
+      if (!Number.isInteger(position) || position < 1 || position > items.length) {
+        return receipt({ action: "move", status: "invalid-position", requestedId: id, removed: [], before });
+      }
+      const to = position - 1;
+      if (from !== to) {
+        const [item] = items.splice(from, 1);
+        items.splice(to, 0, item!);
+      }
+      const moved = items[to] as ChatActiveTurnQueueItem;
+      const released = held.delete(id);
+      const out = receipt({ action: "move", status: "moved", requestedId: id, removed: [], edited: [moved], before });
+      if (from !== to || released) {
+        notify();
+      }
       return out;
     },
     clear() {
@@ -228,11 +283,64 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes = 0;
       displays.clear();
       suppressDrainEcho.clear();
+      held.clear();
       const out = receipt({ action: "clear", status: removed.length > 0 ? "cleared" : "empty", removed, before });
       if (removed.length > 0) {
         notify();
       }
       return out;
+    },
+    persistedState() {
+      return {
+        protocol: TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL,
+        items: items.map((item) => {
+          const display = displays.get(item.id);
+          return {
+            id: item.id,
+            input: item.input,
+            ...(display === undefined ? {} : { display }),
+            ...(suppressDrainEcho.has(item.id) ? { echoOnDrain: false as const } : {})
+          };
+        })
+      };
+    },
+    restore(value) {
+      const parsed = parsePersistedState(value);
+      if (parsed === undefined) {
+        if (items.length > 0) {
+          items.length = 0;
+          queuedPayloadBytes = 0;
+          displays.clear();
+          suppressDrainEcho.clear();
+          held.clear();
+          notify();
+        }
+        return 0;
+      }
+      items.length = 0;
+      queuedPayloadBytes = 0;
+      displays.clear();
+      suppressDrainEcho.clear();
+      held.clear();
+      let highestId = 0;
+      for (const persisted of parsed.items) {
+        const item = buildTuiQueueItem(persisted.id, persisted.input);
+        items.push(item);
+        queuedPayloadBytes += utf8ByteLength(item.input);
+        highestId = Math.max(highestId, item.id);
+        if (persisted.display !== undefined && persisted.display !== item.input) {
+          displays.set(item.id, persisted.display);
+        }
+        if (persisted.echoOnDrain === false) {
+          suppressDrainEcho.add(item.id);
+        }
+        held.add(item.id);
+      }
+      nextId = highestId < Number.MAX_SAFE_INTEGER ? highestId + 1 : 1;
+      if (parsed.items.length > 0 || value !== undefined) {
+        notify();
+      }
+      return parsed.items.length;
     },
     noteTurnActive(active) {
       turnActive = active;
@@ -286,6 +394,36 @@ export function formatTuiTurnQueueAddRefusal(result: TuiTurnQueueAddRejected): s
   return result.reason === "item-limit"
     ? `turn not queued — the TUI queue is full (${TUI_TURN_QUEUE_MAX_ITEMS} items maximum)`
     : `turn not queued — the TUI queue payload limit was reached (${TUI_TURN_QUEUE_MAX_PAYLOAD_BYTES / (1024 * 1024)} MiB maximum)`;
+}
+
+function parsePersistedState(value: unknown): TuiTurnQueuePersistedState | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (record.protocol !== TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL || !Array.isArray(record.items)) return undefined;
+  const items: TuiTurnQueuePersistedItem[] = [];
+  const seen = new Set<number>();
+  let bytes = 0;
+  for (const raw of record.items) {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+    const item = raw as Record<string, unknown>;
+    if (
+      typeof item.id !== "number" || !Number.isSafeInteger(item.id) || item.id < 1 || seen.has(item.id) ||
+      typeof item.input !== "string" || item.input.trim().length === 0 ||
+      (item.display !== undefined && typeof item.display !== "string") ||
+      (item.echoOnDrain !== undefined && item.echoOnDrain !== false)
+    ) return undefined;
+    const input = item.input.trim();
+    bytes += utf8ByteLength(input);
+    if (items.length >= TUI_TURN_QUEUE_MAX_ITEMS || bytes > TUI_TURN_QUEUE_MAX_PAYLOAD_BYTES) return undefined;
+    seen.add(item.id);
+    items.push({
+      id: item.id,
+      input,
+      ...(typeof item.display === "string" && item.display.trim().length > 0 ? { display: item.display.trim() } : {}),
+      ...(item.echoOnDrain === false ? { echoOnDrain: false as const } : {})
+    });
+  }
+  return { protocol: TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL, items };
 }
 
 function queueLimitReason(itemCount: number, payloadBytes: number): TuiTurnQueueLimitReason | undefined {

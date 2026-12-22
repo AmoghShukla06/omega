@@ -56,7 +56,7 @@ export type SocietyMemberCopiesIntegratorMode = "verifier-only" | "rewrite";
 /** The options a member-copies run passes core (`SocietyRuntimeOptions`). */
 export interface SocietyMemberCopiesRuntimeOptions {
   readonly workDirectory: string;
-  readonly memberWorkDirectories: { readonly parentDirectory: string };
+  readonly memberWorkDirectories: { readonly parentDirectory: string } & SocietyMemberCopiesLimits;
   readonly integrate: true;
   readonly integratorMode: SocietyMemberCopiesIntegratorMode;
   readonly maxConcurrentSubtasks: number;
@@ -146,10 +146,10 @@ const OMEGA_STATE = ".omega";
  * nor merged (an ignored name), and the run's folder holds a `.git` file naming no repository, so git run anywhere
  * under it stops there with "not a git repository" instead of finding the user's repository above it.
  */
-function copyOptions(parentDirectory: string): ResolvedSocietyMemberWorkDirectoryOptions {
+function copyOptions(parentDirectory: string, limits: SocietyMemberCopiesLimits = {}): ResolvedSocietyMemberWorkDirectoryOptions {
   const defaults = resolveSocietyMemberWorkDirectoryOptions({ parentDirectory });
   return resolveSocietyMemberWorkDirectoryOptions({
-    parentDirectory,
+    parentDirectory, ...limits,
     skipNames: [...defaults.skipNames].filter((name) => name !== ".git"),
     ignoreNames: [...defaults.ignoreNames, OMEGA_STATE, ".git"],
   });
@@ -291,14 +291,14 @@ function mergedCopiesOf(merges: readonly SocietyWorkDirectoryMerge[]): number {
  * @throws Error - When the workspace cannot be snapshotted (over core's copy limits, for example) or the copy cannot
  * be made; the run's folder is removed first.
  */
-export async function startSocietyMemberCopies(input: { readonly workspaceRoot: string; readonly runId?: string }): Promise<SocietyMemberCopiesRun> {
+export async function startSocietyMemberCopies(input: { readonly workspaceRoot: string; readonly runId?: string; readonly copiesDirectory?: string; readonly limits?: SocietyMemberCopiesLimits }): Promise<SocietyMemberCopiesRun> {
   const workspaceRoot = path.resolve(input.workspaceRoot);
   const runId = input.runId ?? newRunId();
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(runId)) throw new TypeError(`a society run id is letters, digits, ".", "_" and "-", not ${JSON.stringify(runId)}`);
-  const runDirectory = path.join(workspaceRoot, SOCIETY_COPIES_DIRECTORY, runId);
+  const runDirectory = path.join(path.resolve(workspaceRoot, input.copiesDirectory ?? SOCIETY_COPIES_DIRECTORY), runId);
   const membersDirectory = path.join(runDirectory, "members");
   const teamsDirectory = path.join(runDirectory, "teams");
-  const options = copyOptions(runDirectory);
+  const options = copyOptions(runDirectory, input.limits);
   let startSnapshot: SocietyWorkDirectorySnapshot;
   let staging: SocietyWorkDirectoryCopy;
   await mkdir(membersDirectory, { recursive: true });
@@ -324,7 +324,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
   const teamConflicts: SocietyWorkDirectoryConflict[] = [];
   let teamConflictsDirectory: string | undefined;
   let teamWave = 0;
-  const runOptions = copyOptions(runDirectory);
+  const runOptions = copyOptions(runDirectory, input.limits);
 
   const folderOf = (nodeId: string): Folder | undefined => folders.get(nodeId);
 
@@ -383,7 +383,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
     teamsDirectory,
     runtimeOptions: (width) => ({
       workDirectory: stagingRoot,
-      memberWorkDirectories: { parentDirectory: membersDirectory },
+      memberWorkDirectories: { parentDirectory: membersDirectory, ...input.limits },
       integrate: true,
       integratorMode: width.integratorMode ?? "rewrite",
       maxConcurrentSubtasks: width.maxConcurrentSubtasks,
@@ -406,7 +406,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       const teamDirectory = path.join(teamsDirectory, folderName(node.nodeId));
       const members = path.join(teamDirectory, "members");
       await mkdir(members, { recursive: true });
-      const copy = await placeCopy(await createSocietyWorkDirectoryCopy(snapshot, copyOptions(teamDirectory)), path.join(teamDirectory, "root"));
+      const copy = await placeCopy(await createSocietyWorkDirectoryCopy(snapshot, copyOptions(teamDirectory, input.limits)), path.join(teamDirectory, "root"));
       folders.set(node.nodeId, { path: copy.path, members, copy });
       const siblings = pendingTeams.get(node.parentId) ?? [];
       siblings.push({ nodeId: node.nodeId, copy, snapshot });
@@ -418,7 +418,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       if (folder === undefined) return undefined;
       // This node's settled teams come back into its folder here, before its own turn: the integrating step of the teams.
       await mergeSettledTeamsInto(node.nodeId);
-      return { workDirectory: folder.path, memberWorkDirectories: { parentDirectory: folder.members } };
+      return { workDirectory: folder.path, memberWorkDirectories: { parentDirectory: folder.members, ...input.limits } };
     },
     stagedDiff,
     settle: async ({ reports, confirm }) => {
@@ -502,4 +502,13 @@ export function withSocietyMemberCopiesStatus(text: string, outcome: Pick<Societ
   const trimmed = text.trimEnd();
   if (trimmed.endsWith(outcome.status)) return text;
   return trimmed.length > 0 ? `${trimmed}\n\n${outcome.status}` : outcome.status;
+}
+
+/**
+ * The most a workspace may hold for a run to copy it (core's `maxFiles` and `maxBytes`; defaults 20,000 files and
+ * 256 MiB). `omega society run --copies-max-files` and `--copies-max-mb` set them, to any value.
+ */
+export interface SocietyMemberCopiesLimits {
+  readonly maxFiles?: number;
+  readonly maxBytes?: number;
 }

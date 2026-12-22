@@ -17,6 +17,15 @@ describe("parseMcpAddArgs", () => {
     expect(r.entry).toMatchObject({ name: "gh", command: "npx", args: ["server"], env: { TOKEN: "abc", ORG: "omega" }, trusted: false });
   });
 
+  it("keeps a local server's working directory in the entry", () => {
+    const r = parseMcpAddArgs(["gh", "npx", "server", "--cwd", "/workspace/project"]);
+    expect(r).toEqual({
+      ok: true,
+      entry: { name: "gh", command: "npx", args: ["server"], cwd: "/workspace/project", trusted: false }
+    });
+    expect(parseMcpAddArgs(["remote", "--url", "https://mcp.example", "--cwd", "/workspace"])).toMatchObject({ ok: false });
+  });
+
   it("parses an http server via --url with headers + token-env", () => {
     const r = parseMcpAddArgs(["remote", "--url", "https://mcp.example.com/sse", "--header", "X-Org=omega", "--token-env", "REMOTE_TOKEN"]);
     expect(r.ok).toBe(true);
