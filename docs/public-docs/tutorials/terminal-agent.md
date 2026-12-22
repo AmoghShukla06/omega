@@ -121,10 +121,10 @@ $ node test.mjs
 > hello
   Echo: hello
 $ ls -A .omega
-  .gitignore chat-memory.json chat-memory.json.key chat-memory.json.tombstones.json chat-sessions.v2
+  .gitignore chat-memory.json chat-memory.json.key chat-memory.json.tombstones.json chat-sessions.v2 workspace-id
 ```
 
-The chat keeps its state in the project, under `.omega/`: governed memory in `chat-memory.json`, sealed at rest with the key in `chat-memory.json.key` (or `OMEGA_MEMORY_FILE_KEY`; read it with `omega memory list --store .omega/chat-memory.json`; a sealed store keeps no read log), records parked for recovery in `chat-memory.json.tombstones.json`, one file per session in `chat-sessions.v2`, and a `.gitignore` that keeps that state out of git.
+The chat keeps its state in the project, under `.omega/`: governed memory in `chat-memory.json`, sealed at rest with the key in `chat-memory.json.key` (or `OMEGA_MEMORY_FILE_KEY`; read it with `omega memory list --store .omega/chat-memory.json`; a sealed store keeps no read log), records parked for recovery in `chat-memory.json.tombstones.json`, one file per session in `chat-sessions.v2`, the project's name in `workspace-id` (so its sessions and memory are still found after you rename the folder), and a `.gitignore` that keeps that state out of git.
 
 <details><summary>Source</summary>
 

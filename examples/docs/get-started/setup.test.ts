@@ -2,7 +2,7 @@
 // checkout's built CLI, in an empty home directory, with no model credential.
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -177,7 +177,8 @@ test("one omega chat turn on echo answers offline, and keeps its state in the wo
   assert.equal(turn?.content, "Echo: hello there", chat.stdout);
   // `.gitignore` keeps the directory out of git: it ignores every entry except the shareable ones.
   // host sandbox warning (fi-security ruling 12-01): the chat's memory is sealed, so it keeps no read log (no chat-memory.json.reads.jsonl).
-  assert.deepEqual(readdirSync(join(project, ".omega")).sort(), [".gitignore", "chat-memory.json", "chat-memory.json.key", "chat-memory.json.tombstones.json", "chat-sessions.v2"]);
+  assert.deepEqual(readdirSync(join(project, ".omega")).sort(), [".gitignore", "chat-memory.json", "chat-memory.json.key", "chat-memory.json.tombstones.json", "chat-sessions.v2", "workspace-id"]);
+  assert.equal(readFileSync(join(project, ".omega", "workspace-id"), "utf8").trim(), basename(project), "the project keeps its name when the folder is renamed");
   assert.deepEqual(readdirSync(home), [], "nothing under ~/.omega");
 });
 

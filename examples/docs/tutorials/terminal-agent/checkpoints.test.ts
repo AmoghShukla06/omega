@@ -35,7 +35,7 @@ test("step 1: the echo backend answers offline and keeps the chat's state in the
     "> hello",
     "  Echo: hello",
     "$ ls -A .omega",
-    "  .gitignore chat-memory.json chat-memory.json.key chat-memory.json.tombstones.json chat-sessions.v2" // a sealed store keeps no read log
+    "  .gitignore chat-memory.json chat-memory.json.key chat-memory.json.tombstones.json chat-sessions.v2 workspace-id" // a sealed store keeps no read log
   ]);
 });
 

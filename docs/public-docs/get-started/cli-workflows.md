@@ -41,7 +41,7 @@ One chat turn on the `echo` backend runs offline:
 echo "hello there" | omega chat --backend echo --json
 ```
 
-The turn record's `content` is `Echo: hello there`. The chat keeps its state in `.omega/` in the working directory: `chat-memory.json` (the memory store) with `chat-memory.json.key` (its key) and `chat-memory.json.tombstones.json` (records parked for recovery), and `chat-sessions.v2/` (the sessions), plus a `.gitignore` that keeps that state out of git. `omega web` signs you in with a one-time token in the address it prints, which becomes a session cookie, and it also refuses requests from other hosts and other sites. [Local web console](../deploy/web-gui.md) covers it, and [See your run](see-your-run.md) opens it.
+The turn record's `content` is `Echo: hello there`. The chat keeps its state in `.omega/` in the working directory: `chat-memory.json` (the memory store) with `chat-memory.json.key` (its key) and `chat-memory.json.tombstones.json` (records parked for recovery), `chat-sessions.v2/` (the sessions) and `workspace-id` (the project's name, kept when you rename the folder), plus a `.gitignore` that keeps that state out of git. `omega web` signs you in with a one-time token in the address it prints, which becomes a session cookie, and it also refuses requests from other hosts and other sites. [Local web console](../deploy/web-gui.md) covers it, and [See your run](see-your-run.md) opens it.
 
 > [!WARNING]
 > With no `--backend`, `omega chat` uses Vertex AI when Google Cloud credentials are in your environment, and bills that project. Pass `--backend echo` to stay offline. [Installation](installation.md#state-credentials-and-network) lists both routes that can call Vertex AI.

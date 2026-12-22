@@ -251,7 +251,7 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `omega-update-rollback.json` in a source checkout's git directory | `omega update` in that checkout | The commit it updated from, for `omega update rollback`. `omega update` also pulls and rebuilds the checkout |
 | The system temporary directory | `omega chat`, `omega update`, the sandbox and other commands | Scratch files: a sandbox's private temp directory, coder lanes' git worktrees in `omega-chat-worktrees/`, images pasted on macOS, update downloads, and the forge's and the verifier's working directories |
 
-One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.omega/chat-sessions.v2/` and `.omega/.gitignore`, excluding that state from git. Set `OMEGA_HOME` to move `~/.omega`; `OMEGA_PROFILE` keeps named profile files in its subdirectories.
+One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.omega/chat-sessions.v2/`, `.omega/workspace-id` and `.omega/.gitignore`, excluding that state from git. Set `OMEGA_HOME` to move `~/.omega`; `OMEGA_PROFILE` keeps named profile files in its subdirectories.
 
 <details><summary>Source</summary>
 
