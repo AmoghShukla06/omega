@@ -27,7 +27,7 @@ import {
   type LatestManifest
 } from "./release-source.js";
 import { installOwnerVerdict, type InstallOwnerVerdict } from "./install-owner.js";
-import { previousInstallDir } from "./bundle-rollback.js";
+import { previousInstallDir, readInstallIdentity } from "./bundle-rollback.js";
 
 // ── pure decisions ──────────────────────────────────────────────────────────────────────
 
@@ -222,7 +222,10 @@ export async function performBundleUpdate(input: {
     }
   }
 
-  const check = await checkBundleUpdate({ currentVersion: input.currentVersion, env, seams });
+  // What is installed now, not what this process was started from: another window may have updated since, and
+  // swapping its version in a second time would replace the kept copy `omega update rollback` needs.
+  const currentVersion = (input.confirmed ? readInstallIdentity(input.installDir)?.version : undefined) ?? input.currentVersion;
+  const check = await checkBundleUpdate({ currentVersion, env, seams });
   if (check.kind === "error") {
     return { kind: "error", reason: check.reason };
   }
@@ -235,7 +238,7 @@ export async function performBundleUpdate(input: {
   }
   // plan.kind === "update-available"
   if (input.skipVersion !== undefined && plan.manifest.version === input.skipVersion) {
-    return { kind: "up-to-date", currentVersion: input.currentVersion, remoteVersion: plan.manifest.version };
+    return { kind: "up-to-date", currentVersion, remoteVersion: plan.manifest.version };
   }
   if (!input.confirmed) {
     return { kind: "needs-confirm", manifest: plan.manifest };
@@ -286,7 +289,7 @@ export async function performBundleUpdate(input: {
     }
   }
   const warnings = report?.warnings ?? [];
-  return { kind: "swapped", fromVersion: input.currentVersion, toVersion: manifest.version, ...(warnings.length > 0 ? { warnings } : {}) };
+  return { kind: "swapped", fromVersion: currentVersion, toVersion: manifest.version, ...(warnings.length > 0 ? { warnings } : {}) };
 }
 
 // ── default seam implementations ──────────────────────────────────────────────────────────

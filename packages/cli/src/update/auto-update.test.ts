@@ -488,6 +488,66 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
     });
   });
 
+  it("two `omega update --yes` at once: one updates, the other says so and changes nothing, and rollback still has the old version", async () => {
+    const bundle = installShBundle("0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-two-updates-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    vi.stubGlobal("fetch", serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")));
+    const method = { kind: "npm-bundle", version: "0.1.0" } as const;
+    await asEntry(bundle.entry, async () => {
+      const windows = [captureIo(env), captureIo(env)];
+      const codes = await Promise.all(windows.map((window) => runUpdateCommand(["--yes"], window.io, method)));
+      expect([...codes].sort()).toEqual([0, 1]);
+      const [won, lost] = codes[0] === 0 ? [windows[0]!, windows[1]!] : [windows[1]!, windows[0]!];
+      expect(won.text()).toContain("updated omega 0.1.0 → 0.2.0");
+      expect(lost.text()).toContain(`another omega update is running (${autoUpdateLockPath(env)}); nothing was changed`);
+      expect([versionOf(bundle.pkgDir), versionOf(bundle.keptDir)]).toEqual(["0.2.0", "0.1.0"]);
+      expect(existsSync(autoUpdateLockPath(env))).toBe(false);
+    });
+  });
+
+  it("a window opened before another one updated does not install the same version again over the kept copy, on --yes or in the background", async () => {
+    const bundle = installShBundle("0.2.0");
+    writeBundle(bundle.keptDir, "0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-late-update-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    vi.stubGlobal("fetch", serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")));
+    const started = { kind: "npm-bundle", version: "0.1.0" } as const; // the version this process was started from
+    await asEntry(bundle.entry, async () => {
+      const yes = captureIo(env);
+      expect(await runUpdateCommand(["--yes"], yes.io, started)).toBe(0);
+      expect(yes.text()).toContain("already up to date (omega 0.2.0)");
+      expect(await runUpdateCommand(["--check", "--background"], captureIo(env).io, started, noRunningBundleSessions)).toBe(0);
+      expect([versionOf(bundle.pkgDir), versionOf(bundle.keptDir)]).toEqual(["0.2.0", "0.1.0"]);
+    });
+  });
+
+  it("`omega update rollback` waits its turn: with an update running it changes nothing, exit 1", async () => {
+    const bundle = installShBundle("0.2.0");
+    writeBundle(bundle.keptDir, "0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-rollback-lock-home-") };
+    const seams = { installDir: bundle.pkgDir, installAnchor: pathToFileURL(bundle.entry).href };
+    const method = { kind: "npm-bundle", version: "0.2.0" } as const;
+    const blocked = captureIo(env);
+    const held = await withAutoUpdateLock(env, () => runUpdateCommand(["rollback"], blocked.io, method, seams));
+    expect(held).toEqual({ acquired: true, value: 1 });
+    expect(blocked.text()).toContain("another omega update is running");
+    expect(versionOf(bundle.pkgDir)).toBe("0.2.0");
+    expect(await runUpdateCommand(["rollback"], captureIo(env).io, method, seams)).toBe(0);
+    expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
+  });
+
+  it("an OMEGA_HOME where no lock can be made does not stop an update the user asked for", async () => {
+    const bundle = installShBundle("0.1.0");
+    const home = path.join(scratch("omega-no-lock-home-"), "a-file");
+    writeFileSync(home, "not a directory\n");
+    const env = { OMEGA_HOME: home, OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    vi.stubGlobal("fetch", serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")));
+    await asEntry(bundle.entry, async () => {
+      const yes = captureIo(env);
+      expect(await runUpdateCommand(["--yes"], yes.io, { kind: "npm-bundle", version: "0.1.0" }), yes.text()).toBe(0);
+    });
+    expect(versionOf(bundle.pkgDir)).toBe("0.2.0");
+  });
+
   it("non-blocking auto-update lock skips cleanly when another live updater holds the lock", async () => {
     const env = { OMEGA_HOME: scratch("omega-auto-lock-home-") };
     const lockDir = autoUpdateLockPath(env);

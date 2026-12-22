@@ -594,6 +594,7 @@ describe("F-123 — no default release server: a bundle install makes no network
 
   it("with OMEGA_RELEASE_BASE_URL set, `--yes` on install.sh's install against an up-to-date manifest reports up to date (no download)", async () => {
     const { installDir, entry } = installShLayout();
+    writeFileSync(path.join(path.dirname(entry), "package.json"), JSON.stringify({ ...THIN_MANIFEST, version: "0.2.0" }), "utf8");
     const argv = [...process.argv];
     process.argv[1] = entry; // the command swaps the install the running entry belongs to
     try {

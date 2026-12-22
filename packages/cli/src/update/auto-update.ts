@@ -154,15 +154,21 @@ function isLockStale(lockDir: string, now: number): boolean {
   }
 }
 
-function tryAcquireLock(lockDir: string, now: number): boolean {
+/** True when the lock was taken, false when another update holds it, or the error code when it cannot be created at all. */
+function tryAcquireLock(lockDir: string, now: number): boolean | string {
   try {
     mkdirSync(path.dirname(lockDir), { recursive: true });
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code ?? "unknown error";
+  }
+  try {
     mkdirSync(lockDir, { mode: 0o700 });
     writeFileSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), `${JSON.stringify({ pid: process.pid, createdAt: now })}\n`, { mode: 0o600 });
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
-      return false;
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "EEXIST") {
+      return code ?? "unknown error";
     }
     if (!existsSync(lockDir) || !isLockStale(lockDir, now)) {
       return false;
@@ -180,16 +186,18 @@ function tryAcquireLock(lockDir: string, now: number): boolean {
 
 /**
  * Run `action` under a non-blocking per-user lock so two simultaneous `omega chat` launches never
- * race to swap the same bundle directory. Returns `{ acquired: false }` immediately when contended.
+ * race to swap the same bundle directory. Returns `{ acquired: false }` immediately when contended, with
+ * `unavailable` (the error code) when nobody holds the lock but it cannot be created, as in a read-only home.
  */
 export async function withAutoUpdateLock<T>(
   env: NodeJS.ProcessEnv,
   action: () => Promise<T>,
   now: number = Date.now()
-): Promise<{ readonly acquired: true; readonly value: T } | { readonly acquired: false }> {
+): Promise<{ readonly acquired: true; readonly value: T } | { readonly acquired: false; readonly unavailable?: string }> {
   const lockDir = autoUpdateLockPath(env);
-  if (!tryAcquireLock(lockDir, now)) {
-    return { acquired: false };
+  const taken = tryAcquireLock(lockDir, now);
+  if (taken !== true) {
+    return taken === false ? { acquired: false } : { acquired: false, unavailable: taken };
   }
   try {
     return { acquired: true, value: await action() };

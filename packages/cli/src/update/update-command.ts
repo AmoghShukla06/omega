@@ -258,7 +258,7 @@ export async function runUpdateCommand(
 ): Promise<number> {
   const env = io.env ?? process.env;
   if (args[0] === "rollback") {
-    return runRollbackCommand({ args, io, env, method, seams });
+    return await runRollbackCommand({ args, io, env, method, seams });
   }
   const ALLOWED_UPDATE_FLAGS = new Set(["--check", "--yes", "-y", BACKGROUND_REFRESH_FLAG, AUTO_UPDATE_FLAG]);
   const unknownArg = args.find((arg) => !ALLOWED_UPDATE_FLAGS.has(arg));
@@ -532,13 +532,19 @@ async function runBundleUpdate(input: {
     return 1;
   }
   writeOut(io, `omega update — checking ${source.baseUrl} (channel ${source.channel})…\n`);
-  const outcome = await performBundleUpdate({
-    currentVersion,
-    installDir,
-    confirmed: true,
-    env,
-    ...(seams.bundleSeams !== undefined ? { seams: seams.bundleSeams } : {})
-  });
+  const outcome = await underUpdateLock(env, () =>
+    performBundleUpdate({
+      currentVersion,
+      installDir,
+      confirmed: true,
+      env,
+      ...(seams.bundleSeams !== undefined ? { seams: seams.bundleSeams } : {})
+    })
+  );
+  if (outcome === undefined) {
+    writeOut(io, anotherUpdateRunning(env, "omega update --yes"));
+    return 1;
+  }
   const checked: UpdateCheckState = { lastCheck: Date.now(), ...cacheFromOutcome(outcome) };
   persistUpdateCheckState(outcome.kind === "swapped" ? checked : withSkipped(checked, env), env);
   const [line, code] = renderBundleOutcome(outcome);
@@ -548,6 +554,20 @@ async function runBundleUpdate(input: {
     printReleaseProofVerdict(io);
   }
   return code;
+}
+
+/**
+ * Run a swap the user asked for while no other update or rollback runs (the background update takes the same lock);
+ * undefined when another one holds the lock. A home where no lock can be made must not stop the user's own update.
+ */
+async function underUpdateLock<T>(env: NodeJS.ProcessEnv, swap: () => Promise<T>): Promise<T | undefined> {
+  const locked = await withAutoUpdateLock(env, swap);
+  if (locked.acquired) return locked.value;
+  return locked.unavailable === undefined ? undefined : await swap();
+}
+
+function anotherUpdateRunning(env: NodeJS.ProcessEnv, command: string): string {
+  return `  ✗ another omega update is running (${autoUpdateLockPath(env)}); nothing was changed. Run \`${command}\` again when it finishes.\n`;
 }
 
 /**
@@ -719,13 +739,13 @@ function installerCommand(source: InstallerReleaseSource, version: string): stri
  * kept copy back in; either way the startup-notice cache is rewritten to what is true afterwards. A registry
  * install, or one omega cannot classify, gets the instruction only.
  */
-function runRollbackCommand(input: {
+async function runRollbackCommand(input: {
   readonly args: readonly string[];
   readonly io: ChatCommandIo;
   readonly env: NodeJS.ProcessEnv;
   readonly method: InstallMethod;
   readonly seams: UpdateCommandSeams;
-}): number {
+}): Promise<number> {
   const { io, env, method, seams } = input;
   const installDir = method.kind === "npm-bundle" ? (seams.installDir ?? bundleInstallDir()) : undefined;
   const loaded = method.kind === "npm-registry" ? loadReleaseProofPack() : undefined;
@@ -746,7 +766,11 @@ function runRollbackCommand(input: {
       writeOut(io, "omega update rollback — couldn't locate the running install directory, so there is nothing to roll back.\n");
       return 1;
     }
-    const outcome = rollbackBundleInstall(installDir, seams.installAnchor === undefined ? {} : { anchor: seams.installAnchor });
+    const outcome = await underUpdateLock(env, async () => rollbackBundleInstall(installDir, seams.installAnchor === undefined ? {} : { anchor: seams.installAnchor }));
+    if (outcome === undefined) {
+      writeOut(io, `omega update rollback:\n${anotherUpdateRunning(env, "omega update rollback")}`);
+      return 1;
+    }
     if (outcome.kind === "rolled-back") {
       // Rolled back from a newer release: keep showing the notice, but record skippedVersion so
       // automatic background updates do not silently reinstall the version the user just reverted.
@@ -993,7 +1017,7 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
-import { autoUpdateOffReason, isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, unknownAutoUpdateSetting, withAutoUpdateLock } from "./auto-update.js";
+import { autoUpdateLockPath, autoUpdateOffReason, isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, unknownAutoUpdateSetting, withAutoUpdateLock } from "./auto-update.js";
 
 import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
 import {
