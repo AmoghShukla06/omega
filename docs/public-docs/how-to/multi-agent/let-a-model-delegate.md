@@ -212,7 +212,7 @@ node --import tsx examples/docs/how-to/multi-agent/hma1/let-a-model-delegate.ts
 ## If something goes wrong
 
 - [Societies and subagents](../../help/troubleshooting/societies-and-subagents.md): a delegation fails or does not start.
-- [DelegateSocietyOptions](../../orchestration/society-options.md#delegatesocietyoptions): the tool throws a `TypeError` when it is built with a `defaultDepth` outside 0 to 3 or a `maxConcurrentSubtasks` that is not a whole number of at least 1.
+- [DelegateSocietyOptions](../../orchestration/society-options.md#delegatesocietyoptions): the tool throws a `TypeError` when it is built with a `defaultDepth` outside 0 to 3 or a `maxConcurrentSubtasks` below 1 or fractional.
 
 ## Related
 
