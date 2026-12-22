@@ -28,6 +28,7 @@
  */
 import { access, constants, lstat, stat } from "node:fs/promises";
 import path from "node:path";
+import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
 import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
@@ -108,12 +109,13 @@ export class ShellPathTracker {
   constructor(given: ShellPathPolicy, private readonly report: Report, reads: PathReads) {
     this.realPath = reads.realPath;
     const { protectedPathOf, directoryOnHost } = given;
-    const policy = this.policy = {
+    // no prototype, like the policy it is given: a field nobody set stays unset
+    const policy = this.policy = ownCopy<ShellPathPolicy>({
       ...given,
       ...(protectedPathOf !== undefined ? { protectedPathOf: reads.once(protectedPathOf) } : {}),
       ...(directoryOnHost !== undefined ? { directoryOnHost: reads.once(directoryOnHost) } : {})
-    };
-    this.budget = { entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) };
+    });
+    this.budget = ownCopy<GlobBudget>({ entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}) });
   }
 
   /** The rest of the line goes unchecked: report it, and refuse it when there are paths to protect (fail closed). */
