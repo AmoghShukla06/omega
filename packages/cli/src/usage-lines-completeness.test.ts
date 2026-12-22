@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AGENT_MAILBOX_COMMANDS } from "./family-inventories/agent-mailbox.js";
+import { PROMPT_COMMANDS } from "./family-inventories/prompt.js";
 import { SUPPLEMENTAL_FAMILY_REFERENCES } from "./family-reference-supplement.js";
 import { subagentTaskFromArgs } from "./subagent-command.js";
 
@@ -29,8 +30,7 @@ describe("usage lines name the flags the commands read", () => {
   });
 
   it("help --all lists --store on prompt get", () => {
-    const prompt = SUPPLEMENTAL_FAMILY_REFERENCES.find((family) => family.family === "prompt");
-    const get = prompt?.lines.find((line) => line.startsWith("omega prompt get"));
+    const get = PROMPT_COMMANDS.lines.find((line) => line.usage.startsWith("omega prompt get"))?.usage;
     expect(get).toContain("[--store .omega/prompts.json]");
   });
 });

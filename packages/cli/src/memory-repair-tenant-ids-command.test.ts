@@ -26,17 +26,26 @@ async function scratch(name: string): Promise<string> {
   dirs.push(dir);
   return path.join(dir, name);
 }
-function captureIo(): { io: MemoryCommandIo; out: () => string } {
+function captureIo(): { io: MemoryCommandIo; out: () => string; err: () => string } {
   const chunks: string[] = [];
-  return { io: { stdout: { write: (chunk: string) => chunks.push(chunk) }, stdin: (async function* () {})() }, out: () => chunks.join("") };
+  const errChunks: string[] = [];
+  return {
+    io: {
+      stdout: { write: (chunk: string) => chunks.push(chunk) },
+      stderr: { write: (chunk: string) => errChunks.push(chunk) },
+      stdin: (async function* () {})()
+    },
+    out: () => chunks.join(""),
+    err: () => errChunks.join("")
+  };
 }
 /** One run: its exit code and output, or the message it threw (`code` -1), so every expectation below is an assertion. */
-async function repair(args: string[]): Promise<{ code: number; text: string }> {
-  const { io, out } = captureIo();
+async function repair(args: string[]): Promise<{ code: number; text: string; err: string }> {
+  const { io, out, err } = captureIo();
   try {
-    return { code: await memoryCommand(["repair-tenant-ids", ...args], io), text: out() };
+    return { code: await memoryCommand(["repair-tenant-ids", ...args], io), text: out(), err: err() };
   } catch (error) {
-    return { code: -1, text: error instanceof Error ? error.message : String(error) };
+    return { code: -1, text: error instanceof Error ? error.message : String(error), err: "" };
   }
 }
 const refused = async (args: string[], pattern: RegExp) => {
@@ -118,7 +127,10 @@ describe("omega memory repair-tenant-ids: a JSON memory file", () => {
   it("refuses a path with no store, an unknown flag, and two different --store values, before it reads", async () => {
     const file = await scratch("absent.json");
     await refused(["--store", file], /no memory store at/);
-    await refused(["--store", file, "--tenancy", "multi-tenant"], /takes --store, --set, --apply, --actor and --json, not --tenancy/);
+    const unknownFlag = await repair(["--store", file, "--tenancy", "multi-tenant"]);
+    expect(unknownFlag.code).toBe(2);
+    expect(unknownFlag.err).toContain("omega memory repair-tenant-ids: unknown flag --tenancy.");
+    expect(unknownFlag.text).toBe("");
     await refused(["--store", file, "--store", `${file}.other`], /reads one --store/);
   });
 });

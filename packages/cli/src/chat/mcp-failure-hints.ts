@@ -26,6 +26,7 @@ export type McpFailureKind =
   | "timeout"
   | "not-mcp"
   | "reserved-name"
+  | "credential-store"
   | "unavailable";
 
 /**
@@ -144,6 +145,15 @@ export function classifyMcpFailure(
   // The real "try again" action per surface: the TUI re-bridges live; line mode re-bridges at start.
   const thenRetry = line ? "then restart chat to re-bridge" : `then /mcp reconnect ${server.name}`;
   const retries = line ? "restart chat to retry" : `/mcp reconnect ${server.name} retries without a restart`;
+
+  if (m.startsWith("mcp credential store is unreadable at ")) {
+    return buildHint(
+      "credential-store",
+      `  ⚠ MCP "${server.name}" cannot read its credential store — ${rawError} · ${thenRetry}`,
+      server.name,
+      shownError
+    );
+  }
 
   const reserved = reservedToolNameShape(rawError);
   if (reserved !== undefined) {

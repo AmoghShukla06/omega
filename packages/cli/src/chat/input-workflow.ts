@@ -1,6 +1,10 @@
 import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
+  resolveShellForTarget,
+  zshCommandLineDivergence,
+  shellExecutableForSandbox,
+  shellResolutionTarget,
   terminalExecSpawnArgv,
   type LocalSandbox,
   type OmegaCommandRiskLevel
@@ -278,7 +282,13 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // runs as `bash -lc <line>` — the SAME planner and spawn shape, in the same governed sandbox. It
   // used to split on whitespace and spawn the first word, so `! ls && git status` ran `ls` with `&&`
   // as a file name.
-  const spawn = quickShellSpawn(cmd);
+  let spawn: { readonly argv: readonly string[]; readonly shell: boolean };
+  try {
+    spawn = quickShellSpawn(cmd, input.sandbox);
+  } catch (error) {
+    writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
+    return;
+  }
   const program = spawn.argv[0];
   if (program === undefined) {
     return;
@@ -308,6 +318,9 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const escalation = autoApprovable
     ? confinedDelete?.factor ?? input.escalation(cmd, spawn.shell) ?? inspection?.unresolved[0]?.factor
+      // A zsh line outside the subset both shells read the same way is asked about even when the
+      // sandbox has no line guard to report it.
+      ?? (zshCommandLineDivergence(spawn.argv) !== undefined ? "unresolvable_shell_construct" : undefined)
     : undefined;
   if (!autoApprovable || escalation !== undefined) {
     // Esc while the line was being inspected: never put a cancelled line to the operator as a question.
@@ -446,12 +459,12 @@ function parseLeadingJson(command: string, sessionJson: boolean): { readonly com
 }
 
 function parseLineRange(rel: string): { readonly path: string; readonly range?: { readonly start: number; readonly end: number } } {
-  const match = /^(.*):(\d+)(?:-(\d+))?$/.exec(rel);
+  const match = /^(.*?)(?::(\d+)(?:-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/i.exec(rel);
   if (match === null) {
     return { path: rel };
   }
-  const start = Number(match[2]);
-  const end = match[3] !== undefined ? Number(match[3]) : start;
+  const start = Number(match[2] ?? match[4]);
+  const end = Number(match[3] ?? match[5] ?? start);
   if (start < 1 || end < start) {
     return { path: rel };
   }
@@ -477,12 +490,21 @@ function isExplicitPathMention(value: string): boolean {
  * by the model reach the sandbox as the same process. Windows has no `bash -lc` and the planner does
  * no word splitting there, so it keeps the quick shell's original quote-aware split (no shell).
  */
-function quickShellSpawn(line: string): { readonly argv: readonly string[]; readonly shell: boolean } {
+function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: readonly string[]; readonly shell: boolean } {
   if (process.platform === "win32") {
     return { argv: tokenizeCommand(line), shell: false };
   }
   const plan = planTerminalExecCommand(line);
-  return { argv: terminalExecSpawnArgv(plan), shell: plan.kind === "shell" };
+  const shell = plan.kind === "shell"
+    ? shellExecutableForSandbox(
+      resolveShellForTarget({}, shellResolutionTarget(sandbox)),
+      shellResolutionTarget(sandbox)
+    )
+    : undefined;
+  return {
+    argv: terminalExecSpawnArgv(plan, shell),
+    shell: plan.kind === "shell"
+  };
 }
 
 function tokenizeCommand(line: string): string[] {

@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { Frame, JSHandle, Page } from "playwright";
 
 import { totpCode } from "./secret-totp.js";
 
@@ -67,8 +67,8 @@ interface SecretSettings {
   readonly resolver: OmegaBrowserSecretResolver | undefined;
   readonly clock: () => number;
   readonly totp: OmegaBrowserTotpOptions;
-  /** Values typed so far in this provider's life, kept only to remove them from what the provider returns. */
-  readonly entries: Array<{ readonly name: string; readonly value: string }>;
+  /** Values typed so far in this provider's life, kept only to remove them from what the provider returns, each with the origin it was typed on. */
+  readonly entries: Array<{ readonly name: string; readonly value: string; readonly origin?: string }>;
 }
 
 const settingsByProvider = new WeakMap<object, SecretSettings>();
@@ -138,11 +138,14 @@ export async function resolveSecretValue(owner: object, name: string, origin: st
   try { return totpCode(answer, { atMs: settings.clock(), ...settings.totp }); } catch { throw new Error(OMEGA_BROWSER_SECRET_NOT_AVAILABLE_ERROR); }
 }
 
-/** Records a value that is about to be typed, so that every later result, error and record has it replaced. */
-export function rememberSecret(owner: object, name: string, value: string): void {
+/**
+ * Records a value that is about to be typed, so that every later result, error and record has it replaced. `origin` is
+ * the origin it is typed on: a screenshot masks the value only in frames of that origin (see `withSecretMask`).
+ */
+export function rememberSecret(owner: object, name: string, value: string, origin?: string): void {
   const settings = settingsByProvider.get(owner);
-  if (settings === undefined || settings.entries.some((entry) => entry.value === value && entry.name === name)) return;
-  settings.entries.push({ name, value });
+  if (settings === undefined || settings.entries.some((entry) => entry.value === value && entry.name === name && entry.origin === origin)) return;
+  settings.entries.push({ name, value, ...(origin !== undefined ? { origin } : {}) });
   // A code changes every step: keep the latest few per name so a long session cannot push a static value out of the list.
   if (name.toLowerCase().endsWith("_totp")) {
     const codes = settings.entries.filter((entry) => entry.name === name);
@@ -664,39 +667,235 @@ export function scrubbedError(owner: object, error: unknown): unknown {
   return copy;
 }
 
+/** The refusal of a capture when a frame shows a remembered value outside the origins it was typed on. */
+export class SecretShownElsewhereError extends Error {
+  constructor() {
+    super("The screenshot was not taken: a frame shows a remembered secret outside the origin it was typed on.");
+    this.name = "SecretShownElsewhereError";
+  }
+}
+
+/**
+ * The refusal of a capture when a frame of the page changed while it was read, marked or captured, on the retry too, or
+ * when a frame did not keep its marks.
+ */
+export class PageChangedWhileMaskedError extends Error {
+  constructor() {
+    super("The screenshot was not taken: the page changed while it was being masked and captured.");
+    this.name = "PageChangedWhileMaskedError";
+  }
+}
+
+/**
+ * What a frame hands out: the elements that show text, and their texts packed as one string. `sizes` lists, for each
+ * element, how many texts it has and then the length of each; the texts follow one another in `text`.
+ */
+interface ShownTexts { readonly elements: Element[]; readonly packed: { readonly text: string; readonly sizes: string } }
+
+/**
+ * Runs in a frame and is given nothing: each element that shows text (a field's value, or its own text) with that text,
+ * in one pass. The text of a `script`, `noscript` or `template` that has no box on the page, and does not hand its content
+ * to its parent with `display: contents`, is left out: it is never drawn (a `noscript` has no box while scripts run). The
+ * text of a `style` is always read: a rule in it can draw its text with `content`, though the element has no box.
+ */
+function shownTexts(): ShownTexts {
+  const elements: Element[] = [];
+  const parts: string[] = [];
+  const sizes: number[] = [];
+  const undrawn = (element: Element): boolean => {
+    switch (element.localName) {
+      case "script":
+      case "noscript":
+      case "template":
+        return element.getClientRects().length === 0 && getComputedStyle(element).display !== "contents";
+      default:
+        return false;
+    }
+  };
+  const visit = (root: ParentNode): void => {
+    for (const element of Array.from(root.querySelectorAll("*"))) {
+      const own: string[] = [];
+      if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") own.push((element as HTMLInputElement).value);
+      if (!undrawn(element)) for (const child of Array.from(element.childNodes)) if (child.nodeType === 3 && child.nodeValue) own.push(child.nodeValue);
+      let shows = false;
+      for (const text of own) if (text.length > 0) shows = true;
+      if (shows) {
+        elements.push(element);
+        sizes.push(own.length);
+        for (const text of own) { sizes.push(text.length); parts.push(text); }
+      }
+      if (element.shadowRoot !== null) visit(element.shadowRoot);
+    }
+  };
+  visit(document);
+  return { elements, packed: { text: parts.join(""), sizes: sizes.join(",") } };
+}
+
+/** The texts of each element `shownTexts` found, unpacked here; `undefined` when what the frame handed out is not well formed. */
+function unpackedTexts(packed: unknown): string[][] | undefined {
+  if (packed === null || typeof packed !== "object") return undefined;
+  const { text, sizes } = packed as { text?: unknown; sizes?: unknown };
+  if (typeof text !== "string" || typeof sizes !== "string") return undefined;
+  const numbers = sizes === "" ? [] : sizes.split(",").map(Number);
+  const texts: string[][] = [];
+  let at = 0;
+  for (let index = 0; index < numbers.length;) {
+    const count = numbers[index++]!;
+    if (!Number.isSafeInteger(count) || count < 0 || index + count > numbers.length) return undefined;
+    const own: string[] = [];
+    for (let part = 0; part < count; part += 1) {
+      const length = numbers[index++]!;
+      if (!Number.isSafeInteger(length) || length < 0 || at + length > text.length) return undefined;
+      own.push(text.slice(at, at + length));
+      at += length;
+    }
+    texts.push(own);
+  }
+  return at === text.length ? texts : undefined;
+}
+
+/** Runs in a frame: sets or removes the mask mark on the elements `shownTexts` found at `hits`. */
+function markShown(found: ShownTexts, arg: { readonly hits: readonly number[]; readonly attribute: string; readonly on: boolean }): void {
+  for (const index of arg.hits) {
+    const element = found.elements[index];
+    if (arg.on) element?.setAttribute(arg.attribute, ""); else element?.removeAttribute(arg.attribute);
+  }
+}
+
+/** The http(s) origin of a frame's address, from the driver; `undefined` for any other address. */
+function frameOrigin(url: string): string | undefined {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.origin : undefined;
+  } catch { return undefined; }
+}
+
+type KnownValues = ReadonlyMap<string, { readonly spellings: string[]; readonly origins: Set<string | undefined> }>;
+
+type MaskedOutcome<T> = { readonly changed: true } | { readonly changed: false; readonly pixels: T; readonly elsewhere: boolean };
+
+/** How long a retry waits, at most, for the frames of a page that changed to finish loading. */
+const SETTLE_TIMEOUT_MS = 2_000;
+
+/**
+ * One pass of `withSecretMask`: read every frame, mark, capture, then check that the page is still the one that was
+ * read. `changed` means the pixels were dropped (or not taken) because a frame navigated, reloaded, appeared, went away
+ * or could not be read while the pass ran. A frame that did not keep its marks is not a change: it throws a
+ * `PageChangedWhileMaskedError`, because only a frame that shows a typed value is ever marked, and a second capture would
+ * tell every other frame that one does.
+ */
+async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra: { mask?: ReturnType<Page["locator"]>[] }) => Promise<T>): Promise<MaskedOutcome<T>> {
+  const rows = [...known.values()];
+  // A frame that appears, goes away or navigates while the pass runs may be on screen unread, even when it is gone again
+  // before the check after the capture.
+  let changed = false;
+  const change = (): void => { changed = true; };
+  let lost = false;
+  page.on("frameattached", change).on("framedetached", change).on("framenavigated", change);
+  const frames = page.frames();
+  const urls = frames.map((frame) => frame.url());
+  const read: Array<{ readonly frame: Frame; readonly shown: JSHandle<ShownTexts>; readonly hits: number[] }> = [];
+  let elsewhere = false;
+  try {
+    for (const [position, frame] of frames.entries()) {
+      let shown: JSHandle<ShownTexts> | undefined;
+      let texts: string[][] | undefined;
+      try {
+        shown = await frame.evaluateHandle(shownTexts);
+        texts = unpackedTexts(await shown.evaluate((found) => found.packed));
+        if (texts === undefined) throw new Error("The frame's texts are not well formed");
+      } catch {
+        await shown?.dispose().catch(() => undefined);
+        // A frame that was removed shows nothing. Any other frame that cannot be read may show a page that was never
+        // read (its document went away while it was read): its pixels are not taken.
+        if (frame.isDetached()) continue;
+        return { changed: true };
+      }
+      const hits: number[] = [];
+      read.push({ frame, shown, hits });
+      // A frame that navigated while it was read may have handed out the texts of another page: read the page again.
+      if (frame.url() !== urls[position]) return { changed: true };
+      const origin = frameOrigin(urls[position]!);
+      for (const [index, own] of texts.entries()) {
+        const holders = rows.filter((row) => own.some((text) => row.spellings.some((spelling) => text.includes(spelling))));
+        // Marked for the values typed on this origin alone, so the marks never depend on what was typed elsewhere.
+        if (holders.some((row) => origin !== undefined && row.origins.has(origin))) hits.push(index);
+        if (holders.some((row) => origin === undefined || !row.origins.has(origin))) elsewhere = true;
+      }
+    }
+    const marked = read.filter((entry) => entry.hits.length > 0);
+    // A frame that could not be marked shows the value unmasked: the capture still runs, as on any pass, and its pixels
+    // are dropped.
+    for (const { shown, hits } of marked) {
+      try {
+        await shown.evaluate(markShown, { hits, attribute: MASK_ATTRIBUTE, on: true });
+      } catch { lost = true; }
+    }
+    // Around a masked capture, and only then, Playwright clears its highlights in every frame, page script's world
+    // included. The main frame is always in the mask (its locator matches nothing unless that frame is marked), so every
+    // frame sees the same capture whether or not another frame showed a typed value.
+    const masked = new Set([page.mainFrame(), ...marked.map(({ frame }) => frame)]);
+    const pixels = await capture({ mask: [...masked].map((frame) => frame.locator(`[${MASK_ATTRIBUTE}]`)) });
+    // The marks are on the documents that were read. A frame that navigated or reloaded before the pixels were taken may
+    // show a page that was never read or marked: every handle must still reach its document, and the frames and their
+    // addresses must be the ones that were read. The mask must still find every element marked: the driver counts them,
+    // out of reach of the page's script, so a mark the page did not take, or an element it replaced, is missed here. Every
+    // frame is checked, marked or not.
+    for (const { frame, shown, hits } of read) {
+      try {
+        await shown.evaluate(() => 0);
+      } catch { changed = true; continue; }
+      const kept = await frame.locator(`[${MASK_ATTRIBUTE}]`).count().catch(() => 0);
+      if (kept < hits.length) lost = true;
+    }
+    const now = page.frames();
+    if (now.length !== frames.length || now.some((frame, position) => frame !== frames[position] || frame.url() !== urls[position])) changed = true;
+    if (changed) return { changed: true };
+    if (lost) throw new PageChangedWhileMaskedError();
+    return { changed: false, pixels, elsewhere };
+  } finally {
+    page.off("frameattached", change).off("framedetached", change).off("framenavigated", change);
+    for (const { shown, hits } of read) {
+      if (hits.length > 0) await shown.evaluate(markShown, { hits, attribute: MASK_ATTRIBUTE, on: false }).catch(() => undefined);
+      await shown.dispose().catch(() => undefined);
+    }
+  }
+}
+
 /**
  * Runs a capture of the page's pixels with every element that shows a remembered value masked: a field whose value holds
- * it, and an element whose own text holds it (a page that echoes the field). The marks are removed afterwards. Without a
+ * it, and an element whose own text holds it (a page that echoes the field). No value goes into the page: each frame
+ * hands its texts out and the match is made here, so a page script sees only which of its own elements are masked. An
+ * element is masked only in a frame of an origin the value was typed on. When a frame of any other origin shows it, every
+ * frame is still read, marked and captured exactly as if it did not, and only then are the pixels dropped with a
+ * `SecretShownElsewhereError`: no frame can learn whether a guess was typed. The capture is always masked, so the
+ * highlights Playwright clears in every frame are cleared alike. The marks are removed afterwards. Without a
  * remembered value nothing is touched.
+ *
+ * After the capture the page is checked: when a frame navigated, reloaded, appeared or went away while it was read,
+ * marked or captured, or a frame could not be read, the pixels are dropped (they may show a value that was never masked)
+ * and the whole pass runs once more. A page that does so again is refused with a `PageChangedWhileMaskedError`. So is a
+ * page that did not change but whose frame did not keep its marks, after that one capture: a second one would tell the
+ * other frames that a guess was typed.
  */
 export async function withSecretMask<T>(owner: object, page: Page, capture: (extra: { mask?: ReturnType<Page["locator"]>[] }) => Promise<T>): Promise<T> {
   const settings = settingsByProvider.get(owner);
   if (settings === undefined || settings.entries.length === 0) return capture({});
-  const needles = settings.entries.flatMap((entry) => spellings(entry.value));
-  const mark = (arg: { needles: string[]; attribute: string }): number => {
-    let count = 0;
-    const holds = (text: string | null | undefined): boolean => typeof text === "string" && arg.needles.some((needle) => text.includes(needle));
-    const visit = (root: ParentNode): void => {
-      for (const element of Array.from(root.querySelectorAll("*"))) {
-        const control = element as HTMLInputElement;
-        let hit = (element.tagName === "INPUT" || element.tagName === "TEXTAREA") && holds(control.value);
-        if (!hit) for (const child of Array.from(element.childNodes)) if (child.nodeType === 3 && holds(child.nodeValue)) { hit = true; break; }
-        if (hit) { element.setAttribute(arg.attribute, ""); count += 1; }
-        if (element.shadowRoot !== null) visit(element.shadowRoot);
-      }
-    };
-    visit(document);
-    return count;
-  };
-  const clear = (attribute: string): void => { for (const element of Array.from(document.querySelectorAll(`[${attribute}]`))) element.removeAttribute(attribute); };
-  const frames = page.frames();
-  const marked: typeof frames = [];
-  for (const frame of frames) {
-    try { if (await frame.evaluate(mark, { needles, attribute: MASK_ATTRIBUTE }) > 0) marked.push(frame); } catch { /* a frame that cannot be read has nothing the provider typed */ }
+  // One row per remembered value, with every origin it was typed on.
+  const known = new Map<string, { readonly spellings: string[]; readonly origins: Set<string | undefined> }>();
+  for (const entry of settings.entries) {
+    const row = known.get(entry.value) ?? { spellings: spellings(entry.value), origins: new Set<string | undefined>() };
+    row.origins.add(entry.origin);
+    known.set(entry.value, row);
   }
-  try {
-    return await capture(marked.length > 0 ? { mask: marked.map((frame) => frame.locator(`[${MASK_ATTRIBUTE}]`)) } : {});
-  } finally {
-    for (const frame of marked) await frame.evaluate(clear, MASK_ATTRIBUTE).catch(() => undefined);
+  const first = await maskedCapture(page, known, capture);
+  let outcome = first;
+  if (first.changed) {
+    // Give the frames that changed a moment to finish loading, so the retry reads the page they now show.
+    await Promise.all(page.frames().map((frame) => frame.waitForLoadState("domcontentloaded", { timeout: SETTLE_TIMEOUT_MS }).catch(() => undefined)));
+    outcome = await maskedCapture(page, known, capture);
   }
+  if (outcome.changed) throw new PageChangedWhileMaskedError();
+  if (outcome.elsewhere) throw new SecretShownElsewhereError();
+  return outcome.pixels;
 }

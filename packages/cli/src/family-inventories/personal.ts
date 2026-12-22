@@ -12,7 +12,7 @@ export const PERSONAL_COMMANDS: FamilyCommandInventory = {
       detail: "Check persisted process state and optional hosted server health."
     },
     {
-      usage: "omega personal recover [--state .omega/personal-process.json] [--service] [--install-service] [--activate-service] [--apply] [--json]",
+      usage: "omega personal recover [--state .omega/personal-process.json] [--service] [--apply] [--json]",
       detail: "Build a recovery plan from persisted state and health checks."
     },
     {
@@ -22,6 +22,10 @@ export const PERSONAL_COMMANDS: FamilyCommandInventory = {
     {
       usage: 'omega personal stop [--state .omega/personal-process.json] [--id <processId>] [--reason "why"] [--json]',
       detail: "Request shutdown for a persisted personal process."
+    },
+    {
+      usage: "omega personal service uninstall [--platform launchd|systemd|windows-task] [--name omega-personal] [--label <label>] [--service-dir <path>] [--activate] [--dry-run] [--json]",
+      detail: "Remove a generated user-level service artifact; use --activate to unload or disable it first."
     }
   ]
 };

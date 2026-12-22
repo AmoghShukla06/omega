@@ -19,14 +19,15 @@ test("defaults and overrides land on the browser container's run line", async (t
   const [defaults, overrides] = flags as [string, string];
   assert.equal(
     defaults,
-    "run -d --network omega-bt-net-<nonce> --shm-size 1g --memory 2g --memory-swap 2g --pids-limit 1024 --security-opt no-new-privileges --tmpfs /run/omega-cdp:rw,noexec,nosuid,nodev,size=64k,mode=0700,uid=0,gid=0 -p 127.0.0.1::6080 -p 127.0.0.1::9222 omega-browser-takeover:dev"
+    "run -d --network omega-bt-net-<nonce> --shm-size 1g --memory 2g --memory-swap 2g --pids-limit 1024 --security-opt no-new-privileges --cap-drop ALL --cap-add SETUID --cap-add SETGID --tmpfs /run/omega-cdp:rw,noexec,nosuid,nodev,size=64k,mode=0700,uid=0,gid=0 -p 127.0.0.1::6080 -p 127.0.0.1::9222 omega-browser-takeover:dev"
   );
   assert.equal(
     overrides,
-    "run -d --network omega-bt-net-<nonce> --shm-size 512m --memory 1g --memory-swap 1g --pids-limit 512 --security-opt no-new-privileges --tmpfs /run/omega-cdp:rw,noexec,nosuid,nodev,size=64k,mode=0700,uid=0,gid=0 -p 127.0.0.1::6081 -p 127.0.0.1::9223 --env START_URL=https://example.com/checkout registry.example.com/browser:1.4"
+    "run -d --network omega-bt-net-<nonce> --shm-size 512m --memory 1g --memory-swap 1g --pids-limit 512 --security-opt no-new-privileges --cap-drop ALL --cap-add SETUID --cap-add SETGID --tmpfs /run/omega-cdp:rw,noexec,nosuid,nodev,size=64k,mode=0700,uid=0,gid=0 -p 127.0.0.1::6081 -p 127.0.0.1::9223 --env START_URL=https://example.com/checkout registry.example.com/browser:1.4"
   );
   for (const line of flags) {
-    assert.ok(!line.includes("--read-only") && !line.includes("--cap-drop"), "no read-only root and no dropped capabilities");
+    assert.ok(!line.includes("--read-only"), "no read-only root");
+    assert.deepEqual(line.match(/--cap-\S+ \S+/g), ["--cap-drop ALL", "--cap-add SETUID", "--cap-add SETGID"], "every capability but two dropped");
     assert.ok(!line.includes(" -v "), "no workspace is mounted");
   }
 });

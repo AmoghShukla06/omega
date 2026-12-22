@@ -1,63 +1,68 @@
-// The society canvas (UX spec §4.15 "Society"): one concern. The society as the folded frames describe it: the
-// societies themselves on one row (the root first, every sub-society a collapsed group: its goal, its state and how
-// many members its roster has), and the members in role lanes, left to right in the order rosters named the roles,
-// with a last lane for members no roster names. Message lines appear only for the selected member, to the societies
-// and members its messages went to or came from, so the canvas stays calm. Every card is a button.
+// Society board v2: one bounded table for members, a Needs-you rail, and compact team rollups.
+// The fold remains available for the node context and member drawer; rows come from SocietyBoardModel.
 
-import { useLayoutEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
-import type { StudioSocietyFold, StudioSocietyMemberFold, StudioSocietyNodeFold } from "@omega/studio-protocol/client";
-import { borderPoint, centre, type Box } from "../handoffs/route-geometry.js";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
+import type { SocietyBoardMember, SocietyBoardView, StudioSocietyFold, StudioSocietyMemberFold, StudioSocietyNodeFold } from "@omega/studio-protocol/client";
 import { memberStateWord, noRoleWord, nodeStatusWord, roleWord } from "./society-words.js";
+import { SocietyMemberTable } from "./SocietyMemberTable.js";
+import { SocietyReviewQueue } from "./SocietyReviewQueue.js";
 
 export interface SocietyCanvasProps {
   readonly fold: StudioSocietyFold;
+  readonly board: SocietyBoardView;
+  readonly boardMembers: ReadonlyMap<string, SocietyBoardMember>;
   readonly selectedMemberId: string | undefined;
   readonly onSelect: (memberId: string) => void;
-  /** What to say when there is no society to draw. */
   readonly empty: string;
 }
 
-interface Line { readonly to: string; readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number }
-
-export function SocietyCanvas({ fold, selectedMemberId, onSelect, empty }: SocietyCanvasProps): ReactElement {
-  const lanes = useMemo(() => laneMembers(fold), [fold]);
-  const plane = useRef<HTMLDivElement>(null);
-  const lines = useMessageLines(plane, fold, selectedMemberId);
-  const nodes = [...fold.nodes].sort((a, b) => (a.nodeId === fold.rootNodeId ? -1 : b.nodeId === fold.rootNodeId ? 1 : a.firstFrame - b.firstFrame));
-  const blank = fold.nodes.length === 0 && fold.members.length === 0;
+export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onSelect, empty }: SocietyCanvasProps): ReactElement {
+  const [offset, setOffset] = useState(0);
+  // A new society starts at its first page; a live frame of the same one keeps the page the reader chose.
+  useEffect(() => setOffset(0), [fold.society]);
+  const allMembers = useMemo(() => [...boardMembers.values()], [boardMembers]);
+  const first = Math.min(offset, Math.max(0, allMembers.length - 40));
+  const visibleBoard = useMemo(() => ({
+    ...board,
+    rows: allMembers.slice(first, first + 40),
+    offset: first,
+    hasMore: first + Math.min(40, allMembers.length - first) < allMembers.length,
+  }), [allMembers, board, first]);
+  const nodes = useMemo(
+    () => [...fold.nodes].sort((a, b) => (a.nodeId === fold.rootNodeId ? -1 : b.nodeId === fold.rootNodeId ? 1 : a.firstFrame - b.firstFrame)),
+    [fold.nodes, fold.rootNodeId],
+  );
+  const blank = fold.nodes.length === 0 && fold.members.length === 0 && board.rows.length === 0;
   return (
     <div className="canvas society-canvas" data-testid="society-canvas" data-society={fold.society ?? ""} data-frames={fold.frames}
-      data-events={fold.events} data-contiguous={fold.contiguous} role="region" aria-label="Society">
+      data-events={fold.events} data-contiguous={fold.contiguous} role="region" aria-label="Society board">
       {blank
         ? <p className="canvas-empty">{empty}</p>
         : (
-          <div className="society-plane" ref={plane}>
-            <ol className="society-nodes" aria-label="Societies">
-              {nodes.map((node) => <li key={node.nodeId}><NodeChip node={node} root={node.nodeId === fold.rootNodeId} /></li>)}
-            </ol>
-            <div className="society-lanes">
-              {lanes.map(({ role, members }) => (
-                <section key={role ?? ""} className="society-lane" data-testid="society-lane" data-role={role ?? ""}
-                  aria-label={role === null ? noRoleWord(fold.ended) : roleWord(role)}>
-                  <h3 className="society-lane-title">{role === null ? noRoleWord(fold.ended) : roleWord(role)}</h3>
-                  <ul className="society-members">
-                    {members.map((member) => (
-                      <li key={member.memberId}>
-                        <MemberCard member={member} ended={fold.ended} selected={member.memberId === selectedMemberId} onSelect={onSelect} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
+          <div className="society-board" data-testid="society-board">
+            <header className="society-board-header">
+              <div>
+                <span className="society-board-kicker">Swarm board</span>
+                <strong data-testid="society-board-summary">{board.totals.members} members · {board.totals.done} done · {board.totals.failed} failed</strong>
+              </div>
+              <span className="society-board-spend" data-testid="society-board-spend">{spendWords(board)}</span>
+            </header>
+            <div className="society-board-columns">
+              <NeedsYouRail board={board} selectedMemberId={selectedMemberId} onSelect={onSelect} />
+              <main className="society-board-main">
+                <RoleRollups board={board} />
+                <SocietyMemberTable board={visibleBoard} selectedMemberId={selectedMemberId} onSelect={onSelect}
+                  onPage={(next) => setOffset(next)} />
+              </main>
             </div>
-            <svg className="society-edges" aria-hidden="true">
-              {lines.map((line) => (
-                <line key={line.to} data-testid="society-edge" data-from={selectedMemberId} data-to={line.to} className="society-edge"
-                  x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} />
-              ))}
-            </svg>
+            {nodes.length > 0 && (
+              <ol className="society-nodes" aria-label="Societies">
+                {nodes.map((node) => <li key={node.nodeId}><NodeChip node={node} root={node.nodeId === fold.rootNodeId} /></li>)}
+              </ol>
+            )}
           </div>
         )}
+      <SocietyReviewQueue fold={fold} />
     </div>
   );
 }
@@ -67,6 +72,40 @@ export function laneMembers(fold: StudioSocietyFold): Array<{ readonly role: str
   const lanes = fold.roles.map((role) => ({ role: role as string | null, members: fold.members.filter((member) => member.role === role) }));
   const unplaced = fold.members.filter((member) => member.role === null);
   return unplaced.length === 0 ? lanes : [...lanes, { role: null, members: unplaced }];
+}
+
+/** The most Needs-you rows the rail draws; the rest are counted in one "+N more" line (the member table pages them all). */
+export const NEEDS_YOU_RAIL_ROWS = 20;
+
+function NeedsYouRail({ board, selectedMemberId, onSelect }: { readonly board: SocietyBoardView; readonly selectedMemberId: string | undefined; readonly onSelect: (id: string) => void }): ReactElement {
+  const more = board.needsYouRows.length - NEEDS_YOU_RAIL_ROWS;
+  return (
+    <aside className="society-needs" data-testid="society-needs-you" aria-label="Needs you">
+      <h2>Needs you <span>{board.needsYouRows.length}</span></h2>
+      {board.needsYouRows.length === 0
+        ? <p className="muted">Nothing needs attention.</p>
+        : <ul>{board.needsYouRows.slice(0, NEEDS_YOU_RAIL_ROWS).map((member) => (
+          <li key={member.id}>
+            <button type="button" className="society-needs-item" data-selected={member.id === selectedMemberId} onClick={() => onSelect(member.id)}>
+              <strong>{member.id}</strong><span>{member.needsYouReasons.join(" · ")}</span>
+            </button>
+          </li>
+        ))}{more > 0 && <li className="muted" data-testid="society-needs-you-more">+{more} more</li>}</ul>}
+    </aside>
+  );
+}
+
+function RoleRollups({ board }: { readonly board: SocietyBoardView }): ReactElement {
+  return (
+    <div className="society-rollups" data-testid="society-rollups" aria-label="Team rollups">
+      {board.rollups.byRole.map((rollup) => (
+        <div className="society-rollup" key={rollup.key}>
+          <strong>{rollup.key}</strong><span>{rollup.total} members</span>
+          <small>{Object.entries(rollup.statuses).map(([status, count]) => `${count} ${status}`).join(" · ")}</small>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function NodeChip({ node, root }: { readonly node: StudioSocietyNodeFold; readonly root: boolean }): ReactElement {
@@ -82,51 +121,11 @@ function NodeChip({ node, root }: { readonly node: StudioSocietyNodeFold; readon
   );
 }
 
-function MemberCard({ member, ended, selected, onSelect }: {
-  readonly member: StudioSocietyMemberFold; readonly ended: boolean; readonly selected: boolean; readonly onSelect: (memberId: string) => void;
-}): ReactElement {
-  const name = member.name ?? member.memberId;
-  const state = memberStateWord(member, ended);
-  return (
-    <button type="button" className="society-member" data-testid="society-member" data-member-id={member.memberId}
-      data-holding={member.holding.map((held) => `${held.nodeId}/${held.subtaskId ?? ""}`).join(" ")} data-given={member.tasks.given}
-      data-completed={member.tasks.completed} data-bids={member.bids.length} data-messages={member.messages.length} data-working={member.holding.length > 0}
-      data-selected={selected} aria-pressed={selected} aria-label={`${name}, ${state}`} onClick={() => onSelect(member.memberId)}>
-      <span className="society-member-name">{name}</span>
-      <span className="society-member-state">{state}</span>
-    </button>
-  );
+function spendWords(board: SocietyBoardView): string {
+  const cap = board.totals.spendCapUsd === null ? "no cap" : `$${board.totals.spendCapUsd.toFixed(2)} cap`;
+  return `$${board.totals.usd.toFixed(4)} · ${cap}`;
 }
 
-/** The selected member's message lines, measured from the drawn cards (plane coordinates). */
-function useMessageLines(plane: RefObject<HTMLDivElement | null>, fold: StudioSocietyFold, memberId: string | undefined): Line[] {
-  const [lines, setLines] = useState<Line[]>([]);
-  const [size, setSize] = useState(0);
-  useLayoutEffect(() => {
-    const onResize = () => setSize((count) => count + 1);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  useLayoutEffect(() => {
-    const root = plane.current;
-    const member = memberId === undefined ? undefined : fold.members.find((item) => item.memberId === memberId);
-    if (root === null || member === undefined) { setLines([]); return; }
-    const box = root.getBoundingClientRect();
-    const place = (element: Element | null): Box | undefined => {
-      if (element === null) return undefined;
-      const rect = element.getBoundingClientRect();
-      return { x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height };
-    };
-    const from = place(root.querySelector(`[data-member-id="${CSS.escape(member.memberId)}"]`));
-    const counterparts = [...new Set(member.messages.map((message) => message.counterpart))].filter((id) => id !== member.memberId);
-    setLines(from === undefined ? [] : counterparts.flatMap((to) => {
-      const end = place(root.querySelector(`[data-node-id="${CSS.escape(to)}"], [data-member-id="${CSS.escape(to)}"]`));
-      if (end === undefined) return [];
-      // From border to border, so a line never crosses either card's words.
-      const a = borderPoint(from, centre(end));
-      const b = borderPoint(end, centre(from));
-      return [{ to, x1: a.x, y1: a.y, x2: b.x, y2: b.y }];
-    }));
-  }, [plane, fold, memberId, size]);
-  return lines;
+export function memberAccessibility(member: StudioSocietyMemberFold, ended: boolean): string {
+  return `${member.name ?? member.memberId}, ${memberStateWord(member, ended)}, ${member.role === null ? noRoleWord(ended) : roleWord(member.role)}`;
 }

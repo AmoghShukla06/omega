@@ -1,14 +1,15 @@
 // Step approvers: one concern. An approval step's config may name `approvers` (identities or emails). Under omega serve
 // a decision on that step is taken only from a listed caller: the serve auth user's identity or email, or the id of a
 // `user:<id>` receipt actor. Every decision path calls checkStepApprovers before it claims the row
-// (interrupts/decisions.ts: one interrupt, a batch, and so the approvals route and channels too), so a refusal decides
-// nothing. A value that is not a non-empty list of non-blank strings refuses everyone (fail closed). A step that names
-// no approvers keeps the roles check alone. Under `omega dev` the one local caller is OMEGA_APPROVER when set, else the
-// OS user name (as `omega workflow approve` names the CLI user), and a step's approvers are checked against that name.
+// (interrupts/decisions.ts: one interrupt, a batch, and so the approvals route and channels too), and the run's resume
+// route on the gate its body selected before the run goes on (routes/run-actions.ts), so a refusal decides nothing. A value that is not a non-empty list of non-blank strings refuses everyone (fail closed), as does a gate
+// whose step cannot be found (one in a subworkflow or map is found by its lifted path) or whose run's workflow cannot be
+// read. A step that names no approvers keeps the roles check alone. Under `omega dev` the one local caller is OMEGA_APPROVER
+// when set, else the OS user name (as `omega workflow approve` names the CLI user), and a step's approvers are checked against it.
 
 import { userInfo } from "node:os";
-import type { AgentWorkflow } from "@omega/core";
-import { approvalRefusalError } from "@omega/studio-protocol";
+import { workflowRunApprovalPath, workflowRunApprovalRequests, type AgentWorkflow, type WorkflowRunRecord } from "@omega/core";
+import { approvalRefusalError, StudioProtocolError } from "@omega/studio-protocol";
 import type { ServeAuthUser } from "../receipts/auth-user.js";
 import type { StudioServerState } from "../routes/route.js";
 import type { StudioInterruptRow } from "../interrupts/interrupt-store.js";
@@ -29,9 +30,64 @@ function approvalConfigOf(workflow: WorkflowShape | undefined, nodeId: string): 
   return plain(config) ? config : {};
 }
 
-/** The approvers the approval step `nodeId` names in its config (see StudioStepApprovers). */
-export function stepApproversOf(workflow: WorkflowShape | undefined, nodeId: string): StudioStepApprovers {
-  const config = approvalConfigOf(workflow, nodeId);
+/** The child graph a `workflow` or `map` step runs (its `config.workflow`), or undefined. */
+function childGraphOf(node: object): WorkflowShape | undefined {
+  const config = own(node, "config");
+  const graph = plain(config) ? own(config, "workflow") : undefined;
+  return plain(graph) && Array.isArray(own(graph, "nodes")) && Array.isArray(own(graph, "edges")) ? graph as WorkflowShape : undefined;
+}
+
+/**
+ * The config of the approval step a decision on `nodeId` answers, `unresolved` when that step cannot be found, or
+ * undefined when the gate is not an approval step (a handoff review). A gate lifted from a subworkflow or map sits on the
+ * parent step: its `path` names the scope of each embedded step down to the gate (`items[2]`, `review`, `approve`).
+ */
+function decidedApprovalConfigOf(workflow: WorkflowShape | undefined, nodeId: string, path: readonly string[] | undefined): object | "unresolved" | undefined {
+  const node = workflow?.nodes.find((item) => item.id === nodeId);
+  if (node === undefined) return "unresolved";
+  if (node.kind === "approval") return approvalConfigOf(workflow, nodeId);
+  if (node.kind !== "workflow" && node.kind !== "map") return undefined;
+  const scope = (segment: string | undefined) => segment?.replace(/\[\d+\]$/, "");
+  if (path === undefined || path.length < 2 || scope(path[0]) !== nodeId) return "unresolved";
+  let graph = childGraphOf(node);
+  for (const segment of path.slice(1, -1)) {
+    const step = graph?.nodes.find((item) => item.id === scope(segment));
+    graph = step !== undefined && (step.kind === "workflow" || step.kind === "map") ? childGraphOf(step) : undefined;
+  }
+  const gate = graph?.nodes.find((item) => item.id === path.at(-1));
+  return graph === undefined || gate === undefined ? "unresolved" : approvalConfigOf(graph, gate.id);
+}
+
+/** Whether any approval step of `graph`, or of a graph embedded in it at any depth, names approvers. */
+function namesApprovers(graph: WorkflowShape, depth = 0): boolean {
+  if (depth > 64) return true;
+  return graph.nodes.some((node) => {
+    if (node.kind === "approval") return plain(own(node, "config")) && Object.hasOwn(own(node, "config") as object, "approvers");
+    const child = node.kind === "workflow" || node.kind === "map" ? childGraphOf(node) : undefined;
+    return child !== undefined && namesApprovers(child, depth + 1);
+  });
+}
+
+/** The lifted path of the gate a pending approval row decides, read from the run's record; undefined for a top-level gate. */
+export function approvalPathOf(
+  record: WorkflowRunRecord | undefined, row: { readonly nodeId: string; readonly key: string; readonly approvalBinding?: string }
+): readonly string[] | undefined {
+  if (record === undefined) return undefined;
+  const binding = Object.hasOwn(row, "approvalBinding") ? row.approvalBinding : undefined;
+  const requests = workflowRunApprovalRequests(record).filter((request) =>
+    binding !== undefined ? request.id === binding : request.nodeId === row.nodeId && request.approvalId === row.key);
+  return requests.length === 1 ? workflowRunApprovalPath(record, requests[0]!.id) : undefined;
+}
+
+/**
+ * The approvers the approval step a decision on `nodeId` answers names in its config (see StudioStepApprovers): the
+ * top-level step, or the embedded one `path` leads to. A step that cannot be found refuses everyone (`invalid`), unless
+ * no step of the run's graph names approvers.
+ */
+export function stepApproversOf(workflow: WorkflowShape | undefined, nodeId: string, path?: readonly string[]): StudioStepApprovers {
+  const config = decidedApprovalConfigOf(workflow, nodeId, path);
+  // A gate whose step is not in the declared graph (a dynamic instance) has nothing to check only when no step names approvers.
+  if (config === "unresolved") return workflow !== undefined && !namesApprovers(workflow) ? undefined : "invalid";
   if (config === undefined || !Object.hasOwn(config, "approvers")) return undefined;
   const value = own(config, "approvers");
   if (value === undefined) return undefined;
@@ -81,17 +137,26 @@ export function localApproverIdentity(env: NodeJS.ProcessEnv = process.env): str
 /**
  * Refuses (403 APPROVAL_NOT_ALLOWED) a decision on an approval step that names approvers when the caller is not one of
  * them: under omega serve the authenticated caller (the operator key included), under omega dev the local approver
- * name (localApproverIdentity). Any other row, or a step with no approvers, passes.
+ * name (localApproverIdentity). A gate inside a subworkflow or map is the embedded step `path` (approvalPathOf) leads
+ * to. A gate whose step or run's workflow cannot be read refuses everyone. Any other row, or a step with no approvers, passes.
  */
 export function checkStepApprovers(
   state: Pick<StudioServerState, "identity">, row: Pick<StudioInterruptRow, "id" | "kind" | "nodeId">, workflow: WorkflowShape | undefined,
-  actor: string, user: ServeAuthUser | undefined
+  actor: string, user: ServeAuthUser | undefined, path?: readonly string[]
 ): void {
   if (row.kind !== "approval") return;
-  const approvers = stepApproversOf(workflow, row.nodeId);
+  if (workflow === undefined) throw unreadableWorkflowRefusal(row.id);
+  const approvers = stepApproversOf(workflow, row.nodeId, path);
   if (approvers === undefined) return;
   const local = localApproverIdentity();
   const ids = state.identity?.mode === "serve" ? approverIdentitiesOf(actor, user) : local === undefined ? [] : [local];
   if (approvers !== "invalid" && ids.some((id) => approvers.includes(id))) return;
   throw approvalRefusalError("APPROVAL_NOT_ALLOWED", { interruptId: row.id });
+}
+
+/** The 403 for an approval on a run whose workflow cannot be read: no step to read approvers from, so no one may decide it. */
+function unreadableWorkflowRefusal(interruptId: string): StudioProtocolError {
+  const cause = "The run's workflow cannot be read, so who may decide this approval cannot be checked.";
+  const next = "Check that the run's record is in the run store, then decide again.";
+  return new StudioProtocolError("approval_not_allowed", cause, 403, { refusal: { code: "APPROVAL_NOT_ALLOWED", kind: "policy", cause, next }, interruptId });
 }

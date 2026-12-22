@@ -109,7 +109,7 @@ describe("TUI2 adaptation: idle demo and remote display controls", () => {
     demo.submit("fixture task"); demo.interrupt();
     expect(frames.at(-1)?.statusLabel).toBe("demo — interrupted"); demo.stop();
   });
-  for (const line of ["/config vim=on", "/settings keymap=default"]) it(`${line} stays local in a remote session`, () => {
+  for (const line of ["/config vim=on", "/settings keymap=default", "/config ime=off", "/settings hardwareCursor=on"]) it(`${line} stays local in a remote session`, () => {
     expect(shouldDispatchSlashToRemoteController(line)).toBe(false);
   });
   it("control: non-display config still reaches the remote", () => {
