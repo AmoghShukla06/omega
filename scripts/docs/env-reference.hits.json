@@ -6946,13 +6946,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/shell-resolution.ts:133"
+        "packages/core/src/shell-resolution.ts:140"
       ],
       "named": [],
       "literals": [
-        "packages/core/src/shell-resolution.ts:8",
-        "packages/core/src/shell-resolution.ts:135",
-        "packages/core/src/shell-resolution.ts:168"
+        "packages/core/src/shell-resolution.ts:11",
+        "packages/core/src/shell-resolution.ts:142",
+        "packages/core/src/shell-resolution.ts:176"
       ]
     },
     "OMEGA_SHELL_CONFINEMENT": {

@@ -122,7 +122,7 @@ export interface ModelMemorySelectorOptions {
   readonly maxOutputTokens?: number;
   /**
    * One deadline across all selection attempts, also used by the outer selection seam.
-   * Finite values clamp to [250, 120000] ms; omitted/nonfinite uses 5000.
+   * Finite values clamp to [250, 120000] ms; omitted/nonfinite uses 20000.
    * Hosts needing the measured pool-100 latency allowance can explicitly set 15000.
    */
   readonly timeoutMs?: number;

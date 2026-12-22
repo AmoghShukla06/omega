@@ -766,7 +766,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SERVE_MAX_CONCURRENT_RUNS` | named only: `packages/agent-server/src/serve/overload-gate.ts:15` | `@omega/agent-server` |
 | `OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | named only: `packages/agent-server/src/serve/overload-gate.ts:18` | `@omega/agent-server` |
 | `OMEGA_SERVE_RUN_SHARE` | `packages/studio/src/shares/mode.ts:11` | `@omega/studio` |
-| `OMEGA_SHELL` | `packages/core/src/shell-resolution.ts:133` | `@omega/core` |
+| `OMEGA_SHELL` | `packages/core/src/shell-resolution.ts:140` | `@omega/core` |
 | `OMEGA_SNOWFLAKE_CORTEX_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:346`, `packages/core/src/model-registry/builtin-providers.ts:365` | `@omega/cli`, `@omega/core` |
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:274` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:444` | `@omega/cli` |
