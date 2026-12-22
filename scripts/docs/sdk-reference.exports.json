@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6744,
+      "valueCount": 6739,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
