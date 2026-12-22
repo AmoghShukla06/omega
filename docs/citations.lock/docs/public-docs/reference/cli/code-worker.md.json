@@ -136,8 +136,8 @@
       "packages/core/src/runtime.ts:4854-4935": [{ "text": "// VISIBILITY SEAM (executable forge): the model only sees tools named in `agent.tools`. When a", "sha": "1104948a3f1e" }],
       "packages/core/src/runtime.ts:9346-9358": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "9155c5724fc7" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-515": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "7980db564d49" }],
-      "packages/core/src/sandbox.ts:1046-1049": [{ "text": "// Fail closed before anything is spawned: `required` means \"confine or do not run\" (on Linux, Landlock and the mount namespace).", "sha": "a3bd6f5d9ac4" }],
-      "packages/core/src/sandbox.ts:703-715": [{ "text": "/**", "sha": "9f51f88387e2" }]
+      "packages/core/src/sandbox.ts:1049-1052": [{ "text": "// Fail closed before anything is spawned: `required` means \"confine or do not run\" (on Linux, Landlock and the mount namespace).", "sha": "a3bd6f5d9ac4" }],
+      "packages/core/src/sandbox.ts:705-717": [{ "text": "/**", "sha": "9f51f88387e2" }]
     }
   }
 }

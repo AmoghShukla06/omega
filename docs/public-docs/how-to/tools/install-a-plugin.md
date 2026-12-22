@@ -60,7 +60,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 }
 ```
 
-`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. `"confine": false` asks to run the server outside chat's sandbox, because it writes a file you choose; a sandboxed server writes only to its own folder and reaches only the hosts in its `network` list. Read the program it runs, `notes-server.mjs`, first.
+`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. `"confine": false` asks to run outside chat's sandbox, where a server writes only its own folder and reaches only its `network` hosts. Read the program it runs, `notes-server.mjs`, first.
 
 ### Install it switched off
 
@@ -88,7 +88,7 @@ NOTES_FILE=$PWD/notes.json omega plugins enable acme.notes --unconfined
 NOTES_FILE=$PWD/notes.json omega plugins list
 ```
 
-`--unconfined` says yes to `"confine": false`; without it, chat asks before it starts the server. `enable` asks for a missing variable and saves it; off a terminal it refuses. Enabled, the plugin is `available` once its variables are set, `needs-config` before then. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
+`--unconfined` says yes to `"confine": false`; without it, chat asks. `enable` also asks for a missing variable. Enabled, the plugin is `available` once its variables are set, `needs-config` before then. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -181,8 +181,8 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 > - The fingerprint shows that files changed after you approved them. It says nothing about files you approved without reading.
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
-> - A server in the sandbox keeps its data beside the Omega home, in `~/.omega-mcp-state` for the usual one, and cannot read the Omega home or the other private folders of your user. A plugin that lies in the Omega home can read its own folder there and nothing else of it. One that lies inside another private folder is not started: move it, then add it again.
-> - A server you allow outside the sandbox runs with your user's permissions. It sees the minimal environment that every local MCP server gets, plus the variables its manifest grants.
+> - A sandboxed server keeps its data beside the Omega home (`~/.omega-mcp-state`) and cannot read your private folders. No plugin may lie in one, except the Omega home.
+> - Outside the sandbox a server has your user's permissions. It sees the minimal environment that every local MCP server gets, plus the variables its manifest grants.
 
 <details><summary>Source</summary>
 
