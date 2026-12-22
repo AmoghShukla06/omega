@@ -1,4 +1,10 @@
-import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
+import type {
+  ModelProvider,
+  ModelRequest,
+  ModelResponse,
+  OmegaSpeechProvider,
+  OmegaSpeechTranscribeInput,
+} from "@omega/core";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,6 +40,38 @@ function waitingModel(): {
     },
   };
 }
+
+/** A speech provider whose one call the test ends: `fail` it, or cancel it through its signal. */
+function waitingSpeech(): {
+  readonly provider: OmegaSpeechProvider;
+  readonly called: Promise<OmegaSpeechTranscribeInput>;
+  readonly fail: (error: Error) => void;
+} {
+  let started!: (input: OmegaSpeechTranscribeInput) => void;
+  let fail!: (error: Error) => void;
+  const called = new Promise<OmegaSpeechTranscribeInput>((resolve) => {
+    started = resolve;
+  });
+  const result = new Promise<never>((_resolve, reject) => {
+    fail = reject;
+  });
+  return {
+    called,
+    fail,
+    provider: {
+      id: "waiting-speech",
+      supports: ["audio", "text"],
+      transcribe(input) {
+        input.signal?.addEventListener("abort", () => fail(new Error("the call was cancelled")));
+        started(input);
+        return result;
+      },
+      synthesize: () => Promise.reject(new Error("not used")),
+    },
+  };
+}
+
+const RECORDING = { audio: "AQID", mimeType: "audio/webm" };
 
 const post = (handle: WebChatServerHandle, route: string, body: unknown): Promise<Response> =>
   fetch(`${handle.url}${route}`, {
@@ -71,6 +109,34 @@ describe("omega web: stopping while a request is running", () => {
       expect(model.calls()).toBe(1);
     },
   );
+
+  it("cancels a transcription that does not finish and answers 503", async () => {
+    const speech = waitingSpeech();
+    const handle = await createWebChatServer({ backend: "echo", speechProvider: speech.provider });
+    const pending = post(handle, "/api/speech/transcribe", RECORDING);
+    const { signal } = await speech.called;
+    expect(handle.runningRequests()).toBe(1);
+    expect(await handle.close()).toBe(1);
+    expect(signal?.aborted).toBe(true);
+    const answer = await pending;
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({
+      error: "omega web is stopping, so this request was cancelled",
+    });
+  });
+
+  it("a transcription that fails by itself while the server stops keeps its own error", async () => {
+    const speech = waitingSpeech();
+    const handle = await createWebChatServer({ backend: "echo", speechProvider: speech.provider });
+    const pending = post(handle, "/api/speech/transcribe", RECORDING);
+    await speech.called;
+    const closed = handle.close(WEB_STOP_TURN_MS);
+    speech.fail(new Error("the recording is too short"));
+    const answer = await pending;
+    expect(answer.status).toBe(502);
+    expect(await answer.json()).toEqual({ error: "the recording is too short" });
+    expect(await closed).toBe(0);
+  });
 
   it("ends an open stream with the reason", async () => {
     const model = waitingModel();

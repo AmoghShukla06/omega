@@ -73,7 +73,7 @@ Press Ctrl-C, or send `SIGTERM`: the server closes and exits 0. Running turns ge
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:165-200`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:387`, `packages/cli/src/web-command.ts:398`, `packages/cli/src/web-command.ts:626`. The chat route and its per-session history: `packages/cli/src/web-command.ts:656-722`. The signal handlers: `packages/cli/src/web-command.ts:1901-1904`.
+The backends: `packages/cli/src/web-command.ts:165-200`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:387`, `packages/cli/src/web-command.ts:398`, `packages/cli/src/web-command.ts:626`. The chat route and its per-session history: `packages/cli/src/web-command.ts:656-722`. The signal handlers: `packages/cli/src/web-command.ts:1903-1906`.
 
 </details>
 
@@ -111,7 +111,7 @@ The session is what stops another program or user on the same machine: without t
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:340-379` and `packages/cli/src/web-command.ts:488-503`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1834-1842`, `packages/cli/src/web-command.ts:1843-1848`. `--spec`: `packages/cli/src/web-command.ts:135-151`, `packages/cli/src/web-command.ts:1804-1818`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:340-379` and `packages/cli/src/web-command.ts:488-503`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1836-1844`, `packages/cli/src/web-command.ts:1845-1850`. `--spec`: `packages/cli/src/web-command.ts:135-151`, `packages/cli/src/web-command.ts:1806-1820`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -166,7 +166,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:165-200`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1728-1904`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
+`packages/cli/src/web-command.ts:165-200`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1730-1906`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
 
 </details>
 

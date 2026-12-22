@@ -569,7 +569,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleSpeechTranscribe(body, speechProvider, res);
+        void handleSpeechTranscribe(body, speechProvider, turns, res);
       });
       return;
     }
@@ -1129,6 +1129,7 @@ function handleServiceWorker(res: import("node:http").ServerResponse): void {
 async function handleSpeechTranscribe(
   body: string,
   speechProvider: OmegaSpeechProvider | undefined,
+  turns: WebTurns,
   res: import("node:http").ServerResponse
 ): Promise<void> {
   if (speechProvider === undefined) {
@@ -1167,8 +1168,9 @@ async function handleSpeechTranscribe(
     ? parsed.mimeType.slice(0, 120)
     : dataMime || "audio/webm";
   const filename = mimeType.includes("wav") ? "voice.wav" : mimeType.includes("mp4") ? "voice.mp4" : "voice.webm";
+  const signal = turns.signalFor(res);
   try {
-    const result = await speechProvider.transcribe({ audio: new Uint8Array(bytes), mimeType, filename });
+    const result = await speechProvider.transcribe({ audio: new Uint8Array(bytes), mimeType, filename, signal });
     const text = result.text.trim();
     if (text.length === 0) {
       res.writeHead(422, { "content-type": "application/json" });
@@ -1178,8 +1180,8 @@ async function handleSpeechTranscribe(
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ text }));
   } catch (error) {
-    res.writeHead(502, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) }));
+    const message = cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300);
+    answerFailure(res, turns.cancelled(signal) ?? { status: 502, message });
   }
 }
 

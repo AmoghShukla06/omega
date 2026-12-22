@@ -3491,7 +3491,7 @@
       ],
       "reads": [
         "packages/cli/src/code-worker-chat-runtime.ts:317",
-        "packages/cli/src/web-command.ts:1855"
+        "packages/cli/src/web-command.ts:1857"
       ],
       "named": [],
       "literals": []

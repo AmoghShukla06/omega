@@ -86,7 +86,10 @@ async function startWorld() {
       }
       const call = {
         res,
-        streams: (JSON.parse(body) as { stream?: boolean }).stream === true,
+        // A recording is sent as a form, not as JSON.
+        streams:
+          req.url !== "/v1/audio/transcriptions" &&
+          (JSON.parse(body) as { stream?: boolean }).stream === true,
         open: true,
       };
       res.on("close", () => {
@@ -99,6 +102,7 @@ async function startWorld() {
     });
   });
   await new Promise<void>((done) => endpoint.listen(0, "127.0.0.1", done));
+  const baseUrl = `http://127.0.0.1:${(endpoint.address() as AddressInfo).port}/v1`;
   const root = await mkdtemp(join(tmpdir(), "omega-web-stop-"));
   await Promise.all([mkdir(join(root, "work")), mkdir(join(root, "home"))]);
   const tokenFile = join(root, "token");
@@ -121,9 +125,11 @@ async function startWorld() {
             TMPDIR: root,
             OMEGA_TELEMETRY: "0",
             DO_NOT_TRACK: "1",
-            OMEGA_MODEL_BASE_URL: `http://127.0.0.1:${(endpoint.address() as AddressInfo).port}/v1`,
+            OMEGA_MODEL_BASE_URL: baseUrl,
             OMEGA_MODEL: "my-model",
             OMEGA_MODEL_API_KEY: "stub",
+            OMEGA_SPEECH_BASE_URL: baseUrl,
+            OMEGA_SPEECH_API_KEY: "stub",
           },
         },
       ));
@@ -217,6 +223,28 @@ describe("omega web on SIGTERM and SIGINT", () => {
     },
   );
 
+  it("lets a recording that is being transcribed finish, then exits", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    const web = await w.start();
+    const pending = web.post("/api/speech/transcribe", { audio: "AQID", mimeType: "audio/webm" });
+    await w.until("the transcription call", () => w.calls.length === 1);
+    web.kill("SIGTERM");
+    await w.until("the stopping line", () =>
+      web.output().includes("  · stopping: the request being answered has up to 5 s to finish."),
+    );
+    const { res } = w.calls[0]!;
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ text: "spoken words" }));
+    const answer = await pending;
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ text: "spoken words" });
+    expect(await web.exit()).toEqual({ code: 0, signal: null });
+    expect(web.output()).toMatch(/\n\nomega web — stopped\.\n$/);
+    expect(web.output()).not.toContain("✗");
+  });
+
   it("cuts off a stream that does not finish: the caller gets the reason, and the model call ends", {
     timeout: 120_000,
   }, async () => {
@@ -244,6 +272,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
   it.each([
     ["/api/chat", { message: "hello there" }],
     ["/api/eval", { cases: [{ input: "one" }, { input: "two" }] }],
+    ["/api/speech/transcribe", { audio: "AQID", mimeType: "audio/webm" }],
   ])(
     "answers 503 on %s when the model does not finish",
     { timeout: 120_000 },
@@ -257,6 +286,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
       expect(answer.status).toBe(503);
       expect(await answer.json()).toEqual({ error: CUT_OFF });
       expect(await web.exit()).toEqual({ code: 0, signal: null });
+      expect(web.output()).toContain("  ✗ requests left without a full answer: 1 cut off\n");
       expect(w.calls).toHaveLength(1);
     },
   );

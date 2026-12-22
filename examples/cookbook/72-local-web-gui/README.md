@@ -155,7 +155,7 @@ export function chat(web, message, { sessionId = "demo" } = {}) {
 
 <details><summary>Source</summary>
 
-Backend selection (`packages/cli/src/web-command.ts:165-200`); the port check (`packages/cli/src/web-command.ts:1825-1831`); the on-disk store (`packages/cli/src/web-command.ts:1851-1856`).
+Backend selection (`packages/cli/src/web-command.ts:165-200`); the port check (`packages/cli/src/web-command.ts:1827-1833`); the on-disk store (`packages/cli/src/web-command.ts:1853-1858`).
 
 </details>
 
@@ -243,7 +243,7 @@ The checks (`packages/cli/src/web-command.ts:326-378`) and where every request p
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:132-144`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1827-1833`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:63-87`) and the default workspace (`packages/cli/src/web-command.ts:398`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:374`); the vendor refusal (`packages/cli/src/web-command.ts:175-189`).
+The built-in agent (`packages/cli/src/web-command.ts:132-144`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1829-1835`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:63-87`) and the default workspace (`packages/cli/src/web-command.ts:398`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:374`); the vendor refusal (`packages/cli/src/web-command.ts:175-189`).
 
 </details>
 
