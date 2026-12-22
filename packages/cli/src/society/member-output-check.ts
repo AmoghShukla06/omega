@@ -29,10 +29,22 @@ const DO_NOT_HAVE = String.raw`(?:do\s+not|don['’]t|did\s+not|didn['’]t)\s+h
  * ({@link societyGoalNeedsWorkspace}).
  */
 const COULD_NOT_ACT: readonly RegExp[] = [
-  new RegExp(String.raw`\b(?:I|we)\s+${COULD_NOT}\s+(?:access|read|open)\s+${DETERMINERS}${WORKSPACE_THING}`, "iu"),
-  new RegExp(String.raw`\b(?:I|we)\s+${DO_NOT_HAVE}(?:direct\s+)?access\s+to\s+${DETERMINERS}(?:${WORKSPACE_THING}|tools?\b)`, "iu"),
-  new RegExp(String.raw`\b(?:I|we)\s+${DO_NOT_HAVE}(?:(?:file|file[- ]?read(?:ing)?|read(?:ing)?|search|shell|filesystem)[- ]?)?tools?\b`, "iu"),
-  new RegExp(String.raw`\b(?:I|we)\s+${DO_NOT_HAVE}(?:file|filesystem|file\s+system|workspace|repository|repo|read)[- ]access\b`, "iu"),
+  new RegExp(
+    String.raw`\b(?:I|we)\s+${COULD_NOT}\s+(?:access|read|open)\s+${DETERMINERS}${WORKSPACE_THING}`,
+    "iu",
+  ),
+  new RegExp(
+    String.raw`\b(?:I|we)\s+${DO_NOT_HAVE}(?:direct\s+)?access\s+to\s+${DETERMINERS}(?:${WORKSPACE_THING}|tools?\b)`,
+    "iu",
+  ),
+  new RegExp(
+    String.raw`\b(?:I|we)\s+${DO_NOT_HAVE}(?:(?:file|file[- ]?read(?:ing)?|read(?:ing)?|search|shell|filesystem)[- ]?)?tools?\b`,
+    "iu",
+  ),
+  new RegExp(
+    String.raw`\b(?:I|we)\s+${DO_NOT_HAVE}(?:file|filesystem|file\s+system|workspace|repository|repo|read)[- ]access\b`,
+    "iu",
+  ),
   /\bno\s+(?:(?:file[- ]?read(?:ing)?|file|search|shell|read|filesystem)\b[^.\n]{0,40}?\b)?(?:tools?|tooling)\b[^.\n]{0,20}?\b(?:was|were|is|are)\s+(?:available|provided|mounted|given)\b/iu,
   /\b(?:I|we)\s+(?:had|have)\s+no\s+(?:way|tools?|access|means)\s+to\s+(?:read|open|access|search|list)\b/iu,
   /\bnone of the\b[^.\n]{0,60}\bfiles?\b[^.\n]{0,40}\b(?:were|was|could be)\s+(?:read|opened)\b/iu,
@@ -70,16 +82,22 @@ export function societyMemberOutputConcern(
   return undefined;
 }
 
+/** A goal that asks about the repository, the workspace or the codebase. */
+const WORKSPACE_GOAL =
+  /\b(?:repo|repository|workspace|codebase|code\s+base|working\s+directory|source\s+tree)\b/iu;
+
 /**
  * Whether a goal needs the workspace: it names a file or directory that exists under `root`, or asks about the
  * repository, the workspace or the codebase. A goal that carries its own input (code pasted inline) does not, so a
  * member that answers it without a tool is never read as unable to act, whatever it wrote.
  */
 export function societyGoalNeedsWorkspace(goal: string, root: string): boolean {
-  if (/\b(?:repo|repository|workspace|codebase|code\s+base|working\s+directory|source\s+tree)\b/iu.test(goal))
-    return true;
+  if (WORKSPACE_GOAL.test(goal)) return true;
   const base = path.resolve(root);
-  const tokens = goal.slice(0, 20_000).split(/[\s"'`()[\]{}<>,;|*]+/u).slice(0, 2_000);
+  const tokens = goal
+    .slice(0, 20_000)
+    .split(/[\s"'`()[\]{}<>,;|*]+/u)
+    .slice(0, 2_000);
   for (const raw of tokens) {
     const token = raw.replace(/[.:!?]+$/u, "");
     if (token.length === 0 || token.length > 1_024 || !/[/\\]|\.[\w-]/u.test(token)) continue;

@@ -120,7 +120,9 @@ describe("societyMemberOutputConcern", () => {
     // A real answer that mentions, further on, something it has no access to is still the work its part asked for.
     const hedged = `Reviewed the retry loop in model-retry.ts: it resends only replay-safe requests. ${"Each branch checks the dispatch state first. ".repeat(8)}I don't have access to the repository's CI logs, so the rate of resends is not measured here.`;
     expect(societyMemberOutputConcern(hedged, 0, true)).toBeUndefined();
-    expect(societyMemberOutputConcern("I don't have access to production metrics.", 0, true)).toBeUndefined();
+    expect(
+      societyMemberOutputConcern("I don't have access to production metrics.", 0, true),
+    ).toBeUndefined();
     expect(societyMemberOutputConcern('{"findings":[]}', 3, true)).toBeUndefined();
     expect(
       societyMemberOutputConcern("I could not read the file b.ts: it does not exist.", 1, true),

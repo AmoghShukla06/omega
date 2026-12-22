@@ -113,16 +113,7 @@ async function run(model: ReturnType<typeof scripted>, goal = FILE_GOAL) {
     resolveModel: model.resolveModel,
   };
   const code = await societyCommand(
-    [
-      "run",
-      "--goal",
-      goal,
-      "--route",
-      "elastic",
-      "--max-agents",
-      "8",
-      "--json",
-    ],
+    ["run", "--goal", goal, "--route", "elastic", "--max-agents", "8", "--json"],
     io,
   );
   return { code, err, report: JSON.parse(out) as Report };
@@ -210,14 +201,20 @@ describe("omega society run --route elastic reports what its members did", () =>
         );
         expect(code, `${goal}\n${answer}\n${err}`).toBe(0);
         expect(report, answer).toMatchObject({ deliverable: true, terminatedBy: null });
-        expect(report.members.every((member) => member.status === "ok"), answer).toBe(true);
+        expect(
+          report.members.every((member) => member.status === "ok"),
+          answer,
+        ).toBe(true);
       }
     }
   }, 120_000);
 
   it("on a goal that needs no workspace, a member's own words are never read as unable to act", async () => {
     const { code, err, report } = await run(
-      scripted(() => "I don't have access to the repository, so this is from the code in the goal: add is correct."),
+      scripted(
+        () =>
+          "I don't have access to the repository, so this is from the code in the goal: add is correct.",
+      ),
       INLINE_GOAL,
     );
     expect(code, err).toBe(0);
