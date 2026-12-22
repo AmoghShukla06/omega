@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5074,
+    "filesScanned": 5075,
     "variables": 654,
     "documented": 521,
     "undocumented": 133,
@@ -3358,8 +3358,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/agent-runtime.ts:1041",
         "packages/cli/src/chat/chat-forge-wiring.ts:94",
+        "packages/cli/src/chat/memory-store-path.ts:14",
         "packages/cli/src/chat/session-controls.ts:836"
       ],
       "named": [],
@@ -4694,7 +4694,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1522",
-        "packages/cli/src/chat/approval-gate.ts:1686",
+        "packages/cli/src/chat/approval-gate.ts:1689",
         "packages/cli/src/chat/sandbox-policy.ts:56",
         "packages/cli/src/chat/skill-files.ts:161",
         "packages/cli/src/connect/store.ts:174",

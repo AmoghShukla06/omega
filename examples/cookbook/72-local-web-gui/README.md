@@ -243,7 +243,7 @@ The checks (`packages/cli/src/web-command.ts:317-365`) and where every request p
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1610-1616`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:384`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:677-687`, `packages/cli/src/chat/omega-runtime.ts:703-716`); the vendor list (`packages/cli/src/connect/backend.ts:369`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
+The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1610-1616`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:384`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:677-687`, `packages/cli/src/chat/omega-runtime.ts:703-716`); the vendor list (`packages/cli/src/connect/backend.ts:374`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
 
 </details>
 

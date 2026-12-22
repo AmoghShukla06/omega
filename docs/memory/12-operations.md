@@ -749,7 +749,7 @@ key to stdout (one line). On restore, either place the backed-up `<store>.key`
 
 <details><summary>Source</summary>
 
-`omega memory`'s default store: `packages/cli/src/memory-command.ts:141`. `omega chat`'s store: `packages/cli/src/chat/agent-runtime.ts:907-912`. Consolidation receipts: `packages/cli/src/memory-command.ts:142`. Consolidation rollbacks: `packages/cli/src/memory-command.ts:143`.
+`omega memory`'s default store: `packages/cli/src/memory-command.ts:141`. `omega chat`'s store: `packages/cli/src/chat/agent-runtime.ts:911-916`. Consolidation receipts: `packages/cli/src/memory-command.ts:142`. Consolidation rollbacks: `packages/cli/src/memory-command.ts:143`.
 
 </details>
 
@@ -860,7 +860,7 @@ things and by TTLs the writer chose to set. §12.6 is what that costs.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:925-957`, `packages/cli/src/memory-command.ts:967-979`.
+`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:949-981`, `packages/cli/src/memory-command.ts:991-1003`.
 
 </details>
 
@@ -1759,7 +1759,7 @@ the one most likely to surprise you.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:967-979`.
+`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:991-1003`.
 
 </details>
 
@@ -1859,6 +1859,6 @@ context of the model: [2. Mechanisms](02-mechanisms.md).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4312-4329`, `packages/memory/src/stores/memory.ts:3904-3920`, `packages/memory/src/stores/memory.ts:4755-4759`, `packages/cli/src/chat/memory-tools.ts:237`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
+`packages/memory/src/stores/memory.ts:4312-4329`, `packages/memory/src/stores/memory.ts:3904-3920`, `packages/memory/src/stores/memory.ts:4755-4759`, `packages/cli/src/chat/memory-tools.ts:276`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
 
 </details>

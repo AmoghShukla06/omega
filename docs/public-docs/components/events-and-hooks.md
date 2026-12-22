@@ -163,7 +163,7 @@ When a [`beforeTool` middleware](middleware-and-wrappers.md#run-middleware) edit
 
 <details><summary>Source</summary>
 
-The existing handler types (`packages/core/src/runtime.ts:1063-1317`) and hook options (`packages/core/src/runtime.ts:1339-1381`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:11259-11271`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:5984-5985`, `packages/core/src/runtime.ts:6055-6058`, `packages/core/src/runtime.ts:5984-6058`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7315-7327`). The app forwards the hooks (`packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5187-5194`), including admitted handoff targets (`packages/core/src/framework.ts:1908-1915`, `packages/core/src/framework.ts:2030-2035`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2752-2767`, `packages/core/src/framework.ts:2949-2974`).
+The existing handler types (`packages/core/src/runtime.ts:1063-1317`) and hook options (`packages/core/src/runtime.ts:1339-1381`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:12728-12740`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:6017-6018`, `packages/core/src/runtime.ts:6088-6091`, `packages/core/src/runtime.ts:6017-6091`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7348-7360`). The app forwards the hooks (`packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5187-5194`), including admitted handoff targets (`packages/core/src/framework.ts:1908-1915`, `packages/core/src/framework.ts:2030-2035`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2752-2767`, `packages/core/src/framework.ts:2949-2974`).
 
 </details>
 
@@ -236,7 +236,7 @@ With several calls in one turn, each call's started and settled hooks fire as it
 
 <details><summary>Source</summary>
 
-The turn's calls are dispatched, then their results applied in call order with `onToolResult` (`packages/core/src/runtime.ts:7686-7780`), then `onTurnCommitted` (`packages/core/src/runtime.ts:7794-7797`).
+The turn's calls are dispatched, then their results applied in call order with `onToolResult` (`packages/core/src/runtime.ts:7719-7813`), then `onTurnCommitted` (`packages/core/src/runtime.ts:7827-7830`).
 
 </details>
 
@@ -259,7 +259,7 @@ The turn's calls are dispatched, then their results applied in call order with `
 
 <details><summary>Source</summary>
 
-The directive and the handler's output type (`packages/core/src/runtime.ts:1214-1241`); how the runtime applies it (`packages/core/src/runtime.ts:7747-7764`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4360-4364`).
+The directive and the handler's output type (`packages/core/src/runtime.ts:1214-1241`); how the runtime applies it (`packages/core/src/runtime.ts:7780-7797`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4393-4397`).
 
 </details>
 
@@ -323,7 +323,7 @@ Without `trace`, the runtime keeps events in memory. With `OMEGA_TRACE_EXPORT_MO
 
 <details><summary>Source</summary>
 
-The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:45-57`, `packages/core/src/otel-egress.ts:401`); the runtime's default (`packages/core/src/runtime.ts:2252-2255`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:271-312`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-416`).
+The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:45-57`, `packages/core/src/otel-egress.ts:401`); the runtime's default (`packages/core/src/runtime.ts:2258-2261`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:271-312`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-416`).
 
 </details>
 
@@ -428,7 +428,7 @@ The paused run made one request and ran nothing. The resumed run ran the refund 
 
 <details><summary>Source</summary>
 
-The pending turn is handed out before the approval error propagates (`packages/core/src/runtime.ts:6862-6893`); a resumed turn is traced as `run.resumed` and skips the model call (`packages/core/src/runtime.ts:5080-5093`).
+The pending turn is handed out before the approval error propagates (`packages/core/src/runtime.ts:6895-6926`); a resumed turn is traced as `run.resumed` and skips the model call (`packages/core/src/runtime.ts:5113-5126`).
 
 </details>
 
@@ -469,7 +469,7 @@ Provider-stream traces summarize text length and argument names before the hold.
 
 <details><summary>Source</summary>
 
-Without an output-stage check or active final-answer verifier, `onModelStreamEvent` receives live events. A verifier holds provider events by default, but an own run option `streamReadOnlyVerificationTurns: true` permits provisional verifier streaming while all executed completion-tool evidence is non-mutating and no output-stage check is active. Consumers must handle provisional flags and retractions; this example uses the live path (`packages/core/src/runtime.ts:9414-9423`, `packages/core/src/runtime.ts:5036-5044`, `packages/core/src/runtime.ts:11121-11128`, `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`).
+Without an output-stage check or active final-answer verifier, `onModelStreamEvent` receives live events. A verifier holds provider events by default, but an own run option `streamReadOnlyVerificationTurns: true` permits provisional verifier streaming while all executed completion-tool evidence is non-mutating and no output-stage check is active. Consumers must handle provisional flags and retractions; this example uses the live path (`packages/core/src/runtime.ts:9471-9480`, `packages/core/src/runtime.ts:5069-5077`, `packages/core/src/runtime.ts:12590-12597`, `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`).
 
 </details>
 
@@ -753,7 +753,7 @@ The public package defines `TaskEvent` records with a per-task `seq`. Whether a 
 
 <details><summary>Source</summary>
 
-Drive identity and ordering (`packages/core/src/harness-os/managed/agent-loop/observations.ts:82-106`); host observations take the drive's id as `runId` and `traceId` (`packages/core/src/harness-os/managed/agent-loop/observations.ts:347-353`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:362-381`). The member lifecycle and what it carries (`packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:56-118`). The member's session id and run options, which have no `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2181-2223`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2518-2525`); targets come from the root run's `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2251-2261`). `run.started` carries the session id (`packages/core/src/runtime.ts:2858`). The task log's types (`packages/core/src/harness-os/managed/types.ts:982-1036`); the durable service is private (`packages/core/src/harness-os-managed-agents.ts:1-8`).
+Drive identity and ordering (`packages/core/src/harness-os/managed/agent-loop/observations.ts:82-106`); host observations take the drive's id as `runId` and `traceId` (`packages/core/src/harness-os/managed/agent-loop/observations.ts:347-353`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:362-381`). The member lifecycle and what it carries (`packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:56-118`). The member's session id and run options, which have no `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2181-2223`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2518-2525`); targets come from the root run's `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2251-2261`). `run.started` carries the session id (`packages/core/src/runtime.ts:2891`). The task log's types (`packages/core/src/harness-os/managed/types.ts:982-1036`); the durable service is private (`packages/core/src/harness-os-managed-agents.ts:1-8`).
 
 </details>
 
@@ -794,7 +794,7 @@ LangChain reports a run through callback handler methods. In Omega, a run hook o
 
 <details><summary>Source</summary>
 
-The trace kinds (`packages/core/src/types.ts:2424-2587`); `run.failed` (`packages/core/src/runtime.ts:9081-9085`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:334-352`); the tool context has no event emitter (`packages/core/src/types.ts:1677-1741`).
+The trace kinds (`packages/core/src/types.ts:2424-2587`); `run.failed` (`packages/core/src/runtime.ts:9138-9142`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:334-352`); the tool context has no event emitter (`packages/core/src/types.ts:1677-1741`).
 
 </details>
 
@@ -841,7 +841,7 @@ Tool calls of earlier turns have run whichever hook throws. Nothing is retried. 
 
 <details><summary>Source</summary>
 
-The execution hooks are wrapped and their failure traced without its content (`packages/core/src/runtime.ts:6080-6105`). `onToolPlan` and `onSelectedToolPlan` are awaited without that guard before dispatch (`packages/core/src/runtime.ts:5984-5985`, `packages/core/src/runtime.ts:6055-6058`, `packages/core/src/runtime.ts:5984-6058`). The result and turn hooks are also awaited (`packages/core/src/runtime.ts:7747-7749`, `packages/core/src/runtime.ts:7794-7797`); a runtime failure is rethrown (`packages/core/src/runtime.ts:9028-9041`, `packages/core/src/runtime.ts:9081-9085`). The existing example checks are in `examples/docs/components/events-and-hooks/hook-errors.test.ts` and `trace-sinks.test.ts`; neither covers `onSelectedToolPlan`.
+The execution hooks are wrapped and their failure traced without its content (`packages/core/src/runtime.ts:6113-6138`). `onToolPlan` and `onSelectedToolPlan` are awaited without that guard before dispatch (`packages/core/src/runtime.ts:6017-6018`, `packages/core/src/runtime.ts:6088-6091`, `packages/core/src/runtime.ts:6017-6091`). The result and turn hooks are also awaited (`packages/core/src/runtime.ts:7780-7782`, `packages/core/src/runtime.ts:7827-7830`); a runtime failure is rethrown (`packages/core/src/runtime.ts:9085-9098`, `packages/core/src/runtime.ts:9138-9142`). The existing example checks are in `examples/docs/components/events-and-hooks/hook-errors.test.ts` and `trace-sinks.test.ts`; neither covers `onSelectedToolPlan`.
 
 </details>
 

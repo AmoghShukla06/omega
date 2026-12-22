@@ -4,8 +4,8 @@
   "docs": {
     "examples/cookbook/25-multi-tenant-memory/README.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9722": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/runtime.ts:9725": [{ "text": "// action, and whether it produced new progress. A proposed exploration (low learning progress", "sha": "8ef783d17213" }],
+      "packages/core/src/runtime.ts:9779": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:9782": [{ "text": "// action, and whether it produced new progress. A proposed exploration (low learning progress", "sha": "8ef783d17213" }],
       "packages/core/src/types.ts:1506-1510": [{ "text": "/**", "sha": "d30d60b6af2e" }],
       "packages/memory/src/memory-deletion.ts:120-124": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "04d63b521d7c" }],
       "packages/memory/src/memory-deletion.ts:120-218": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "843a6206bc8a" }],
@@ -13,11 +13,11 @@
       "packages/memory/src/memory-deletion.ts:194": [{ "text": "readonly cascadedLinkIds: string[];", "sha": "3d73a4d4d12e" }],
       "packages/memory/src/memory-deletion.ts:721-738": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:11344-11370": [{ "text": "if (Array.isArray(object)) {", "sha": "05a23a134484" }],
-      "packages/memory/src/stores/memory.ts:12901-12952": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
-      "packages/memory/src/stores/memory.ts:13147-13152": [{ "text": "/** The caller's workspace id. Needed to see `workspace`-scoped records. */", "sha": "8ac40cdd4b77" }],
-      "packages/memory/src/stores/memory.ts:13169-13221": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
-      "packages/memory/src/stores/memory.ts:3647-3700": [{ "text": "if (this.embedder === undefined) {", "sha": "2c303726a9f4" }]
+      "packages/memory/src/stores/memory.ts:11351-11377": [{ "text": "if (Array.isArray(object)) {", "sha": "05a23a134484" }],
+      "packages/memory/src/stores/memory.ts:12908-12959": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
+      "packages/memory/src/stores/memory.ts:13154-13159": [{ "text": "/** The caller's workspace id. Needed to see `workspace`-scoped records. */", "sha": "8ac40cdd4b77" }],
+      "packages/memory/src/stores/memory.ts:13176-13228": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
+      "packages/memory/src/stores/memory.ts:3654-3707": [{ "text": "if (this.embedder === undefined) {", "sha": "2c303726a9f4" }]
     }
   }
 }

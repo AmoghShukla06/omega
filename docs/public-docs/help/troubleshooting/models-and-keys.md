@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1417-1480`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1482-1489`).
+The order and the message: `packages/cli/src/connect/backend.ts:1049-1084`, `packages/cli/src/connect/backend.ts:1158`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1482-1489`).
 
 </details>
 
@@ -285,7 +285,7 @@ Provider unavailable: No Vertex service-account credential found. Set one of OME
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/vertex-backend.ts:41`, `packages/cli/src/chat/vertex-backend.ts:47`, `packages/cli/src/chat/vertex-backend.ts:69-78`.
+`packages/cli/src/chat/vertex-backend.ts:43`, `packages/cli/src/chat/vertex-backend.ts:49`, `packages/cli/src/chat/vertex-backend.ts:92-101`.
 
 </details>
 
@@ -311,7 +311,7 @@ omega chat: this directory is running REDUCED (directory trust), so commands and
 
 <details><summary>Source</summary>
 
-The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:346-372`, `packages/cli/src/chat/backend-resolution.ts:170-178`, `packages/cli/src/chat/vertex-backend.ts:111-113`. The recall opt-in: `packages/cli/src/model-resolver.ts:170-187`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:199-209`, `packages/cli/src/model-resolver.ts:260-282`.
+The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:346-372`, `packages/cli/src/chat/backend-resolution.ts:170-178`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:170-187`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:199-209`, `packages/cli/src/model-resolver.ts:260-282`.
 
 </details>
 
@@ -339,7 +339,7 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1477-1478`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1487-1488`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
 
 </details>
 

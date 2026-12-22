@@ -10,7 +10,7 @@
       "packages/core/src/harness-os/sdk/types.ts:284-289": [{ "text": "/**", "sha": "4d69d17c7587" }],
       "packages/core/src/runtime.ts:1693-1701": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:1786-1795": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
-      "packages/core/src/runtime.ts:2102-2113": [{ "text": "*", "sha": "b91144dfd763" }]
+      "packages/core/src/runtime.ts:2108-2119": [{ "text": "*", "sha": "b91144dfd763" }]
     }
   }
 }

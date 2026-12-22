@@ -154,7 +154,7 @@ A denied call never reaches the server. It comes back to the model as a failed t
 
 <details><summary>Source</summary>
 
-Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:11240-11256`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:10355-10393`, `packages/core/src/runtime.ts:10461-10477`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:64-74`.
+Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:11793-11809`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:10912-10949`, `packages/core/src/runtime.ts:11018-11034`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:64-74`.
 
 </details>
 

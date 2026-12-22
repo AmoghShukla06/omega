@@ -84,7 +84,7 @@ This is the message the model received when the session above asked "What is lef
 
 <details><summary>Source</summary>
 
-`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:316-344`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2305` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:9164`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:354` and `:256`.
+`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:316-344`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2344` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:9641`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:354` and `:256`.
 
 </details>
 
@@ -151,7 +151,7 @@ The project cannot loosen five things:
 
 <details><summary>Source</summary>
 
-The two paths and the load are `packages/cli/src/chat/config.ts:571-803`, and the merge with its floors is `mergeChatConfigs`, `packages/cli/src/chat/config.ts:846-955`. Config values become launch flags only where no flag was given: `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:989-1063`. `"memoryBlocks": false` becomes `--no-memory-blocks` for `omega chat` alone: `augmentChatArgsWithMemoryBlocksConfig`, `packages/cli/src/chat/memory-block-flag.ts:14-16`. The version stamp is `migrateProjectChatConfigFile`, `packages/cli/src/chat/config.ts:814-844`.
+The two paths and the load are `packages/cli/src/chat/config.ts:571-802`, and the merge with its floors is `mergeChatConfigs`, `packages/cli/src/chat/config.ts:845-962`. Config values become launch flags only where no flag was given: `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:996-1070`. `"memoryBlocks": false` becomes `--no-memory-blocks` for `omega chat` alone: `augmentChatArgsWithMemoryBlocksConfig`, `packages/cli/src/chat/memory-block-flag.ts:14-16`. The version stamp is `migrateProjectChatConfigFile`, `packages/cli/src/chat/config.ts:813-843`.
 
 </details>
 
@@ -398,7 +398,7 @@ Other commands that shape answers for the session:
 
 <details><summary>Source</summary>
 
-The config keys are `ChatConfig`, `ChatTerminalPreferencesConfig` and `ChatBrowserConfig`, `packages/cli/src/chat/config.ts:101-194`, parsed at `packages/cli/src/chat/config.ts:412-564` and `packages/cli/src/chat/config.ts:1358-1386`. The title seeds the session title at `packages/cli/src/chat/operator-state.ts:268-270`. `preactionDeny` becomes the default-deny authorizer at `packages/cli/src/chat/omega-runtime.ts:491-503`. Notification settings are `NotifySettings`, `packages/cli/src/chat/notify-sinks.ts:39-47`. Full-screen preferences are `TuiPreferences`, `packages/cli/src/chat/tui/preferences.ts:32-61`. `backgrounds` is filled at `packages/cli/src/chat/tui/terminal-background.ts:67-76` and `packages/cli/src/chat/tui/terminal-background.ts:283-296`, and read when the query gets no answer and `COLORFGBG` says nothing at `packages/cli/src/chat/tui/terminal-background.ts:229-244`. Every file above resolves its directory through `connectHomeDir`, `packages/cli/src/connect/store.ts:162-197`: `packages/cli/src/chat/config.ts:571-573`, `packages/cli/src/chat/notify-sinks.ts:63-65`, `packages/cli/src/chat/tui/preferences.ts:105-107` and `packages/cli/src/chat/tui/keymap.ts:134-136`. Effort and the fast tier reach the model request through `createChatReasoningEffortProvider`, `packages/cli/src/chat/reasoning-effort-provider.ts:48-82`. The levels and fast tier of a model come from `chatModelEffortProfile`, `packages/cli/src/chat/model-effort-profile.ts:378-398`, and `/effort`, `/fast` and `/config effort=|fast=` write through `packages/cli/src/chat/operator-effort-selection.ts:57-144`.
+The config keys are `ChatConfig`, `ChatTerminalPreferencesConfig` and `ChatBrowserConfig`, `packages/cli/src/chat/config.ts:101-194`, parsed at `packages/cli/src/chat/config.ts:412-564` and `packages/cli/src/chat/config.ts:1377-1405`. The title seeds the session title at `packages/cli/src/chat/operator-state.ts:268-270`. `preactionDeny` becomes the default-deny authorizer at `packages/cli/src/chat/omega-runtime.ts:491-503`. Notification settings are `NotifySettings`, `packages/cli/src/chat/notify-sinks.ts:39-47`. Full-screen preferences are `TuiPreferences`, `packages/cli/src/chat/tui/preferences.ts:32-61`. `backgrounds` is filled at `packages/cli/src/chat/tui/terminal-background.ts:67-76` and `packages/cli/src/chat/tui/terminal-background.ts:283-296`, and read when the query gets no answer and `COLORFGBG` says nothing at `packages/cli/src/chat/tui/terminal-background.ts:229-244`. Every file above resolves its directory through `connectHomeDir`, `packages/cli/src/connect/store.ts:168-203`: `packages/cli/src/chat/config.ts:571-573`, `packages/cli/src/chat/notify-sinks.ts:63-65`, `packages/cli/src/chat/tui/preferences.ts:105-107` and `packages/cli/src/chat/tui/keymap.ts:134-136`. Effort and the fast tier reach the model request through `createChatReasoningEffortProvider`, `packages/cli/src/chat/reasoning-effort-provider.ts:48-82`. The levels and fast tier of a model come from `chatModelEffortProfile`, `packages/cli/src/chat/model-effort-profile.ts:378-398`, and `/effort`, `/fast` and `/config effort=|fast=` write through `packages/cli/src/chat/operator-effort-selection.ts:57-144`.
 
 </details>
 
@@ -414,7 +414,7 @@ The docs tests check the first three and the last one.
 
 <details><summary>Source</summary>
 
-Parse failures become warnings at `packages/cli/src/chat/config.ts:238-271`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:1077-1102`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:165-196`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
+Parse failures become warnings at `packages/cli/src/chat/config.ts:238-271`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:1084-1109`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:165-196`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
 
 </details>
 

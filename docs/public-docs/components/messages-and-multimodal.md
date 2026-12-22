@@ -387,7 +387,7 @@ The test checks that the second run sends the tool turn back to OpenAI as a `fun
 
 <details><summary>Source</summary>
 
-The transcript starts with one system message built from the instructions, then `history`, then the input: `packages/core/src/runtime.ts:10654-10660`. It is returned as `messages`: `packages/core/src/runtime.ts:9824`. The Responses API route joins every system message into `instructions`: `packages/core/src/models.ts:8258-8266`, `packages/core/src/models.ts:8343`. The token estimate: `packages/core/src/context-budget.ts:37-52`.
+The transcript starts with one system message built from the instructions, then `history`, then the input: `packages/core/src/runtime.ts:11212-11216`. It is returned as `messages`: `packages/core/src/runtime.ts:10281`. The Responses API route joins every system message into `instructions`: `packages/core/src/models.ts:8258-8266`, `packages/core/src/models.ts:8343`. The token estimate: `packages/core/src/context-budget.ts:37-52`.
 
 </details>
 
@@ -438,7 +438,7 @@ An agent's `modalities` list (`["text"]` by default) only declares what it handl
 
 <details><summary>Source</summary>
 
-What each provider supports: `packages/core/src/models.ts:1120-1123`, `packages/core/src/models.ts:2363-2364`, `packages/core/src/models.ts:4482-4483`. The refusal: `packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:7620-7640`. Anthropic's file parts: `packages/core/src/models.ts:5873-5906`. OpenAI's: `packages/core/src/models.ts:8408-8421`. The agent's modalities: `packages/core/src/types.ts:1137-1143`, `packages/core/src/runtime.ts:5283`, `packages/core/src/agent-contract.ts:980-1005`.
+What each provider supports: `packages/core/src/models.ts:1120-1123`, `packages/core/src/models.ts:2363-2364`, `packages/core/src/models.ts:4482-4483`. The refusal: `packages/core/src/runtime.ts:10547-10550`, `packages/core/src/models.ts:7620-7640`. Anthropic's file parts: `packages/core/src/models.ts:5873-5906`. OpenAI's: `packages/core/src/models.ts:8408-8421`. The agent's modalities: `packages/core/src/types.ts:1137-1143`, `packages/core/src/runtime.ts:5448`, `packages/core/src/agent-contract.ts:980-1005`.
 
 </details>
 
@@ -689,7 +689,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 
 <details><summary>Source</summary>
 
-`emitMedia` and the per-run budget: `packages/core/src/types.ts:1763-1772`, `packages/core/src/tools.ts:60-74`, `packages/core/src/tools.ts:344-454`, `packages/core/src/runtime.ts:1730-1739`, `packages/core/src/runtime.ts:3873-3874`. Eviction of `"recent"` media: `packages/core/src/types.ts:2013-2022`, `packages/core/src/tool-media-window.ts:57-89`, `packages/core/src/tool-media-window.ts:152-171`; media an `afterTool` middleware returns takes its call's place: `packages/core/src/runtime.ts:8490`, `packages/core/src/tool-media-window.ts:92-151`. The media joins the tool message: `packages/core/src/runtime.ts:8641-8649`. Which providers carry it, and the placeholder: `packages/core/src/model-provider-media.ts:10-109`. The cloud routes that get the image bridge: `packages/core/src/model-registry/transport-flags.ts:146-168`. Tools hidden from a route that cannot carry their media: `packages/core/src/runtime.ts:4812-4816`.
+`emitMedia` and the per-run budget: `packages/core/src/types.ts:1763-1772`, `packages/core/src/tools.ts:60-74`, `packages/core/src/tools.ts:344-454`, `packages/core/src/runtime.ts:1730-1739`, `packages/core/src/runtime.ts:3906-3907`. Eviction of `"recent"` media: `packages/core/src/types.ts:2013-2022`, `packages/core/src/tool-media-window.ts:57-89`, `packages/core/src/tool-media-window.ts:152-171`; media an `afterTool` middleware returns takes its call's place: `packages/core/src/runtime.ts:8523`, `packages/core/src/tool-media-window.ts:92-151`. The media joins the tool message: `packages/core/src/runtime.ts:8698-8706`. Which providers carry it, and the placeholder: `packages/core/src/model-provider-media.ts:10-109`. The cloud routes that get the image bridge: `packages/core/src/model-registry/transport-flags.ts:146-168`. Tools hidden from a route that cannot carry their media: `packages/core/src/runtime.ts:4845-4849`.
 
 </details>
 
@@ -705,7 +705,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:1120-1123`, `packages/core/src/tools.ts:745-779`, `packages/core/src/tools.ts:893-903`, `packages/core/src/tools.ts:344-454`, `packages/core/src/models.ts:5873-5906`.
+`packages/core/src/runtime.ts:10547-10550`, `packages/core/src/models.ts:1120-1123`, `packages/core/src/tools.ts:745-779`, `packages/core/src/tools.ts:893-903`, `packages/core/src/tools.ts:344-454`, `packages/core/src/models.ts:5873-5906`.
 
 </details>
 

@@ -52,7 +52,7 @@ The most human-shaped code, the activation store, is used by the embodied-memory
 
 <details><summary>Source</summary>
 
-The hybrid ranking law: `packages/memory/src/stores/memory.ts:14996-15012`. The team-memory gate's recall: `packages/memory/src/service/gate.ts:1-20`. The activation store's own description: `packages/core/src/brain-memory.ts:1-35`.
+The hybrid ranking law: `packages/memory/src/stores/memory.ts:15003-15019`. The team-memory gate's recall: `packages/memory/src/service/gate.ts:1-20`. The activation store's own description: `packages/core/src/brain-memory.ts:1-35`.
 
 </details>
 
@@ -117,7 +117,7 @@ The embedding side travels with the text: `packages/memory/src/embedding.ts:40-6
 
 <details><summary>Source</summary>
 
-`MemoryKind`: `packages/memory/src/types.ts:281`. The event kinds: `packages/memory/src/event-log/types.ts:17-25`. The kind boost defaults to 0: `packages/memory/src/stores/memory.ts:14996`.
+`MemoryKind`: `packages/memory/src/types.ts:281`. The event kinds: `packages/memory/src/event-log/types.ts:17-25`. The kind boost defaults to 0: `packages/memory/src/stores/memory.ts:15003`.
 
 </details>
 
@@ -141,7 +141,7 @@ Recorded on 2026-08-08: HUMAN-MEMORY-GIST-2026-08-08.md.
 
 <details><summary>Source</summary>
 
-The gist text and rescue: `packages/memory/src/memory-gist.ts:81`, `packages/memory/src/memory-gist.ts:162`, `packages/memory/src/memory-gist.ts:200`, `packages/memory/src/memory-gist.ts:291`; the side index: `packages/memory/src/stores/memory.ts:518-532`. The evidence classes and weights: `packages/memory/src/read/decay.ts:51-56`, `packages/memory/src/read/decay.ts:71-82`.
+The gist text and rescue: `packages/memory/src/memory-gist.ts:81`, `packages/memory/src/memory-gist.ts:162`, `packages/memory/src/memory-gist.ts:200`, `packages/memory/src/memory-gist.ts:291`; the side index: `packages/memory/src/stores/memory.ts:529-543`. The evidence classes and weights: `packages/memory/src/read/decay.ts:51-56`, `packages/memory/src/read/decay.ts:71-82`.
 
 </details>
 
@@ -157,7 +157,7 @@ A run over all of LoCoMo shows what one sleep would do. The semantic pass, which
 
 <details><summary>Source</summary>
 
-The rule against laundering: `packages/memory/src/mgmt/consolidation.ts:15`; the similarity threshold: `packages/memory/src/mgmt/consolidation.ts:71`. The runner and daemon, default off: `packages/core/src/memory-rest-cycle-runner.ts:1-20`, `packages/core/src/sleep-daemon.ts:1-20`. The CLI's dry run, and its apply to the `--store` file only after `--approved-by`: `packages/cli/src/memory-command.ts:1593-1629`, `packages/cli/src/memory-rest-cycle-apply.ts:36-60`.
+The rule against laundering: `packages/memory/src/mgmt/consolidation.ts:15`; the similarity threshold: `packages/memory/src/mgmt/consolidation.ts:71`. The runner and daemon, default off: `packages/core/src/memory-rest-cycle-runner.ts:1-20`, `packages/core/src/sleep-daemon.ts:1-20`. The CLI's dry run, and its apply to the `--store` file only after `--approved-by`: `packages/cli/src/memory-command.ts:1625-1661`, `packages/cli/src/memory-rest-cycle-apply.ts:36-60`.
 
 </details>
 

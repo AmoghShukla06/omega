@@ -4,8 +4,8 @@
   "docs": {
     "examples/cookbook/03-cli-spec-agent/README.md": {
       "packages/cli/src/chat/backend-resolution.ts:164-177": [{ "text": "", "sha": "c22bd65d162d" }],
-      "packages/cli/src/chat/vertex-backend.ts:63-93": [{ "text": "export async function resolveVertexChatBackend(", "sha": "9f5f64719723" }],
-      "packages/cli/src/chat/vertex-backend.ts:94-100": [{ "text": "const provider = createVertexGeminiStreamingProvider({", "sha": "f81ffdec0f38" }],
+      "packages/cli/src/chat/vertex-backend.ts:117-125": [{ "text": "const provider = createVertexGeminiStreamingProvider({", "sha": "feddfba13925" }],
+      "packages/cli/src/chat/vertex-backend.ts:67-116": [{ "text": "export async function resolveVertexChatBackend(", "sha": "9fa283eca4b1" }],
       "packages/cli/src/cli-main.ts:1472-1489": [{ "text": "", "sha": "ce015b2505c7" }],
       "packages/cli/src/cli-main.ts:1691": [{ "text": "const runStorePath = valueAfter(args, \"--run-store\") ?? \".omega/runs.json\";", "sha": "ab08f83f7b4f" }],
       "packages/cli/src/cli-main.ts:1915": [{ "text": "}", "sha": "d10b36aa74a5" }],

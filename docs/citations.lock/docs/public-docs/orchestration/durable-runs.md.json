@@ -6,8 +6,8 @@
       "packages/cli/src/cli-main.ts:1403-1406": [{ "text": "}", "sha": "7d8fcd7d4465" }],
       "packages/cli/src/cli-main.ts:1455": [{ "text": "return;", "sha": "8beaabe25ab7" }],
       "packages/cli/src/cli-main.ts:1547-1573": [{ "text": "if (evalArgs === undefined || evalFlags.evalMaxTurnsRefused(evalArgs)) return; // a bad --max-turns: exit 2 with code, cause and Next", "sha": "1c1b52dd7396" }],
-      "packages/cli/src/cli-main.ts:5888": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/cli-main.ts:5889-6004": [{ "text": "", "sha": "3bacadddaaf8" }],
+      "packages/cli/src/cli-main.ts:5914": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/cli-main.ts:7710-7788": [{ "text": ": resumeRecord?.branchId !== undefined", "sha": "3fa71605d5ec" }],
       "packages/cli/src/cli-main.ts:8817": [{ "text": "const failingJudges = (evalCaseJudgedFailure(caseResult)?.judgeResults ?? []).filter((judge) => !judge.passed && judge.required); // an errored run was not judged", "sha": "bb29e62a5f51" }],
       "packages/cli/src/cli-main.ts:8833": [{ "text": "}", "sha": "d10b36aa74a5" }],
@@ -55,7 +55,7 @@
       "packages/core/src/runs.ts:746-1538": [{ "text": "export class DurableRunController {", "sha": "9c1689b66626" }],
       "packages/core/src/runs.ts:766-789": [{ "text": "constructor(options: DurableRunControllerOptions) {", "sha": "abc6e5b80ce8" }],
       "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }, { "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
-      "packages/core/src/sqlite.ts:1572-1750": [{ "text": "export class SqliteDurableRunStore implements DurableRunStore {", "sha": "c8274177af7a" }],
+      "packages/core/src/sqlite.ts:1561-1739": [{ "text": "export class SqliteDurableRunStore implements DurableRunStore {", "sha": "c8274177af7a" }],
       "packages/core/src/store-encryption.ts:100-109": [{ "text": "/** True unless `OMEGA_STORE_ENCRYPTION` is `off`. */", "sha": "8082958732c3" }],
       "packages/core/src/store-encryption.ts:122-203": [{ "text": "export function encodeStoreText(plaintext: string, context: StoreCodecContext): string {", "sha": "c7b36f5bb8b9" }],
       "packages/core/src/store-encryption.ts:257-354": [{ "text": "function resolveStoreKey(env: Env, create: boolean): Buffer | undefined {", "sha": "f7f4d4ab66ca" }]
