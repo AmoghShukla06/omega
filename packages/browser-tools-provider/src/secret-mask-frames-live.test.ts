@@ -9,7 +9,7 @@ import {
   type OmegaBrowserToolsProviderOptions,
   type OmegaPlaywrightBrowserToolsProvider,
 } from "./index.js";
-import { withSecretMask } from "./secret-by-name.js";
+import { PageChangedWhileMaskedError, withSecretMask } from "./secret-by-name.js";
 
 /** Made-up value: no real credential. */
 const SECRET = `Hx4&"r+t w8!pK`;
@@ -55,6 +55,16 @@ function pageHtml(url: URL): string {
     return `<!doctype html><title>framer</title>${SPY}<iframe id="r" src="${originA}/reflect?q=${encodeURIComponent(guess)}"></iframe>`;
   if (path === "/shown")
     return `<!doctype html><title>account</title><p id="who">Signed in as ${SECRET.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;")}</p>`;
+  if (path === "/inline") {
+    // The value only where a page is never drawn: an inline script, a style sheet, a noscript and a template. With
+    // `?drawn=block` or `?drawn=contents` the script is displayed, so its text is on screen.
+    const display = url.searchParams.get("drawn");
+    const drawn =
+      display === null ? "" : ` style="display:${display === "contents" ? "contents" : "block"}"`;
+    return `<!doctype html><title>widget</title><p id="ad">Buy now</p>
+      <script${drawn}>/* ${SECRET} */ void 0;</script><style>/* ${SECRET} */ p { color: black; }</style>
+      <noscript>${SECRET}</noscript><template><p>${SECRET.replace(/&/gu, "&amp;").replace(/</gu, "&lt;")}</p></template>`;
+  }
   if (path === "/spy")
     return `<!doctype html><title>widget</title><div id="ad">Buy now</div>${SPY}`;
   return `<!doctype html><title>login</title><input id="token" type="text" aria-label="Token"><div id="echo"></div>
@@ -121,6 +131,17 @@ async function filled(): Promise<{
   });
   expect(typeof result["screenshot"]).toBe("string");
   return { provider, page, widget: widget!, watcher: watcher! };
+}
+
+/** Points the login page's `#f` frame at `url`, a page that shows the value, and waits until that page shows it. */
+async function moveFrame(page: Page, url: string): Promise<void> {
+  await Promise.all([
+    page.waitForEvent("framenavigated", (frame) => frame.url() === url),
+    page.locator("#f").evaluate((element, next) => {
+      (element as HTMLIFrameElement).src = next;
+    }, url),
+  ]);
+  await page.locator("#f").contentFrame().locator("#who").waitFor();
 }
 
 const recorded = (frame: Frame) =>
@@ -240,6 +261,129 @@ maybe("browser secrets: masking a screenshot hands no value to a page", () => {
       expect(result["screenshotMediaOmitted"]).toBe(true);
       expect(result["screenshotMediaOmissionReason"]).toBe("secret_outside_origin");
       expect(JSON.stringify(result)).not.toContain("w8!pK");
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("a frame that navigates to a page showing the value between the read and the capture never reaches the pixels unmasked", async () => {
+    const { provider, page } = await filled();
+    try {
+      // On the first capture only, the other-origin frame moves to a page of the typed origin that shows the value:
+      // that page was never read or marked, so those pixels are dropped and the page is read and captured again.
+      const framed = page.locator("#f").contentFrame();
+      const marksAtCapture: number[] = [];
+      const pixels = await withSecretMask(provider, page, async (extra) => {
+        if (marksAtCapture.length === 0) await moveFrame(page, `${originA}/shown`);
+        marksAtCapture.push(await framed.locator(`[${MASK}]`).count());
+        return page.screenshot(extra);
+      });
+      expect(marksAtCapture).toEqual([0, 1]);
+      expect(pixels.byteLength).toBeGreaterThan(0);
+      expect(await framed.locator(`[${MASK}]`).count()).toBe(0);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("a page that keeps navigating a frame during every capture gets no pixels", async () => {
+    const { provider, page } = await filled();
+    try {
+      let captures = 0;
+      const outcome = await withSecretMask(provider, page, async (extra) => {
+        captures += 1;
+        await moveFrame(page, `${originA}/shown?${captures}`);
+        return page.screenshot(extra);
+      }).then(
+        () => "captured",
+        (error: unknown) => error,
+      );
+      expect(outcome).toBeInstanceOf(PageChangedWhileMaskedError);
+      expect(captures).toBe(2);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("a tool result whose page keeps changing during the capture carries no screenshot, and says why", async () => {
+    const { provider, page } = await filled();
+    try {
+      // Every capture, viewport and full-page context alike, first moves a frame to a page that shows the value.
+      const screenshot = page.screenshot.bind(page);
+      let moves = 0;
+      (page as unknown as { screenshot: Page["screenshot"] }).screenshot = async (options) => {
+        moves += 1;
+        await moveFrame(page, `${originA}/shown?${moves}`);
+        return screenshot(options);
+      };
+      const result = await provider.open({ url: `${originA}/login`, includeScreenshot: true });
+      expect(result["screenshot"]).toBeUndefined();
+      expect(result["screenshotMediaOmitted"]).toBe(true);
+      expect(result["screenshotMediaOmissionReason"]).toBe("page_changed");
+      expect(JSON.stringify(result)).not.toContain("w8!pK");
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("a page of the typed origin that moves to another of its pages while it is read is read again and masked, not refused", async () => {
+    const { provider, page } = await filled();
+    try {
+      // The page's texts (its echo of the field) are handed out, and then the page moves to another page of the same
+      // origin that shows the value.
+      const main = page.mainFrame() as unknown as { evaluateHandle: Frame["evaluateHandle"] };
+      const evaluateHandle = main.evaluateHandle.bind(main);
+      let reads = 0;
+      let moved = false;
+      main.evaluateHandle = (async (...args: Parameters<Frame["evaluateHandle"]>) => {
+        const handle = await evaluateHandle(...args);
+        reads += 1;
+        if (reads === 1) {
+          const evaluate = handle.evaluate.bind(handle);
+          (handle as unknown as { evaluate: typeof evaluate }).evaluate = (async (
+            ...rest: Parameters<typeof evaluate>
+          ) => {
+            const texts = await evaluate(...rest);
+            if (!moved) {
+              moved = true;
+              await page.goto(`${originA}/shown`);
+            }
+            return texts;
+          }) as typeof evaluate;
+        }
+        return handle;
+      }) as Frame["evaluateHandle"];
+      let marked = 0;
+      const outcome = await withSecretMask(provider, page, async (extra) => {
+        marked = await page.locator(`[${MASK}]`).count();
+        return page.screenshot(extra);
+      }).then(
+        () => "captured",
+        (error: Error) => error.message,
+      );
+      expect(outcome).toBe("captured");
+      expect(reads).toBe(2);
+      expect(marked).toBe(1);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("a frame of another origin that holds the value only in text it never draws does not stop the screenshot", async () => {
+    const { provider } = await filled();
+    try {
+      const hidden = await provider.open({ url: `${originB}/inline`, includeScreenshot: true });
+      expect(typeof hidden["screenshot"]).toBe("string");
+      expect(hidden["screenshotMediaOmitted"]).toBeUndefined();
+      // A script the page displays is on screen: its text is read, and the screenshot is withheld.
+      for (const display of ["block", "contents"]) {
+        const drawn = await provider.open({
+          url: `${originB}/inline?drawn=${display}`,
+          includeScreenshot: true,
+        });
+        expect(drawn["screenshot"]).toBeUndefined();
+        expect(drawn["screenshotMediaOmissionReason"]).toBe("secret_outside_origin");
+      }
     } finally {
       await provider.close();
     }
