@@ -21,7 +21,15 @@ export interface TrustEnterHold {
 }
 
 export function createTrustEnterHold(): TrustEnterHold {
-  let hold: { readonly kept: string; readonly timer: ReturnType<typeof setInterval>; sinceEnter: number; sinceClose: number; tickedAt: number } | undefined;
+  let hold:
+    | {
+        readonly kept: string;
+        readonly timer: ReturnType<typeof setInterval>;
+        sinceEnter: number;
+        sinceClose: number;
+        tickedAt: number;
+      }
+    | undefined;
   const end = (): void => {
     clearInterval(hold?.timer);
     hold = undefined;
@@ -52,6 +60,6 @@ export function createTrustEnterHold(): TrustEnterHold {
       hold.sinceEnter = 0;
       return true;
     },
-    end
+    end,
   };
 }

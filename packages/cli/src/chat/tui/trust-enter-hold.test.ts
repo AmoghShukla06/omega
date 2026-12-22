@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTrustEnterHold, TRUST_ENTER_HOLD_MS, TRUST_ENTER_REPEAT_MS } from "./trust-enter-hold.js";
+import {
+  createTrustEnterHold,
+  TRUST_ENTER_HOLD_MS,
+  TRUST_ENTER_REPEAT_MS,
+} from "./trust-enter-hold.js";
 
 describe("the Enter that answered the trust card", () => {
   beforeEach(() => void vi.useFakeTimers());
