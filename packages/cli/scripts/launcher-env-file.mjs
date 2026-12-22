@@ -49,7 +49,8 @@ const sessionDir = path.join(__dirname, '.omega-sessions');
 const sessionMarker = path.join(sessionDir, String(process.pid));
 try {
   fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(sessionMarker, '', { flag: 'wx', mode: 0o600 });
+  // No other live process has this pid, so a marker already here was left by a killed one; empty it.
+  fs.writeFileSync(sessionMarker, '', { mode: 0o600 });
 } catch {}
 const cleanupSession = () => { try { fs.unlinkSync(sessionMarker); } catch {} };
 process.once('exit', cleanupSession);
@@ -158,6 +159,9 @@ if (proxyVersionSupported && proxyConfigured && !proxyAlreadyEnabled) {
     env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
     stdio: 'inherit',
   });
+  // This process now only waits, and the Omega it started writes a marker of its own. Naming the process that started
+  // this one tells the updater so (src/update/package-manager-update.ts).
+  try { fs.writeFileSync(sessionMarker, String(process.ppid)); } catch {}
   const handlers = new Map();
   for (const signal of ['SIGTERM', 'SIGHUP']) {
     const handler = () => child.kill(signal);

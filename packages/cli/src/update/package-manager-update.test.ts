@@ -24,6 +24,7 @@ import {
   defaultRunStep,
   homebrewKegOf,
   otherBundleProcesses,
+  waitForLauncherExit,
   otherInstallProcesses,
   runPackageManagerUpdate,
   type PackageManagerInstall,
@@ -541,6 +542,43 @@ describe("the launch refresh on a global npm install", () => {
       expect(otherBundleProcesses(installDir, "win32")).toEqual([other.pid]);
       expect(otherBundleProcesses(installDir, process.platform, other.pid!)).toEqual([]);
     } finally {
+      other.kill();
+    }
+  });
+
+  it("behind a proxy, waits for the process that started its own launcher, and does not count that launcher", async () => {
+    const installDir = path.join(npmInstall().root, "bundle");
+    const markers = path.join(installDir, ".omega-sessions");
+    mkdirSync(markers, { recursive: true });
+    const starter = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], {
+      stdio: "ignore",
+    });
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], {
+      stdio: "ignore",
+    });
+    try {
+      // The launcher waiting above this process, and another session's launcher waiting above its own Omega.
+      writeFileSync(path.join(markers, String(process.ppid)), String(starter.pid));
+      writeFileSync(path.join(markers, String(other.pid)), String(starter.pid));
+      expect(otherBundleProcesses(installDir)).toEqual([other.pid]);
+
+      const soon = (): Promise<string> =>
+        Promise.race([
+          waitForLauncherExit(installDir).then(() => "done"),
+          new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 300)),
+        ]);
+      expect(await soon()).toBe("waiting");
+      const gone = new Promise((resolve) => starter.once("exit", resolve));
+      starter.kill();
+      await gone;
+      expect(await soon()).toBe("done");
+
+      // An empty marker is a running Omega, such as the chat that started this update: it is waited for and counted.
+      writeFileSync(path.join(markers, String(process.ppid)), "");
+      expect(await soon()).toBe("waiting");
+      expect(otherBundleProcesses(installDir)).toContain(process.ppid);
+    } finally {
+      starter.kill();
       other.kill();
     }
   });
