@@ -341,7 +341,7 @@ A 5xx, 408, 409, 429, a timeout or a network error is an outage: it trips the br
 
 <details><summary>Source</summary>
 
-The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:323-341`, `packages/core/src/model-retry.ts:692-694`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
+The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
 
 </details>
 

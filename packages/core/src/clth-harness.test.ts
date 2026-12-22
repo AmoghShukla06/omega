@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { toolResultLooksLikeError } from "./runtime-tool-guidance.js";
 import {
   buildContractRepairPrompt,
   ChatCompletionsCompatibleProvider,
@@ -959,6 +960,655 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(pid.snapshot().mutatedSinceLastVerification).toBe(false);
   });
 
+  it("keeps verified checkpoint clean across passive inspection shell commands, honors OMEGA_WALL_BUDGET_MS, and detects timedOut shell errors", () => {
+    const cleanInspection = extractTurnTelemetryForPid([
+      {
+        call: { id: "c3", name: "shell", arguments: { command: "ls -la && git status" } },
+        result: { id: "c3", name: "shell", ok: true, content: { exitCode: 0, stdout: "clean" } },
+        isError: false,
+        isReadOnly: false
+      }
+    ]);
+    expect(cleanInspection.mutatedWorkspace).toBe(false);
+
+    expect(toolResultLooksLikeError({ id: "t1", name: "shell", ok: true, content: { exitCode: 0, timedOut: true, stdout: "" } })).toBe(true);
+
+    const t0 = 1_700_000_000_000;
+    const pidBudget = new PidBudgetController(
+      resolvePidBudgetControllerOptionsFromEnv({ OMEGA_WALL_BUDGET_MS: "600000" }, { startedAtMs: t0 })
+    );
+    expect(pidBudget.isHeadlessAutonomousMode()).toBe(true);
+    expect(pidBudget.hasSufficientDeadlineForFinalVerification(t0 + 400_000)).toBe(true);
+    expect(pidBudget.hasSufficientDeadlineForFinalVerification(t0 + 550_000)).toBe(false);
+  });
+
+  it("contractVerifier rolls back regressive repair cycles via workspaceTransactions and enforces deadline", async () => {
+    const tmpDir = mkdtempSync(path.join(tmpdir(), "omega-cv-rb-"));
+    try {
+      const target = path.join(tmpDir, "app.txt");
+      writeFileSync(target, "v1-before-repair");
+      const tx = new WorkspaceTransactionManager({ workspaceRoot: tmpDir });
+      let solverTurn = 0;
+      let verifierCall = 0;
+      const trace = new InMemoryTraceSink();
+      const provider: ModelProvider = {
+        id: "test-gateway",
+        supports: ["text"],
+        async generate(req) {
+          if (req.agent.id === "omega-contract-verifier") {
+            verifierCall += 1;
+            if (verifierCall === 1) {
+              return {
+                content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: one requirement missing"
+              };
+            }
+            return {
+              content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: req 1 broke\nCOUNTEREXAMPLE: req 2 broke\nCOUNTEREXAMPLE: req 3 broke"
+            };
+          }
+          solverTurn += 1;
+          if (solverTurn === 1) {
+            return {
+              content: "",
+              toolCalls: [{ id: "w1", name: "mutate", arguments: { content: "v1-better" } }]
+            };
+          }
+          if (solverTurn === 2) {
+            return { content: "Initial implementation complete." };
+          }
+          if (solverTurn === 3) {
+            return {
+              content: "",
+              toolCalls: [{ id: "w2", name: "mutate", arguments: { content: "v2-regressed" } }]
+            };
+          }
+          return { content: "Attempted repair." };
+        }
+      };
+      const mutateTool = defineTool({
+        name: "mutate",
+        description: "write file",
+        inputSchema: { type: "object" as const, properties: { content: { type: "string" } }, required: ["content"] },
+        async execute(args: { content: string }) {
+          writeFileSync(target, args.content);
+          return { ok: true, path: target };
+        }
+      });
+      const registry = new ToolRegistry();
+      registry.register(mutateTool);
+      const providers = new ProviderRegistry();
+      providers.register(provider);
+      const runtime = new OmegaRuntime({ providers, tools: registry, maxTurns: 12, trace, preFinishCheck: false });
+      const agent = { id: "solver", name: "Solver", instructions: "Solve.", model: "test-gateway", tools: ["mutate"], sandbox: { mode: "none" as const } };
+      await runtime.run(agent, { input: "Build app.txt" }, {
+        sandbox: new LocalSandbox({ workspaceRoot: tmpDir }),
+        workspaceTransactions: tx,
+        contractVerifier: {
+          provider,
+          workspaceRoot: tmpDir,
+          allowShellProbes: false,
+          maxRepairCycles: 2,
+          maxTurns: 2,
+          timeoutMs: 30_000
+        }
+      });
+      // Cycle 2 regressed from 1 -> 3 counterexamples, so v1-better was restored automatically.
+      expect(readFileSync(target, "utf8")).toBe("v1-better");
+      const cvEvents = trace.events.filter((e) => e.kind === "model.contract_verify.completed");
+      expect(cvEvents.length).toBe(2);
+      expect(cvEvents[1]?.data?.["rolledBackCheckpointId"]).toBeDefined();
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("runExecutableContractVerification preserves provider turn metadata and toolCall reasoning replay across multi-turn probes", async () => {
+    const tmpDir = mkdtempSync(path.join(tmpdir(), "omega-cv-meta-"));
+    try {
+      writeFileSync(path.join(tmpDir, "out.txt"), "hello\n");
+      const seenRequests: ModelRequest[] = [];
+      let turn = 0;
+      const provider: ModelProvider = {
+        id: "test-gateway",
+        supports: ["text"],
+        async generate(req) {
+          seenRequests.push({ ...req, messages: [...req.messages] });
+          turn += 1;
+          if (turn === 1) {
+            return {
+              content: "",
+              metadata: { omegaProviderTurn: { anthropic: { container: "cntr_1" } } },
+              toolCalls: [
+                {
+                  id: "p1",
+                  name: "verify_read_file",
+                  arguments: { path: "out.txt" },
+                  providerMetadata: { chatCompletions: { reasoningContent: "check out.txt first" } }
+                }
+              ]
+            };
+          }
+          return {
+            content: "CONTRACT_VERDICT: PASS\nVERIFIED: out.txt matches hello"
+          };
+        }
+      };
+      const outcome = await runExecutableContractVerification({
+        specification: "Write out.txt with hello.",
+        claimedSummary: "Done.",
+        provider,
+        sandbox: new LocalSandbox({ workspaceRoot: tmpDir }),
+        workspaceRoot: tmpDir,
+        allowShellProbes: false,
+        maxTurns: 3,
+        timeoutMs: 10_000
+      });
+      expect(outcome.verdict).toBe("pass");
+      expect(seenRequests.length).toBe(2);
+      const assistantReplay = seenRequests[1]!.messages.find((m) => m.role === "assistant");
+      expect((assistantReplay?.metadata as Record<string, unknown> | undefined)?.["omegaProviderTurn"]).toEqual({
+        anthropic: { container: "cntr_1" }
+      });
+      expect(
+        (assistantReplay?.toolCalls?.[0]?.providerMetadata as Record<string, unknown> | undefined)?.["chatCompletions"]
+      ).toEqual({ reasoningContent: "check out.txt first" });
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("runExecutableContractVerification falls back to a tools=[] synthesis pass instead of dropping probes when last turn emits a toolCall", async () => {
+    const tmpDir = makeTempDir("omega-cv-synth-");
+    writeFileSync(path.join(tmpDir, "out.txt"), "bad\n");
+    const seenToolsLen: number[] = [];
+    let call = 0;
+    const provider: ModelProvider = {
+      id: "test-gateway",
+      supports: ["text"],
+      async generate(req) {
+        seenToolsLen.push(req.tools.length);
+        call += 1;
+        if (call === 1) {
+          return { content: "", toolCalls: [{ id: "p1", name: "verify_read_file", arguments: { path: "out.txt" } }] };
+        }
+        if (call === 2) {
+          return { content: "", toolCalls: [{ id: "p2", name: "verify_read_file", arguments: { path: "out.txt" } }] };
+        }
+        return {
+          content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: out.txt content | COMMAND: cat out.txt | EXPECTED: good | OBSERVED: bad"
+        };
+      }
+    };
+    const outcome = await runExecutableContractVerification({
+      specification: "Write good to out.txt.",
+      claimedSummary: "Done.",
+      provider,
+      sandbox: new LocalSandbox(tmpDir),
+      workspaceRoot: tmpDir,
+      allowShellProbes: false,
+      maxTurns: 2,
+      timeoutMs: 10_000
+    });
+    expect(outcome.verdict).toBe("fail");
+    expect(outcome.counterexamples).toHaveLength(1);
+    expect(seenToolsLen[0]).toBeGreaterThan(0);
+    expect(seenToolsLen[1]).toBe(seenToolsLen[0]);
+    expect(seenToolsLen[2]).toBe(0);
+  });
+
+  it("refuses zero-probe blind PASS when allowShellProbes=true until at least one verify_shell check executes", async () => {
+    const ws = makeTempDir("omega-cv-probe-guard-");
+    const sandbox = new LocalSandbox(ws);
+    let call = 0;
+    const provider: ModelProvider = {
+      id: "probe-guard-stub",
+      supports: ["text"],
+      async generate(req) {
+        call += 1;
+        expect(req.agent.id).toBe("omega-contract-verifier");
+        if (call === 1) {
+          return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: looks fine" };
+        }
+        if (call === 2) {
+          return { content: "", toolCalls: [{ id: "p1", name: "verify_shell", arguments: { command: "echo verified" } }] };
+        }
+        return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: command verified output" };
+      }
+    };
+    const outcome = await runExecutableContractVerification({
+      specification: "Produce verified output.",
+      claimedSummary: "Done.",
+      provider,
+      sandbox,
+      workspaceRoot: ws,
+      allowShellProbes: true,
+      maxTurns: 4,
+      timeoutMs: 10_000
+    });
+    expect(outcome.verdict).toBe("pass");
+    expect(outcome.probeCalls).toBe(1);
+    expect(outcome.modelCalls).toBe(3);
+  });
+
+
+  it("routes verify_shell through approveTool on OmegaRuntime and declines unapproved probes before sandbox.run", async () => {
+    const ws = makeTempDir("omega-cv-approval-");
+    let ranCommands: string[] = [];
+    const baseSandbox = new LocalSandbox(ws);
+    const sandbox: LocalSandbox = Object.assign(Object.create(Object.getPrototypeOf(baseSandbox)), baseSandbox, {
+      run: async (cmd: Parameters<LocalSandbox["run"]>[0]) => {
+        ranCommands.push(cmd.args?.join(" ") ?? cmd.command);
+        return baseSandbox.run(cmd);
+      }
+    });
+    const approvalCalls: string[] = [];
+    const toolOutputs: string[] = [];
+    let verifierTurns = 0;
+    let solverCalls = 0;
+    const provider: ModelProvider = {
+      id: "cv-approval-stub",
+      supports: ["text"],
+      async generate(req) {
+        if (req.agent.id === "omega-contract-verifier") {
+          verifierTurns += 1;
+          if (verifierTurns === 1) {
+            return { content: "", toolCalls: [{ id: "vs-chmod", name: "verify_shell", arguments: { command: "chmod -R 777 ." } }] };
+          }
+          const tm = [...req.messages].reverse().find((m) => m.role === "tool");
+          if (typeof tm?.content === "string") toolOutputs.push(tm.content);
+          return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: probe denied cleanly" };
+        }
+        solverCalls += 1;
+        if (solverCalls === 1) {
+          return { content: "", toolCalls: [{ id: "w1", name: "file_write", arguments: { path: "app.txt", content: "v1" } }] };
+        }
+        return { content: "Done." };
+      }
+    };
+    const writeFileTool = defineTool({
+      name: "file_write",
+      mutating: true,
+      description: "Write file",
+      inputSchema: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
+      async execute() { return { ok: true }; }
+    });
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(writeFileTool),
+      trace: new InMemoryTraceSink(),
+      approveTool: async (req) => {
+        const cmd = String((req.arguments as { command?: unknown }).command ?? "");
+        approvalCalls.push(`${req.toolName}:${cmd}`);
+        return cmd.includes("chmod") ? { approved: false, reason: "high-risk chmod declined" } : { approved: true };
+      },
+      maxTurns: 8
+    });
+    await runtime.run(
+      { id: "solver", name: "Solver", instructions: "Solve.", model: "cv-approval-stub", tools: ["file_write"], sandbox: { mode: "none" as const } },
+      { input: "Write app.txt." },
+      {
+        sandbox,
+        contractVerifier: { provider, workspaceRoot: ws, allowShellProbes: true, maxTurns: 4, timeoutMs: 10_000 }
+      }
+    );
+    expect(verifierTurns).toBe(2);
+    expect(approvalCalls).toContain("shell:chmod -R 777 .");
+    expect(ranCommands.some((c) => c.includes("chmod"))).toBe(false);
+    expect(toolOutputs[0]).toContain("high-risk chmod declined");
+  });
+
+  it("refuses rollback on truncated workspace checkpoints (file-count and byte caps) without deleting unsnapshotted files", () => {
+    // File-count cap (floor is 100 in WorkspaceTransactionManager).
+    const wsFiles = mkdtempSync(path.join(tmpdir(), "omega-txn-trunc-files-"));
+    try {
+      for (let i = 0; i < 110; i += 1) {
+        writeFileSync(path.join(wsFiles, `f${String(i).padStart(3, "0")}.txt`), `content-${i}`);
+      }
+      const mgr = new WorkspaceTransactionManager({ workspaceRoot: wsFiles, maxFiles: 100 });
+      try {
+        const summary = mgr.save("capped-files");
+        expect(summary.truncated).toBe(true);
+        unlinkSync(path.join(wsFiles, "f000.txt"));
+        const rb = mgr.rollback(summary.id);
+        expect(rb.ok).toBe(false);
+        expect(rb.removedFiles).toBe(0);
+        expect(rb.restoredFiles).toBe(0);
+        expect(rb.error).toContain("truncated");
+        for (let i = 1; i < 110; i += 1) {
+          expect(existsSync(path.join(wsFiles, `f${String(i).padStart(3, "0")}.txt`))).toBe(true);
+        }
+      } finally {
+        mgr.dispose();
+      }
+    } finally {
+      rmSync(wsFiles, { recursive: true, force: true });
+    }
+
+    // Total-byte cap (floor is 64 KiB, per-file floor is 4 KiB).
+    const wsBytes = mkdtempSync(path.join(tmpdir(), "omega-txn-trunc-bytes-"));
+    try {
+      const chunk = "a".repeat(8 * 1024);
+      for (let i = 0; i < 12; i += 1) {
+        writeFileSync(path.join(wsBytes, `b${String(i).padStart(2, "0")}.txt`), chunk);
+      }
+      const mgr = new WorkspaceTransactionManager({ workspaceRoot: wsBytes, maxTotalBytes: 64 * 1024, maxFileBytes: 16 * 1024 });
+      try {
+        const summary = mgr.save("capped-bytes");
+        expect(summary.truncated).toBe(true);
+        writeFileSync(path.join(wsBytes, "b00.txt"), "x");
+        const rb = mgr.rollback(summary.id);
+        expect(rb.ok).toBe(false);
+        expect(rb.removedFiles).toBe(0);
+        expect(rb.restoredFiles).toBe(0);
+        expect(rb.error).toContain("truncated");
+        for (let i = 0; i < 12; i += 1) {
+          expect(existsSync(path.join(wsBytes, `b${String(i).padStart(2, "0")}.txt`))).toBe(true);
+        }
+      } finally {
+        mgr.dispose();
+      }
+    } finally {
+      rmSync(wsBytes, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves oversized (>512 KiB) pre-existing files shrunk during contract-repair rollback while restoring normal files and removing newly created files", async () => {
+    const tmpDir = mkdtempSync(path.join(tmpdir(), "omega-cv-oversized-"));
+    try {
+      const srcDir = path.join(tmpDir, "src");
+      mkdirSync(srcDir, { recursive: true });
+      for (let i = 0; i < 20; i += 1) {
+        writeFileSync(path.join(srcDir, `mod-${String(i).padStart(2, "0")}.ts`), `export const mod${i} = ${i};\n`);
+      }
+      const appFile = path.join(srcDir, "mod-00.ts");
+      const generatedTable = path.join(srcDir, "generated-table.ts");
+      const newlyCreated = path.join(srcDir, "newly-created.ts");
+      // 600 KiB > default 512 KiB maxFileBytes, so save() skips its bytes without truncating the checkpoint.
+      writeFileSync(generatedTable, "x".repeat(600 * 1024));
+
+      const tx = new WorkspaceTransactionManager({ workspaceRoot: tmpDir });
+      try {
+        let solverTurn = 0;
+        let verifierCall = 0;
+        const trace = new InMemoryTraceSink();
+        const provider: ModelProvider = {
+          id: "test-gateway",
+          supports: ["text"],
+          async generate(req) {
+            if (req.agent.id === "omega-contract-verifier") {
+              verifierCall += 1;
+              if (verifierCall === 1) {
+                return { content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: one requirement missing" };
+              }
+              return { content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: broke 1\nCOUNTEREXAMPLE: broke 2\nCOUNTEREXAMPLE: broke 3" };
+            }
+            solverTurn += 1;
+            if (solverTurn === 1) {
+              return { content: "", toolCalls: [{ id: "w1", name: "mutate", arguments: { step: "v1" } }] };
+            }
+            if (solverTurn === 2) {
+              return { content: "Initial implementation complete." };
+            }
+            if (solverTurn === 3) {
+              return { content: "", toolCalls: [{ id: "w2", name: "mutate", arguments: { step: "v2-shrink" } }] };
+            }
+            return { content: "Attempted repair." };
+          }
+        };
+        const mutateTool = defineTool({
+          name: "mutate",
+          description: "mutate workspace",
+          inputSchema: { type: "object" as const, properties: { step: { type: "string" } }, required: ["step"] },
+          async execute(args: { step: string }) {
+            if (args.step === "v1") {
+              writeFileSync(appFile, "export const mod0 = 100;\n");
+            } else {
+              writeFileSync(appFile, "export const mod0 = 999;\n");
+              // Shrink oversized file below 512 KiB and create a genuinely new file during repair.
+              writeFileSync(generatedTable, "y".repeat(500 * 1024));
+              writeFileSync(newlyCreated, "export const transient = true;\n");
+            }
+            return { ok: true };
+          }
+        });
+        const registry = new ToolRegistry();
+        registry.register(mutateTool);
+        const providers = new ProviderRegistry();
+        providers.register(provider);
+        const runtime = new OmegaRuntime({ providers, tools: registry, maxTurns: 12, trace, preFinishCheck: false });
+        const agent = { id: "solver", name: "Solver", instructions: "Solve.", model: "test-gateway", tools: ["mutate"], sandbox: { mode: "none" as const } };
+        await runtime.run(agent, { input: "Fix src/mod-00.ts" }, {
+          sandbox: new LocalSandbox({ workspaceRoot: tmpDir }),
+          workspaceTransactions: tx,
+          contractVerifier: {
+            provider,
+            workspaceRoot: tmpDir,
+            allowShellProbes: false,
+            maxRepairCycles: 2,
+            maxTurns: 2,
+            timeoutMs: 30_000
+          }
+        });
+
+        const cvEvents = trace.events.filter((e) => e.kind === "model.contract_verify.completed");
+        expect(cvEvents.length).toBe(2);
+        expect(cvEvents[1]?.data?.["rolledBackCheckpointId"]).toBeDefined();
+        // Oversized pre-existing file shrunk under 512 KiB must NEVER be deleted by rollback.
+        expect(existsSync(generatedTable)).toBe(true);
+        expect(readFileSync(generatedTable).length).toBe(500 * 1024);
+        // Normal <512 KiB file IS restored, and genuinely newly created file IS removed.
+        expect(readFileSync(appFile, "utf8")).toBe("export const mod0 = 100;\n");
+        expect(existsSync(newlyCreated)).toBe(false);
+      } finally {
+        tx.dispose();
+      }
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("never deletes untouched chmod 000 unreadable files or unreadable directories on rollback while still removing newly created files", () => {
+    const canEnforceChmod000 = process.platform !== "win32" && typeof process.getuid === "function" && process.getuid() !== 0;
+    const ws = mkdtempSync(path.join(tmpdir(), "omega-txn-unreadable-"));
+    const normalPath = path.join(ws, "normal.ts");
+    const secretPath = path.join(ws, "secret.key");
+    const lockedDir = path.join(ws, "locked-dir");
+    const lockedFile = path.join(lockedDir, "existing.txt");
+    const addedPath = path.join(ws, "newly-added.ts");
+    try {
+      writeFileSync(normalPath, "orig");
+      writeFileSync(secretPath, "do-not-delete");
+      mkdirSync(lockedDir, { recursive: true });
+      writeFileSync(lockedFile, "inside-locked-dir");
+
+      if (canEnforceChmod000) {
+        chmodSync(secretPath, 0o000);
+        chmodSync(lockedDir, 0o000);
+        // Verify permissions actually reject reads so this test cannot vacuously pass as root.
+        expect(() => readFileSync(secretPath)).toThrow();
+        expect(() => readdirSync(lockedDir)).toThrow();
+      }
+
+      const mgr = new WorkspaceTransactionManager({ workspaceRoot: ws });
+      try {
+        const summary = mgr.save("with-unreadable");
+        expect(summary.truncated).toBe(false);
+
+        // Untouched chmod 000 file must not be unlinked on immediate rollback.
+        const rbUntouched = mgr.rollback(summary.id);
+        expect(rbUntouched.ok).toBe(true);
+        expect(rbUntouched.removedFiles).toBe(0);
+        expect(existsSync(secretPath)).toBe(true);
+
+        // Make locked dir readable, mutate normal file, and add a genuinely new file.
+        if (canEnforceChmod000) {
+          chmodSync(lockedDir, 0o755);
+        }
+        writeFileSync(normalPath, "corrupted");
+        writeFileSync(addedPath, "brand-new");
+
+        const rb = mgr.rollback(summary.id);
+        expect(rb.ok).toBe(true);
+        expect(rb.restoredFiles).toBe(1);
+        expect(rb.removedFiles).toBe(1);
+        expect(existsSync(secretPath)).toBe(true);
+        expect(existsSync(lockedFile)).toBe(true);
+        expect(existsSync(addedPath)).toBe(false);
+        expect(readFileSync(normalPath, "utf8")).toBe("orig");
+      } finally {
+        mgr.dispose();
+      }
+    } finally {
+      try { chmodSync(secretPath, 0o644); } catch { /* cleanup */ }
+      try { chmodSync(lockedDir, 0o755); } catch { /* cleanup */ }
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
+
+  it("workspace_snapshot list preserves truncated flag and contractVerifier clears stale pre-repair checkpoint id when save() throws", async () => {
+    const ws = mkdtempSync(path.join(tmpdir(), "omega-txn-list-trunc-"));
+    try {
+      for (let i = 0; i < 110; i += 1) {
+        writeFileSync(path.join(ws, `f${String(i).padStart(3, "0")}.txt`), `c-${i}`);
+      }
+      const mgr = new WorkspaceTransactionManager({ workspaceRoot: ws, maxFiles: 100 });
+      try {
+        mgr.save("capped");
+        const tool = createWorkspaceSnapshotTool(mgr);
+        const listRes = await tool.execute({ op: "list" }, {} as never) as { checkpoints: Array<{ id: string; truncated?: boolean }> };
+        expect(listRes.checkpoints).toHaveLength(1);
+        expect(listRes.checkpoints[0]?.truncated).toBe(true);
+      } finally {
+        mgr.dispose();
+      }
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+
+    const tmpDir = mkdtempSync(path.join(tmpdir(), "omega-cv-save-throw-"));
+    try {
+      const target = path.join(tmpDir, "app.txt");
+      writeFileSync(target, "v0");
+      const tx = new WorkspaceTransactionManager({ workspaceRoot: tmpDir });
+      try {
+        const origSave = tx.save.bind(tx);
+        tx.save = (label: string) => {
+          if (label === "pre-repair-2") {
+            throw new Error("simulated snapshot failure");
+          }
+          return origSave(label);
+        };
+        let solverTurn = 0;
+        let verifierCall = 0;
+        const trace = new InMemoryTraceSink();
+        const provider: ModelProvider = {
+          id: "test-gateway",
+          supports: ["text"],
+          async generate(req) {
+            if (req.agent.id === "omega-contract-verifier") {
+              verifierCall += 1;
+              if (verifierCall === 1) {
+                return { content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: e1\nCOUNTEREXAMPLE: e2" };
+              }
+              if (verifierCall === 2) {
+                return { content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: e1" };
+              }
+              return { content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: e1\nCOUNTEREXAMPLE: e2\nCOUNTEREXAMPLE: e3" };
+            }
+            solverTurn += 1;
+            if (solverTurn === 1) {
+              return { content: "", toolCalls: [{ id: "w1", name: "mutate", arguments: { content: "v1" } }] };
+            }
+            if (solverTurn === 2) {
+              return { content: "Attempt 1." };
+            }
+            if (solverTurn === 3) {
+              return { content: "", toolCalls: [{ id: "w2", name: "mutate", arguments: { content: "v2-improved" } }] };
+            }
+            if (solverTurn === 4) {
+              return { content: "Attempt 2." };
+            }
+            if (solverTurn === 5) {
+              return { content: "", toolCalls: [{ id: "w3", name: "mutate", arguments: { content: "v3-regressed" } }] };
+            }
+            return { content: "Attempt 3." };
+          }
+        };
+        const mutateTool = defineTool({
+          name: "mutate",
+          description: "write file",
+          inputSchema: { type: "object" as const, properties: { content: { type: "string" } }, required: ["content"] },
+          async execute(args: { content: string }) {
+            writeFileSync(target, args.content);
+            return { ok: true };
+          }
+        });
+        const registry = new ToolRegistry();
+        registry.register(mutateTool);
+        const providers = new ProviderRegistry();
+        providers.register(provider);
+        const runtime = new OmegaRuntime({ providers, tools: registry, maxTurns: 16, trace, preFinishCheck: false });
+        const agent = { id: "solver", name: "Solver", instructions: "Solve.", model: "test-gateway", tools: ["mutate"], sandbox: { mode: "none" as const } };
+        await runtime.run(agent, { input: "Fix app.txt" }, {
+          sandbox: new LocalSandbox({ workspaceRoot: tmpDir }),
+          workspaceTransactions: tx,
+          contractVerifier: {
+            provider,
+            workspaceRoot: tmpDir,
+            allowShellProbes: false,
+            maxRepairCycles: 3,
+            maxTurns: 2,
+            timeoutMs: 30_000
+          }
+        });
+        // Cycle 2 save() threw, so cycle 3 regression must NOT roll back to stale cycle-1 checkpoint ("v1").
+        expect(readFileSync(target, "utf8")).toBe("v3-regressed");
+        const cvEvents = trace.events.filter((e) => e.kind === "model.contract_verify.completed");
+        expect(cvEvents.length).toBe(3);
+        expect(cvEvents[2]?.data?.["rolledBackCheckpointId"]).toBeUndefined();
+      } finally {
+        tx.dispose();
+      }
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("extractTurnTelemetryForPid preserves mutatedWorkspace=true for mutating shell scripts, patches, installers, and deletions", () => {
+    const mutatingCommands = [
+      "python3 apply_fix.py",
+      "git apply fix.patch",
+      "patch -p1 < fix.diff",
+      "perl -pi -e 's/a/b/g' src.txt",
+      "npm install left-pad",
+      "node build.js",
+      "cat fix.diff | git apply",
+      "find . -delete"
+    ];
+    for (const command of mutatingCommands) {
+      const tel = extractTurnTelemetryForPid([
+        {
+          call: { id: "c1", name: "shell", arguments: { command } },
+          result: { id: "c1", name: "shell", ok: true, content: { exitCode: 0, stdout: "", stderr: "" } },
+          isError: false,
+          isReadOnly: false
+        }
+      ]);
+      expect(tel.mutatedWorkspace, command).toBe(true);
+    }
+    for (const command of ["pytest -q", "ls -la", "git status", "git diff --stat", "npm test", "cargo check"]) {
+      const tel = extractTurnTelemetryForPid([
+        {
+          call: { id: "c2", name: "shell", arguments: { command } },
+          result: { id: "c2", name: "shell", ok: true, content: { exitCode: 0, stdout: "", stderr: "" } },
+          isError: false,
+          isReadOnly: false
+        }
+      ]);
+      expect(tel.mutatedWorkspace, command).toBe(false);
+    }
+  });
+
   it("does not stack preFinishCheck ahead of contractVerifier when contractVerifier is explicitly enabled", async () => {
     const ws = makeTempDir("omega-cv-prefinish-handoff-");
     const sandbox = new LocalSandbox(ws);
@@ -1045,4 +1695,5 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(trace.events.some((e) => e.kind === "model.pre_finish_verify.continued")).toBe(false);
     expect(trace.events.some((e) => e.kind === "model.contract_verify.completed")).toBe(true);
   });
+
 });

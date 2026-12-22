@@ -184,7 +184,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
 
       {/* Model — compact name only. With no model bound (the keyless fallback) it says how to connect one. */}
       {status.keylessFallback === true ? (
-        <Text color={theme.warn}>{"no model — /login to connect a model"}</Text>
+        <Text color={theme.warn}>{"offline echo — /login to connect a model"}</Text>
       ) : (
         <Text color={theme.text} bold {...bgProps}>{model}</Text>
       )}

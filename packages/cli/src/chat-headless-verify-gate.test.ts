@@ -1,7 +1,7 @@
 // Headless `omega chat "<prompt>"`: a one-shot run that changed files in the workspace is asked to run the workdir's
 // own tests before it finishes, up to 3 reminders, and `--verify-gate off` (or the chat config's `"verifyGate": "off"`)
 // turns that off. A scripted provider, a temp workspace and an in-memory session store; no network.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,6 +17,7 @@ import {
   type ToolCall
 } from "@omega/core";
 import { chatCommand } from "./chat-command.js";
+import { CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES } from "./chat/headless-verify-gate.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 
 const EMPTY_EXECUTED_SPEC_CONTRACT = JSON.stringify({
@@ -38,9 +39,20 @@ class ScriptedChatProvider implements ModelProvider {
   readonly id = "fixture-headless-gate";
   readonly supports = ["text"] as const;
   readonly agentRequests: ModelRequest[] = [];
-  constructor(private readonly script: readonly ModelResponse[]) {}
+  readonly verifierRequests: ModelRequest[] = [];
+  constructor(
+    private readonly script: readonly ModelResponse[],
+    private readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse
+  ) {}
   private respond(request: ModelRequest): ModelResponse {
     if (request.agent.id === "chat-model-skeptic-verifier") return { content: "VERDICT: CORRECT" };
+    if (request.agent.id === "omega-contract-verifier") {
+      this.verifierRequests.push(JSON.parse(JSON.stringify({ ...request, signal: undefined })) as ModelRequest);
+      if (this.onVerifierRequest !== undefined) {
+        return this.onVerifierRequest(request, this.verifierRequests.length - 1);
+      }
+      throw new Error(`unexpected omega-contract-verifier request ${this.verifierRequests.length}`);
+    }
     if (request.messages.some((message) => typeof message.content === "string" && message.content.toLowerCase().includes("verification-contract extractor"))) {
       return { content: EMPTY_EXECUTED_SPEC_CONTRACT };
     }
@@ -80,10 +92,12 @@ function workspaceWith(options: { readonly tests?: boolean; readonly homeConfig?
   return { workspace, env };
 }
 
-async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly stdin?: readonly string[] } = {}) {
+async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly stdin?: readonly string[]; readonly confirmResult?: boolean; readonly extraEnv?: Record<string, string>; readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse } = {}) {
   const { workspace, env } = workspaceWith(options);
-  const provider = new ScriptedChatProvider(script);
+  if (options.extraEnv !== undefined) Object.assign(env, options.extraEnv);
+  const provider = new ScriptedChatProvider(script, options.onVerifierRequest);
   let text = "";
+  let confirmCalls = 0;
   const code = await chatCommand(["--json", "--model", provider.id, "--session", "headless-gate", ...args], {
     stdout: { write: (value: string) => ((text += value), true) },
     isTty: false,
@@ -93,13 +107,13 @@ async function runChat(script: readonly ModelResponse[], args: readonly string[]
     memory: new InMemoryMemoryStore(),
     sessionStore: new InMemoryDurableRunStore(),
     sleep: async () => {},
-    confirm: async () => true,
+    confirm: async () => { confirmCalls += 1; return options.confirmResult ?? true; },
     ...(options.stdin !== undefined ? { stdin: (async function* () { yield* options.stdin!; })() } : {})
   });
   const records = text.split("\n").flatMap((line) => {
     try { const value = JSON.parse(line) as Record<string, unknown>; return typeof value.turn === "number" ? [value] : []; } catch { return []; }
   });
-  return { code, text, provider, records, record: records.at(-1) };
+  return { code, text, workspace, confirmCalls, provider, records, record: records.at(-1) };
 }
 
 describe("headless omega chat: the verify gate on a one-shot run", () => {
@@ -114,17 +128,18 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     expect(third?.messages.filter((message) => message.role === "user").at(-1)).toMatchObject({ content: VERIFY_GATE_NUDGE_TEXT, metadata: { runtimeContinuation: "verify_before_finish" } });
   });
 
-  it("with the agent running nothing after its change, three reminders, then the next answer ends the turn and counts an override", async () => {
-    const run = await runChat([write(), done, done, done, done], ["fix it"]);
+  it("with the agent running nothing after its change, maxNudges reminders, then the next answer ends the turn and counts an override", async () => {
+    const dones = Array.from({ length: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 1 }, () => done);
+    const run = await runChat([write(), ...dones], ["fix it"]);
     expect(run.code).toBe(0);
-    expect(run.provider.agentRequests).toHaveLength(5);
-    expect(run.provider.reminders()).toHaveLength(3);
+    expect(run.provider.agentRequests).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 2);
+    expect(run.provider.reminders()).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES);
     expect(run.record?.content).toBe("Done.");
-    expect(run.record?.verifyGate).toMatchObject({ nudges: 3, overridden: 1, qualifyingChecks: 0 });
+    expect(run.record?.verifyGate).toMatchObject({ nudges: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, overridden: 1, qualifyingChecks: 0 });
   });
 
-  it("in a workdir without tests, a successful command after the change clears the gate", async () => {
-    const run = await runChat([write(), call("terminal_exec", { command: "echo checked" }, "check-1"), done], ["fix it"], { tests: false });
+  it("in a workdir without tests, a successful substantive command after the change clears the gate", async () => {
+    const run = await runChat([write(), call("terminal_exec", { command: "node -e \"console.log(42)\"" }, "check-1"), done], ["fix it"], { tests: false });
     expect(run.code).toBe(0);
     expect(run.provider.agentRequests).toHaveLength(3);
     expect(run.provider.reminders()).toHaveLength(0);
@@ -153,9 +168,10 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     expect(off.code).toBe(0);
     expect(off.provider.agentRequests).toHaveLength(2);
     expect(off.record !== undefined && "verifyGate" in off.record).toBe(false);
-    const on = await runChat([write(), done, done, done, done], ["--verify-gate", "on", "fix it"], { homeConfig: { verifyGate: "off" } });
-    expect(on.provider.reminders()).toHaveLength(3);
-    expect(on.record?.verifyGate).toMatchObject({ nudges: 3, overridden: 1 });
+    const dones = Array.from({ length: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 1 }, () => done);
+    const on = await runChat([write(), ...dones], ["--verify-gate", "on", "fix it"], { homeConfig: { verifyGate: "off" } });
+    expect(on.provider.reminders()).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES);
+    expect(on.record?.verifyGate).toMatchObject({ nudges: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, overridden: 1 });
   });
 
   it("a --verify-gate value other than on or off is refused before any model request", async () => {
@@ -168,7 +184,70 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     const run = await runChat([write(), done], [], { stdin: ["fix it", "/exit"] });
     expect(run.code).toBe(0);
     expect(run.provider.agentRequests).toHaveLength(2);
+    expect(run.provider.verifierRequests).toHaveLength(0);
     expect(run.provider.reminders()).toHaveLength(0);
     expect(run.record !== undefined && "verifyGate" in run.record).toBe(false);
+  });
+
+  it("--verify-gate off guarantees zero omega-contract-verifier requests even if OMEGA_CONTRACT_VERIFIER=on", async () => {
+    const run = await runChat([write(), done], ["--verify-gate", "off", "fix it"], { extraEnv: { OMEGA_CONTRACT_VERIFIER: "on" } });
+    expect(run.code).toBe(0);
+    expect(run.provider.agentRequests).toHaveLength(2);
+    expect(run.provider.verifierRequests).toHaveLength(0);
+    const flagged = await runChat([write(), done], ["--verify-gate", "off", "--contract-verifier", "on", "fix it"]);
+    expect(flagged.code).toBe(0);
+    expect(flagged.provider.verifierRequests).toHaveLength(0);
+    const bad = await runChat([done], ["--contract-verifier", "maybe", "fix it"]);
+    expect(bad.code).toBe(2);
+    expect(bad.provider.agentRequests).toHaveLength(0);
+    expect(bad.provider.verifierRequests).toHaveLength(0);
+  });
+
+  it("default without --contract-verifier sends zero omega-contract-verifier requests even when code edits run substantive verification", async () => {
+    const run = await runChat([write(), call("terminal_exec", { command: "node -e \"console.log(42)\"" }, "check-default"), done], ["fix it"], { tests: false });
+    expect(run.code).toBe(0);
+    expect(run.provider.agentRequests).toHaveLength(3);
+    expect(run.provider.verifierRequests).toHaveLength(0);
+  });
+
+  it("when --contract-verifier on is opted in, verify_shell routes through the same approveTool gate as terminal_exec", async () => {
+    const verifierToolOutputs: string[] = [];
+    const { workspace, env } = workspaceWith({ tests: false });
+    const keepFile = path.join(workspace, "keep.txt");
+    writeFileSync(keepFile, "secret\n", "utf8");
+    chmodSync(keepFile, 0o644);
+    const confirmCommands: string[] = [];
+    const provider = new ScriptedChatProvider(
+      [
+        call("terminal_exec", { command: "chmod -R 777 ." }, "solver-chmod"),
+        write(),
+        call("terminal_exec", { command: "node -e \"console.log(42)\"" }, "check-1"),
+        done
+      ],
+      (request, idx) => {
+        if (idx === 0) {
+          return { content: "", toolCalls: [{ id: "cv-chmod", name: "verify_shell", arguments: { command: "chmod -R 777 ." } }] };
+        }
+        const toolMsg = [...request.messages].reverse().find((m) => m.role === "tool");
+        if (typeof toolMsg?.content === "string") verifierToolOutputs.push(toolMsg.content);
+        return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: verified without forbidden chmod" };
+      }
+    );
+    const code = await chatCommand(["--json", "--model", provider.id, "--session", "headless-gate", "--contract-verifier", "on", "fix it"], {
+      stdout: { write: () => true },
+      isTty: false,
+      env,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      sleep: async () => {},
+      confirm: async (req) => { confirmCommands.push(req.command); return !req.command.includes("chmod"); }
+    });
+    expect(code).toBe(0);
+    expect(provider.verifierRequests).toHaveLength(2);
+    expect(confirmCommands.filter((c) => c.includes("chmod"))).toHaveLength(2);
+    expect(statSync(keepFile).mode & 0o777).toBe(0o644);
+    expect(verifierToolOutputs[0]).toContain('"denied":true');
   });
 });

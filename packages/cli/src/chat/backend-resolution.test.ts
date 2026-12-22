@@ -51,11 +51,12 @@ async function reply(args: readonly string[]): Promise<{ content: string; keyles
 }
 
 describe("resolveChatBackend echo contract (implicit fallback vs explicit echo)", () => {
-  it("IMPLICIT keyless fallback: the reply leads with the plain not-connected notice", async () => {
+  it("IMPLICIT keyless fallback: the reply identifies the offline echo and the login path", async () => {
     const r = await reply([]);
     expect(r.keylessFallback).toBe(true);
     expect(r.content).toBe(`${KEYLESS_FALLBACK_NOTICE}\nEcho: hi`);
-    expect(r.content.startsWith("No AI model is connected yet")).toBe(true);
+    expect(r.content).toContain("Offline echo only");
+    expect(r.content).toContain("/login");
   });
 
   it("EXPLICIT --backend echo stays byte-identical (no notice) — harnesses depend on it", async () => {
@@ -162,21 +163,40 @@ describe("a named model never runs on the keyless echo fallback (punch R7)", () 
     expect(resolved.message).toContain("--backend <vendor>");
   });
 
-  it("--model echo (or its aliases local and offline) names the echo model itself and keeps the fallback", async () => {
+  it("--model echo (or its aliases local and offline) stays byte-identical and quiet", async () => {
     for (const model of ["echo", "local", "offline"]) {
-      const resolved = await resolveChatBackend(io, ["--model", model]);
-      expect(resolved.ok, model).toBe(true);
+      const r = await reply(["--model", model]);
+      expect(r.keylessFallback, model).toBe(false);
+      expect(r.content, model).toBe("Echo: hi");
     }
   });
 
-  it("--json without a model keeps the echo fallback, with a notice a script can act on", async () => {
-    const resolved = await resolveChatBackend(io, ["--json"]);
+  it("--json without a model refuses before the echo provider can answer", async () => {
+    const resolved = await resolveChatBackend(io, ["--json"], { keylessScriptRefusal: true });
+    expect(resolved.ok).toBe(false);
+    if (resolved.ok) throw new Error("expected a non-interactive refusal");
+    expect(resolved.message).toBe(KEYLESS_FALLBACK_SCRIPT_NOTICE);
+    expect(resolved.message).toContain("omega login <vendor> --api-key");
+    expect(resolved.message).toContain("omega chat --backend <vendor>");
+  });
+
+  it("a one-shot without a model refuses, and piped input without --json keeps the labelled echo", async () => {
+    const oneShot = await resolveChatBackend({ ...io, isTty: false, oneShot: true }, [], { keylessScriptRefusal: true });
+    expect(oneShot.ok).toBe(false);
+    if (oneShot.ok) throw new Error("expected a one-shot refusal");
+    expect(oneShot.message).toBe(KEYLESS_FALLBACK_SCRIPT_NOTICE);
+    // Keyless slash commands in a piped session (`printf '/realtime\n' | omega chat`) still need a session.
+    const piped = await resolveChatBackend({ ...io, isTty: false }, [], { keylessScriptRefusal: true });
+    expect(piped.ok).toBe(true);
+    if (!piped.ok) throw new Error(piped.message);
+    expect(piped.keylessFallback).toBe(true);
+  });
+
+  it("callers that do not opt in (the TUI, other commands) keep the labelled offline echo", async () => {
+    const resolved = await resolveChatBackend({ ...io, isTty: false }, ["--json"]);
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) throw new Error(resolved.message);
     expect(resolved.keylessFallback).toBe(true);
-    const response = await resolved.provider.generate(request);
-    expect(response.content).toBe(`${KEYLESS_FALLBACK_SCRIPT_NOTICE}\nEcho: hi`);
-    expect(String(response.content)).not.toContain("/login");
   });
 });
 
@@ -879,6 +899,146 @@ describe("F-034: --backend gateway fails closed without OMEGA_MODEL_BASE_URL", (
       expect(recorder.urls.every((url) => url.startsWith("http://127.0.0.1:9/v1"))).toBe(true);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("chat stream timeout propagation", () => {
+  it("applies config overrides to an explicit one-key model selection", async () => {
+    const oldFirstByte = process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+    const oldStreamIdle = process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+    process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = "100";
+    process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = "100";
+    let calls = 0;
+    const fetchImpl = markTestFetch((async () => {
+      calls += 1;
+      return new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" }
+      });
+    }) as typeof fetch);
+    try {
+      const resolved = await resolveChatBackend({
+        env: {
+          OMEGA_HOME: EMPTY_OMEGA_HOME,
+          AGENTCC_API_KEY: "sk-agentcc-test-fixture-12345678",
+          AGENTCC_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_RETRY: "off"
+        },
+        fetch: fetchImpl
+      }, ["--model", "futureagi:openai/gpt-4o-mini"], {
+        config: { firstByteTimeoutMs: 20, streamIdleTimeoutMs: 0 }
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) throw new Error(resolved.message);
+      let error: unknown;
+      try {
+        for await (const _event of resolved.provider.stream!(request)) {
+          // The endpoint intentionally never yields a body byte.
+        }
+      } catch (caught) {
+        error = caught;
+      }
+      expect(calls).toBe(1);
+      const cause = (error as { cause?: unknown }).cause as { code?: unknown; message?: unknown } | undefined;
+      expect(cause).toMatchObject({ code: "MODEL_STREAM_STALLED" });
+      expect(cause?.message).toContain("0.02 s");
+    } finally {
+      if (oldFirstByte === undefined) delete process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = oldFirstByte;
+      if (oldStreamIdle === undefined) delete process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = oldStreamIdle;
+    }
+  });
+
+  it("applies config overrides to automatic vendor selection", async () => {
+    const oldFirstByte = process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+    const oldStreamIdle = process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+    process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = "100";
+    process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = "100";
+    let calls = 0;
+    const fetchImpl = markTestFetch((async () => {
+      calls += 1;
+      return new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" }
+      });
+    }) as typeof fetch);
+    vi.stubGlobal("fetch", fetchImpl);
+    try {
+      const resolved = await resolveChatBackend({
+        env: {
+          OMEGA_HOME: EMPTY_OMEGA_HOME,
+          OPENAI_API_KEY: "sk-test-not-real-0000000000000000",
+          OPENAI_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_RETRY: "off"
+        }
+      }, ["--model", "auto"], {
+        config: { firstByteTimeoutMs: 20, streamIdleTimeoutMs: 0 }
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) throw new Error(resolved.message);
+      let error: unknown;
+      try {
+        for await (const _event of resolved.provider.stream!(request)) {
+          // The endpoint intentionally never yields a body byte.
+        }
+      } catch (caught) {
+        error = caught;
+      }
+      expect(calls).toBe(1);
+      expect(String(error)).toContain("0.02 s");
+    } finally {
+      vi.unstubAllGlobals();
+      if (oldFirstByte === undefined) delete process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = oldFirstByte;
+      if (oldStreamIdle === undefined) delete process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = oldStreamIdle;
+    }
+  });
+
+  it("applies config overrides to an explicit Anthropic model selection", async () => {
+    const oldFirstByte = process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+    const oldStreamIdle = process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+    process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = "100";
+    process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = "100";
+    let calls = 0;
+    const fetchImpl = markTestFetch((async () => {
+      calls += 1;
+      return new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" }
+      });
+    }) as typeof fetch);
+    try {
+      const resolved = await resolveChatBackend({
+        env: {
+          OMEGA_HOME: EMPTY_OMEGA_HOME,
+          ANTHROPIC_API_KEY: "sk-ant-test",
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_RETRY: "off"
+        },
+        fetch: fetchImpl
+      }, ["--model", "anthropic/claude-sonnet-4-5"], {
+        config: { firstByteTimeoutMs: 20, streamIdleTimeoutMs: 0 }
+      });
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) throw new Error(resolved.message);
+      let error: unknown;
+      try {
+        for await (const _event of resolved.provider.stream!(request)) {
+          // The endpoint intentionally never yields a body byte.
+        }
+      } catch (caught) {
+        error = caught;
+      }
+      expect(calls).toBe(1);
+      expect(String(error)).toContain("0.02 s");
+    } finally {
+      if (oldFirstByte === undefined) delete process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS = oldFirstByte;
+      if (oldStreamIdle === undefined) delete process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS;
+      else process.env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS = oldStreamIdle;
     }
   });
 });

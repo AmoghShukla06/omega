@@ -11,6 +11,7 @@ import {
 import { datasetScopeKey, UNSTAMPED_DATASET_KEY, type StudioDatasetScope } from "../datasets/scope.js";
 import { studioLocalFiles, studioLocalFolder, type StudioLocalFiles } from "../datasets/files.js";
 import { studioRunOwnerGone } from "../runs/interrupted-recovery.js";
+import { regExpTest } from "../own-fields.js";
 import type { StudioDevStore } from "../store/dev-store.js";
 
 /** The process that runs an experiment. */
@@ -35,7 +36,7 @@ export class StudioExperiments {
 
   /** Raw lookup by id without scope filtering; for conflict/idempotency checks on import. */
   inspectRaw(id: string): StoredStudioExperiment | undefined {
-    return ID.test(id) ? this.read(id) : undefined;
+    return regExpTest(ID, id) ? this.read(id) : undefined;
   }
 
   /** Writes the experiment whole (a new one, or its progress). */

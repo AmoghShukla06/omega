@@ -267,7 +267,7 @@ export async function compare(answers: { baseline: Record<string, string>; candi
 
 <details><summary>Source</summary>
 
-`createModelGradedEvaluator`: `packages/core/src/model-graded-evaluator.ts:230-247`. `runJson` shows the model the schema, then parses and checks the reply: `packages/core/src/framework.ts:2188-2265`, `packages/core/src/framework.ts:2283-2312`, `packages/core/src/framework.ts:5244-5278`. A scorer that throws is not caught: `packages/core/src/model-graded-evaluator.ts:270-272`. The tests beside the examples check that the judge is shown the schema, and that a score of 1.4, a missing `reasoning`, an extra field or a prose reply each score 0.
+`createModelGradedEvaluator`: `packages/core/src/model-graded-evaluator.ts:230-247`. `runJson` shows the model the schema, then parses and checks the reply: `packages/core/src/framework.ts:2216-2293`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:5272-5306`. A scorer that throws is not caught: `packages/core/src/model-graded-evaluator.ts:270-272`. The tests beside the examples check that the judge is shown the schema, and that a score of 1.4, a missing `reasoning`, an extra field or a prose reply each score 0.
 
 </details>
 

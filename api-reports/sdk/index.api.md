@@ -4,7 +4,7 @@
 
 ```ts
 
-import { agent } from '@omega/core';
+import { agent } from '@omega/core/framework';
 import { AgentProcessContext } from '@omega/core/harness-os-sdk';
 import { AgentProcessDefinition } from '@omega/core/harness-os-sdk';
 import { AgentProcessHandle } from '@omega/core/harness-os-sdk';
@@ -13,7 +13,7 @@ import { AgentProcessResult } from '@omega/core/harness-os-sdk';
 import { AgentSpec } from '@omega/core';
 import { AgentVerifyInput } from '@omega/core/harness-os-sdk';
 import { ContainerSandboxOptions } from '@omega/core/harness-os-sdk';
-import { createOmega } from '@omega/core';
+import { createOmega } from '@omega/core/framework';
 import { DefineAgentOptions } from '@omega/core';
 import { defineHarness } from '@omega/core/harness-os-sdk';
 import { GovernedCommandResult } from '@omega/core/harness-os-sdk';
@@ -45,7 +45,7 @@ import { RealtimeRoomParticipant } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomProvider } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomSession } from '@omega/core/harness-os-realtime-rooms';
 import { RealtimeRoomTurn } from '@omega/core/harness-os-realtime-rooms';
-import { runAgent } from '@omega/core';
+import { runAgent } from '@omega/core/framework';
 import { RunControlRecord } from '@omega/core';
 import { RunOutput } from '@omega/core';
 import { RunRecordControl } from '@omega/core';
@@ -67,7 +67,7 @@ import { SocietyDefinition } from '@omega/core/harness-os-sdk';
 import { SocietyHandle } from '@omega/core/harness-os-sdk';
 import { SocietyMemberDefinition } from '@omega/core/harness-os-sdk';
 import { toManagedAgentSpec } from '@omega/core/harness-os-sdk';
-import { tool } from '@omega/core';
+import { tool } from '@omega/core/framework';
 import type { ToolAnnotations } from '@omega/core';
 import { ToolCallContext } from '@omega/core/harness-os-sdk';
 import type { ToolDefinition } from '@omega/core';

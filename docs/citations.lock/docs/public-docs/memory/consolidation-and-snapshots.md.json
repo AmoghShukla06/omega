@@ -15,17 +15,17 @@
       "packages/memory/src/mgmt/types.ts:112-129": [{ "text": "export function memoryScopeAuthorityKey(scope: OmegaMemoryScopeRef): string {", "sha": "3e4b335005dd" }],
       "packages/memory/src/mgmt/types.ts:325-337": [{ "text": "export interface MemoryExportBundle {", "sha": "addab6e2230c" }],
       "packages/memory/src/mgmt/types.ts:49-56": [{ "text": "export type MemoryMgmtErrorCode =", "sha": "08da0ea5261a" }],
-      "packages/memory/src/stores/memory.ts:10635-10641": [{ "text": "", "sha": "1e615292d1b6" }],
-      "packages/memory/src/stores/memory.ts:15651-15653": [{ "text": "}", "sha": "71eafc671d7d" }],
-      "packages/memory/src/stores/memory.ts:15786-15856": [{ "text": "}", "sha": "b5940d1fb70e" }],
-      "packages/memory/src/stores/memory.ts:16431-16449": [{ "text": "\"applyFileMemoryConsolidationBatch\", \"recordId\");", "sha": "44f6e6290cca" }],
-      "packages/memory/src/stores/memory.ts:3885-3935": [{ "text": "...(options.label !== undefined ? { label: options.label } : {}),", "sha": "78e17f0dca1f" }],
-      "packages/memory/src/stores/memory.ts:3910-3933": [{ "text": "}", "sha": "5ac0ebedb445" }],
-      "packages/memory/src/stores/memory.ts:5196-5619": [{ "text": "readonly memoryId?: string;", "sha": "fd805e341fcb" }],
-      "packages/memory/src/stores/memory.ts:6536-6577": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],
-      "packages/memory/src/stores/memory.ts:6607-6732": [{ "text": "", "sha": "06b9beb6bbe1" }],
-      "packages/memory/src/stores/memory.ts:6810-8154": [{ "text": "}", "sha": "e2951849ac65" }],
-      "packages/memory/src/stores/memory.ts:8369-8489": [{ "text": "pressure,", "sha": "09f9da4ae898" }]
+      "packages/memory/src/stores/memory.ts:10642-10648": [{ "text": "", "sha": "1e615292d1b6" }],
+      "packages/memory/src/stores/memory.ts:15658-15660": [{ "text": "}", "sha": "71eafc671d7d" }],
+      "packages/memory/src/stores/memory.ts:15793-15863": [{ "text": "}", "sha": "b5940d1fb70e" }],
+      "packages/memory/src/stores/memory.ts:16469-16487": [{ "text": "await store[\"flush\"](() => {", "sha": "7bcbd48b8261" }],
+      "packages/memory/src/stores/memory.ts:3892-3942": [{ "text": "...(options.label !== undefined ? { label: options.label } : {}),", "sha": "78e17f0dca1f" }],
+      "packages/memory/src/stores/memory.ts:3917-3940": [{ "text": "}", "sha": "5ac0ebedb445" }],
+      "packages/memory/src/stores/memory.ts:5231-5655": [{ "text": "/** Read-only connector over cloned bundle entities and operations; mutation and restore methods reject. */", "sha": "7a64e8a13fe2" }],
+      "packages/memory/src/stores/memory.ts:6543-6584": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],
+      "packages/memory/src/stores/memory.ts:6614-6739": [{ "text": "", "sha": "06b9beb6bbe1" }],
+      "packages/memory/src/stores/memory.ts:6846-8190": [{ "text": "export function createMemoryConsolidationPlanFromBundle(", "sha": "70f74b3a8cdc" }],
+      "packages/memory/src/stores/memory.ts:8404-8525": [{ "text": "/** Skips when not due; otherwise exports a snapshot, plans consolidation and optionally saves a receipt without applying the plan. */", "sha": "96b817aa01c7" }]
     }
   }
 }
