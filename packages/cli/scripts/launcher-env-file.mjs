@@ -151,6 +151,9 @@ const proxyVersionSupported = major >= 24 || (major === 22 && minor >= 21);
 const proxyConfigured = PROXY_VARIABLES.some((name) => typeof process.env[name] === 'string' && process.env[name].trim() !== '');
 const proxyAlreadyEnabled = process.env.NODE_USE_ENV_PROXY === '1' || process.execArgv.includes('--use-env-proxy') || /(?:^|\\s)--use-env-proxy(?:\\s|$)/u.test(process.env.NODE_OPTIONS || '');
 if (proxyVersionSupported && proxyConfigured && !proxyAlreadyEnabled) {
+  // From here this process only waits for the Omega it starts. Its own name keeps a command from taking it for an Omega
+  // that ran the command as a tool; the Omega below it is still named omega.
+  process.title = 'omega-launcher';
   const child = spawn(process.argv[0], [...process.execArgv.filter((arg) => arg !== '--use-env-proxy'), ...process.argv.slice(1)], {
     env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
     stdio: 'inherit',

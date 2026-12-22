@@ -45,6 +45,9 @@ export async function reexecWithEnvProxy({
 } = {}) {
   if (!shouldReexecWithEnvProxy({ env, execArgv, version: process.versions.node })) return false;
 
+  // From here this process only waits for the Omega it starts. Its own name keeps a command from taking it for an Omega
+  // that ran the command as a tool (src/chat/tool-call-ancestry.ts); the Omega below it is still named `omega`.
+  process.title = "omega-launcher";
   const child = spawn(execPath, envProxyExecArgv({ execArgv, argv }), {
     env: { ...env, NODE_USE_ENV_PROXY: "1" },
     stdio: "inherit",
