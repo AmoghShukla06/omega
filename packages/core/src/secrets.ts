@@ -186,6 +186,18 @@ export function createCallbackOmegaSecretProvider(options: OmegaCallbackSecretPr
   };
 }
 
+/** An endpoint a secret request may go to: https, or plain http only to this machine (a loopback address). */
+function secretProviderEndpointAllowed(endpoint: string): boolean {
+  let url: URL;
+  try { url = new URL(endpoint); } catch { return false; }
+  if (url.protocol === "https:") return true;
+  if (url.protocol !== "http:") return false;
+  // The URL parser writes an IPv4 host as four decimal parts and an IPv6 one in brackets.
+  const host = url.hostname.toLowerCase();
+  const ipv4 = host.split(".").length === 4 && [...host].every((char) => char === "." || (char >= "0" && char <= "9"));
+  return host === "localhost" || host === "[::1]" || (ipv4 && host.startsWith("127."));
+}
+
 export function createHttpOmegaSecretProvider(options: OmegaHttpSecretProviderOptions): OmegaSecretProvider {
   return {
     id: options.id,
@@ -198,9 +210,17 @@ export function createHttpOmegaSecretProvider(options: OmegaHttpSecretProviderOp
           summary: `Secret provider ${options.id} cannot resolve ${reference.name} because fetch is unavailable.`
         };
       }
+      if (!secretProviderEndpointAllowed(options.endpoint)) {
+        return {
+          status: "failed",
+          summary: `Secret provider ${options.id} cannot resolve ${reference.name}: its endpoint must be https, or http on a loopback address.`
+        };
+      }
       const timeoutMs = options.timeoutMs ?? 10_000;
       const response = await fetchImpl(options.endpoint, {
         ...(timeoutMs > 0 ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+        // The provider's headers go to this endpoint only, and only its own answer is a secret: a redirect is a failure.
+        redirect: "manual",
         method: "POST",
         headers: {
           "content-type": "application/json",

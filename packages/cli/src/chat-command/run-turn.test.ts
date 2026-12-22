@@ -1,4 +1,4 @@
-import type { RunOutput } from "@omega/core";
+import { createRetryingModelProvider, type ModelProvider, type RunOutput } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import type { ChatActiveTurnActivity, ChatActiveTurnActivityUpdate } from "../chat/active-turn-activity.js";
 import type { ChatCommandIo } from "../chat/types.js";
@@ -110,6 +110,54 @@ describe("chat command turn runtime", () => {
     expect(stopped()).toBeGreaterThan(0);
   });
 
+  it("reopens a classic turn after its transport wrapper exhausts retries", async () => {
+    let physicalCalls = 0;
+    const physical: ModelProvider = {
+      id: "fixture",
+      supports: ["text"],
+      generate: async () => {
+        physicalCalls += 1;
+        if (physicalCalls <= 2) throw Object.assign(new Error("503 Service Unavailable"), { status: 503 });
+        return { content: "recovered" } as never;
+      },
+    };
+    const provider = createRetryingModelProvider(physical, {
+      maxRetries: 1,
+      baseDelayMs: 0,
+      maxDelayMs: 0,
+      jitter: "none",
+      resendGatewayErrorStatus: true,
+      sleep: async () => undefined,
+    });
+    const { io, text } = makeIo();
+    const { activity } = makeActivity();
+    let runs = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller: new AbortController(),
+      json: false,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      now: () => 0,
+      sleep: async () => undefined,
+      run: async () => {
+        runs += 1;
+        await provider.generate({ messages: [{ role: "user", content: "hi" }] } as never);
+        return makeRunOutput({ id: "run-recovered", content: "recovered" });
+      },
+    });
+
+    expect(result.runError).toBeUndefined();
+    expect(result.output?.id).toBe("run-recovered");
+    expect(runs).toBe(2);
+    expect(physicalCalls).toBe(3);
+    expect(text()).toContain("retrying 1 (1.0s left)");
+  });
+
   it("retries transient failures and resets per-attempt stream accumulators", async () => {
     const { io, text } = makeIo();
     const { activity, updates } = makeActivity();
@@ -145,5 +193,135 @@ describe("chat command turn runtime", () => {
       expect.objectContaining({ phase: "retrying", attempt: 2 }),
       expect.objectContaining({ phase: "waiting", attempt: 2 }),
     ]));
+  });
+
+  it("does not start another classic attempt after aborting during the retry window wait", async () => {
+    const controller = new AbortController();
+    const { io } = makeIo();
+    const { activity } = makeActivity();
+    let calls = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller,
+      json: false,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      now: () => 0,
+      sleep: async () => {
+        if (calls === 2) controller.abort();
+      },
+      run: async () => {
+        calls += 1;
+        throw new Error("provider 503 temporarily unavailable");
+      },
+    });
+
+    expect(calls).toBe(2);
+    expect(result.attempt).toBe(2);
+    expect(result.runError).toBeInstanceOf(Error);
+  });
+
+  it("drops the failed attempt from a legacy record interrupted during retry backoff", async () => {
+    const controller = new AbortController();
+    const { io } = makeIo();
+    const { activity } = makeActivity();
+    let calls = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller,
+      json: true,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      sleep: async () => {
+        controller.abort();
+      },
+      run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+        calls += 1;
+        hooks.onModelStreamEvent({ kind: "model.stream.delta", content: "discarded reply" });
+        hooks.onModelStreamEvent({
+          kind: "model.stream.tool_call",
+          toolCall: { id: "discarded-call", name: "file_read", arguments: { path: "README.md" } },
+        });
+        hooks.onToolResult({ id: "ran-1", name: "file_read", ok: true, content: { content: "line 1" } });
+        throw new Error("provider 503 temporarily unavailable");
+      },
+    });
+
+    expect(calls).toBe(1);
+    expect(result.streamed).toBe("");
+    expect(result.completedContent).toBe("");
+    expect(result.events).toEqual([]);
+    expect(result.toolCalls).toEqual([]);
+    expect(result.output).toBeUndefined();
+    expect(result.toolResults).toEqual([expect.objectContaining({ id: "ran-1", ok: true })]);
+  });
+
+  it("does not reopen the window after a streamed tool call", async () => {
+    const { io } = makeIo();
+    const { activity } = makeActivity();
+    let calls = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller: new AbortController(),
+      json: false,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      retryWindowMs: 1000,
+      sleep: async () => undefined,
+      run: async (hooks: ChatCommandTurnRuntimeHooks) => {
+        calls += 1;
+        if (calls === 2) {
+          hooks.onModelStreamEvent({
+            kind: "model.stream.tool_call",
+            toolCall: { id: "call-1", name: "file_read", arguments: { path: "README.md" } },
+          });
+        }
+        throw new Error("provider 503 temporarily unavailable");
+      },
+    });
+
+    expect(calls).toBe(2);
+    expect(result.runError).toBeInstanceOf(Error);
+    expect(result.runError).toHaveProperty("message", "provider 503 temporarily unavailable");
+  });
+
+  it("continues a no-output CLI turn in the opt-in window after its normal budget", async () => {
+    const { io, text } = makeIo();
+    const { activity } = makeActivity();
+    let calls = 0;
+    let clock = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller: new AbortController(),
+      json: false,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      retryWindowMs: 1200,
+      now: () => clock,
+      sleep: async (ms) => { clock += ms; },
+      run: async () => {
+        calls += 1;
+        if (calls < 3) throw new Error("provider 503 temporarily unavailable");
+        return makeRunOutput({ id: "run-window", content: "recovered" });
+      },
+    });
+
+    expect(result.runError).toBeUndefined();
+    expect(result.output?.id).toBe("run-window");
+    expect(calls).toBe(3);
+    expect(text()).toContain("retrying 2 (1.2s left)");
   });
 });

@@ -74,19 +74,19 @@ function scriptedMemberModel(): ModelProvider {
 interface CopiesReport { memberCopies?: { runId: string; approved: boolean; applied: string[]; conflicts: string[]; kept: string | null; status: string } }
 
 describe("omega society run --member-copies: help and refusals", () => {
-  it("help lists --member-copies and --max-concurrent-subtasks <n>, and the usage line shows them together", async () => {
+  it("help lists --member-copies and --max-concurrent-subtasks <n>, and the usage line shows both", async () => {
     const c = cap();
     expect(await societyCommand(["run", "--help"], c.io)).toBe(0);
     expect(c.out()).toContain("--member-copies");
     expect(c.out()).toContain("--max-concurrent-subtasks <n>");
-    expect(c.out()).toContain("[--member-copies [--max-concurrent-subtasks <n>]]");
+    expect(c.out()).toContain("[--max-concurrent-subtasks <n>] [--member-copies]");
   });
 
-  it("--max-concurrent-subtasks without --member-copies exits 2 before any model is resolved", async () => {
+  it("--max-concurrent-subtasks without --member-copies takes any width; a bad one exits 2 before any model is resolved", async () => {
     const resolveModel = vi.fn(async (): Promise<SocietyModelResolution> => ({ ok: true, provider: scriptedMemberModel() }));
     const c = cap({ resolveModel });
-    expect(await societyCommand(["run", "--goal", "x", "--max-concurrent-subtasks", "4"], c.io)).toBe(2);
-    expect(c.err()).toContain("--max-concurrent-subtasks needs --member-copies");
+    expect(await societyCommand(["run", "--goal", "x", "--max-concurrent-subtasks", "0"], c.io)).toBe(2);
+    expect(c.err()).toContain("--max-concurrent-subtasks needs a whole number of members at once of at least 1");
     expect(resolveModel).not.toHaveBeenCalled();
   });
 

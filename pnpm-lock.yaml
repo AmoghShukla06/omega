@@ -232,6 +232,9 @@ importers:
       '@omega/studio':
         specifier: workspace:*
         version: link:../studio
+      '@omega/studio-protocol':
+        specifier: workspace:*
+        version: link:../studio-protocol
       ink:
         specifier: ^6.8.0
         version: 6.8.0(patch_hash=dbeb031e07b78113bcecda14e85f2b353a0374fb79889398c940237ba32feddd)(@types/react@19.2.17)(react@19.2.7)

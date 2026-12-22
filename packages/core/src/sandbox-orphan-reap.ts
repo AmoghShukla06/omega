@@ -22,6 +22,7 @@ function shouldPreserveContainerServices(): boolean {
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { LINUX_LANDLOCK_EXEC_SCRIPT, LINUX_LANDLOCK_PYTHON_FLAGS, linuxPython3Path } from "./sandbox-linux-landlock.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -289,10 +290,10 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
-/** Async discovery of live processes carrying `SANDBOX_REAP_TOKEN_ENV=<token>` without blocking the event loop. */
-async function tokenMembersAsync(token: string): Promise<LeftProcess[]> {
+/** Async discovery of live processes carrying `<variable>=<token>` (the sandbox's reap token by default) without blocking the event loop. */
+async function tokenMembersAsync(token: string, variable: string = SANDBOX_REAP_TOKEN_ENV): Promise<LeftProcess[]> {
   if (token.length === 0 || process.platform === "win32") return [];
-  const needle = `${SANDBOX_REAP_TOKEN_ENV}=${token}`;
+  const needle = `${variable}=${token}`;
   if (process.platform === "linux") {
     let entries: string[];
     try {
@@ -531,4 +532,166 @@ export function takeSandboxReapedOrphans(sandbox: unknown): readonly SandboxReap
   const reaped = sandboxReapedOrphans.get(sandbox) ?? [];
   sandboxReapedOrphans.delete(sandbox);
   return reaped;
+}
+
+/**
+ * The variable naming one command, set when the command's read-only paths are put back after it. Its process group is killed
+ * when its first process exits; a process it started in a session of its own (`setsid`) leaves that group but keeps this
+ * variable, and {@link endSandboxCommandProcesses} finds it by it. On Linux {@link withSandboxCommandReaper} ends every process
+ * the command started, or the run says it could not.
+ */
+export const SANDBOX_COMMAND_TOKEN_ENV = "_OMEGA_SBX_CMD_ID";
+
+/** A fresh token for one command's {@link SANDBOX_COMMAND_TOKEN_ENV}. */
+export function newSandboxCommandToken(): string {
+  return randomBytes(12).toString("hex");
+}
+
+/** Supervised commands by token: `true` once the supervisor ended by a signal, before it could confirm that everything had ended. */
+const supervisedCommands = new Map<string, boolean>();
+
+/**
+ * Kills (SIGKILL) every live process carrying this command's token, again until none is left or a bounded number of rounds pass.
+ * Resolves `false` when the command ran under {@link SANDBOX_COMMAND_REAPER_SCRIPT} and that supervisor did not confirm that
+ * everything the command started had ended (it was killed, or killed itself, first); `true` otherwise.
+ */
+export async function endSandboxCommandProcesses(token: string): Promise<boolean> {
+  const unconfirmed = supervisedCommands.get(token) === true;
+  supervisedCommands.delete(token);
+  for (let round = 0; round < 5; round += 1) {
+    const members = await tokenMembersAsync(token, SANDBOX_COMMAND_TOKEN_ENV);
+    if (members.length === 0) break;
+    for (const member of members) {
+      try {
+        process.kill(member.pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return !unconfirmed;
+}
+
+/**
+ * Linux: the command run under a small `python3` that is its child subreaper (`PR_SET_CHILD_SUBREAPER`). Whatever a process the
+ * command leaves behind does (a session of its own, a cleared environment, a double fork), it is re-parented to this one, which
+ * kills every process left once the command has exited, then exits as the command did (`128 + n` for signal n). On SIGTERM (the
+ * sandbox's timeout or cancel, sent to the whole group) the command keeps its grace for a second, then everything is killed.
+ *
+ * Its first argument is `scope` when the command is the Landlock activator itself (which sets no-new-privs anyway): with Landlock
+ * ABI 6+ this process then enters a domain holding only the signal scope, and the command a domain nested in it, so the command
+ * cannot signal this process, and `kill(-1, SIGKILL)` from it reaches exactly the processes the command started, all at once, so
+ * a fork chain cannot outrun it. It is used only once a process forked outside the domain is seen to be out of its reach.
+ * Otherwise the children are killed one by one, and a chain that keeps forking can outlast that; after two seconds this process
+ * kills itself, as it does on any error once the command runs. It ends by a signal only then, or when something else killed
+ * it: either way the run raises a violation ({@link sandboxCommandSupervision}).
+ */
+export const SANDBOX_COMMAND_REAPER_SCRIPT = [
+  "import ctypes, os, signal, struct, sys, time",
+  "libc = ctypes.CDLL(None, use_errno=True)",
+  "if libc.prctl(36, 1, 0, 0, 0) != 0:",
+  "    sys.stderr.write('omega-sandbox: cannot become the command subreaper\\n')",
+  "    sys.exit(126)",
+  "me = os.getpid()",
+  "def domain():",
+  "    attr = struct.pack('<QQQ', 0, 0, 2)",
+  "    fd = libc.syscall(444, ctypes.c_char_p(attr), len(attr), 0)",
+  "    if fd < 0:",
+  "        return False",
+  "    try:",
+  "        return libc.prctl(38, 1, 0, 0, 0) == 0 and libc.syscall(446, fd, 0) == 0",
+  "    finally:",
+  "        os.close(fd)",
+  "def scoped():",
+  "    if sys.argv[1] != 'scope' or libc.syscall(444, 0, 0, 1) < 6:",
+  "        return False",
+  "    r, w = os.pipe()",
+  "    outside = os.fork()",
+  "    if outside == 0:",
+  "        os.close(w)",
+  "        os.read(r, 1)",
+  "        os._exit(0)",
+  "    os.close(r)",
+  "    try:",
+  "        if not domain():",
+  "            return False",
+  "        os.kill(outside, 0)",
+  "        return False",
+  "    except PermissionError:",
+  "        return True",
+  "    finally:",
+  "        os.close(w)",
+  "        os.waitpid(outside, 0)",
+  "scope = scoped()",
+  "def children():",
+  "    found = []",
+  "    for entry in os.listdir('/proc'):",
+  "        try:",
+  "            with open(f'/proc/{entry}/stat') as stat:",
+  "                if int(stat.read().rsplit(')', 1)[1].split()[1]) == me:",
+  "                    found.append(int(entry))",
+  "        except (OSError, ValueError, IndexError):",
+  "            pass",
+  "    return found",
+  "def end():",
+  "    deadline = time.monotonic() + 2",
+  "    while True:",
+  "        for pid in [-1] if scope else children():",
+  "            try:",
+  "                os.kill(pid, signal.SIGKILL)",
+  "            except OSError:",
+  "                pass",
+  "        try:",
+  "            while os.waitpid(-1, os.WNOHANG)[0] > 0:",
+  "                pass",
+  "        except ChildProcessError:",
+  "            return",
+  "        if time.monotonic() > deadline:",
+  "            os.kill(me, signal.SIGKILL)",
+  "        time.sleep(0.01)",
+  "def stop(*_):",
+  "    end()",
+  "    os._exit(143)",
+  "signal.signal(signal.SIGALRM, stop)",
+  "signal.signal(signal.SIGTERM, lambda *_: signal.setitimer(signal.ITIMER_REAL, 1.0))",
+  "pid = os.fork()",
+  "if pid == 0:",
+  "    try:",
+  "        if scope and not domain():",
+  "            os._exit(126)",
+  "        os.execvp(sys.argv[2], sys.argv[2:])",
+  "    except OSError as error:",
+  "        sys.stderr.write(f'{sys.argv[2]}: {error.strerror}\\n')",
+  "        os._exit(127)",
+  "sys.excepthook = lambda *_: os.kill(me, signal.SIGKILL)",
+  "status = os.waitpid(pid, 0)[1]",
+  "signal.setitimer(signal.ITIMER_REAL, 0)",
+  "end()",
+  "sys.exit(128 + os.WTERMSIG(status) if os.WIFSIGNALED(status) else os.WEXITSTATUS(status))",
+].join("\n");
+
+/**
+ * The command under {@link SANDBOX_COMMAND_REAPER_SCRIPT} when it has a command token (its read-only paths are put back after
+ * it) on Linux with `python3`; otherwise as it is, and the process group and the token are what end its processes.
+ */
+export function withSandboxCommandReaper<T extends { readonly command: string; readonly args: readonly string[] }>(confined: T, commandToken: string | undefined): T {
+  const python = commandToken !== undefined && process.platform === "linux" ? linuxPython3Path() : undefined;
+  if (python === undefined) return confined;
+  const scope = confined.args[2] === "-c" && confined.args[3] === LINUX_LANDLOCK_EXEC_SCRIPT ? "scope" : "-";
+  return { ...confined, command: python, args: [...LINUX_LANDLOCK_PYTHON_FLAGS, "-c", SANDBOX_COMMAND_REAPER_SCRIPT, scope, confined.command, ...confined.args] };
+}
+
+/**
+ * The spawn options for a command {@link withSandboxCommandReaper} wrapped: after SIGTERM the group gets SIGKILL only after 5 s,
+ * time for the supervisor's own grace and sweep, and the way the supervisor ended is recorded for
+ * {@link endSandboxCommandProcesses}. Nothing for any other command.
+ */
+export function sandboxCommandSupervision(
+  confined: { readonly args: readonly string[] },
+  commandToken: string | undefined
+): { readonly killGraceMs?: number; readonly onExit?: (signal: NodeJS.Signals | null) => void } {
+  if (commandToken === undefined || confined.args[3] !== SANDBOX_COMMAND_REAPER_SCRIPT) return {};
+  supervisedCommands.set(commandToken, false);
+  return { killGraceMs: 5_000, onExit: (signal) => { if (signal !== null) supervisedCommands.set(commandToken, true); } };
 }
