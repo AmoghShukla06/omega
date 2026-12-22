@@ -31,8 +31,9 @@ export function pairToolMessages(messages: Message[]): Message[] {
       else same.push(index);
       continue;
     }
-    const calls = role === "assistant" ? ownField(message, "toolCalls") : undefined;
-    if (!Array.isArray(calls)) continue;
+    const made = role === "assistant" ? ownField(message, "toolCalls") : undefined;
+    if (!Array.isArray(made)) continue;
+    const calls = made.filter((call) => typeof call?.id === "string"); // imported JSON: an entry with no id has nothing to pair
     const answers = calls.map((call) => [`id:${call.id}`, `name:${call.id}`, `name:${call.name}`]);
     const missing = calls.filter((_, at) => !answers[at]!.some((key) => unclaimed.has(key)));
     if (missing.length > 0) added.set(index, missing.map(unrecordedResult));

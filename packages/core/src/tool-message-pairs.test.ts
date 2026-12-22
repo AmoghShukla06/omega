@@ -84,6 +84,21 @@ describe("pairToolMessages", () => {
     }
   });
 
+  it("leaves a malformed imported call as it is and still pairs its siblings", () => {
+    for (const toolCalls of [[null], [{ name: "lookup" }], "none"]) {
+      const messages = [
+        { role: "assistant", content: "x", toolCalls } as unknown as Message,
+        user("a"),
+      ];
+      expect(pairToolMessages(messages)).toBe(messages);
+    }
+    const mixed = {
+      ...calls("c1"),
+      toolCalls: [null, ...calls("c1").toolCalls!],
+    } as unknown as Message;
+    expect(pairToolMessages([mixed])).toEqual([mixed, unrecorded("c1")]);
+  });
+
   it("is stable: pairing a paired list changes nothing", () => {
     const once = pairToolMessages([result("gone"), calls("c1", "c2"), result("c2"), user("next")]);
     expect(pairToolMessages(once)).toBe(once);
