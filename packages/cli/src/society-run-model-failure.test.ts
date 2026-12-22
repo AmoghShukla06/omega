@@ -158,7 +158,29 @@ describe("omega society run: no member got an answer from the model", { timeout:
       expect(report.members.every((member) => member.status === "failed")).toBe(true);
       expect(report.usage.inputTokens).toBeGreaterThan(0);
       expect(report).not.toHaveProperty("error");
-      expect(out).not.toMatch(/first call malformed|got an answer from the model/u);
+      expect(out).not.toMatch(/first call malformed|No member finished/u);
+    },
+  );
+
+  it.each(["fixed", "tree"])(
+    "--route %s names one member's failed call without saying that no member was answered",
+    async (route) => {
+      let failed: string | undefined;
+      const { code, out } = await run(route, {
+        ...failing(unknownModel),
+        generate: async (request) => {
+          if (isMember(request)) failed ??= request.agent.name;
+          if (failed !== undefined && request.agent.name === failed) throw unknownModel();
+          return answer("");
+        },
+      });
+      expect(code).toBe(1);
+      const report = JSON.parse(out) as SocietyRunReport;
+      const reasons = report.members.map((member) => member.reason).join("\n");
+      expect(reasons).toContain("404");
+      expect(reasons).toContain("no user-visible content");
+      expect(report.result).toBe(`No member finished. ${report.error}`);
+      expect(report.error).toContain("404 The model nosuch-model does not exist.");
     },
   );
 

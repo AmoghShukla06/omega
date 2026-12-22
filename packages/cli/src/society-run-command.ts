@@ -358,7 +358,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     members,
     // An elastic member is a lane of the goal ("member 1/3"), not a named role.
     roles: route === "elastic" ? outcome.parts ?? [] : [...new Set(members.map((member) => member.role))],
-    result: error !== undefined ? `No member got an answer from the model. ${error}` : outcome.text,
+    result: error !== undefined ? `No member finished. ${error}` : outcome.text,
     deliverable: outcome.deliverable && budgetStop === undefined,
     ...(outcome.verification !== undefined
       ? {
