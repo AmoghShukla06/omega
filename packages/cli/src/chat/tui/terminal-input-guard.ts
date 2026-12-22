@@ -406,13 +406,13 @@ const LONE_CONTROL_KEY = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
  * An event that holds an escape sequence is left whole. Pure.
  */
 export function splitKeyBurst(event: string): readonly string[] {
-  if (event.length < 2 || event.includes(ESC) || !LONE_CONTROL_KEY.test(event)) {
+  if (event.length < 2 || event.includes(ESC) || !regExpTest(LONE_CONTROL_KEY, event)) {
     return [event];
   }
   const keys: string[] = [];
   let run = "";
   for (const char of event) {
-    if (LONE_CONTROL_KEY.test(char)) {
+    if (regExpTest(LONE_CONTROL_KEY, char)) {
       if (run.length > 0) { keys.push(run); }
       run = "";
       keys.push(char);
@@ -522,4 +522,4 @@ export function splitCoalescedEscape(event: string): string | undefined {
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
-import { regExpExec } from "../../own-fields.js";
+import { regExpExec, regExpTest } from "../../own-fields.js";

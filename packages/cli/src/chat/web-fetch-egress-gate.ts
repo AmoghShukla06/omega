@@ -169,7 +169,7 @@ export function extractWebFetchTargets(toolName: string, args: unknown): readonl
 export function webFetchTargetRefusal(target: WebFetchEgressTarget): string | undefined {
   if (target.unparseable === true || target.protocol === undefined) return undefined;
   if (target.protocol !== "http:" && target.protocol !== "https:") return "web_fetch requires an absolute http(s) URL.";
-  if (isNonPublicHostname(target.host ?? "")) return "Refusing a non-public web destination.";
+  if (isNonPublicHostname(ownField(target, "host") ?? "")) return "Refusing a non-public web destination.";
   return undefined;
 }
 

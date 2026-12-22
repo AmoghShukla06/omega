@@ -402,9 +402,12 @@ export function inlineReferenceLinks(
     if (n.t !== "link" || n.ref === undefined) continue;
     used?.add(n.ref);
     const label = text.slice(n.start + 1, labelEnd(text, n.start));
-    const url = n.url.replace(/[\s)]/g, (c) => (c === ")" ? "%29" : "%20"));
+    const url = regExpReplace(n.url, /[\s)]/g, (c) => (c === ")" ? "%29" : "%20"));
     out += `${text.slice(last, n.start)}[${label}](${url})`;
     last = n.end;
   }
   return last === 0 ? text : out + text.slice(last);
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { regExpReplace } from "../../own-fields.js";

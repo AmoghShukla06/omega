@@ -381,7 +381,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       `It did not run and nothing was changed. Ask again to bring the prompt back, then ${declinedAllowChoice(toolName)} to allow it.`
     ].join("\n");
   }
-  if (INVALID_INPUT_RE.test(error)) {
+  if (regExpTest(INVALID_INPUT_RE, error)) {
     return [
       `Tool ${toolName} did not run — the model sent arguments it could not accept. [${TUI_TOOL_INVALID_INPUT_CODE}]`,
       detail,
@@ -405,7 +405,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // refuses at run time (outside the workspace) can follow an approved card.
   if (SANDBOX_DENIED_RE.test(error)) {
     const beforePrompt = error.includes(SANDBOX_REFUSED_BEFORE_PROMPT);
-    const outsideWorkspace = SANDBOX_PATH_ESCAPE_RE.test(error);
+    const outsideWorkspace = regExpTest(SANDBOX_PATH_ESCAPE_RE, error);
     return [
       beforePrompt
         ? `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`
@@ -428,3 +428,6 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   }
   return undefined;
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { regExpTest } from "../../own-fields.js";

@@ -103,7 +103,7 @@ export function chatSessionIndexEntry(record: DurableRunRecord): ChatSessionInde
 }
 
 function userIdOf(record: DurableRunRecord): string | undefined {
-  const value = record.metadata?.[CHAT_SESSION_USER_METADATA_KEY];
+  const value = record.metadata === undefined ? undefined : ownField(record.metadata, CHAT_SESSION_USER_METADATA_KEY);
   return typeof value === "string" ? value : undefined;
 }
 
@@ -506,3 +506,6 @@ async function fileExists(filePath: string): Promise<boolean> {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { ownField } from "../own-fields.js";
