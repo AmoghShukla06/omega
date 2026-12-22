@@ -332,7 +332,10 @@ export function readVerificationSignal(results: readonly ToolResult[]): TurnVeri
     if (run === undefined) continue;
     // A run that showed nothing leaves an earlier result standing, and a clean lint does not undo a failed test.
     if (last !== undefined && (last.outcome !== "inconclusive" || last.countsFailure)) {
-      if (run.outcome === "inconclusive" && !run.countsFailure) continue;
+      // Unless its command line failed: an earlier pass, or a clean lint, does not make up for that.
+      const undoesPass =
+        run.lineFailed && last.outcome === "passed" && (run.isTest || !last.isTest);
+      if (run.outcome === "inconclusive" && !run.countsFailure && !undoesPass) continue;
       const testFailed = last.isTest && (last.outcome === "failed" || last.countsFailure);
       if (testFailed && run.outcome === "passed" && !run.isTest) continue;
     }

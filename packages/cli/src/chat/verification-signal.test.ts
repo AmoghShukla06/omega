@@ -214,6 +214,21 @@ describe("what counts as a passing check after the last edit", () => {
     }
   });
 
+  it("does not let an earlier pass cover a test line that exited non-zero", async () => {
+    const failedLine = shell("npm test | tail -5; grep -q x cart.py", 1, "5 passed\n");
+    expect(await verdictAfterEdit(shell("npm run lint", 0, "clean"), failedLine)).toBe(WARN);
+    expect(await verdictAfterEdit(shell("npm test", 0, "5 passed"), failedLine)).toBe(WARN);
+    expect(await verdictAfterEdit(shell("npm test", 1, "1 failed"), failedLine)).toBe(FAIL);
+    expect(await verdictAfterEdit(failedLine, shell("npm test", 0, "5 passed"))).toBe("pass");
+    // A lint line says nothing about the tests that passed.
+    expect(
+      await verdictAfterEdit(
+        shell("npm test", 0, "5 passed"),
+        shell("npx eslint . | tail -5; grep -q x cart.py", 1),
+      ),
+    ).toBe("pass");
+  });
+
   it("still passes those lines when they exit 0", async () => {
     for (const [command, output] of [
       ["npm run lint 2>&1 | tail -5; npm test", "clean\nTests: 5 passed, 5 total\n"],
