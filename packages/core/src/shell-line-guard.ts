@@ -268,6 +268,8 @@ class ShellLineWalk implements ShellProgramHost {
   /** Whether the line, or one around it, pipes text to a program that may open the files it names; and to one, or a file, that keeps it. */
   private piped = false;
   private kept = false;
+  /** The files the line writes; undefined for one that is not known. */
+  private readonly written: (string | undefined)[] = [];
   /** Whether a command name may run something else: after `alias`, `hash` or `enable`. */
   private renamed = false;
   private functions: ReadonlySet<string> = new Set();
@@ -468,6 +470,10 @@ class ShellLineWalk implements ShellProgramHost {
     const git = readsGitObjects(fields.map((field) => field.literal));
     const mentions = this.mentions(fields, event.certain, opened);
     for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index) });
+    for (const [index, mention] of mentions) {
+      const text = fields[index]!.literal ?? "";
+      if (mention === "asks" && /\s/.test(text)) for (const part of text.split(/\s+/)) await this.checkPath(literalShellField(part), { mention });
+    }
     this.markMentioned(event.words, expanded, new Set([...mentions.keys()].map((index) => fields[index]!)));
     for (const field of opened) await this.checkPath(field, { opened: true });
     this.paths.leaveCommand();
@@ -589,9 +595,16 @@ class ShellLineWalk implements ShellProgramHost {
   private mentions(fields: readonly ShellFieldInfo[], certain: boolean, opened: readonly ShellFieldInfo[]): ReadonlyMap<number, ShellMention> {
     const words = fields.map((field) => field.literal);
     this.renamed ||= /^(?:alias|hash|enable)$/.test(words.find((word) => word !== "command" && word !== "builtin") ?? "");
-    if (this.renamed || this.functionNames().size > 0 || /[<>=]\(|\bcoproc\b/.test(this.rawAll)) return new Map();
+    if (this.renamed || this.functionNames().size > 0 || /[<>]\(|\bcoproc\b|\bPATH=/.test(this.rawAll)) return new Map();
     const shown = this.subDepth === 0 && ((certain && this.depth === 0) || !this.piped);
-    return mentionedWords(words, { shown, listed: shown && !this.kept && opened.every((target) => target.literal === "/dev/null") });
+    return mentionedWords(words, { shown, listed: shown && !this.kept && opened.every((target) => target.literal === "/dev/null"), reused: this.written.some((file) => this.namedAgain(file)) });
+  }
+
+  /** Whether a file the line writes stands in it a second time, where a program may read the names back. */
+  private namedAgain(file: string | undefined): boolean {
+    if (file === undefined) return true;
+    const name = path.basename(file).replace(/[^\w]/g, "\\$&");
+    return [...this.rawAll.matchAll(new RegExp(`(?<![\\w.-])${name}(?![\\w-])`, "g"))].length > 1;
   }
 
   private followPipes(tokens: readonly ShellToken[]): void {
@@ -602,7 +615,10 @@ class ShellLineWalk implements ShellProgramHost {
       return [rest.slice(0, end < 0 ? undefined : end).map((next) => (next.kind === "word" ? plainText(next) : undefined))];
     });
     this.piped ||= readers.some((words) => !showsItsInput(words));
-    this.kept ||= readers.some(([name]) => name === "tee") || (readers.length > 0 && tokens.some((token) => token.kind === "redirect" && token.op.includes(">") && !/^(?:\/dev\/null|\d+|-)$/.test(token.target === undefined ? "" : plainText(token.target) ?? "")));
+    const written = tokens.flatMap((token) => (token.kind === "redirect" && token.op.includes(">") ? [token.target === undefined ? undefined : plainText(token.target)] : []));
+    this.written.push(...written.filter((file) => !/^(?:\/dev\/(?:null|stdout|stderr)|[12]|-)$/.test(file ?? "")).map((file) => (/^\d+$/.test(file ?? "") ? undefined : file)));
+    this.kept ||= readers.length > 0 && this.written.length > 0;
+    for (const [name, ...files] of readers) if (name === "tee") { this.kept = true; this.written.push(...files.filter((file) => !file?.startsWith("-"))); }
   }
 
   /** Remember the words whose every field is a mention, unless a substitution in one runs a command. */
