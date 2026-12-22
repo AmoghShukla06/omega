@@ -500,7 +500,7 @@ async function runBundleUpdate(input: {
     });
     if (result.kind === "error") {
       if (!background) {
-        writeOut(io, `omega update — couldn't reach the release server at ${maskEchoedSpan(result.manifestUrl)}: ${maskEchoedSpan(result.reason)}\n`);
+        writeOut(io, `omega update — ✗ ${maskEchoedSpan(result.reason)}\n`);
       }
       persistUpdateCheckState(withSkipped({ lastCheck: Date.now() }, env), env); // cadence honored; no false notice
       // The check itself did not complete: say so in the exit code (as the git path does on a failed

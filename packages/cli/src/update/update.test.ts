@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -738,6 +739,44 @@ describe("F-107 — unreachable release server", () => {
     const code = await runUpdateCommand(["--check"], io, BUNDLE);
     expect(text()).toContain("couldn't reach the release server");
     expect(code).toBe(1);
+  });
+
+  it("says it could not reach the server only when no answer came, once, and names what was wrong with an answer that did", async () => {
+    const at = "https://r.example/stable/latest.json";
+    const key = generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" }).toString();
+    const signed = (sig: Response | Error): typeof fetch =>
+      (async (input: string | URL | Request) => {
+        if (!String(input).endsWith(".sig")) return new Response(MANIFEST_BODY, { status: 200 });
+        if (sig instanceof Error) throw sig;
+        return sig.clone();
+      }) as unknown as typeof fetch;
+    const cases: readonly [typeof fetch, string | undefined, string][] = [
+      [async () => { throw new Error("boom"); }, undefined, `couldn't reach the release server at ${at}: boom`],
+      [async () => new Response("", { status: 404 }), undefined, `the release server answered HTTP 404 for ${at}`],
+      [async () => new Response("", { status: 500 }), undefined, `the release server answered HTTP 500 for ${at}`],
+      [async () => new Response('{"version":'), undefined, `the release server answered with a bad manifest at ${at}: manifest is not valid JSON`],
+      [signed(new Response(new Uint8Array(64))), key, `refused ${at}: Ed25519 signature verification failed`],
+      [signed(new Response("", { status: 404 })), key, `the release server answered HTTP 404 for ${at}.sig, the signature OMEGA_RELEASE_PUBLIC_KEY requires`],
+      [signed(new Error("boom")), key, `couldn't reach the release server at ${at}.sig: boom`],
+      [signed(new Error("unused")), "junk", "OMEGA_RELEASE_PUBLIC_KEY is not a key"]
+    ];
+    const { installDir, entry } = installShLayout();
+    const argv = [...process.argv];
+    process.argv[1] = entry;
+    try {
+      for (const [fetchImpl, publicKey, expected] of cases) {
+        for (const [args, prefix] of [[["--check"], "omega update — ✗ "], [["--yes"], "  ✗ update failed: "]] as const) {
+          vi.stubGlobal("fetch", fetchImpl);
+          const { io, text } = captureOut({ ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "https://r.example", OMEGA_RELEASE_PUBLIC_KEY: publicKey });
+          expect(await runUpdateCommand(args, io, BUNDLE), expected).toBe(1);
+          expect(text()).toContain(prefix + expected);
+          expect(text().match(/reach the release server/g)?.length ?? 0).toBe(expected.startsWith("couldn't") ? 1 : 0);
+        }
+      }
+    } finally {
+      process.argv.splice(0, process.argv.length, ...argv);
+      rmSync(path.dirname(path.dirname(installDir)), { recursive: true, force: true });
+    }
   });
 
   it("the detached background refresh (spawned with --background) still exits 0", async () => {

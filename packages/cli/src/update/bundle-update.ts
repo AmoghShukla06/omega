@@ -93,7 +93,11 @@ export interface BundleUpdateSeams {
   readonly nodeMajor?: number;
 }
 
-/** The outcome of a remote check — used both by `--check` and the startup-notice refresh. */
+/**
+ * The outcome of a remote check — used both by `--check` and the startup-notice refresh. An error's `reason` is the
+ * whole sentence to print: it says which it was (no answer, an HTTP error, a file that is no manifest, a signature
+ * that does not match, a setting) and names the URL, so the caller adds no guess of its own.
+ */
 export type BundleCheckResult =
   | { readonly kind: "checked"; readonly remoteVersion: string; readonly plan: BundleUpdatePlan; readonly manifestUrl: string; readonly baseUrl: string }
   | { readonly kind: "error"; readonly reason: string; readonly manifestUrl: string; readonly baseUrl: string };
@@ -132,6 +136,7 @@ export async function checkBundleUpdate(input: {
   const githubMode = isGitHubReleasesSource(baseUrl, channel);
   const probeUrl = githubMode ? githubChecksumsUrl(baseUrl) : manifestUrl;
 
+  const shownUrl = maskEchoedSpan(probeUrl);
   const pinned = pinnedReleaseKey(env);
   if (pinned.kind === "unusable") {
     // A key that cannot be read must stop the update, not skip the check it asks for. Nothing is requested.
@@ -142,31 +147,36 @@ export async function checkBundleUpdate(input: {
   try {
     const response = await fetchImpl(probeUrl, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS) });
     if (!isAllowedResponseUrl(response.url)) {
-      return { kind: "error", reason: "refused redirect to non-https release URL", manifestUrl: probeUrl, baseUrl };
+      return { kind: "error", reason: `refused redirect to non-https release URL, from ${shownUrl}`, manifestUrl: probeUrl, baseUrl };
     }
     if (!response.ok) {
-      return { kind: "error", reason: `server returned HTTP ${response.status}`, manifestUrl: probeUrl, baseUrl };
+      return { kind: "error", reason: `the release server answered HTTP ${response.status} for ${shownUrl}`, manifestUrl: probeUrl, baseUrl };
     }
     raw = await response.text();
   } catch (error) {
-    return { kind: "error", reason: maskCaughtErrorText(error, `could not reach the release server: ${(error as Error).message}`), manifestUrl: probeUrl, baseUrl };
+    return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}: ${(error as Error).message}`), manifestUrl: probeUrl, baseUrl };
   }
 
   // Note on checksum origin: latest.json / SHA256SUMS.txt is fetched over HTTPS from the release origin.
   // When OMEGA_RELEASE_PUBLIC_KEY is set (release-signature.ts), require a valid detached .sig before trusting sha256.
   if (pinned.kind === "key") {
+    let sigBytes: Uint8Array;
     try {
       const sigRes = await fetchImpl(`${probeUrl}.sig`, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS) });
       if (!isAllowedResponseUrl(sigRes.url) || !sigRes.ok) {
-        return { kind: "error", reason: `manifest signature check failed: HTTP ${sigRes.status} for ${probeUrl}.sig`, manifestUrl: probeUrl, baseUrl };
+        return { kind: "error", reason: `the release server answered HTTP ${sigRes.status} for ${shownUrl}.sig, the signature OMEGA_RELEASE_PUBLIC_KEY requires`, manifestUrl: probeUrl, baseUrl };
       }
-      const sigBytes = new Uint8Array(await sigRes.arrayBuffer());
-      const ok = verifyReleaseSignature(Buffer.from(raw, "utf8"), sigBytes, pinned.key);
-      if (!ok) {
-        return { kind: "error", reason: "manifest Ed25519 signature verification failed", manifestUrl: probeUrl, baseUrl };
-      }
+      sigBytes = new Uint8Array(await sigRes.arrayBuffer());
     } catch (error) {
-      return { kind: "error", reason: maskCaughtErrorText(error, `manifest signature verification error: ${(error as Error).message}`), manifestUrl: probeUrl, baseUrl };
+      return { kind: "error", reason: maskCaughtErrorText(error, `couldn't reach the release server at ${probeUrl}.sig: ${(error as Error).message}`), manifestUrl: probeUrl, baseUrl };
+    }
+    if (!verifyReleaseSignature(Buffer.from(raw, "utf8"), sigBytes, pinned.key)) {
+      return {
+        kind: "error",
+        reason: `refused ${shownUrl}: Ed25519 signature verification failed, so the key in OMEGA_RELEASE_PUBLIC_KEY did not sign this file. It may have been changed on the server or on the way; nothing was installed`,
+        manifestUrl: probeUrl,
+        baseUrl
+      };
     }
   }
 
@@ -174,7 +184,7 @@ export async function checkBundleUpdate(input: {
     ? parseGitHubChecksumsManifest(raw, githubDownloadBaseUrl(baseUrl))
     : parseLatestManifest(raw);
   if (!parsed.ok) {
-    return { kind: "error", reason: `bad manifest at ${probeUrl}: ${maskEchoedSpan(parsed.reason)}`, manifestUrl: probeUrl, baseUrl };
+    return { kind: "error", reason: `the release server answered with a bad manifest at ${shownUrl}: ${maskEchoedSpan(parsed.reason)}`, manifestUrl: probeUrl, baseUrl };
   }
   const plan = planBundleUpdate({ currentVersion: input.currentVersion, manifest: parsed.manifest, nodeMajor });
   return { kind: "checked", remoteVersion: parsed.manifest.version, plan, manifestUrl: probeUrl, baseUrl };
