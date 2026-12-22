@@ -2,7 +2,10 @@ import { ownField } from "./own-fields.js";
 import type { Message, ToolCall } from "./types.js";
 
 /** What the model reads for a call whose result the transcript does not hold. */
-const UNRECORDED_RESULT = JSON.stringify({ ok: false, error: "No result was recorded for this tool call. It may or may not have run." });
+const UNRECORDED_RESULT = JSON.stringify({
+  ok: false,
+  error: "No result was recorded for this tool call. It may or may not have run.",
+});
 
 /**
  * The messages with every tool call and tool result paired, as model providers require. Imported history can break the
@@ -37,7 +40,9 @@ export function pairToolMessages(messages: Message[]): Message[] {
   }
   if (unclaimed.size === 0 && added.size === 0) return messages;
   const orphans = new Set([...unclaimed.values()].flat());
-  return messages.flatMap((message, index) => orphans.has(index) ? [] : [message, ...(added.get(index) ?? [])]);
+  return messages.flatMap((message, index) =>
+    orphans.has(index) ? [] : [message, ...(added.get(index) ?? [])],
+  );
 }
 
 function unrecordedResult(call: ToolCall): Message {
