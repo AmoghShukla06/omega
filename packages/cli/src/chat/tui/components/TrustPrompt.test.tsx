@@ -582,7 +582,7 @@ describe("TrustPrompt · one reflex keystroke after typing takes the safe outcom
     expect(onStrayInput).not.toHaveBeenCalled();
     const flat = flatten(lastFrame() ?? "");
     expect(flat).toContain(TRUST_TYPING_PAUSED);
-    expect(flat).toContain("press ↑ or ↓ first, then Enter · esc decide later");
+    expect(flat).toContain("Enter is paused · ↑ or ↓ unlocks the keys · esc decide later");
     expect(flat).not.toMatch(/your typing is kept/i);
   });
 });

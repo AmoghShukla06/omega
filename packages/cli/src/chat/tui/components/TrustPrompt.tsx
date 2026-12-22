@@ -75,6 +75,8 @@ export interface TrustPromptProps extends WithTheme {
    * text to the composer while this card is open.
    */
   readonly onStrayInput?: (text: string) => void;
+  /** What the card's keys do now, so the footer row under the card ({@link trustCardFooterKeysForWidth}) says the same. */
+  readonly onKeyState?: (state: TrustCardKeyState) => void;
   /**
    * `/trust` mid-session: one line saying what applies now. Present ⇒ the card was opened on purpose, its title says
    * so, and Esc keeps what applies. Absent ⇒ the launch card, where Esc is "decide later".
@@ -242,9 +244,9 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
 }
 
 /** Shown when typing arrives before the trust choice, so Enter is not a silent no-op. */
-export const TRUST_TYPING_PAUSED = "Choose an option first: ↑/↓ then Enter · Esc decides later";
+export const TRUST_TYPING_PAUSED = "Typing paused this card: the first ↑ or ↓ only unlocks it, then choose";
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -276,14 +278,14 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current,
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
 
   const decide = (choice: TrustPromptChoice): void => {
-    decisionPending.current = true;
+    decisionPending.current = true; onKeyState?.("ready");
     onDecide(choice);
   };
   const markStray = (): void => {
     strayRef.current = true;
     setLocked(true);
     rememberRef.current = false;
-    setRemember(false);
+    setRemember(false); onKeyState?.("unlocked");
   };
 
   useInput((input, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
@@ -322,7 +324,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current,
       setRefusal(undefined);
     } else if (action.kind === "disarm") {
       // T4b · rule 6 — spend this key on handing the keyboard back; the highlight does NOT move.
-      typedRef.current = false;
+      typedRef.current = false; onKeyState?.("unlocked");
       setTypedHint(false);
       setRefusal(CONSENT_DISARM_NOTICE);
     } else if (action.kind === "move") {
@@ -341,7 +343,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current,
       }
       typedRef.current = true;
       setTypedHint(true);
-      markStray();
+      markStray(); onKeyState?.("paused");
       setRefusal(TRUST_TYPING_PAUSED);
       // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
       selRef.current = trustSafeIndex();
@@ -359,13 +361,13 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current,
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
 
   const actionHint = compact
-    ? "Enter · ↑↓ · p preview · space"
-    : `Enter confirm · ↑↓ move · p preview · space remember`;
-  const choiceHint = `${trustKeysLine(selected, compact)} · p preview · space remember`;
+    ? `Enter · ↑↓ · p preview${locked ? "" : " · space"}`
+    : `Enter confirm · ↑↓ move · p preview${locked ? "" : " · space remember"}`;
+  const choiceHint = `${trustKeysLine(selected, compact)} · p preview${locked ? "" : " · space remember"}`;
   const hint = typedHint
     ? (compact
-      ? `↑↓ first, then Enter · ${escWord}`
-      : `press ↑ or ↓ first, then Enter · ${escWord}`)
+      ? `Enter paused · ↑↓ unlocks · ${escWord}`
+      : `Enter is paused · ↑ or ↓ unlocks the keys · ${escWord}`)
     : trustHintLine(choiceHint.length + escWord.length + 3 <= (width ?? Number.POSITIVE_INFINITY) - 4 ? choiceHint : actionHint, escWord, width !== undefined ? width - 4 : undefined);
 
   const risk = compact
@@ -387,7 +389,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current,
         <Text color={theme.muted}>{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text>
         {refusal ? <Text color={theme.warn} wrap="truncate-end">{refusal}</Text> : null}
         {preview && <Text wrap="truncate-end">{preview.join(", ") || "No files to load"}</Text>}
-        <Text color={theme.muted}>{`↑↓ select · Enter · ${escWord}`}</Text>
+        <Text color={theme.muted}>{typedHint ? `Enter paused · ↑↓ unlocks · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text>
       </Box>
     );
   }
@@ -475,10 +477,27 @@ export function trustKeysLine(selected: TrustCardOption, compact = false): strin
   return compact ? "Enter confirm" : "Enter confirm the highlighted choice";
 }
 
+/**
+ * What the card's keys do: `ready` (Enter confirms, Space remembers), `paused` (something was typed: Enter is refused
+ * and the first arrow or Tab only unlocks), `unlocked` (Enter confirms again, but remember stays off for this card).
+ */
+export type TrustCardKeyState = "ready" | "paused" | "unlocked";
+
+export interface TrustCardFooterOptions {
+  readonly current?: string | undefined;
+  readonly compact?: boolean;
+  /** Absent ⇒ `ready`. */
+  readonly state?: TrustCardKeyState;
+}
+
 /** The footer row under the card (the status bar's place): the card's real keys, in place of the model name. */
-export function trustCardFooterKeys(options: { readonly current?: string | undefined; readonly compact?: boolean }): string {
+export function trustCardFooterKeys(options: TrustCardFooterOptions): string {
   const esc = options.current !== undefined ? "esc no change" : "esc decide later";
-  return options.compact === true ? `Enter confirm · ↑↓ · ${esc}` : `trust card · Enter confirm the highlighted row · ↑/↓ or tab move · space remember · ${esc}`;
+  if (options.state === "paused") {
+    return options.compact === true ? `Enter paused · ↑↓ unlocks · ${esc}` : `trust card · Enter is paused after typing · ↑/↓ or tab unlocks the keys · ${esc}`;
+  }
+  const remember = options.state === "unlocked" ? "" : "space remember · ";
+  return options.compact === true ? `Enter confirm · ↑↓ · ${esc}` : `trust card · Enter confirm the highlighted row · ↑/↓ or tab move · ${remember}${esc}`;
 }
 
 /** The card's key row: the keys, then the Esc word where the row has room for it (the footer row always names Esc). */
@@ -490,15 +509,17 @@ export function trustHintLine(keys: string, escWord: string, innerWidth: number 
 /** Width-fitted footer keys under the trust card: above 60 columns it drops only non-key words so every key stays on one row; at 60 columns or fewer App passes `compact`, which returns the compact footer. */
 export function trustCardFooterKeysForWidth(
   columns: number | undefined,
-  options: { readonly current?: string | undefined; readonly compact?: boolean } = {}
+  options: TrustCardFooterOptions = {}
 ): string {
   const base = trustCardFooterKeys(options);
   if (options.compact === true || columns === undefined || base.length <= columns) return base;
   const esc = options.current !== undefined ? "esc no change" : "esc decide later";
-  const fitted = `trust card · Enter confirm · ↑/↓/tab move · space remember · ${esc}`;
+  if (options.state === "paused") return `Enter paused · ↑/↓/tab unlocks · ${esc}`;
+  const remember = options.state === "unlocked" ? "" : "space remember · ";
+  const fitted = `trust card · Enter confirm · ↑/↓/tab move · ${remember}${esc}`;
   if (fitted.length <= columns) return fitted;
-  const short = `Enter confirm · ↑/↓/tab move · space remember · ${esc}`;
+  const short = `Enter confirm · ↑/↓/tab move · ${remember}${esc}`;
   if (short.length <= columns) return short;
-  return `Enter confirm · ↑/↓/tab · space remember · ${esc}`;
+  return `Enter confirm · ↑/↓/tab · ${remember}${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";

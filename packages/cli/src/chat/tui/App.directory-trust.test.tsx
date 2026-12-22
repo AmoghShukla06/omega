@@ -182,6 +182,53 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
   });
 });
 
+describe("the launch card after a typed letter: the card, the footer and Enter agree", () => {
+  async function typedThen(keys: readonly string[]) {
+    const { ws, env } = setup();
+    const { controller } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={120}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust card · Enter confirm the highlighted row · ↑/↓ or tab move · space remember"));
+    stdin.write("t");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED));
+    const paused = flat(lastFrame());
+    for (const key of keys) {
+      stdin.write(key);
+      await sleep(50);
+    }
+    return { ws, env, lastFrame, stdin, paused };
+  }
+
+  it("paused: neither the card nor the footer offers Enter or Space, and Enter decides nothing", async () => {
+    const { paused, lastFrame } = await typedThen(["\r"]);
+    expect(paused).toContain("trust card · Enter is paused after typing · ↑/↓ or tab unlocks the keys · esc decide later");
+    expect(paused).not.toMatch(/enter confirm|then enter|space remember/iu);
+    expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED);
+  });
+
+  it("the first ↑ only unlocks: the highlight stays on run reduced, the footer says Enter confirms it, and it does", async () => {
+    const { ws, env, lastFrame, stdin } = await typedThen(["\x1b[A"]);
+    const unlocked = flat(lastFrame());
+    expect(unlocked).toContain("❯ run reduced");
+    expect(unlocked).toContain("the choice did NOT move");
+    expect(unlocked).toContain("trust card · Enter confirm the highlighted row · ↑/↓ or tab move · esc decide later");
+    expect(unlocked).not.toContain("space remember");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", inHand: true });
+  });
+
+  it("a second ↑ moves the highlight to trust, and Enter does what that row says", async () => {
+    const { ws, env, lastFrame, stdin } = await typedThen(["\x1b[A", "\x1b[A"]);
+    expect(flat(lastFrame())).toContain("❯ trust this directory");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("trusted")));
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "trusted", inHand: true });
+  });
+});
+
 describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust reset)", () => {
   it("Esc decides later: this session runs reduced at once (instructions rebuilt), nothing is saved", async () => {
     const { ws, env } = setup();
