@@ -15,12 +15,12 @@ export const CHAT_MEMORY_STORE_OPTIONS = {
   writeGate: { blockOn: { poison: true } },
 } as const;
 
-/** Default durable store used by both line-mode chat and the TUI. */
-export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env): FileMemoryStore {
+/** Default durable store used by both line-mode chat and the TUI. `readBeforeTrust`: a clear-text file is read in a folder that is not trusted too. */
+export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env, readBeforeTrust = false): FileMemoryStore {
   // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
   const hold = memoryFileHold(filePath, env);
   noteChatMemoryOpened(filePath, hold);
-  return hold === undefined || hold === "folder-not-trusted"
+  return hold === undefined || (hold === "folder-not-trusted" && !readBeforeTrust)
     ? new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS)
     : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS);
 }

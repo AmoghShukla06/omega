@@ -1131,18 +1131,18 @@ async function runChatCommand(
   // is reused as-is — no new memory primitive.
   // `graph: true`: associative recall over the same governed records (see the TUI controller for the
   // rationale). Non-TUI chat is the same product surface and must not have a weaker memory.
-  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot, chatEnv);
+  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot, chatEnv); const readNamedMemory = oneShot && hasFlag(args, "--memory-store"); // a one-shot run asks no trust question: the file its flag names is read, as `omega run` reads it
   if (io.memory === undefined) {
     const { ensureMemoryStoreMigrated } = await import("./user-data-migration.js");
     await ensureMemoryStoreMigrated(resolvedChatMemoryPath, {
-      env: io.env ?? process.env,
+      env: io.env ?? process.env, ...(readNamedMemory ? { heldUse: () => "read-only" as const } : {}),
       notice: (line) => {
         process.stderr.write(`${line}\n`);
       }
     });
   }
   const memory: MemoryStore = withKnownCredentialMemoryWrites(
-    io.memory === undefined ? createChatMemoryStore(resolvedChatMemoryPath, io.env ?? process.env) : withChatMemoryWritePolicy(io.memory),
+    io.memory === undefined ? createChatMemoryStore(resolvedChatMemoryPath, io.env ?? process.env, readNamedMemory) : withChatMemoryWritePolicy(io.memory),
     io.env ?? process.env
   );
   sharedSocietyBrain = openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env });

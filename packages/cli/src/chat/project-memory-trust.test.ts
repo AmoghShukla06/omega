@@ -77,7 +77,7 @@ async function project(tracked: boolean): Promise<Project> {
 }
 
 /** One line-mode chat at a terminal. The trust card at the start gets Enter; the one `/trust` shows reads the next input. */
-async function lineChat(chat: Project, input: string[]): Promise<string> {
+async function lineChat(chat: Project, input: string[], args: string[] = []): Promise<string> {
   let shown = "";
   const show = (text: string | Uint8Array): boolean => {
     shown += String(text);
@@ -85,7 +85,7 @@ async function lineChat(chat: Project, input: string[]): Promise<string> {
   };
   const spy = vi.spyOn(process.stderr, "write").mockImplementation(show);
   try {
-    await chatCommand(["--backend", "gateway", "--no-tui", "--no-onboarding"], {
+    await chatCommand(["--backend", "gateway", "--no-tui", "--no-onboarding", ...args], {
       stdout: { write: show },
       stdin: (async function* () {
         yield* [...input, "/exit"];
@@ -146,6 +146,18 @@ describe("the chat's clear-text memory file", () => {
     expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
   }, 120_000);
 
+  it("named by a one-shot run in a folder that is not trusted: it is read and left as it is", async () => {
+    const chat = await project(true);
+    const said = await lineChat(
+      chat,
+      [],
+      ["--project", "project", "--memory-store", chat.file, QUESTION],
+    );
+    expect(chat.recalled()[0]).toBe(true);
+    expect(said).toContain("Its memory is read, but nothing new is saved in it.");
+    expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
+  }, 120_000);
+
   it("not tracked: line mode uses it from the /trust that trusts the folder", async () => {
     const chat = await project(false);
     const said = await lineChat(chat, [QUESTION, "/trust", "trust", QUESTION]);
@@ -163,6 +175,8 @@ describe("the chat's clear-text memory file", () => {
     expect(screen.lines()).toContain("Its memory is read, but nothing new is saved in it.");
     await screen.ask();
     expect(chat.recalled()[0]).toBe(true);
+    await vi.waitFor(() => expect(screen.lines()).toMatch(/^done$/mu), 30_000);
+    expect(screen.lines()).not.toContain("write failed");
     expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
   }, 120_000);
 
@@ -185,7 +199,10 @@ describe("the chat's clear-text memory file", () => {
     const screen = await fullScreen(chat);
     chat.trust();
     screen.applyTrust();
-    await vi.waitFor(() => expect(screen.lines()).toContain("from the next start on it is read"));
+    await vi.waitFor(
+      () => expect(screen.lines()).toContain("from the next start on it is read"),
+      30_000,
+    );
     expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
   }, 120_000);
 });

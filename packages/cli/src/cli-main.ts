@@ -965,7 +965,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([import("./user-data-migration.js"), import("./user-data-migration-probe.js")]);
     await ensureOmegaUserDataMigrated({
       env: process.env,
-      workspaceRoot: command === "chat" ? resolveChatWorkspaceFlag(args, process.cwd()) : process.cwd(), extraMemoryStorePaths: command === "chat" ? [] : [valueAfter(args, "--memory-store") ?? ""], // chat upgrades its own
+      workspaceRoot: command === "chat" ? resolveChatWorkspaceFlag(args, process.cwd()) : process.cwd(), extraMemoryStorePaths: command === "chat" ? [] : [valueAfter(args, "--memory-store") ?? ""].filter((file) => path.basename(path.dirname(path.resolve(file))) === ".omega"), // a project's file only; chat upgrades its own
       notice: (line) => {
         process.stderr.write(`${line}\n`);
       }

@@ -168,6 +168,13 @@ it("omega serve leaves a saved dream schedule alone while the memory file is not
   expect(said).toContain("Its memory is not used.");
 });
 
+it("a named file outside .omega is not changed before the folder is trusted", async () => {
+  const plain = readFileSync(file);
+  writeFileSync("notes.json", plain);
+  await main(["context", "list", "--memory-store", "notes.json"]);
+  expect(readFileSync("notes.json")).toEqual(plain);
+});
+
 it("a named file git does not track is encrypted once the folder is trusted, and used", async () => {
   git("rm", "-q", "--cached", ".omega/memory.json");
   trust();
