@@ -75,7 +75,8 @@ export class PinnedStoreDirectory {
 
   /** The options with which `writeFileExclusively` keeps to this directory. */
   writeOptions(): { readonly pinnedRoot?: boolean } {
-    return this.pin === undefined ? {} : pinnedWriteOptions(usePin(this.pin));
+    const pin = this.pin;
+    return pin === undefined ? {} : pinnedWriteOptions(() => usePin(pin));
   }
 }
 

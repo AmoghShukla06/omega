@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -79,6 +79,21 @@ describe("memory-multimodal standalone CLI command", () => {
     const recalled = JSON.parse(c3.read()) as { hits: Array<{ citation: string }>; hydrated: { hydratedVisualCount: number } };
     expect(recalled.hits).toHaveLength(1);
     expect(recalled.hydrated.hydratedVisualCount).toBe(1);
+
+    // An erase that has to leave an artifact's files says so and does not succeed (on a copy: the steps below use the original).
+    const copy = mkdtempSync(path.join(tmpdir(), "omega-cli-mm-copy-"));
+    tempDirs.push(copy);
+    cpSync(dir, copy, { recursive: true });
+    const metaPath = path.join(copy, readdirSync(copy, { recursive: true }).map(String).find((file) => file.endsWith(".meta.json"))!);
+    writeFileSync(metaPath, JSON.stringify({ ...(JSON.parse(readFileSync(metaPath, "utf8")) as object), tenantKey: "another tenant" }));
+    const partial = captureIo();
+    const exitPartial = await memoryMultimodalCommand(
+      ["erase", ...ingestReceipt.recordIds, "--scope", "workspace", "--org", "org-cli", "--workspace", "ws-cli", "--store", path.join(copy, "memory.json"), "--vault", path.join(copy, "vault")],
+      partial.io
+    );
+    expect(partial.read()).toContain(`NOT erased (its metadata names another tenant or cannot be read): ${ingestReceipt.artifactRef}`);
+    expect(partial.read()).toContain("(verified=false)");
+    expect(exitPartial).toBe(1);
 
     // 4. cryptographic erase cascades to vault blob
     const c4 = captureIo();

@@ -310,7 +310,7 @@ export class KuzuLocalMemoryStore implements MemoryStore, MemoryVectorSource {
   static async open(databasePath: string, options: KuzuLocalStoreOptions = {}): Promise<KuzuLocalMemoryStore> {
     const tenancy = resolveMemoryTenancy(options.tenancy), injected = ownField(options, "connection") ?? ownField(options, "database")?.connect(); // tenancy first
     let ownedDatabase: KuzuLocalDatabaseHandle | undefined;
-    let connection = injected; const file = injected !== undefined || databasePath === "" || databasePath === ":memory:" ? undefined : new PinnedStoreFile(databasePath); // those two names are an in-memory database
+    let connection = injected; const file = injected !== undefined || databasePath === "" || databasePath === ":memory:" ? undefined : new PinnedStoreFile(kuzuFilePath(databasePath)); // those two names are an in-memory database
     if (connection === undefined) {
       // A crash between the rebuild and its rename leaves the finished copy beside a missing database.
       if (file !== undefined && !existsSync(file.path) && existsSync(`${file.path}.rebuild`)) {
@@ -663,3 +663,8 @@ export class KuzuLocalMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+/** The file the engine opens for `databasePath`: it puts the home directory in place of a leading `~` (also in `~name`), and so must whoever resolves the path first. */
+function kuzuFilePath(databasePath: string): string {
+  if (!databasePath.startsWith("~")) return databasePath;
+  return `${process.env[process.platform === "win32" ? "USERPROFILE" : "HOME"] ?? ""}${databasePath.slice(1)}`;
+}

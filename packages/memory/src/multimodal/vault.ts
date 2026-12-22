@@ -17,6 +17,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
   closeSync,
+  constants,
   existsSync,
   fstatSync,
   fsyncSync,
@@ -96,6 +97,11 @@ export interface MediaVaultCascadeEraseResult {
   readonly detachedRecordIds: readonly string[];
   readonly erasedArtifactRefs: readonly string[];
   readonly retainedArtifactRefs: readonly string[];
+  /**
+   * Artifacts whose files were left as they are, present only when there are any: their metadata names one of the records and another tenant, or does not
+   * say which records they belong to.
+   */
+  readonly unerasedArtifactRefs?: readonly string[];
 }
 
 /** Unified tenant-scoped content-addressed media artifact vault contract. */
@@ -477,9 +483,11 @@ function writeFileAtomically0600(held: HeldStoreDirectory, name: string, data: U
 function cryptographicOverwriteAndUnlink(held: HeldStoreDirectory, name: string): boolean {
   let fd: number;
   try {
-    fd = openSync(held.entry(name), "r+");
+    fd = openSync(held.entry(name), constants.O_RDWR | (constants.O_NOFOLLOW ?? 0));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return false;
+    if (code === "ELOOP") throw new StoreFileRefusedError("target_is_symlink");
     throw error;
   }
   try {
@@ -582,6 +590,17 @@ export class FileSystemMediaVault implements MediaVault {
     const meta = this.readMeta(held, `${sha256}.meta.json`);
     if (meta !== undefined && meta.tenantKey !== tenant.tenantKey) throw crossTenant(buildArtifactRef(tenant.tenantHash, sha256));
     return meta;
+  }
+
+  /** What an erase knows of one artifact: whatever its metadata holds, nothing when that cannot be read, undefined when there is no such file. */
+  private metaForErase(held: HeldStoreDirectory, name: string): Partial<MediaArtifactMeta> | undefined {
+    const raw = readHeldFile(held, name);
+    if (raw === undefined) return undefined;
+    try {
+      return Object(JSON.parse(raw.toString("utf8"))) as Partial<MediaArtifactMeta>;
+    } catch {
+      return {};
+    }
   }
 
   private writeMeta(held: HeldStoreDirectory, sha256: string, meta: MediaArtifactMeta): void {
@@ -693,22 +712,29 @@ export class FileSystemMediaVault implements MediaVault {
     const removeSet = new Set(uniqueNonEmptyStrings(recordIds));
     const erasedArtifactRefs: string[] = [];
     const retainedArtifactRefs: string[] = [];
+    const unerasedArtifactRefs: string[] = [];
 
     this.inPartition(normalized, "erase", () => undefined, (held) => {
       for (const file of readdirSync(held.entry("."))) {
         if (!file.endsWith(".meta.json")) continue;
-        const info = this.readMeta(held, file);
-        if (info === undefined || info.tenantKey !== normalized.tenantKey) continue;
-        if (!info.recordIds.some((id) => removeSet.has(id))) continue;
-        const remaining = info.recordIds.filter((id) => !removeSet.has(id));
+        const info = this.metaForErase(held, file);
+        if (info === undefined) continue;
+        const attached = Array.isArray(info.recordIds) ? info.recordIds : undefined;
+        if (attached !== undefined && !attached.some((id) => removeSet.has(id))) continue;
         const sha256 = file.slice(0, -".meta.json".length);
+        const artifactRef = buildArtifactRef(normalized.tenantHash, sha256);
+        if (attached === undefined || namesAnotherTenant(info, normalized)) {
+          if (isSha256Hex(sha256)) unerasedArtifactRefs.push(artifactRef); // any other name is no artifact's
+          continue;
+        }
+        const remaining = attached.filter((id) => !removeSet.has(id));
         if (remaining.length === 0) {
           cryptographicOverwriteAndUnlink(held, `${sha256}.blob`);
           cryptographicOverwriteAndUnlink(held, file);
-          erasedArtifactRefs.push(info.artifactRef);
+          erasedArtifactRefs.push(artifactRef);
         } else {
-          this.writeMeta(held, sha256, { ...info, recordIds: remaining, refCount: remaining.length });
-          retainedArtifactRefs.push(info.artifactRef);
+          this.writeMeta(held, sha256, { ...(info as MediaArtifactMeta), recordIds: remaining, refCount: remaining.length });
+          retainedArtifactRefs.push(artifactRef);
         }
       }
     });
@@ -716,18 +742,16 @@ export class FileSystemMediaVault implements MediaVault {
     return {
       detachedRecordIds: [...removeSet].sort(),
       erasedArtifactRefs: erasedArtifactRefs.sort(),
-      retainedArtifactRefs: retainedArtifactRefs.sort()
+      retainedArtifactRefs: retainedArtifactRefs.sort(),
+      ...(unerasedArtifactRefs.length > 0 ? { unerasedArtifactRefs: unerasedArtifactRefs.sort() } : {})
     };
   }
 
   async eraseArtifact(artifactRef: string, tenant: MediaVaultTenant): Promise<boolean> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
     return this.inPartition(resolved, "erase", () => false, (held) => {
-      try {
-        this.readOwnMeta(held, resolved.sha256, resolved);
-      } catch (error) {
-        if (!(error instanceof SyntaxError)) throw error; // unreadable metadata does not keep an artifact from being erased
-      }
+      const info = this.metaForErase(held, `${resolved.sha256}.meta.json`);
+      if (info !== undefined && namesAnotherTenant(info, resolved)) throw crossTenant(artifactRef); // metadata that names no tenant, or cannot be read, does not keep an artifact from being erased
       const blobRemoved = cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.blob`);
       const metaRemoved = cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.meta.json`);
       return blobRemoved || metaRemoved;
@@ -746,6 +770,11 @@ export class FileSystemMediaVault implements MediaVault {
 }
 
 type NormalizedTenant = ReturnType<typeof normalizeMediaVaultTenant>;
+
+/** Whether `info` names a tenant, and not this one. */
+function namesAnotherTenant(info: Partial<MediaArtifactMeta>, tenant: NormalizedTenant): boolean {
+  return info.tenantKey != null && info.tenantKey !== tenant.tenantKey;
+}
 
 function artifactNotFound(artifactRef: string): MultimodalMediaError {
   return new MultimodalMediaError("MM_ARTIFACT_NOT_FOUND", `Media artifact "${artifactRef}" not found.`, {
@@ -766,6 +795,7 @@ function crossTenant(artifactRef: string): MultimodalMediaError {
 export interface MultimodalErasureReceipt {
   readonly deletionReceipts: readonly MemoryDeletionReceipt[];
   readonly vaultErasure: MediaVaultCascadeEraseResult;
+  /** Whether every record is gone from the store and the vault left none of their artifacts unerased. */
   readonly allVerified: boolean;
 }
 
@@ -790,6 +820,6 @@ export async function verifiablyEraseMultimodalMemory(
   return {
     deletionReceipts,
     vaultErasure,
-    allVerified: deletionReceipts.every((r) => r.verified)
+    allVerified: deletionReceipts.every((r) => r.verified) && (vaultErasure.unerasedArtifactRefs ?? []).length === 0
   };
 }

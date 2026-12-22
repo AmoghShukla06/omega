@@ -564,7 +564,7 @@ function procFdResolves(dirFd: number): boolean {
 function namedByDirectory(error: unknown, route: string | undefined, directory: string): unknown {
   if (route === undefined || !(error instanceof Error)) return error;
   const named = error as NodeJS.ErrnoException & { dest?: string };
-  const byPath = (text: string): string => text.replaceAll(`${route}/`, `${directory}${path.sep}`);
+  const byPath = (text: string): string => text.replaceAll(`${route}/`, path.join(directory, path.sep));
   try {
     named.message = byPath(named.message);
     if (typeof named.path === "string") named.path = byPath(named.path);
@@ -733,13 +733,16 @@ export function holdStoreRootForReadSync(target: string): HeldStoreDirectory | u
 }
 
 // ---- a write in the directory an object other than a record store pinned (`pinned-store-file.ts`) ----
-/** The pin that goes with an options object of `writeFileExclusively`. Kept beside the object, so the public options stay as they are. */
-const WRITE_PINS = new WeakMap<object, StoreDirectoryPin>();
-/** Options that make `writeFileExclusively` write only in the directory `pin` names, as `pinnedRoot` does for a record store's root. */
-export function pinnedWriteOptions(pin: StoreDirectoryPin): { readonly pinnedRoot: true } {
+/** What gives the pin for an options object of `writeFileExclusively`. Kept beside the object, so the public options stay as they are. */
+const WRITE_PINS = new WeakMap<object, () => StoreDirectoryPin>();
+/**
+ * Options that make `writeFileExclusively` write only in the directory the pin names, as `pinnedRoot` does for a record store's root. `take` returns the
+ * pin and marks it as used. It runs when the write starts, not here: a write waits for its turn, and a pin released meanwhile opens its directory again.
+ */
+export function pinnedWriteOptions(take: () => StoreDirectoryPin): { readonly pinnedRoot: true } {
   const options = Object.freeze({ pinnedRoot: true as const });
-  WRITE_PINS.set(options, pin);
+  WRITE_PINS.set(options, take);
   return options;
 }
-/** The pin {@link pinnedWriteOptions} put with `options`, if any. */
-export function writePinOf(options: object): StoreDirectoryPin | undefined { return WRITE_PINS.get(options); }
+/** Take the pin {@link pinnedWriteOptions} put with `options`, if any. */
+export function writePinOf(options: object): StoreDirectoryPin | undefined { return WRITE_PINS.get(options)?.(); }

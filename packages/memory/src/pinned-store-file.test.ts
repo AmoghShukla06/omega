@@ -12,12 +12,14 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KuzuLocalMemoryStore } from "./backends/memory-kuzu-local.js";
-import { FileSystemMediaVault } from "./multimodal/vault.js";
+import { InMemoryMemoryStore } from "./stores/memory.js";
+import { FileSystemMediaVault, verifiablyEraseMultimodalMemory } from "./multimodal/vault.js";
 import {
   fakeKuzu,
   faissRecord,
@@ -89,28 +91,49 @@ describe.each(PINNED_STORES)("$name", (store) => {
   });
 });
 
+/** How many directories below `top` this process holds open. */
+const held = (): number =>
+  readdirSync("/proc/self/fd").filter((fd) => {
+    try {
+      return readlinkSync(`/proc/self/fd/${fd}`).startsWith(top);
+    } catch {
+      return false;
+    }
+  }).length;
 it.skipIf(process.platform !== "linux")(
   "opening many stores keeps a bounded number of directories open",
   async () => {
-    const open = (): number =>
-      readdirSync("/proc/self/fd").filter((fd) => {
-        try {
-          return readlinkSync(`/proc/self/fd/${fd}`).startsWith(top);
-        } catch {
-          return false;
-        }
-      }).length;
     const stores = [];
     for (let n = 0; n < 30; n += 1)
       for (const [index, store] of PINNED_STORES.entries())
         stores.push(await store.open(path.join(top, `many-${n}-${index}`)));
     for (const [index, store] of stores.entries()) await store.write(`text-${index}`);
     expect(stores).toHaveLength(150);
-    expect(open()).toBeLessThanOrEqual(64);
+    expect(held()).toBeLessThanOrEqual(64);
     expect(await stores[0]!.read()).toContain("text-0");
   },
 );
 
+it.skipIf(process.platform !== "linux")(
+  "many saves at once that all fail keep a bounded number of directories open",
+  async () => {
+    const files = { "consolidation receipts": "receipts.json", "FAISS sidecar": "faiss.json" };
+    for (const [name, file] of Object.entries(files)) {
+      const store = PINNED_STORES.find((each) => each.name === name)!;
+      const directories = Array.from({ length: 100 }, (_, n) => path.join(top, `${name}-${n}`));
+      for (const directory of directories) {
+        mkdirSync(directory);
+        symlinkSync("/nowhere/at/all", path.join(directory, `${file}.lock`)); // a link at the lock's name is refused at once
+      }
+      for (let round = 0; round < 3; round += 1) {
+        const saves = directories.map(async (at) => (await store.open(at)).write("text"));
+        for (const save of await Promise.allSettled(saves))
+          expect(save).toMatchObject({ status: "rejected", reason: REFUSED });
+        expect(held(), `${name}, round ${round}`).toBeLessThanOrEqual(64);
+      }
+    }
+  },
+);
 describe("media vault partitions", () => {
   const [acme, bolt] = [mediaTenant("acme"), mediaTenant("bolt")];
   /** The one partition of `org`. */
@@ -150,10 +173,78 @@ describe("media vault partitions", () => {
     symlinkSync(path.join(bo, "elsewhere"), at);
     await vault.attachRecords(own.artifactRef, acme, ["r1"]);
     expect((await vault.get(own.artifactRef, acme)).meta.recordIds).toEqual(["r1"]);
-    const { writeFileSync } = await import("node:fs");
     writeFileSync(path.join(at, `${own.sha256}.meta.json`), "{ damaged");
     expect(await vault.eraseArtifact(own.artifactRef, acme)).toBe(true);
     expect(treeOf(path.join(bo, "elsewhere"))).toEqual({});
+  });
+  it("an erase reports the artifacts whose files it left, and is not verified", async () => {
+    const vault = new FileSystemMediaVault(ana);
+    const names = ["foreign", "no list", "damaged", "not an object", "unnamed", "other", "plain"];
+    const refs: Record<string, string> = {};
+    const damage: Record<string, (meta: Record<string, unknown>) => string> = {
+      foreign: (meta) => JSON.stringify({ ...meta, tenantKey: "another tenant" }),
+      "no list": () => "{}",
+      damaged: () => "{ damaged",
+      "not an object": () => "null",
+      unnamed: ({ tenantKey: _, ...meta }) => JSON.stringify(meta),
+      other: (meta) =>
+        JSON.stringify({ ...meta, tenantKey: "another tenant", recordIds: ["another record"] }),
+    };
+    const store = new InMemoryMemoryStore();
+    const record = await store.put(faissRecord("described by every artifact"));
+    for (const name of names) {
+      const meta = await vault.put({ tenant: acme, bytes: media(name), recordIds: [record.id] });
+      refs[name] = meta.artifactRef;
+      const file = path.join(partition("acme"), `${meta.sha256}.meta.json`);
+      if (damage[name]) writeFileSync(file, damage[name]({ ...meta }));
+    }
+    writeFileSync(path.join(partition("acme"), "._notes.meta.json"), "not an artifact");
+    const filesOf = (name: string): string[] =>
+      Object.keys(treeOf(partition("acme"))).filter((file) =>
+        file.startsWith(refs[name]!.split(":").at(-1)!),
+      );
+    const erase = async (id: string) =>
+      verifiablyEraseMultimodalMemory(store, vault, acme, [id], {
+        verifyAttempts: 1,
+        verifyRetryDelayMs: 0,
+      });
+    const receipt = await erase(record.id);
+    const left = ["foreign", "no list", "damaged", "not an object"];
+    expect(receipt.deletionReceipts).toMatchObject([{ verified: true }]);
+    expect(receipt.allVerified).toBe(false);
+    expect(receipt.vaultErasure.unerasedArtifactRefs).toEqual(left.map((n) => refs[n]).sort());
+    expect(receipt.vaultErasure.erasedArtifactRefs).toEqual([refs.plain, refs.unnamed].sort());
+    for (const name of left) expect(filesOf(name), name).toHaveLength(2);
+    for (const name of ["unnamed", "plain"]) expect(filesOf(name), name).toEqual([]);
+    // Each can still be erased by its own reference, unless it names another tenant.
+    for (const name of left.slice(1))
+      expect(await vault.eraseArtifact(refs[name]!, acme), name).toBe(true);
+    await expect(vault.eraseArtifact(refs.foreign!, acme)).rejects.toMatchObject({
+      code: "MM_TENANT_FORBIDDEN",
+    });
+    // One that names another tenant and another record has nothing to do with this one.
+    const next = await store.put(faissRecord("described by one artifact"));
+    await vault.put({ tenant: acme, bytes: media("next"), recordIds: [next.id] });
+    const after = await erase(next.id);
+    expect(after.allVerified).toBe(true);
+    expect(after.vaultErasure).not.toHaveProperty("unerasedArtifactRefs");
+  });
+  it("a link in place of a blob is refused as a link, with its plain path, and what it points to stays", async () => {
+    const vault = new FileSystemMediaVault(ana);
+    const own = await vault.put({ tenant: acme, bytes: media("one"), recordIds: ["r1"] });
+    const blob = path.join(partition("acme"), `${own.sha256}.blob`);
+    renameSync(blob, path.join(bo, "kept"));
+    symlinkSync(path.join(bo, "kept"), blob);
+    const linked = expect.objectContaining({ reason: "target_is_symlink" }) as never;
+    await expect(vault.eraseArtifact(own.artifactRef, acme)).rejects.toEqual(linked);
+    await expect(vault.eraseForRecords(["r1"], acme)).rejects.toEqual(linked);
+    expect(Object.keys(treeOf(bo))).toEqual(["kept"]);
+    rmSync(blob);
+    mkdirSync(blob);
+    await expect(vault.eraseArtifact(own.artifactRef, acme)).rejects.toMatchObject({
+      code: "EISDIR",
+      path: blob,
+    });
   });
 });
 
@@ -201,5 +292,24 @@ describe("embedded graph database", () => {
     expect(await contents(own)).toEqual(["ana-2"]);
     expect(own.physicalErasureResidual()).toBe(true);
     expect(existsSync(":memory:")).toBe(false);
+  });
+  it("a path that starts with `~` names a file in the home directory, as it does for the engine", async () => {
+    const { HOME, USERPROFILE } = process.env;
+    try {
+      Object.assign(process.env, { HOME: ana, USERPROFILE: ana });
+      const options = { loadModule: fakeKuzu().loadModule, embedder: null };
+      const own = await KuzuLocalMemoryStore.open("~/graph.db", options);
+      const first = await own.put(faissRecord("ana-1"));
+      await own.put(faissRecord("ana-2"));
+      await own.delete(first.id); // the rebuild replaces the same file
+      expect(Object.keys(treeOf(ana))).toEqual(["graph.db"]);
+      expect(await contents(await KuzuLocalMemoryStore.open("~/graph.db", options))).toEqual([
+        "ana-2",
+      ]);
+    } finally {
+      for (const [name, value] of Object.entries({ HOME, USERPROFILE }))
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+    }
   });
 });
