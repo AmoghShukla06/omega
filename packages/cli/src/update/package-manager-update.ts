@@ -347,8 +347,9 @@ function otherProcessesForMarkers(
 
 /**
  * Pids of other processes that run omega from this install: their command line names the install's `bin/omega` or
- * its package directory. An update deletes the replaced package, and such a process still loads content-hashed chunks
- * from it. Reads /proc on Linux and `ps` on macOS; undefined when the process table cannot be read.
+ * its package directory, or their launcher left its session marker in an npm package (on Linux process.title hides
+ * the path). An update deletes the replaced package, and such a process still loads content-hashed chunks from it.
+ * Reads /proc on Linux and `ps` on macOS; undefined when the process table or the markers cannot be read.
  */
 export function otherInstallProcesses(
   method: PackageManagerInstall,
@@ -356,7 +357,11 @@ export function otherInstallProcesses(
   self: number = process.pid,
 ): readonly number[] | undefined {
   if (method.prefix === undefined) return undefined;
-  return otherProcessesForMarkers(
+  const sessions =
+    method.kind === "npm-registry"
+      ? bundleSessionMarkers(npmPackageDir(method.prefix, method.packageName), self)
+      : [];
+  const listed = otherProcessesForMarkers(
     [
       path.join(method.prefix, "bin", "omega"),
       method.kind === "npm-registry"
@@ -366,6 +371,9 @@ export function otherInstallProcesses(
     platform,
     self,
   );
+  return sessions === undefined || listed === undefined
+    ? undefined
+    : [...new Set([...sessions, ...listed])];
 }
 
 /**

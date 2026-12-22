@@ -558,6 +558,14 @@ describe("the launch refresh on a global npm install", () => {
     }
   });
 
+  it("finds a session by the marker its launcher left in the package, when its command line shows no path", () => {
+    const { prefix, method } = npmInstall();
+    const markers = path.join(prefix, "lib/node_modules/@future-agi/omega/.omega-sessions");
+    mkdirSync(markers);
+    for (const pid of [process.pid, process.ppid, 2 ** 22 + 1])
+      writeFileSync(path.join(markers, String(pid)), "");
+    expect(otherInstallProcesses(method)).toEqual([process.ppid]); // not itself, and not a process that is gone
+  });
   it("finds another process running the standalone bundle by its launcher or entry path", async () => {
     if (process.platform !== "linux" && process.platform !== "darwin") return;
     const { root } = npmInstall();
