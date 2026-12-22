@@ -21,6 +21,7 @@
  */
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { physical } from "./shell-line-paths.js";
 
 /** Subcommands that write `.git` whatever their options. */
 const ALWAYS_WRITES = new Set([
@@ -140,22 +141,24 @@ export function gitWriteTarget(
 }
 
 /**
- * Whether a git command run from every one of `bases` (the directories the line may be in) writes the
+ * Whether a git command run from any one of `bases` (the directories the line may be in) writes the
  * protected git directory or a repository stored inside it (a submodule's `.git` file pointing into it).
- * False as soon as one base reaches another repository, or none: the command may then write elsewhere,
- * and the after-the-fact fingerprint still guards the protected one.
+ * `cd nested && git commit` is left to `nested`'s repository because that `cd` replaces where the line
+ * may be (`shell-line-paths.ts`), not because one base reaching another repository clears the rest.
  */
 export async function gitTargetIsProtected(bases: readonly string[], target: GitRepositoryTarget, protectedGitDir: string): Promise<boolean> {
-  if (bases.length === 0) return false;
   const wanted = await canonicalPath(protectedGitDir);
   for (const base of bases) {
-    const dir = target.chdirs.reduce((current, next) => path.resolve(current, next), base);
-    const gitDir = target.gitDir !== undefined ? path.resolve(dir, target.gitDir) : await discoverGitDirectory(dir);
-    if (gitDir === undefined) return false;
+    // git moves with chdir(2) and discovers from getcwd(): through a symlink to its real place, `..` included
+    // (`git -C link/.. commit` and `cd link && git commit` reach the repository the link's TARGET is in).
+    let dir = await canonicalPath(base);
+    for (const next of target.chdirs) dir = await canonicalPath(await physical(dir, next));
+    const gitDir = target.gitDir !== undefined ? await physical(dir, target.gitDir) : await discoverGitDirectory(dir);
+    if (gitDir === undefined) continue;
     const actual = await canonicalPath(gitDir);
-    if (actual !== wanted && !actual.startsWith(`${wanted}${path.sep}`)) return false;
+    if (actual === wanted || actual.startsWith(`${wanted}${path.sep}`)) return true;
   }
-  return true;
+  return false;
 }
 
 /** The git directory git discovers from `start`: the nearest `.git` directory, or where a `.git` file points. */

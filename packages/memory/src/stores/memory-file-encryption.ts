@@ -350,24 +350,27 @@ export class MemoryFileCipher {
    * keyfile or a complete one, and a failed write leaves no keyfile behind.
    */
   private async writeKeyFileDurably(keyFile: string, key: Buffer): Promise<void> {
-    const temp = `${keyFile}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+    const held = HeldStoreDirectory.openSync(path.dirname(keyFile)), published = held.entry(path.basename(keyFile)); // the key stays in one directory (see `HeldStoreDirectory`)
+    const temp = `${published}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
     holdStoreTemp(temp); // a temp sweep under the store lock leaves a temp this writer holds
     try {
       await writeSynced(temp, `${key.toString("base64")}\n`);
       try {
-        await link(temp, keyFile);
+        await link(temp, published);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code !== "EPERM" && code !== "ENOSYS" && code !== "ENOTSUP" && code !== "EOPNOTSUPP") throw error;
         // A filesystem without hard links: rename, after checking the name is still free.
-        if (await exists(keyFile)) throw Object.assign(new Error("EEXIST: key file exists"), { code: "EEXIST" });
-        await rename(temp, keyFile);
+        if (await exists(published)) throw Object.assign(new Error("EEXIST: key file exists"), { code: "EEXIST" });
+        await rename(temp, published);
       }
-    } finally {
+      held.refuseUnlandedSync(path.basename(keyFile), undefined);
       await rm(temp, { force: true });
+      await syncDirectory(held.entry("."));
+    } catch (error) { await rm(temp, { force: true }); throw held.namedByPath(error); } finally {
       releaseStoreTemp(temp);
+      held.closeSync();
     }
-    await syncDirectory(path.dirname(keyFile));
   }
 
   /** The data key once a seal or open resolved it. The tombstone sidecar is sealed and opened with it inside the store's lock. */
@@ -535,7 +538,7 @@ export function openMemoryTombstoneSidecar(key: Buffer, documentPath: string, ra
 }
 
 // ---- R6-F-D: the keyfile temp is held while its writer lives ----
-import { holdStoreTemp, releaseStoreTemp } from "../store-file-write.js";
+import { HeldStoreDirectory, holdStoreTemp, releaseStoreTemp } from "../store-file-write.js";
 
 // ---- R6 R5-P3-a: the default key file is opened without following a link ----
 import { readStoreFileDescriptor } from "../store-file-read.js"; import { readStoreDocumentNoFollow } from "../memory-file-durability.js"; // R6 P1-1: the document read refuses a second hard link

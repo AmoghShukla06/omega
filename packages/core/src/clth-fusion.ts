@@ -153,8 +153,16 @@ export function resolveClthFusionConfigFromEnv(
   if (!model) return undefined;
 
   const effort = env.OMEGA_FUSION_EFFORT?.trim() || undefined;
-  const baseUrl = env.OMEGA_FUSION_BASE_URL?.trim() || env.OMEGA_MODEL_BASE_URL?.trim() || undefined;
-  const apiKey = env.OMEGA_FUSION_API_KEY?.trim() || env.OMEGA_MODEL_API_KEY?.trim() || undefined;
+  const explicitFusionBaseUrl = env.OMEGA_FUSION_BASE_URL?.trim() || undefined;
+  const primaryBaseUrl = env.OMEGA_MODEL_BASE_URL?.trim() || undefined;
+  const baseUrl = explicitFusionBaseUrl ?? primaryBaseUrl;
+  const sameEndpoint =
+    explicitFusionBaseUrl === undefined ||
+    (primaryBaseUrl !== undefined && explicitFusionBaseUrl === primaryBaseUrl);
+  const apiKey =
+    env.OMEGA_FUSION_API_KEY?.trim() ||
+    (sameEndpoint ? env.OMEGA_MODEL_API_KEY?.trim() : undefined) ||
+    undefined;
   const apiModeEnv = env.OMEGA_FUSION_API_MODE?.trim();
   const apiMode: OpenAIApiMode = apiModeEnv
     ? resolveOpenAIApiMode({ OMEGA_OPENAI_API_MODE: apiModeEnv })
@@ -325,7 +333,12 @@ export function createClthFusionProvider(options: {
   readonly defaultMaxOutputTokens?: number;
   readonly totalTimeoutMs?: number;
 }): ModelProvider {
-  const baseUrl = options.config.baseUrl ?? "https://models.example/v1";
+  const baseUrl = options.config.baseUrl?.trim();
+  if (!baseUrl) {
+    throw new Error(
+      "CLTH fusion requires an explicit baseUrl (set OMEGA_FUSION_BASE_URL or OMEGA_MODEL_BASE_URL)."
+    );
+  }
   return createOpenAIAdaptiveProvider({
     id: `clth-fusion:${options.config.model}`,
     model: options.config.model,

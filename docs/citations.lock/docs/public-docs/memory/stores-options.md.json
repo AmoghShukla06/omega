@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/stores-options.md": {
-      "packages/core/src/contexts.ts:701-729": [{ "text": "", "sha": "dc07b5be857d" }],
-      "packages/core/src/sqlite.ts:3716-3750": [{ "text": "function matchesMemoryBlockFilter(block: MemoryBlock, filter: MemoryBlockFilter): boolean {", "sha": "d2542b658f02" }],
+      "packages/core/src/contexts.ts:700-728": [{ "text": "", "sha": "dc07b5be857d" }],
+      "packages/core/src/sqlite.ts:3727-3761": [{ "text": "function matchesMemoryBlockFilter(block: MemoryBlock, filter: MemoryBlockFilter): boolean {", "sha": "d2542b658f02" }],
       "packages/core/src/sqlite.ts:609-615": [{ "text": "async listOperations(filter: MemoryOperationFilter = {}): Promise<MemoryOperation[]> {", "sha": "7fb1be6a84e2" }],
       "packages/memory/src/stores/memory.ts:1301-1457": [{ "text": "/**", "sha": "ffcdba2b9583" }],
       "packages/memory/src/stores/memory.ts:13463-13471": [{ "text": "value === \"custom\"", "sha": "e68206aed7d2" }],

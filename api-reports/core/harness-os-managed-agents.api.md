@@ -7710,6 +7710,7 @@ interface Sandbox {
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
     readonly toolOutputDir?: string;
     writeFile(path: string, content: string): Promise<void>;
@@ -7920,6 +7921,13 @@ interface SandboxPolicy {
 }
 
 // @public
+interface SandboxProtectedSearchPath {
+    readonly fromRoot: string;
+    readonly fromSearch: string;
+    readonly name: string;
+}
+
+// @public
 interface SandboxProvider {
     // (undocumented)
     collectArtifacts(workspace: SandboxWorkspace, patterns: readonly string[], artifactFs: ArtifactFS, options?: CollectArtifactsOptions): Promise<readonly ArtifactRef[]>;
@@ -7946,6 +7954,13 @@ interface SandboxRunCommand {
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
+}
+
+// @public
+interface SandboxSearchProtection {
+    readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly protectedPathOf: (path: string) => Promise<string | undefined>;
+    readonly readAllowed?: boolean;
 }
 
 // @public

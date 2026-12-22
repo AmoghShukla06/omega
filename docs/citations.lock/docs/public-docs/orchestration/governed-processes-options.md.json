@@ -40,7 +40,7 @@
       "packages/core/src/harness-os/sdk/internal.ts:60-91": [{ "text": "if (config.sandbox === \"container\") {", "sha": "6f7b48726437" }],
       "packages/core/src/harness-os/sdk/run-governed-command.ts:79-152": [{ "text": "export async function runGovernedCommand(", "sha": "d3b1039e1025" }],
       "packages/core/src/harness-os/sdk/workspace-ledger.ts:1-13": [{ "text": "// Durable record of the workspace each running agent process owns, so a workspace left behind by a", "sha": "f13473b8b42e" }],
-      "packages/memory/src/event-log/persistence.ts:120-210": [{ "text": "export function hydrateMemoryLog(", "sha": "da57af35e29b" }],
+      "packages/memory/src/event-log/persistence.ts:120-210": [{ "text": "export function hydrateMemoryLog(", "sha": "c894e97564b5" }],
       "packages/memory/src/event-log/translator.ts:101-150": [{ "text": "export function createMemoryTranslator(config: MemoryTranslatorConfig): MemoryTranslator {", "sha": "576b6d76d2d3" }]
     }
   }
