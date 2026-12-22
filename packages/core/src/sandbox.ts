@@ -1144,7 +1144,7 @@ export class LocalSandbox implements Sandbox {
       }, dockerCliSandboxExecutables.get(this));
     }
     // Walked only to list the programs for `commandApproval`: report nothing else, as before.
-    return denylist.length === 0 && forbidden.length === 0 ? { ...verdict, unresolved: [] } : verdict;
+    return denylist.length === 0 && forbidden.length === 0 && forbiddenNamesOf(this.antiLeak).length === 0 ? { ...verdict, unresolved: [] } : verdict;
   }
 
   /**
@@ -6650,7 +6650,7 @@ async function assertDockerCommandLineNotDenied(
     throw new Error(message);
   }
   // As LocalSandbox: what the guard could not resolve counts only when a denylist or protected path made it walk the line.
-  const unresolved = denylist.length === 0 && forbidden.length === 0 ? [] : verdict.unresolved;
+  const unresolved = denylist.length === 0 && forbidden.length === 0 && forbiddenNamesOf(ownField(policy, "antiLeak")).length === 0 ? [] : verdict.unresolved;
   return { unresolved, ...(requiresApproval !== undefined ? { requiresApproval } : {}) };
 }
 
