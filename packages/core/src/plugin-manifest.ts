@@ -2,7 +2,9 @@
  * `omega.plugin.json` — the DECLARED third-party extension manifest.
  *
  * The honest boundary this file encodes: a plugin declares what it contributes; it never ships code
- * that Omega loads into its own process. The ONE executable contribution `omega-plugin/v1` accepts is
+ * that Omega loads into its own process. Executable contributions are either isolated MCP servers or
+ * declarative prompt commands that only queue a normal model turn; plugin code is never executed in-process.
+ * The `omega-plugin/v1` MCP contribution
  * an MCP server, which runs as a SEPARATE process (or a remote endpoint) behind the existing MCP
  * client, supervisor, approval policy and syscall ledger. That is the sandbox: not a JS `vm` we have
  * to trust, but a process boundary we already hardened. Anything a manifest declares outside that set
@@ -12,13 +14,13 @@
  * Everything here is pure: parse / normalize / validate / digest. Filesystem work lives in the CLI.
  */
 
-import { createHash } from "node:crypto";
+import { createHash } from "node:crypto"; import { regExpTest } from "./own-fields.js";
 
 export const OMEGA_PLUGIN_MANIFEST_PROTOCOL = "omega-plugin/v1" as const;
 export const OMEGA_PLUGIN_MANIFEST_FILE = "omega.plugin.json" as const;
 
-/** Contribution points a manifest may name. Only `mcpServers` is implemented by v1. */
-export const OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS: readonly string[] = Object.freeze(["mcpServers"]);
+/** Declarative contribution points a manifest may name. Executable MCP servers stay out of process. */
+export const OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS: readonly string[] = Object.freeze(["mcpServers", "commands"]);
 
 export interface OmegaPluginConfigVar {
   /** Environment variable the plugin reads its configuration from. */
@@ -43,6 +45,16 @@ export interface OmegaPluginMcpServerContribution {
   readonly tools?: readonly string[];
 }
 
+/** A safe, declarative command that asks the normal model turn to do work. It never runs plugin code. */
+export interface OmegaPluginCommandContribution {
+  /** Command name without a slash or namespace; Omega adds a plugin-owned namespace at runtime. */
+  readonly name: string;
+  readonly summary: string;
+  readonly prompt: string;
+  readonly usage?: string;
+  readonly argumentHint?: string;
+}
+
 export interface OmegaPluginManifest {
   readonly manifest: typeof OMEGA_PLUGIN_MANIFEST_PROTOCOL;
   readonly id: string;
@@ -53,9 +65,12 @@ export interface OmegaPluginManifest {
   readonly homepage?: string;
   readonly engines: { readonly omega: string };
   readonly config: readonly OmegaPluginConfigVar[];
-  readonly contributes: { readonly mcpServers: readonly OmegaPluginMcpServerContribution[] };
+  readonly contributes: {
+    readonly mcpServers: readonly OmegaPluginMcpServerContribution[];
+    readonly commands: readonly OmegaPluginCommandContribution[];
+  };
   /**
-   * Contribution keys this manifest declared that v1 does NOT implement (commands, hooks, providers…).
+   * Contribution keys this manifest declared that v1 does NOT implement (hooks, providers…).
    * Kept so `inspect` can say "declared, NOT loaded" instead of pretending the manifest was honoured.
    */
   readonly unsupportedContributions: readonly string[];
@@ -116,6 +131,7 @@ export type OmegaPluginManifestParse =
 const PLUGIN_ID = /^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]+)+$/u;
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const SERVER_NAME = /^[a-z0-9][a-z0-9_-]*$/u;
+const COMMAND_NAME = /^[a-z0-9][a-z0-9-]*$/u;
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/u;
 const PLACEHOLDER = /\$\{(config:[A-Z][A-Z0-9_]*|pluginRoot)\}/gu;
 const ANY_PLACEHOLDER = /\$\{([^}]*)\}/gu;
@@ -312,6 +328,55 @@ function parseMcpServers(
   return out;
 }
 
+/**
+ * Entries with a `prompt` are prompt commands. A non-empty `commands` list with none, such as the list
+ * of names manifests declared before prompt commands existed, is recorded as declared and not loaded,
+ * as it was; an empty list, the shape the registry stores, declares nothing.
+ */
+function declaresPromptCommands(raw: unknown): boolean {
+  return Array.isArray(raw) && raw.some((entry) => isRecord(entry) && entry["prompt"] !== undefined);
+}
+
+function parseCommands(raw: unknown, errors: string[]): OmegaPluginCommandContribution[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    errors.push("contributes.commands must be an array");
+    return [];
+  }
+  const out: OmegaPluginCommandContribution[] = [];
+  const seen = new Set<string>();
+  for (const [index, entry] of raw.entries()) {
+    const label = `contributes.commands[${index}]`;
+    if (!isRecord(entry)) {
+      errors.push(`${label} must be an object`);
+      continue;
+    }
+    const name = str(entry["name"]);
+    if (name === undefined || !regExpTest(COMMAND_NAME, name)) {
+      errors.push(`${label}.name must match ${COMMAND_NAME.source} (without a slash or namespace)`);
+      continue;
+    }
+    if (seen.has(name)) {
+      errors.push(`${label}.name "${name}" is declared twice`);
+      continue;
+    }
+    const prompt = str(entry["prompt"]);
+    if (prompt === undefined) {
+      errors.push(`${label}.prompt is required`);
+      continue;
+    }
+    seen.add(name);
+    out.push({
+      name,
+      summary: str(entry["summary"]) ?? `plugin command (${name})`,
+      prompt,
+      ...(str(entry["usage"]) !== undefined ? { usage: str(entry["usage"]) as string } : {}),
+      ...(str(entry["argumentHint"]) !== undefined ? { argumentHint: str(entry["argumentHint"]) as string } : {})
+    });
+  }
+  return out;
+}
+
 /** Parse + validate an `omega.plugin.json` value. Fail-closed: any error means nothing is installed. */
 export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestParse {
   const errors: string[] = manifestNameErrors(value);
@@ -357,19 +422,24 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
 
   const contributesRaw = value["contributes"];
   let mcpServers: OmegaPluginMcpServerContribution[] = [];
+  let commands: OmegaPluginCommandContribution[] = [];
   const unsupported: string[] = [];
   if (contributesRaw !== undefined) {
     if (!isRecord(contributesRaw)) {
       errors.push("contributes must be an object");
     } else {
       mcpServers = parseMcpServers(contributesRaw["mcpServers"], declaredConfig, errors);
+      const commandsRaw = contributesRaw["commands"];
+      const promptCommands = declaresPromptCommands(commandsRaw);
+      if (promptCommands) commands = parseCommands(commandsRaw, errors);
+      const commandNamesOnly = !promptCommands && !(Array.isArray(commandsRaw) && commandsRaw.length === 0);
       for (const key of Object.keys(contributesRaw)) {
-        if (!OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(key)) unsupported.push(key);
+        if (!OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(key) || (key === "commands" && commandNamesOnly)) unsupported.push(key);
       }
     }
   }
-  if (mcpServers.length === 0 && errors.length === 0) {
-    errors.push("contributes.mcpServers must declare at least one server (an MCP server is the only executable contribution omega-plugin/v1 loads)");
+  if (mcpServers.length === 0 && commands.length === 0 && errors.length === 0) {
+    errors.push("contributes must declare at least one MCP server or command");
   }
 
   if (errors.length > 0) return { ok: false, errors };
@@ -385,7 +455,7 @@ export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestPar
       ...(str(value["homepage"]) !== undefined ? { homepage: str(value["homepage"]) as string } : {}),
       engines: { omega: engineRange },
       config,
-      contributes: { mcpServers },
+      contributes: { mcpServers, commands },
       unsupportedContributions: unsupported.sort()
     }
   };
@@ -510,6 +580,3 @@ function manifestNameErrors(value: unknown): string[] {
   }
   return errors;
 }
-
-// Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { regExpTest } from "./own-fields.js";

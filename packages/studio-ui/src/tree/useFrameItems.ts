@@ -14,6 +14,31 @@ export interface StreamItems<T> {
   readonly state: ItemStreamState;
 }
 
+export type FrameItemKey = string | number;
+
+/** O(1) indexed stream dedupe for replay logs. The fallback keeps legacy equality semantics. */
+export class FrameItemAccumulator<T> {
+  public readonly items: T[] = [];
+  private readonly keys = new Set<FrameItemKey>();
+
+  public constructor(
+    private readonly same: (a: T, b: T) => boolean,
+    private readonly key?: (item: T) => FrameItemKey,
+  ) {}
+
+  public add(item: T): boolean {
+    if (this.key !== undefined) {
+      const key = this.key(item);
+      if (this.keys.has(key)) return false;
+      this.keys.add(key);
+    } else if (this.items.some((have) => this.same(have, item))) {
+      return false;
+    }
+    this.items.push(item);
+    return true;
+  }
+}
+
 /** The connection when a provider is mounted, else undefined (a turn also renders on its own). */
 function connectionIfMounted(): ReturnType<typeof useConnection> | undefined {
   try { return useConnection(); } catch { return undefined; }
@@ -25,8 +50,10 @@ export interface FrameItemsSpec<T> {
   readonly mode: "custom" | "events";
   /** An item out of a frame, or undefined for a frame that carries none. */
   readonly read: (frame: StudioModeFrame) => T | undefined;
-  /** Whether two items are one: the second is dropped. */
+  /** Whether two items are one: the second is dropped when no key is supplied. */
   readonly same: (a: T, b: T) => boolean;
+  /** Stable sequence/index key. Supplying this keeps replay dedupe O(1) instead of scanning prior items. */
+  readonly key?: (item: T) => FrameItemKey;
   /** A change (a Continue) reads the stream again. */
   readonly follow?: number;
   /** False reads nothing. */
@@ -34,7 +61,7 @@ export interface FrameItemsSpec<T> {
 }
 
 /** Follows `runId`'s frames of one mode, none without a connection that can stream a run. */
-export function useFrameItems<T>({ runId, mode, read, same, follow = 0, enabled = true }: FrameItemsSpec<T>): StreamItems<T> {
+export function useFrameItems<T>({ runId, mode, read, same, key, follow = 0, enabled = true }: FrameItemsSpec<T>): StreamItems<T> {
   const value = connectionIfMounted();
   const connection = value?.connection, epoch = value?.epoch;
   const [got, setRead] = useState<{ readonly runId: string | undefined } & StreamItems<T>>({ runId: undefined, items: [], state: "idle" });
@@ -43,6 +70,7 @@ export function useFrameItems<T>({ runId, mode, read, same, follow = 0, enabled 
     if (runId === undefined || !ready || connection === undefined || typeof connection.api?.streamRunModes !== "function") return;
     setRead({ runId, items: [], state: "reading" });
     const controller = new AbortController();
+    const accumulator = new FrameItemAccumulator(same, key);
     const stream = connection.api.streamRunModes(runId, [mode], {
       lastEventId: "0",
       signal: controller.signal,
@@ -53,8 +81,8 @@ export function useFrameItems<T>({ runId, mode, read, same, follow = 0, enabled 
         let parsed: StudioModeFrame;
         try { parsed = JSON.parse(frame.data) as StudioModeFrame; } catch { return; }
         const item = read(parsed);
-        if (item === undefined) return;
-        setRead((current) => current.runId !== runId || current.items.some((have) => same(have, item)) ? current : { ...current, items: [...current.items, item] });
+        if (item === undefined || !accumulator.add(item)) return;
+        setRead((current) => current.runId !== runId ? current : { ...current, items: [...accumulator.items] });
       },
       onReconnect: (_attempt, error) => { if (error !== undefined) connection.report(error); }
     });

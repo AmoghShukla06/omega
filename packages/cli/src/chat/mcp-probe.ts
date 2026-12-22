@@ -26,6 +26,7 @@ export interface McpProbeTarget {
   readonly name: string;
   readonly command?: string;
   readonly args?: readonly string[];
+  readonly cwd?: string;
   readonly env?: Record<string, string>;
   readonly url?: string;
   /** How to reach `url`: Streamable HTTP unless `"sse"` or `"auto"`; a command server ignores it (`"stdio"`). */

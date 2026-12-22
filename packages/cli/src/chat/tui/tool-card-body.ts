@@ -197,7 +197,10 @@ export function toolResultBody(name: string, content: unknown, summary?: string)
   if (typeof content === "string") {
     return { text: content, condensed: false };
   }
-  return bodyFromValue(content, safeCompact(content), summary);
+  // Arrays and objects have their own bounded presentation below; serializing them here would build a
+  // second, full-size JSON copy before the preview path can enforce its cap.
+  const fallback = typeof content === "object" && content !== null ? "" : safeCompact(content);
+  return bodyFromValue(content, fallback, summary);
 }
 
 /**

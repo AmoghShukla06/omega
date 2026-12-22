@@ -9,7 +9,7 @@
       "packages/cli/src/chat/project-init-surface.ts:153": [{ "text": "name: \"/init\",", "sha": "72baf403a7b5" }],
       "packages/cli/src/chat/project-instructions.ts:16-17": [{ "text": "const MAX_SOURCE_CHARS = 8_000;", "sha": "55074673952d" }],
       "packages/cli/src/chat/project-instructions.ts:95": [{ "text": "const trusted = input.trustAllowsFileInstructions === true;", "sha": "c328ac97257a" }],
-      "packages/cli/src/chat/tui/keybindings.ts:73-79": [{ "text": "},", "sha": "a122cda64ab8" }],
+      "packages/cli/src/chat/tui/keybindings.ts:74-80": [{ "text": "},", "sha": "a122cda64ab8" }],
       "packages/cli/src/instruction-files.ts:118-150": [{ "text": "function ruleBody(raw: Raw): { body: Raw; paths?: string[] } {", "sha": "88a95088e8ff" }],
       "packages/cli/src/instruction-files.ts:243-257": [{ "text": "// Instruction text comes only from .md, .mdc and .txt files outside dotenv files and the paths chat file tools deny", "sha": "1f4b528e4491" }],
       "packages/cli/src/instruction-files.ts:263": [{ "text": "if (!user && !options.trusted) return skip(\"not trusted\");", "sha": "6621bfce99b8" }],

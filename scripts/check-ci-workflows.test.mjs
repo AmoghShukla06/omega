@@ -1,4 +1,4 @@
-// Keep the Windows subagent checks and the blocking Linux gates when CI jobs are reorganized.
+// Keep the native platform smoke gates and the blocking Linux gates when CI jobs are reorganized.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -32,15 +32,62 @@ function job(name) {
   return lines.slice(start, end === -1 ? undefined : end).join("\n");
 }
 
-test("a Windows job runs the core and CLI subagent tests", () => {
+const PLATFORM_SMOKE_COMMANDS = [
+  "pnpm build",
+  "node packages/cli/scripts/bundle.mjs",
+  "pnpm --filter @omega/cli exec vitest run src/chat/tui/golive-g3-input.test.tsx src/chat/tui/golive-g3-exit.test.tsx",
+  "pnpm --filter @omega/core exec vitest run src/agent-toolkit.test.ts -t \"FULL SHELL\"",
+  "pnpm --filter @omega/core exec vitest run src/sandbox-local-behaviour.test.ts -t \"refuses ../\"",
+  "pnpm --filter @omega/cli exec vitest run src/chat/tui/source-encoding.test.ts",
+  "pnpm --filter @omega/core exec vitest run src/mcp-stdio-deep.test.ts",
+  "pnpm --filter @omega/cli exec vitest run src/update/update.test.ts -t \"start-notice helpers|cachedUpdateNotice\"",
+  "node scripts/platform-smoke.mjs"
+];
+
+function assertPlatformSmoke(name, runner) {
+  const source = job(name);
+  assert.ok(source, `ci.yml has a ${name} job`);
+  assert.match(source, new RegExp(`^ {4}runs-on: ${runner.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}$`, "m"));
+  assert.match(source, /pnpm install --frozen-lockfile/);
+  assert.match(source, new RegExp("^ {10}" + CI_NODE_LINE + "$", "m"));
+  for (const command of PLATFORM_SMOKE_COMMANDS) assert.match(source, new RegExp(command.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")), `${name} runs ${command}`);
+}
+
+test("Windows is a required platform job whose gating build is the one it has passed, with the full build reporting only", () => {
+  assertPlatformSmoke("subagents-windows", "windows-latest");
   const windows = job("subagents-windows");
-  assert.ok(windows, "ci.yml has a subagents-windows job");
-  assert.match(windows, /^ {4}runs-on: windows-latest$/m);
-  assert.match(windows, /pnpm install --frozen-lockfile/);
+  assert.doesNotMatch(windows, /^ {4}continue-on-error:/m);
+  assert.ok(POLICY.requiredChecks["ci.yml"].includes("subagents-windows"));
   assert.match(windows, /vitest run src\/subagents\.test\.ts/);
   assert.match(windows, /vitest run src\/subagent-command\.test\.ts/);
-  // The same Node version as the main job, so the docs' node-tested claim stays one value.
-  assert.match(windows, new RegExp("^ {10}" + CI_NODE_LINE + "$", "m"));
+  const all = steps(windows).map((text) => ({ name: (text.match(/name: (.+)/) ?? [])[1], text }));
+  const gatingBuild = all.find((step) => /^ {8}run: pnpm --filter "@omega\/cli\.\.\." build$/m.test(step.text));
+  assert.ok(gatingBuild, "subagents-windows builds the CLI and its workspace dependencies");
+  assert.doesNotMatch(gatingBuild.text, /continue-on-error/, "the filtered build gates");
+  const fullBuild = all.find((step) => /^ {8}run: pnpm build$/m.test(step.text));
+  assert.ok(fullBuild, "subagents-windows runs the full build");
+  assert.match(fullBuild.text, /^ {8}continue-on-error: true$/m, "the full Windows build has never passed there, so it reports without gating");
+  // Every native smoke step reports without gating until it has passed once on windows-latest; only the build of
+  // the CLI and its dependencies, the setup-and-one-shell smoke and the two subagent suites gate.
+  const smoke = all.filter((item) => / smoke$| bundle$/.test(item.name ?? "") && item.name !== "Run the Windows setup and one-shell smoke");
+  assert.ok(smoke.length >= 8);
+  for (const step of [fullBuild, ...smoke]) {
+    assert.match(step.text, /^ {8}continue-on-error: true$/m, `${step.name ?? "the full build"} reports without gating on Windows`);
+    // continue-on-error does not cover the job timeout: a hung report-only step must stop on its own timeout.
+    assert.match(step.text, /^ {8}timeout-minutes: \d+$/m, `${step.name ?? "the full build"} has its own timeout`);
+  }
+  // The gating suites run right after the build they depend on, before any report-only step.
+  const order = (pattern) => all.findIndex((step) => pattern.test(step.text));
+  const firstReportOnly = all.findIndex((step) => /^ {8}continue-on-error: true$/m.test(step.text));
+  assert.ok(order(/src\/subagents\.test\.ts/) > all.indexOf(gatingBuild));
+  assert.ok(order(/src\/subagents\.test\.ts/) < firstReportOnly);
+  assert.ok(order(/src\/subagent-command\.test\.ts/) < firstReportOnly);
+});
+
+test("macOS has never run, so it reports without gating and is not a required check yet", () => {
+  assertPlatformSmoke("platform-macos", "macos-latest");
+  assert.match(job("platform-macos"), /^ {4}continue-on-error: true$/m);
+  assert.ok(!POLICY.requiredChecks["ci.yml"].includes("platform-macos"), "platform-macos stays out of requiredChecks until it has passed");
 });
 
 test("every job of ci.yml runs Node 22 at 22.15 or later, and check:rsi-firewall keeps the grading-isolation test", () => {
@@ -84,6 +131,13 @@ test("the Windows job runs on every pull request and keeps a result artifact of 
   assert.match(upload, /name: subagents-windows-results/);
   assert.match(upload, /subagents-windows-core\.json/);
   assert.match(upload, /subagents-windows-cli\.json/);
+});
+
+test("the Windows and macOS jobs run on every pull request, independently of other jobs", () => {
+  for (const name of ["subagents-windows", "platform-macos"]) {
+    assert.doesNotMatch(job(name) ?? "", /^ {4}(?:if|needs):/m, `${name} must run independently`);
+  }
+  assert.doesNotMatch(job("subagents-windows") ?? "", /^ {4}continue-on-error:/m, "subagents-windows gates");
 });
 
 test("the Windows job gates merges and carries the setup and shell smoke", () => {

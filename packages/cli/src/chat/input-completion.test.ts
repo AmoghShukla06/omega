@@ -366,6 +366,22 @@ describe("chat input completion", () => {
     expect(completeSlashCommand("/memory s", ["/memo"])).toEqual([[], "/memory s"]);
   });
 
+  it("offers learned skills in the shared @ completion source", async () => {
+    const complete = createChatCompletionSource({
+      commandNames: [],
+      skillMentionNames: ["repo-scanner", "formatter"]
+    });
+
+    await expect(complete("inspect @rep")).resolves.toEqual([
+      ["@repo-scanner"],
+      "@rep"
+    ]);
+    await expect(complete("inspect @")).resolves.toEqual([
+      ["@formatter", "@repo-scanner"],
+      "@"
+    ]);
+  });
+
   it("completes path arguments for context slash commands through typed entries", async () => {
     const listedDirs: string[] = [];
     const complete = createChatCompletionSource({
@@ -604,6 +620,32 @@ describe("chat input completion", () => {
       [],
       "@src/index.ts:0"
     ]);
+  });
+
+  it("completes GitHub-style #L ranges and preserves them for submission", async () => {
+    const listFiles = listFilesFromTree({ ".": ["src"], src: ["index.ts"] });
+    await expect(completeMentionPath("inspect @src/in#L42-L58", listFiles)).resolves.toEqual([
+      ["@src/index.ts#L42-L58"],
+      "@src/in#L42-L58"
+    ]);
+    await expect(completeMentionPath("inspect @src/in#L42", listFiles)).resolves.toEqual([
+      ["@src/index.ts#L42"],
+      "@src/in#L42"
+    ]);
+
+    const root = mkdtempSync(path.join(tmpdir(), "omega-mention-range-"));
+    try {
+      writeFileSync(path.join(root, "notes.md"), Array.from({ length: 60 }, (_, i) => `line-${i + 1}`).join("\n"));
+      const sandbox = new LocalSandbox(chatSandboxPolicy(root));
+      const resolved = await resolveFileMentions("inspect @notes.md#L42-L58", sandbox);
+      expect(resolved.input).toContain('<file path="notes.md" lines="42-58">');
+      expect(resolved.input).toContain("line-42");
+      expect(resolved.input).toContain("line-58");
+      expect(resolved.input).not.toContain("line-41");
+      expect(resolved.input).not.toContain("line-59");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

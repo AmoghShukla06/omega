@@ -102,8 +102,12 @@ export function consentQuestion(
   }
   const starts = list.commands.slice(0, 3).map(({ line }) => `    ${consentText(line, 200)}\n`);
   const more = list.commands.length - starts.length;
+  const repeated =
+    starts.length === 0
+      ? ""
+      : `  They start:\n${starts.join("")}${more > 0 ? `    and ${more} more\n` : ""}\n`;
   return {
-    above: `\n${body}\n  They start:\n${starts.join("")}${more > 0 ? `    and ${more} more\n` : ""}\n`,
+    above: `\n${body}\n${repeated}`,
     question: `${question} ${CONSENT_SCROLL_UP}`,
   };
 }

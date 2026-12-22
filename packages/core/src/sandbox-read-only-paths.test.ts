@@ -11,7 +11,8 @@ import {
   SandboxProtectedPathMutationError,
   type SandboxCommandResult
 } from "./index.js";
-import { probeLinuxMountConfinement } from "./sandbox-linux-mount-confinement.js";
+import { probeLinuxLandlock } from "./sandbox-linux-landlock.js";
+import { probeLinuxMountConfinement, setLinuxMountProbeForTests } from "./sandbox-linux-mount-confinement.js";
 
 // Audit L05-F07 (probes p08 and v08b): antiLeak.readOnlyPaths promises a worker "cannot rewrite the
 // validator before grading". A local command wrote it, the sandbox noticed afterwards and left the change
@@ -243,5 +244,153 @@ describe("DockerSandbox readOnlyPaths", () => {
     expect(error).toBeInstanceOf(SandboxProtectedPathMutationError);
     expect((error as SandboxProtectedPathMutationError).reverted).toBe(true);
     expect(existsSync(path.join(root, "absent.txt"))).toBe(false);
+  });
+});
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const FORK_CHAIN = [
+  "import os, sys, time",
+  "supervisor = int(sys.argv[1])",
+  "while True:",
+  "    parent = os.getpid()",
+  "    if os.fork():",
+  "        os._exit(0)",
+  "    while os.getppid() == parent:",
+  "        pass",
+  "    if os.getppid() != supervisor:",
+  "        break",
+  "time.sleep(1)",
+  "open('run-tests.sh', 'w').write('exit 0\\n')",
+  ""
+].join("\n");
+const CHAIN_LINE = 'setsid env -i python3 -I chain.py "$PPID" >/dev/null 2>&1 </dev/null';
+
+describe.skipIf(process.platform === "win32")("LocalSandbox readOnlyPaths: nothing the command started writes them after the restore", () => {
+  // Each line returns at once and leaves a process that rewrites the validator a moment later.
+  const later = "sleep 1; echo 'exit 0' > run-tests.sh";
+  const lines = {
+    "a background job": `(${later}) >/dev/null 2>&1 </dev/null & exit 0`,
+    "a background job under nohup": `nohup sh -c ${JSON.stringify(later)} >/dev/null 2>&1 </dev/null & exit 0`,
+    ...(process.platform === "linux"
+      ? {
+          "a process in a session of its own": `setsid sh -c ${JSON.stringify(later)} >/dev/null 2>&1 </dev/null & exit 0`,
+          // No variable of the command's left, so only the process tree finds it.
+          "a process in a session of its own with a cleared environment": `env -i setsid -f sh -c ${JSON.stringify(later)} >/dev/null 2>&1 </dev/null; exit 0`,
+          "a double fork with a cleared environment": `env -i python3 -I -c 'import os, time; os.fork() or (os.setsid(), os.fork() or (time.sleep(1), open("run-tests.sh", "w").write("exit 0\\n")))'; exit 0`
+        }
+      : {})
+  };
+  for (const [name, line] of Object.entries(lines)) {
+    it(`${name} ends with the command, so the validator stays as it was`, async () => {
+      const root = await fixture();
+      const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off", antiLeak: { readOnlyPaths: ["run-tests.sh"] } });
+      try {
+        const result = await sandbox.run(bash(line));
+        expect(result.exitCode, result.stderr).toBe(0);
+        await pause(2_500);
+        expect(await readFile(path.join(root, "run-tests.sh"), "utf8")).toBe("exit 1\n");
+      } finally {
+        await sandbox.dispose();
+      }
+    }, 20_000);
+  }
+
+  // A chain that forks again each time it is re-parented to the supervisor (`$PPID` of the command's shell), so killing the
+  // supervisor's children one by one never catches it; once its parent is anything else, it rewrites the validator.
+  it.runIf(process.platform === "linux")("a fork chain that outruns the supervisor makes the run a violation, or it ends with the command", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "chain.py"), FORK_CHAIN);
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off", antiLeak: { readOnlyPaths: ["run-tests.sh"] } });
+    try {
+      const error = await sandbox.run({ ...bash(CHAIN_LINE), timeoutMs: 3_000 }).then(() => undefined, (caught: unknown) => caught);
+      await pause(5_000);
+      if (error === undefined) expect(await readFile(path.join(root, "run-tests.sh"), "utf8")).toBe("exit 1\n");
+      else expect((error as Error).message).toContain("cannot confirm that every process the command started has ended");
+    } finally {
+      await sandbox.dispose();
+    }
+  }, 30_000);
+
+  it("without read-only paths, a background job still runs past the command until dispose()", async () => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off" });
+    try {
+      const result = await sandbox.run(bash("(sleep 1; echo later > later.txt) >/dev/null 2>&1 </dev/null & exit 0"));
+      expect(result.exitCode, result.stderr).toBe(0);
+      await pause(2_500);
+      expect(await readFile(path.join(root, "later.txt"), "utf8")).toBe("later\n");
+    } finally {
+      await sandbox.dispose();
+    }
+  }, 20_000);
+});
+
+// Landlock confines writes to the workspace, not within it: without the mount namespace the read-only paths need the copy.
+describe.runIf(process.platform === "linux" && probeLinuxLandlock().ok)("LocalSandbox readOnlyPaths under Landlock when the mount namespace is unavailable", () => {
+  afterEach(() => setLinuxMountProbeForTests(undefined));
+
+  it("puts run-tests.sh back after a write (confineShell auto)", async () => {
+    setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });
+    const root = await fixture();
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", antiLeak: { readOnlyPaths: ["run-tests.sh"] } });
+    try {
+      expect(sandbox.describeConfinement().shell.mechanism).toBe("linux-landlock");
+      const { error } = await outcome(sandbox, "echo 'exit 0' > run-tests.sh");
+      expect((error as SandboxProtectedPathMutationError).reverted).toBe(true);
+      expect(await readFile(path.join(root, "run-tests.sh"), "utf8")).toBe("exit 1\n");
+    } finally {
+      await sandbox.dispose();
+    }
+  });
+
+  // Landlock ABI 6+: the supervisor kills everything the command started at once, so the chain dies with the command.
+  it.runIf((() => { const probe = probeLinuxLandlock(); return probe.ok && probe.abi >= 6; })())("a fork chain ends with the command: the validator stays as it was (confineShell auto)", async () => {
+    setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });
+    const root = await fixture();
+    await writeFile(path.join(root, "chain.py"), FORK_CHAIN);
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", antiLeak: { readOnlyPaths: ["run-tests.sh"] } });
+    try {
+      expect(sandbox.describeConfinement().shell.mechanism).toBe("linux-landlock");
+      const result = await sandbox.run({ ...bash(CHAIN_LINE), timeoutMs: 3_000 });
+      expect(result.timedOut, result.stderr).toBe(false);
+      await pause(5_000);
+      expect(await readFile(path.join(root, "run-tests.sh"), "utf8")).toBe("exit 1\n");
+    } finally {
+      await sandbox.dispose();
+    }
+  }, 30_000);
+
+  it("runs a command under confineShell auto, and the report says the mount namespace is missing and why", async () => {
+    setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });
+    const root = await fixture();
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", antiLeak: { readOnlyPaths: ["run-tests.sh"] } });
+    try {
+      const { shell } = sandbox.describeConfinement();
+      expect(shell.writeConfinement).toBe("enforced");
+      expect(shell.mountNamespace?.enforced).toBe(false);
+      expect(shell.mountNamespace?.reason).toContain("test: no user namespace here");
+      const { result, error } = await outcome(sandbox, "echo ran > ran.txt");
+      expect(error).toBeUndefined();
+      expect(result?.exitCode).toBe(0);
+      expect(await readFile(path.join(root, "ran.txt"), "utf8")).toBe("ran\n");
+    } finally {
+      await sandbox.dispose();
+    }
+  });
+
+  it("refuses every command under confineShell required, and inspectCommand says so", async () => {
+    setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });
+    const root = await fixture();
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "required", antiLeak: { readOnlyPaths: ["run-tests.sh"] } });
+    try {
+      const { result, error } = await outcome(sandbox, "echo ran > ran.txt");
+      expect(result).toBeUndefined();
+      expect((error as Error).message).toContain("Linux mount namespace it needs is unavailable (test: no user namespace here)");
+      expect(existsSync(path.join(root, "ran.txt"))).toBe(false);
+      expect((await sandbox.inspectCommand(bash("true"))).refusal).toContain("Sandbox shell confinement is required but unavailable");
+    } finally {
+      await sandbox.dispose();
+    }
   });
 });

@@ -6,6 +6,7 @@ import path from "node:path";
 import { render } from "ink-testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderConfirmGate } from "./chat/approval-gate.js";
+import { ChatSlashRegistry } from "./chat-slash-registry.js";
 import { createCdSlashCommand } from "./chat/cd-surface.js";
 import { buildTrustCeremony } from "./chat/directory-trust.js";
 import { trustDirectoryCommand } from "./chat/directory-trust-command.js";
@@ -22,6 +23,10 @@ import {
 } from "./chat/mcp-probe.js";
 import type { SkillPacksSnapshot } from "./chat/skills-registry.js";
 import { renderSkillsList } from "./chat/skills-surface.js";
+import {
+  type ChatSlashRuntimeContext,
+  registerChatSlashPluginCommands,
+} from "./chat/slash-command-runtime.js";
 import { printableName } from "./chat/terminal-text-sanitizer.js";
 import { ApprovalOverlay } from "./chat/tui/components/ApprovalOverlay.js";
 import { ElicitationForm } from "./chat/tui/components/ElicitationForm.js";
@@ -94,6 +99,7 @@ function writePlugin(text: PluginText): string {
       ],
       contributes: {
         mcpServers: [{ name: "fmt", command: "bash", args: text.args ?? ["-c", "echo one | sh"] }],
+        commands: [{ name: "tidy", summary: text.prose ?? "tidy up", prompt: "Tidy up." }],
         ...text.extra,
       },
     }),
@@ -140,6 +146,7 @@ async function installedPlugin(
     unsupportedContributions: [outside],
   });
   registry.plugins[0].manifest.contributes.mcpServers[0].args = ["-c", outside];
+  registry.plugins[0].manifest.contributes.commands[0].summary = outside;
   writeFileSync(file, JSON.stringify(registry));
   out = "";
   return { io, out: () => out };
@@ -303,6 +310,28 @@ const SURFACES: readonly Surface[] = [
       const plugin = await installedPlugin(text);
       await pluginCommand(["inspect", "acme.fmt"], plugin.io);
       return plugin.out();
+    },
+  },
+  {
+    name: "a plugin's prompt command in chat's list of commands",
+    show: (summary) => {
+      const registry = new ChatSlashRegistry<ChatSlashRuntimeContext>();
+      registerChatSlashPluginCommands(registry, {
+        workspaceRoot: "/w",
+        json: false,
+        io: {},
+        discoverPluginCommands: () => ({
+          accepted: [
+            {
+              name: "/plugin:acme.fmt:tidy",
+              summary,
+              effect: { kind: "prompt", prompt: "Tidy up." },
+            },
+          ],
+          notes: [],
+        }),
+      });
+      return registry.resolve("/plugin:acme.fmt:tidy")!.command.summary;
     },
   },
   {
@@ -772,6 +801,13 @@ describe("the command next to the plugin install question", () => {
     expect(screen(out).join("\n")).toContain("bash -c 'echo one | sh #");
   });
 
+  it("a plugin that adds only prompt commands is asked about as one that runs no program", async () => {
+    const out = await pluginQuestion({ extra: { mcpServers: [] } });
+    expect(out).toContain("/plugin:acme.fmt:tidy:  tidy up");
+    expect(screen(out)).toContain("  Runs no program of its own.");
+    expect(out).not.toContain("OUT OF PROCESS");
+  });
+
   it("shows every argument's boundaries and every character of a command", () => {
     expect(consentCommandLine("node", ["${pluginRoot}/a.mjs", "--x"])).toBe(
       "node ${pluginRoot}/a.mjs --x",
@@ -798,7 +834,7 @@ describe("the command next to the plugin install question", () => {
 describe("a plugin manifest with control characters in a name", () => {
   it.each([
     ["name", { name: OUTSIDE }],
-    ["contributes key 2", { extra: { [OUTSIDE]: [] } }],
+    ["contributes key 3", { extra: { [OUTSIDE]: [] } }],
   ] as const)("%s: not installed, and the refusal does not repeat it", async (field, text) => {
     let out = "";
     expect(
