@@ -157,6 +157,7 @@ The SQLite stores load `node:sqlite` and refuse to open without it, as the core 
 | `~/.omega/config.json`, `~/.omega/providers.json` | `omega mcp`, you | Configuration; custom providers can hold keys |
 | `~/.omega/update-check.json`, `~/.omega/models-dev.json` | the update check, full-screen `omega chat` | Caches |
 | `~/.omega/gateway.json`, `gateway-pairing.json`, `gateway-identity.json`, `gateway-salt` | `omega gateway connect \| approve`, the pairing gate | Secrets for the gateway server: bot tokens, webhook secrets, pairing records. Each is mode `0600`. The local Telegram bot does not read them |
+| `~/.omega/gateway-dedupe.json` | `omega gateway` (the local Telegram bot) | State: the ids of the last 4096 messages whose turn the bot started, so one Telegram sends again after a restart is not run twice. Mode `0600` |
 
 See [Encrypted stores](encrypted-stores.md).
 

@@ -15,7 +15,7 @@
       "packages/core/src/workflow.ts:1440-1443": [{ "text": "try {", "sha": "0e4bf0be32e2" }],
       "packages/core/src/workflow.ts:2164-2168": [{ "text": "// The attempt that produced the node's output. Input resolution and execution sit inside the", "sha": "a7c99b027e5d" }],
       "packages/core/src/workflow.ts:503-517": [{ "text": "export type AgentWorkflowStreamEventKind =", "sha": "bdb464b0b7fc" }],
-      "packages/gateway/src/runner.ts:140": [{ "text": "emit({ kind: \"received\", source: event.source });", "sha": "e7026ef2f11b" }]
+      "packages/gateway/src/runner.ts:175": [{ "text": "emit({ kind: \"received\", source: event.source });", "sha": "e7026ef2f11b" }]
     }
   }
 }

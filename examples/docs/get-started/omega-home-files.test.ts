@@ -162,7 +162,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("gateway/gateway-turn-policy.ts")]: { writes: ["gateway"], other: ["chat-sessions.json", "chat-memory.json"] },
   // Read only: it names the user's git credential stores (`~/.config/git/credentials` and others) so a confined review or merge git cannot read them, and writes nothing.
   [cli("delegated-work-git-confinement.ts")]: { writes: [] },
-  "packages/gateway/src/fs-stores.ts": { writes: ["gateway.json", "gateway-pairing.json", "gateway-identity.json", "gateway-salt"] },
+  "packages/gateway/src/fs-stores.ts": { writes: ["gateway.json", "gateway-pairing.json", "gateway-identity.json", "gateway-salt", "gateway-dedupe.json"] },
   "packages/core/src/mcp-config.ts": { writes: [], other: ["config.json"] },
   // The key of the run, session and approval file stores, made on first use when OMEGA_STORE_KEY is not set.
   "packages/core/src/store-encryption.ts": { writes: ["store.key"] },

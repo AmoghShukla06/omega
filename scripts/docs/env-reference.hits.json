@@ -4655,7 +4655,7 @@
         "packages/core/src/mcp-config.ts:68",
         "packages/core/src/sandbox-linux-mount-confinement.ts:349",
         "packages/core/src/store-encryption.ts:107",
-        "packages/gateway/src/fs-stores.ts:24"
+        "packages/gateway/src/fs-stores.ts:26"
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:186",
