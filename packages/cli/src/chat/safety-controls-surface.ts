@@ -32,6 +32,11 @@ export interface SafetyControlSlashCommandInput {
   readonly workspaceRoot: string;
   readonly state: ChatOperatorState;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /**
+   * Set when `state` is a copy, to see what a command would do (session-permissions.ts). Told when the
+   * command only shows something, or refuses. Nothing is recorded outside the copy.
+   */
+  readonly preview?: (outcome: "read" | "refused") => void;
 }
 
 interface ParsedSafetyArgs {
@@ -262,6 +267,7 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
   const value = normalizeWhitespace(parsed.value);
   const workflow = safetyWorkflowCockpit(input).workflow;
   if (value.length === 0 || /^list$/i.test(value)) {
+    input.preview?.("read");
     writeOut(input.io, formatApprovalList(input.state.approvedCommandPrefixes, parsed.json, workflow));
     return;
   }
@@ -581,6 +587,9 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
   const tokens = normalizeWhitespace(parsed.value).split(" ").filter((tok) => tok.length > 0);
   const sub = (tokens[0] ?? "list").toLowerCase();
 
+  if (sub === "list" || sub === "show") {
+    input.preview?.("read");
+  }
   if (sub === "list") {
     const profiles = listPermissionProfiles(input.workspaceRoot, env);
     if (parsed.json) {
@@ -656,6 +665,7 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
 
   const targetName = sub === "use" ? tokens[1] : tokens[0];
   if (!targetName) {
+    input.preview?.("refused");
     writeOut(input.io, formatSafetyControlArgumentError(parsed, {
       detail: "requires a profile name",
       valid: ["/permission-profile list", "/permission-profile show <name>", "/permission-profile use <name>"],
@@ -665,6 +675,7 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
   }
   const resolved = resolvePermissionProfile(targetName, input.workspaceRoot, env);
   if (!resolved.ok) {
+    input.preview?.("refused");
     if (parsed.json) {
       writeOut(input.io, `${JSON.stringify({ ok: false, error: resolved.reason })}\n`);
     } else {
@@ -675,7 +686,7 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
   const prevMode = input.state.permissionMode;
   input.state.permissionProfile = resolved.profile.name;
   input.state.permissionMode = resolved.profile.mode;
-  if (prevMode !== resolved.profile.mode) {
+  if (prevMode !== resolved.profile.mode && input.preview === undefined) {
     getTelemetryClient({ env }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: resolved.profile.mode, source: "permission_profile" });
   }
   if (parsed.json) {

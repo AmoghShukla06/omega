@@ -558,7 +558,7 @@ import { sanitizeSkillToken } from "../skills-registry.js";
 import { DEFAULT_MAX_DEPTH, resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
-import { createTuiTurnQueue, createTuiTurnQueuePersistence, formatTuiTurnQueueAddRefusal, runNextTuiQueueItem, type TuiTurnQueue } from "./turn-queue.js"; import { createStartupPermissions, dropWaitingCommands, holdSlashCommand, nameHeldWork, returnUnsentWork } from "./startup-hold.js";
+import { createTuiTurnQueue, createTuiTurnQueuePersistence, formatTuiTurnQueueAddRefusal, runNextTuiQueueItem, type TuiTurnQueue } from "./turn-queue.js"; import { dropWaitingCommands, holdSlashCommand, nameHeldWork } from "./startup-hold.js"; import { createStartupPermissions } from "./startup-permissions.js";
 import { createGoalLoop, parseGoalLoopCommand, type GoalLoop, type GoalLoopCommand } from "../goal-loop.js";
 import {
   formatGoalLoopIteration,
@@ -3369,7 +3369,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const current = permissionModeFn();
     if (current === "plan") return { ok: false, reason: "plan mode stays read-only — leave it with /mode default first, then /mode full-access --task." };
     if (taskPermissionModeScope !== undefined || current === "full-access") return { ok: false, reason: `permission mode is already ${describePermissionMode(current)}.` };
-    if (managedModeSettings === undefined) return { ok: false, reason: "the session is still starting — try again in a moment." };
+    if (managedModeSettings === undefined || !ready) return { ok: false, reason: "the session is still starting — try again in a moment." };
     const policy = checkManagedModePolicy(managedModeSettings, "full-access");
     if (!policy.allowed) return { ok: false, reason: policy.reason };
     if (!directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env })) {
@@ -4197,12 +4197,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // The bottom-bar approval/patch mode (B1). Re-derived from the live operator state once start() runs.
   let modeFn: () => string = () => "on-request";
   // Phase Y — named permission mode get/set, bound to the live operator state in start(); until then, what the user chose.
-  const startupPermissions = createStartupPermissions(options.args, (text) => { handlers?.onMessage({ id: `mode-${createIdentifierSuffix()}`, role: "system", text }); }); let permissionModeFn: () => ChatPermissionMode = startupPermissions.mode;
+  const startupPermissions = createStartupPermissions(options.args, { workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, getLastWorkflowReceipt: () => lastWorkflowReceipt }, () => turnQueue, (text) => { handlers?.onMessage({ id: `mode-${createIdentifierSuffix()}`, role: "system", text }); }, () => handlers?.onTextReturned); let permissionModeFn: () => ChatPermissionMode = startupPermissions.mode;
   let setPermissionModeImpl: (mode: ChatPermissionMode) => void = () => {};
   // Browser autonomy uses the same live operator state as approval posture. It remains auto unless
   // explicitly changed through `/browser` or `--browser-approve`.
   let browserAutonomyFn: () => "auto" | "approve" = startupPermissions.browser;
-  let setBrowserAutonomyImpl: (mode: "auto" | "approve") => void = startupPermissions.chooseBrowser;
+  let setBrowserAutonomyImpl: (mode: "auto" | "approve") => void = () => {};
   let runtimeCapabilityManifest: ChatRuntimeCapabilityManifest | undefined;
   // The tool surface the runtime sends (bound at startup), so every rebuilt agent prompt agrees with it.
   let liveToolSurface: ChatToolSurface | undefined;
@@ -6391,7 +6391,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
         applyDisplayPreferencesFn();
         // Honor a startup flag (`--mode plan` or `--mode=plan`): it beats the saved mode. A value that
-        // is no mode is said below (startupPermissions.apply), and nothing is sent until the user
+        // is no mode is said below (startupPermissions.attach), and nothing is sent until the user
         // has seen it: the saved mode can be a looser one than the user meant.
         if (startupPermissions.launchMode !== undefined) {
           operatorState.permissionMode = startupPermissions.launchMode;
@@ -6414,7 +6414,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           });
         } else if (!checkManagedModePolicy(tuiLaunchPolicy.managed.settings, operatorState.permissionMode).allowed) {
           operatorState.permissionMode = checkManagedModePolicy(tuiLaunchPolicy.managed.settings, "default").allowed ? "default" : "plan";
-        } startupPermissions.apply({ settings: tuiLaunchPolicy.managed.settings, mode: () => operatorState.permissionMode, setMode: setPermissionModeImpl, setBrowser: setBrowserAutonomyImpl }); // what the user chose meanwhile beats every flag
+        } startupPermissions.attach({ state: operatorState, settings: tuiLaunchPolicy.managed.settings, setMode: setPermissionModeImpl, setBrowser: setBrowserAutonomyImpl }); // what the user chose meanwhile beats every flag
         // A team's execution check runs bash and python answers outside a container only on OMEGA_SOCIETY_VERIFY_UNCONFINED=1: say so, with the access they get (or that another value is refused).
         const societyVerifyNotice = societyVerifyUnconfinedNotice(options.io.env ?? process.env);
         if (societyVerifyNotice !== undefined) {
@@ -9024,7 +9024,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // flipped busy:false left those messages parked in the ⏳ panel until some unrelated turn
         // or slash happened to settle. It is not a turn settle (`settledTurn` stays off, so every
         // settle-counting consumer stays exact); the App's drain treats both the same way.
-        {
+        { startupPermissions.settle(); // in the same step as `ready`: nothing can be sent in between
           const tuiTelEnv = options.io.env ?? process.env;
           const tuiTel = getTelemetryClient({ env: tuiTelEnv, workspaceRoot: options.workspaceRoot, isTty: true });
           tuiTel.capture("tui_session_started", {
@@ -9049,7 +9049,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
         }
-        if (startupPermissions.refused()) { returnUnsentWork(turnQueue, (text) => { h.onMessage({ id: `mode-unsent-${createIdentifierSuffix()}`, role: "system", text }); }, h.onTextReturned); } h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens, ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
+        h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens, ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing
         // the operator came back for, so the tail is shown and the rest is named, not silently dropped.
@@ -13007,10 +13007,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         // T8 parity with submit(): the command was already echoed, so "try again in a moment" +
         // dropping it leaves a visible command that never ran. Hold it; the ready drain runs it.
-        const answer = holdSlashCommand(turnQueue, line);
+        if (startupPermissions.hold(line)) { return; } const answer = holdSlashCommand(turnQueue, line, startupPermissions.isChoice);
         h.onMessage({ id: `sys-hold-${createIdentifierSuffix()}`, role: "system", text: answer });
         return;
-      }
+      } const fromQueue = turnQueue.claimDrained(line); if (fromQueue && startupPermissions.run(line)) { return; } if (!fromQueue) { startupPermissions.typed(line); } const permissionsUnchanged = fromQueue ? startupPermissions.watch() : undefined; // a permission command that waited is done here, at once
       // W4-04 — intercept ONLY the standing-loop verbs (`/goal run|start|loop …`, `/goal stop`) before
       // the registry: they drive real turns + are Esc-abortable, so they belong to this controller, not
       // a pure backend surface. Bare `/goal` and `/goal <text>` parse to undefined and fall through to
@@ -13042,8 +13042,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let pendingTurnInput: string | undefined;
       const settlement = commandScopes.run(scope, async () => {
         // A trust answer that changed since the instructions were built (another chat, `omega permissions trust-directory`,
-        // a log that stopped verifying) rebuilds them before the command runs: a command can run the live agent (/compact).
-        if (!modelTurnActive && (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged())) reloadLiveProjectInstructions?.();
+        // a log that stopped verifying) rebuilds them before the command runs: a command can run the live agent (/compact). A permission command cannot, and it must be in force before the next key is read.
+        if (!startupPermissions.isChoice(line) && !modelTurnActive && (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged())) reloadLiveProjectInstructions?.();
         if (!ticket.signal.aborted) return dispatchSlashImpl!(line);
         return undefined;
       });
@@ -13091,7 +13091,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           detachedSlashTickets.delete(ticket.id);
           // A stopped command stopped owning the busy period when interrupt() released the HUD: its
           // late settle must not end a period, flip the HUD, run its turn or drain the queue.
-          if (!owned || stopped) { return; }
+          if (!owned || stopped) { return; } permissionsUnchanged?.();
           // Re-checked at settle time: only the LAST owner of the busy period may end it ("ready" +
           // the settle frame that drains one queued item) — see emitOwnerFinished. Mid-turn, the
           // turn keeps the HUD and only the operator-state refresh (`/effort`, `/model`, approvals)
@@ -14165,7 +14165,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     setPermissionMode(mode: ChatPermissionMode) {
       if (startupFailure !== undefined) return;
-      dropTaskPermissionScope(); if (!ready) { startupPermissions.choose(mode); return; }
+      dropTaskPermissionScope(); if (!ready) { startupPermissions.hold(`/mode ${mode}`); return; } startupPermissions.supersede(["mode"]);
       setPermissionModeImpl(mode);
     },
 
@@ -14175,22 +14175,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     permissionModePending: () => !ready && startupFailure === undefined, cyclePermissionMode(): ChatPermissionMode | undefined {
-      const current = permissionModeFn();
+      const current = ready ? permissionModeFn() : startupPermissions.mode();
       if (startupFailure !== undefined) return current;
       const idx = CHAT_PERMISSION_CYCLE.indexOf(current);
       // From full-access (not in the cycle) or an unknown state, land on the first cycle entry; else step forward.
       const next = idx < 0 ? CHAT_PERMISSION_CYCLE[0]! : CHAT_PERMISSION_CYCLE[(idx + 1) % CHAT_PERMISSION_CYCLE.length]!;
-      dropTaskPermissionScope(); if (!ready) { startupPermissions.choose(next); return undefined; }
+      dropTaskPermissionScope(); if (!ready) { startupPermissions.hold(`/mode ${next}`); return undefined; } startupPermissions.supersede(["mode"]);
       setPermissionModeImpl(next);
       return next;
     },
 
     browserAutonomy(): "auto" | "approve" {
-      return browserAutonomyFn();
+      return ready ? browserAutonomyFn() : startupPermissions.browser();
     },
 
     setBrowserAutonomy(mode: "auto" | "approve") {
-      if (startupFailure !== undefined) return;
+      if (startupFailure !== undefined) return; if (!ready) { startupPermissions.hold(`/browser ${mode}`); return; } startupPermissions.supersede(["browser"]);
       setBrowserAutonomyImpl(mode);
     },
 

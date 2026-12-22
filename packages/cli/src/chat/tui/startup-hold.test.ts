@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  createStartupPermissions,
   dropWaitingCommands,
-  holdSlashCommand,
+  holdSlashCommand as hold,
   returnUnsentWork,
   runsBeforeWaitingMessages,
 } from "./startup-hold.js";
@@ -12,8 +11,9 @@ import {
   TUI_TURN_QUEUE_MAX_ITEMS,
   type TuiTurnQueue,
 } from "./turn-queue.js";
-import type { ChatPermissionMode } from "../operator-state.js";
 
+const holdSlashCommand = (queue: TuiTurnQueue, line: string): string =>
+  hold(queue, line, (text) => text.startsWith("/mode"));
 const texts = (queue: TuiTurnQueue): string[] => queue.snapshot().items.map((item) => item.input);
 const saved = (...inputs: string[]) => ({
   protocol: "omega-tui-turn-queue/v1",
@@ -38,9 +38,6 @@ describe("which commands run before the messages that wait for the session", () 
     "/SANDBOX ON --json",
     "/permissions revoke 3",
     "/allowed-tools revoke 3",
-    "/permission-profile use readonly",
-    "/approve revoke npm test",
-    "/approve clear",
     "/goal stop",
     "/goal halt",
     "/goal cancel",
@@ -62,10 +59,6 @@ describe("which commands run before the messages that wait for the session", () 
     "/sandbox off",
     "/sandbox",
     "/permissions",
-    "/permission-profile use full-access",
-    "/approve npm test",
-    "/approve clear the cache",
-    "/approve list",
     "/goal run ship it",
     "/goal stopwatch app",
     "/resume-task bg-1",
@@ -107,21 +100,8 @@ describe("which commands run before the messages that wait for the session", () 
     ],
     [["/goal run ship it", "/goal stop"], ["/goal stop"]],
     [
-      ["/approve npm test", "/approve git push", "/approve revoke npm test"],
-      ["/approve revoke npm test", "/approve git push"],
-    ],
-    [["/approve npm test", "/approve git push", "/approve clear"], ["/approve clear"]],
-    [
-      ["/approve revoke npm", "/approve clear"],
-      ["/approve revoke npm", "/approve clear"],
-    ],
-    [
       ["/continue-task bg-1 go on", "/resume-task bg-2", "/cancel-task bg-1"],
       ["/cancel-task bg-1", "/resume-task bg-2"],
-    ],
-    [
-      ["/permission-profile use full-access", "/permission-profile use readonly"],
-      ["/permission-profile use readonly"],
     ],
   ])("the last word on a control wins: %j", (lines, left) => {
     expect(texts(sentWhileStarting(...lines))).toEqual(left);
@@ -180,6 +160,46 @@ describe("/queue while the session starts", () => {
     queue.add("three");
     expect(texts(queue)).toEqual(["two", "three"]);
   });
+
+  it("edit and move act at once", () => {
+    const queue = sentWhileStarting("one", "two", "/tools");
+    expect(holdSlashCommand(queue, "/queue edit 1 one,  but better --json")).toContain(
+      "edited item 1 in the queue: “one,  but better”",
+    );
+    expect(holdSlashCommand(queue, "/queue move 2 1")).toContain("moved item 2 to position 1");
+    expect(texts(queue)).toEqual(["two", "one,  but better", "/tools"]);
+    expect(queue.commandOf(1)).toBeUndefined();
+  });
+
+  it("edit and move say when there is nothing to change, and never wait for a later item", () => {
+    const queue = sentWhileStarting("one");
+    for (const line of ["/queue edit 2 text", "/queue move 2 1"]) {
+      expect(holdSlashCommand(queue, line)).toContain("no item 2 waits");
+    }
+    expect(holdSlashCommand(queue, "/queue mv 1 5")).toBe("nothing moved — the queue has 1 item.");
+    expect(texts(queue)).toEqual(["one"]);
+  });
+
+  it("no message moves in front of a command that restricts, and that command does not move back", () => {
+    const queue = sentWhileStarting("one", "two", "/sandbox on");
+    expect(holdSlashCommand(queue, "/queue move 2 1")).toContain("moved item 2 to position 2");
+    expect(holdSlashCommand(queue, "/queue move 3 3")).toContain("keeps its place");
+    expect(texts(queue)).toEqual(["/sandbox on", "two", "one"]);
+  });
+
+  it("an edited command gets the place of the new command", () => {
+    const queue = sentWhileStarting("one", "/sandbox on", "two", "/sandbox status");
+    holdSlashCommand(queue, "/queue edit 2 /sandbox off");
+    expect(texts(queue)).toEqual(["one", "two", "/sandbox status", "/sandbox off"]);
+    holdSlashCommand(queue, "/queue edit 4 /goal stop");
+    expect(texts(queue)).toEqual(["/goal stop", "one", "two", "/sandbox off"]);
+  });
+
+  it("a command cannot become a permission command through an edit", () => {
+    const queue = sentWhileStarting("one", "/tools");
+    expect(holdSlashCommand(queue, "/queue edit 2 /mode full-access")).toContain("nothing edited");
+    expect(texts(queue)).toEqual(["one", "/tools"]);
+  });
 });
 
 describe("stop while commands wait", () => {
@@ -193,78 +213,7 @@ describe("stop while commands wait", () => {
   });
 });
 
-describe("a permission mode chosen before the session exists", () => {
-  function session(
-    args: readonly string[] = [],
-    settings: Parameters<ReturnType<typeof createStartupPermissions>["apply"]>[0]["settings"] = {},
-    savedMode: ChatPermissionMode = "full-access",
-  ) {
-    const said: string[] = [];
-    const permissions = createStartupPermissions(args, (text) => {
-      said.push(text);
-    });
-    let mode: ChatPermissionMode = permissions.launchMode ?? savedMode;
-    let browser = "auto";
-    const start = (): void =>
-      permissions.apply({
-        settings,
-        mode: () => mode,
-        setMode: (next) => {
-          mode = next;
-        },
-        setBrowser: (next) => {
-          browser = next;
-        },
-      });
-    return { said, permissions, start, mode: () => mode, browser: () => browser };
-  }
-
-  it("is remembered, applied once the session exists, and only then said to be in force", () => {
-    const s = session();
-    s.permissions.choose("auto-edit");
-    s.permissions.choose("plan");
-    s.permissions.chooseBrowser("approve");
-    expect(s.permissions.mode()).toBe("plan");
-    expect(s.said.join("\n")).not.toContain("permission mode →");
-    s.start();
-    expect([s.mode(), s.browser(), s.permissions.refused()]).toEqual(["plan", "approve", false]);
-    expect(s.said.at(-1)).toContain("permission mode → plan");
-  });
-
-  it("is refused by managed policy, and a permitted choice lifts the refusal", () => {
-    const s = session([], { modes: { allowedModes: ["default", "plan"] } }, "default");
-    s.permissions.choose("full-access");
-    s.start();
-    expect([s.mode(), s.permissions.refused()]).toEqual(["default", true]);
-    expect(s.said.at(-1)).toMatch(/Not applied.*not permitted by managed policy.*still default/);
-    s.permissions.choose("plan");
-    expect([s.mode(), s.permissions.refused()]).toEqual(["plan", false]);
-  });
-
-  it.each([[["--mode", "plan"]], [["--mode=plan"]]])(
-    "the command line %j beats a looser saved mode",
-    (args) => {
-      const s = session(args);
-      s.start();
-      expect([s.mode(), s.permissions.mode(), s.permissions.refused()]).toEqual([
-        "plan",
-        "plan",
-        false,
-      ]);
-    },
-  );
-
-  it.each([
-    [["--mode", "plann"], '"plann" is not a permission mode'],
-    [["--mode"], "--mode needs a permission mode"],
-  ] as const)("%j is said, not skipped", (args, why) => {
-    const s = session(args);
-    s.start();
-    expect(s.permissions.refused()).toBe(true);
-    expect(s.said).toEqual([expect.stringContaining(why)]);
-    expect(s.said[0]).toContain("still FULL ACCESS");
-  });
-
+describe("work that is not sent", () => {
   it("returns unsent messages in order and names commands, but still runs restrictions", () => {
     const queue = sentWhileStarting("one", "/tools", "/sandbox on", "two");
     const said: string[] = [];

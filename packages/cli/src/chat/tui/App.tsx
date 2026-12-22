@@ -1979,7 +1979,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // corrupted shared turn state. A failed turn still emits its settle frame, so later items stay
   // isolated from an earlier error. The echo keeps the item's SHORT display line (W1-13) — a queued
   // 300-line paste drains without flooding the scrollback; the model gets the full payload.
-  const drainedSettleRef = useRef(0);
+  const drainedSettleRef = useRef(0); const startupWorkRef = useRef(true); const trustAfterStartRef = useRef(false); const startupWorkRunning = (): boolean => startupWorkRef.current && (turnQueue.waiting().length > 0 || controller.permissionModePending?.() === true || state.status.busy || controllerBusyRef.current);
   useEffect(() => {
     if (state.turnsSettled === drainedSettleRef.current) { return; } // mount / no new completion
     drainedSettleRef.current = state.turnsSettled;
@@ -1991,7 +1991,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       slash: (line) => { controller.dispatchSlash?.(line); },
       shell: (command) => { controller.runShell?.(command); }
     });
-  }, [state.turnsSettled, state.status.busy, controller, turnQueue]);
+  }, [state.turnsSettled, state.status.busy, controller, turnQueue]); useEffect(() => { if (!startupWorkRunning() && startupWorkRef.current) { startupWorkRef.current = false; if (trustAfterStartRef.current) runTrustCommand(false); } }, [state.turnsSettled, state.status.busy]); // the first idle moment of the session: a `/trust` sent before it opens now
 
   // W2-04 — todo archive: when a turn GENUINELY settles (same settledTurn frames the drain keys on;
   // never a bare busy edge — Esc/interrupt keeps the panel, "your next message steers from here")
@@ -2406,7 +2406,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : `Not changed: ${result.reason}.` });
       return;
     }
-    const gitRoot = resolveGitRoot(workspaceRoot);
+    if (startupWorkRunning() && (turnQueue.waiting().length > 0 || controller.permissionModePending?.() !== true)) { trustAfterStartRef.current = true; dispatch({ type: "system", text: "/trust opens as soon as what you sent before it is done: a new decision is not for that work." }); return; } const gitRoot = resolveGitRoot(workspaceRoot);
     setTrustCommand({
       ceremony: buildTrustCeremony({ workspaceRoot, ...(gitRoot !== undefined ? { gitRoot } : {}) }),
       ...trustCommandCard(resolveDirectoryTrust({ workspaceRoot, ...trustEnv }), savedDirectoryTrustDecision({ workspaceRoot, ...trustEnv }))
@@ -3387,7 +3387,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               }
               break;
             case "permissions":
-              if (typeof res.value === "string" && !state.status.busy) {
+              if (typeof res.value === "string" && (!state.status.busy || controller.permissionModePending?.() === true)) {
                 runBackendSlash(`/mode ${res.value}`);
               }
               break;
@@ -4369,7 +4369,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         const next = target === "auto" || target === "approve" ? target : current === "auto" ? "approve" : "auto";
         controller.setBrowserAutonomy(next);
-        dispatch({ type: "system", text: formatBrowserAutonomyChange(next) });
+        if (controller.permissionModePending?.() !== true) dispatch({ type: "system", text: formatBrowserAutonomyChange(next) });
       },
       modelRegistry: (argv) => { modelRegistrySlash.start(argv, line); }, mcpAdd: (argv) => {
         // Phase MCP — `/mcp add …`: a REAL (gated) config write, human-initiated only. Echo what was typed,

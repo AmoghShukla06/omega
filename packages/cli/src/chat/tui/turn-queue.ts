@@ -46,6 +46,11 @@ export interface TuiTurnQueueAddOptions {
    * stops. The queue limits do not refuse it.
    */
   readonly first?: boolean;
+  /**
+   * A permission command sent while the session starts. It covers what comes after it, so `takeWaiting`
+   * with `keepFirst` and `clearWaiting` leave it in place. The queue limits do not refuse it.
+   */
+  readonly choice?: boolean;
 }
 
 export const TUI_TURN_QUEUE_MAX_ITEMS = 100;
@@ -99,15 +104,22 @@ export interface TuiTurnQueue {
   readonly popLast: (options?: { readonly messagesOnly?: boolean }) => string | undefined;
   /**
    * Remove + return everything that waits to run, oldest first. Items held from an earlier session
-   * stay: they were not sent in this one. `keepFirst` leaves the items added with `first` in place;
-   * `commandsOnly` leaves the messages.
+   * stay: they were not sent in this one. `keepFirst` leaves the items added with `first` or `choice`
+   * in place; `commandsOnly` leaves the messages; `before` leaves that item and all after it.
    */
-  readonly takeWaiting: (options?: { readonly keepFirst?: boolean; readonly commandsOnly?: boolean }) => readonly TuiTurnQueueWaitingItem[];
+  readonly takeWaiting: (options?: { readonly keepFirst?: boolean; readonly commandsOnly?: boolean; readonly before?: number }) => readonly TuiTurnQueueWaitingItem[];
   /**
-   * `/queue clear` while the session starts: remove + return all items except those added with `first`.
+   * `/queue clear` while the session starts: remove + return all items except those added with `first`
+   * or `choice`.
    * A saved queue that was not opened yet is dropped too, when its session opens.
    */
   readonly clearWaiting: () => readonly TuiTurnQueueWaitingItem[];
+  /** The items that run in their turn: neither held from an earlier session nor added with `first`. */
+  readonly waiting: () => readonly ChatActiveTurnQueueItem[];
+  /** True for an item added with `choice`. */
+  readonly isChoice: (id: number) => boolean;
+  /** True once for a command line that `shiftNext` just gave out: it was sent earlier, not now. */
+  readonly claimDrained: (line: string) => boolean;
   /** What kind of command an item is; undefined for a message. */
   readonly commandOf: (id: number) => TuiTurnQueueCommand | undefined;
   readonly size: () => number;
@@ -154,6 +166,8 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   const held = new Set<number>();
   const commands = new Map<number, TuiTurnQueueCommand>();
   const firsts = new Set<number>();
+  const choices = new Set<number>();
+  let drained: string | undefined;
   let opened = false;
   let dropSaved = false;
   const listeners = new Set<(snapshot: ChatActiveTurnQueueSnapshot) => void>();
@@ -168,6 +182,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
     held.delete(id);
     commands.delete(id);
     firsts.delete(id);
+    choices.delete(id);
   };
 
   const take = (wanted: (item: ChatActiveTurnQueueItem) => boolean): readonly TuiTurnQueueWaitingItem[] => {
@@ -236,7 +251,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
     add(text, display, options) {
       const item = buildTuiQueueItem(nextId, text);
       const payloadBytes = utf8ByteLength(item.input);
-      const reason = options?.first === true ? undefined : queueLimitReason(items.length + 1, queuedPayloadBytes + payloadBytes);
+      const reason = options?.first === true || options?.choice === true ? undefined : queueLimitReason(items.length + 1, queuedPayloadBytes + payloadBytes);
       if (reason !== undefined) {
         return { accepted: false, reason, payloadBytes };
       }
@@ -259,6 +274,9 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       if (options?.run !== undefined) {
         commands.set(item.id, options.run);
       }
+      if (options?.choice === true) {
+        choices.add(item.id);
+      }
       notify();
       return { accepted: true, item };
     },
@@ -272,6 +290,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       const display = displays.get(item.id) ?? item.input;
       const echoed = suppressDrainEcho.has(item.id);
       const run = commands.get(item.id);
+      drained = run === "slash" ? item.input : undefined;
       forget(item.id);
       notify();
       return {
@@ -293,14 +312,28 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       return item.input;
     },
     takeWaiting(options) {
+      const end = items.findIndex((item) => item.id === options?.before);
+      const inReach = end < 0 ? items : items.slice(0, end);
       return take((item) =>
+        inReach.includes(item) &&
         !held.has(item.id) &&
-        !(options?.keepFirst === true && firsts.has(item.id)) &&
+        !(options?.keepFirst === true && (firsts.has(item.id) || choices.has(item.id))) &&
         !(options?.commandsOnly === true && !commands.has(item.id)));
     },
     clearWaiting() {
       dropSaved = !opened;
-      return take((item) => !firsts.has(item.id));
+      return take((item) => !firsts.has(item.id) && !choices.has(item.id));
+    },
+    waiting() {
+      return items.filter((item) => !held.has(item.id) && !firsts.has(item.id));
+    },
+    isChoice(id) {
+      return choices.has(id);
+    },
+    claimDrained(line) {
+      const claimed = drained === line;
+      drained = undefined;
+      return claimed;
     },
     commandOf(id) {
       return commands.get(id);
@@ -385,6 +418,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       held.clear();
       commands.clear();
       firsts.clear();
+      choices.clear();
       const out = receipt({ action: "clear", status: removed.length > 0 ? "cleared" : "empty", removed, before });
       if (removed.length > 0) {
         notify();

@@ -4,19 +4,13 @@
  * A message or a command sent during start-up waits in the turn queue until the session is ready. Three
  * things cannot simply wait their turn there:
  *  - a command that restricts, stops or cancels runs before every waiting message;
- *  - `/queue clear` and `/queue remove` act on what waits at that moment, not later on what is left;
- *  - a permission mode chosen before the session exists is remembered and applied before the first turn.
- *    A mode that cannot be applied is said, and what waits is not sent under another mode.
+ *  - `/queue clear`, `remove`, `edit` and `move` act on what waits at that moment, not later on what is
+ *    left;
+ *  - a permission command covers the right messages (startup-permissions.ts).
  */
 
 import { parseGoalLoopCommand } from "../goal-loop.js";
-import { launchArgValue } from "../managed-launch-policy.js";
-import { checkManagedModePolicy, type ManagedSettings } from "../managed-settings.js";
-import {
-  CHAT_PERMISSION_MODES,
-  describePermissionMode,
-  type ChatPermissionMode,
-} from "../operator-state.js";
+import { sliceEditText } from "../queue-surface.js";
 import {
   formatTuiTurnQueueAddRefusal,
   type TuiTurnQueue,
@@ -38,10 +32,11 @@ function slashWords(line: string): {
 
 /**
  * True for a command that only restricts, stops or cancels. It runs before every message that waits for
- * the session. A command that loosens, or whose effect depends on what it names, keeps its place.
+ * the session. A command whose effect depends on what it names keeps its place. The commands that set the
+ * permissions of the chat are not here: they are read, not listed (startup-permissions.ts).
  */
 export function runsBeforeWaitingMessages(line: string): boolean {
-  const { command, verb, rest } = slashWords(line);
+  const { command, verb } = slashWords(line);
   switch (command) {
     case "/sandbox":
       return verb === "on";
@@ -49,12 +44,6 @@ export function runsBeforeWaitingMessages(line: string): boolean {
     case "/allowed-tools":
     case "/share":
       return verb === "revoke";
-    case "/permission-profile":
-    case "/perm-profile":
-      return verb === "use" && rest.length === 1 && rest[0]!.toLowerCase() === "readonly";
-    case "/approve":
-      // `/approve clear the cache` approves a command that starts with "clear".
-      return verb === "revoke" || (verb === "clear" && rest.length === 0);
     case "/goal":
       return parseGoalLoopCommand(line)?.kind === "stop";
     case "/cancel-task":
@@ -77,11 +66,6 @@ function undoes(first: string, earlier: string): boolean {
   switch (now.command) {
     case "/sandbox":
       return before.command === "/sandbox" && before.verb === "off";
-    case "/permission-profile":
-    case "/perm-profile":
-      return (
-        ["/permission-profile", "/perm-profile"].includes(before.command) && before.verb === "use"
-      );
     case "/goal":
       return parseGoalLoopCommand(earlier)?.kind === "start";
     case "/cancel-task":
@@ -89,22 +73,6 @@ function undoes(first: string, earlier: string): boolean {
       return (
         ["/resume-task", "/continue-task"].includes(before.command) && before.verb === now.verb
       );
-    case "/approve": {
-      if (
-        before.command !== "/approve" ||
-        ["", "list"].includes(before.verb) ||
-        runsBeforeWaitingMessages(earlier)
-      ) {
-        return false;
-      }
-      const approved = earlier
-        .trim()
-        .split(/\s+/)
-        .slice(1)
-        .filter((word) => word !== "--json")
-        .join(" ");
-      return now.verb === "clear" || approved === now.rest.join(" ");
-    }
     default:
       return false;
   }
@@ -117,10 +85,73 @@ export function nameHeldWork(work: readonly TuiTurnQueueWaitingItem[]): string {
     .join(", ");
 }
 
+const notWaiting = (done: string, id: number): string =>
+  `nothing ${done} — no item ${id} waits in the queue yet. /queue lists the items once the session is ready.`;
+
+function editWaiting(
+  queue: TuiTurnQueue,
+  id: number,
+  text: string,
+  isPermissionCommand: (line: string) => boolean,
+): string {
+  const old = queue.snapshot().items.find((item) => item.id === id)?.input;
+  if (old === undefined) {
+    return notWaiting("edited", id);
+  }
+  if (queue.commandOf(id) === "slash") {
+    if (queue.isChoice(id) || isPermissionCommand(text)) {
+      return "nothing edited — send a permission command itself, it then covers the right messages.";
+    }
+    if (runsBeforeWaitingMessages(old) || runsBeforeWaitingMessages(text)) {
+      // The new command gets the place that is right for it, not the place of the old one.
+      queue.remove(id);
+      return `${nameHeldWork([{ input: old }])} will not run. ${holdSlashCommand(queue, text, isPermissionCommand)}`;
+    }
+  }
+  return queue.edit(id, text).status === "edited"
+    ? `edited item ${id} in the queue: ${nameHeldWork([{ input: text }])}`
+    : `nothing edited — the new text of item ${id} is too long for the queue.`;
+}
+
+function moveWaiting(queue: TuiTurnQueue, id: number, position: number): string {
+  const { items } = queue.snapshot();
+  const item = items.find((candidate) => candidate.id === id);
+  if (item === undefined) {
+    return notWaiting("moved", id);
+  }
+  const isCommand = (candidate: { readonly id: number }): boolean =>
+    queue.commandOf(candidate.id) === "slash";
+  const passesChoice = items
+    .slice(items.indexOf(item) + 1, position)
+    .some((candidate) => queue.isChoice(candidate.id));
+  if (
+    queue.isChoice(id) ||
+    passesChoice ||
+    (isCommand(item) && runsBeforeWaitingMessages(item.input))
+  ) {
+    return `nothing moved — ${nameHeldWork([item])} keeps its place: a permission command covers only what was sent after it.`;
+  }
+  // Nothing moves in front of a command that restricts.
+  const afterFirsts = items.reduce(
+    (at, candidate, index) =>
+      isCommand(candidate) && runsBeforeWaitingMessages(candidate.input) ? index + 1 : at,
+    0,
+  );
+  const to = items.indexOf(item) < afterFirsts ? position : Math.max(position, afterFirsts + 1);
+  return queue.move(id, to).status === "moved"
+    ? `moved item ${id} to position ${to} in the queue: ${nameHeldWork([item])}`
+    : `nothing moved — the queue has ${items.length} item${items.length === 1 ? "" : "s"}.`;
+}
+
 /**
- * Take a slash command sent before the session is ready. Returns what the user is told.
+ * Take a slash command sent before the session is ready. Returns what the user is told. A line for which
+ * `isPermissionCommand` is true belongs to startup-permissions.ts; here it cannot come in through an edit.
  */
-export function holdSlashCommand(queue: TuiTurnQueue, line: string): string {
+export function holdSlashCommand(
+  queue: TuiTurnQueue,
+  line: string,
+  isPermissionCommand: (line: string) => boolean,
+): string {
   const { command, verb, rest } = slashWords(line);
   if (["/queue", "/queued", "/turn-queue"].includes(command)) {
     if (verb === "clear" && rest.length === 0) {
@@ -129,7 +160,10 @@ export function holdSlashCommand(queue: TuiTurnQueue, line: string): string {
         dropped.length === 0
           ? "nothing was waiting"
           : `${dropped.length} waiting item${dropped.length === 1 ? "" : "s"} will not run: ${nameHeldWork(dropped)}`;
-      return `queue cleared — ${what}. Prompts saved with this session are cleared too.`;
+      const choices = queue.waiting().filter((item) => queue.isChoice(item.id));
+      const kept =
+        choices.length === 0 ? "" : ` Still in force from the start: ${nameHeldWork(choices)}.`;
+      return `queue cleared — ${what}. Prompts saved with this session are cleared too.${kept}`;
     }
     const id = Number(rest[0]);
     if (
@@ -142,7 +176,21 @@ export function holdSlashCommand(queue: TuiTurnQueue, line: string): string {
       const { removed } = queue.remove(id);
       return removed.length > 0
         ? `removed from the queue, will not run: ${nameHeldWork(removed)}`
-        : `nothing removed — no item ${id} waits in the queue yet. /queue lists the items once the session is ready.`;
+        : notWaiting("removed", id);
+    }
+    if (verb === "edit" && Number.isInteger(id) && id > 0) {
+      const text = sliceEditText(line, rest[0]!);
+      if (text.length > 0) {
+        return editWaiting(queue, id, text, isPermissionCommand);
+      }
+    }
+    const position = Number(rest[1]);
+    if (
+      (verb === "move" || verb === "mv") &&
+      rest.length === 2 &&
+      [id, position].every((value) => Number.isInteger(value) && value > 0)
+    ) {
+      return moveWaiting(queue, id, position);
     }
   }
   const first = runsBeforeWaitingMessages(line);
@@ -182,126 +230,39 @@ export function dropWaitingCommands(
 }
 
 /**
- * Do not send what waits: the permission mode the user asked for is not in force. Messages go back into
- * the message box, commands are named. Commands that restrict still run.
+ * Do not send what waits. Messages go back into the message box, commands are named. Commands that
+ * restrict, and permission commands, still run.
  */
 export function returnUnsentWork(
   queue: TuiTurnQueue,
   say: (text: string) => void,
   giveBack: ((text: string) => void) | undefined,
+  options: {
+    /** Only what waits before this item. */
+    readonly before?: number;
+    readonly because?: string;
+  } = {},
 ): void {
-  const work = queue.takeWaiting({ keepFirst: true });
+  const work = queue.takeWaiting({
+    keepFirst: true,
+    ...(options.before === undefined ? {} : { before: options.before }),
+  });
   const returned = giveBack === undefined ? [] : work.filter((item) => item.run === undefined);
   const named = work.filter((item) => !returned.includes(item));
-  const because = "because the permission mode you asked for is not in force";
+  const because = options.because ?? "because the permission mode you asked for is not in force";
   if (named.length > 0) {
     say(
-      `Not run, ${because}: ${nameHeldWork(named)}. Choose a mode with /mode, then send it again.`,
+      `Not run, ${because}: ${nameHeldWork(named)}. Check the permissions with /mode, then send it again.`,
     );
   }
   if (returned.length > 0) {
     say(
       returned.length === 1
-        ? `Your message was not sent, ${because}. It is back in the message box: choose a mode with /mode, then send it.`
-        : `Your ${returned.length} messages were not sent, ${because}. They are back in the message box, in order: choose a mode with /mode, then send them.`,
+        ? `Your message was not sent, ${because}. It is back in the message box: check the permissions with /mode, then send it.`
+        : `Your ${returned.length} messages were not sent, ${because}. They are back in the message box, in order: check the permissions with /mode, then send them.`,
     );
     for (const item of returned) {
       giveBack?.(item.input);
     }
   }
-}
-
-type BrowserAutonomy = "auto" | "approve";
-
-/** The permission state of the session, once it exists. */
-export interface StartedPermissionState {
-  readonly settings: ManagedSettings;
-  readonly mode: () => ChatPermissionMode;
-  readonly setMode: (mode: ChatPermissionMode) => void;
-  readonly setBrowser: (autonomy: BrowserAutonomy) => void;
-}
-
-/** The permission choices made before the session is ready. */
-export interface StartupPermissions {
-  /** The mode named on the command line (`--mode plan` or `--mode=plan`), when it is one. */
-  readonly launchMode: ChatPermissionMode | undefined;
-  /** What the user chose so far, else what the command line asks for. */
-  readonly mode: () => ChatPermissionMode;
-  readonly browser: () => BrowserAutonomy;
-  /** Choose a mode: at once when the session's state exists, else as soon as it does. Says which. */
-  readonly choose: (mode: ChatPermissionMode) => void;
-  readonly chooseBrowser: (autonomy: BrowserAutonomy) => void;
-  /** The session's state exists: apply what was chosen, within managed policy. */
-  readonly apply: (state: StartedPermissionState) => void;
-  /** True when the last mode asked for is not in force, so nothing may be sent under another one. */
-  readonly refused: () => boolean;
-}
-
-export function createStartupPermissions(
-  args: readonly string[],
-  say: (text: string) => void,
-): StartupPermissions {
-  const asked = launchArgValue(args, "--mode");
-  const launchMode = CHAT_PERMISSION_MODES.find((mode) => mode === asked);
-  const launchFault =
-    launchMode !== undefined || !args.some((arg) => arg === "--mode" || arg.startsWith("--mode="))
-      ? undefined
-      : asked === undefined
-        ? "--mode needs a permission mode"
-        : `"${asked}" is not a permission mode`;
-  let chosen: ChatPermissionMode | undefined;
-  let chosenBrowser: BrowserAutonomy | undefined;
-  let state: StartedPermissionState | undefined;
-  let refused = false;
-
-  const refuse = (current: ChatPermissionMode, why: string): void => {
-    refused = true;
-    say(
-      `${why} The permission mode is still ${describePermissionMode(current)}. Change it with /mode.`,
-    );
-  };
-  const applyMode = (to: StartedPermissionState, mode: ChatPermissionMode): void => {
-    const check = checkManagedModePolicy(to.settings, mode);
-    if (!check.allowed) {
-      refuse(
-        to.mode(),
-        `Not applied: ${check.reason ?? `managed policy does not allow permission mode "${mode}".`}`,
-      );
-      return;
-    }
-    refused = false;
-    to.setMode(mode);
-    say(`permission mode → ${describePermissionMode(mode)}`);
-  };
-
-  return {
-    launchMode,
-    mode: () => state?.mode() ?? chosen ?? launchMode ?? "default",
-    browser: () => chosenBrowser ?? (args.includes("--browser-approve") ? "approve" : "auto"),
-    choose(mode) {
-      chosen = mode;
-      if (state !== undefined) {
-        applyMode(state, mode);
-        return;
-      }
-      say(
-        `still starting up — permission mode ${describePermissionMode(mode)} is set before your first message runs.`,
-      );
-    },
-    chooseBrowser(autonomy) {
-      chosenBrowser = autonomy;
-    },
-    apply(started) {
-      state = started;
-      if (chosenBrowser !== undefined) {
-        started.setBrowser(chosenBrowser);
-      }
-      if (chosen !== undefined) {
-        applyMode(started, chosen);
-      } else if (launchFault !== undefined) {
-        refuse(started.mode(), `${launchFault}: choose default, auto-edit, plan or full-access.`);
-      }
-    },
-    refused: () => refused,
-  };
 }

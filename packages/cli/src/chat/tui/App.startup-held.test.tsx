@@ -12,6 +12,7 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, type DurableRunStore } fr
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createLiveTuiController } from "./live-controller.js";
+import { savedDirectoryTrustDecision } from "../directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { createTuiTurnQueue, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
 import {
@@ -571,6 +572,21 @@ describe("what must be in force before the first turn", () => {
     expect(ui.c().status.some((status) => status.mode === "plan")).toBe(true);
   }, 90_000);
 
+  it("a mode saved with /features while the session starts is in force before the first message runs", async () => {
+    const { controller, provider } = await createPressureController({
+      autoFold: false,
+      args: ["--yolo"],
+    });
+    const watched = watchFirstRequest(controller, provider);
+    renderOn(controller, {
+      initialSubmits: ["first question", "/features permissions plan"].map((text) => ({ text })),
+    });
+    await vi.waitFor(() => expect(sent(provider, ["first question"])).toHaveLength(1), {
+      timeout: 30_000,
+    });
+    expect(watched.seen.mode).toBe("plan");
+  }, 90_000);
+
   it("Shift+Tab while the session starts is in force before the first message runs", async () => {
     const { controller, provider } = await createPressureController({ autoFold: false });
     await saveUserConfig({ permissionMode: "full-access" });
@@ -595,19 +611,17 @@ describe("what must be in force before the first turn", () => {
   }, 90_000);
 
   it.each([
-    [
-      "/mode full-access against managed policy",
-      [],
-      ["/mode full-access"],
-      "not permitted by managed policy",
-    ],
+    ["/mode plan against managed policy", [], ["/mode plan"], "not permitted by managed policy"],
     ["a --mode value that is no mode", ["--mode", "plann"], [], "is not a permission mode"],
   ])(
     "%s: says so, sends nothing, and the messages go back into the message box",
     async (_name, args, commands, why) => {
       const { controller, provider } = await createPressureController({ autoFold: false, args });
       const policy = path.join(process.env.OMEGA_HOME!, "managed.json");
-      await writeFile(policy, JSON.stringify({ modes: { allowedModes: ["default", "plan"] } }));
+      await writeFile(
+        policy,
+        JSON.stringify({ modes: { allowedModes: ["default", "auto-edit"] } }),
+      );
       setManagedSettingsSystemPathForTests(policy);
       try {
         const ui = renderOn(controller, {
@@ -631,7 +645,7 @@ describe("what must be in force before the first turn", () => {
           expect.stringMatching(new RegExp(`${why}.*still default`, "s")),
         );
         expect(said.some((text) => text.startsWith("Your 2 messages were not sent"))).toBe(true);
-        expect(ui.frame()).not.toMatch(/permission mode → FULL ACCESS/);
+        expect(ui.frame()).not.toMatch(/permission mode → plan/);
         expect(controller.permissionMode!()).toBe("default");
         // The first request is the next one the user sends, with everything that came back.
         ui.stdin.write("\r");
@@ -688,5 +702,221 @@ describe("what must be in force before the first turn", () => {
     expect(lastUserText(provider.requests[0]!)).toMatch(/first question\s+not sent yet/);
     expect(sent(provider, ["first question"])).toEqual([]);
     expect(shell).toHaveBeenCalledTimes(1); // handed over while starting, never run
+  }, 90_000);
+
+  it.each([
+    ["/mode auto-edit", "auto-edit"],
+    ["/mode full-access", "full-access"],
+  ])(
+    "%s covers only the messages sent after it",
+    async (command, mode) => {
+      const { controller, provider } = await createPressureController({ autoFold: false });
+      const inForce: string[] = [];
+      const push = provider.requests.push.bind(provider.requests);
+      provider.requests.push = (...requests) => {
+        for (const request of requests) {
+          inForce.push(`${lastUserText(request)}: ${controller.permissionMode!()}`);
+        }
+        return push(...requests);
+      };
+      const ui = renderOn(controller, {
+        initialSubmits: ["first question", command, "second question"].map((text) => ({ text })),
+      });
+      await vi.waitFor(() => expect(sent(provider, ["second question"])).toHaveLength(1), {
+        timeout: 30_000,
+      });
+      expect(inForce.filter((line) => /^(first|second) question/.test(line))).toEqual([
+        "first question: default",
+        `second question: ${mode}`,
+      ]);
+      const said = ui.c().messages.map((message) => message.text);
+      expect(said.filter((text) => text.startsWith("permission mode →"))).toHaveLength(1);
+    },
+    90_000,
+  );
+
+  it("a looser mode that managed policy refuses holds back only the messages sent after it", async () => {
+    const { controller, provider } = await createPressureController({ autoFold: false });
+    const policy = path.join(process.env.OMEGA_HOME!, "managed.json");
+    await writeFile(policy, JSON.stringify({ modes: { allowedModes: ["default", "plan"] } }));
+    setManagedSettingsSystemPathForTests(policy);
+    try {
+      const all = ["first question", "second question"];
+      const ui = renderOn(controller, {
+        initialSubmits: [all[0]!, "/mode full-access", all[1]!].map((text) => ({ text })),
+      });
+      await vi.waitFor(
+        () =>
+          expect(
+            ui.c().messages.some((message) => message.text.startsWith("Your message was not sent")),
+          ).toBe(true),
+        { timeout: 30_000 },
+      );
+      expect(sent(provider, all)).toEqual(["first question"]);
+      expect(queued(controller)).toEqual([]);
+      await vi.waitFor(() => expect(ui.frame().split("second question")).toHaveLength(2)); // in the box only
+      expect(controller.permissionMode!()).toBe("default");
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+    }
+  }, 90_000);
+
+  it("Shift+Tab to a looser mode covers only the messages sent after it", async () => {
+    const { controller, provider } = await createPressureController({ autoFold: false });
+    const watched = watchFirstRequest(controller, provider);
+    const ui = renderOn(controller, { initialSubmits: [{ text: "first question" }] }, (status) => {
+      if (isStarting(status)) {
+        setImmediate(() => {
+          ui.stdin.write("\u001B[Z"); // default → auto-edit
+        });
+      }
+    });
+    await vi.waitFor(() => expect(sent(provider, ["first question"])).toHaveLength(1), {
+      timeout: 30_000,
+    });
+    expect(watched.seen.mode).toBe("default");
+    await vi.waitFor(() => expect(controller.permissionMode!()).toBe("auto-edit"), {
+      timeout: 20_000,
+    });
+  }, 90_000);
+
+  it.each([
+    [["/permission-profile full-access", "question", "/permission-profile use readonly"], "plan"],
+    [["/permission-profile use full-access", "question", "/mode plan"], "plan"],
+    [["/mode full-access", "question", "/PERM-PROFILE readonly"], "plan"],
+    [["question", "/permission-profile use full-access", "/mode auto-edit"], "default"],
+    [["question", "/permission-mode full-access"], "default"],
+    [["/mode plan", "question", "/permission-profile full-access"], "plan"],
+  ])(
+    "%j, with the last one sent while starting, on the ready frame or in the turn: the question has %s",
+    async (lines, mode) => {
+      for (const when of ["starting", "ready", "turn"] as const) {
+        const { controller, provider } = await createPressureController({ autoFold: false });
+        const release = provider.holdNextTurn();
+        const last = lines.at(-1)!;
+        const looser = mode !== "plan" || last.includes("full-access");
+        const sendLast = (): void => {
+          const target = /^\/mode (.+)$/u.exec(last)?.[1];
+          if (target === undefined) {
+            controller.dispatchSlash!(last);
+          } else {
+            controller.setPermissionMode!(target as "plan");
+          }
+        };
+        const before = when === "starting" ? lines : lines.slice(0, -1);
+        let done = when === "starting";
+        const ui = renderOn(
+          controller,
+          { initialSubmits: before.map((text) => ({ text })) },
+          (status) => {
+            if (status.sessionReady === true && when === "ready" && !done) {
+              done = true;
+              sendLast();
+            }
+          },
+        );
+        await vi.waitFor(() => expect(sent(provider, ["question"])).toHaveLength(1), {
+          timeout: 30_000,
+        });
+        if (!done) {
+          sendLast();
+        }
+        // A looser choice in a chat that is ready is for the running turn too: the user sees it run.
+        if (when === "starting" || !looser) {
+          expect(controller.permissionMode!(), when).toBe(mode);
+        }
+        release();
+        await vi.waitFor(() => expect(settledCount(ui.c().status)).toBeGreaterThan(0), {
+          timeout: 20_000,
+        });
+        if (!looser) {
+          expect(controller.permissionMode!(), `${when}, after the turn`).toBe(mode);
+        }
+        ui.unmount();
+      }
+    },
+    120_000,
+  );
+
+  it("in a chat that is ready, a permission command is in force before the next key", async () => {
+    const { controller } = await createPressureController({ autoFold: false });
+    const c = collector();
+    await controller.start(c.handlers);
+    controller.dispatchSlash!("/permission-profile use full-access");
+    expect(controller.permissionMode!()).toBe("full-access");
+    controller.setPermissionMode!("plan");
+    await vi.waitFor(() => expect(c.status.at(-1)?.busy).toBe(false));
+    expect(controller.permissionMode!()).toBe("plan");
+  }, 60_000);
+
+  it("/trust sent behind a message opens after that message is done", async () => {
+    const workspaceRoot = await createGitTestWorkspace("omega-tui-held-");
+    const { controller, provider } = await createPressureController({
+      autoFold: false,
+      workspaceRoot,
+    });
+    const release = provider.holdNextTurn();
+    const ui = renderOn(controller, {
+      workspaceRoot,
+      initialSubmits: [{ text: "first question" }, { text: "/trust" }],
+    });
+    await vi.waitFor(() => expect(sent(provider, ["first question"])).toHaveLength(1), {
+      timeout: 30_000,
+    });
+    expect(ui.frame()).toContain("/trust opens as soon as what you sent before it is done");
+    const card = /Directory trust check|trust check/u;
+    expect(ui.frame()).not.toMatch(card);
+    release();
+    await vi.waitFor(() => expect(ui.frame()).toMatch(card), { timeout: 20_000 });
+  }, 90_000);
+
+  it("/queue edit and /queue move change what waits, before any of it runs", async () => {
+    const { controller, provider } = await createPressureController({ autoFold: false });
+    const all = ["first question", "second question", "better question"];
+    renderOn(controller, {
+      initialSubmits: [all[0]!, all[1]!, "/queue edit 1 better question", "/queue move 2 1"].map(
+        (text) => ({ text }),
+      ),
+    });
+    await vi.waitFor(() => expect(sent(provider, ["better question"])).toHaveLength(1), {
+      timeout: 30_000,
+    });
+    expect(sent(provider, all)).toEqual(["second question", "better question"]);
+  }, 90_000);
+
+  it("/schedule cancel and /trust reset act while the session starts, not after it", async () => {
+    const workspaceRoot = await createGitTestWorkspace("omega-tui-held-");
+    const { controller, provider } = await createPressureController({
+      autoFold: false,
+      trusted: true,
+      workspaceRoot,
+    });
+    const due = (prompt: string) =>
+      controller.scheduleTask!({ prompt, trigger: { kind: "once", at: Date.now() - 1 } });
+    const cancelled = await due("cancelled question");
+    await due("scheduled question");
+    const atReady: { status?: string | undefined; trust?: string | undefined } = { trust: "unset" };
+    renderOn(
+      controller,
+      {
+        workspaceRoot,
+        initialSubmits: [`/schedule cancel ${cancelled.id}`, "/trust reset", "first question"].map(
+          (text) => ({ text }),
+        ),
+      },
+      (status) => {
+        if (status.sessionReady === true) {
+          atReady.status = controller.listScheduledTasks!().find(
+            (task) => task.id === cancelled.id,
+          )?.status;
+          atReady.trust = savedDirectoryTrustDecision({ workspaceRoot });
+        }
+      },
+    );
+    // Both tasks were due before the session started. The one that was not cancelled runs.
+    const all = ["first question", "cancelled question", "scheduled question"];
+    await vi.waitFor(() => expect(sent(provider, all)).toHaveLength(2), { timeout: 30_000 });
+    expect(sent(provider, all)).toEqual(["first question", "scheduled question"]);
+    expect(atReady).toEqual({ status: "cancelled", trust: undefined });
   }, 90_000);
 });
