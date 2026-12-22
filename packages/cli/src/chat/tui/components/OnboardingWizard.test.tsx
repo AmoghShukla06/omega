@@ -53,7 +53,9 @@ describe("the chooser does not eat what a new person types", () => {
   it("still owns its own keys — 1, 2 and the arrows are navigation, not text", () => {
     expect(wizardAction("1", {}, { ...chooser, modeSel: 1 }, 2).state.modeSel).toBe(0);
     expect(wizardAction("1", {}, { ...chooser }, 2).effect).toBeUndefined();
-    expect(wizardAction("2", {}, { ...chooser }, 2).state.mode).toBe("guided");
+    const two = wizardAction("2", {}, { ...chooser }, 2);
+    expect(two.effect).toBeUndefined();
+    expect([two.state.mode, two.state.modeSel]).toEqual(["choose", 1]);
     const down = wizardAction("", { downArrow: true }, { ...chooser }, 2);
     expect(down.effect).toBeUndefined();
     expect(down.state.modeSel).toBe(1);
@@ -131,6 +133,30 @@ describe("prose typed at a wizard step never acts (typing barrier)", () => {
 
   it("`2 bugs⏎` (a digit FIRST) picks no model: the digit only moved the highlight", () => {
     expect(actions(typeInto("2 bugs\r", guided(MODEL)).effects)).toEqual([]);
+  });
+
+  it("a sentence keeps the first letters this screen first read as shortcuts", () => {
+    const chooser = { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 } as const;
+    const kept = (text: string, state: Parameters<typeof wizardAction>[2]) =>
+      typeInto(text, state).effects.map((e) => (e as { text?: string }).text ?? `[${(e as { kind: string }).kind}]`).join("");
+    for (const text of ["2 bugs to fix", "1 more thing", "12 tests fail", "List the files", "Show me", "LSP is broken"]) {
+      expect(kept(text, chooser)).toBe(text);
+    }
+    expect(kept("Let me see", guided(0))).toBe("Let me see");
+    expect(kept("2 bugs", guided(MODEL))).toBe("2 bugs");
+    expect(kept("is this safe?", guided(INDEX))).toBe("is this safe?");
+  });
+
+  it("a shortcut that was used, moved past or cancelled is not typed later", () => {
+    const chooser = { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 } as const;
+    const press = (state: Parameters<typeof wizardAction>[2], ch: string, key = {}) => wizardAction(ch, key, state, 2, 3, true).state;
+    const entered = press(press(chooser, "2"), "", { return: true });
+    const moved = press(press(chooser, "2"), "", { upArrow: true });
+    const cancelled = press(press(chooser, "L"), "", { escape: true });
+    expect([entered.mode, moved.modeSel, cancelled.pending]).toEqual(["guided", 0, undefined]);
+    for (const state of [entered, moved, cancelled]) {
+      expect(wizardAction("w", {}, state, 2, 3, true).effect).toEqual({ kind: "stray", text: "w" });
+    }
   });
 
   it("`Let me see⏎` / `Show me⏎` on the chooser neither logs in nor closes setup", () => {
@@ -260,11 +286,13 @@ describe("wizardAction (choose path: quick vs guided)", () => {
     expect(wizardAction("", { return: true }, one.state, 2, 0, false).effect).toEqual({ kind: "login" });
   });
 
-  it("digit 1 selects the quick row (Enter starts it); digit 2 enters the guided path at welcome", () => {
+  it("digits 1 and 2 only highlight their row; Enter starts quick setup or enters the guided path at welcome", () => {
     const one = wizardAction("1", {}, { ...choose, modeSel: 1 }, 2, 0, true);
     expect(one.effect).toBeUndefined();
     expect(wizardAction("", { return: true }, one.state, 2, 0, true).effect).toEqual({ kind: "quickStart" });
-    const guided = wizardAction("2", {}, choose, 2);
+    const two = wizardAction("2", {}, choose, 2, 0, true);
+    expect([two.effect, two.state.mode, two.state.modeSel]).toEqual([undefined, "choose", 1]);
+    const guided = wizardAction("", { return: true }, two.state, 2, 0, true);
     expect(guided.effect).toBeUndefined();
     expect(guided.state.mode).toBe("guided");
     expect(guided.state.step).toBe(0);
@@ -428,6 +456,13 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     expect(onLogin).not.toHaveBeenCalled();
   });
 
+  it("a paste after a shortcut key keeps the key in front of it", async () => {
+    const onStrayInput = vi.fn();
+    const { stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onStrayInput={onStrayInput} />);
+    stdin.write("L"); stdin.write("[200~"); stdin.write("ist the files"); stdin.write("[201~");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("List the files"));
+  });
+
   it("keeps a coalesced pasted digit inert when the closing marker shares its chunk", async () => {
     const onLogin = vi.fn();
     const onStrayInput = vi.fn();
@@ -439,7 +474,8 @@ describe("OnboardingWizard (render + keystrokes)", () => {
 
   it("guided path (press 2) reaches the welcome step with the indicator", async () => {
     const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} />);
-    stdin.write("2"); // choose guided
+    stdin.write("2");
+    stdin.write("\r"); // choose guided
     await vi.waitFor(() => {
       const frame = lastFrame() ?? "";
       expect(frame).toContain("welcome");
@@ -450,7 +486,8 @@ describe("OnboardingWizard (render + keystrokes)", () => {
 
   it("FIX.1 — the gimmicky 'why' slideshow step is gone; login flows straight to model", async () => {
     const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} />);
-    stdin.write("2"); // choose guided → welcome
+    stdin.write("2");
+    stdin.write("\r"); // choose guided → welcome
     await vi.waitFor(() => { expect(lastFrame() ?? "").toContain("welcome"); });
     stdin.write("\r"); // welcome → login
     await vi.waitFor(() => {
@@ -464,7 +501,8 @@ describe("OnboardingWizard (render + keystrokes)", () => {
 
   it("guided path advances to the model step", async () => {
     const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} />);
-    stdin.write("2"); // choose guided → welcome
+    stdin.write("2");
+    stdin.write("\r"); // choose guided → welcome
     await vi.waitFor(() => { expect(lastFrame() ?? "").toContain("welcome"); });
     stdin.write("\r"); // welcome → login
     await vi.waitFor(() => { expect(lastFrame() ?? "").toContain("log in / add a provider"); });
@@ -494,6 +532,7 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     ];
     const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={keyless} {...noop} />);
     stdin.write("2");
+    stdin.write("\r");
     await vi.waitFor(() => { expect(lastFrame() ?? "").toContain("welcome"); });
     stdin.write("\r");
     await vi.waitFor(() => {
@@ -517,7 +556,8 @@ describe("OnboardingWizard (render + keystrokes)", () => {
 
   it("W1-11 — the guided footer names the honest esc behavior: close, and it won't auto-open again", async () => {
     const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} />);
-    stdin.write("2"); // choose guided → welcome (the footer renders on every guided step)
+    stdin.write("2");
+    stdin.write("\r"); // choose guided → welcome (the footer renders on every guided step)
     await vi.waitFor(() => {
       const frame = stripAnsi(lastFrame() ?? "");
       expect(frame).toContain("esc close — won't auto-open");
@@ -536,7 +576,8 @@ describe("OnboardingWizard (render + keystrokes)", () => {
         onStepChange={onStepChange}
       />
     );
-    stdin.write("2"); // choose guided → welcome (a mode change counts as a step change)
+    stdin.write("2");
+    stdin.write("\r"); // choose guided → welcome (a mode change counts as a step change)
     await vi.waitFor(() => {
       expect(lastFrame() ?? "").toContain("No model connected yet — you can /login later.");
       expect(onStepChange).toHaveBeenCalled();
@@ -551,7 +592,8 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     const { stdin, lastFrame } = render(
       <OnboardingWizard theme={defaultTuiTheme} options={options} connectors={connectors} {...noop} onAddConnector={onAddConnector} />
     );
-    stdin.write("2"); // choose guided → welcome
+    stdin.write("2");
+    stdin.write("\r"); // choose guided → welcome
     await vi.waitFor(() => { expect(lastFrame() ?? "").toContain("welcome"); });
     stdin.write("\r"); // welcome → login
     await vi.waitFor(() => { expect(lastFrame() ?? "").toContain("log in / add a provider"); });

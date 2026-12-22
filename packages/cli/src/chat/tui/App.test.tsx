@@ -772,6 +772,7 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("quick setup"));
 
     stdin.write("2");
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("welcome"));
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
@@ -805,6 +806,7 @@ describe("ChatApp (Ink integration)", () => {
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connect a model"));
       stdin.write("2"); // guided path
+      stdin.write("\r");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 1/6"));
       for (let step = 2; step <= 6; step += 1) {
         stdin.write("S"); // uppercase: lowercase s is TEXT (it occurs in ordinary prose)

@@ -208,6 +208,8 @@ async function legSteps() {
   await sleep(1500);
   await dump(app, "02-getstarted-00-chooser", /how do you want to start\?/i);
   app.term.write("2"); // guided path — "look around first"
+  await sleep(300);
+  app.term.write("\r"); // the digit only highlights the row
   await sleep(1500);
 
   // Six steps, six files, each named for the step it actually shows. The previous shape dumped the
@@ -238,6 +240,8 @@ async function legPicker() {
   await app.submitCommand("/getstarted");
   await sleep(1500);
   app.term.write("2"); // guided
+  await sleep(300);
+  app.term.write("\r");
   await sleep(1200);
   await confirmSkip(app, 1000); // step 1 -> 2 (login)
   await confirmSkip(app, 1500); // step 2 -> 3 (model)
@@ -291,6 +295,8 @@ async function legSaTask() {
   await app.submitCommand("/getstarted");
   await sleep(1500);
   app.term.write("2"); // guided
+  await sleep(300);
+  app.term.write("\r");
   await sleep(1200);
   await confirmSkip(app, 1000); // -> login step
   await confirmSkip(app, 1500); // -> model step
@@ -354,6 +360,8 @@ async function legWizardModelStep() {
   await app.waitFor(/how do you want to start/i, 60_000);
   await sleep(1200);
   app.term.write("2");
+  await sleep(300);
+  app.term.write("\r");
   await sleep(1500);
   await dump(app, "08a-wizard-guided-welcome", /your terminal agent|step 1\/6/i);
   // `S` arms "skip step" and Enter confirms it. Right-arrow is NOT usable here: on the login step it

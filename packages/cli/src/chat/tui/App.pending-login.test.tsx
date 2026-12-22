@@ -299,6 +299,7 @@ describe("a waiting browser login during first-run setup", () => {
     await vi.waitFor(() => expect(flat(lastFrame())).toMatch(/how do you want to start/i));
     await settle();
     stdin.write("2"); // "look around first": the guided tour, welcome step
+    stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("your terminal agent"));
     await settle();
     stdin.write("\r"); // → the login step

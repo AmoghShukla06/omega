@@ -282,6 +282,7 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     expect(controller.refreshModelOptions).toHaveBeenCalledTimes(1); // the chooser can offer a running local server
     await settle();
     stdin.write("2"); // guided setup
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/welcome/i));
     await settle();
     stdin.write("\r"); // → sign in

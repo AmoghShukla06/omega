@@ -67,7 +67,7 @@ describe("TUI2 supported onboarding and reason paths", () => {
     const demo = createDemoTuiController({ schedule: () => {} });
     const completeOnboarding = vi.fn(demo.completeOnboarding!);
     const { stdin, lastFrame } = mount({ ...demo, completeOnboarding }, { onboarding: true });
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connect a model")); await tick(); stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connect a model")); await tick(); stdin.write("2"); stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 1/6")); await tick(); stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 2/6")); await tick(); stdin.write("S");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter skips this step")); await tick(); stdin.write("\r");
