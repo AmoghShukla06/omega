@@ -21,7 +21,7 @@
  */
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   createSocietyWorkDirectoryCopy,
@@ -95,7 +95,7 @@ export interface SocietyMemberCopiesOutcome {
   readonly heldBack: readonly string[];
   /** The other approved paths that could not be applied, with why; the user's tree keeps what it had at them. */
   readonly notApplied?: readonly SocietyWorkDirectoryMergeFailure[];
-  /** The run's folder, when it was kept (deny, conflicts, a held-back path, or an error). */
+  /** The run's folder, when it was kept (deny, conflicts, a held-back path, or an error) or could not be removed. */
   readonly kept?: string;
   /** The staging copy, when it was kept. */
   readonly stagingRoot?: string;
@@ -166,6 +166,11 @@ function runGit(cwd: string, args: readonly string[]): Promise<void> {
   });
 }
 
+/** Removes a run's folder, read-only folders in it included; false when some of it is left. Never throws. */
+async function removeRunDirectory(runDirectory: string): Promise<boolean> {
+  await removeSocietyWorkDirectoryCopy({ path: runDirectory, given: new Map() });
+  return lstat(runDirectory).then(() => false, () => true);
+}
 /** Moves a fresh copy to `destination` (a worktree through git, so the repository follows it). */
 async function placeCopy(copy: SocietyWorkDirectoryCopy, destination: string): Promise<SocietyWorkDirectoryCopy> {
   try {
@@ -311,7 +316,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
     startSnapshot = await snapshotSocietyWorkDirectory(workspaceRoot, options);
     staging = await placeCopy(await createSocietyWorkDirectoryCopy(startSnapshot, options), path.join(runDirectory, "root"));
   } catch (error) {
-    await rm(runDirectory, { recursive: true, force: true });
+    await removeRunDirectory(runDirectory);
     throw error;
   }
   const stagingRoot = staging.path;
@@ -432,15 +437,16 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       const mergedCopies = reports.reduce((sum, report) => sum + mergedCopiesOf(report.merges), 0) + mergedCopiesOf(teamMerges);
       const staged = await snapshotSocietyWorkDirectory(stagingRoot, options);
       const diff = diffOf(startSnapshot, staged);
+      const leftoverLine = `The run's folder could not be removed, so it is left at ${runDirectory}; you can delete it.`;
       const keptLine = (why: string): string => `${why}; your tree is as it was, and the staged copy is kept at ${stagingRoot}.`;
       if (diffSize(diff) === 0 && conflicts.length === 0) {
         await removeSocietyWorkDirectoryCopy(staging);
-        await rm(runDirectory, { recursive: true, force: true });
+        const left = await removeRunDirectory(runDirectory) ? "" : ` ${leftoverLine}`;
         const unmerged = [...reports.flatMap((report) => report.merges), ...teamMerges]
           .filter((merge) => merge.notMerged !== undefined || (merge.failed?.length ?? 0) > 0).length;
         const why = unmerged > 0 ? `A change in ${plural(unmerged, "member copy", "member copies")} could not be merged` : "No file changed";
         return { runId, mergedCopies, diff, conflicts, asked: false, approved: false, applied: [], heldBack: [],
-          status: `${mergeLine(mergedCopies, conflicts)} ${why}, so nothing was applied.` };
+          status: `${mergeLine(mergedCopies, conflicts)} ${why}, so nothing was applied.${left}` };
       }
       const request = societyMemberCopiesApprovalRequest({ run, diff, conflicts, mergedCopies });
       let approved = false;
@@ -468,9 +474,10 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       const notApplied = record?.failed ?? [];
       const failed = record?.notMerged;
       const keep = conflicts.length > 0 || heldBack.length > 0 || notApplied.length > 0 || failed !== undefined;
+      let left = "";
       if (!keep) {
         await removeSocietyWorkDirectoryCopy(staging);
-        await rm(runDirectory, { recursive: true, force: true });
+        if (!(await removeRunDirectory(runDirectory))) left = ` ${leftoverLine}`;
       }
       const appliedLine = failed !== undefined
         ? `Not applied: ${failed}; the staged copy is kept at ${stagingRoot}.`
@@ -481,7 +488,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
           ].join("; ")}. The staged copy is kept at ${stagingRoot}.`
           : `Applied ${plural(appliedPaths.length, "file", "files")} to your tree${keep ? `; the run's folder is kept at ${runDirectory}` : ""}.`;
       return { runId, mergedCopies, diff, conflicts, asked: true, approved: failed === undefined, applied: appliedPaths, heldBack, ...(notApplied.length > 0 ? { notApplied } : {}),
-        ...(keep ? { kept: runDirectory, stagingRoot } : {}), status: `${mergeLine(mergedCopies, conflicts)} ${appliedLine}` };
+        ...(keep ? { kept: runDirectory, stagingRoot } : left !== "" ? { kept: runDirectory } : {}), status: `${mergeLine(mergedCopies, conflicts)} ${appliedLine}${left}` };
     },
     abandon: async (error) => {
       await removeTeams().catch(() => undefined);

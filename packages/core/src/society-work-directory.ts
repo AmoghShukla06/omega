@@ -548,20 +548,32 @@ export interface SocietyWorkDirectoryCopy {
 }
 
 /**
- * Removes a member's copy, and its git worktree when it is one. Never throws: a copy that cannot be removed is left
- * behind, and a worktree git cannot remove is pruned once its folder is gone.
+ * Removes a member's copy, and its git worktree when it is one, read-only folders in it included. Never throws: a copy
+ * that cannot be removed is left behind, and a worktree git cannot remove is pruned once its folder is gone.
  */
 export async function removeSocietyWorkDirectoryCopy(copy: SocietyWorkDirectoryCopy): Promise<void> {
   const ignore = (): void => undefined;
   if (copy.worktree !== undefined) {
     await runGit(copy.worktree.repository, ["worktree", "remove", "--force", copy.path]).then(ignore, ignore);
   }
+  const remove = (): Promise<void> => rm(copy.path, { recursive: true, force: true, maxRetries: 2 });
   try {
-    await rm(copy.path, { recursive: true, force: true, maxRetries: 2 });
+    // A read-only folder a member made keeps what is in it until it can be written again.
+    await remove().catch(() => makeFoldersWritable(copy.path).then(remove));
   } catch {
     // A copy left on disk loses no work: its changes were merged or recorded first.
   }
   if (copy.worktree !== undefined) await runGit(copy.worktree.repository, ["worktree", "prune"]).then(ignore, ignore);
+}
+
+/** Lets their owner change `directory` and every folder in it. A symbolic link is never followed. */
+async function makeFoldersWritable(directory: string): Promise<void> {
+  const info = await lstatIfPresent(directory);
+  if (info?.isDirectory() !== true) return;
+  await chmod(directory, (info.mode & 0o777) | 0o700);
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) await makeFoldersWritable(join(directory, entry.name));
+  }
 }
 
 /**

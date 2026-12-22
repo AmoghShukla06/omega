@@ -6,6 +6,7 @@
  */
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -41,6 +42,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 const {
   createSocietyWorkDirectoryCopy,
+  removeSocietyWorkDirectoryCopy,
   mergeSocietyWorkDirectoryCopies,
   resolveSocietyMemberWorkDirectoryOptions,
   snapshotSocietyWorkDirectory,
@@ -239,6 +241,29 @@ describe("what a replaced path keeps", () => {
           reason: "the file in the work directory cannot be written: permission denied",
         },
       ]);
+    },
+  );
+});
+
+describe("removing a copy", () => {
+  it.skipIf(process.getuid?.() === 0)(
+    "removes its read-only folders and never touches what a link in it names",
+    async () => {
+      const options = resolveSocietyMemberWorkDirectoryOptions({ parentDirectory: base });
+      const copy = await createSocietyWorkDirectoryCopy(
+        await snapshotSocietyWorkDirectory(work, options),
+        options,
+      );
+      const outside = join(base, "outside");
+      mkdirSync(outside, { mode: 0o555 });
+      mkdirSync(join(copy.path, "cache", "deep"), { recursive: true });
+      writeFileSync(join(copy.path, "cache", "deep", "x"), "x");
+      symlinkSync(outside, join(copy.path, "cache", "deep", "outside"));
+      chmodSync(join(copy.path, "cache", "deep"), 0o500);
+      chmodSync(join(copy.path, "cache"), 0o555);
+      await removeSocietyWorkDirectoryCopy(copy);
+      expect(existsSync(copy.path)).toBe(false);
+      expect(lstatSync(outside).mode & 0o777).toBe(0o555);
     },
   );
 });

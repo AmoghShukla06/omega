@@ -7,9 +7,9 @@
 //   - the card names a staged symbolic link with its target and an executable file as executable;
 //   - an apply never overwrites a path the user changed during the run.
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatConfirmRequest } from "../chat/types.js";
 import { societyFanOutPlan } from "./engagement-gate.js";
@@ -151,6 +151,35 @@ describe("member copies: what the card shows and what an apply does", () => {
   });
 });
 
+describe.skipIf(process.getuid?.() === 0)("member copies: removing the run's folder after the apply", () => {
+  it("removes a read-only folder a member left", async () => {
+    const workspace = scratch();
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-read-only-folder" });
+    mkdirSync(join(run.stagingRoot, "cache"));
+    writeFileSync(join(run.stagingRoot, "cache", "x"), "x");
+    chmodSync(join(run.stagingRoot, "cache"), 0o555);
+    const outcome = await run.settle({ reports: [], confirm: async () => true });
+    expect(outcome).toMatchObject({ approved: true, applied: ["cache", "cache/x"] });
+    expect(outcome.kept).toBeUndefined();
+    expect(existsSync(run.runDirectory)).toBe(false);
+  });
+  it.each([true, false])("names a folder it cannot remove, and still says what was applied (changes: %s)", async (changes) => {
+    const workspace = scratch();
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-stuck" });
+    const copies = dirname(run.runDirectory);
+    if (changes) writeFileSync(join(run.stagingRoot, "new.txt"), "new\n");
+    chmodSync(copies, 0o555);
+    try {
+      const outcome = await run.settle({ reports: [], confirm: async () => true });
+      expect(outcome).toMatchObject({ approved: changes, applied: changes ? ["new.txt"] : [] });
+      expect(outcome.status).toContain(changes ? "Applied 1 file to your tree." : "No file changed, so nothing was applied.");
+      expect(outcome.status).toContain(`The run's folder could not be removed, so it is left at ${run.runDirectory}`);
+      expect(existsSync(join(workspace, "new.txt"))).toBe(changes);
+    } finally {
+      chmodSync(copies, 0o755);
+    }
+  });
+});
 describe("member copies: a staged copy that changes after the approval", () => {
   it("is not applied, whatever the card did not list", async () => {
     const workspace = scratch();
