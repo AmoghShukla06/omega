@@ -51,7 +51,7 @@ $ omega auth status
 omega auth · store: ~/.omega/connect.json
 ToS acknowledged for subscription/OAuth paths: no
 
-  anthropic: apiKey (manual) ending in …<last 4>
+  anthropic: apiKey (manual) secret(anthropic-apiKey:…<last 4>)
   openai: not configured
   google: not configured
   groq: not configured

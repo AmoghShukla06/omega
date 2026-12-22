@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
 import { clearGatewayAuth, gatewayCompletionsBaseUrl, loadGatewayAuth } from "./gateway-auth-store.js";
+import { logoutGatewaySession } from "./gateway-client.js";
 import { createInterface } from "node:readline";
 import { defaultOpenBrowser } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
@@ -18,7 +19,7 @@ import {
   repairDefaultUserChatBackendOnLogout
 } from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
-import { getProviderCredential, normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
+import { ALL_AUTH_PROVIDERS, getProviderCredential, normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
@@ -830,14 +831,19 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     const loaded = await store.load();
     const removedVendors: string[] = [];
     const credentialsById = loaded.credentials as Partial<Record<string, typeof loaded.credentials[ConnectVendor]>>;
+    const allProviderAccounts = (await providerStore.list().catch(() => ({ accounts: [] }))).accounts.filter(
+      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+    );
     const logoutCandidates = Array.from(new Set<string>([
       ...VENDORS,
       ...configuredOAuthProviderIds(env),
-      ...Object.keys(loaded.credentials)
+      ...Object.keys(loaded.credentials),
+      ...ALL_AUTH_PROVIDERS.filter((id) => id !== "future-agi"),
+      ...allProviderAccounts.map((a) => a.providerId)
     ]));
     for (const candidate of logoutCandidates) {
       const stored = credentialsById[candidate];
-      const providerAccounts = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+      const providerAccounts = allProviderAccounts.filter((a) => a.providerId === candidate);
       const authProviderId = normalizeProviderId(candidate);
       let removedAny = false;
       if (stored !== undefined) {
@@ -872,8 +878,15 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         repairDefaultUserChatBackendOnLogout(store.dir, candidate, undefined);
       }
     }
-    const hadGateway = loadGatewayAuth(env) !== undefined;
-    const removedGateway = hadGateway && clearGatewayAuth(env);
+    const storedGateway = loadGatewayAuth(env);
+    if (storedGateway !== undefined) {
+      await logoutGatewaySession({
+        gatewayUrl: storedGateway.gatewayUrl,
+        accessToken: storedGateway.accessToken,
+        ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {})
+      }).catch(() => false);
+    }
+    const removedGateway = storedGateway !== undefined && clearGatewayAuth(env);
     if (removedGateway) {
       removedVendors.push("gateway");
     }
@@ -889,14 +902,19 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     const loaded = await store.load();
     const storedNames: string[] = [];
     const credentialsById = loaded.credentials as Partial<Record<string, typeof loaded.credentials[ConnectVendor]>>;
+    const allProviderAccounts = (await providerStore.list().catch(() => ({ accounts: [] }))).accounts.filter(
+      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+    );
     const logoutCandidates = Array.from(new Set<string>([
       ...VENDORS,
       ...configuredOAuthProviderIds(env),
-      ...Object.keys(loaded.credentials)
+      ...Object.keys(loaded.credentials),
+      ...ALL_AUTH_PROVIDERS.filter((id) => id !== "future-agi"),
+      ...allProviderAccounts.map((a) => a.providerId)
     ]));
     for (const candidate of logoutCandidates) {
       const hasConnect = credentialsById[candidate] !== undefined;
-      const accounts = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+      const accounts = allProviderAccounts.filter((a) => a.providerId === candidate);
       const authProviderId = normalizeProviderId(candidate);
       const hasKeyring = authProviderId !== undefined && getProviderCredential(authProviderId, env) !== undefined;
       if (hasConnect || accounts.length > 0 || hasKeyring) {
@@ -917,14 +935,29 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   if (resolvedVendor.kind === "unknown") {
     const tokenLower = resolvedVendor.token.trim().toLowerCase();
     if (tokenLower === "gateway") {
-      if (loadGatewayAuth(env) === undefined) {
+      const storedGateway = loadGatewayAuth(env);
+      if (storedGateway === undefined) {
         writeOut(io, "No gateway credential stored; nothing removed.\n");
         return 0;
       }
+      await logoutGatewaySession({
+        gatewayUrl: storedGateway.gatewayUrl,
+        accessToken: storedGateway.accessToken,
+        ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {})
+      }).catch(() => false);
       if (clearGatewayAuth(env)) {
         writeOut(io, "Removed stored credentials for: gateway.\n");
       } else {
         writeOut(io, "No gateway credential stored; nothing removed.\n");
+      }
+      return 0;
+    }
+    if (tokenLower === "custom") {
+      const removedCustom = removeProviderCredential("custom", env).removed;
+      if (removedCustom) {
+        writeOut(io, "Removed stored credentials for: custom.\n");
+      } else {
+        writeOut(io, "No custom credential stored; nothing removed.\n");
       }
       return 0;
     }

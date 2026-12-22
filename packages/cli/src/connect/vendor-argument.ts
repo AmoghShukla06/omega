@@ -102,9 +102,10 @@ export function resolveVendorArgument(
       index += 1; // the next token is this flag's value, never a vendor
       continue;
     }
-    if (token.startsWith("--provider=")) {
-      // `--provider=<name>` names the vendor as `--provider <name>` does: never ignored.
-      const value = token.slice("--provider=".length);
+    if (token.startsWith("--provider=") || token.startsWith("--vendor=")) {
+      // `--provider=<name>` / `--vendor=<name>` names the vendor as `--provider <name>` / `--vendor <name>` does: never ignored.
+      const value = token.slice(token.indexOf("=") + 1).trim();
+      if (value.length === 0) return { kind: "unknown", token: "" };
       const vendor = resolveName(value);
       return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: value };
     }
@@ -150,9 +151,11 @@ export function unknownVendorMessage(token: string, command: string, flag = "ven
   );
 }
 
-/** How a refusal names where `args`' vendor came from: `--provider` when that flag is given, else `vendor`. */
+/** How a refusal names where `args`' vendor came from: `--provider` / `--vendor` when given, else `vendor`. */
 export function vendorNameFlag(args: readonly string[]): string {
-  return args.some((token) => token === "--provider" || token.startsWith("--provider=")) ? "--provider" : "vendor";
+  if (args.some((token) => token === "--provider" || token.startsWith("--provider="))) return "--provider";
+  if (args.some((token) => token === "--vendor" || token.startsWith("--vendor="))) return "--vendor";
+  return "vendor";
 }
 
 /**

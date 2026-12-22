@@ -8,6 +8,7 @@ import { providersRegistryCommand } from "./models-registry-command.js";
 import { providersCommand } from "./providers/providers-command.js";
 import { shouldRouteLogoutToAuth } from "./gateway-cli-commands.js";
 import { loadGatewayAuth, saveGatewayAuth } from "./gateway-auth-store.js";
+import { getProviderCredential, saveProviderCredential } from "./auth/keyring.js";
 import { resolveMcpHttpAuthToken } from "./chat/mcp-bridge.js";
 import { loadMcpTokens, mcpTokenStorePath, setMcpToken } from "./chat/mcp-token-store.js";
 import { OmegaConnectStore, type ConnectVendor } from "./connect/store.js";
@@ -261,7 +262,7 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(customCode).toBe(2);
     expect(customErr.text()).toContain("omega providers remove my-vllm");
 
-    // `omega auth logout gateway` removes stored gateway auth cleanly.
+    // `omega auth logout gateway` revokes the gateway session on the server and removes stored gateway auth cleanly.
     const gwEnv = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
     saveGatewayAuth(
       {
@@ -275,25 +276,153 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       },
       gwEnv,
     );
+    const gwLogoutCalls: Array<{ url: string; method?: string }> = [];
     const gwOut = capture();
     const gwCode = await authCommand(
       ["logout", "gateway"],
-      makeIo({ stdout: gwOut.stdout, env: gwEnv }),
+      makeIo({
+        stdout: gwOut.stdout,
+        env: gwEnv,
+        fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+          gwLogoutCalls.push({ url: String(url), ...(init?.method ? { method: init.method } : {}) });
+          return new Response("{}", { status: 200 });
+        }) as typeof fetch,
+      }),
     );
     expect(gwCode).toBe(0);
     expect(loadGatewayAuth(gwEnv)).toBeUndefined();
+    expect(gwLogoutCalls).toEqual([{ url: "https://gateway.example.com/v1/auth/logout", method: "POST" }]);
 
-    // --all clears all stored vendor credentials including config-declared OAuth providers.
+    // --all clears all stored vendor credentials including config-declared OAuth providers and revokes gateway session.
+    saveGatewayAuth(
+      {
+        version: 1,
+        gatewayUrl: "https://gateway.example.com",
+        accessToken: fakeKey("gw", "all", "token", "654321"),
+        tokenType: "Bearer",
+        savedAt: new Date().toISOString(),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org" },
+      },
+      gwEnv,
+    );
+    const allLogoutCalls: Array<{ url: string; method?: string }> = [];
     const allOut = capture();
-    const allCode = await authCommand(["logout", "--all"], makeIo({ stdout: allOut.stdout }));
+    const allCode = await authCommand(
+      ["logout", "--all"],
+      makeIo({
+        stdout: allOut.stdout,
+        env: gwEnv,
+        fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+          allLogoutCalls.push({ url: String(url), ...(init?.method ? { method: init.method } : {}) });
+          return new Response("{}", { status: 200 });
+        }) as typeof fetch,
+      }),
+    );
     expect(allCode).toBe(0);
     expect(allOut.text()).toContain("openai");
     expect(allOut.text()).toContain("anthropic");
     expect(allOut.text()).toContain("corp-sso");
+    expect(allOut.text()).toContain("gateway");
+    expect(allLogoutCalls).toEqual([{ url: "https://gateway.example.com/v1/auth/logout", method: "POST" }]);
+    expect(loadGatewayAuth(gwEnv)).toBeUndefined();
     const after = await store.load();
     expect(after.credentials.openai).toBeUndefined();
     expect(after.credentials.anthropic).toBeUndefined();
     expect(after.credentials["corp-sso" as ConnectVendor]).toBeUndefined();
+  });
+
+  it("reads --vendor=<name> on both omega login and omega auth login and refuses unknown or empty --vendor=", async () => {
+    const store = new OmegaConnectStore({ dir: home });
+    const openaiKey = fakeKey("openai", "eq", "vendor", "test", "123456");
+    const hitUrls: string[] = [];
+    const okFetch = (async (url: string | URL | Request) => {
+      hitUrls.push(String(url));
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+
+    const loginOut = capture();
+    const loginErr = capture();
+    const loginCode = await loginCommand(
+      ["--vendor=openai", "--api-key", "--key", openaiKey],
+      makeIo({ stdout: loginOut.stdout, stderr: loginErr.stdout, fetch: okFetch }),
+    );
+    expect(loginCode).toBe(0);
+    expect((await store.load()).credentials.openai?.secret.reveal()).toBe(openaiKey);
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect(hitUrls.every((u) => !u.includes("api.anthropic.com"))).toBe(true);
+
+    // Unknown --vendor=nosuch on omega login exits 2 and writes nothing.
+    const badLoginErr = capture();
+    const badLoginCode = await loginCommand(
+      ["--vendor=nosuch", "--api-key", "--key", fakeKey("bad", "vendor", "key", "9999")],
+      makeIo({ stderr: badLoginErr.stdout, fetch: okFetch }),
+    );
+    expect(badLoginCode).toBe(2);
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
+
+    // `omega auth login --vendor=openai`, `--vendor=nosuch`, and `--vendor=` behave the same way.
+    const authLoginKey = fakeKey("openai", "auth", "eq", "vendor", "7777");
+    const authOut = capture();
+    const authCode = await authCommand(
+      ["login", "--vendor=openai", "--api-key", "--key", authLoginKey],
+      makeIo({ stdout: authOut.stdout, fetch: okFetch }),
+    );
+    expect(authCode).toBe(0);
+    expect((await store.load()).credentials.openai?.secret.reveal()).toBe(authLoginKey);
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
+
+    for (const badArg of ["--vendor=nosuch", "--vendor="]) {
+      const err = capture();
+      const code = await authCommand(
+        ["login", badArg, "--api-key", "--key", fakeKey("bad", "auth", "key", "8888")],
+        makeIo({ stderr: err.stdout, fetch: okFetch }),
+      );
+      expect(code).toBe(2);
+      expect((await store.load()).credentials.anthropic).toBeUndefined();
+    }
+  });
+
+  it("lists and removes custom auth.json credentials and providers.json custom endpoint keys on auth logout", async () => {
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    saveProviderCredential(
+      {
+        provider: "custom",
+        label: "Custom Provider",
+        authMethod: "api_key",
+        accessToken: fakeKey("custom", "keyring", "tok", "123456"),
+        baseUrl: "https://custom.example.com/v1",
+      },
+      env,
+    );
+    const provStore = new OmegaProviderStore({ dir: home, env });
+    await provStore.addAccount({
+      providerId: "corp-endpoint",
+      label: "Corp Endpoint key",
+      authMethod: "api-key",
+      material: {
+        kind: "api-key",
+        secret: new RedactedSecret(fakeKey("corp", "endpoint", "key", "9999"), "corp-endpoint-api-key"),
+      },
+      makeDefault: true,
+    });
+
+    const bareErr = capture();
+    const bareCode = await authCommand(["logout"], makeIo({ stderr: bareErr.stdout, env }));
+    expect(bareCode).toBe(2);
+    expect(bareErr.text()).toContain("custom");
+    expect(bareErr.text()).toContain("corp-endpoint");
+
+    const allOut = capture();
+    const allCode = await authCommand(["logout", "--all"], makeIo({ stdout: allOut.stdout, env }));
+    expect(allCode).toBe(0);
+    expect(allOut.text()).toContain("custom");
+    expect(allOut.text()).toContain("corp-endpoint");
+    expect(getProviderCredential("custom", env)).toBeUndefined();
+    const remainingAccounts = (await provStore.list()).accounts.filter(
+      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1",
+    );
+    expect(remainingAccounts).toHaveLength(0);
   });
 
   it("routes omega logout with vendor args or --all to auth logout while keeping bare/json/help/yes/gateway on gateway logout", () => {
