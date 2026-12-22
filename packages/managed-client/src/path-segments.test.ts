@@ -478,7 +478,6 @@ describe("request paths in the source", () => {
   const ENCODERS: Readonly<Record<string, string>> = {
     "path-segment.ts": "return encodeURIComponent(value);",
     "client.ts": "parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);", // query string
-    "governance.ts": "return encodeURIComponent(value);", // its own `seg`
     "auth.ts": "return `${this.t.apiBaseUrl()}/auth/oauth/${encodeURIComponent(provider)}/start`;", // a link, not a request
   };
   /** Names that may follow a "/" in a template without `seg`: route words the callers pass as literals, and a `seg` result. */

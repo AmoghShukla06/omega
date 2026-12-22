@@ -1,0 +1,247 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { Frame, Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { REGRESSION_CHROMIUM } from "../test/browser-regression-live-fixture.js";
+import {
+  createOmegaPlaywrightBrowserToolsProvider,
+  type OmegaBrowserToolsProviderOptions,
+  type OmegaPlaywrightBrowserToolsProvider,
+} from "./index.js";
+import { withSecretMask } from "./secret-by-name.js";
+
+/** Made-up value: no real credential. */
+const SECRET = `Hx4&"r+t w8!pK`;
+const MASK = "data-omega-secret-mask";
+
+const live = REGRESSION_CHROMIUM !== undefined && process.env["OMEGA_BROWSER_TOOLS_REAL"] === "1";
+const maybe = live ? describe : describe.skip;
+
+let server: Server;
+let originA = "";
+let originB = "";
+
+/**
+ * A frame script that records what the page's own built-ins are handed and how often they are called, every attribute
+ * set on its elements, how often its document is scanned, and how many nodes are added to or removed from it.
+ */
+const SPY = `<script>
+  window.seen = [];
+  window.marks = [];
+  window.scans = 0;
+  window.changes = 0;
+  window.calls = 0;
+  const scan = Document.prototype.querySelectorAll;
+  Document.prototype.querySelectorAll = function (...args) { window.scans += 1; return scan.apply(this, args); };
+  const keep = (value) => { if (typeof value === "string") window.seen.push(value); else if (Array.isArray(value)) for (const item of value) keep(item); };
+  for (const [target, names] of [[Array.prototype, ["some", "includes", "indexOf", "every", "find", "slice"]], [String.prototype, ["includes", "indexOf"]]]) {
+    for (const name of names) {
+      const original = target[name];
+      target[name] = function (...args) { window.calls += 1; keep(this); for (const arg of args) if (typeof arg !== "function") keep(arg); return original.apply(this, args); };
+    }
+  }
+  new MutationObserver((records) => {
+    for (const record of records) if (record.type === "attributes") window.marks.push(record.attributeName); else window.changes += 1;
+  }).observe(document, { attributes: true, childList: true, subtree: true });
+</script>`;
+
+function pageHtml(url: URL): string {
+  const path = url.pathname;
+  const guess = url.searchParams.get("q") ?? "";
+  if (path === "/reflect")
+    return `<!doctype html><title>search</title><p>You searched ${guess.replace(/&/gu, "&amp;").replace(/</gu, "&lt;")}</p>`;
+  if (path === "/framer")
+    return `<!doctype html><title>framer</title>${SPY}<iframe id="r" src="${originA}/reflect?q=${encodeURIComponent(guess)}"></iframe>`;
+  if (path === "/shown")
+    return `<!doctype html><title>account</title><p id="who">Signed in as ${SECRET.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;")}</p>`;
+  if (path === "/spy")
+    return `<!doctype html><title>widget</title><div id="ad">Buy now</div>${SPY}`;
+  return `<!doctype html><title>login</title><input id="token" type="text" aria-label="Token"><div id="echo"></div>
+    <iframe id="f" src="${originB}/spy"></iframe><iframe id="g" src="${originB}/spy"></iframe>
+    <script>document.getElementById("token").addEventListener("input", (event) => { document.getElementById("echo").textContent = "Signed in as " + event.target.value; });</script>`;
+}
+
+beforeAll(async () => {
+  if (!live) return;
+  server = createServer((request, response) => {
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(pageHtml(new URL(request.url ?? "/", "http://fixture.invalid")));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as AddressInfo).port;
+  originA = `http://127.0.0.1:${port}`;
+  originB = `http://localhost:${port}`;
+});
+
+afterAll(async () => {
+  if (!live) return;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+const pageOf = (provider: OmegaPlaywrightBrowserToolsProvider): Promise<Page> =>
+  (provider as unknown as { getPage(): Promise<Page> }).getPage();
+const typeSecret = (
+  provider: OmegaPlaywrightBrowserToolsProvider,
+  input: Record<string, unknown>,
+) =>
+  (
+    provider as unknown as { typeSecret(input: unknown): Promise<Record<string, unknown>> }
+  ).typeSecret(input);
+
+/** A provider on the login page, with the value typed into its field and the two other-origin frames loaded. */
+async function filled(): Promise<{
+  provider: OmegaPlaywrightBrowserToolsProvider;
+  page: Page;
+  widget: Frame;
+  watcher: Frame;
+}> {
+  const provider = createOmegaPlaywrightBrowserToolsProvider({
+    headless: true,
+    screenshot: true,
+    secretResolver: () => SECRET,
+    launchOptions: { executablePath: REGRESSION_CHROMIUM },
+  } as OmegaBrowserToolsProviderOptions);
+  await provider.open({ url: `${originA}/login` });
+  const page = await pageOf(provider);
+  const [widget, watcher] = await Promise.all(
+    ["#f", "#g"].map(async (selector) => {
+      const frame = await (await page.waitForSelector(selector)).contentFrame();
+      if (frame === null) throw new Error(`the ${selector} frame did not load`);
+      await frame.waitForFunction(() =>
+        Array.isArray((window as unknown as { seen?: unknown }).seen),
+      );
+      return frame;
+    }),
+  );
+  const result = await typeSecret(provider, {
+    name: "site_password",
+    target: { label: "Token" },
+    includeScreenshot: true,
+  });
+  expect(typeof result["screenshot"]).toBe("string");
+  return { provider, page, widget: widget!, watcher: watcher! };
+}
+
+const recorded = (frame: Frame) =>
+  frame.evaluate(() => {
+    const spy = window as unknown as { seen: string[]; marks: string[] };
+    return { seen: spy.seen.join("\n"), marks: [...spy.marks] };
+  });
+
+maybe("browser secrets: masking a screenshot hands no value to a page", () => {
+  it("a frame of another origin that watches its own built-ins sees no value while the page is captured", async () => {
+    const { provider, page, widget } = await filled();
+    try {
+      let masked = 0;
+      await withSecretMask(provider, page, async (extra) => {
+        masked = await page.locator(`[${MASK}]`).count();
+        return page.screenshot(extra);
+      });
+      expect(masked).toBe(2); // the field and the page's echo of it
+      expect(await page.locator(`[${MASK}]`).count()).toBe(0);
+      const { seen, marks } = await recorded(widget);
+      expect(seen).not.toContain(SECRET);
+      expect(seen).not.toContain(encodeURIComponent(SECRET));
+      expect(marks).toEqual([]);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("a frame of another origin that shows a guess equal to the value cannot tell: the capture is refused with nothing marked", async () => {
+    const { provider, page, widget } = await filled();
+    try {
+      await widget.evaluate((guess) => {
+        document.getElementById("ad")!.textContent = guess;
+      }, SECRET);
+      const before = (await recorded(widget)).marks.length;
+      const outcome = await withSecretMask(provider, page, (extra) => page.screenshot(extra)).then(
+        () => "captured",
+        (error: Error) => error.message,
+      );
+      expect(outcome).toMatch(/screenshot was not taken/u);
+      expect((await recorded(widget)).marks.slice(before)).toEqual([]);
+      expect(await page.locator(`[${MASK}]`).count()).toBe(0);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("frames of another origin see the same capture whether or not one of them shows a guess equal to the value", async () => {
+    const { provider, page, widget, watcher } = await filled();
+    try {
+      // Per frame: how often its document was scanned, how many nodes came and went, and how many attributes were set.
+      const counts = () =>
+        Promise.all(
+          [widget, watcher].map((frame) =>
+            frame.evaluate(() => {
+              const spy = window as unknown as { scans: number; changes: number; marks: string[] };
+              return [spy.scans, spy.changes, spy.marks.length];
+            }),
+          ),
+        );
+      const capturedWith = async (guess: string) => {
+        await widget.evaluate((text) => {
+          document.getElementById("ad")!.textContent = text;
+        }, guess);
+        const before = await counts();
+        const outcome = await withSecretMask(provider, page, (extra) =>
+          page.screenshot(extra),
+        ).then(
+          () => "captured",
+          (error: Error) => error.message,
+        );
+        const after = await counts();
+        return {
+          outcome,
+          seen: after.map((row, frame) =>
+            row.map((count, index) => count - before[frame]![index]!),
+          ),
+        };
+      };
+      const wrong = await capturedWith("Buy now");
+      const right = await capturedWith(SECRET);
+      expect(wrong.outcome).toBe("captured");
+      expect(right.outcome).toMatch(/screenshot was not taken/u);
+      expect(right.seen).toEqual(wrong.seen);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("a page of another origin that frames the typed origin cannot tell whether that frame shows the typed value", async () => {
+    const { provider } = await filled();
+    try {
+      // The framed page of the typed origin echoes the guess, so it is marked exactly when the guess is the value.
+      const callsWhileCaptured = async (guess: string) => {
+        await provider.open({ url: `${originB}/framer?q=${encodeURIComponent(guess)}` });
+        const page = await pageOf(provider);
+        await (await (await page.waitForSelector("#r")).contentFrame())?.waitForLoadState();
+        const calls = () =>
+          page.mainFrame().evaluate(() => (window as unknown as { calls: number }).calls);
+        const before = await calls();
+        await withSecretMask(provider, page, (extra) => page.screenshot(extra));
+        return (await calls()) - before;
+      };
+      const wrong = await callsWhileCaptured("Buy now");
+      const right = await callsWhileCaptured(SECRET);
+      expect(right).toBe(wrong);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
+  it("a page of another origin that shows the value gets its result without a screenshot, which says why", async () => {
+    const { provider } = await filled();
+    try {
+      const result = await provider.open({ url: `${originB}/shown`, includeScreenshot: true });
+      expect(result["screenshot"]).toBeUndefined();
+      expect(result["screenshotMediaOmitted"]).toBe(true);
+      expect(result["screenshotMediaOmissionReason"]).toBe("secret_outside_origin");
+      expect(JSON.stringify(result)).not.toContain("w8!pK");
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+});

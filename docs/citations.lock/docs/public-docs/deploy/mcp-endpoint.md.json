@@ -68,8 +68,8 @@
       "packages/agent-server/src/serve/mounts/types.ts:82-83": [{ "text": "/** Authorize a private Studio operation; unknown paths fail closed. No refusal details leave the front. */", "sha": "c3dc83b9086e" }],
       "packages/agent-server/src/serve/mounts/types.ts:98-99": [{ "text": "/** Authorize like `authorize`, also returning the list scope a policy filter carries (absent: unscoped). */", "sha": "4d5af6abda97" }],
       "packages/agent-server/src/serve/revision-control.ts:9-16": [{ "text": "export function createDeploymentTokenCheck(tokenDigest: string): (header: string | undefined) => boolean {", "sha": "b2de57f2e3c9" }],
-      "packages/studio-protocol/src/client/client.ts:271-274": [{ "text": "/** A stateless run: no thread is created or kept. */", "sha": "4590382b9de9" }],
-      "packages/studio-protocol/src/client/client.ts:897-903": [{ "text": "", "sha": "fb92f3abfa05" }],
+      "packages/studio-protocol/src/client/client.ts:272-275": [{ "text": "/** A stateless run: no thread is created or kept. */", "sha": "4590382b9de9" }],
+      "packages/studio-protocol/src/client/client.ts:908-914": [{ "text": "", "sha": "fb92f3abfa05" }],
       "packages/studio/src/threads/run-model.ts:111-132": [{ "text": "/** Thread writes and run admission share the loaded entry's configured-model check. Null clears a thread. */", "sha": "16588684837f" }]
     }
   }

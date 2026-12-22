@@ -6,7 +6,7 @@ import {
   runSociety,
   type SocietyRuntimeOptions
 } from "@omega/core";
-import { base, CANDIDATES, GOAL, runs } from "../crew.ts";
+import { base, CANDIDATES, GOAL, runs, work } from "../crew.ts";
 
 async function ending(options: Partial<SocietyRuntimeOptions>) {
   const policy = { societyId: "limits" };
@@ -19,7 +19,7 @@ export async function main() {
     if (subtaskId === "research") await sleep(2_000, undefined, { signal });
     return `finished ${subtaskId}`;
   };
-  let checks = 0;
+  let researched = false;
   const controller = new AbortController();
 
   const out = {
@@ -37,7 +37,11 @@ export async function main() {
       workerExecutor: async () => { throw new Error("search index offline"); } // (2)
     }),
     blocked: await ending({
-      getWorkBlockReason: () => (checks++ >= 1 ? "desk closed" : undefined) // (3)
+      workerExecutor: async (input) => {
+        researched = true;
+        return work(input);
+      },
+      getWorkBlockReason: () => (researched ? "desk closed" : undefined) // (3)
     }),
     aborted: ""
   };

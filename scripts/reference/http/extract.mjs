@@ -3,7 +3,7 @@
  * HTTP extractor (Lane B). Omega's open-source tree has no REST API: the only HTTP surface is the local
  * server of `omega web`, so this writes
  *
- *   <out>/http/omega-web.openapi.json   OpenAPI 3.1 of the 14 routes, from the source
+ *   <out>/http/omega-web.openapi.json   OpenAPI 3.1 of the 17 routes, from the source
  *   <out>/http/omega-ee.openapi.json    only with --openapi <file> (the omega-ee server document, copied
  *                                       through unchanged apart from key order)
  *

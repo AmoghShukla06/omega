@@ -21,9 +21,10 @@ import { OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS, type OmegaPluginManifest } from "
 /**
  * The contribution names a stored record claims were declared and NOT loaded. Only strings that are
  * not supported contribution points count: a record naming `mcpServers` here would be reporting a
- * refusal that never happened, so it is dropped rather than printed back at an operator.
+ * refusal that never happened, so it is dropped rather than printed back at an operator. `commands`
+ * counts while the manifest loaded no prompt command: a list of command names is recorded, not loaded.
  */
-function recordedUnsupportedContributions(record: unknown): string[] {
+function recordedUnsupportedContributions(record: unknown, manifest: OmegaPluginManifest): string[] {
   if (typeof record !== "object" || record === null || Array.isArray(record)) return [];
   const value = (record as Record<string, unknown>)["unsupportedContributions"];
   if (!Array.isArray(value)) return [];
@@ -31,7 +32,8 @@ function recordedUnsupportedContributions(record: unknown): string[] {
   for (const entry of value) {
     if (typeof entry !== "string") continue;
     const name = entry.trim();
-    if (name.length === 0 || OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(name)) continue;
+    const loaded = name !== "commands" || manifest.contributes.commands.length > 0;
+    if (name.length === 0 || (OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS.includes(name) && loaded)) continue;
     names.push(name);
   }
   return names;
@@ -49,7 +51,7 @@ export function restoreRecordedOmegaPluginManifest(
   manifest: OmegaPluginManifest,
   record: unknown
 ): OmegaPluginManifest {
-  const recorded = recordedUnsupportedContributions(record);
+  const recorded = recordedUnsupportedContributions(record, manifest);
   if (recorded.length === 0) return manifest;
   const merged = [...new Set([...manifest.unsupportedContributions, ...recorded])].sort();
   return { ...manifest, unsupportedContributions: merged };

@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3828-3863`, `packages/core/src/runtime.ts:9502-9503`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6691-6699`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4450-4452`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3829-3864`, `packages/core/src/runtime.ts:9504-9505`, `packages/core/src/learning.ts:1561-1796`, `packages/core/src/learning.ts:1881-1889`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1891-1925`, `packages/core/src/learning.ts:6691-6699`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3668-3735`, `packages/core/src/learning.ts:3737-3769`). Apply needs an approved review (`packages/core/src/learning.ts:4450-4452`).
 
 </details>
 
@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1248-1256`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1258-1266`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7122-7159`, `packages/cli/src/cli-main.ts:6796-6831`, `packages/cli/src/cli-main.ts:10191-10196`, `packages/cli/src/cli-main.ts:10683-10685`.
+`packages/cli/src/cli-main.ts:7147-7184`, `packages/cli/src/cli-main.ts:6821-6856`, `packages/cli/src/cli-main.ts:10216-10221`, `packages/cli/src/cli-main.ts:10705-10707`.
 
 </details>
 
@@ -1805,7 +1805,7 @@ Pure JavaScript runs in-process unless given `sandbox` and `pureBodiesInSandbox:
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:57`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
+`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:61`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:702-750`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:707-755`.
 
 </details>
 

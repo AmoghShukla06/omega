@@ -182,6 +182,15 @@ describe("runGatewayCommand access guard (one session per sender)", () => {
     expect(vi.mocked(createChatTurnRunner)).toHaveBeenCalledTimes(1);
   });
 
+  it("chooses one fresh session id for the whole new-session run", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ ok: false }) })));
+    const h = harness({ TELEGRAM_BOT_TOKEN: "123:FAKE" });
+    await runGatewayCommand(["--platform", "telegram", "--allow", "42", "--new-session"], h.io);
+    const first = vi.mocked(createChatTurnRunner).mock.calls[0]![0];
+    expect(first.sessionId).toBe("gateway-telegram-42");
+    expect(first.freshSessionId).toMatch(/^gateway-telegram-42-run-[0-9a-f-]{36}$/u);
+  });
+
   it("refuses more than one allowed user when the per-user stores would sit inside the working directory, naming OMEGA_HOME", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ ok: false }) })));
     // The bot runs from the directory that holds the Omega home, as `cd ~` with OMEGA_HOME unset would.
@@ -196,6 +205,36 @@ describe("runGatewayCommand access guard (one session per sender)", () => {
     const single = harness({ TELEGRAM_BOT_TOKEN: "123:FAKE", OMEGA_HOME: join(workspace, ".omega") }, workspace);
     await runGatewayCommand(["--platform", "telegram", "--allow", "42"], single.io);
     expect(single.text()).toMatch(/couldn't connect/);
+  });
+
+  it("listens for SIGINT and SIGTERM before it prints the live line, stops on the first, and leaves no listener behind", async () => {
+    // A supervisor (a test harness, systemd, a container runtime) may signal the bot the moment the live line shows.
+    // With the handlers installed after that line, a signal in between killed the process instead of stopping it.
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => String(url).endsWith("/getMe")
+      ? { json: async () => ({ ok: true }) }
+      : new Promise((resolve) => setTimeout(() => resolve({ json: async () => ({ ok: true, result: [] }) }), 20))));
+    const before = { SIGINT: process.listeners("SIGINT"), SIGTERM: process.listeners("SIGTERM") };
+    const added = (signal: "SIGINT" | "SIGTERM") => process.listeners(signal).filter((listener) => !before[signal].includes(listener));
+    let atLiveLine: number | undefined;
+    let buf = "";
+    const io: ChatCommandIo = {
+      env: env({ TELEGRAM_BOT_TOKEN: "123:FAKE" }),
+      workspace: mkdtempSync(join(tmpdir(), "omega-gw-work-")),
+      stdout: { write: (text: string) => {
+        buf += text;
+        if (atLiveLine === undefined && text.includes("✓ live on")) {
+          atLiveLine = added("SIGINT").length + added("SIGTERM").length;
+          // Stop it the way the signal would, without signalling this test process.
+          setImmediate(() => { for (const listener of added("SIGTERM")) (listener as () => void)(); });
+        }
+        return true;
+      } }
+    };
+    const code = await runGatewayCommand(["--platform", "telegram", "--allow", "42"], io);
+    expect(atLiveLine, "a SIGINT and a SIGTERM listener are in place when the live line is written").toBe(2);
+    expect(code).toBe(0);
+    expect(buf).toMatch(/omega gateway — stopped\./);
+    expect([added("SIGINT").length, added("SIGTERM").length]).toEqual([0, 0]);
   });
 
   it("through the Telegram poller, a sender past the queue bound gets the busy line while their first turn hangs, and another sender is served", { timeout: 15_000 }, async () => {

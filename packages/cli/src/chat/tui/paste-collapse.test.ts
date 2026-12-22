@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   collapsePaste,
+  collapsePasteAtCursor,
+  expandPasteAtCursor,
   expandPastePlaceholders,
   PASTE_COLLAPSE_MIN_CHARS,
   PASTE_COLLAPSE_MIN_LINES,
@@ -106,6 +108,33 @@ describe("splitPastePlaceholders (render segmentation)", () => {
   it("a bare token is a single token segment; empty text has none", () => {
     expect(splitPastePlaceholders(token)).toEqual([{ text: token, isToken: true }]);
     expect(splitPastePlaceholders("")).toEqual([]);
+  });
+});
+
+describe("paste inspection editing", () => {
+  it("expands the token at the cursor and collapses the unchanged payload again", () => {
+    const payload = linesPayload(10);
+    const paste = collapsePaste(payload, "")!;
+    const tokenized = `before ${paste.placeholder} after`;
+    const tokenCursor = tokenized.indexOf(paste.placeholder) + 5;
+
+    const expanded = expandPasteAtCursor(tokenized, tokenCursor, [paste]);
+    expect(expanded?.text).toBe(`before ${payload} after`);
+    expect(expanded?.cursor).toBe(tokenized.indexOf(paste.placeholder) + payload.length);
+
+    const collapsed = collapsePasteAtCursor(expanded!.text, expanded!.cursor, [paste]);
+    expect(collapsed).toEqual({ text: tokenized, cursor: tokenized.indexOf(paste.placeholder) + paste.placeholder.length });
+  });
+
+  it("does not collapse edited paste content", () => {
+    const payload = linesPayload(10);
+    const paste = collapsePaste(payload, "")!;
+    expect(collapsePasteAtCursor(`${payload}!`, payload.length + 1, [paste])).toBeUndefined();
+  });
+
+  it("leaves a token without a ledger payload untouched", () => {
+    const token = "[pasted 10 lines — sent in full]";
+    expect(expandPasteAtCursor(token, token.length, [])).toBeUndefined();
   });
 });
 

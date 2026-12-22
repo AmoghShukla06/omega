@@ -283,6 +283,25 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     }
   });
 
+  it("GatewayModelPicker: Enter pressed right after a search picks from that search, before any frame is drawn", () => {
+    const models = [
+      { id: "openai/gpt-5", provider: "openai" },
+      { id: "google/gemini-3-flash", provider: "google" },
+      { id: "google/gemini-3-pro", provider: "google" }
+    ];
+    const press = (...keys: string[]): string[] => {
+      const picked: string[] = [];
+      const { stdin, unmount } = render(<GatewayModelPicker theme={defaultTuiTheme} models={models} columns={110} onSelect={(m) => picked.push(m.id)} />);
+      for (const key of keys) stdin.write(key);
+      unmount();
+      return picked;
+    };
+    expect(press("gemini", "\r")).toEqual(["google/gemini-3-flash"]);
+    expect(press("gemini", "\u001b[B", "\r")).toEqual(["google/gemini-3-pro"]);
+    expect(press("gpt", "\u001b[B", "\r")).toEqual(["openai/gpt-5"]); // one match: down stays on it
+    expect(press("zzz", "\r")).toEqual([]);
+  });
+
   it("renders searchable ToolsExplorerOverlay across 2,000+ tools", async () => {
     const { lastFrame, stdin } = render(
       <ToolsExplorerOverlay

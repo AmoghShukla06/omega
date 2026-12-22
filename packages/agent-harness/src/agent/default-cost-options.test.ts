@@ -118,8 +118,9 @@ describe("default cost options: the first request", () => {
   it("every opt-out together sends the request bytes pinned from an agent built with these options off", async () => {
     // Captured from the build before the defaults flipped, where an absent option meant off.
     // Re-pinned with the background shell job tools added: shell_output and shell_kill, and shell's background and wallClockMs.
+    // Re-pinned when shell and terminal_exec began to describe their line as a POSIX shell line (bash or zsh).
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("26ad57ce2cee428886f35372ef409bd8e387fff0c0e169263e86ffc9c266a830");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("ad0aab35f9d04876b5f9ad918e32b22b78b8a9c6e569e990b10f4918a9cec71c");
   });
 });
 

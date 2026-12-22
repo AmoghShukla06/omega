@@ -46,7 +46,7 @@ async function runRecall(vendor: Vendor, model: string, retryAfterLength = false
         const candidates: { id: string; content: string }[] = prompt.content.split(marker)[1]!.split("\n").map(line => JSON.parse(line));
         // m4 is outside the ordinary top-1 result. Check it made it to the answer, not merely to fetch.
         chosenContent = candidates.find(row => row.id === "m4")!.content;
-        const truncated = retryAfterLength && (selectors.length === 1 || (body.max_tokens ?? 0) < 2048);
+        const truncated = retryAfterLength && (selectors.length === 1 || (body.max_tokens ?? 0) < 4096);
         content = truncated ? "[m1]" : "[m4]";
         finish = truncated ? "length" : "stop";
       }
@@ -76,7 +76,7 @@ async function runRecall(vendor: Vendor, model: string, retryAfterLength = false
 }
 
 describe("Connect answer-time selection: effective wire floor and output headroom", () => {
-  it("Google Gemini compatibility keeps 2048 on both attempts and reranks after a length stop", async () => {
+  it("Google Gemini compatibility keeps 4096 on both attempts and reranks after a length stop", async () => {
     const model = "gemini-2.5-flash";
     seedEffortCatalog("google", model);
     const row = await runRecall("google", model, true);
@@ -85,18 +85,18 @@ describe("Connect answer-time selection: effective wire floor and output headroo
     for (const body of row.selectors) {
       expect(body).not.toHaveProperty("reasoning_effort");
       expect(body).not.toHaveProperty("extra_body"); // unlike the Vertex adapter, no thinking-disable fragment
-      expect(body).toMatchObject({ model, max_tokens: 2048 });
+      expect(body).toMatchObject({ model, max_tokens: 4096 });
     }
     expect(row.recalled).toEqual([row.chosenContent]);
   });
 
-  it("Groq GPT-OSS serializes low effort but keeps 2048 for mandatory thinking", async () => {
+  it("Groq GPT-OSS serializes low effort but keeps 4096 for mandatory thinking", async () => {
     const model = "openai/gpt-oss-120b";
     seedEffortCatalog("groq", model);
     const row = await runRecall("groq", model);
     expect(row.effort).toBe("yes");
     expect(row.urls).toEqual(["https://api.groq.com/openai/v1/chat/completions"]);
-    expect(row.selectors).toMatchObject([{ model, reasoning_effort: "low", max_tokens: 2048 }]);
+    expect(row.selectors).toMatchObject([{ model, reasoning_effort: "low", max_tokens: 4096 }]);
     expect(row.recalled).toEqual([row.chosenContent]);
   });
 

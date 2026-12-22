@@ -412,7 +412,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`applyPromptVersionToAgentSpec` is at `packages/core/src/prompts.ts:372-389`. The runtime reads the version from the agent's metadata with `agentPromptIdentity` (`packages/core/src/runtime.ts:11770-11782`).
+`applyPromptVersionToAgentSpec` is at `packages/core/src/prompts.ts:372-389`. The runtime reads the version from the agent's metadata with `agentPromptIdentity` (`packages/core/src/runtime.ts:11772-11784`).
 
 </details>
 

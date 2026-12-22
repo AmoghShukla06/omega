@@ -1,9 +1,11 @@
 {
   "flags": {
-    "--repin": "Record the plugin's current fingerprint again when it still matches an older install's files."
+    "--repin": "Record the plugin's current fingerprint again when it still matches an older install's files.",
+    "--registry": "The plugin registry URL to search or install from, instead of the configured one."
   },
   "arguments": {
-    "dir": "A directory that contains `omega.plugin.json`.",
+    "dir|hub:publisher/name": "A directory that contains `omega.plugin.json`, or `hub:<publisher>/<name>` for a reviewed plugin from the registry.",
+    "words": "The words to look for among reviewed community plugins.",
     "id": "The plugin id. `omega plugins list` shows them."
   }
 }

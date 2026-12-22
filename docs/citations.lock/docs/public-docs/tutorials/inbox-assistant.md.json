@@ -13,6 +13,7 @@
       "packages/cli/src/chat/mcp-bridge.ts:383-387": [{ "text": "importMcpTools(client, {", "sha": "05505d628515" }],
       "packages/cli/src/durable-task-command.ts:67-72": [{ "text": "/**", "sha": "fa618fb67b51" }],
       "packages/cli/src/mcp-command.ts:144-212": [{ "text": "if (sub === \"add\") {", "sha": "3819e783a984" }],
+      "packages/cli/src/mcp-command.ts:162-236": [{ "text": "if (sub === \"add\") {", "sha": "b49426f1c94d" }],
       "packages/cli/src/permissions-command.ts:250-259": [{ "text": "", "sha": "d4063e95cc99" }],
       "packages/cli/src/run-mcp.ts:16-40": [{ "text": "export function runMcpMode(args: readonly string[]): RunMcpMode {", "sha": "6f5ebdbf8baa" }],
       "packages/cli/src/run-mcp.ts:86-136": [{ "text": "export async function connectRunMcpServers(", "sha": "0dc469f051ee" }],

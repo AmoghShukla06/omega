@@ -150,12 +150,20 @@ export function createPythonSessionController(options: {
     cleanup = (async () => {
       await ready?.catch(() => undefined);
       if (started) {
-        // Cleanup is independent of the cancelled task/RPC, and stop is attempted even if kill-all fails.
+        // Cleanup is independent of the cancelled task/RPC.
         const refresh = new AbortController(), timer = setTimeout(() => refresh.abort(), 1000);
         // readFile has no signal: bound its wait so stalled I/O cannot prevent the cleanup RPCs.
         try { generation = (await waitFor(sandbox.readFile(`${dir}/generation`), refresh.signal)).trim(); } catch { /* retain last known generation */ }
         finally { clearTimeout(timer); }
-        for (const op of ["kill_all", "stop"]) { try { await rpc({ op }, 5000); } catch { /* sandbox teardown is the final containment boundary */ } }
+        // shutdown kills the kernel and every job's process group, then the supervisor exits. A generation that changed
+        // since the read is named in the refusal: retry once with it.
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          let reply: JsonObject;
+          try { reply = await rpc({ op: "shutdown" }, 5000); } catch { break; /* sandbox teardown is the final containment boundary */ }
+          const code = object(reply.error) ? reply.error.code : undefined;
+          if (reply.ok || code !== "stale_generation" || typeof reply.generation !== "string" || !reply.generation || reply.generation.length > 128) break;
+          generation = reply.generation;
+        }
       }
       // In a task's own workspace the session files must not outlive the task (graders and git status see them),
       // including a bootstrap that wrote driver.py and then failed. Only a directory this controller chose is removed.

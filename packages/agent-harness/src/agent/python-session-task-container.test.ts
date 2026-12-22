@@ -101,7 +101,7 @@ describe("python_session in a dedicated task container", () => {
       if (run !== undefined) {
         const operations = run.mock.calls.flatMap(([command]) => command.args?.includes("client")
           ? [(JSON.parse(command.stdin ?? "{}") as { op?: string }).op] : []);
-        expect(operations.slice(-2)).toEqual(["kill_all", "stop"]);
+        expect(operations.slice(-1)).toEqual(["shutdown"]);
       }
     }
   }, 30_000);

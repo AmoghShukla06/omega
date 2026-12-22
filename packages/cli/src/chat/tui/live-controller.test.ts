@@ -1,6 +1,6 @@
 import { directDecisionFixture } from "../organism-acceptance-fixtures/direct-decision.js";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createVertexGeminiStreamingProvider } from "@omega/core";
+import { createVertexGeminiStreamingProvider, markModelTransportFinal } from "@omega/core";
 import { describe, expect, it, beforeEach, afterEach, onTestFinished, vi } from "vitest";
 import { execFileSync, spawn } from "node:child_process";
 import { chmod, mkdtemp, readdir, rm, readFile, symlink, writeFile, mkdir } from "node:fs/promises";
@@ -41,7 +41,8 @@ import {
   type GovernedProcessGroupOwnership,
   type GovernedProcessLifetimeRow,
   type LiveControllerOptions,
-  type LiveControllerLifecycleEvent
+  type LiveControllerLifecycleEvent,
+  shouldUseTuiRetryWindow
 } from "./live-controller.js";
 import type { ChatTaskTreeReceiptRecord } from "../task-tree-receipts-tool.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
@@ -214,6 +215,36 @@ async function removeTestWorkspace(workspaceRoot: string): Promise<void> {
 
 afterEach(async () => {
   await shutdownTestControllers();
+});
+
+describe("TUI retry-window admission", () => {
+  it("uses the exhausted transport classifier and refuses unsafe routes", () => {
+    const exhausted = markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 }), true);
+    expect(shouldUseTuiRetryWindow({
+      error: exhausted,
+      retryWindowMs: 60_000,
+      failoverProviderPresent: false,
+      attemptLeftNoTrace: true,
+    })).toBe(true);
+    expect(shouldUseTuiRetryWindow({
+      error: exhausted,
+      retryWindowMs: 60_000,
+      failoverProviderPresent: true,
+      attemptLeftNoTrace: true,
+    })).toBe(false);
+    expect(shouldUseTuiRetryWindow({
+      error: exhausted,
+      retryWindowMs: 60_000,
+      failoverProviderPresent: false,
+      attemptLeftNoTrace: false,
+    })).toBe(false);
+    expect(shouldUseTuiRetryWindow({
+      error: markModelTransportFinal(Object.assign(new Error("503 Service Unavailable"), { status: 503 })),
+      retryWindowMs: 60_000,
+      failoverProviderPresent: false,
+      attemptLeftNoTrace: true,
+    })).toBe(false);
+  });
 });
 
 const HARNESS_SKEPTIC_RESPONSE = {
