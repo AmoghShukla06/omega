@@ -221,14 +221,14 @@ function tryCreateOneKeyGatewayProvider(
   modelSpec: string,
   env: NodeJS.ProcessEnv,
   fetchImpl: typeof fetch | undefined,
-  stallOptions: ChatModelStallTimeoutOptions = {}
+  providerOptions: ChatModelStallTimeoutOptions & ModelRetryOption = {}
 ): ModelProvider | undefined {
   const oneKeyEnv = withOneKeyGatewayUrl(env);
   if (!resolveOneKeyGateway(oneKeyEnv).configured) return undefined;
   try {
     return createProviderFromModel(modelSpec, {
       env: oneKeyEnv,
-      ...stallOptions,
+      ...providerOptions,
       ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {})
     });
   } catch {
@@ -261,7 +261,7 @@ export async function resolveChatBackend(
       const modelId = spec.slice("futureagi:".length);
       const provider = createProviderFromModel(spec, {
         env: oneKeyEnv,
-        ...stallOptions,
+        ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args), env),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
       });
       return { ok: true, provider, model: modelId, impliedBackend: "gateway" };
@@ -294,7 +294,7 @@ export async function resolveChatBackend(
   // against `--backend` exactly as it always has, which is the overwhelmingly common case.
   const canonical =
     requestedModel !== undefined
-      ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions)
+      ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions, resolveExplicitMaxRetries(args))
       : undefined;
   if (canonical !== undefined) {
     return canonical;
@@ -352,7 +352,7 @@ export async function resolveChatBackend(
         vendor,
         requestedModel ?? (env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor))
       );
-      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, stallOptions);
+      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, { ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args), env) });
       if (oneKeyProvider !== undefined) {
         return { ok: true, provider: oneKeyProvider, model: effectiveModel };
       }
@@ -535,7 +535,7 @@ async function resolveCanonicalModelSelection(
   requestedModel: string,
   io: ChatCommandIo,
   backend: string | undefined,
-  stallOptions: ChatModelStallTimeoutOptions,
+  stallOptions: ChatModelStallTimeoutOptions, maxRetries: number | undefined,
 ): Promise<ChatBackendResolution | undefined> {
   const env = io.env ?? process.env;
   // Catalog-backed when a models.dev cache exists, builtin-only otherwise. Never blocks on network.
@@ -584,7 +584,7 @@ async function resolveCanonicalModelSelection(
       `${parsed.ref.providerId}:${parsed.ref.modelId}`,
       env,
       io.fetch,
-      stallOptions
+      { ...stallOptions, ...modelRetryOption(maxRetries, env) }
     );
     if (oneKeyProvider !== undefined) {
       return {
@@ -657,4 +657,4 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
-import { resolveExplicitMaxRetries } from "./retry-policy.js";
+import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";

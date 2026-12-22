@@ -1056,7 +1056,7 @@ function matchesPathRule(rule: string, filePath: string): boolean {
   }
   if (trimmed === filePath) return true;
   if (!trimmed.includes("*")) return false;
-  const pattern = new RegExp(`^${escapeRegExp(trimmed).replace(/\\\*\\\*/g, ".*").replace(/\\\*/g, "[^/]*")}$`);
+  const pattern = new RegExp(`^${escapeRegExp(trimmed).replace(/\\\*\\\*/g, ".*").replace(/\\\*/g, "[^/]*")}$`, "s");
   return pattern.test(filePath);
 }
 

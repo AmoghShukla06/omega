@@ -11,6 +11,7 @@ import type {
   OmegaRequestOptions,
   OmegaTransport
 } from "./client.js";
+import { seg } from "./path-segment.js";
 
 export type OmegaBillingJsonObject = Readonly<Record<string, OmegaJsonValue>>;
 
@@ -371,9 +372,6 @@ function accountPath(accountId: string, action: string): string {
   return `/billing/accounts/${seg(accountId)}/${action}`;
 }
 
-function seg(value: string): string {
-  return encodeURIComponent(value);
-}
 
 function periodQuery(period: OmegaBillingPeriod): Readonly<Record<string, string>> {
   return { start: period.start, end: period.end };

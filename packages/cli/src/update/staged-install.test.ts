@@ -1,6 +1,6 @@
 // Installing into a global npm prefix through a staging directory, on real directories in a temp folder. npm is a
 // function that writes the files npm would; the omega it installs is a shell script, so every start check really runs.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   chmodSync,
   existsSync,
@@ -34,6 +34,7 @@ const PACKAGE = "@future-agi/omega";
 const MB = 1024 * 1024;
 const roots: string[] = [];
 afterEach(() => {
+  vi.unstubAllGlobals();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -210,6 +211,49 @@ describe("installing a new version beside the installed one", () => {
     expectOldCopy(at);
     expect((await install(at.prefix, npm("browsers"))).ok).toBe(true);
   });
+
+  it("asks the registry for the published size of a scoped package at one address", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      return Response.json({ dist: { fileCount: 3, unpackedSize: 5000 } });
+    });
+    const at = installed();
+    const result = await installStagedNpm({
+      prefix: at.prefix,
+      packageName: PACKAGE,
+      env: process.env,
+      runNpm: (staging) => void writeNpmInstall(staging, "1.1.0"),
+      seams: { freeBytes: () => 10_000 * MB },
+    });
+    expect(asked).toEqual(["https://registry.npmjs.org/%40future-agi%2Fomega/1.1.0"]);
+    expect(result.ok ? "" : result.reason).toContain("npm wrote an incomplete copy");
+    expectOldCopy(at);
+  });
+
+  it.each([".", ".."])(
+    "keeps the installed copy, and asks for no size, when the new one's version is %j",
+    async (version) => {
+      const fetched = vi.fn();
+      vi.stubGlobal("fetch", fetched);
+      const at = installed();
+      const result = await installStagedNpm({
+        prefix: at.prefix,
+        packageName: PACKAGE,
+        env: process.env,
+        runNpm: (staging) => void writeNpmInstall(staging, version, { versionLine: "echo 1.1.0" }),
+        seams: { freeBytes: () => 10_000 * MB },
+      });
+      expect(fetched).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        ok: false,
+        reason: `the new copy reported 1.1.0, not ${version}`,
+        oldCopyKept: true,
+        npmFailed: false,
+      });
+      expectOldCopy(at);
+    },
+  );
 
   it("puts the old copy back when the new one starts in staging but not from its place", async () => {
     const at = installed();

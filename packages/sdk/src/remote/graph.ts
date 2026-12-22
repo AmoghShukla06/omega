@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from "@omega/core";
 import { RemoteAgentError } from "./errors.js";
-import { Client, historyMetadata, withoutBridgeBookkeeping } from "./client.js";
+import { Client, historyMetadata, idSegment, withoutBridgeBookkeeping } from "./client.js";
 import { interruptItem, recursionLimit, recursionMessage } from "./runs-langgraph.js";
 import type {
   RemoteClientLike, RemoteAssistantRef, RemoteAssistantSubgraphs, RemoteAssistantSubgraphsOptions, RemoteCheckpointState,
@@ -301,7 +301,7 @@ export function remoteGraph<S extends JsonObject = JsonObject>(first: RemoteClie
     if (id === undefined) return Promise.resolve();
     resolving ??= (async () => {
       try {
-        const found = await client.request<{ entryId?: unknown }>("GET", `/studio/v1/presets/${encodeURIComponent(id)}`, signal === undefined ? {} : { signal });
+        const found = await client.request<{ entryId?: unknown }>("GET", `/studio/v1/presets/${idSegment(id, "graphId")}`, signal === undefined ? {} : { signal });
         preset = { id };
         graphEntry = typeof found?.entryId === "string" ? found.entryId : undefined;
       } catch (error) {
@@ -323,7 +323,7 @@ export function remoteGraph<S extends JsonObject = JsonObject>(first: RemoteClie
     await resolveGraphId(config.signal);
     // The lookup honors the caller's signal; assistants.get has no signal parameter.
     const entry = options.graphId !== undefined ? graphEntry : options.entry ?? (preset === undefined ? undefined : (await client.request<{ entryId: string }>(
-      "GET", `/studio/v1/presets/${encodeURIComponent(preset.id)}`, config.signal === undefined ? {} : { signal: config.signal })).entryId);
+      "GET", `/studio/v1/presets/${idSegment(preset.id, "assistant id")}`, config.signal === undefined ? {} : { signal: config.signal })).entryId);
     return {
       input, ...(entry === undefined ? {} : { entry }), ...(preset === undefined ? {} : { preset }),
       ...(config.model === undefined ? {} : { model: config.model }),
@@ -393,7 +393,7 @@ export function remoteGraph<S extends JsonObject = JsonObject>(first: RemoteClie
     await resolveGraphId(graphOptions.signal);
     if (graphEntry === undefined) {
       if (preset === undefined) throw new RemoteAgentError(null, "invalid_request", "Name an entry or an assistant to read its graph.");
-      const found = await client.request<unknown>("GET", `/studio/v1/presets/${encodeURIComponent(preset.id)}`, signal);
+      const found = await client.request<unknown>("GET", `/studio/v1/presets/${idSegment(preset.id, "assistant id")}`, signal);
       const entryId = typeof found === "object" && found !== null && Object.hasOwn(found, "entryId")
         ? (found as { readonly entryId: unknown }).entryId : undefined;
       if (typeof entryId !== "string" || entryId === "") {
@@ -482,7 +482,7 @@ export function remoteGraph<S extends JsonObject = JsonObject>(first: RemoteClie
         if (cursor !== undefined) params.set("before", cursor);
         const metadata = historyMetadata(filter);
         if (metadata !== undefined) params.set("metadata", metadata);
-        const answer = await client.request<{ readonly items?: readonly RemoteCheckpointState[] }>("GET", `/studio/v1/threads/${encodeURIComponent(threadId)}/history?${params.toString()}`,
+        const answer = await client.request<{ readonly items?: readonly RemoteCheckpointState[] }>("GET", `/studio/v1/threads/${idSegment(threadId, "thread_id")}/history?${params.toString()}`,
           effective.signal === undefined ? undefined : { signal: effective.signal });
         // Omega's checkpoint ids only: an item's `native` view carries LangGraph's own, and the checkpoint state's bridge bookkeeping holds the SDK checkpoint's.
         return (answer.items ?? []).map(withoutNativeIds);

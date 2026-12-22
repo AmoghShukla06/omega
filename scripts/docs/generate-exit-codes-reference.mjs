@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1594`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:213`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1596`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:213`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -128,13 +128,13 @@ export const SECTIONS = [
         args: ["contract", "--spec", "agent/omega.agent.json", "--policy", "release"],
         expect: 0,
         says: "Omega agent contract: degraded",
-        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2164`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
+        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2166`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
       },
       {
         args: ["contract", "--spec", "support-desk/omega.agent.json", "--policy", "release"],
         expect: 1,
         says: "ERROR policy.tool_preview_stub $.tools[0]",
-        note: "The release policy fails the scaffold for two reasons, and either one alone exits 1. Its tools are stubs declared in `omega.capabilities.json`, marked `preview` (`packages/core/src/project-capabilities.ts:136`), and the release policy refuses a preview tool with one `policy.tool_preview_stub` error each (`packages/core/src/agent-contract.ts:516`). It also hands off to `human-reviewer`, which no agent implements (`policy.handoff_unresolved`). Stub tools do not fail `omega contract` without `--policy` or with `--policy development`: the same scaffold with its handoff removed exits 0 under both."
+        note: "The release policy fails the scaffold for two reasons, and either one alone exits 1. Its tools are stubs declared in `omega.capabilities.json`, marked `preview` (`packages/core/src/project-capabilities.ts:136`), and the release policy refuses a preview tool with one `policy.tool_preview_stub` error each (`packages/core/src/agent-contract.ts:517`). It also hands off to `human-reviewer`, which no agent implements (`policy.handoff_unresolved`). Stub tools do not fail `omega contract` without `--policy` or with `--policy development`: the same scaffold with its handoff removed exits 0 under both."
       }
     ]
   },
@@ -327,7 +327,7 @@ export const SECTIONS = [
         args: ["worker", "--provider", "opneai", "--max-runs", "1"],
         expect: 2,
         says: 'Unsupported provider: "opneai" (--provider), so nothing was run. Closest: openai.',
-        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7991`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10916-10921`). `omega eval` and the other commands that take `--provider` the same way do the same."
+        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7997`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10922-10927`). `omega eval` and the other commands that take `--provider` the same way do the same."
       },
       {
         args: ["model", "smoke", "--provider", "opneai"],
@@ -357,7 +357,7 @@ export const SECTIONS = [
         args: ["connect", "--provider", "opneai"],
         expect: 2,
         says: "Unsupported vendor 'opneai'.",
-        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:192-196`, `packages/cli/src/connect/setup-provider-flag.ts:59`)."
+        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:193-197`, `packages/cli/src/connect/setup-provider-flag.ts:59`)."
       },
       {
         args: ["setup", "--provider", "openai"],
@@ -381,7 +381,7 @@ export const SECTIONS = [
         args: ["web", "--prot", "0"],
         expect: 2,
         says: "omega web: an unrecognised option (argument 1).",
-        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1710-1711`, `packages/cli/src/unrecognised-option.ts:22-29`)."
+        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1730-1731`, `packages/cli/src/unrecognised-option.ts:22-29`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--input", "hello", "--backend"],
@@ -410,7 +410,7 @@ export const SECTIONS = [
         args: ["chat", "--print", "hello"],
         expect: 1,
         says: "omega chat did not start: unknown flag --print",
-        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:215-223`)."
+        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:217-225`)."
       },
       {
         args: ["chat", "--json", "hello"],
@@ -453,7 +453,7 @@ export const SECTIONS = [
       { args: ["account"], expect: 0, says: "omega account", note: "Bare `omega account` prints its help." },
       { args: ["os", "serve"], expect: 1, says: "omega os serve is not included in the public CLI", note: "The Omega OS daemon is part of the hosted Future AGI product. The other `omega os` subcommands talk to one over `--url` or `OMEGA_OS_URL`." },
       { args: ["personal", "start"], expect: 1, says: "omega personal start is not included in the public CLI", note: "`personal supervise`, service installation/planning, and recovery service flags refuse the same way. `personal health`, `personal recover`, and `personal service uninstall` are in the public CLI." },
-      { args: ["account", "status"], expect: 1, says: "Not signed in", note: "No stored session (`packages/cli/src/account-command.ts:188`). When a server cannot be reached, `account` subcommands exit 2 and name the URL they tried." }
+      { args: ["account", "status"], expect: 1, says: "Not signed in", note: "No stored session (`packages/cli/src/account-command.ts:189`). When a server cannot be reached, `account` subcommands exit 2 and name the URL they tried." }
     ]
   },
   {

@@ -229,6 +229,7 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   let ticks = 0;
   let firedTotal = 0;
   let drainInFlight = false;
+  const workflowDeferralNoticed = new Set<string>();
 
   const writeHeartbeat = (at: number): void => {
     writeBeaconFile(heartbeatPath, { pid, at, tickMs, ticks, firedTotal } satisfies ScheduleDaemonHeartbeat);
@@ -252,6 +253,15 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
           store,
           now: at,
           fire: async (task) => {
+            // A scheduled workflow runs only in a live chat, which checks it against its saved workflows; it is
+            // never sent to the model as prompt text. Throwing keeps it due until a chat surface drains it.
+            if (task.workflow !== undefined) {
+              if (!workflowDeferralNoticed.has(task.id)) {
+                workflowDeferralNoticed.add(task.id);
+                deps.notify?.({ kind: "schedule-fired", at, taskId: task.id, prompt: task.prompt, status: "deferred", detail: "a scheduled workflow runs in an open omega chat; it stays due until one is open" });
+              }
+              throw new Error("scheduled workflow waits for a chat surface");
+            }
             // A scheduled prompt is plain prompt text; one a chat surface would read as a command is not run.
             const refusal = scheduledPromptRefusal(task.prompt);
             if (refusal !== undefined) {

@@ -197,7 +197,9 @@ function checkDreamId(dreamId: unknown): string {
   if (typeof dreamId !== "string" || dreamId.trim().length === 0) {
     throw new RemoteAgentError(400, "invalid_request", "dreamId must be a non-empty string.");
   }
-  return encodeURIComponent(dreamId.trim());
+  const id = dreamId.trim();
+  if (id === "." || id === "..") throw new RemoteAgentError(400, "invalid_request", "dreamId cannot be a dot segment.");
+  return encodeURIComponent(id);
 }
 
 function unwrapReceipt(raw: unknown): RemoteDreamReceipt {

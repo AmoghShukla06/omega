@@ -494,9 +494,9 @@ export function satisfiesOmegaEngine(range: string, omegaVersion: string): boole
   return aPatch >= rPatch;
 }
 
-/** Stable JSON of a normalized manifest — the exact bytes the integrity digest covers. */
+/** Stable JSON of a normalized manifest — the exact bytes the integrity digest covers (see {@link withoutEmptyCommands}). */
 export function normalizedOmegaPluginManifestJson(manifest: OmegaPluginManifest): string {
-  return JSON.stringify(sortKeysDeep(manifest));
+  return JSON.stringify(sortKeysDeep(withoutEmptyCommands(manifest)));
 }
 
 /**
@@ -524,12 +524,12 @@ const sha256 = (value: string): string => createHash("sha256").update(value, "ut
 export function omegaPluginIntegrity(
   manifest: OmegaPluginManifest,
   files: readonly OmegaPluginFileDigest[],
-  options: { readonly legacyDigest?: boolean; readonly dependencies?: OmegaPluginDependencyDigest } = {}
+  options: { readonly legacyDigest?: boolean; readonly dependencies?: OmegaPluginDependencyDigest; /** Hash an empty `commands` list too, as some builds did: only to check a record, never for a new one. */ readonly emptyCommands?: boolean } = {}
 ): OmegaPluginIntegrity {
   const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path));
   const legacyDigest = options.legacyDigest === true;
   const dependencies = Object.hasOwn(options, "dependencies") ? options.dependencies : undefined;
-  const manifestSha256 = sha256(legacyDigest ? legacyNormalizedOmegaPluginManifestJson(manifest) : normalizedOmegaPluginManifestJson(manifest));
+  const manifestSha256 = sha256(legacyDigest ? legacyNormalizedOmegaPluginManifestJson(manifest) : Object.hasOwn(options, "emptyCommands") && options.emptyCommands === true ? JSON.stringify(sortKeysDeep(manifest)) : normalizedOmegaPluginManifestJson(manifest));
   const filesSha256 = sha256(sorted.map((f) => `${f.path}\u0000${f.bytes}\u0000${f.sha256}`).join("\n"));
   return {
     algorithm: "sha256",
@@ -552,4 +552,14 @@ export function resolveOmegaPluginPlaceholders(
     if (token === "pluginRoot") return context.pluginRoot;
     return context.config[token.slice("config:".length)] ?? "";
   });
+}
+
+/**
+ * The manifest as {@link normalizedOmegaPluginManifestJson} writes it. Approvals are stored as that digest, so a
+ * contribution point added after `digest: 2` is left out while it is empty: a plugin that does not use it keeps the
+ * digest it was approved with.
+ */
+function withoutEmptyCommands(manifest: OmegaPluginManifest): unknown {
+  const { commands, ...contributes } = manifest.contributes;
+  return (commands ?? []).length === 0 ? { ...manifest, contributes } : manifest;
 }

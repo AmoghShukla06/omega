@@ -68,8 +68,12 @@ afterEach(async () => {
   host.remove();
 });
 
-async function show(memberId: string): Promise<void> {
-  const state = new SocietyScreenModel().setItems(FRAMES).at(FRAMES.length);
+async function show(
+  memberId: string,
+  frames: StudioSocietyFrame[] = FRAMES,
+  position = frames.length,
+): Promise<void> {
+  const state = new SocietyScreenModel().setItems(frames).at(position);
   await act(async () =>
     root.render(
       <SocietyPanel
@@ -77,7 +81,7 @@ async function show(memberId: string): Promise<void> {
         fold={state.fold}
         board={state.board}
         boardMembers={state.boardMembers}
-        position={FRAMES.length}
+        position={position}
         tab={undefined}
         selectTab={() => undefined}
         close={() => undefined}
@@ -101,17 +105,72 @@ async function writeNote(text: string): Promise<void> {
 }
 
 describe("the Society panel's member controls", () => {
-  it("sends the member's task id for Pause, Resume, Stop and Steer", async () => {
+  it("sends the member's task id and its society for Pause, Resume, Stop and Steer", async () => {
     await show("cy");
     expect(host.querySelector('[data-testid="society-control-reason"]')).toBeNull();
     for (const action of ["pause", "resume", "stop"]) await click(action);
     await writeNote("Read the terms");
     await click("steer");
     expect(api.societyMemberControl.mock.calls).toEqual([
-      ["run-1", "root:member-task:1", { action: "pause" }],
-      ["run-1", "root:member-task:1", { action: "resume" }],
-      ["run-1", "root:member-task:1", { action: "stop" }],
-      ["run-1", "root:member-task:1", { action: "steer", note: "Read the terms" }],
+      ["run-1", "root:member-task:1", { action: "pause", society: "s1" }],
+      ["run-1", "root:member-task:1", { action: "resume", society: "s1" }],
+      ["run-1", "root:member-task:1", { action: "stop", society: "s1" }],
+      ["run-1", "root:member-task:1", { action: "steer", note: "Read the terms", society: "s1" }],
+    ]);
+  });
+
+  it("names the society on screen when two societies of the run share the task id", async () => {
+    const both = [...FRAMES, ...FRAMES.map((frame) => ({ ...frame, society: "s2" }))];
+    await show("cy", both);
+    await click("stop");
+    // Scrubbed back to the first society, the same button names that one.
+    await show("cy", both, FRAMES.length);
+    await click("stop");
+    expect(api.societyMemberControl.mock.calls).toEqual([
+      ["run-1", "root:member-task:1", { action: "stop", society: "s2" }],
+      ["run-1", "root:member-task:1", { action: "stop", society: "s1" }],
+    ]);
+  });
+
+  it("clears a half-typed steer note when the screen moves to another society or member, and keeps it otherwise", async () => {
+    const both = [...FRAMES, ...FRAMES.map((frame) => ({ ...frame, society: "s2" }))];
+    const note = () => host.querySelector("input")!.value;
+    await show("cy", both, FRAMES.length);
+    await writeNote("only for s1");
+    await show("cy", FRAMES);
+    expect(note()).toBe("only for s1");
+    await show("cy", both);
+    expect(note()).toBe("");
+    await writeNote("only for cy");
+    await show("dee", both);
+    expect(note()).toBe("");
+    expect(api.societyMemberControl).not.toHaveBeenCalled();
+  });
+
+  it("keeps the society and the task id of one society while the frames of two interleave", async () => {
+    const task = (society: string, frame: number, taskId: string): StudioSocietyFrame =>
+      ({
+        ...FRAMES[1]!,
+        society,
+        frame,
+        sequence: frame,
+        metadata: { memberId: "cy", subtaskId: taskId, taskId, objective: taskId },
+      }) as StudioSocietyFrame;
+    const mixed = [
+      FRAMES[0]!,
+      { ...FRAMES[0]!, society: "s2" },
+      task("s1", 2, "root:member-task:1"),
+      task("s2", 2, "root:member-task:2"),
+      task("s1", 3, "root:member-task:3"),
+    ];
+    for (const position of [3, 4, 5]) {
+      await show("cy", mixed, position);
+      await click("stop");
+    }
+    expect(api.societyMemberControl.mock.calls).toEqual([
+      ["run-1", "root:member-task:1", { action: "stop", society: "s1" }],
+      ["run-1", "root:member-task:2", { action: "stop", society: "s2" }],
+      ["run-1", "root:member-task:3", { action: "stop", society: "s1" }],
     ]);
   });
 

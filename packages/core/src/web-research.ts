@@ -34,13 +34,26 @@ import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
 import { pdfConnector } from "@omega/memory/ingest";
-import { isPublicIpAddress, normalizeUrlHostname } from "./ip-address-policy.js";
+import { isIpAddressInCidrs, isPublicIpAddress, normalizeUrlHostname } from "./ip-address-policy.js";
+import { envProxyFetch, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
 import type { JsonObject, JsonValue, ToolDefinition, ToolExecutionContext } from "./types.js";
 import { linkedResults, resultRecords } from "./web-search-results.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { DEFAULT_WEB_SEARCH_RETRIES, DEFAULT_WEB_SEARCH_RETRY_DELAY_MS, searchWithRetry, WebSearchAttemptsError } from "./web-search-retry.js";
 
 export const OMEGA_WEB_RESEARCH_PROTOCOL = "omega-web-research/v0" as const;
+/** Stable machine-readable contract for `web_fetch` and each `web_fetch_many` result. */
+export const OMEGA_WEB_FETCH_RESPONSE_PROTOCOL = "omega-web-fetch/v1" as const;
+/** The stable `code` of a failed `web_fetch` result. */
+export type WebFetchErrorCode =
+  | "invalid_url" | "invalid_query" | "invalid_batch"
+  | "fetch_failed" | "structured_error_document";
+/** The protocol of a saved `web_fetch` page artifact. */
 export const OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL = "omega-web-fetch-artifact/v1" as const;
+/** The protocol of a {@link WebFetchHint}. */
+export const OMEGA_WEB_FETCH_HINT_PROTOCOL = "omega-web-fetch-hint/v1" as const;
+/** Honest default identity for the native web_fetch transport. */
+export const DEFAULT_WEB_FETCH_USER_AGENT = "OmegaBot/1.0 (+https://docs.futureagi.com/)" as const;
+const WEB_FETCH_USER_AGENT_MAX_LENGTH = 256;
 /** Encoded artifacts above this on-disk bound stay preview-only instead of consuming workspace disk. */
 export const WEB_FETCH_ARTIFACT_MAX_BYTES = 8 * 1024 * 1024;
 /** No HTTP response body may cross this source-byte boundary. */
@@ -57,6 +70,33 @@ export const WEB_FETCH_ARTIFACT_MAX_UNIQUE = 256;
 export const WEB_FETCH_BATCH_MAX_REQUESTS = 32;
 /** Bound network amplification while avoiding one model round trip per collection item. */
 export const WEB_FETCH_BATCH_CONCURRENCY = 8;
+/** Environment variable that names private/fake-IP ranges permitted by `web_fetch`. */
+export const OMEGA_WEB_FETCH_ALLOW_CIDRS_ENV = "OMEGA_WEB_FETCH_ALLOW_CIDRS";
+const WEB_FETCH_ALLOW_CIDR_CONFIG_HINT = "OMEGA_WEB_FETCH_ALLOW_CIDRS (or chat.webFetch.allowCidrs)";
+
+function configuredWebFetchCidrs(env: NodeJS.ProcessEnv, configured: readonly string[] | undefined): readonly string[] {
+  const fromEnv = env[OMEGA_WEB_FETCH_ALLOW_CIDRS_ENV]
+    ?.split(/[\s,]+/u)
+    .map((cidr) => cidr.trim())
+    .filter((cidr) => cidr.length > 0) ?? [];
+  return [...new Set([...(configured ?? []), ...fromEnv])];
+}
+
+function webFetchAddressIsAllowed(address: string, cidrs: readonly string[]): boolean {
+  return isPublicIpAddress(address) || isIpAddressInCidrs(address, cidrs);
+}
+
+const NON_PUBLIC_DNS_REFUSAL = `Refusing a web destination whose DNS includes a non-public address. Set ${WEB_FETCH_ALLOW_CIDR_CONFIG_HINT} to a narrow CIDR range only when this deployment requires it.`;
+
+function nonPublicWebFetchRefusal(setting: string): string {
+  return `Refusing a non-public web destination. Set ${WEB_FETCH_ALLOW_CIDR_CONFIG_HINT} to a narrow CIDR range only when this deployment requires it (for example, ${setting}).`;
+}
+
+function isBlockedWebFetchHostname(hostname: string): boolean {
+  return hostname === "localhost" || hostname.endsWith(".localhost") ||
+    hostname === "metadata" || hostname === "metadata.google.internal" || hostname === "metadata.goog" ||
+    hostname === "instance-data" || hostname === "instance-data.ec2.internal";
+}
 
 // ---------------------------------------------------------------------------
 // Result shapes
@@ -72,6 +112,27 @@ export interface WebSearchResult {
   readonly age?: string;
 }
 
+/** Why a programmatic read is incomplete and should be continued in the interactive browser. */
+export type WebFetchHintKind = "javascript-shell" | "consent-wall" | "anti-bot-challenge";
+/** A programmatic read that is incomplete, with why and what to do next in the interactive browser. */
+export interface WebFetchHint extends JsonObject {
+  readonly protocol: typeof OMEGA_WEB_FETCH_HINT_PROTOCOL;
+  readonly kind: WebFetchHintKind;
+  readonly browserRecommended: true;
+  readonly reason: string;
+  readonly nextAction: string;
+}
+
+/** Options passed to an optional browser fallback for a diagnosed interactive page. */
+export interface WebFetchBrowserOpenOptions {
+  readonly maxChars?: number;
+  readonly signal?: AbortSignal;
+  readonly hintKind?: WebFetchHintKind;
+}
+
+/** Browser result seam kept structural so core does not depend on the optional browser package. */
+export type WebFetchBrowserOpen = (url: string, options?: WebFetchBrowserOpenOptions) => Promise<WebPage>;
+
 /** A fetched page reduced to text the agent can read ("reading the related work"). */
 export interface WebPage {
   readonly url: string;
@@ -81,6 +142,10 @@ export interface WebPage {
   readonly truncated: boolean;
   /** Transport media type, when the server supplied one. */
   readonly contentType?: string;
+  /** How the text was obtained; absent on older/custom ports. */
+  readonly retrievalPath?: "programmatic" | "browser";
+  /** A programmatic read diagnosed a page that needs browser state or interaction. */
+  readonly hint?: WebFetchHint;
   /** Page accounting for extracted PDFs. Omitted for ordinary text/HTML responses. */
   readonly pageCount?: number;
   readonly droppedPageCount?: number;
@@ -455,6 +520,68 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
+const WEB_FETCH_CONSENT_MARKER = /(?:cookie\s+(?:consent|policy|settings?)|privacy\s+(?:preferences?|choices?)|accept\s+(?:all|cookies?)|reject\s+(?:all|non[- ]essential)|manage\s+(?:cookies?|consent)|onetrust|cookiebot|didomi|quantcast|usercentrics|trustarc|iubenda)/iu;
+const WEB_FETCH_CHALLENGE_MARKER = /(?:captcha|recaptcha|hcaptcha|verify\s+(?:you(?:'re| are)\s+)?human|checking\s+your\s+browser|unusual\s+traffic|access\s+denied|enable\s+(?:javascript|cookies)\s+to\s+continue|cf[-_]?challenge|challenge[-_]?platform)/iu;
+const WEB_FETCH_APP_SHELL_MARKER = /<(?:div|main|body)[^>]*(?:id|class)=["'][^"']*(?:app|root|next|svelte)[^"']*["'][^>]*>/iu;
+
+function webFetchHint(
+  kind: WebFetchHintKind,
+  reason: string,
+  nextAction: string,
+): WebFetchHint {
+  return {
+    protocol: OMEGA_WEB_FETCH_HINT_PROTOCOL,
+    kind,
+    browserRecommended: true,
+    reason,
+    nextAction,
+  };
+}
+
+/** Diagnose a successful HTTP response that did not contain the page the user asked to read. */
+export function diagnoseWebFetchPage(page: Pick<WebPage, "contentType" | "rawBody" | "text" | "title">): WebFetchHint | undefined {
+  const contentType = String(page.contentType ?? "").toLowerCase();
+  const rawBody = page.rawBody ?? "";
+  const text = page.text.trim();
+  const visibleSource = `${page.title}\n${text}`;
+  const html = contentType.includes("html") || /<html\b|<body\b|<script\b/iu.test(rawBody);
+
+  if (html && WEB_FETCH_CHALLENGE_MARKER.test(visibleSource) && text.length <= 4_000) {
+    return webFetchHint(
+      "anti-bot-challenge",
+      "The response looks like an anti-bot or CAPTCHA interstitial rather than the requested page.",
+      "Use another authoritative source. The interactive browser may settle a managed challenge, but never bypass a CAPTCHA or unusual-traffic check.",
+    );
+  }
+
+  const consentFramework = WEB_FETCH_CONSENT_MARKER.test(visibleSource) ||
+    /(?:onetrust|didomi|quantcast|cookiebot|usercentrics|trustarc|iubenda)/iu.test(rawBody);
+  const consentWall = consentFramework && (
+    text.length <= 2_000 ||
+    /(?:role=["']dialog|aria-modal=["']true|(?:cookie|consent|privacy)[-_](?:banner|modal|dialog))/iu.test(rawBody)
+  );
+  if (html && consentWall) {
+    return webFetchHint(
+      "consent-wall",
+      "The response is dominated by a cookie or privacy-consent wall, so the page content may be hidden until a choice is made.",
+      "Use the interactive browser, inspect the consent dialog, and choose Reject non-essential or Manage preferences when available. Do not accept optional tracking unless the user asked.",
+    );
+  }
+
+  const scriptShell = html && rawBody.length > 0 &&
+    /<script\b[^>]*\bsrc\s*=/iu.test(rawBody) &&
+    (text.length <= 160 || WEB_FETCH_APP_SHELL_MARKER.test(rawBody) && text.length <= 500);
+  if (scriptShell) {
+    return webFetchHint(
+      "javascript-shell",
+      "The response is an application shell with little or no rendered page text; JavaScript is required to load the content.",
+      "Re-read the URL with the interactive browser so JavaScript can render the page, then inspect the resulting text and controls.",
+    );
+  }
+
+  return undefined;
+}
+
 /**
  * The page-reading half of foraging, over plain HTTP.
  *
@@ -483,6 +610,10 @@ export function createHttpWebFetchPort(options: {
   readonly userAgent?: string;
   /** Maximum redirects for the native transport. Clamped to a hard ceiling of ten. */
   readonly maxRedirects?: number;
+  /** Environment used for proxy and scoped private-network configuration. Defaults to process.env. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** Additional private/fake-IP CIDRs allowed without disabling the public-address guard. */
+  readonly allowCidrs?: readonly string[];
   /**
    * LOCAL TESTING ONLY. Allows native requests to loopback/private destinations while retaining
    * DNS pinning and redirect bounds. Never enable this for agent-controlled URLs.
@@ -492,8 +623,19 @@ export function createHttpWebFetchPort(options: {
   readonly dnsLookupImpl?: WebFetchDnsLookup;
   /** @internal Trusted test seam for proving the selected address is the connection address. */
   readonly nativeRequestImpl?: NativeWebFetchRequest;
+  /** Optional interactive-browser fallback for JavaScript, consent, or challenge pages. */
+  readonly browserOpen?: WebFetchBrowserOpen;
 } = {}): WebFetchPort {
-  const userAgent = options.userAgent ?? "OmegaBot/1.0 (+https://docs.futureagi.com/)";
+  const userAgent = options.userAgent ?? DEFAULT_WEB_FETCH_USER_AGENT;
+  if (
+    userAgent.length === 0 ||
+    userAgent.length > WEB_FETCH_USER_AGENT_MAX_LENGTH ||
+    !/^[\x20-\x7e]+$/u.test(userAgent)
+  ) {
+    throw new TypeError("createHttpWebFetchPort: userAgent must be 1 to 256 printable ASCII characters.");
+  }
+  const environment = options.env ?? process.env;
+  const allowCidrs = configuredWebFetchCidrs(environment, options.allowCidrs);
   const headers = {
     Accept: "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.9,*/*;q=0.8",
     // Keep the streamed byte limit meaningful without adding an unbounded decompression stage.
@@ -521,6 +663,8 @@ export function createHttpWebFetchPort(options: {
           signal: requestSignal,
           maxRedirects,
           allowPrivateNetwork: options.allowPrivateNetworkForTesting === true,
+          allowCidrs,
+          proxyEnv: environment,
           lookup: options.dnsLookupImpl ?? defaultWebFetchDnsLookup,
           request: options.nativeRequestImpl ?? performNativeWebRequest
         });
@@ -572,6 +716,7 @@ export function createHttpWebFetchPort(options: {
           text: preview.text,
           truncated: preview.truncated,
           contentType: contentType ?? "application/pdf",
+          retrievalPath: "programmatic",
           pageCount: parsed.segments.length + parsed.dropped.length,
           droppedPageCount: parsed.dropped.length,
           rawBytes: bytes
@@ -584,14 +729,26 @@ export function createHttpWebFetchPort(options: {
       }
       const body = new TextDecoder().decode(bytes);
       const text = htmlToText(body);
-      return {
+      const title = extractTitle(body, responseUrl);
+      const page: WebPage = {
         url: responseUrl,
-        title: extractTitle(body, responseUrl),
+        title,
         text: text.slice(0, maxChars),
         truncated: text.length > maxChars,
+        retrievalPath: "programmatic",
         ...(contentType !== undefined ? { contentType } : {}),
         rawBody: body
       };
+      const hint = diagnoseWebFetchPage(page);
+      if (hint !== undefined && options.browserOpen !== undefined) {
+        try {
+          const browserPage = await options.browserOpen(responseUrl, { maxChars, signal: requestSignal, hintKind: hint.kind });
+          return { ...browserPage, retrievalPath: "browser", ...(browserPage.hint === undefined ? { hint } : {}) };
+        } catch {
+          // Keep the diagnostic programmatic result when the optional browser fallback is unavailable.
+        }
+      }
+      return { ...page, ...(hint !== undefined ? { hint } : {}) };
     }
   };
 }
@@ -620,6 +777,8 @@ interface NativeWebFetchOptions {
   readonly signal: AbortSignal;
   readonly maxRedirects: number;
   readonly allowPrivateNetwork: boolean;
+  readonly allowCidrs: readonly string[];
+  readonly proxyEnv: NodeJS.ProcessEnv;
   readonly lookup: WebFetchDnsLookup;
   readonly request: NativeWebFetchRequest;
 }
@@ -657,32 +816,60 @@ async function fetchNativeWebPage(
     }
     seen.add(loopKey);
 
-    const destinations = await resolveWebFetchDestinations(
-      current,
-      options.lookup,
-      options.signal,
-      options.allowPrivateNetwork
-    );
+    const proxyUrl = resolveEnvProxyUrl(current, options.proxyEnv);
     let response: FetchLikeResponse | undefined;
     let lastConnectionError: unknown;
-    for (const destination of destinations) {
-      try {
-        response = await options.request({
-          url: current,
-          address: destination.address,
-          family: destination.family,
-          headers: { ...options.headers, Host: current.host },
-          signal: options.signal,
-          ...(destination.servername !== undefined ? { servername: destination.servername } : {})
-        });
-        break;
-      } catch (error) {
-        if (options.signal.aborted) throw options.signal.reason ?? error;
-        lastConnectionError = error;
+    if (proxyUrl !== undefined) {
+      // The proxy reaches the target, so a name only the proxy can resolve (no local DNS, or a split
+      // horizon) goes to it. A name that does resolve here meets the same address rule as a direct
+      // fetch: a public-looking name pointing at loopback or a private network needs a matching CIDR
+      // opt-in, as fake-IP DNS does. Loopback and metadata hostnames and private literals are refused.
+      const hostname = normalizeUrlHostname(current.hostname);
+      const literalFamily = isIP(hostname);
+      if (isBlockedWebFetchHostname(hostname)) {
+        throw new Error("Refusing a localhost or metadata web destination.");
       }
-    }
-    if (response === undefined) {
-      throw lastConnectionError ?? new Error("Web destination had no reachable validated address.");
+      if ((literalFamily === 4 || literalFamily === 6) && !options.allowPrivateNetwork && !webFetchAddressIsAllowed(hostname, options.allowCidrs)) {
+        throw new Error(nonPublicWebFetchRefusal("198.18.0.0/15"));
+      }
+      if (literalFamily === 0 && !options.allowPrivateNetwork) {
+        const answers = await awaitWithAbort(options.lookup(hostname), options.signal).catch(() => undefined);
+        if (answers?.some((answer) => !webFetchAddressIsAllowed(answer.address, options.allowCidrs)) === true) {
+          throw new Error(NON_PUBLIC_DNS_REFUSAL);
+        }
+      }
+      response = await envProxyFetch(current.href, {
+        headers: { ...options.headers, Host: current.host },
+        redirect: "manual",
+        signal: options.signal
+      }, { env: options.proxyEnv });
+    } else {
+      const destinations = await resolveWebFetchDestinations(
+        current,
+        options.lookup,
+        options.signal,
+        options.allowPrivateNetwork,
+        options.allowCidrs
+      );
+      for (const destination of destinations) {
+        try {
+          response = await options.request({
+            url: current,
+            address: destination.address,
+            family: destination.family,
+            headers: { ...options.headers, Host: current.host },
+            signal: options.signal,
+            ...(destination.servername !== undefined ? { servername: destination.servername } : {})
+          });
+          break;
+        } catch (error) {
+          if (options.signal.aborted) throw options.signal.reason ?? error;
+          lastConnectionError = error;
+        }
+      }
+      if (response === undefined) {
+        throw lastConnectionError ?? new Error("Web destination had no reachable validated address.");
+      }
     }
     const location = response.headers?.get("location");
     if (!WEB_FETCH_REDIRECT_STATUSES.has(response.status) || location === null || location === undefined) {
@@ -718,18 +905,19 @@ async function resolveWebFetchDestinations(
   url: URL,
   lookup: WebFetchDnsLookup,
   signal: AbortSignal,
-  allowPrivateNetwork: boolean
+  allowPrivateNetwork: boolean,
+  allowCidrs: readonly string[]
 ): Promise<readonly (WebFetchDnsAddress & { readonly servername?: string })[]> {
   const hostname = normalizeUrlHostname(url.hostname);
   const literalFamily = isIP(hostname);
   if (literalFamily === 4 || literalFamily === 6) {
-    if (!allowPrivateNetwork && !isPublicIpAddress(hostname)) {
-      throw new Error("Refusing a non-public web destination.");
+    if (!allowPrivateNetwork && !webFetchAddressIsAllowed(hostname, allowCidrs)) {
+      throw new Error(nonPublicWebFetchRefusal("198.18.0.0/15"));
     }
     return [{ address: hostname, family: literalFamily }];
   }
-  if (hostname === "localhost" || hostname.endsWith(".localhost")) {
-    if (!allowPrivateNetwork) throw new Error("Refusing a localhost web destination.");
+  if (isBlockedWebFetchHostname(hostname)) {
+    throw new Error("Refusing a localhost or metadata web destination. Set OMEGA_WEB_FETCH_ALLOW_CIDRS only for an explicit IP range; named metadata and localhost hosts remain blocked.");
   }
 
   const answers = await awaitWithAbort(lookup(hostname), signal);
@@ -743,10 +931,10 @@ async function resolveWebFetchDestinations(
     if (isIP(answer.address) !== answer.family) {
       throw new Error("Web destination DNS returned an invalid address.");
     }
-    if (!allowPrivateNetwork && !isPublicIpAddress(answer.address)) {
+    if (!allowPrivateNetwork && !webFetchAddressIsAllowed(answer.address, allowCidrs)) {
       // Reject the complete answer set, not merely the selected address. Otherwise a mixed DNS
       // response can be reordered into a private connection by retries or address-family fallback.
-      throw new Error("Refusing a web destination whose DNS includes a non-public address.");
+      throw new Error(NON_PUBLIC_DNS_REFUSAL);
     }
   }
   return answers.map((answer) => ({ ...answer, servername: hostname }));
@@ -1328,14 +1516,38 @@ async function executeWebFetchRequest(options: {
 }): Promise<JsonObject> {
   const url = typeof declaredField(options.input, "url") === "string" ? String(declaredField(options.input, "url")) : ""; // the request's own fields or its class's, never Object.prototype's
   if (!/^https?:\/\//i.test(url)) {
-    return { ok: false, error: `${options.label}: 'url' must be an absolute http(s) URL.` };
+    return {
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+      ok: false,
+      code: "invalid_url",
+      error: `${options.label}: 'url' must be an absolute http(s) URL.`
+    };
+  }
+  try {
+    new URL(url);
+  } catch {
+    return {
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+      ok: false,
+      code: "invalid_url",
+      error: `${options.label}: 'url' must be an absolute http(s) URL.`
+    };
   }
   const maxChars = typeof declaredField(options.input, "maxChars") === "number"
     ? Number(declaredField(options.input, "maxChars"))
     : options.defaultMaxChars;
   let requestUrl: string | undefined;
   try {
-    requestUrl = webFetchRequestUrl(url, declaredField(options.input, "query"));
+    try {
+      requestUrl = webFetchRequestUrl(url, declaredField(options.input, "query"));
+    } catch (err) {
+      return {
+        protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+        ok: false,
+        code: "invalid_query",
+        error: `${options.label}: ${err instanceof Error ? err.message : String(err)}`
+      };
+    }
     const startedAt = Date.now();
     const page = await withWebDeadline(
       options.port.fetchPage(requestUrl, { maxChars }),
@@ -1348,7 +1560,9 @@ async function executeWebFetchRequest(options: {
       : await options.materialize(page, options.context, remainingMs);
     if (structuredWebFetchError(page)) {
       return {
+        protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
         ok: false,
+        code: "structured_error_document",
         error: `${options.label} returned a structured API error document; correct the request before using it as evidence.`,
         backend: options.port.id,
         requestUrl,
@@ -1356,11 +1570,14 @@ async function executeWebFetchRequest(options: {
         title: page.title,
         truncated: page.truncated,
         text: page.text,
+        ...(page.retrievalPath !== undefined ? { retrievalPath: page.retrievalPath } : {}),
+        ...(page.hint !== undefined ? { hint: page.hint } : {}),
         ...(page.contentType !== undefined ? { contentType: page.contentType } : {}),
         ...(artifact !== undefined ? { artifact } : {}),
       };
     }
     return {
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
       ok: true,
       backend: options.port.id,
       requestUrl,
@@ -1368,6 +1585,8 @@ async function executeWebFetchRequest(options: {
       title: page.title,
       truncated: page.truncated,
       text: page.text,
+      ...(page.retrievalPath !== undefined ? { retrievalPath: page.retrievalPath } : {}),
+      ...(page.hint !== undefined ? { hint: page.hint } : {}),
       ...(page.contentType !== undefined ? { contentType: page.contentType } : {}),
       ...(page.pageCount !== undefined ? { pageCount: page.pageCount } : {}),
       ...(page.droppedPageCount !== undefined ? { droppedPageCount: page.droppedPageCount } : {}),
@@ -1375,7 +1594,9 @@ async function executeWebFetchRequest(options: {
     };
   } catch (err) {
     return {
+      protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
       ok: false,
+      code: "fetch_failed",
       error: `${options.label} failed: ${err instanceof Error ? err.message : String(err)}`,
       ...(requestUrl !== undefined ? { requestUrl } : {}),
     };
@@ -1396,7 +1617,8 @@ export function createWebFetchTool(port: WebFetchPort, opts?: WebFetchToolOption
     description:
       "Fetch and read a web page or text-based PDF (after web_search picks a promising result, or for a known URL). " +
       "Returns readable text, with page markers for PDFs, so you can extract the specific fact you were missing. If the page answers with " +
-      "an anti-bot wall instead of content, do not retry the same URL repeatedly. Treat search snippets only as routing metadata, " +
+      "an anti-bot wall instead of content, do not retry the same URL repeatedly. When a JavaScript shell, consent wall, or challenge is detected, " +
+      "the result includes a structured browser hint and automatically uses the interactive browser when this surface provides one. Treat search snippets only as routing metadata, " +
       "then open one different candidate or source before using its content as evidence. web_fetch also saves the complete response in a " +
       "content-addressed workspace artifact and returns its path (binary artifacts are base64 as labeled); analyze that file locally " +
       "instead of fetching the same endpoint again. For parameterized APIs, pass the base URL plus the structured `query` object so the host " +
@@ -1476,7 +1698,9 @@ export function createWebFetchManyTool(port: WebFetchPort, opts?: WebFetchToolOp
       const requests = declaredField(input, "requests"); // never Object.prototype.requests
       if (!Array.isArray(requests) || requests.length < 1 || requests.length > WEB_FETCH_BATCH_MAX_REQUESTS) {
         return {
+          protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
           ok: false,
+          code: "invalid_batch",
           error: `web_fetch_many: 'requests' must contain 1-${WEB_FETCH_BATCH_MAX_REQUESTS} request objects.`,
         };
       }
@@ -1499,7 +1723,12 @@ export function createWebFetchManyTool(port: WebFetchPort, opts?: WebFetchToolOp
                 defaultMaxChars: 1200,
                 materialize,
               })
-            : { ok: false, error: `web_fetch_many[${index}]: request must be an object.` };
+            : {
+                protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
+                ok: false,
+                code: "invalid_batch",
+                error: `web_fetch_many[${index}]: request must be an object.`,
+              };
         }
       };
       await Promise.all(
@@ -1510,6 +1739,7 @@ export function createWebFetchManyTool(port: WebFetchPort, opts?: WebFetchToolOp
       );
       const succeeded = results.filter((result) => result["ok"] === true).length;
       return {
+        protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL,
         ok: succeeded === results.length,
         complete: succeeded === results.length,
         requested: results.length,

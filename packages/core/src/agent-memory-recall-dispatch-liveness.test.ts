@@ -1,6 +1,6 @@
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileMemoryStore, InMemoryMemoryStore } from "@omega/memory/stores";
 import { createAgentMemoryRecall } from "./agent-memory-recall.js";
@@ -19,14 +19,16 @@ const hooks = vi.hoisted(() => ({
   held: false,
   released: undefined as undefined | (() => void)
 }));
+// By its name: the store reaches the lease through the directory it holds open, so its path is not always the one below.
+const isLease = (entry: unknown): boolean => hooks.path !== "" && basename(String(entry)) === basename(hooks.path);
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return { ...actual, async symlink(...args: Parameters<typeof actual.symlink>) {
     await actual.symlink(...args);
-    if (String(args[1]) === hooks.path) hooks.held = true;
+    if (isLease(args[1])) hooks.held = true;
   }, async unlink(...args: Parameters<typeof actual.unlink>) {
     await actual.unlink(...args);
-    if (String(args[0]) === hooks.path) {
+    if (isLease(args[0])) {
       hooks.held = false;
       const released = hooks.released;
       hooks.released = undefined;
