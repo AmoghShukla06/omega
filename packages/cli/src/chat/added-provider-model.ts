@@ -85,3 +85,19 @@ export function addedProviderChoices(model: string | undefined, env: NodeJS.Proc
   const listing = model === undefined ? [] : providers.filter((provider) => provider.models.includes(model));
   return { ids: (listing.length > 0 ? listing : providers).map((provider) => provider.id), listsModel: listing.length > 0 };
 }
+
+/**
+ * What a launch that names no backend says about the providers the user added, with the command that uses the first:
+ * they are connected, so "no model is connected" would be false. `flags` follow the backend in that command. Undefined
+ * when none was added.
+ */
+export function addedProviderHint(flags: string, env: NodeJS.ProcessEnv): string | undefined {
+  const ids = addedProviderChoices(undefined, env)?.ids;
+  if (ids === undefined) return undefined;
+  const named = ids.length === 1 ? `the provider ${ids[0]}` : `providers (${shortList(ids)})`;
+  return `You added ${named}: run \`omega chat --backend ${ids[0]}${flags}\` to use ${ids.length === 1 ? "it" : "the first"}.`;
+}
+
+function shortList(ids: readonly string[]): string {
+  return ids.length <= 5 ? ids.join(", ") : `${ids.slice(0, 5).join(", ")} and ${ids.length - 5} more`;
+}

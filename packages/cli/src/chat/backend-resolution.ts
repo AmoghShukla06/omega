@@ -485,6 +485,8 @@ export async function resolveChatBackend(
             message: `--model auto could not use configured vendor "${autoVendor}": ${autoResolution.reason}`
           };
         }
+        const addedAuto = addedProviderHint(" --model auto", io.env ?? process.env);
+        if (addedAuto !== undefined) return { ok: false, message: `${AUTO_MODEL_WITHOUT_BACKEND} ${addedAuto}` };
         return {
           ok: false,
           message: "--model auto requires a configured vendor, and none is connected. Run `omega login <vendor> --api-key` (or set a provider API key env var), or omit --model to use the offline echo fallback."
@@ -498,11 +500,14 @@ export async function resolveChatBackend(
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
       const envKeyVar = envKey !== undefined ? vendorEnvApiKey(envKey, io.env ?? process.env)?.envVar : undefined;
-      const refusal = keylessScriptRefusal(io, args, options?.keylessScriptRefusal, requestedModel, stored ?? envKey);
+      const addedHint = stored === undefined ? addedProviderHint("", io.env ?? process.env) : undefined;
+      const refusal = keylessScriptRefusal(io, args, options?.keylessScriptRefusal, requestedModel, stored ?? envKey, addedHint);
       if (refusal !== undefined) return { ok: false, message: refusal };
       const notice =
         stored !== undefined
           ? storedCredentialFallbackNotice(stored)
+          : addedHint !== undefined
+          ? `Using offline echo (no --backend given). ${addedHint}`
           : envKey !== undefined
             ? envKeyFallbackNotice(envKey, envKeyVar)
             : KEYLESS_FALLBACK_NOTICE;
@@ -640,10 +645,11 @@ function keylessScriptRefusal(
   args: readonly string[],
   refuse: boolean | undefined,
   requestedModel: string | undefined,
-  configuredVendor: ConnectVendor | undefined,
+  configuredVendor: ConnectVendor | undefined, addedHint?: string,
 ): string | undefined {
   if (refuse !== true || requestedModel !== undefined) return undefined;
   if (io.oneShot !== true && !hasFlag(args, "--json")) return undefined;
+  if (addedHint !== undefined) return `No backend was selected, so this non-interactive run was not sent. ${addedHint}`;
   return configuredVendor === undefined
     ? KEYLESS_FALLBACK_SCRIPT_NOTICE
     : `No backend was selected, so this non-interactive run was not sent. Run \`omega chat --backend ${configuredVendor}\` to use the configured credential.`;
@@ -658,7 +664,7 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { resolveExplicitMaxRetries } from "./retry-policy.js";
-import { addedProviderChoices, addedProviderModelArgs } from "./added-provider-model.js";
+import { addedProviderChoices, addedProviderHint, addedProviderModelArgs } from "./added-provider-model.js";
 
 /** {@link formatModelWithoutBackendMessage} for someone who added a provider: it is named, with the flags that use it. */
 function addedProviderModelMessage(model: string, env: NodeJS.ProcessEnv | undefined): string | undefined {
@@ -667,3 +673,6 @@ function addedProviderModelMessage(model: string, env: NodeJS.ProcessEnv | undef
   const have = choices.listsModel ? `Listed by: ${choices.ids.join(", ")}.` : `Providers you added: ${choices.ids.join(", ")}.`;
   return `--model ${model} names no backend, and none is selected. ${have} Pass --backend ${choices.ids[0]} --model ${model}.`;
 }
+
+/** The refusal for `--model auto` when the only providers are ones the user added: it opens with this, then names them. */
+const AUTO_MODEL_WITHOUT_BACKEND = "--model auto names no backend, and none is selected.";

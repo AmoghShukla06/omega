@@ -177,6 +177,7 @@ export const CHAT_MODEL_CHOICE_HELP: readonly string[] = [
   "you added (omega providers add) as the vendor, it is used over a saved backend too. With neither,",
   "a readable Vertex AI service-account key (OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA or GOOGLE_APPLICATION_CREDENTIALS)",
   "selects vertex; then OMEGA_CHAT_LIVE selects the gateway, which needs OMEGA_MODEL_BASE_URL; otherwise the offline",
-  `echo model answers; each reply says so and names the vendor whose key you stored, if any. ${localServerNote()}.`,
+  `echo model answers; each reply says so and names the key you stored or the provider you added, if any. A message given as an`,
+  `argument, and --json, are refused with the same names instead. ${localServerNote()}.`,
   "An API key in the environment never picks a backend: OPENAI_API_KEY alone leaves the chat on echo until --backend openai."
 ];

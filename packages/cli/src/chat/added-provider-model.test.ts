@@ -8,9 +8,12 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModelRequest } from "@omega/core";
 import { chatUnknownBackendText } from "../chat-command/unknown-backend-refusal.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
 import { resetModelRegistryCache, setModelRegistryProjectRoot } from "../connect/model-registry-overlay.js";
 import { addedProviderModelArgs } from "./added-provider-model.js";
+import { profileConnectStore } from "./profiles.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { isKeylessFallbackRefusal } from "./backend-resolution.js";
 import { resolveChatStartupRuntime } from "./startup-runtime.js";
 
 let root: string;
@@ -154,5 +157,49 @@ describe("a --model with no backend, when providers were added", () => {
     expect(refused).toBe("--model alpah/small names no backend, and none is selected");
     expect(card?.at(-1)).toBe("you added: alpha, beta, proxy");
     expect(JSON.stringify(card)).not.toMatch(/<vendor>|none is configured/u);
+  });
+});
+
+describe("a launch that names no backend and no model, when providers were added", () => {
+  const start = (args: readonly string[], more: Record<string, unknown> = {}) =>
+    resolveChatStartupRuntime(args, { env, workspace: project, isTty: false, ...more }, { keylessScriptRefusal: true });
+
+  it.each([["a message as an argument", [], { oneShot: true }], ["--json", ["--json"], {}]] as const)(
+    "%s is refused with the provider and the command that uses it, not with omega login", async (_name, args, more) => {
+      const started = await start(args, more);
+      if (started.ok) throw new Error("expected a refusal");
+      const detail = started.context.guidance?.detail ?? "";
+      expect(isKeylessFallbackRefusal(detail)).toBe(true);
+      expect(detail).toBe("No backend was selected, so this non-interactive run was not sent. You added providers (alpha, beta, proxy): run `omega chat --backend alpha` to use the first.");
+    });
+
+  it("the offline echo names it too, and one provider is named on its own", async () => {
+    writeFileSync(path.join(home, "models.json"), JSON.stringify({
+      version: 1, providers: { alpha: { baseUrl: HOSTS.alpha, auth: { none: true } } }, models: [{ id: "small", provider: "alpha" }]
+    }));
+    resetModelRegistryCache();
+    const started = await start([]);
+    if (!started.ok) throw new Error(started.message);
+    const reply = await started.runtime.provider.generate({
+      agent: { id: "a", name: "a", instructions: "", model: "m" }, messages: [{ role: "user", content: "hi" }], tools: [], modalities: ["text"]
+    } as unknown as ModelRequest);
+    expect(reply.content).toBe("Using offline echo (no --backend given). You added the provider alpha: run `omega chat --backend alpha` to use it.\nEcho: hi");
+  });
+
+  it("--model auto says which --backend to add, and that command starts", async () => {
+    expect(await launch(["--model", "auto"])).toEqual({
+      refused: "--model auto names no backend, and none is selected",
+      card: ["next: start again with --backend alpha --model auto", "you added: alpha, beta, proxy"]
+    });
+    expect(await launch(["--backend", "alpha", "--model", "auto"])).toMatchObject({ sent: "alpha.test small" });
+  });
+
+  it("a key stored with omega login is still named first", async () => {
+    await profileConnectStore(env).setCredential({
+      vendor: "groq", authMode: "apiKey", secret: new RedactedSecret("placeholder", "groq-apiKey"), source: "manual"
+    });
+    const started = await start(["--json"]);
+    if (started.ok) throw new Error("expected a refusal");
+    expect(started.context.guidance?.detail).toContain("Run `omega chat --backend groq`");
   });
 });
