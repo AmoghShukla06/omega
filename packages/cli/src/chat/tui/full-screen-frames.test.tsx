@@ -22,6 +22,7 @@ import { buildTrustCeremony } from "../directory-trust.js";
 import { ApprovalOverlay } from "./components/ApprovalOverlay.js";
 import { TrustPrompt } from "./components/TrustPrompt.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
+import { suspendTuiToShell } from "./suspend-to-shell.js";
 import { defaultTuiTheme } from "./theme.js";
 import type {
   ChatTuiController,
@@ -322,6 +323,33 @@ describe("full-screen frames", () => {
       for (const y of [0, 1, 2, 4, 5, 6, 7]) expect(shown[y], `row ${y}`).toBe(lines[y]);
       expect(shown[3]?.startsWith("wide …")).toBe(true);
     }
+  });
+  it("draws nothing on the shell's screen when it is resumed after a stop", async () => {
+    holdClock();
+    const [columns, rows] = [40, 8];
+    const stdout = new ScreenStdout(columns, rows);
+    const tree = () => <Screen lines={filled(columns, rows)} rows={rows} />;
+    mount(tree(), stdout, { maxFps: 0 }).rerender(tree()); // Ink owns the screen from the second frame on
+    vi.spyOn(process, "kill").mockReturnValue(true); // the stop itself
+    const onResume = vi.fn();
+    suspendTuiToShell({
+      stdout,
+      isRawModeSupported: true,
+      setRawMode: () => {},
+      fullscreen: true,
+      onResume,
+    });
+    stdout.terminal.write("$ echo shell work\r\nshell work\r\n$ fg");
+    process.emit("SIGCONT");
+    expect(onResume).toHaveBeenCalledOnce();
+    // The chat is whole again on its own screen, and the shell's screen is as the person left it.
+    expect(await stdout.screen()).toEqual(await drawnWhole(tree(), columns, rows));
+    const { active, normal } = stdout.terminal.buffer;
+    expect(active.type).toBe("alternate");
+    const shell = Array.from({ length: rows }, (_, y) =>
+      normal.getLine(y)?.translateToString(true),
+    );
+    expect(shell.filter(Boolean)).toEqual(["$ echo shell work", "shell work", "$ fg"]);
   });
   it("leaves the event loop free when a frame is slow to draw", () => {
     // A clock this test owns: the terminal takes 300 ms per frame, and something commits every 100 ms.
