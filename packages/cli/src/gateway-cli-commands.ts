@@ -305,6 +305,14 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
   }
 }
 
+/**
+ * Decides whether `omega logout <args...>` targets a model vendor or `--all` / `--claude-token`
+ * instead of the bare Future AGI AI Gateway logout (`omega logout [--json]`).
+ */
+export function shouldRouteLogoutToAuth(args: readonly string[]): boolean {
+  return args.some((arg) => arg !== "--json" && arg !== "--help" && arg !== "-h" && arg !== "--yes" && arg !== "-y" && arg.toLowerCase() !== "gateway");
+}
+
 /** `omega logout [--json]` */
 export async function gatewayLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
   if (hasFlag(args, "--help") || hasFlag(args, "-h")) {

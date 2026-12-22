@@ -178,7 +178,7 @@ describe("Claude login routes", () => {
     const r = recorder({ answers: ["1"], claude: CLAUDE_FOUND });
     const code = await loginCommand([], r.io);
     expect(code).toBe(0);
-    expect(r.prompts).toEqual(["Choose [1-5] or type a vendor name: "]);
+    expect(r.prompts).toEqual(["Choose [1-6] or type a vendor name: "]);
     expect(r.text()).toContain("omega code-worker chat --provider claude-code");
     expect(r.claudeStoreReads()).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();

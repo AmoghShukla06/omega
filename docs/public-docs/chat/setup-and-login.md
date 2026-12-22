@@ -44,14 +44,14 @@ echo "/model" | omega chat --no-tui
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/login.ts timeout=90 -->
 ```text
 $ omega login anthropic --api-key --key "$ANTHROPIC_API_KEY"
-Stored anthropic API key (secret(anthropic-apiKey:…<last 4>)) in ~/.omega/connect.json.
+Stored anthropic API key (ending in …<last 4>) in ~/.omega/connect.json.
 Note: could not verify anthropic API key (offline: OMEGA_OFFLINE=1); key saved unverified. Run `omega doctor --online` once online.
 
 $ omega auth status
 omega auth · store: ~/.omega/connect.json
 ToS acknowledged for subscription/OAuth paths: no
 
-  anthropic: apiKey (manual) secret(anthropic-apiKey:…<last 4>)
+  anthropic: apiKey (manual) ending in …<last 4>
   openai: not configured
   google: not configured
   groq: not configured

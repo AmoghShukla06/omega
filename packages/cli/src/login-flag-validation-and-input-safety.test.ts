@@ -1,0 +1,444 @@
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { authCommand, loginCommand, type AuthCommandIo } from "./auth-command.js";
+import { setupCommand } from "./setup-command.js";
+import { providersRegistryCommand } from "./models-registry-command.js";
+import { providersCommand } from "./providers/providers-command.js";
+import { shouldRouteLogoutToAuth } from "./gateway-cli-commands.js";
+import { loadGatewayAuth, saveGatewayAuth } from "./gateway-auth-store.js";
+import { resolveMcpHttpAuthToken } from "./chat/mcp-bridge.js";
+import { loadMcpTokens, mcpTokenStorePath, setMcpToken } from "./chat/mcp-token-store.js";
+import { OmegaConnectStore, type ConnectVendor } from "./connect/store.js";
+import { OmegaProviderStore } from "./providers/provider-store.js";
+import { RedactedSecret } from "./connect/redacted-secret.js";
+
+function capture(): { stdout: { write(v: string): boolean }; text: () => string } {
+  const buf: string[] = [];
+  return { stdout: { write: (v: string) => (buf.push(v), true) }, text: () => buf.join("") };
+}
+
+function fakeKey(...parts: string[]): string {
+  return parts.join("-");
+}
+
+describe("login/logout flag validation, interactive input safety, and MCP home repair", () => {
+  let home: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-pr-b-"));
+  });
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const makeIo = (extra: Partial<AuthCommandIo> = {}): AuthCommandIo => ({
+    stdout: capture().stdout,
+    stderr: capture().stdout,
+    env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+    store: new OmegaConnectStore({ dir: home }),
+    workspaceRoot: home,
+    isTty: false,
+    ...extra,
+  });
+
+  it("rejects unknown login flags on auth login without falling back to Anthropic or calling fetch", async () => {
+    const out = capture();
+    const err = capture();
+    const fetched: string[] = [];
+    const code = await authCommand(
+      ["login", "--anthropc", "--api-key", "--key", fakeKey("sk", "other", "vendor", "1234567890")],
+      makeIo({
+        stdout: out.stdout,
+        stderr: err.stdout,
+        fetch: (async (url: string | URL | Request) => {
+          fetched.push(String(url));
+          return new Response("{}", { status: 200 });
+        }) as typeof fetch,
+      }),
+    );
+    expect(code).toBe(2);
+    expect(fetched).toEqual([]);
+    expect(err.text()).toContain("Unknown login option");
+    const cfg = await new OmegaConnectStore({ dir: home }).load();
+    expect(cfg.credentials.anthropic).toBeUndefined();
+  });
+
+  it("re-prompts without echoing when a hex, UUID, or dashed key is pasted at setup or login choice prompts", async () => {
+    const hexKey = ["a1b2c3d4", "e5f60718", "293a4b5c", "6d7e8f90"].join("");
+    const uuidKey = fakeKey("550e8400", "e29b", "41d4", "a716", "446655440000");
+    const dashedKey = fakeKey("acme", "live", "token", "9f8e", "7d6c", "5b4a");
+
+    // Setup prompt: paste hex key, then pick skip.
+    const setupOut = capture();
+    const setupErr = capture();
+    const setupAnswers = [hexKey, "skip"];
+    const setupCode = await setupCommand([], {
+      ...makeIo({ stdout: setupOut.stdout, stderr: setupErr.stdout, isTty: true }),
+      prompt: async () => setupAnswers.shift() ?? "",
+    });
+    expect(setupCode).toBe(0);
+    expect(setupOut.text()).toContain("looks like an API key");
+    expect(`${setupOut.text()}${setupErr.text()}`).not.toContain(hexKey);
+
+    // Login picker: paste UUID key, then dashed key, then empty exit.
+    const loginOut = capture();
+    const loginErr = capture();
+    const loginAnswers = [uuidKey, dashedKey, ""];
+    const loginCode = await loginCommand([], {
+      ...makeIo({ stdout: loginOut.stdout, stderr: loginErr.stdout, isTty: true }),
+      prompt: async () => loginAnswers.shift() ?? "",
+    });
+    expect(loginCode).toBe(0);
+    expect(loginOut.text()).toContain("looks like an API key");
+    expect(`${loginOut.text()}${loginErr.text()}`).not.toContain(uuidKey);
+    expect(`${loginOut.text()}${loginErr.text()}`).not.toContain(dashedKey);
+
+    // Unknown non-key vendor in setup never echoes raw input either.
+    const badOut = capture();
+    const badErr = capture();
+    const badCode = await setupCommand([], {
+      ...makeIo({ stdout: badOut.stdout, stderr: badErr.stdout, isTty: true }),
+      prompt: async () => "totally-unrecognized-word",
+    });
+    expect(badCode).toBe(2);
+    expect(badErr.text()).toContain("Unknown vendor");
+    expect(`${badOut.text()}${badErr.text()}`).not.toContain("totally-unrecognized-word");
+  });
+
+  it("honors positional vendor names on omega setup / omega connect without asking Configure which?", async () => {
+    const out = capture();
+    const err = capture();
+    const prompts: Array<{ q: string; masked?: boolean }> = [];
+    const key = fakeKey("sk", "openai", "positional", "setup", "123456");
+    const code = await setupCommand(["openai"], {
+      ...makeIo({ stdout: out.stdout, stderr: err.stdout, isTty: true }),
+      prompt: async (q, opts) => {
+        prompts.push({ q, ...(opts?.masked !== undefined ? { masked: opts.masked } : {}) });
+        return key;
+      },
+      fetch: (async () => new Response("{}", { status: 200 })) as typeof fetch,
+    });
+    expect(code).toBe(0);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]!.q).toContain("openai API key");
+    expect(prompts[0]!.masked).toBe(true);
+    expect(out.text()).toContain("Stored openai API key");
+    expect(`${out.text()}${err.text()}`).not.toContain(key);
+  });
+
+  it("repairs an owner-owned 0755 OMEGA_HOME only when mcp-tokens.json is absent, keeping strict refusal on existing stores and saves", () => {
+    if (process.platform === "win32") return;
+    const looseHome = path.join(home, "loose-home");
+    mkdirSync(looseHome, { recursive: true });
+    chmodSync(looseHome, 0o755);
+    const env = { OMEGA_HOME: looseHome } as NodeJS.ProcessEnv;
+
+    const token = resolveMcpHttpAuthToken(
+      { name: "docs", transport: "http", url: "https://mcp.example.com" },
+      env,
+      () => undefined,
+    );
+    expect(token).toBeUndefined();
+    expect(loadMcpTokens(env).size).toBe(0);
+    expect(statSync(looseHome).mode & 0o777).toBe(0o700);
+    expect(mcpTokenStorePath(env)).toBe(path.join(looseHome, "mcp-tokens.json"));
+
+    // An existing store in a loosely-permissioned home is still refused, not repaired.
+    const existingHome = path.join(home, "existing-loose-home");
+    mkdirSync(existingHome, { recursive: true, mode: 0o700 });
+    const existingEnv = { OMEGA_HOME: existingHome } as NodeJS.ProcessEnv;
+    setMcpToken(
+      {
+        server: "docs",
+        accessToken: new RedactedSecret(fakeKey("tok", "mcp", "existing", "123456")),
+        tokenType: "Bearer",
+        obtainedAt: new Date().toISOString(),
+      },
+      existingEnv,
+    );
+    chmodSync(existingHome, 0o755);
+    expect(() => loadMcpTokens(existingEnv)).toThrow();
+    expect(statSync(existingHome).mode & 0o777).toBe(0o755);
+    expect(() =>
+      setMcpToken(
+        {
+          server: "docs",
+          accessToken: new RedactedSecret(fakeKey("tok", "mcp", "second", "654321")),
+          tokenType: "Bearer",
+          obtainedAt: new Date().toISOString(),
+        },
+        existingEnv,
+      ),
+    ).toThrow();
+  });
+
+  it("handles omega auth logout with no vendor, unknown flags, custom provider ids, config-declared OAuth providers, gateway, and --all cleanly", async () => {
+    const store = new OmegaConnectStore({ dir: home });
+    await store.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(
+        fakeKey("sk", "openai", "logout", "test", "123456"),
+        "openai-apiKey",
+      ),
+    });
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "apiKey",
+      secret: new RedactedSecret(
+        fakeKey("sk", "ant", "logout", "test", "12345678"),
+        "anthropic-apiKey",
+      ),
+    });
+    // Also add a config-declared OAuth provider stored in connect.json.
+    writeFileSync(
+      path.join(home, "config.json"),
+      JSON.stringify({
+        oauthProviders: {
+          "corp-sso": {
+            label: "Corp SSO",
+            authorizeUrl: "https://sso.example.com/authorize",
+            tokenUrl: "https://sso.example.com/token",
+            clientId: "corp-client",
+          },
+        },
+      }),
+    );
+    await store.setCredential({
+      vendor: "corp-sso" as ConnectVendor,
+      authMode: "oauth",
+      secret: new RedactedSecret(fakeKey("tok", "corp", "sso", "oauth", "9999"), "corp-sso-oauth"),
+    });
+
+    // No vendor: lists stored credentials (including config-declared OAuth) without removing Anthropic.
+    const bareErr = capture();
+    const bareCode = await authCommand(["logout"], makeIo({ stderr: bareErr.stdout }));
+    expect(bareCode).toBe(2);
+    expect(bareErr.text()).toContain("openai");
+    expect(bareErr.text()).toContain("corp-sso");
+    expect(bareErr.text()).toContain("--all");
+    expect(bareErr.text()).toContain("omega providers remove");
+    expect((await store.load()).credentials.anthropic).toBeDefined();
+
+    // Unknown flag: exits 2 without modifying credentials.
+    const flagErr = capture();
+    const flagCode = await authCommand(["logout", "--opneai"], makeIo({ stderr: flagErr.stdout }));
+    expect(flagCode).toBe(2);
+    expect(flagErr.text()).toContain("Unknown logout option");
+    expect((await store.load()).credentials.anthropic).toBeDefined();
+
+    // Unknown vendor error shows logout example, never login `--key <value>`.
+    const unknownErr = capture();
+    const unknownCode = await authCommand(
+      ["logout", "opneai"],
+      makeIo({ stderr: unknownErr.stdout }),
+    );
+    expect(unknownCode).toBe(2);
+    expect(unknownErr.text()).toContain("omega auth logout");
+    expect(unknownErr.text()).not.toContain("--key <value>");
+
+    // Custom provider in models.json directs to `omega providers remove`.
+    const addOut = capture();
+    expect(
+      await providersRegistryCommand(
+        ["add", "--openai-compatible", "http://127.0.0.1:8000/v1", "--id", "my-vllm", "--keyless"],
+        {
+          stdout: addOut.stdout,
+          stderr: addOut.stdout,
+          env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+          cwd: home,
+        },
+      ),
+    ).toBe(0);
+    const customErr = capture();
+    const customCode = await authCommand(
+      ["logout", "my-vllm"],
+      makeIo({ stderr: customErr.stdout }),
+    );
+    expect(customCode).toBe(2);
+    expect(customErr.text()).toContain("omega providers remove my-vllm");
+
+    // `omega auth logout gateway` removes stored gateway auth cleanly.
+    const gwEnv = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    saveGatewayAuth(
+      {
+        version: 1,
+        gatewayUrl: "https://gateway.example.com",
+        accessToken: fakeKey("gw", "access", "token", "123456"),
+        tokenType: "Bearer",
+        savedAt: new Date().toISOString(),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org" },
+      },
+      gwEnv,
+    );
+    const gwOut = capture();
+    const gwCode = await authCommand(
+      ["logout", "gateway"],
+      makeIo({ stdout: gwOut.stdout, env: gwEnv }),
+    );
+    expect(gwCode).toBe(0);
+    expect(loadGatewayAuth(gwEnv)).toBeUndefined();
+
+    // --all clears all stored vendor credentials including config-declared OAuth providers.
+    const allOut = capture();
+    const allCode = await authCommand(["logout", "--all"], makeIo({ stdout: allOut.stdout }));
+    expect(allCode).toBe(0);
+    expect(allOut.text()).toContain("openai");
+    expect(allOut.text()).toContain("anthropic");
+    expect(allOut.text()).toContain("corp-sso");
+    const after = await store.load();
+    expect(after.credentials.openai).toBeUndefined();
+    expect(after.credentials.anthropic).toBeUndefined();
+    expect(after.credentials["corp-sso" as ConnectVendor]).toBeUndefined();
+  });
+
+  it("routes omega logout with vendor args or --all to auth logout while keeping bare/json/help/yes/gateway on gateway logout", () => {
+    expect(shouldRouteLogoutToAuth([])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["--json"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["--help"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["-h"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["--yes"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["-y"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["gateway"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["gateway", "--yes", "--json"])).toBe(false);
+    expect(shouldRouteLogoutToAuth(["openai"])).toBe(true);
+    expect(shouldRouteLogoutToAuth(["--openai"])).toBe(true);
+    expect(shouldRouteLogoutToAuth(["--all"])).toBe(true);
+    expect(shouldRouteLogoutToAuth(["--claude-token"])).toBe(true);
+  });
+
+  it("does not print Backend ready or internal secret(...) repr when saving a key against a custom base URL", async () => {
+    const out = capture();
+    const err = capture();
+    const proxyKey = fakeKey("sk", "proxy", "custom", "url", "1234567890");
+    const urls: string[] = [];
+    const code = await loginCommand(["openai", "--api-key", "--key", proxyKey], {
+      ...makeIo({
+        stdout: out.stdout,
+        stderr: err.stdout,
+        env: { OMEGA_HOME: home, OPENAI_BASE_URL: "http://127.0.0.1:9999/v1" } as NodeJS.ProcessEnv,
+        fetch: (async (url: string | URL | Request) => {
+          urls.push(String(url));
+          return new Response("{}", { status: 401 });
+        }) as typeof fetch,
+      }),
+    });
+    expect(code).toBe(0);
+    expect(urls).toEqual([]);
+    expect(out.text()).toContain("saved unverified");
+    expect(out.text()).not.toContain("Backend ready");
+    expect(out.text()).not.toContain("secret(");
+    expect(out.text()).toContain("ending in …7890");
+    expect(out.text()).not.toContain(proxyKey);
+  });
+
+  it("supports --key-stdin on omega auth login / omega login and masked TTY prompt on providers add --key-stdin", async () => {
+    const pipedKey = fakeKey("sk", "openai", "piped", "stdin", "key", "4321");
+    const out = capture();
+    const code = await authCommand(["login", "--openai", "--api-key", "--key-stdin"], {
+      ...makeIo({
+        stdout: out.stdout,
+        readStdin: async () => `${pipedKey}\n`,
+        fetch: (async () => new Response("{}", { status: 200 })) as typeof fetch,
+      }),
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("Stored openai API key");
+    expect(out.text()).not.toContain(pipedKey);
+    expect(
+      (await new OmegaConnectStore({ dir: home }).load()).credentials.openai?.secret.reveal(),
+    ).toBe(pipedKey);
+
+    // models-registry-command: --key-stdin on a TTY uses masked prompt instead of raw unprompted stdin read.
+    const regOut = capture();
+    const regPrompts: Array<{ q: string; masked?: boolean }> = [];
+    const customKey = fakeKey("sk", "custom", "tty", "key", "9876543210");
+    const regCode = await providersRegistryCommand(
+      [
+        "add",
+        "--openai-compatible",
+        "https://llm.example.com/v1",
+        "--id",
+        "corp-llm",
+        "--key-stdin",
+      ],
+      {
+        stdout: regOut.stdout,
+        stderr: regOut.stdout,
+        env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+        cwd: home,
+        store: new OmegaProviderStore({ dir: home }),
+        isTty: true,
+        prompt: async (q, opts) => {
+          regPrompts.push({ q, ...(opts?.masked !== undefined ? { masked: opts.masked } : {}) });
+          return customKey;
+        },
+      },
+    );
+    expect(regCode).toBe(0);
+    expect(regPrompts).toHaveLength(1);
+    expect(regPrompts[0]!.masked).toBe(true);
+    expect(regOut.text()).toContain("Added provider corp-llm");
+    expect(regOut.text()).not.toContain(customKey);
+
+    // providers-command: --key-stdin on a TTY uses masked prompt too.
+    const provOut = capture();
+    const provPrompts: Array<{ q: string; masked?: boolean }> = [];
+    const provCode = await providersCommand(["add", "openai", "--key-stdin"], {
+      stdout: provOut.stdout,
+      stderr: provOut.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaProviderStore({ dir: home }),
+      isTty: true,
+      prompt: async (q, opts) => {
+        provPrompts.push({ q, ...(opts?.masked !== undefined ? { masked: opts.masked } : {}) });
+        return fakeKey("sk", "prov", "tty", "key", "1122334455");
+      },
+    });
+    expect(provCode).toBe(0);
+    expect(provPrompts).toHaveLength(1);
+    expect(provPrompts[0]!.masked).toBe(true);
+  });
+
+  it("offers custom OpenAI-compatible endpoint setup with masked key prompt and rejects pasted key at Provider id", async () => {
+    const out = capture();
+    const err = capture();
+    const accidentallyPastedKey = fakeKey("sk", "pasted", "into", "id", "1122334455");
+    const guidedKey = fakeKey("sk", "guided", "custom", "key", "55667788");
+    const answers = [
+      "6",
+      "https://proxy.example.com/v1",
+      accidentallyPastedKey,
+      "my-proxy",
+      guidedKey,
+    ];
+    const maskedFlags: Array<boolean | undefined> = [];
+    const code = await loginCommand([], {
+      ...makeIo({ stdout: out.stdout, stderr: err.stdout, isTty: true }),
+      prompt: async (_q, opts) => {
+        maskedFlags.push(opts?.masked);
+        return answers.shift() ?? "";
+      },
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("Custom OpenAI-compatible endpoint");
+    expect(out.text()).toContain("looks like an API key");
+    expect(out.text()).toContain("Added provider my-proxy");
+    expect(maskedFlags[4]).toBe(true);
+    expect(`${out.text()}${err.text()}`).not.toContain(accidentallyPastedKey);
+    expect(`${out.text()}${err.text()}`).not.toContain(guidedKey);
+  });
+
+  it("hints `omega auth status` / `omega auth logout` on `omega login status` and avoids `--key <value>` in example", async () => {
+    const err = capture();
+    const code = await loginCommand(["status"], makeIo({ stderr: err.stdout }));
+    expect(code).toBe(2);
+    expect(err.text()).toContain("Did you mean `omega auth status`?");
+    expect(err.text()).not.toContain("--key <value>");
+    expect(err.text()).toContain("omega providers add");
+  });
+});
