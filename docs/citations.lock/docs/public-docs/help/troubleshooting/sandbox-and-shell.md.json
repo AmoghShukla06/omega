@@ -26,7 +26,7 @@
       "packages/core/src/sandbox.ts:6392-6395": [{ "text": "}", "sha": "1c9e49ff41af" }],
       "packages/core/src/sandbox.ts:6583-6605": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "548d902ed509" }],
       "packages/core/src/sandbox.ts:6597-6604": [{ "text": "* `sh -c` line, and through wrappers such as `env` or `xargs`) is matched against `commandDenylist`", "sha": "e83100885523" }],
-      "packages/core/src/sandbox.ts:6930-6998": [{ "text": "}", "sha": "ce72787790df" }],
+      "packages/core/src/sandbox.ts:6930-6998": [{ "text": "}", "sha": "88ccfe80f87f" }],
       "packages/core/src/sandbox.ts:844": [{ "text": "const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, \"timeoutMs\"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(\" \");", "sha": "29b8c3daa15d" }],
       "packages/core/src/sandbox.ts:924-926": [{ "text": "// Fail closed before anything is spawned: `required` means \"confine or do not run\".", "sha": "4056e5da81e1" }],
       "packages/core/src/sandbox.ts:928-931": [{ "text": "// The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.", "sha": "2d4c87f3db5d" }],
