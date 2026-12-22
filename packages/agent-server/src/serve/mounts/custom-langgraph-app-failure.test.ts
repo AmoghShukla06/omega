@@ -19,7 +19,10 @@ describe("langgraph.json http.app selector and startup error handling", () => {
     writeFileSync(path.join(root, "src", "webapp.py"), "app = None\n");
     writeFileSync(
       path.join(root, "langgraph.json"),
-      JSON.stringify({ graphs: { agent: "./graph.py:graph" }, http: { app: "./src/webapp.py:app" } }),
+      JSON.stringify({
+        graphs: { agent: "./graph.py:graph" },
+        http: { app: "./src/webapp.py:app" },
+      }),
     );
 
     const selected = langGraphApp(root, root);
@@ -40,9 +43,23 @@ describe("langgraph.json http.app selector and startup error handling", () => {
       variables: {},
     };
 
-    expect(langGraphAppFailure(app, new Error(ASGI_LAUNCHER_MISSING_MESSAGE), ASGI_LAUNCHER_MISSING_MESSAGE).message)
-      .toBe(`langgraph.json http.app ./src/webapp.py:app failed to start: ${ASGI_LAUNCHER_MISSING_MESSAGE}`);
-    expect(langGraphAppFailure(app, new Error("ASGI application did not become ready: secret value leaked"), "ASGI application failed to start").message)
-      .toBe("langgraph.json http.app ./src/webapp.py:app failed to start: ASGI application failed to start");
+    expect(
+      langGraphAppFailure(
+        app,
+        new Error(ASGI_LAUNCHER_MISSING_MESSAGE),
+        ASGI_LAUNCHER_MISSING_MESSAGE,
+      ).message,
+    ).toBe(
+      `langgraph.json http.app ./src/webapp.py:app failed to start: ${ASGI_LAUNCHER_MISSING_MESSAGE}`,
+    );
+    expect(
+      langGraphAppFailure(
+        app,
+        new Error("ASGI application did not become ready: secret value leaked"),
+        "ASGI application failed to start",
+      ).message,
+    ).toBe(
+      "langgraph.json http.app ./src/webapp.py:app failed to start: ASGI application failed to start",
+    );
   });
 });

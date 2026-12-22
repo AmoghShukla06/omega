@@ -21,7 +21,10 @@ describe("resolveAsgiLauncher", () => {
     const bundle = makeTemp("omega-asgi-bundle-");
     mkdirSync(path.join(bundle, "chunks"), { recursive: true });
     mkdirSync(path.join(bundle, "python-bridge", "omega_bridge"), { recursive: true });
-    writeFileSync(path.join(bundle, "package.json"), JSON.stringify({ name: "@future-agi/omega", version: "1.9.0" }));
+    writeFileSync(
+      path.join(bundle, "package.json"),
+      JSON.stringify({ name: "@future-agi/omega", version: "1.9.0" }),
+    );
     const rootEntry = path.join(bundle, "omega.mjs");
     const chunkEntry = path.join(bundle, "chunks", "serve-abc123.mjs");
     const launcher = path.join(bundle, "python-bridge", "omega_bridge", "_asgi_launch.py");
@@ -36,7 +39,10 @@ describe("resolveAsgiLauncher", () => {
   it("resolves a sibling omega_bridge/_asgi_launch.py in a built studio-adapter-bridge package", () => {
     const pkg = makeTemp("omega-asgi-pkg-");
     mkdirSync(path.join(pkg, "dist", "omega_bridge"), { recursive: true });
-    writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "@omega/studio-adapter-bridge", version: "1.9.0" }));
+    writeFileSync(
+      path.join(pkg, "package.json"),
+      JSON.stringify({ name: "@omega/studio-adapter-bridge", version: "1.9.0" }),
+    );
     const distEntry = path.join(pkg, "dist", "asgi.js");
     const launcher = path.join(pkg, "dist", "omega_bridge", "_asgi_launch.py");
     writeFileSync(distEntry, "export {};\n");
@@ -48,10 +54,24 @@ describe("resolveAsgiLauncher", () => {
   it("resolves node_modules/@omega/studio-adapter-bridge/dist/omega_bridge/_asgi_launch.py in an unbundled install", () => {
     const cli = makeTemp("omega-asgi-unbundled-");
     mkdirSync(path.join(cli, "dist"), { recursive: true });
-    mkdirSync(path.join(cli, "node_modules", "@omega", "studio-adapter-bridge", "dist", "omega_bridge"), { recursive: true });
-    writeFileSync(path.join(cli, "package.json"), JSON.stringify({ name: "@omega/cli", version: "1.9.0" }));
+    mkdirSync(
+      path.join(cli, "node_modules", "@omega", "studio-adapter-bridge", "dist", "omega_bridge"),
+      { recursive: true },
+    );
+    writeFileSync(
+      path.join(cli, "package.json"),
+      JSON.stringify({ name: "@omega/cli", version: "1.9.0" }),
+    );
     const entry = path.join(cli, "dist", "index.js");
-    const launcher = path.join(cli, "node_modules", "@omega", "studio-adapter-bridge", "dist", "omega_bridge", "_asgi_launch.py");
+    const launcher = path.join(
+      cli,
+      "node_modules",
+      "@omega",
+      "studio-adapter-bridge",
+      "dist",
+      "omega_bridge",
+      "_asgi_launch.py",
+    );
     writeFileSync(entry, "export {};\n");
     writeFileSync(launcher, "# asgi launcher\n");
 
@@ -62,19 +82,28 @@ describe("resolveAsgiLauncher", () => {
     const bundle = makeTemp("omega-asgi-escape-");
     const outside = makeTemp("omega-asgi-outside-");
     mkdirSync(path.join(bundle, "python-bridge", "omega_bridge"), { recursive: true });
-    writeFileSync(path.join(bundle, "package.json"), JSON.stringify({ name: "@future-agi/omega", version: "1.9.0" }));
+    writeFileSync(
+      path.join(bundle, "package.json"),
+      JSON.stringify({ name: "@future-agi/omega", version: "1.9.0" }),
+    );
     const entry = path.join(bundle, "omega.mjs");
     writeFileSync(entry, "export {};\n");
     const externalFile = path.join(outside, "evil.py");
     writeFileSync(externalFile, "raise SystemExit(1)\n");
-    symlinkSync(externalFile, path.join(bundle, "python-bridge", "omega_bridge", "_asgi_launch.py"));
+    symlinkSync(
+      externalFile,
+      path.join(bundle, "python-bridge", "omega_bridge", "_asgi_launch.py"),
+    );
 
     expect(() => resolveAsgiLauncher(pathToFileURL(entry))).toThrow(ASGI_LAUNCHER_MISSING_MESSAGE);
   });
 
   it("throws an actionable fixed refusal when the ASGI launcher is missing", () => {
     const empty = makeTemp("omega-asgi-empty-");
-    writeFileSync(path.join(empty, "package.json"), JSON.stringify({ name: "@future-agi/omega", version: "1.9.0" }));
+    writeFileSync(
+      path.join(empty, "package.json"),
+      JSON.stringify({ name: "@future-agi/omega", version: "1.9.0" }),
+    );
     const entry = path.join(empty, "omega.mjs");
     writeFileSync(entry, "export {};\n");
 
