@@ -794,7 +794,8 @@ describe("stream record tool cards", () => {
       id: "r2",
       name: "terminal_exec",
       ok: true,
-      summary: "exit 17"
+      summary: "exit 17",
+      exitCode: 17
     });
   });
 

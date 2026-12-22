@@ -346,11 +346,13 @@ export function toToolResultRecord(result: ToolResult): ChatToolResultRecord {
     error
   );
   const summary = String(screenToolResultSecrets(rawSummary).value);
+  const exitCode = shellExitCode(result);
   return {
     id: result.id,
     name: result.name,
     ok: result.ok && reported === undefined,
     summary,
+    ...(exitCode !== undefined ? { exitCode } : {}),
     ...(error !== undefined ? { error } : {}),
     ...withTrustRefusal(result.name, rawError)
   };
@@ -488,6 +490,8 @@ function toolResultSummary(result: ToolResult, screenedError?: string): string {
   if (statusSummary !== undefined) {
     return statusSummary;
   }
+  const exitCode = shellExitCode(result);
+  if (exitCode !== undefined) return `exit ${exitCode}`;
   switch (result.name) {
     case "file_write":
       return `applied${numberField(content, "bytes") !== undefined ? ` ${numberField(content, "bytes")} bytes` : ""}`;
@@ -713,6 +717,13 @@ function isDelegateName(name: string): boolean {
 
 function isShellCommandName(name: string): boolean {
   return name === "terminal_exec" || name === "shell";
+}
+
+/** A finished shell command's exit code; a background job that is still running has none. */
+function shellExitCode(result: ToolResult): number | undefined {
+  return isShellCommandName(result.name) && isJsonObject(result.content)
+    ? numberField(result.content, "exitCode")
+    : undefined;
 }
 
 function commandTextFromArgs(call: ToolCall): string {

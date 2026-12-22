@@ -156,6 +156,8 @@ export interface ChatToolResultRecord {
   readonly name: ToolName;
   readonly ok: boolean;
   readonly summary: string;
+  /** A finished shell command's exit code. `ok` says the command ran, not that it exited 0. */
+  readonly exitCode?: number;
   readonly error?: string;
   /** A refusal with a stable code (directory trust withheld a project skill from `load_skill`). */
   readonly refusal?: { readonly code: string; readonly cause: string; readonly next: string };
