@@ -192,6 +192,23 @@ describe("SOTA Chat Parity Fixes", () => {
     expect(ts!.recall({ candidateTools: ["shell"], turn: 7 }).hint).toBeUndefined();
   });
 
+  it("enables gateway image bridging for multimodal OpenRouter/DeepSeek models and honors OMEGA_TOOL_RESULT_IMAGES=off", async () => {
+    const { gatewayModel } = await import("@omega/core");
+    const bridged = gatewayModel({
+      id: "gateway",
+      model: "deepseek/deepseek-v4.1-flash-1214",
+      env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL_API_KEY: "test" }
+    });
+    expect(bridged.toolResultMedia).toEqual(["image"]);
+
+    const disabled = gatewayModel({
+      id: "gateway",
+      model: "deepseek/deepseek-v4.1-flash-1214",
+      env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL_API_KEY: "test", OMEGA_TOOL_RESULT_IMAGES: "off" }
+    });
+    expect(disabled.toolResultMedia).toBeUndefined();
+  });
+
   it("resolves reasoning effort for DeepSeek V4+ models and keeps shell_output and shell_kill statically visible from Turn 1", async () => {
     const { resolveChatNativeReasoningEffort, resolveChatRequestedReasoningEffort } = await import("./reasoning-effort-provider.js");
     // Untouched sessions keep the model default (no reasoning_effort sent) until an effort is explicitly chosen.
@@ -284,4 +301,5 @@ describe("SOTA Chat Parity Fixes", () => {
     });
     expect(recorded).toEqual(["high", "high", "high", "high", "high", "high", "high", "low"]);
   });
+
 });

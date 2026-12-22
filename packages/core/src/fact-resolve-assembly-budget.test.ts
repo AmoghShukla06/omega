@@ -15,7 +15,8 @@ import type { AgentSpec, ContextPack, MemoryRecord, ModelRequest, RuntimeContext
 const PINS: Record<string, string> = {
   // Re-pinned on next-core-10 e9330b89 after search, context-pack, and planner changes; write/ingest pins stay byte-identical.
   // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).
-  optionsAbsent: "50b5960f412063e248bb771da7df291cace2e2cbe37a558c5f9281c09fbd0fbc",
+  // Re-pinned for #627 RUNTIME_DEFAULT_RECALL.limit bump (10 -> 12).
+  optionsAbsent: "e606d57c15c033e4bcd338352d9dab81fd1226dad770361db2f9a97f7a3c6c30",
   // Re-pinned for the cplay conflict/cardinality contract and resolved memory header wording; optionsAbsent stays byte-identical.
   // Re-pinned on next-core-10 e9330b89 after search, context-pack, and planner changes; write/ingest pins stay byte-identical.
   // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).

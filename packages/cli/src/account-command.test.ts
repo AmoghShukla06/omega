@@ -428,6 +428,37 @@ describe("omega account org members", () => {
     expect(err.text()).toContain("Only an owner or admin may manage members");
     expect(server.seen.some((request) => request.method === "POST" && request.url.endsWith("/auth/orgs/org-team/invites"))).toBe(true);
   });
+
+  it("exits 1 when attachment fails with 401 and rejects blank targets or duplicate --role before any request", async () => {
+    const seen: string[] = [];
+    const expiredFetch = async (url: string): Promise<Response> => {
+      seen.push(url);
+      return new Response(JSON.stringify({ error: { message: "Session expired." } }), {
+        status: 401,
+        headers: { "content-type": "application/json" }
+      });
+    };
+    const store = tempStore();
+    await store.save({
+      version: 1,
+      serverUrl: "http://omega.test",
+      token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"),
+      accountId: "acct-alice",
+      email: "alice@example.test",
+      loggedInAt: "2026-07-27T00:00:00.000Z"
+    });
+
+    const dupErr = collector();
+    expect(await accountCommand(["org", "members", "invite", "bob@example.test", "--role", "admin", "--role", "owner"], { stdout: collector().stream, stderr: dupErr.stream, store, fetch: expiredFetch })).toBe(2);
+    expect(dupErr.text()).toContain("only be specified once");
+    expect(await accountCommand(["org", "members", "invite", "   "], { stdout: collector().stream, stderr: collector().stream, store, fetch: expiredFetch })).toBe(2);
+    expect(await accountCommand(["org", "members", "remove", "   "], { stdout: collector().stream, stderr: collector().stream, store, fetch: expiredFetch })).toBe(2);
+    expect(seen).toHaveLength(0);
+
+    const authErr = collector();
+    expect(await accountCommand(["org", "members", "list"], { stdout: collector().stream, stderr: authErr.stream, store, fetch: expiredFetch })).toBe(1);
+    expect(authErr.text()).not.toContain(SESSION_TOKEN);
+  });
 });
 
 describe("omega account logout", () => {

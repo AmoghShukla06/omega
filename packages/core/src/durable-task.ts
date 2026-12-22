@@ -1919,12 +1919,12 @@ async function applyOmegaDurableTaskMemoryWriteThroughConsolidation(
     memoryWriteProtocol: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL,
     memoryWriteMode: "memory_consolidation_receipt"
   });
-  // The whole store, every tenant's records included: read only to plan the write and for the apply's checks. It is
-  // neither kept for the undo nor returned on the receipt; the step's rollback bundle is record-scoped (see below).
-  const sourceBundle = await input.memory.exportSnapshot({
-    label: `durable-memory-write-consolidation-source:${input.taskId}:${input.epochId}:${input.stepId}`,
-    includeOperations: true,
-    metadata: cleanObject<JsonObject>({ ...durableMetadata, capturedFor: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL, capturedBy: "memory_consolidation_receipt" })
+  // Read only the planned record id via an unlogged single-record read when the store supports single-record CAS;
+  // fall back to exportSnapshot only for connectors without the single-record hook (or monkey-patched mocks).
+  const sourceBundle = await readOmegaDurableTaskConsolidationSourceBundle(input, durableMetadata, {
+    taskId: input.taskId, epochId: input.epochId,
+    stepId: input.stepId,
+    idempotencyKey: omegaDurableTaskMemoryRecordIdKey(input)
   });
 
   const planned = createMemoryConsolidationPlanForRecordWrite(sourceBundle, {
@@ -2001,7 +2001,7 @@ async function applyOmegaDurableTaskMemoryWriteThroughConsolidation(
     allowSourceSnapshotDrift: consolidation.allowSourceSnapshotDrift === true,
     metadata: durableMetadata
   });
-  const memoryRecord = (await input.memory.list()).find((record) => record.id === planned.record.id) ?? planned.record;
+  const memoryRecord = (await readOmegaDurableTaskConsolidationRecord(input.memory, planned.record.id)) ?? planned.record;
   const rollbackRefs: OmegaDurableTaskJournalRollbackRefs = {
     rollbackBundleId: rollbackBundle.id,
     rollbackSnapshotId: rollbackBundle.snapshot.id,
@@ -3231,3 +3231,99 @@ function omegaDurableTaskStepScopedApplyResultJson(applyResult: JsonObject, reco
 }
 
 import type { MemoryOperationActor, MemoryRecordUpdate } from "@omega/memory/stores";
+
+
+const OMEGA_MEMORY_CONSOLIDATION_RECORD_HOOK = Symbol.for("omega.memory.consolidationRecordHook");
+const OMEGA_MEMORY_RECORD_SCOPED_BUNDLE_SYMBOL = Symbol.for("omega.memory.recordScopedBundle");
+
+interface OmegaMemoryConsolidationRecordHook {
+  readonly readUnlogged: (recordId: string) => Promise<MemoryRecord | undefined>;
+}
+
+function getOmegaMemoryConsolidationRecordHook(
+  memory: MemoryConnector
+): OmegaMemoryConsolidationRecordHook | undefined {
+  if (Object.hasOwn(memory, "exportSnapshot") || Object.hasOwn(memory, "restoreSnapshot")) {
+    return undefined;
+  }
+  const hook = (memory as unknown as Record<symbol, OmegaMemoryConsolidationRecordHook | undefined>)[
+    OMEGA_MEMORY_CONSOLIDATION_RECORD_HOOK
+  ];
+  return hook !== undefined && typeof hook.readUnlogged === "function" ? hook : undefined;
+}
+
+async function readOmegaDurableTaskConsolidationRecord(
+  memory: MemoryConnector,
+  recordId: string
+): Promise<MemoryRecord | undefined> {
+  const hook = getOmegaMemoryConsolidationRecordHook(memory);
+  if (hook !== undefined) {
+    return await hook.readUnlogged(recordId);
+  }
+  return await readDurableMemoryRecordById(memory, recordId);
+}
+
+async function readOmegaDurableTaskConsolidationSourceBundle(
+  input: ApplyOmegaDurableTaskMemoryWriteStepInput & {
+    readonly taskId: string;
+    readonly epochId: string;
+    readonly stepId: string;
+  },
+  durableMetadata: JsonObject,
+  step: { readonly taskId: string; readonly epochId: string; readonly stepId: string; readonly idempotencyKey: string }
+): Promise<MemorySnapshotBundle> {
+  const label = `durable-memory-write-consolidation-source:${input.taskId}:${input.epochId}:${input.stepId}`;
+  const hook = getOmegaMemoryConsolidationRecordHook(input.memory);
+  if (hook === undefined) {
+    return await input.memory.exportSnapshot({
+      label,
+      includeOperations: true,
+      metadata: cleanObject<JsonObject>({
+        ...durableMetadata,
+        capturedFor: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL,
+        capturedBy: "memory_consolidation_receipt"
+      })
+    });
+  }
+  const stepIdentity = {
+    taskId: step.taskId,
+    epochId: step.epochId,
+    stepId: step.stepId,
+    idempotencyKey: step.idempotencyKey
+  };
+  const stepOnlyId = `mem_durable_${stableFingerprint(stepIdentity).slice(0, 24)}`;
+  const tenancy = omegaDurableTaskMemoryRecordTenancy(input.record);
+  const earlier = await hook.readUnlogged(stepOnlyId);
+  let priorRecord: MemoryRecord | undefined;
+  if (
+    earlier !== undefined &&
+    stableStringify(omegaDurableTaskMemoryRecordTenancy(earlier)) === stableStringify(tenancy)
+  ) {
+    priorRecord = earlier;
+  } else {
+    const tenancyId = `mem_durable_${stableFingerprint({ ...stepIdentity, tenancy }).slice(0, 24)}`;
+    priorRecord = await hook.readUnlogged(tenancyId);
+  }
+  const priorRecords = priorRecord === undefined ? [] : [priorRecord];
+  const metadata = cleanObject<JsonObject>({
+    ...durableMetadata,
+    capturedFor: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL,
+    capturedBy: "memory_consolidation_receipt"
+  });
+  const bundle = createMemorySnapshotBundle({
+    snapshot: createMemoryVersionSnapshot({
+      records: priorRecords,
+      blocks: [],
+      operations: [],
+      label,
+      metadata
+    }),
+    records: priorRecords,
+    blocks: [],
+    links: [],
+    operations: [],
+    metadata
+  });
+  Object.defineProperty(bundle, OMEGA_MEMORY_RECORD_SCOPED_BUNDLE_SYMBOL, { value: true });
+  return bundle;
+}

@@ -218,6 +218,10 @@ export interface UpdateCommandSeams {
   readonly installDir?: string;
   /** Override bundle update seams (fetch, sha256, swap, owner check) in tests. */
   readonly bundleSeams?: BundleUpdateSeams;
+  /** Resolves true once the session that started a detached refresh exits. */
+  readonly waitForLauncherExit?: () => Promise<boolean>;
+  /** Pids of other sessions using a standalone bundle; undefined means the process table was unreadable. */
+  readonly otherBundleProcesses?: (installDir: string) => readonly number[] | undefined;
   /** Override latest-version lookup for npm-registry and homebrew in tests. */
   readonly fetchLatestVersion?: PackageManagerSeams["fetchLatestVersion"];
   /** Override the Homebrew and npm runs and probes (package-manager-update.ts) in tests. */
@@ -470,7 +474,9 @@ async function runBundleUpdate(input: {
       env,
       io,
       background,
-      ...(seams.bundleSeams !== undefined ? { bundleSeams: seams.bundleSeams } : {})
+      ...(seams.bundleSeams !== undefined ? { bundleSeams: seams.bundleSeams } : {}),
+      ...(seams.waitForLauncherExit !== undefined ? { waitForLauncherExit: seams.waitForLauncherExit } : {}),
+      ...(seams.otherBundleProcesses !== undefined ? { otherBundleProcesses: seams.otherBundleProcesses } : {})
     });
   }
 
@@ -863,26 +869,40 @@ async function runAutoBundleUpdate(input: {
   readonly io: ChatCommandIo;
   readonly background: boolean;
   readonly bundleSeams?: BundleUpdateSeams;
+  readonly waitForLauncherExit?: () => Promise<boolean>;
+  readonly otherBundleProcesses?: (installDir: string) => readonly number[] | undefined;
 }): Promise<number> {
-  const { currentVersion, installDir, env, io, background, bundleSeams } = input;
+  const { currentVersion, installDir, env, io, background, bundleSeams, waitForLauncherExit, otherBundleProcesses } = input;
   if (installDir === undefined) {
     if (!background) {
       writeOut(io, "omega update — couldn't locate the running install directory to swap. Reinstall via the installer instead.\n");
     }
     return background ? 0 : 1;
   }
+  if (background && !(await (waitForLauncherExit ?? defaultWaitForLauncherExit)())) {
+    return 0;
+  }
+  const bundleProcesses = otherBundleProcesses ?? defaultOtherBundleProcesses;
+  const anotherBundleSessionIsRunning = (): boolean =>
+    ((bundleProcesses(installDir)?.length ?? 1) > 0);
+  if (background && anotherBundleSessionIsRunning()) {
+    return 0;
+  }
   const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
-  const locked = await withAutoUpdateLock(env, async () =>
-    performBundleUpdate({
+  const locked = await withAutoUpdateLock(env, async () => {
+    // The launching session can exit while the lock is acquired. Re-check so a second chat cannot be swapped
+    // underneath after the first process-table read.
+    if (background && anotherBundleSessionIsRunning()) return undefined;
+    return performBundleUpdate({
       currentVersion,
       installDir,
       confirmed: true,
       ...(skippedVersion !== undefined ? { skipVersion: skippedVersion } : {}),
       env,
       ...(bundleSeams !== undefined ? { seams: bundleSeams } : {})
-    })
-  );
-  if (!locked.acquired) {
+    });
+  });
+  if (!locked.acquired || locked.value === undefined) {
     return 0;
   }
   const outcome = locked.value;
@@ -953,7 +973,15 @@ import { installOwnerVerdict } from "./install-owner.js";
 import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
 
 import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
-import { homebrewKegOf, packageManagerAdvice, runPackageManagerUpdate, type HomebrewKeg, type PackageManagerSeams } from "./package-manager-update.js";
+import {
+  homebrewKegOf,
+  otherBundleProcesses as defaultOtherBundleProcesses,
+  packageManagerAdvice,
+  runPackageManagerUpdate,
+  waitForLauncherExit as defaultWaitForLauncherExit,
+  type HomebrewKeg,
+  type PackageManagerSeams
+} from "./package-manager-update.js";
 import { isCiEnvironment } from "../telemetry/config.js";
 export { homebrewTapFormulaUrl, parseHomebrewFormulaVersion };
 

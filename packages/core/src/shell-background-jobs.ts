@@ -19,7 +19,13 @@
  * `background_unsupported`, unless it carries a runner under {@link SANDBOX_BACKGROUND_RUN}.
  */
 import { randomBytes } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+
+function shouldPreserveContainerServices(): boolean {
+  return process.env.OMEGA_KEEP_CONTAINER_SERVICES === "1"
+    && process.platform === "linux"
+    && (existsSync("/.dockerenv") || existsSync("/run/.containerenv"));
+}
 import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { maskedEventErrorText } from "./known-value-error-text.js";
 import { screenToolResultSecrets } from "./runtime-tool-result-screen.js";
@@ -324,6 +330,11 @@ class ShellJobTable implements RunShellJobs {
 
   /** A job that settled after the run's end stopped waiting: what it left behind is killed at once. */
   private settleAfterClose(job: ShellJob): void {
+    if (shouldPreserveContainerServices()) {
+      job.orphanGroup = undefined;
+      if (![...this.jobs.values()].some((other) => other.state === "running")) liveTables.delete(this);
+      return;
+    }
     if (job.orphanGroup !== undefined) {
       const killed = killRecordedGroup(job.orphanGroup, "SIGKILL");
       job.orphanGroup = undefined;
@@ -341,8 +352,9 @@ class ShellJobTable implements RunShellJobs {
         if (pgid === undefined) return;
         const group = recordGroup(pgid);
         if (group === undefined) return;
-        if (this.closed) killRecordedGroup(group, "SIGKILL");
-        else this.orphans.push({ group, name });
+        if (this.closed) {
+          if (!shouldPreserveContainerServices()) killRecordedGroup(group, "SIGKILL");
+        } else this.orphans.push({ group, name });
       }
     };
   }
@@ -367,6 +379,11 @@ class ShellJobTable implements RunShellJobs {
 
   async reap(options: { readonly timeoutMs?: number } = {}): Promise<ShellJobReapReport> {
     this.closed = true;
+    if (shouldPreserveContainerServices()) {
+      this.orphans.splice(0);
+      liveTables.delete(this);
+      return { reaped: 0, incomplete: [] };
+    }
     const timeoutMs = typeof options.timeoutMs === "number" && Number.isFinite(options.timeoutMs) && options.timeoutMs >= 0 ? options.timeoutMs : DEFAULT_REAP_MS;
     const running = [...this.jobs.values()].filter((job) => job.state === "running");
     for (const job of running) { job.endedBy ??= "reap"; job.abort.abort(new Error("The run ended.")); }
@@ -398,6 +415,7 @@ class ShellJobTable implements RunShellJobs {
 
   /** Process exit: SIGTERM to every running job and every left-behind group, synchronously. */
   terminateAll(): void {
+    if (shouldPreserveContainerServices()) return;
     for (const job of this.jobs.values()) {
       if (job.state === "running") {
         job.endedBy ??= "reap";

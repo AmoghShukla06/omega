@@ -198,16 +198,22 @@ export function resolvePidBudgetControllerOptionsFromEnv(
   const envEarlyCkMs = rawEarlyCk === "0" || rawEarlyCk === "off" || rawEarlyCk === "none"
     ? 0
     : parsePositiveIntEnv(env.OMEGA_EARLY_UNVERIFIED_CHECKPOINT_MS);
+  const envWallBudgetMs = parsePositiveIntEnv(env.OMEGA_WALL_BUDGET_MS);
+  const baseStartedAtMs = overrides.startedAtMs ?? Date.now();
+  const scaledConvMs = envConvMs ?? (envWallBudgetMs !== undefined ? Math.max(30_000, Math.round(envWallBudgetMs * 0.65)) : undefined);
+  const scaledWrapMs = envWrapMs ?? (envWallBudgetMs !== undefined ? Math.max(60_000, Math.round(envWallBudgetMs * 0.85)) : undefined);
+  const scaledEarlyCkMs = envEarlyCkMs ?? (envWallBudgetMs !== undefined ? Math.max(60_000, Math.round(envWallBudgetMs * 0.35)) : undefined);
 
   return {
     ...(envBaseMax !== undefined ? { baseMaxOutputTokens: envBaseMax } : {}),
     ...(envMinMax !== undefined ? { minMaxOutputTokens: envMinMax } : {}),
     ...(envDisableCap ? { disableOutputTokenCap: true } : {}),
-    ...(envConvMs !== undefined ? { autonomousConvergenceMs: envConvMs } : {}),
-    ...(envWrapMs !== undefined ? { autonomousWrapupMs: envWrapMs } : {}),
+    ...(envWallBudgetMs !== undefined ? { startedAtMs: baseStartedAtMs, deadlineAtMs: baseStartedAtMs + envWallBudgetMs, headlessAutonomous: true } : {}),
+    ...(scaledConvMs !== undefined ? { autonomousConvergenceMs: scaledConvMs } : {}),
+    ...(scaledWrapMs !== undefined ? { autonomousWrapupMs: scaledWrapMs } : {}),
     ...(envConvTurns !== undefined ? { autonomousConvergenceTurns: envConvTurns } : {}),
     ...(envWrapTurns !== undefined ? { autonomousWrapupTurns: envWrapTurns } : {}),
-    ...(envEarlyCkMs !== undefined ? { earlyUnverifiedCheckpointMs: envEarlyCkMs } : {}),
+    ...(scaledEarlyCkMs !== undefined ? { earlyUnverifiedCheckpointMs: scaledEarlyCkMs } : {}),
     ...overrides
   };
 }
@@ -315,6 +321,34 @@ export class PidBudgetController {
   /** True when workspace mutations occurred after the most recent passing verification check. */
   hasUnverifiedMutations(): boolean {
     return this.hasMutations && this.mutatedSinceLastVerification;
+  }
+
+  /** Remaining wall-clock budget in milliseconds when an explicit deadline is active. */
+  remainingDeadlineMs(nowMs: number = Date.now()): number | undefined {
+    if (this.deadlineAtMs === undefined) return undefined;
+    return Math.max(0, this.deadlineAtMs - nowMs);
+  }
+
+  /**
+   * True when remaining wall-clock budget safely permits a bounded post-stop verification nudge
+   * (prevents trapping near-deadline runs in verification loops that exhaust their session limit).
+   */
+  hasSufficientDeadlineForFinalVerification(nowMs: number = Date.now()): boolean {
+    if (this.deadlineAtMs === undefined || this.deadlineAtMs <= this.startedAtMs) return true;
+    const totalMs = this.deadlineAtMs - this.startedAtMs;
+    const reserveMs = Math.min(90_000, Math.max(30_000, Math.round(totalMs * 0.15)));
+    return this.deadlineAtMs - nowMs >= reserveMs;
+  }
+
+  /**
+   * True when remaining wall-clock time is inside the final graceful-shutdown cushion so the runtime
+   * can flush final summary output cleanly instead of being hard-killed mid-turn by an external runner.
+   */
+  shouldForceGracefulConclude(nowMs: number = Date.now()): boolean {
+    if (this.deadlineAtMs === undefined || this.deadlineAtMs <= this.startedAtMs) return false;
+    const totalMs = this.deadlineAtMs - this.startedAtMs;
+    const reserveMs = Math.min(45_000, Math.max(15_000, Math.round(totalMs * 0.05)));
+    return this.deadlineAtMs - nowMs <= reserveMs;
   }
 
   /** True when the runtime should request one bounded final end-to-end verification before STOP. */

@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/multi-agent/fan-out-research.md": {
-      "packages/core/src/framework.ts:2322-2331": [{ "text": "}", "sha": "77670597515f" }],
-      "packages/core/src/framework.ts:2384-2410": [{ "text": "});", "sha": "902bd54de011" }],
+      "packages/core/src/framework.ts:2350-2359": [{ "text": "}", "sha": "77670597515f" }],
+      "packages/core/src/framework.ts:2412-2438": [{ "text": "});", "sha": "902bd54de011" }],
       "packages/core/src/workflow-scheduling.ts:64-88": [{ "text": "export function nodeIsReady(", "sha": "3fae7365fae4" }],
       "packages/core/src/workflow.ts:1527-1530": [{ "text": "// Without a cap, every ready node starts at once, exactly as before the option existed.", "sha": "e0b1df219a9d" }],
       "packages/core/src/workflow.ts:1720-1740": [{ "text": "const failed = results.find((result) => result.status === \"failed\");", "sha": "79def2fe3b54" }],

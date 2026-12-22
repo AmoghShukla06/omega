@@ -31,7 +31,7 @@ export async function main() {
           providerId: "security-review",
           status: "verified", // (3)
           verifiedAt: "2026-09-20T10:00:00.000Z",
-          expiresAt: "2026-12-20T00:00:00.000Z",
+          expiresAt: new Date(Date.now() + 90 * 86_400_000).toISOString(), // 90 days from now: never stale
           trustRoot: "acme-security",
           evidenceRefs: ["reviews/notes-server.md"]
         }

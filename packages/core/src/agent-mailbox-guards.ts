@@ -31,6 +31,10 @@ export type AgentMailboxGuardCode =
   | "agent_mailbox_acknowledgement_not_claimant"
   | "agent_mailbox_pending_limit"
   | "agent_mailbox_intent_not_allowed"
+  | "agent_mailbox_peer_not_allowed"
+  | "agent_mailbox_caller_required"
+  | "agent_mailbox_caller_mismatch"
+  | "agent_mailbox_delivery_state_not_allowed"
   | "agent_mailbox_acknowledgements_owed";
 
 export class AgentMailboxGuardError extends Error {
@@ -82,6 +86,12 @@ export interface AgentMailboxClaimTakeover {
 
 export interface AgentMailboxAcknowledgementGuardOptions {
   readonly takeover?: AgentMailboxClaimTakeover;
+  /** Authenticated transport identity for the acknowledgement. */
+  readonly caller?: AgentReference | AgentEndpoint;
+  /** Require caller and acknowledgement identity to be present and equal. */
+  readonly requireCaller?: boolean;
+  /** A peer-policy acknowledgement must be written by the delivery recipient. */
+  readonly requireRecipientMatch?: boolean;
 }
 
 /**
@@ -103,12 +113,31 @@ export function assertAgentMailboxAcknowledgementAuthorized(
   acknowledgement: CreateAgentMailboxAcknowledgementInput,
   options: AgentMailboxAcknowledgementGuardOptions = {}
 ): void {
-  const holderId = agentMailboxClaimHolderId(delivery);
-  if (holderId === undefined) {
-    return;
-  }
   const byId = agentMailboxAcknowledgerId(acknowledgement.by);
-  if (byId === holderId) {
+  const callerId = options.caller?.id;
+  if (options.requireCaller === true && callerId === undefined) {
+    throw new AgentMailboxGuardError(
+      "agent_mailbox_caller_required",
+      `Agent mailbox delivery ${delivery.id} requires an authenticated caller for acknowledgement; --by is not authentication.`,
+      { deliveryId: delivery.id, action: "acknowledge" }
+    );
+  }
+  if (callerId !== undefined && callerId !== byId) {
+    throw new AgentMailboxGuardError(
+      "agent_mailbox_caller_mismatch",
+      `Agent mailbox acknowledgement caller ${callerId} does not match acknowledgement identity ${byId}.`,
+      { deliveryId: delivery.id, caller: callerId, acknowledgedBy: byId, action: "acknowledge" }
+    );
+  }
+  if (options.requireRecipientMatch === true && byId !== delivery.message.to.id) {
+    throw new AgentMailboxGuardError(
+      "agent_mailbox_peer_not_allowed",
+      `Agent mailbox delivery ${delivery.id} may only be acknowledged by its recipient ${delivery.message.to.id}; ${byId} is not the recipient.`,
+      { deliveryId: delivery.id, recipient: delivery.message.to.id, acknowledgedBy: byId, action: "acknowledge" }
+    );
+  }
+  const holderId = agentMailboxClaimHolderId(delivery);
+  if (holderId === undefined || byId === holderId) {
     return;
   }
   if (options.takeover !== undefined && options.takeover.reason.trim().length > 0) {

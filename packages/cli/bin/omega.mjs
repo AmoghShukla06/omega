@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // Kept in source so package managers can link this command before the first build.
 import "./check-node.mjs";
+import { applyLeadingEnvFileFlags } from "./env-file.mjs";
 import { statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+applyLeadingEnvFileFlags();
 
 const entry = new URL("../dist/index.js", import.meta.url);
 try {

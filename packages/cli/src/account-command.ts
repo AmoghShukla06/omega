@@ -25,8 +25,7 @@ import { BILL_SETTLES_SENTENCE, INTERNAL_RATE_LABEL } from "./spend-labels.js";
  *   models  — the org's effective model roster with published rates
  *   run     — run a turn ON THE SERVER under this attachment, then print what it cost
  *   watch   — pick a running turn back up by conversation id
- *   usage   — this period's spend on the ledger this attachment bills to, by model
- *   org members — list, invite, change roles, or remove members through the server
+ *   usage   — this period's spend on the ledger this attachment bills to, by model; `org members` manages org membership
  *   logout  — forget the session ON THIS MACHINE
  *   whoami  — one line: who you are and which org layer you are on
  *   (none)  — print the help; `omega account status` is the explicit status probe
@@ -76,10 +75,8 @@ export async function accountCommand(argv: readonly string[], io: AccountCommand
       return await runAttachedTurn(argv.slice(1), io);
     case "watch":
       return await runWatch(argv.slice(1), io);
-    case "usage":
-      return await runUsage(io);
-    case "org":
-      return await runOrg(argv.slice(1), io);
+    case "usage": return await runUsage(io);
+    case "org": return await runOrg(argv.slice(1), io);
     case "logout":
       return await runLogout(io);
     case "--help":
@@ -382,6 +379,9 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
     write(io, renderGovernanceResult(result));
     return 0;
   } catch (error) {
+    if (error instanceof AccountAuthError || (error instanceof TypeError && (error as { readonly cause?: unknown }).cause !== undefined)) {
+      return reportFailure(io, error, { url: session.serverUrl });
+    }
     const message = governanceErrorMessage(error);
     writeErr(io, `${maskCaughtErrorText(error, message)}\n`);
     return managed !== undefined && managed.isOmegaApiError(error) && error.status === 401 ? 1 : 2;
@@ -395,29 +395,34 @@ function isIssuedInvite(value: unknown): value is { readonly token: string } {
 }
 
 function governanceErrorMessage(error: unknown): string {
-  const body = (error as { readonly body?: unknown }).body;
-  if (body !== null && typeof body === "object") {
-    const message = (body as { readonly message?: unknown }).message;
-    if (typeof message === "string") return message;
-    const nested = (body as { readonly error?: unknown }).error;
-    if (nested !== null && typeof nested === "object" && typeof (nested as { readonly message?: unknown }).message === "string") {
-      return (nested as { readonly message: string }).message;
+  if (error !== null && typeof error === "object") {
+    const body = (error as { readonly body?: unknown }).body;
+    if (body !== null && typeof body === "object") {
+      const message = (body as { readonly message?: unknown }).message;
+      if (typeof message === "string") return message;
+      const nested = (body as { readonly error?: unknown }).error;
+      if (nested !== null && typeof nested === "object" && typeof (nested as { readonly message?: unknown }).message === "string") {
+        return (nested as { readonly message: string }).message;
+      }
     }
+    if (error instanceof Error) return error.message;
   }
-  return (error as Error).message ?? String(error);
+  return String(error);
 }
 
 function parseOrganizationMembersOperation(
   operation: string,
   args: readonly string[]
 ): { readonly operation: "list" | "invite" | "role" | "remove"; readonly email?: string; readonly accountId?: string; readonly role?: OrganizationMemberRole } {
-  const roleFlag = valueAfter(args, "--role");
+  let roleFlag: string | undefined;
   const positionals: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const value = args[index]!;
     if (value === "--role") {
+      if (roleFlag !== undefined) throw new Error("`--role` may only be specified once.");
       index += 1;
       if (args[index] === undefined || args[index]!.startsWith("--")) throw new Error("A value is required after `--role`.");
+      roleFlag = args[index]!;
       continue;
     }
     if (value.startsWith("--")) throw new Error(`Unknown option: ${value}.`);
@@ -429,15 +434,21 @@ function parseOrganizationMembersOperation(
     case "list":
       if (positionals.length !== 0 || role !== undefined) throw new Error("Usage: `omega account org members list`.");
       return { operation };
-    case "invite":
-      if (positionals.length !== 1) throw new Error("Usage: `omega account org members invite EMAIL [--role owner|admin|member]`.");
-      return { operation, email: positionals[0]!, role: role ?? "member" };
-    case "role":
-      if (positionals.length !== 2 || role !== undefined) throw new Error("Usage: `omega account org members role ACCOUNT_ID ROLE`.");
-      return { operation, accountId: positionals[0]!, role: parseOrganizationMemberRole(positionals[1]!) };
-    case "remove":
-      if (positionals.length !== 1 || role !== undefined) throw new Error("Usage: `omega account org members remove ACCOUNT_ID`.");
-      return { operation, accountId: positionals[0]! };
+    case "invite": {
+      const email = positionals[0]?.trim() ?? "";
+      if (positionals.length !== 1 || email.length === 0) throw new Error("Usage: `omega account org members invite EMAIL [--role owner|admin|member]`.");
+      return { operation, email, role: role ?? "member" };
+    }
+    case "role": {
+      const accountId = positionals[0]?.trim() ?? "";
+      if (positionals.length !== 2 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members role ACCOUNT_ID ROLE`.");
+      return { operation, accountId, role: parseOrganizationMemberRole(positionals[1]!) };
+    }
+    case "remove": {
+      const accountId = positionals[0]?.trim() ?? "";
+      if (positionals.length !== 1 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members remove ACCOUNT_ID`.");
+      return { operation, accountId };
+    }
     default:
       throw new Error(`Unknown members operation: ${operation}. Use list, invite, role, or remove.`);
   }

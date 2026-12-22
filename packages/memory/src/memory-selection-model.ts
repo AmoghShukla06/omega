@@ -215,7 +215,7 @@ function responseFailure(response: MemorySelectionModelResponse): SelectionFailu
 
 /** Sparse complete lists remain valid; trailing fragments/prose/unknown labels invalidate ALL text. */
 function completeLabelList(text: string, pool: ReadonlySet<string>): boolean {
-  if (!/^(?:\s*\[[^\[\]\r\n]+\])+\s*$/.test(text)) return false;
+  if (!/^(?:[\s,;*•\-]*\[[^\[\]\r\n]+\])+[\s.,;]*$/.test(text)) return false;
   for (const match of text.matchAll(/\[([^\[\]\r\n]+)\]/g)) {
     if (!pool.has(match[1]!)) return false;
   }
@@ -318,7 +318,7 @@ export function createModelMemorySelector(options: ModelMemorySelectorOptions): 
             modalities: ["text"],
             temperature,
             maxOutputTokens,
-            ...(options.provider.capabilities?.reasoningEffort?.value === "yes" ? { reasoningEffort: "low" } : {}),
+            ...(options.provider.capabilities?.reasoningEffort?.value === "yes" ? { reasoningEffort: "minimal" } : {}),
             signal
           };
           const invoke = () => {
