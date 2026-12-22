@@ -459,6 +459,36 @@ describe("omega account org members", () => {
     expect(await accountCommand(["org", "members", "list"], { stdout: collector().stream, stderr: authErr.stream, store, fetch: expiredFetch })).toBe(1);
     expect(authErr.text()).not.toContain(SESSION_TOKEN);
   });
+
+  it("refuses dot-segment account ids in remove and role before any HTTP request", async () => {
+    const seen: string[] = [];
+    const spyFetch = async (url: string): Promise<Response> => {
+      seen.push(url);
+      return new Response("unexpected", { status: 500 });
+    };
+    const store = tempStore();
+    await store.save({
+      version: 1,
+      serverUrl: "http://omega.test",
+      token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"),
+      accountId: "acct-alice",
+      email: "alice@example.test",
+      loggedInAt: "2026-07-27T00:00:00.000Z"
+    });
+
+    for (const args of [
+      ["org", "members", "remove", ".."],
+      ["org", "members", "remove", "."],
+      ["org", "members", "remove", " .. "],
+      ["org", "members", "role", "..", "member"],
+      ["org", "members", "role", ".", "admin"]
+    ]) {
+      const err = collector();
+      expect(await accountCommand(args, { stdout: collector().stream, stderr: err.stream, store, fetch: spyFetch })).toBe(2);
+      expect(err.text()).toContain("Invalid account id");
+    }
+    expect(seen).toHaveLength(0);
+  });
 });
 
 describe("omega account logout", () => {

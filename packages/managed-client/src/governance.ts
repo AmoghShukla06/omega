@@ -1015,6 +1015,10 @@ function workspacePath(workspaceId: string, suffix?: string): string {
 }
 
 function seg(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed === "." || trimmed === "..") {
+    throw new Error(`Invalid path segment: ${JSON.stringify(value)}.`);
+  }
   return encodeURIComponent(value);
 }
 

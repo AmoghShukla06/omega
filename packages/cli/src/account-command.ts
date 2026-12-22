@@ -442,11 +442,13 @@ function parseOrganizationMembersOperation(
     case "role": {
       const accountId = positionals[0]?.trim() ?? "";
       if (positionals.length !== 2 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members role ACCOUNT_ID ROLE`.");
+      if (accountId === "." || accountId === "..") throw new Error("Invalid account id: `.` and `..` are not allowed.");
       return { operation, accountId, role: parseOrganizationMemberRole(positionals[1]!) };
     }
     case "remove": {
       const accountId = positionals[0]?.trim() ?? "";
       if (positionals.length !== 1 || accountId.length === 0 || role !== undefined) throw new Error("Usage: `omega account org members remove ACCOUNT_ID`.");
+      if (accountId === "." || accountId === "..") throw new Error("Invalid account id: `.` and `..` are not allowed.");
       return { operation, accountId };
     }
     default:
