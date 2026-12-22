@@ -6540,6 +6540,11 @@ function fixtureInput(input: {
           ? `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: "bg-fixture", agent, task, status: "running", artifactOnly: true, scope: agent === "coder" ? "all" : "read-only" } })}\n`
           : `\n  background started: ${args}\n`);
       },
+      startDeepResearchTask: async (task: string, commandJson: boolean) => {
+        input.out.stdout.write(commandJson
+          ? `${JSON.stringify({ background: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: "bg-fixture", agent: "researcher", task, status: "running", artifactOnly: true, scope: "read-only" } })}\n`
+          : `\n  background started: ${task}\n`);
+      },
       resumeBackgroundTask: async (id: string, commandJson: boolean) => {
         input.out.stdout.write(commandJson
           ? `${JSON.stringify({ resumeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id, reason: "not-resumed" } })}\n`
