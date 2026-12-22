@@ -215,17 +215,15 @@ The receipt is formatted in `packages/cli/src/chat/background-lane-surface.ts:29
 
 In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>-<uuid>` branches, starting from `HEAD` without uncommitted changes. Task-tree lanes can instead start from [dependencies' work](#dependent-lanes), including uncommitted files. The lanes do not change your working tree unless you merge; finished coder nodes require merge review to settle.
 
-`/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact, which names every changed and new file and holds the first 6,000 characters of the diff, and can read the files in the lane's checkout until that turn ends. It inspects the workspace and applies the change with the normal tools, so the approval gate and the sandbox decide what lands. The turn ends by answering your original request, not with the merge status alone.
+`/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact (each changed file's name and 6,000 characters of diff) and, until that turn ends, the files in the lane's checkout. It inspects the workspace and applies the change with the normal tools, so the approval gate and the sandbox decide what lands. The turn ends by answering your original request, not with the merge status alone.
 
-The merge receipt compares the lane's files with your workspace. A file whose changes conflict with yours counts as merged once the merge turn wrote it. While some are not merged yet, the receipt names them (`2 files not merged yet (a.ts, b.png)`) and chat keeps the lane's checkout, so `/merge-task <id>` can finish the job. The checkout goes once every change is in your workspace.
-
-If the checkout is already gone, `/merge-task <id>` works from the recorded diff and says so, and says when that diff is incomplete.
+While your workspace lacks some of the lane's changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once the merge turn wrote it. Without a checkout, the merge uses the recorded diff and says when it is incomplete.
 
 Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
 
 | Command | What you see and what to do |
 | --- | --- |
-| `/task <id>` | `worktree: released` confirms the checkout is gone, and `merged` replaces the `/merge-task` line once nothing is left to merge. If removal failed, the task shows its path. The sweep also removes unprotected worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H` changes the age). |
+| `/task <id>` | `worktree: released` confirms the checkout is gone; `merged` means nothing is left to merge. If removal failed, the task shows its path. The sweep also removes unprotected worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H` changes the age). |
 | `/continue-task <id> <message>` | If chat reports `worktree_released`, start a fresh lane with `/background coder <task>`. From a follow-up sent by the chat agent, the tool result reads `not delivered: bg-1 worktree was released (worktree_released). Next: /background coder <task>` (with your lane ID). |
 
 <details><summary>Source</summary>
@@ -449,7 +447,7 @@ In the full-screen terminal, `/schedule` runs a prompt later, on a repeat, or wh
 - `on-event <name>` fires on `/schedule fire-event <name>`.
 - `list` shows the schedules, and `cancel <id>` removes one.
 
-Chats open on one project share these schedules. A due prompt runs once, in the chat that created it, or in another open one when that chat has not run it within 5 seconds.
+Chats open on one project share schedules. A due prompt runs once, in the chat that created it or, after 5 seconds, in another.
 
 A plain prompt that fires runs as a turn and sends a `schedule-fired` notification in full-screen chat. The foreground model can schedule through the approval-gated `schedule_task` tool (high risk). Line mode queues fired prompts for turns, not control answers.
 
