@@ -41,6 +41,8 @@ describe("societyMemberOutputConcern", () => {
       "No findings, because none of the 12 files could be read.",
       "I did not read the files in packages/cli: no tool was available.",
       "I could not see the code you named.",
+      "I cannot see any of the files you listed.",
+      "We could not view the source directory.",
     ]) {
       expect(societyMemberOutputConcern(output, 0), output).toMatch(
         /^said it could not do its part: "/u,
@@ -62,6 +64,14 @@ describe("societyMemberOutputConcern", () => {
       "We didn't find a bug in the code; sub returns a - b.",
       "I didn't review the test files, only the source code given in the goal: add is correct.",
       "I did not inspect the code further: both functions are one line and correct.",
+      // "Cannot see" followed by what the member found (or did not find) is a finding as well.
+      "I cannot see any problems in the code: the add function returns a + b, which is correct.",
+      "I can't see any issues with this code; add returns a + b and sub returns a - b.",
+      "I couldn't see any bugs in the code: both functions are correct.",
+      "I can't see anything wrong with the code.",
+      "We can't see a bug in this code.",
+      "I could not see any defect in the source.",
+      "I cannot see why this code would fail.",
     ]) {
       expect(societyMemberOutputConcern(output, 0), output).toBeUndefined();
     }
