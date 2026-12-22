@@ -29,7 +29,7 @@ describe("CLI long-horizon turn defaults", () => {
   it("prints the 200-turn default in the worker and eval usage", async () => {
     const stdout = completeReference();
     const usage = stdout.split("\n").filter(line => /^\s+omega (worker|eval --spec) /.test(line));
-    expect(usage.length).toBe(2);
+    expect(usage.length).toBe(3); // the queue worker, the swarm worker and eval
     for (const line of usage) {
       expect(line).toContain("[--max-turns 200]");
       expect(line).not.toContain("[--max-turns 8]");

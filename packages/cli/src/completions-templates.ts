@@ -155,6 +155,9 @@ export const COMPLETION_SPEC: CompletionSpec = {
     ] },
     { name: "contract", summary: "compute an agent contract" },
     { name: "worker", summary: "drain the durable run worker" },
+    { name: "swarm", summary: "keep a swarm's worker pools sized to its queue", subcommands: [
+      { name: "pools", summary: "run the pools of a swarm spec" }
+    ] },
     { name: "mcp", summary: "manage MCP servers", subcommands: [
       { name: "list", summary: "list configured servers" },
       { name: "get", summary: "show one server" },

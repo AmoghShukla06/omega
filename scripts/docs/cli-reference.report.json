@@ -1179,7 +1179,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --join-token <swarm-token> [--slots 1] [--labels k=v] [--spec omega.agent.json | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]"
+        "omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --join-token <swarm-token> [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns 200] | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]"
       ],
       "collapsedUsage": [
         {

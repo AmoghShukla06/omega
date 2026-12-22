@@ -1131,7 +1131,7 @@ Source: `omega help --all`.
 omega worker [options]
   Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process
       is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
-omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --join-token <swarm-token> [--slots 1] [--labels k=v] [--spec omega.agent.json | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
+omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --join-token <swarm-token> [--slots 1] [--labels k=v] [[--spec omega.agent.json] [--max-turns 200] | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
   Joins a swarm hub outbound-only (plain http only on loopback) and runs up to --slots members at once, heartbeating each lease, sending coalesced progress
       and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a
       refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry.
