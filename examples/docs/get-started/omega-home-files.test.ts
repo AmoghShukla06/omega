@@ -60,6 +60,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     spelledIn: { file: cli("connect/models-dev.ts"), names: ["model-list.json"] }
   },
   [cli("connect/model-registry-overlay.ts")]: { writes: ["models.json"] },
+  // Passes the credential store's directory to the fast status reader and names auth.json in a message; the stores do the writing.
+  [cli("auth-command.ts")]: { writes: [], other: ["auth.json"] },
   // Read-only readers of foreign CLI credential files (~/.codex/auth.json, ~/.local/share/opencode/auth.json).
   [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json"] },
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
@@ -95,6 +97,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/first-touch-hints.ts")]: { writes: ["chat-first-touch-hints.json"] },
   [cli("chat/notify-sinks.ts")]: { writes: ["notify-settings.json"], derived: ["notify-settings.json.corrupt-<time>"] },
   [cli("chat/tui/input-history-store.ts")]: { writes: ["chat-input-history.jsonl"] },
+  // The unsent message of each chat session, named by a digest of the session id.
+  [cli("chat/tui/composer-draft-store.ts")]: { writes: ["composer-drafts"], derived: ["<digest>.json"] },
   // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
   [cli("chat/live-sessions.ts")]: { writes: ["live-sessions"], derived: ["<pid>.json"] },
   [cli("chat/directory-trust.ts")]: {
