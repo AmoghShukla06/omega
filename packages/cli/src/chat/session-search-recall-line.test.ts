@@ -1,6 +1,7 @@
 import type { AgentSpec, DurableRunRecord, JsonValue, MemoryRecord, RunOutput, ToolResult } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { createSessionSearchTool, type SessionSearchToolInput } from "./session-search.js";
+import { formatTuiRecallSourcesLine } from "./session-search-recall-line.js";
 import { renderSuccessfulTurnOutput } from "./turn-output.js";
 
 /**
@@ -79,5 +80,12 @@ describe("chat S6: the line-mode recall card counts memories and session-search 
   it("names session search once when it found no earlier session", async () => {
     const text = render({ memoriesRecalled: [memory("m1", "The user runs a pottery studio.")], toolResults: [await sessionSearch("s1", { query: "zz-unmatched-topic" })] });
     expect(recallLines(text)[0]).toBe("  ↺ recalled 1 memory item for this project · session search found no earlier session [/memory]");
+  });
+
+  it("reports a verified playbook outcome on the existing recall line", () => {
+    expect(formatTuiRecallSourcesLine(0, undefined, [
+      { name: "deploy-worker-canary", outcome: "helped" },
+      { name: "restart-worker", outcome: "failed" }
+    ])).toBe("◇ used playbook deploy-worker-canary · helped · used playbook restart-worker · failed");
   });
 });

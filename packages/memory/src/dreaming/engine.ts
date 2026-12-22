@@ -1615,7 +1615,7 @@ export class DreamingEngine {
       if (!dryRun) {
         if (storeFilePath !== undefined) {
           try {
-            const bytes = await readFile(storeFilePath);
+            const bytes = await readStoreDocument(storeFilePath);
             priorFileSha256 = sha256Buffer(bytes);
             if (captureFullBundle && bytes.length <= MAX_DREAM_UNDO_BYTES / 2) {
               priorFileBytesBase64 = bytes.toString("base64");
@@ -3257,7 +3257,7 @@ export class DreamingEngine {
                 if (Buffer.compare(Buffer.from(expectedText, "utf8"), expectedBytes) === 0) {
                   let expectedPostRestoreBytes: Buffer | undefined;
                   try {
-                    expectedPostRestoreBytes = await readFile(storeFilePath);
+                    expectedPostRestoreBytes = await readStoreDocument(storeFilePath);
                   } catch {
                     expectedPostRestoreBytes = undefined;
                   }
@@ -3265,7 +3265,7 @@ export class DreamingEngine {
                   try {
                     await writeFileExclusively(storeFilePath, async () => {
                       if (expectedPostRestoreBytes !== undefined) {
-                        const currentOnDisk = await readFile(storeFilePath);
+                        const currentOnDisk = await readStoreDocument(storeFilePath);
                         if (Buffer.compare(currentOnDisk, expectedPostRestoreBytes) !== 0) {
                           throw skippedConcurrentSentinel;
                         }
@@ -3596,3 +3596,9 @@ export async function rollbackDreamCycle(
     engine.dispose();
   }
 }
+
+/** The bytes of a store's document, read as the store reads it: a link is refused, and so is a file of another directory in the place of the store's pinned root. */
+async function readStoreDocument(storeFilePath: string): Promise<Buffer> {
+  return (await readStoreFileDescriptor(await resolveStorePath(storeFilePath), { allowHardlink: true })).bytes;
+}
+import { readStoreFileDescriptor } from "../store-file-read.js"; // at the end of the file so that no line above it moves
