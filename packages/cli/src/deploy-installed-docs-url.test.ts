@@ -1,7 +1,7 @@
 // The local Docker summary's "Details:" line names where the rest of the summary is documented. An installed omega (a
 // release or the installer bundle) ships no docs folder, so it names the public docs page; a checkout names the page in
 // the repository (deploy-init-summary.test.ts). Synthetic origins and a synthetic deployer: nothing here talks to Docker.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +46,19 @@ async function initDemo(): Promise<string> {
     sandboxNetworkHost: { platform: "darwin", hasExecutable: () => true }, pnpmVersion: () => "10.12.1"
   } as Parameters<typeof initCommand>[1]);
   expect(code, stderr).toBe(0);
-  return path.join(base, NAME);
+  const dir = path.join(base, NAME);
+  const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  const packages: Record<string, unknown> = {
+    "": { name: NAME, dependencies: pkg.dependencies ?? {}, devDependencies: pkg.devDependencies ?? {} }
+  };
+  for (const [dep, ver] of Object.entries({ ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) })) {
+    packages[`node_modules/${dep}`] = { version: ver.replace(/^[~^]/, "") };
+  }
+  writeFileSync(path.join(dir, "package-lock.json"), JSON.stringify({ name: NAME, lockfileVersion: 3, packages }) + "\n");
+  return dir;
 }
 
 async function deploy(dir: string): Promise<{ code: number; out: string[]; err: string[] }> {

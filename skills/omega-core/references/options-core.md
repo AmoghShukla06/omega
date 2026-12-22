@@ -4382,7 +4382,7 @@ Fields: `id`, `name`, `description`, `members`, `metadata`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/named-team.ts`; reached from `runNamedTeam(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `loadTeam`, `executeMember`, `integrator`, `workerExecutorSpendLedgerId`, `planner`, `signal`, `limits`, `runId`, `recordTo`, `onModelStreamEvent`.
+Fields: `loadTeam`, `executeMember`, `integrator`, `maxConcurrentSubtasks`, `workerExecutorSpendLedgerId`, `planner`, `signal`, `limits`, `runId`, `recordTo`, `onModelStreamEvent`.
 
 ## NamedTeamToolsOptions
 
@@ -7106,7 +7106,7 @@ Fields: `goal`, `solve`, `certify`, `decompose`, `entropyOf`, `depthPolicyOption
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/society-tree.ts`; reached from `runSocietyTree(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `runId`, `onNodeDiagnostic`, `spanOfControl`, `maxFlatRoleSlots`, `maxDepth`, `maxWallClockMs`, `getWorkBlockReason`, `clock`, `signal`, `nowIso`, `idGen`, `runtimeOptions`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `mesh`, `traceSink`, `journal`, `onEvent`, `initialSubSocietyCharters`, `childPolicy`, `verifyNode`, `specialistAdmission`, `nodeWorkDirectory (from RunSocietyTreeOptions)`.
+Fields: `runId`, `onNodeDiagnostic`, `spanOfControl`, `maxFlatRoleSlots`, `maxDepth`, `maxWallClockMs`, `getWorkBlockReason`, `control`, `clock`, `signal`, `nowIso`, `idGen`, `runtimeOptions`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `mesh`, `traceSink`, `journal`, `onEvent`, `initialSubSocietyCharters`, `childPolicy`, `verifyNode`, `specialistAdmission`, `nodeWorkDirectory (from RunSocietyTreeOptions)`.
 
 ## RunStreamCommandOptions
 
@@ -7682,7 +7682,7 @@ Fields: `process`, `role`, `capacity`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/society-runtime.ts`; reached from `runSociety(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `phaseTrace`, `getWorkBlockReason`, `successCriteria`, `childHandoffs`, `roles`, `roleSource`, `specialistRoles`, `checkExecutionClaims`, `emergenceProvider`, `roleBiddingModel`, `roleBiddingModelId`, `reviewPlan`, `roleBiddingTimeoutMs`, `roleMinimumFitScore`, `workerProvider`, `placeholderWorkers`, `decompositionProvider`, `decompositionAuthority`, `minimumSubtasks`, `assignmentPolicy`, `termination`, `memoryPolicy`, `sharedMemory`, `clock`, `nowIso`, `idGen`, `signal`, `maxPeerRounds`, `peerReviewExecutorRevision`, `askMember`, `maxConcurrentSubtasks`, `workDirectory`, `memberWorkDirectories`, `integrate`, `completionCheck`, `debateFanOut`, `debateRounds`, `debateJudge`, `dissent`, `societyLearning`, `capabilityPlane`, `meshBus`, `meshRoster`, `workerExecutor`, `workerCriterionVerifier`, `checkQuotedCriteria`, `workerExecutorSpendLedgerId`, `memberApproval`, `memberTaskLifecycle`, `onMemberEvent`, `durableDispatch`, `recordTo`, `requireChainReason (from SocietyRuntimeOptions)`, `memberTools (from SocietyRuntimeOptions)`, `integratorMode (from SocietyRuntimeOptions)`, `integrationVerifier (from SocietyRuntimeOptions)`, `debateParallel (from SocietyRuntimeOptions)`, `debateStopOnConsensus (from SocietyRuntimeOptions)`, `runLimiter (from SocietyRuntimeOptions)`.
+Fields: `phaseTrace`, `getWorkBlockReason`, `successCriteria`, `childHandoffs`, `roles`, `roleSource`, `specialistRoles`, `checkExecutionClaims`, `emergenceProvider`, `roleBiddingModel`, `roleBiddingModelId`, `reviewPlan`, `roleBiddingTimeoutMs`, `roleMinimumFitScore`, `workerProvider`, `placeholderWorkers`, `decompositionProvider`, `decompositionAuthority`, `minimumSubtasks`, `assignmentPolicy`, `termination`, `memoryPolicy`, `sharedMemory`, `clock`, `nowIso`, `idGen`, `signal`, `maxPeerRounds`, `peerReviewExecutorRevision`, `askMember`, `maxConcurrentSubtasks`, `workDirectory`, `memberWorkDirectories`, `integrate`, `completionCheck`, `debateFanOut`, `debateRounds`, `debateJudge`, `dissent`, `societyLearning`, `capabilityPlane`, `meshBus`, `meshRoster`, `workerExecutor`, `workerCriterionVerifier`, `checkQuotedCriteria`, `workerExecutorSpendLedgerId`, `memberApproval`, `memberTaskLifecycle`, `memberTaskControl`, `onMemberEvent`, `durableDispatch`, `recordTo`, `requireChainReason (from SocietyRuntimeOptions)`, `memberTools (from SocietyRuntimeOptions)`, `integratorMode (from SocietyRuntimeOptions)`, `integrationVerifier (from SocietyRuntimeOptions)`, `debateParallel (from SocietyRuntimeOptions)`, `debateStopOnConsensus (from SocietyRuntimeOptions)`, `runLimiter (from SocietyRuntimeOptions)`.
 
 ## SocietyRuntimeSurvivalPressureOptions
 
