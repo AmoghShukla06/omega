@@ -323,8 +323,8 @@ function hostHeaderHostname(host: string): string | undefined {
 /**
  * Why a request to the local web GUI must be refused (HTTP 403), or undefined to serve it. Pure.
  *
- * The GUI runs agent turns with file, shell and web tools and has no authentication, so a page on
- * another site must not be able to drive it. Two checks close the two browser routes:
+ * The GUI runs agent turns with file, shell and web tools, so a page on another site must not be able to
+ * drive it, whatever the session check (webSessionGate) says. Two checks close the two browser routes:
  *   - DNS rebinding: on a loopback bind, the Host header must name a loopback host (127.0.0.1, localhost,
  *     [::1] or the bind address). A rebinding page's Host is the attacker's own domain. The port is not
  *     pinned, so an SSH or editor port-forward to a different local port keeps working.
@@ -1492,14 +1492,14 @@ function webArgumentProblem(args: readonly string[]): string | undefined { const
 }
 
 /**
- * CLI entry: `omega web [--backend echo|gateway|vertex|<vendor>] [--spec FILE] [--tools SET] [--port N] [--host H] [--workspace DIR] [--confine-shell MODE] [--mind-dir DIR]`.
+ * CLI entry: `omega web [--backend echo|gateway|vertex|<vendor>] [--spec FILE] [--tools SET] [--port N] [--host H] [--workspace DIR] [--confine-shell MODE] [--mind-dir DIR] [--max-output-tokens N] [--token-file FILE]`.
  * Starts the server and keeps it alive until SIGINT or SIGTERM, then closes it and returns 0.
  */
 export async function webCommand(args: readonly string[]): Promise<number> {
   if (args.includes("--help") || args.includes("-h")) {
     process.stdout.write(
       [
-        "omega web [--backend echo|gateway|vertex|<vendor> [--model <id>]] [--spec <file>] [--tools all|core|none|<names>] [--port <n>] [--host <h> [--allow-remote]] [--workspace <dir>] [--confine-shell auto|required|off] [--mind-dir <dir>]",
+        "omega web [--backend echo|gateway|vertex|<vendor> [--model <id>]] [--spec <file>] [--tools all|core|none|<names>] [--port <n>] [--host <h> [--allow-remote]] [--workspace <dir>] [--confine-shell auto|required|off] [--mind-dir <dir>] [--max-output-tokens <n>] [--token-file <file>]",
         "",
         "Start the Omega Chat web GUI — a dependency-free local web chat over the same runtime as",
         "`omega chat`. Binds 127.0.0.1 (local-only) by default and stops on Ctrl-C (SIGINT) or SIGTERM.",
@@ -1527,13 +1527,21 @@ export async function webCommand(args: readonly string[]): Promise<number> {
         "  --workspace <dir>    the sandbox root for the agent's file and shell tools (default: cwd).\n  --confine-shell <m>  OS confinement of the agent's shell commands: auto (the default; macOS seatbelt keeps writes\n                       in the workspace and secret paths unreadable), required (refuse a command where it is\n                       unavailable) or off. Without the flag, OMEGA_SHELL_CONFINEMENT, read as omega chat reads it.",
         "  --mind-dir <dir>     use a durable unified mind as the GUI's memory store and Tools-tab",
         "                       capabilities (default: OMEGA_CODE_WORKER_MIND_DIR; unset = in-memory).",
+        "  --max-output-tokens <n>",
+        "                       hold every model call's output at or below n tokens.",
+        "  --token-file <file>  write the login token to this file (mode 0600), for a start with no terminal. The file",
+        "                       stays on disk when omega web stops.",
         "",
         "OMEGA_CHAT_LIVE selects the gateway backend only when --backend is not given.",
         "",
-        "The GUI has no authentication. Requests whose Host is not 127.0.0.1, localhost or [::1], or",
-        "whose Origin is not this server's own page, are refused with 403 (blocks other websites and",
-        "DNS rebinding). --host 0.0.0.0 (or any non-loopback address) is refused unless --allow-remote",
-        "is given; then only the Origin check applies, and omega web prints a warning on stderr.",
+        "The address it prints holds a login token that works once, within 10 minutes of the start: open it",
+        "in your browser. Without that login every /api/ request is refused with 401. When the output is not",
+        "a terminal the token is left out of it, so pass --token-file and open http://<host>:<port>/?token=<token>.",
+        "",
+        "Requests whose Host is not 127.0.0.1, localhost or [::1], or whose Origin is not this server's",
+        "own page, are refused with 403 (blocks other websites and DNS rebinding). --host 0.0.0.0 (or any",
+        "non-loopback address) is refused unless --allow-remote is given; then the Host check does not",
+        "apply, and omega web prints a warning on stderr.",
         ""
       ].join("\n")
     );
@@ -1755,7 +1763,7 @@ function webSessionGate(portOf: () => number) {
   const refuse = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): true => {
     req.resume();
     res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
-    res.end(JSON.stringify({ error: "unauthorized", reason: "open the address omega web printed when it started" }));
+    res.end(JSON.stringify({ error: "unauthorized", reason: "open the address omega web printed when it started; if it printed no token, start it with --token-file <file>" }));
     return true;
   };
   // A used or expired address is told apart from a wrong one only by holding the right token: a fixed 403, nothing echoed.

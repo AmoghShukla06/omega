@@ -55,12 +55,12 @@ omega web --backend gateway --port 8919 --workspace scratch
 
 ### Send a turn from a script
 
-A script signs in first: the printed address's token makes a session cookie, which `curl` keeps in a jar.
+A script signs in first: opening the printed address answers with a redirect that holds the session, and each request sends it as `x-omega-web-session`. To read the token from a file instead of the terminal, start the server with `--token-file web.token`.
 
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
-curl -s -c jar.txt -o /dev/null 'http://127.0.0.1:8919/?token=<token>'
-curl -s -b jar.txt http://127.0.0.1:8919/api/chat -H 'content-type: application/json' \
+session=$(curl -s -o /dev/null -D - 'http://127.0.0.1:8919/?token=<token>' | tr -d '\r' | sed -n 's/^[Ll]ocation: \/#s=//p')
+curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/chat -H 'content-type: application/json' \
   -d '{"message": "Can I return a gift?", "sessionId": "demo"}'
 ```
 
@@ -132,6 +132,9 @@ The session is what stops another program or user on the same machine: without t
 | `--allow-remote` | off | Allow a non-loopback `--host` |
 | `--workspace <dir>` | the current directory | The sandbox root for the agent's file and shell tools |
 | `--mind-dir <dir>` | `OMEGA_CODE_WORKER_MIND_DIR`, else none | A memory store on disk, instead of memory in the process |
+| `--tools <set>` | `all` | The tools the agent is shown: `all`, `core` (no browser tools), `none`, or a comma list of names |
+| `--confine-shell <mode>` | `auto` | How the operating system confines shell commands: `auto`, `required` or `off` ([What the agent may do](#what-the-agent-may-do)) |
+| `--token-file <file>` | | Write the one-time token to this file (mode 0600). Without a terminal the printed address leaves the token out, so a service needs it. The file stays on disk when the server stops |
 
 **The model: `--backend` and `OMEGA_CHAT_LIVE`.** With no `--backend`, the GUI serves `echo`, unless `OMEGA_CHAT_LIVE` holds any non-empty value, which selects `gateway`.
 
@@ -200,7 +203,7 @@ The agent: `packages/cli/src/web-command.ts:129-141`; browser tools only with a 
 
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
-curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/json' \
+curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/eval -H 'content-type: application/json' \
   -d '{"cases": [{"input": "hello world", "expectContains": "HELLO"}, {"input": "xyz", "expectContains": "absent"}]}'
 ```
 
