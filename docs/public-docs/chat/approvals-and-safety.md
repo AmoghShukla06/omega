@@ -156,7 +156,7 @@ A tool call that needs a decision reaches the gate before its code runs.
 | 4 | **`file_delete`** asks every time. |
 | 5 | **`file_write` and `edit_file`** show a diff card to apply or reject; `auto-edit` applies an edit inside the workspace. |
 | 6 | **A task tree or a `delegate_to_society` delegation the model starts on its own** asks. The full-screen interface skips the question when you asked for a task tree, orchestration or a team in that turn, outside a reduced directory. Line mode skips it only after you answer `session` on an earlier one of these cards, not because of the turn's request. |
-| 7 | **Shell commands** are rated by what the line says, and only low-risk lines run on their own, outside a reduced directory. In a reduced directory every command asks. Network fetches, package installs and destructive local `git` are moderate; `sudo`, `chmod 777`, `rm -rf` and forced pushes are high. Both ask. So do lines that run inline code or move data off the machine (`python -c`, `ssh`, `scp`, raw sockets, command substitution), lines that write a file, and anything the sandbox cannot check in advance. |
+| 7 | **Shell commands** are rated by what the line says, and only low-risk lines run on their own, outside a reduced directory. In a reduced directory every command asks. Network fetches and package installs are moderate; `sudo`, `chmod 777`, `rm -rf`, forced pushes and local `git` that discards work (`git reset --hard`, `git clean -f`) are high. Both ask. So do lines that run inline code or move data off the machine (`python -c`, `ssh`, `scp`, raw sockets, command substitution), lines that write a file, and anything the sandbox cannot check in advance. |
 | 8 | **Any other tool** asks when its own policy calls for approval, which by default means a high risk rating. Tools that only read, and low-risk ones such as `remember`, run. At this step a tool's own rating counts only for Omega's own tools, tools defined in code and OpenAPI imports; any other tool asks, rated high risk or higher. In a reduced directory, a tool that declares `openWorld` or a network permission, such as `web_search`, a browser tool or an MCP tool, asks too. With `--forge-tools`, `forge_tool`, `improve_tool` and every tool the forge made ask in every directory, including trusted ones. The explicit full-access exception still applies. |
 
 A step that names a tool applies only to Omega's own tool: a call whose tool carries the identity Omega's own tool constructors set. That covers the `rm` check in step 1, the writers plan mode refuses, the reads it keeps such as `web_fetch`, and steps 2, 4, 5 and 7. Step 6 applies only to Omega's own `delegate_to_society` and task-tree tools, by that identity and their own provenance.
@@ -282,7 +282,7 @@ export async function main({ cwd, env = process.env, args = backendArgs(env.OMEG
   edit_file CHANGELOG.md             ran
   file_write package.json            ran
   shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env
-  terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this moderate-risk command (git_destructive_local).
+  terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this high-risk command (git_clean_delete).
 Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.
   remember (a fact)                  ran
   reply: Prepared 1.4.0. Cleaning the build output needs your approval.
@@ -368,7 +368,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:75-97` and `:450-480
 >
 >   The full-screen society recap and the line-mode `run_task_tree_society`, `advance_task_tree`, `drive_task_tree` and `run_task_tree` cards say so, and why.
 >
-> - Shell lines are rated by patterns, so a line that matches none, such as `git push` without `--force`, counts as low risk and runs in every mode except `plan`.
+> - A shell line that matches no risk pattern runs on its own outside `plan`, and so do Git overwrites such as `git checkout <path>` and `git branch -f`.
 >
 > - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), no further society member starts (a running member finishes) and the budget does not stop the lead's turn; a `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped by them.
 >
@@ -378,7 +378,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:75-97` and `:450-480
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:262-279`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:989-994`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:56-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:262-279`. Lines that match no pattern count as low and run on their own outside `plan`: `packages/cli/src/chat/approval-gate.ts:989-994`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:56-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 
