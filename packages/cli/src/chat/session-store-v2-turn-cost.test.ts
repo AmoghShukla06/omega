@@ -2,7 +2,7 @@
  * What one turn of a long chat costs the session record: strings scanned for secrets, record files written and bytes
  * written, counted rather than timed. The masking guarantees that the saved work must not weaken are checked here too.
  */
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -169,6 +169,23 @@ describe("what the saved work must not weaken", () => {
     registerHeldSecretValues([learned]);
     await persistWorkflowReceipt(store, id, receipt("no signals"));
     expect(await recordText(id)).not.toContain(learned);
+  });
+
+  it("writes an unchanged workflow receipt when a window that does not know a key wrote the record since", async () => {
+    const known = "Tz6Fw3Gy9Np2Vb8Xk5Ja1Sr7Qd4Hm0Ue";
+    registerHeldSecretValues([known]);
+    const store = open();
+    const id = await start(store);
+    await persistTranscriptToRecord(store, id, [
+      { role: "user", content: `The worker uses ${known}.` },
+    ]);
+    await persistWorkflowReceipt(store, id, receipt("no signals"));
+    const masked = await recordText(id);
+    expect(masked).toContain("The worker uses [redacted].");
+    // Known keys are shared by the whole process, so the other window's write is made by hand.
+    await writeFile(recordPath(id), masked.replace("[redacted]", known), "utf8");
+    await persistWorkflowReceipt(store, id, receipt("no signals"));
+    expect(await recordText(id)).not.toContain(known);
   });
 
   it("writes a workflow receipt that is new, fail-closed, or replaced by another window", async () => {

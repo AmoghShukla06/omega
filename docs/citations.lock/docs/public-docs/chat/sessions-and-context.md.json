@@ -10,7 +10,7 @@
       "packages/cli/src/chat/session-lifecycle-surface.ts:209-213": [{ "text": "const removedMessages = input.history.length;", "sha": "ef339e52a1cd" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
-      "packages/cli/src/chat/session-store-v2.ts:437-452": [{ "text": "private async writeJsonAtomic(filePath: string, value: unknown): Promise<void> {", "sha": "ad6110c36b86" }],
+      "packages/cli/src/chat/session-store-v2.ts:437-452": [{ "text": "private async writeJsonAtomic(filePath: string, value: unknown): Promise<void> {", "sha": "9a4ca573874f" }],
       "packages/cli/src/chat/slash-command-composition.ts:1692-1864": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "11d0768c1166" }],
       "packages/cli/src/chat/tui/App.tsx:2177-2188": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
       "packages/cli/src/chat/tui/App.tsx:2763-2771": [{ "text": "const draft = liveInput();", "sha": "9d68bf9f682e" }],

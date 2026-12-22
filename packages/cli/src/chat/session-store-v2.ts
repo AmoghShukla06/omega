@@ -107,8 +107,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   /** Masked forms kept between writes, so a write scans the new strings, not the whole chat. The index has its own: the two alternate. */
   private readonly recordMemo = createRedactionMemo();
   private readonly indexMemo = createRedactionMemo();
-  /** The record file this store wrote last: the digest of its text and the values it was masked with (see {@link holdsMetadata}). */
-  private lastRecordWrite: { readonly filePath: string; readonly digest: string; readonly values: readonly string[] } | undefined;
+  /** The record file this store wrote last: its masked text and the values it was masked with (see {@link holdsMetadata}). */
+  private lastRecordWrite: { readonly filePath: string; readonly text: string; readonly values: readonly string[] } | undefined;
 
   constructor(storePath: string, options: ChatSessionStoreV2Options = {}) {
     this.legacyPath = path.resolve(storePath);
@@ -163,7 +163,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       return false;
     }
     const text = await readFile(filePath, "utf8").catch(() => undefined);
-    if (text === undefined || textDigest(text) !== last.digest) {
+    if (text !== last.text) {
       return false;
     }
     const held = (JSON.parse(text) as DurableRunRecord).metadata ?? {};
@@ -447,13 +447,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await chmod(tmpPath, 0o600).catch(() => undefined);
     await rename(tmpPath, filePath);
     if (memo === this.recordMemo) {
-      this.lastRecordWrite = { filePath, digest: textDigest(text), values };
+      this.lastRecordWrite = { filePath, text, values };
     }
   }
-}
-
-function textDigest(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
 }
 
 function isIndexFile(value: unknown): value is ChatSessionIndexFile {
