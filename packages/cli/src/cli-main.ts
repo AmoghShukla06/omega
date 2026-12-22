@@ -843,7 +843,7 @@ const SELF_IMPROVEMENT_GATE_VALUE_FLAGS = [
 export async function main(args = process.argv.slice(2)): Promise<void> {
   const command = args[0];
   // The application factory owns this surface; do not install chat/host defaults first.
-  if (command === "agents") {
+  if (command === "agents") { const agentsModel = valueAfter(args, "--model"); if (agentsModel !== undefined) requirePermittedModel(process.env, agentsModel);
     const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1));
     return;
   }
@@ -1929,7 +1929,7 @@ function tryCreateProviderFromSpecModel(
   model: string,
   env: Readonly<Record<string, string | undefined>>
 ): ReturnType<typeof createProviderFromModel> | undefined {
-  if (!hasSpecModelCredentials(model, env)) return undefined;
+  if (!hasSpecModelCredentials(model, env)) return undefined; requirePermittedModel(env, model);
   try {
     return createProviderFromModel(model, { env });
   } catch {
@@ -7942,7 +7942,7 @@ function createUncappedProvider(
     }
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for chat-completions provider.");
-    }
+    } requirePermittedModel(env, model, "gateway");
 
     const providers = baseUrls.map((baseUrl, index) => withChatCompletionsRetry(new ChatCompletionsCompatibleProvider({
       id: baseUrls.length === 1 ? id : `${id}#endpoint-${index + 1}`,
@@ -7974,7 +7974,7 @@ function createUncappedProvider(
 
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for anthropic provider.");
-    }
+    } requirePermittedModel(env, model, "anthropic");
     if (!apiKey) {
       throw new Error(`Missing ${environmentVariableNameForMessage(apiKeyEnv)} for anthropic provider.`);
     }
@@ -12222,3 +12222,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
 }
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
 import { pathSegment } from "./path-segment.js";
+import { requirePermittedModel } from "./model-policy.js";

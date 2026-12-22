@@ -375,7 +375,7 @@ export const SECTIONS = [
         args: ["run", "--spec", "agent/omega.agent.json", "--backend", "opneai", "--input", "hello"],
         expect: 2,
         says: 'Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai.',
-        note: "`omega web` and `omega mcp serve` refuse a `--backend` the same way. A vendor only Omega's own routes reach, such as `cohere`, still needs `--model` and exits 1 without it (`packages/cli/src/backend-provider.ts:49-57`)."
+        note: "`omega web` and `omega mcp serve` refuse a `--backend` the same way. A vendor only Omega's own routes reach, such as `cohere`, still needs `--model` and exits 1 without it (`packages/cli/src/backend-provider.ts:51-59`)."
       },
       {
         args: ["web", "--prot", "0"],

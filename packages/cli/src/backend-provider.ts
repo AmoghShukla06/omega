@@ -9,7 +9,7 @@ import { UnknownProviderNameError } from "./provider-name-refusal.js";
 import { resolveExplicitMaxRetries } from "./chat/retry-policy.js";
 /**
  * The provider a `--backend <vendor> [--model <id>]` pair names, or the reason there is none. `exitCode` is set (2, a usage
- * error) when the name is one no command knows or none follows `--backend`; else unset.
+ * error) when the name is one no command knows, none follows `--backend` or the managed policy refuses the model; else unset.
  */
 export type BackendProviderResolution =
   | { readonly ok: true; readonly provider: ModelProvider; readonly model?: string }
@@ -38,6 +38,8 @@ export async function resolveBackendProvider(
   if (!cap.ok) return { ok: false, message: cap.message };
   const resolution = await resolveUncapped(args, env, options);
   if (!resolution.ok) return resolution;
+  const refusal = resolvedModelRefusal(env, resolution, { backend: valueAfter(args, "--backend"), model: valueAfter(args, "--model") });
+  if (refusal !== undefined) return { ok: false, message: refusal, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
   const retrying = wrapCliModelRetry(resolution.provider, env, resolveExplicitMaxRetries(args)); // under the cap, which hides that a provider retries
   return { ...resolution, provider: cap.tokens !== undefined ? withMaxOutputTokens(retrying, cap.tokens) : retrying };
 }
@@ -76,9 +78,9 @@ export function unknownBackendError(message: string): UnknownProviderNameError {
   return new UnknownProviderNameError(message);
 }
 
-/** The exit code of a command whose `--backend` provider could not be built: 2 for a refused name, else 1. */
+/** The exit code of a command whose `--backend` provider could not be built: 2 for a refused name or model, else 1. */
 export function backendRefusalExitCode(error: unknown): 1 | 2 {
-  return error instanceof UnknownProviderNameError ? UNKNOWN_PROVIDER_EXIT_CODE : 1;
+  return error instanceof UnknownProviderNameError || isOmegaCliUsageError(error) ? UNKNOWN_PROVIDER_EXIT_CODE : 1;
 }
 
 /** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. `maxRetries` replaces the default of 6; 0 adds no layer. */
@@ -105,3 +107,6 @@ function builtInVendorStandsIn(backend: string | undefined, refusal: string, env
   process.stderr.write(`omega: ${refusal}. Using the built-in ${backend.trim()} instead.\n`);
   return true;
 }
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isOmegaCliUsageError } from "./cli-strict-flags.js";
+import { resolvedModelRefusal } from "./model-policy.js";

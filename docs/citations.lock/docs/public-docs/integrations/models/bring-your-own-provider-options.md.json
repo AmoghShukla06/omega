@@ -12,7 +12,7 @@
       "packages/cli/src/model-command.ts:708-713": [{ "text": "if (result.status === \"failed\" && !hasFlag(args, \"--allow-failed-receipt\")) {", "sha": "1dd976296527" }],
       "packages/cli/src/model-command.ts:758-762": [{ "text": "function modelProviderConformanceProofStorePath(args: readonly string[]): string | undefined {", "sha": "6c7d8cdc39ba" }],
       "packages/cli/src/model-command.ts:832-836": [{ "text": "function modelSmokeSuiteProofStorePath(args: readonly string[]): string | undefined {", "sha": "7252e9cf916f" }],
-      "packages/cli/src/model-command.ts:953-1033": [{ "text": "function modelSmokeProviderFromArgs(", "sha": "dc7e53067857" }],
+      "packages/cli/src/model-command.ts:953-1033": [{ "text": "function modelSmokeProviderFromArgs(", "sha": "8d5b4d194a89" }],
       "packages/cli/src/model-smoke-exit-code.ts:18-40": [{ "text": "export function modelSmokeExitVerdict(input: {", "sha": "c450bae4e532" }],
       "packages/core/src/model-request-truncation.ts:63-68": [{ "text": "function validResponsesTruncation(value: unknown): ResponsesTruncation {", "sha": "c15555fe5be3" }],
       "packages/core/src/models.ts:1152-1154": [{ "text": "const hosted: unknown = ownField(options, \"hostedTools\");", "sha": "ba68e51269b5" }],

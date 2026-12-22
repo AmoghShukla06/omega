@@ -173,7 +173,7 @@ async function resolveWebProvider(
   if (backend !== undefined && (backend.trim() === "" || backend.startsWith("-"))) {
     throw new Error(`Unsupported omega web backend ${JSON.stringify(backend)}. Choose echo, gateway, vertex, or a supported Omega Connect vendor.`);
   }
-  if (backend === "vertex") return resolveWebVertexProvider(env, requestedModel);
+  if (backend === "vertex") return permittedWebModel(env, await resolveWebVertexProvider(env, requestedModel), "vertex");
   if (backend !== undefined && backend !== "echo" && backend !== "gateway") {
     // ONE resolver for run, web, mcp serve and worker: the same --backend/--model pair gets the same verdict.
     const resolved = await resolveBackendProvider(["--backend", backend, ...(requestedModel !== undefined ? ["--model", requestedModel] : [])], env, {
@@ -195,7 +195,7 @@ async function resolveWebProvider(
       throw new Error(WEB_GATEWAY_BASE_URL_MISSING);
     }
     const provider = gatewayModel({ env, ...(requestedModel !== undefined ? { model: requestedModel } : {}) });
-    return { provider, model: provider.id };
+    return permittedWebModel(env, { provider, model: provider.id }, "gateway");
   }
   const provider = new EchoModelProvider();
   return { provider, model: provider.id };
@@ -2111,3 +2111,9 @@ function webEchoBannerHtml(): string {
   const hint = escapeHtml(WEB_ECHO_CONNECT_HINT).replace(/`([^`]+)`/gu, "<code>$1</code>");
   return `\n  <div class="echo-banner" id="echo-banner" role="status"><strong>${escapeHtml(WEB_ECHO_NOTICE)}</strong> ${hint}</div>`;
 }
+/** The resolved model, once the managed policy permits what it sends (its `model` here can be a display name). */
+function permittedWebModel(env: NodeJS.ProcessEnv, resolved: { provider: ModelProvider; model: string }, backend: string): { provider: ModelProvider; model: string } {
+  requirePermittedModel(env, resolved.provider.requestModel ?? resolved.model, backend);
+  return resolved;
+}
+import { requirePermittedModel } from "./model-policy.js";
