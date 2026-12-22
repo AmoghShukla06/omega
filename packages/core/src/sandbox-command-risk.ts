@@ -34,7 +34,7 @@ import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import {
   COMMAND_WRAPPERS,
-  SHELL_PROGRAMS,
+  isShellProgram,
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
@@ -49,7 +49,15 @@ import {
   type OmegaWorkerCommandApproval,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
-import { omegaShellCommandWords, type OmegaShellCommandWords } from "./worker-command-segments.js";
+import {
+  ShellReadBudget,
+  ShellReadingTooLarge,
+  TOO_LARGE_TO_GRADE,
+  omegaShellCommandWords,
+  spendShellReading,
+  withinShellReadBudget,
+  type OmegaShellCommandWords
+} from "./worker-command-segments.js";
 
 const RISK_ORDER: Readonly<Record<OmegaCommandRiskLevel, number>> = {
   low: 0,
@@ -60,7 +68,7 @@ const RISK_ORDER: Readonly<Record<OmegaCommandRiskLevel, number>> = {
 
 /**
  * Non-shell interpreters and code-reading tools that execute code supplied on standard input.
- * Combined with {@link SHELL_PROGRAMS} and `xargs` for C0747 stdin grading.
+ * Combined with {@link isShellProgram} and `xargs` for C0747 stdin grading.
  */
 export const CODE_READING_INTERPRETER_PROGRAMS: ReadonlySet<string> = new Set([
   "python",
@@ -224,7 +232,7 @@ export function isCodeReadingStdinProgram(programOrLine: string): boolean {
   if (effective === undefined) return false;
   return (
     isCodeReadingInterpreterName(effective.program) ||
-    SHELL_PROGRAMS.has(effective.program) ||
+    isShellProgram(effective.program) ||
     effective.program === "xargs"
   );
 }
@@ -424,6 +432,7 @@ function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessm
       // as Git only when a literal discard subcommand follows.
       const literalGit = programBasename(word) === "git";
       if (literalGit || (i === 0 && exact[0] === false)) {
+        spendShellReading(words.length - i); // each `git` word reads the rest of its command: charged to the judgement
         const args = words.slice(i + 1);
         const git = findGitSubcommand(args);
         if (git === undefined || (!literalGit && /[$`*?[{]/.test(git.subcommand))) continue;
@@ -787,7 +796,7 @@ function walkForRemoteInitializer(
       if (word.startsWith("-") || word.includes("$")) return anyLaterProgram(start + 1);
       const program = programBasename(word);
       const args = words.slice(start + 1);
-      if (SHELL_PROGRAMS.has(program)) {
+      if (isShellProgram(program)) {
         const scan = scanShellInvocation(args, 0);
         const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
         return script !== undefined && lineRunsRemoteInitializer(script, level + 1);
@@ -1601,10 +1610,22 @@ export interface HardenedCommandRiskInput {
  * - C0749 (remote-code runners, network egress/upload, DNS, ad-hoc servers, inline eval/escapes)
  */
 export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): OmegaCommandRiskAssessment {
+  const stdin = ownField(input, "stdin");
+  try {
+    return withinShellReadBudget(new ShellReadBudget(input.command.length + (stdin?.length ?? 0)), () => classifyHardenedWithinBudget(input));
+  } catch (error) {
+    if (!(error instanceof ShellReadingTooLarge)) throw error;
+    return { level: "high", factors: [TOO_LARGE_TO_GRADE] }; // not read to the end: asked about, never rated low
+  }
+}
+
+/** {@link classifyHardenedCommandRisk}, spending its reading from the judgement's budget (`worker-command-segments.ts`). */
+function classifyHardenedWithinBudget(input: HardenedCommandRiskInput): OmegaCommandRiskAssessment {
   const command = input.command;
   const stdin = ownField(input, "stdin");
   const segments = splitOmegaShellCommandSegments(command);
   const candidates = [...new Set([command, ...segments.all])];
+  spendShellReading(candidates.reduce((sum, candidate) => sum + candidate.length, 0));
 
   let level: OmegaCommandRiskLevel = "low";
   const factorSet = new Set<string>();
@@ -1681,14 +1702,17 @@ export function gradeSandboxCommandApproval(
   const command = input.command;
   const stdin = ownField(input, "stdin");
   const policy = ownField(input, "policy");
-  const base = createOmegaWorkerCommandApproval({
+  // One reading budget for both gradings, or the enclosing judgement's (a sandbox grading every program of a line).
+  const budget = new ShellReadBudget(command.length + (stdin?.length ?? 0));
+  const base = withinShellReadBudget(budget, () => createOmegaWorkerCommandApproval({
     command,
     ...(policy !== undefined ? { policy } : {})
-  });
-  const hardened = classifyHardenedCommandRisk({
+  }));
+  const hardened = withinShellReadBudget(budget, () => classifyHardenedCommandRisk({
     command,
     ...(stdin !== undefined ? { stdin } : {})
-  });
+  }));
+  const tooLarge = hardened.factors.includes(TOO_LARGE_TO_GRADE);
 
   const mergedLevel: OmegaCommandRiskLevel =
     RISK_ORDER[hardened.level] > RISK_ORDER[base.riskLevel] ? hardened.level : base.riskLevel;
@@ -1708,11 +1732,11 @@ export function gradeSandboxCommandApproval(
   let matchedRule = base.matchedRule;
   const reasons = base.reasons.filter((r) => !r.startsWith("risk factors: "));
 
-  if (decision === "allowed" && RISK_ORDER[mergedLevel] > RISK_ORDER[maxRisk]) {
+  if (decision === "allowed" && (tooLarge || RISK_ORDER[mergedLevel] > RISK_ORDER[maxRisk])) {
     decision = "requires_approval";
     matchedRule = undefined;
     reasons.length = 0;
-    reasons.push(`risk ${mergedLevel} exceeds auto-approve max ${maxRisk}`);
+    reasons.push(tooLarge ? "the command is too large or too deeply chained to grade, so it is asked about" : `risk ${mergedLevel} exceeds auto-approve max ${maxRisk}`);
   }
   if (mergedFactors.length > 0) {
     reasons.push(`risk factors: ${mergedFactors.join(", ")}`);

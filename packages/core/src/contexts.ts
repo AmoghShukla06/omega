@@ -1,5 +1,5 @@
 import { blockOrganization } from "./memory-block-tenancy.js";
-import { listLearnedStandingRules, maybeRunMemoryConsolidation, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
+import { isRetiredPlaybook, listAlwaysKindRecords, listLearnedStandingRules, maybeRunMemoryConsolidation, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
 import { effectiveWorkingMemory, isManagedWorkingBlock, resolveWorkingMemory } from "./memory-block-tools.js";
 import { createHash } from "node:crypto"; import { contextRepairPolicyScope } from "./context-repair-policy-scope.js";
 import { readFileSync, statSync } from "node:fs";
@@ -232,9 +232,8 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
   const search = async (query: MemoryQuery) => {
     signal?.throwIfAborted();
     const rawHits = await (recallMemory === undefined ? request.memory.search(query) : recallMemory(request.memory, query));
-    const hits = sessionDigestAttachedLines.has(request)
-      ? rawHits.filter((hit) => sessionDigestOf(hit.record) === undefined)
-      : rawHits;
+    const digestsAttached = sessionDigestAttachedLines.has(request); // a playbook its outcomes retired is not offered again
+    const hits = rawHits.filter((hit) => !(digestsAttached && sessionDigestOf(hit.record) !== undefined) && !isRetiredPlaybook(hit.record));
     onlyZeroHitSearches &&= (query.limit ?? 0) > 0 && hits.length === 0;
     return hits;
   };
@@ -326,14 +325,14 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
     const room = budgetFirst ? budgetFirstPickLimit(pool) - ranked.length : Number.POSITIVE_INFINITY;
     results = [...ranked, ...results.filter(isRecapRow).slice(0, Math.max(0, room))];
   }
-  const recallLatencyMs = Math.max(0, Date.now() - recallStartedAt); const standing = await standingDirectivesForRequest(request, memoryPolicy.scopes, query); const factResolvePool = resolveExtractor !== undefined && results.length > 0 ? await prepareFactResolveSection(request, results, query, resolveExtractor, resolveCandidateLimit, packEntryLimit(), requestedBudget ?? request.options?.tokenBudget ?? memoryPolicy.contextBudget ?? Number.POSITIVE_INFINITY, signal, primaryQuery, retrieval?.mode ?? "hybrid") : undefined, preResolved = factResolvePool?.preResolved, sectionPlan = factResolvePool?.plan; if (factResolvePool !== undefined) results = factResolvePool.results; // with factResolve on, resolve before the pack is budgeted (multi-hop when factResolveMaxHops >= 2) and plan the resolved-facts section's share of the budget
+  const recallLatencyMs = Math.max(0, Date.now() - recallStartedAt); const standing = await standingDirectivesForRequest(request, memoryPolicy.scopes, query); const factResolvePool = resolveExtractor !== undefined && results.length > 0 ? await prepareFactResolveSection(request, results, query, resolveExtractor, resolveCandidateLimit, packEntryLimit(), requestedBudget ?? request.options?.tokenBudget ?? memoryPolicy.contextBudget ?? Number.POSITIVE_INFINITY, signal, primaryQuery, retrieval?.mode ?? "hybrid") : undefined, preResolved = factResolvePool?.preResolved, sectionPlan = factResolvePool?.plan; if (factResolvePool !== undefined) results = factResolvePool.results; const always = await alwaysKindResults(request, memoryPolicy.scopes, query), withAlwaysRoom = (limit: number | undefined) => limit === undefined ? undefined : limit + always.length; if (always.length > 0) results = withAlwaysRows(always, results); // with factResolve on, resolve before the pack is budgeted (multi-hop when factResolveMaxHops >= 2) and plan the resolved-facts section's share of the budget
 
-  let confirmedEmpty = false; const buildRows = (blocks: ContextPackBlockEntry[], rows: typeof results, rowBudget: number): ContextPack => { const built = buildContextPack(rows, { query, blocks, maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? explicitMax ?? rows.length : request.options?.maxEntries ?? memoryPolicy.topK ?? rows.length) : packEntryLimit() ?? rows.length, tokenBudget: rowBudget, ...(budgetFirst ? { budgetFirstRecall: true } : {}), ...(request.options?.strictBudget === undefined ? {} : { strictBudget: request.options.strictBudget }), ...(memoryAnswerArmOn(request) ? { answerFromRecalledEvidence: true } : {}), ...(sessionGroupedContextOn(request) ? { sessionGroupedContext: true } : {}), ...assemblyPackForms(request) }); confirmedEmpty = onlyZeroHitSearches && recallError === undefined && blocks.length === 0; return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built; }; // build() below over the given rows and row budget; only a planned resolved-facts section uses it
+  let confirmedEmpty = false; const buildRows = (blocks: ContextPackBlockEntry[], rows: typeof results, rowBudget: number): ContextPack => { const built = buildContextPack(rows, { query, blocks, maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? withAlwaysRoom(explicitMax) ?? rows.length : withAlwaysRoom(request.options?.maxEntries ?? memoryPolicy.topK) ?? rows.length) : withAlwaysRoom(packEntryLimit()) ?? rows.length, tokenBudget: rowBudget, ...(budgetFirst ? { budgetFirstRecall: true } : {}), ...(request.options?.strictBudget === undefined ? {} : { strictBudget: request.options.strictBudget }), ...(memoryAnswerArmOn(request) ? { answerFromRecalledEvidence: true } : {}), ...(sessionGroupedContextOn(request) ? { sessionGroupedContext: true } : {}), ...assemblyPackForms(request) }); confirmedEmpty = onlyZeroHitSearches && recallError === undefined && blocks.length === 0; return budgetFirst ? withMemoryAnswerContract(built, request, recallError !== undefined, true, confirmedEmpty) : built; }; // build() below over the given rows and row budget; only a planned resolved-facts section uses it
   const build = (blocks: ContextPackBlockEntry[]) => {
     const built = buildContextPack(results, {
       query,
       blocks,
-      maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? explicitMax ?? results.length : request.options?.maxEntries ?? memoryPolicy.topK ?? results.length) : packEntryLimit() ?? results.length,
+      maxEntries: resolveCandidateLimit === undefined ? (budgetFirst ? withAlwaysRoom(explicitMax) ?? results.length : withAlwaysRoom(request.options?.maxEntries ?? memoryPolicy.topK) ?? results.length) : withAlwaysRoom(packEntryLimit()) ?? results.length,
       tokenBudget: requestedBudget ?? request.options?.tokenBudget ?? memoryPolicy.contextBudget ?? Number.POSITIVE_INFINITY,
       ...(budgetFirst ? { budgetFirstRecall: true } : {}),
       ...(request.options?.strictBudget === undefined ? {} : { strictBudget: request.options.strictBudget }),
@@ -535,7 +534,7 @@ function withMemoryAnswerContract(pack: ContextPack, request: ContextAssemblyReq
   const configured = request.options === undefined ? undefined : ownField(request.options, "answerContract");
   const mode = configured ?? "question-sensitive";
   if (mode === false) return pack;
-  if (configured === undefined && !recallFailed && pack.entries.length === 0 && pack.blocks.every((entry) => ownDataBoolean(entry, "workingMemory") === true)) {
+  if (configured === undefined && !recallFailed && recalledEntries(pack.entries).length === 0 && pack.blocks.every((entry) => ownDataBoolean(entry, "workingMemory") === true)) {
     if (confirmedEmpty && memoryQuestionShaped(pack.query) && answerOptionOn(request, "reasonOverMemories", pack.query)) {
       const answerPolicy = "If the question requires a remembered fact missing from the conversation, reply exactly: not in memory";
       const totalEstimatedTokens = Math.ceil(renderContextPackForBudget({ ...pack, answerPolicy }).length / 4);
@@ -555,7 +554,7 @@ function withMemoryAnswerContract(pack: ContextPack, request: ContextAssemblyReq
   const strictSupport = ownDataBoolean(request.options, "strictAnswerSupport") === true;
   // An own jointAnswerSupport true lets the anchors spread over admitted records (non-strict gate only).
   const joint = answerOptionOn(request, "jointAnswerSupport");
-  const gateFor = (entries: ContextPack["entries"]): EvidenceGate | undefined => {
+  const gateFor = (admitted: ContextPack["entries"]): EvidenceGate | undefined => { const entries = recalledEntries(admitted);
     if (entries.length === 0) return undefined; if (hasGroundedMultiHopSupport(request, entries)) return "evidence";
     const strictAbst = ownDataBoolean(request.options, "strictAbstention") === true;
     const entryTexts = entries.map(({ record }) => ownDataBoolean(request.options, "answerSupportRenderedRows") === true ? contextPackRowText(record) : record.content);
@@ -580,14 +579,14 @@ function withMemoryAnswerContract(pack: ContextPack, request: ContextAssemblyReq
     const entries = fittingAnswerPrefix(pack, policyFor);
     // The policy plus even the first unit overflows the budget: serve the evidence that fits on its own, without the
     // policy, and say so, rather than recalling nothing. (An own false for budgetFirstRecall or the answer arm never gets here.)
-    if (entries.length === 0 && Math.ceil(renderContextPackForBudget(pack).length / 4) <= pack.tokenBudget) {
+    const noEvidence = recalledEntries(entries).length === 0; if (noEvidence && Math.ceil(renderContextPackForBudget(pack).length / 4) <= pack.tokenBudget) {
       const { version: _version, ...bare } = pack;
       const skipped = { ...bare, answerPolicySkipped: "budget" as const };
       return { ...skipped, version: createContextPackVersion(skipped) };
     }
     pack = { ...pack, entries, omitted: pack.omitted + pack.entries.length - entries.length };
-    if (entries.length === 0 && pack.blocks.length === 0 && configured === undefined && !recallFailed) {
-      const empty = { ...pack, totalEstimatedTokens: 0, overflowTokens: 0 };
+    if (noEvidence && pack.blocks.length === 0 && configured === undefined && !recallFailed) {
+      const empty = { ...pack, totalEstimatedTokens: entries.length === 0 ? 0 : Math.ceil(renderContextPackForBudget(pack).length / 4), overflowTokens: 0 };
       return { ...empty, version: createContextPackVersion(empty) };
     }
     content = policyFor(entries);
@@ -605,7 +604,7 @@ function withMemoryAnswerContract(pack: ContextPack, request: ContextAssemblyReq
       renderedChars = datedChars;
     }
   }
-  if (factResolveExtractorFor(request) !== undefined) { factResolveBasisDeferred.add(request); } else for (const { citation, record } of pack.entries) {
+  if (factResolveExtractorFor(request) !== undefined) { factResolveBasisDeferred.add(request); } else for (const { citation, record } of recalledEntries(pack.entries)) {
     const row = JSON.stringify({ citation, ...memoryAnswerBasis(record) });
     if (row.length > 2048) continue;
     const nextChars = renderedChars + 1 + row.length;
@@ -5220,6 +5219,52 @@ export interface StandingDirectivesAssemblyOptions {
   readonly autoConsolidate?: AutoConsolidateOptions;
 }
 
+/** The score of a row only `memory.alwaysKinds` put in the pack. A row the search also returned keeps its own. */
+const ALWAYS_ROW_SCORE = Number.POSITIVE_INFINITY;
+
+/**
+ * The always-rows ahead of ranked recall, each record once. They are added after fact resolution and get their own entry
+ * slots, so they never take a ranked row's place; tenant and admission gates and the token budget still apply.
+ */
+function withAlwaysRows(always: readonly MemorySearchResult[], ranked: readonly MemorySearchResult[]): MemorySearchResult[] {
+  const alwaysIds = new Set(always.map(({ record }) => record.id));
+  const recalled = new Map(ranked.map((row) => [row.record.id, row] as const));
+  return [...always.map((row) => recalled.get(row.record.id) ?? row), ...ranked.filter(({ record }) => !alwaysIds.has(record.id))];
+}
+
+/**
+ * The entries this turn's recall found. A standing rule is an instruction, not an answer to the question, so rows only
+ * `memory.alwaysKinds` added count in no evidence gate, answer contract, basis row or resolved fact.
+ */
+function recalledEntries(entries: ContextPack["entries"]): ContextPack["entries"] {
+  return entries.filter(({ score }) => score !== ALWAYS_ROW_SCORE);
+}
+
+/** Load policy-selected kinds without keyword overlap, keeping ordinary recall separate. */
+async function alwaysKindResults(request: ContextAssemblyRequest, scopes: readonly MemoryRecord["scope"][], query: string): Promise<MemorySearchResult[]> {
+  const policy = request.agent.memory;
+  const value = policy === undefined ? undefined : ownDataValue(policy, "alwaysKinds");
+  if (!Array.isArray(value)) return [];
+  const kinds = value.filter((kind): kind is MemoryKind => typeof kind === "string");
+  if (kinds.length === 0) return [];
+  const ownerId = ownField(request.input, "userId");
+  const identity = {
+    ...(typeof ownerId === "string" && ownerId.length > 0 ? { ownerId } : {}),
+    ...(ownField(request.input, "orgId") !== undefined ? { orgId: ownField(request.input, "orgId")! } : {}),
+    ...(ownField(request.input, "workspaceId") !== undefined ? { workspaceId: ownField(request.input, "workspaceId")! } : {}),
+    agentId: request.agent.id,
+    ...(request.context.sessionId !== undefined ? { sessionId: request.context.sessionId } : {})
+  };
+  try {
+    const records = await listAlwaysKindRecords(request.memory, scopes, kinds, identity, query);
+    return records.map((record) => ({ record, score: ALWAYS_ROW_SCORE, reason: "always included by memory.alwaysKinds" }));
+  } catch {
+    return [];
+  } finally {
+    ownField(request.input, "signal")?.throwIfAborted();
+  }
+}
+
 /**
  * The run owner's live standing directives, or undefined when the option is off (own data true only, an
  * accessor is not invoked) or the run names no user. Read as the run's own identity, then held to the
@@ -5922,14 +5967,15 @@ async function withFactResolution(
     return plan !== undefined ? attachResolvedFactsSection(pack, plan, true) : withoutNewestWinsWording(pack);
   }
   if (plan !== undefined) return attachResolvedFactsSection(pack, plan);
-  if (pack.entries.length === 0) return withoutNewestWinsWording(pack);
+  const evidence = recalledEntries(pack.entries).map(({ record }) => record);
+  if (evidence.length === 0) return withoutNewestWinsWording(pack);
   const multiHopSteps = factResolveState.get(request)?.steps;
   let resolved: ResolvedFactsResult | undefined;
   if (preResolved === null) {
     return withoutNewestWinsWording(pack);
   } else if (preResolved !== undefined) {
-    const inPack = new Set(pack.entries.map(({ record }) => record.id));
-    const packRecords = pack.entries.map(({ record }) => record);
+    const inPack = new Set(evidence.map((record) => record.id));
+    const packRecords = evidence;
     if (preResolved.citedRecordIds.every((id) => inPack.has(id))) {
       resolved = preResolved;
     } else if (multiHopSteps !== undefined && multiHopSteps.length >= 2) {
@@ -5945,7 +5991,7 @@ async function withFactResolution(
   } else {
     resolved = await resolveRecalledFacts({
       query: pack.query,
-      records: pack.entries.map(({ record }) => record),
+      records: evidence,
       extractor,
       ...(ownField(request.input, "signal") === undefined ? {} : { signal: ownField(request.input, "signal")! })
     });
@@ -5963,7 +6009,7 @@ async function withFactResolution(
   if (Number.isFinite(pack.tokenBudget) && totalEstimatedTokens > pack.tokenBudget && multiHopSteps !== undefined && multiHopSteps.length >= 2) {
     const compact = fitMultiHopResolvedFacts(
       multiHopSteps,
-      pack.entries.map(({ record }) => record),
+      evidence,
       (candidate) => totalFor(candidate.text) <= pack.tokenBudget
     );
     if (compact !== undefined) {
@@ -6169,7 +6215,7 @@ function appendDeferredMemoryAnswerBasis(pack: ContextPack, request: ContextAsse
   const hasDerivedNotes = ownField(pack, "derivedNotes") !== undefined;
   let addedChars = 0;
   let appended = false;
-  for (const { citation, record } of pack.entries) {
+  for (const { citation, record } of recalledEntries(pack.entries)) {
     const row = JSON.stringify({ citation, ...memoryAnswerBasis(record) });
     if (row.length > 2048) continue;
     const nextChars = renderedChars + 1 + row.length;
@@ -6462,9 +6508,9 @@ function attachResolvedFactsSection(pack: ContextPack, plan: FactResolveSectionP
   if (suppress) return withFullBudget({});
   const section = plan.section;
   if (section === undefined) return withFullBudget({ resolvedFactsOmitted: "budget" });
-  if (pack.entries.length === 0) return withFullBudget({});
-  const inPack = new Set(pack.entries.map(({ record }) => record.id));
-  const packRecords = pack.entries.map(({ record }) => record);
+  const packRecords = recalledEntries(pack.entries).map(({ record }) => record);
+  if (packRecords.length === 0) return withFullBudget({});
+  const inPack = new Set(packRecords.map((record) => record.id));
   const withoutChars = renderContextPackForBudget(pack).length;
   const totalWith = (text: string): number => {
     const withChars = renderContextPackForBudget({ ...pack, resolvedFacts: text }).length;
@@ -6893,4 +6939,4 @@ function shouldSkipOpenBookNoSupportContract(
   return gateFor(pack.entries) === "grounded-no-support" && !isExplicitMemoryRecallQuestion(subject);
 }
 
-export { listLearnedStandingRules, maybeRunMemoryConsolidation, STANDING_RULE_TAGS, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
+export { listAlwaysKindRecords, listLearnedStandingRules, maybeRunMemoryConsolidation, STANDING_RULE_TAGS, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";

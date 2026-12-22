@@ -4,7 +4,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rm, stat
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
-import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js";
+import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { chatDiffExclusions } from "./diff-exclusions.js";
 
 /**
  * P1 — every git call here runs OFF the event loop with a deadline (`execGit`). These functions are
@@ -213,7 +213,7 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
   const [everyFile, trackedStat, trackedDiff] = await Promise.all([
     gitOutput(worktree.path, ["status", "--short", "--untracked-files=all"]),
     gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
-    gitOutput(worktree.path, ["diff", "--color=never", "HEAD"], GIT_DIFF_TIMEOUT_MS)
+    gitOutput(worktree.path, ["diff", "--color=never", "HEAD", "--", ".", ...chatDiffExclusions(worktree.path)], GIT_DIFF_TIMEOUT_MS)
   ]);
   const listed = everyFile !== undefined && everyFile.length <= MAX_STATUS_CHARS;
   const added = listed && /^\?\? /mu.test(everyFile) ? await newFilesDiff(worktree.path) : undefined;
