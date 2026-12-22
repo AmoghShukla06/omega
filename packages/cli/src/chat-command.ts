@@ -2862,9 +2862,9 @@ async function runChatCommand(
         eventStream = undefined;
       } else if (json) {
         const record: ChatTurnRecord = {
-          ...(initiator !== undefined ? { initiator } : {}),
           turn,
           input: line,
+          ...(initiator !== undefined ? { initiator } : {}),
           events,
           content: streamed,
           runId: output?.id ?? "",

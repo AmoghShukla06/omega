@@ -210,16 +210,16 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.oneShot !== undefined) {
     const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
     writeOut(input.io, input.json
-      ? `${JSON.stringify({ ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), turn: input.turn, input: input.line, error: input.message, recovery: failure })}\n`
+      ? `${JSON.stringify({ turn: input.turn, input: input.line, ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
     return;
   }
   const recovery = buildTurnFailureRecovery(input);
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
-      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       turn: input.turn,
       input: input.line,
+      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       error: input.message,
       recovery
     })}\n`);
@@ -309,9 +309,9 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
   if (input.json) {
     const record: ChatTurnRecord = {
-      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       turn: input.turn,
       input: input.line,
+      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       events: input.events,
       content: input.content,
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),

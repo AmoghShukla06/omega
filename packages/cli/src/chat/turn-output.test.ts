@@ -133,6 +133,8 @@ describe("successful turn output", () => {
     const parsed = JSON.parse(out.text()) as { content: string; toolCalls: unknown[]; toolResults: Array<{ summary: string }>; initiator?: unknown; learned?: unknown; sentinel?: unknown };
     expect(parsed.content).toBe("assistant reply");
     expect(parsed.initiator).toEqual(initiator);
+    // Line consumers select `{"turn":` records, so an initiator never comes first.
+    expect(out.text().startsWith('{"turn":')).toBe(true);
     expect(parsed.toolCalls).toEqual(toolCalls);
     expect(parsed.toolResults).toEqual([{ id: "result-1", name: "file_read", ok: true, summary: "read 2 lines" }]);
     expect(parsed.learned).toEqual(learned);
