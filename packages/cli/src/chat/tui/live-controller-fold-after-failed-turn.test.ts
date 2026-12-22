@@ -26,7 +26,7 @@ describe("TUI automatic fold after a failed turn", () => {
     const before = c.status.length;
     const beforeMessages = c.messages.length;
     controller.submit("hi four");
-    await vi.waitFor(() => expect(c.messages.slice(beforeMessages).some((m) => m.role === "system" && String(m.text).startsWith("Message failed."))).toBe(true), { timeout: 30_000 });
+    await vi.waitFor(() => expect(c.messages.slice(beforeMessages).some((m) => m.role === "system" && /^Message failed[.:]/u.test(String(m.text)))).toBe(true), { timeout: 30_000 });
     await vi.waitFor(() => expect(c.status.slice(before).at(-1)?.busy).toBe(false), { timeout: 30_000 });
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     expect(turnCalls).toBeGreaterThanOrEqual(2);

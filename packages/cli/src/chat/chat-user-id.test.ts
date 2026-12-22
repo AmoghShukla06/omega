@@ -491,7 +491,9 @@ describe("(v) an invalid --user is refused at launch", () => {
   });
 });
 
-// BASE (8c31dd53) literals: what the chat built with no user flag.
+// BASE (8c31dd53) literals: what the chat built with no user flag. A line or TUI turn's run input also carries
+// memoryText (the text the turn recalls and stores, added after BASE); the saved session's input has none. A TUI
+// session with no background task no longer writes empty backgroundArtifacts/backgroundTasks lists.
 const BASE = {
   policyOff: '{"enabled":true,"scopes":["session","workspace"],"topK":8,"writeUserMessages":true,"writeAssistantMessages":true,"tags":["conversation"]}',
   policyFixed50: '{"enabled":true,"scopes":["session","workspace"],"topK":10,"contextBudget":2048,"retrieval":{"replyPromotion":true,"replyPromotionRadius":1,"selectionRerank":"deterministic-v1","selectionRerankPool":50,"answerTimeSelection":false},"writeUserMessages":true,"writeAssistantMessages":true,"tags":["conversation"]}',
@@ -504,12 +506,14 @@ const BASE = {
   workflowRunInput: '{"input":"hello there","sessionId":"s-base","workspaceId":"acme"}',
   sessionMetadata: '{"chatSessionId":"s-base","transcript":[],"chatSessionProtocol":"omega-chat-session-transcript/v0","projectId":"acme"}',
   sessionInput: '{"input":"","sessionId":"s-base","workspaceId":"acme"}',
-  lineRunInput: '{"input":"hello there","sessionId":"base-line","workspaceId":"acme"}',
+  lineRunInput: '{"input":"hello there","sessionId":"base-line","workspaceId":"acme","memoryText":"hello there"}',
+  lineSessionInput: '{"input":"","sessionId":"base-line","workspaceId":"acme"}',
   lineSessionKeys: "chatSessionId,chatSessionProtocol,projectId,transcript,workflowReceipt",
-  tuiRunInput: '{"input":"hello there","sessionId":"base-tui","workspaceId":"acme"}',
+  tuiRunInput: '{"input":"hello there","sessionId":"base-tui","workspaceId":"acme","memoryText":"hello there"}',
+  tuiSessionInput: '{"input":"","sessionId":"base-tui","workspaceId":"acme"}',
   tuiPreSearch: '{"text":"hello there","scopes":["workspace"],"workspaceId":"acme"}',
   tuiRuntimeRecallPrefix: '{"text":"hello there","scopes":["session","workspace"],"workspaceId":"acme","agentId":"omega-chat","sessionId":"base-tui","retrieval":',
-  tuiSessionKeys: "backgroundArtifacts,backgroundTasks,chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,projectId,transcript,workflowReceipt"
+  tuiSessionKeys: "chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,projectId,transcript,workflowReceipt"
 } as const;
 
 describe("(vi) without --user the chat builds what BASE built (byte-compare)", () => {
@@ -557,7 +561,7 @@ describe("(vi) without --user the chat builds what BASE built (byte-compare)", (
     expect(run.runInputs.map((input) => JSON.stringify(input))).toEqual([BASE.lineRunInput]);
     const sessions = await stores.sessionStore.list();
     expect(sessions.map((record) => Object.keys(record.metadata ?? {}).sort().join(","))).toEqual([BASE.lineSessionKeys]);
-    expect(sessions.map((record) => JSON.stringify(record.input))).toEqual([BASE.lineRunInput.replace("hello there", "")]);
+    expect(sessions.map((record) => JSON.stringify(record.input))).toEqual([BASE.lineSessionInput]);
   }, 60_000);
 
   it("(vi) TUI end to end: the turn's run input, the pre-search query, the runtime recall query and the session keys equal BASE", async () => {
@@ -568,9 +572,9 @@ describe("(vi) without --user the chat builds what BASE built (byte-compare)", (
     expect(run.queries.filter((query) => query.startsWith(BASE.tuiRuntimeRecallPrefix))).toHaveLength(1);
     expect(run.queries.join("\n")).not.toContain("ownerId");
     const sessions = await stores.sessionStore.list();
-    // Read after the controller shut down (it saves its background state on shutdown).
+    // Read after the controller shut down, so its shutdown writes are in.
     expect(sessions.map((record) => Object.keys(record.metadata ?? {}).sort().join(","))).toEqual([BASE.tuiSessionKeys]);
-    expect(sessions.map((record) => JSON.stringify(record.input))).toEqual([BASE.tuiRunInput.replace("hello there", "")]);
+    expect(sessions.map((record) => JSON.stringify(record.input))).toEqual([BASE.tuiSessionInput]);
   }, 60_000);
 });
 

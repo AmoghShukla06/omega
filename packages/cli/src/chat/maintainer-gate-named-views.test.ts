@@ -519,6 +519,12 @@ const STARTUP_COMMANDS_WITH_MODEL: RewordedView = {
   gone: ["Work now (20):"]
 };
 
+/** /mcp list names what it does not do in one sentence instead of three chips. */
+const MCP_LIST_SAFETY: RewordedView = {
+  now: ["this view starts no server and sends no network probe"],
+  gone: ["no auto-start · no network probe · no secrets"]
+};
+
 /**
  * The pinned views whose wording was changed on purpose after they were first pinned, by pin key (the same keys as
  * {@link PINNED_WITH_MAINTAINER} and {@link PINNED_JSON_RECORDS}). Each is re-pinned, and the rest of its text stays
@@ -541,6 +547,8 @@ const REWORDED_VIEWS: Readonly<Record<string, RewordedView>> = {
   "tui fresh /workflows help": WORKFLOWS_HELP_OME74,
   "line fresh /workflows": WORKFLOWS_INVENTORY_OME74,
   "tui fresh /workflows": WORKFLOWS_INVENTORY_OME74,
+  "line fresh /mcp list": MCP_LIST_SAFETY,
+  "tui fresh /mcp list": MCP_LIST_SAFETY,
   "startup fresh /commands --all": STARTUP_COMMANDS_WITH_MODEL,
   "startup fresh /help all": STARTUP_COMMANDS_WITH_MODEL,
   "startup fresh /home": {
@@ -569,7 +577,7 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   // Ruling 713: accepted SOC-S1 (5cae754afb) says recommended, not default; every other byte remains pinned.
   "line ready /now --debug": "97de5d8d79e1c1ef1946500ec5a7d062eefa54f1be9fe35c13e11c40ed8f0778 4844",
   "line fresh /today --debug": "10b558344b0c2603b8a55519a132302093c2920f25cb8dc517424166b589fffc 4850",
-  "line fresh /mcp list": "c418775c7498ff8ef86e453fcd20f1e95b428cd3ccdb42190febdf5ade310ef5 357",
+  "line fresh /mcp list": "bc9506d87387115b2b7b0a5570797042c52b36166c028fc3a1d8a5b741f1ad13 419",
   "line fresh /setup progress": "26f7f747fb8024ed75bc952e97905b3d7b625e287c943efb9200414f88089879 4710",
   "line configured /setup progress": "a7905c76f53677531468f374860ec7a8f3c68ecada08e98642ff350407bf82de 5382",
   "line fresh /setup bootstrap": "5a2200064d873131072024ec7588ef655cd6555f75ace225e2b865bfd01b6113 2550",
@@ -608,7 +616,7 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "line fresh /setup wizard": "c6136c46588cb468726859ab198f81f14d6bc851f2cce92e3e809fa00ca260a6 5569",
   "tui fresh /help release": "2818c53b91d5885c5fc9112872188be662c55365b702d4422a6526b009c5109a 4976",
   "tui fresh /now --debug": "34d11aa56e091ab64b541b65954c6934712ab89461e58efd36efc2ae80b654d8 4848",
-  "tui fresh /mcp list": "caa8c790f902158d7e41dc71b16cfaafa7df4a1041a2fed381bca45723d9db75 355",
+  "tui fresh /mcp list": "39b49b2c88c37d5bea80b87c05d0b3ed3be3ab4ad13c2d6a5517d388ec288510 417",
   "tui fresh /setup progress": "0fbb25d87cacc1a7336b733743209196891b8884d7fa70a25d67dbc0e75b68c5 4708",
   "tui fresh /actions": "ecd3c78537658d009586754c56f9b4fb4e013155b3b673d82fbf0ae7838c4d1d 2678",
   "tui fresh /context next": "4888b25761337ba6cb0d84599368b330ae21c7a91852c9bbbdbe1f78f7d5f742 1578",
