@@ -14,6 +14,7 @@ import {
   formatLoginTimedOutLine,
   type PendingLoginInfo,
 } from "./pending-login.js";
+import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 import type {
   ChatTuiController,
   TuiEventHandlers,
@@ -137,10 +138,13 @@ async function submitSlashLine(
   stdin.write(line);
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
   await settle();
-  if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) {
+  const panelOpen = /· esc(?: dismiss)?\s*$/mu;
+  if (panelOpen.test(lastFrame() ?? "")) {
     stdin.write(ESC);
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/run command|run typed/i));
-    await settle();
+    // Return this soon after an Esc is Alt+Enter, a new line, and the time counts from when the app handles the Esc.
+    // So wait until it has closed the panel, and only then for that time to pass.
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(panelOpen));
+    await settle(COMPOSER_ALT_ENTER_MS + 20);
   }
   stdin.write("\r");
 }
