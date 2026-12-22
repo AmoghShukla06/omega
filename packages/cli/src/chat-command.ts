@@ -16,7 +16,7 @@ import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { o
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
 import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
-import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
+import { droppedSchedulesNotice, workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
 import {
   estimateContextTokens,
@@ -3464,6 +3464,10 @@ async function runChatCommand(
         ? `session saved — continue it: ${oneShotResume}\n`
         : `session saved — resume: omega chat --continue (or --session ${finalSessionId})\n`);
     }
+  }
+  const droppedSchedules = droppedSchedulesNotice(workspaceRoot, io.env ?? process.env);
+  if (droppedSchedules !== undefined) {
+    if (json) process.stderr.write(`${droppedSchedules}\n`); else writeOut(io, `${droppedSchedules}\n`);
   }
   } catch (error) {
     // A post-run checkpoint can still fail after the runtime has stopped tracing.

@@ -2,7 +2,8 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { FileScheduledTaskStore, resolveScheduledTaskStorePath } from "./scheduler-store.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { droppedSchedulesNotice, FileScheduledTaskStore, resolveScheduledTaskStorePath, workspaceScheduledTaskStore } from "./scheduler-store.js";
 import { drainDueScheduledTaskStore, SchedulerService, type ScheduledTask } from "./scheduler.js";
 
 const sample: ScheduledTask = {
@@ -182,5 +183,34 @@ describe("several chats on one stored schedule", () => {
     } finally {
       chmodSync(path.dirname(file), 0o700);
     }
+  });
+});
+
+describe("droppedSchedulesNotice", () => {
+  let dir: string;
+  let env: NodeJS.ProcessEnv;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-sched-dropped-"));
+    env = { ...process.env, OMEGA_HOME: path.join(dir, "omega-home") };
+  });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it("counts the tasks that can still fire, and is silent when none can", () => {
+    expect(droppedSchedulesNotice(dir, env)).toBeUndefined();
+    const store = workspaceScheduledTaskStore(dir, env);
+    store.save([{ ...sample, status: "fired" }, { ...sample, id: "sch_2", status: "cancelled" }]);
+    expect(droppedSchedulesNotice(dir, env)).toBeUndefined();
+    store.save([sample, ...(["recurring", "waiting", "monitoring", "fired"] as const).map((status) => ({ ...sample, id: status, status }))]);
+    expect(droppedSchedulesNotice(dir, env)).toContain("4 scheduled tasks will not run: in a folder you have not trusted");
+  });
+
+  it("keeps the tasks when the folder was trusted meanwhile, and says so when they cannot be written", () => {
+    workspaceScheduledTaskStore(dir, env).save([sample]);
+    recordDirectoryTrustDecision({ workspaceRoot: dir, decision: "trusted", sessionId: "dropped", env });
+    writeFileSync(path.join(dir, ".omega"), "not a folder");
+    expect(droppedSchedulesNotice(dir, env)).toBe("1 scheduled task will not run: Omega could not write .omega/scheduled-tasks.json.");
+    rmSync(path.join(dir, ".omega"));
+    expect(droppedSchedulesNotice(dir, env)).toBeUndefined();
+    expect(new FileScheduledTaskStore(resolveScheduledTaskStorePath(dir)).load()).toEqual([sample]);
   });
 });

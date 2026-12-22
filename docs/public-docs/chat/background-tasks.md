@@ -439,19 +439,19 @@ The society launch defaults are `packages/cli/src/chat/tui/live-controller.ts:16
 
 ## Schedule a prompt
 
-In the full-screen terminal, `/schedule` runs a prompt later, on a repeat, or when something happens:
+In full-screen chat, `/schedule` runs a prompt later, repeatedly, or on an event:
 
 - `in <duration>` and `every <duration>`, with durations such as `30s`, `5m`, `2h` or `1d`, and `at <time>` with an ISO time.
 - `when-file <path>` fires once the file exists, and `when-url <url>` once the URL answers with a 2xx status.
-- `when <command> then <prompt>` fires once the command first exits 0. The sandbox checks the command when you create the schedule: a refused command is not scheduled, and a risky one asks you first. Each run checks it again, and a refusal stops the schedule.
+- `when <command> then <prompt>` fires once the command first exits 0. The sandbox checks the command when you create the schedule: a refused command is not scheduled, and a risky one asks you first. Each run checks again; a refusal stops the schedule.
 - `on-event <name>` fires on `/schedule fire-event <name>`.
-- `list` shows the schedules, and `cancel <id>` removes one.
+- `list` shows schedules; `cancel <id>` removes one.
 
-Chats on one project share schedules. Among full-screen chats a due prompt runs once: in its own or, after 5 seconds, another.
+Chats on one project share schedules. Among full-screen chats a due prompt runs once: in its own or, after 5 seconds, another. In an untrusted folder, schedules end with the chat.
 
 A plain prompt that fires runs as a turn and sends a `schedule-fired` notification in full-screen chat. The foreground model can schedule through the approval-gated `schedule_task` tool (high risk). Line mode queues fired prompts for turns, not control answers.
 
-Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json`. It checks for due tasks at startup and at input boundaries. The text-mode firing banner means the prompt was queued; a buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`.
+Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json`. It checks for due tasks at startup and input boundaries. The text-mode firing banner means the prompt was queued; a buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`.
 
 ### Scheduled tasks run prompt text only
 

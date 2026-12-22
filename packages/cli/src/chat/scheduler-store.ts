@@ -8,7 +8,7 @@ import path from "node:path";
 import { CorruptStoreFileError, readJsonFileOrQuarantine, writeFileAtomicSync } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { withFileLock } from "./directory-trust-lock.js";
-import { InMemoryScheduledTaskStore, isUsableScheduledTask, type ScheduledTask, type ScheduledTaskStore } from "./scheduler.js";
+import { InMemoryScheduledTaskStore, isActiveScheduledTask, isUsableScheduledTask, type ScheduledTask, type ScheduledTaskStore } from "./scheduler.js";
 
 export function resolveScheduledTaskStorePath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "scheduled-tasks.json");
@@ -61,6 +61,21 @@ export function workspaceScheduledTaskStore(workspaceRoot: string, env?: NodeJS.
     if (carried !== undefined) untrustedSessionSchedules.delete(key);
   }
   return file;
+}
+
+/**
+ * What a chat says when it closes with tasks that only it holds, or undefined when it holds none. A folder that was
+ * trusted meanwhile gets them in its file first, so they are not lost.
+ */
+export function droppedSchedulesNotice(workspaceRoot: string, env?: NodeJS.ProcessEnv): string | undefined {
+  const key = path.resolve(workspaceRoot);
+  if (!untrustedSessionSchedules.has(key)) return undefined;
+  const trusted = workspaceScheduledTaskStore(workspaceRoot, env) instanceof FileScheduledTaskStore;
+  const count = untrustedSessionSchedules.get(key)?.load().filter(isActiveScheduledTask).length ?? 0;
+  if (count === 0) return undefined;
+  return `${count} scheduled task${count === 1 ? "" : "s"} will not run: ${trusted
+    ? "Omega could not write .omega/scheduled-tasks.json."
+    : "in a folder you have not trusted, schedules end with the chat. To keep schedules, trust the folder first (/trust, or omega chat --trust-directory trusted)."}`;
 }
 
 /** The lock is held for one read and one write. Waiting blocks the chat's own thread, so give up well before that shows. */

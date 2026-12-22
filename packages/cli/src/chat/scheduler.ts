@@ -58,6 +58,11 @@ export type ScheduleTrigger =
 
 export type ScheduledTaskStatus = "pending" | "recurring" | "monitoring" | "waiting" | "fired" | "cancelled";
 
+/** Whether the task can still fire. */
+export function isActiveScheduledTask(task: Pick<ScheduledTask, "status">): boolean {
+  return task.status !== "fired" && task.status !== "cancelled";
+}
+
 export interface ScheduledTask {
   readonly id: string;
   readonly prompt: string;
