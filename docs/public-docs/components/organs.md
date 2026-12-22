@@ -592,7 +592,7 @@ Fail-soft organs (`packages/core/src/runtime-tool-skill.ts:377-440`, `packages/c
 >
 <details><summary>Source</summary>
 
-Foraging's query and page reads (`packages/core/src/runtime.ts:9818-9824`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). The ports `buildOrgans` sets (`packages/agent-harness/src/agent/organs.ts:200-220`) and the engine choice (`packages/core/src/web-search-providers.ts:739-792`). The full profile turns foraging on, and the society profile extends it (`packages/agent-harness/src/agent/profiles.ts:370-395`, `packages/agent-harness/src/agent/profiles.ts:495-497`).
+Foraging's query and page reads (`packages/core/src/runtime.ts:9830-9836`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). The ports `buildOrgans` sets (`packages/agent-harness/src/agent/organs.ts:200-220`) and the engine choice (`packages/core/src/web-search-providers.ts:739-792`). The full profile turns foraging on, and the society profile extends it (`packages/agent-harness/src/agent/profiles.ts:370-395`, `packages/agent-harness/src/agent/profiles.ts:495-497`).
 
 </details>
 

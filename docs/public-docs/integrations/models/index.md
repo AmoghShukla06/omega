@@ -539,7 +539,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:295-298`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:235-282`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:118-134`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The derived `openrouter:anthropic/` write rate: `packages/core/src/model-list-prices.ts:295-298`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:235-282`, `packages/cli/src/chat/turn-cost.ts:154-220`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:118-134`, `packages/cli/src/os-serve-provider.ts:195-208`.
 
 </details>
 
@@ -558,7 +558,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6952-6962`, `packages/core/src/models.ts:7176-7204`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1061-1063`. What each provider accepts: `packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`, `packages/core/src/models.ts:2353`, `packages/core/src/models.ts:4472`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5268-5277`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10583-10606`, `packages/core/src/prompt-cache.ts:107-110`.
+The routes: `packages/core/src/models.ts:6997-7007`, `packages/core/src/models.ts:7221-7249`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1086-1088`. What each provider accepts: `packages/core/src/models.ts:1140-1141`, `packages/core/src/models.ts:1179`, `packages/core/src/models.ts:2393`, `packages/core/src/models.ts:4516`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5313-5322`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10628-10651`, `packages/core/src/prompt-cache.ts:107-110`.
 
 </details>
 

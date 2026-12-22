@@ -169,7 +169,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:533-576`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:852-905`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:530-552`. The full-access posture is set at `packages/cli/src/chat-command.ts:784-870`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:68-72`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3177-3183`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:547-559`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:111-113`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:49-92`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:11-35`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:551-594`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:862-915`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:533-555`. The full-access posture is set at `packages/cli/src/chat-command.ts:802-888`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:339-351`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-v2.ts:68-72`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3227-3233`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:547-559`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:111-113`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:462-464`, and `--preaction-deny` builds a default-deny authorizer at `:465-477`.
 
 </details>
 
@@ -424,7 +424,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:533-576`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:332-373` and `:152-166`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:72-109` and `:451-469`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:551-594`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:332-373` and `:152-166`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:72-109` and `:451-469`.
 
 </details>
 
@@ -449,7 +449,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:533-576`, the refusal
 >
 <details><summary>Source</summary>
 
-The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1025-1056`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
+The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:1030-1070`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
 
 </details>
 

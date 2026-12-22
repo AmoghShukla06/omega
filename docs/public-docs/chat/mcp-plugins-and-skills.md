@@ -70,7 +70,7 @@ connected true, 4 tools: close_issue, comment_on_issue, get_issue, list_issues
 
 <details><summary>Source</summary>
 
-`omega mcp add` and `omega mcp test` are `packages/cli/src/mcp-command.ts:162-237` and `packages/cli/src/mcp-command.ts:525-563`. The bridge prefixes each tool with the server name at `packages/cli/src/chat/mcp-bridge.ts:535-539`. A tool that is not a shell command goes through `approveNonShellTool`, `packages/cli/src/chat/approval-gate.ts:1266-1365`, which grades it with `assessNonShellToolApproval` and asks when the grade is above moderate.
+`omega mcp add` and `omega mcp test` are `packages/cli/src/mcp-command.ts:162-237` and `packages/cli/src/mcp-command.ts:525-563`. The bridge prefixes each tool with the server name at `packages/cli/src/chat/mcp-bridge.ts:541-545`. A tool that is not a shell command goes through `approveNonShellTool`, `packages/cli/src/chat/approval-gate.ts:1266-1365`, which grades it with `assessNonShellToolApproval` and asks when the grade is above moderate.
 
 </details>
 
@@ -481,7 +481,7 @@ The docs tests cover the line-mode cases above.
 
 <details><summary>Source</summary>
 
-The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:6479-6485`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-125`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:835-891`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:338-369`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:956-995`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:936-969`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:4636-4667`.
+The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:6552-6558`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-125`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:845-901`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:338-369`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:956-995`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:936-969`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:4702-4733`.
 
 </details>
 
