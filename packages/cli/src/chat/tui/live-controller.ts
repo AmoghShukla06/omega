@@ -5787,14 +5787,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const opt = modelOptions().find((m) => m.vendor === vendor);
     if (opt === undefined) {
       return { ok: false, reason: `unknown model provider: ${vendor}` };
-    }
+    } const earlyManaged = loadManagedSettings(options.io.env ?? process.env); if (earlyManaged.failClosed === true) return { ok: false, reason: "Model switching is blocked because managed settings failed closed." };
     // TUI-B06 (FR-02): a keyless local server binds with no key once it answers; it used to be refused here
     // as "not configured" although the picker said "no key needed".
     const local = await localServerPick(opt, modelId);
     if (local !== undefined && !local.ok) {
       return { ok: false, reason: local.reason };
     }
-    if (local === undefined && opt.credential !== "local-cli" && !opt.configured) {
+    if (local === undefined && opt.credential !== "local-cli" && !opt.configured) { const earlyPolicy = checkManagedModelPolicy(earlyManaged.settings, modelId ?? opt.defaultModel, vendor); if (!earlyPolicy.allowed) return { ok: false, reason: earlyPolicy.reason };
       const effectiveEnv = options.io.env ?? process.env;
       const customDef = loadCustomProviders(effectiveEnv)
         .find((provider) => provider.id.toLowerCase() === opt.vendor.toLowerCase());
@@ -13475,11 +13475,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { ok: false, reason: `unknown onboarding provider: ${vendor}` };
       }
       // TUI-B06 (FR-02): a keyless local server completes setup once it answers, on an installed model.
-      const local = await localServerPick(opt, undefined);
+      const earlyManaged = loadManagedSettings(options.io.env ?? process.env); if (earlyManaged.failClosed === true) return { ok: false, reason: "Provider setup is blocked because managed settings failed closed." }; const local = await localServerPick(opt, undefined);
       if (local !== undefined && !local.ok) {
         return { ok: false, reason: local.reason };
       }
-      if (local === undefined && opt.credential !== "local-cli" && !opt.configured) {
+      if (local === undefined && opt.credential !== "local-cli" && !opt.configured) { const earlyPolicy = checkManagedModelPolicy(earlyManaged.settings, opt.defaultModel, vendor); if (!earlyPolicy.allowed) return { ok: false, reason: earlyPolicy.reason };
         const effectiveEnv = options.io.env ?? process.env;
         const customDef = loadCustomProviders(effectiveEnv)
           .find((provider) => provider.id.toLowerCase() === opt.vendor.toLowerCase());
@@ -13504,7 +13504,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
         });
         if (!resolved.ok) {
-          return { ok: false, reason: safeTuiError("TUI-PROVIDER-002", "Provider setup") };
+          return { ok: false, reason: /\bmanaged (?:model )?policy\b|\bmanaged settings\b/i.test(resolved.reason) ? resolved.reason : safeTuiError("TUI-PROVIDER-002", "Provider setup") };
         }
         // Setup saves and binds a model, so it takes the policy check `switchLiveModel` makes, before either.
         const managed = loadManagedSettings(options.io.env ?? process.env);

@@ -602,6 +602,12 @@ export async function multiProviderAuthCommand(args: readonly string[], io: Mult
   }
 
   if (sub === "switch") {
+    const policyRefusal = checkAuthProviderSwitchPolicy(target, env);
+    if (policyRefusal !== undefined) {
+      if (json) writeOut(io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, error: policyRefusal })}\n`);
+      else writeErr(io, `${policyRefusal}\n`);
+      return 2;
+    }
     const res = switchActiveProvider(target, env);
     if (json) {
       writeOut(io, `${JSON.stringify(res, null, 2)}\n`);
@@ -667,3 +673,26 @@ export async function multiProviderAuthCommand(args: readonly string[], io: Mult
 function isApiKeyOnlyProvider(raw: string | undefined): boolean {
   return normalizeProviderId(raw) === "anthropic";
 }
+
+function checkAuthProviderSwitchPolicy(target: AuthProviderId, env: NodeJS.ProcessEnv): string | undefined {
+  const loaded = loadManagedSettings(env);
+  if (loaded.failClosed === true) {
+    return `Provider switch blocked: managed settings failed closed (${loaded.errors.join("; ") || "malformed admin file"}).`;
+  }
+  const orgId = env.OMEGA_ORG_ID?.trim();
+  const loginCheck = checkManagedLoginPolicy(loaded.settings, {
+    provider: target,
+    ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
+  });
+  if (!loginCheck.allowed) return loginCheck.reason;
+  const vendor = vendorForBackend(target);
+  if (vendor !== undefined) {
+    const modelCheck = checkManagedModelPolicy(loaded.settings, DEFAULT_MODELS[vendor], vendor);
+    if (!modelCheck.allowed) return modelCheck.reason;
+  }
+  return undefined;
+}
+
+// Imported last (imports are hoisted) so cited line numbers above stay put.
+import { checkManagedModelPolicy } from "../chat/managed-settings.js";
+import { DEFAULT_MODELS } from "../connect/backend.js";

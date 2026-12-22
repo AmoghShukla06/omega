@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../../chat-command.js";
 import { forgetLocalServerProbes } from "../../connect/local-server-probe.js";
 import { setupCommand } from "../../setup-command.js";
+import { multiProviderAuthCommand } from "../../auth/cli-commands.js";
 import { projectChatConfigPath } from "../config.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import {
@@ -473,5 +474,211 @@ describe("choosing a provider saves nothing the policy refuses", () => {
       code: 0,
       saved: true,
     });
+  }, 60_000);
+
+  it("omega setup refuses unreadable managed settings and never reports Ready", async () => {
+    const w = world("{ not json");
+    const runSetup = async (args: readonly string[], isTty = false) => {
+      const out: string[] = [];
+      const write = (text: string) => {
+        out.push(text);
+        return true;
+      };
+      const code = await setupCommand(args, {
+        stdout: { write },
+        stderr: { write },
+        isTty,
+        env: w.env,
+        workspaceRoot: w.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1]);
+      return { code, out: out.join("") };
+    };
+    const text = await runSetup([], false);
+    expect(text.code).toBe(1);
+    expect(text.out).toMatch(/Managed settings failed closed/u);
+    expect(text.out).not.toMatch(/✓ Ready|Ready\. Model:/u);
+
+    const json = await runSetup(["--json"], false);
+    expect(json.code).toBe(1);
+    const parsed = JSON.parse(json.out) as { setupOnboarding: { status: string; managedPolicy?: { reason: string } } };
+    expect(parsed.setupOnboarding.status).toBe("policy-blocked");
+    expect(parsed.setupOnboarding.managedPolicy?.reason).toMatch(/Managed settings failed closed/u);
+
+    const headless = await runSetup(
+      ["--answers", JSON.stringify({ backend: "together", model: SLASH_MODEL }), "--dry-run", "--check"],
+      false,
+    );
+    expect(headless.code).toBe(1);
+    expect(headless.out).toMatch(/Managed settings failed closed/u);
+  }, 60_000);
+
+  it("omega setup refuses policy-blocked detected, interactive, and headless backends", async () => {
+    const w = world(deny("together/*"));
+    const runSetup = async (args: readonly string[], answers: string[] = [], isTty = false) => {
+      const out: string[] = [];
+      const write = (text: string) => {
+        out.push(text);
+        return true;
+      };
+      const code = await setupCommand(args, {
+        stdout: { write },
+        stderr: { write },
+        isTty,
+        ...(isTty ? { prompt: async () => answers.shift() ?? "" } : {}),
+        env: w.env,
+        workspaceRoot: w.workspaceRoot,
+      } as Parameters<typeof setupCommand>[1]);
+      return { code, out: out.join("") };
+    };
+
+    // Detected TOGETHER_API_KEY must NOT be reported Ready when together/* is denied.
+    const detected = await runSetup([], [], false);
+    expect(detected.code).toBe(1);
+    expect(detected.out).toMatch(/Blocked by managed policy/u);
+    expect(detected.out).not.toMatch(/✓ Ready|Ready\. Model:/u);
+
+    const detectedJson = await runSetup(["--json"], [], false);
+    expect(detectedJson.code).toBe(1);
+    const parsed = JSON.parse(detectedJson.out) as { setupOnboarding: { status: string; credentials: { readyBackends: unknown[] } } };
+    expect(parsed.setupOnboarding.status).toBe("policy-blocked");
+    expect(parsed.setupOnboarding.credentials.readyBackends).toEqual([]);
+
+    // Interactive API-key setup refuses a denied vendor before asking for a key.
+    const wNoKey = world(deny("together/*"), { TOGETHER_API_KEY: "" });
+    const interactiveOut: string[] = [];
+    const write = (text: string) => {
+      interactiveOut.push(text);
+      return true;
+    };
+    const interactiveAnswers = ["together"];
+    const interactiveCode = await setupCommand([], {
+      stdout: { write },
+      stderr: { write },
+      isTty: true,
+      prompt: async () => interactiveAnswers.shift() ?? "",
+      env: wNoKey.env,
+      workspaceRoot: wNoKey.workspaceRoot,
+    } as Parameters<typeof setupCommand>[1]);
+    expect(interactiveCode).toBe(1);
+    expect(interactiveOut.join("")).toMatch(/managed policy.*Nothing saved\./u);
+
+    // Headless --apply --check --yes refuses a denied model and writes nothing.
+    const headless = await runSetup(
+      ["--answers", JSON.stringify({ backend: "together", model: SLASH_MODEL }), "--apply", "--check", "--yes"],
+      [],
+      false,
+    );
+    expect(headless.code).toBe(1);
+    expect(headless.out).toMatch(/managed policy/u);
+    expect(w.project()).toBeUndefined();
+  }, 60_000);
+});
+
+describe("line-mode /model enforces managed model policy end to end", () => {
+  const ALLOWED = "meta-llama/Llama-3.3-70B-Instruct-Turbo";
+  const OTHER_ALLOWED = "together-allowed-other";
+  const BLOCKED = "together-blocked-model";
+
+  it("refuses denied and non-allowlisted /model targets and never calls them", async () => {
+    const chat = world(allow(`together/${ALLOWED}`, `together/${OTHER_ALLOWED}`));
+    const run = await chat.line(
+      ["--backend", "together", "--model", ALLOWED],
+      [
+        `/model ${BLOCKED}`,
+        `/model together/${BLOCKED}`,
+        `/model together:${BLOCKED}`,
+        "hello",
+        `/model ${OTHER_ALLOWED}`,
+        "hello again",
+        "/exit",
+      ],
+    );
+    expect(run.code).toBe(0);
+    expect(run.out).toMatch(/status\s*:\s*failed/u);
+    expect(run.out).toMatch(/not permitted by managed policy/u);
+    expect(chat.sent.filter((r) => r.includes(BLOCKED))).toEqual([]);
+    expect(chat.sent).toContain(`api.together.xyz|${ALLOWED}`);
+    expect(chat.sent).toContain(`api.together.xyz|${OTHER_ALLOWED}`);
+  }, 60_000);
+
+  it("refuses line-mode /model when managed settings become unreadable mid-session", async () => {
+    const chat = world(allow("together/*"));
+    const policyFile = path.join(chat.root, "managed-settings.json");
+    const out: string[] = [];
+    async function* stdin() {
+      writeFileSync(policyFile, "{ not json");
+      yield `/model ${OTHER_ALLOWED}`;
+      yield "still allowed?";
+      yield "/exit";
+    }
+    const code = await chatCommand(
+      ["--backend", "together", "--model", ALLOWED, "--no-tui", "--no-onboarding", "--lean"],
+      {
+        stdout: {
+          write: (text: string) => {
+            out.push(text);
+            return true;
+          },
+        },
+        stdin: stdin(),
+        isTty: false,
+        workspace: chat.workspaceRoot,
+        fetch: globalThis.fetch,
+        env: chat.env,
+      },
+    );
+    expect(code).toBe(0);
+    expect(out.join("")).toMatch(/managed settings failed closed/u);
+    expect(chat.sent.filter((r) => r.includes(OTHER_ALLOWED))).toEqual([]);
+    expect(chat.sent).toContain(`api.together.xyz|${ALLOWED}`);
+  }, 60_000);
+});
+
+describe("provider-switch refusals name the managed policy", () => {
+  it("TUI switchModel names the policy even when the target provider is unconfigured or settings fail closed", async () => {
+    const chat = world(deny("openai/*"));
+    const { controller } = await chat.tui(["--backend", "corp"]);
+    await expect(controller.switchModel?.("openai")).resolves.toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/managed policy/i),
+    });
+    writeFileSync(path.join(chat.root, "managed-settings.json"), "{ not json");
+    await expect(controller.switchModel?.("openai")).resolves.toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/managed settings failed closed/i),
+    });
+    await expect(controller.completeOnboarding?.("openai")).resolves.toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/managed settings failed closed/i),
+    });
+  }, 60_000);
+
+  it("omega auth switch refuses policy-blocked providers and unreadable settings, naming the policy", async () => {
+    for (const [policy, pattern] of [
+      [deny("openai/*"), /managed policy/i],
+      ["{ not json", /managed settings failed closed/i],
+    ] as const) {
+      const w = world(policy);
+      const out: string[] = [];
+      const err: string[] = [];
+      const code = await multiProviderAuthCommand(["switch", "openai"], {
+        stdout: {
+          write: (t: string) => {
+            out.push(t);
+            return true;
+          },
+        },
+        stderr: {
+          write: (t: string) => {
+            err.push(t);
+            return true;
+          },
+        },
+        env: w.env,
+      });
+      expect(code).toBe(2);
+      expect(err.join("")).toMatch(pattern);
+      expect(out.join("")).not.toContain("Active provider switched");
+    }
   }, 60_000);
 });

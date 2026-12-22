@@ -365,6 +365,7 @@ export const FAILOVER_FAILURE_REASONS = Object.freeze({
   superseded: "a newer turn took over",
   routeChanged: "the model was changed",
   noCredential: "no credential for it",
+  managedPolicy: "blocked by managed model policy",
   unknown: "unrecognized error",
 } as const);
 
@@ -423,6 +424,9 @@ export function describeFailoverSwitchFailure(reason: string | undefined): Failo
     return FAILOVER_FAILURE_REASONS.noCredential;
   }
   if (/\bunknown model provider\b/i.test(text)) return FAILOVER_FAILURE_REASONS.noRoute;
+  if (/\bmanaged (?:model )?policy\b|\bmanaged settings failed closed\b|\bblocked by managed settings\b/i.test(text)) {
+    return FAILOVER_FAILURE_REASONS.managedPolicy;
+  }
   return describeFailoverFailure(new Error(text));
 }
 

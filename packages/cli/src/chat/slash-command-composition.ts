@@ -526,11 +526,11 @@ export function createChatSlashComposition(
       if (input.chatVendor === undefined) {
         return { ok: false, reason: "This chat process was not started with a Connect backend." };
       }
-      const switched = await resolveConnectBackend({
+      const switched = permittedBackend(await resolveConnectBackend({
         vendor: input.chatVendor,
         model: target,
-        ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
-      });
+        ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      }), io.env ?? process.env, input.chatVendor);
       if (!switched.ok) {
         return { ok: false, reason: switched.reason };
       }
@@ -2538,3 +2538,4 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
 import { modelRegistryConfigView } from "./model-registry-config.js";
+import { permittedBackend } from "./managed-settings.js";

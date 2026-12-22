@@ -5173,7 +5173,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           {...(authProvidersOverlay.statusMessage !== undefined ? { statusMessage: authProvidersOverlay.statusMessage } : {})}
           onSwitch={(pid) => {
-            const res = switchActiveProvider(pid, env);
+            const policyBlock = managedProviderSwitchRefusal(pid, env); if (policyBlock !== undefined) { setAuthProvidersOverlay({ statusMessage: safeTuiText(policyBlock) }); return; } const res = switchActiveProvider(pid, env);
             if (!res.ok) {
               setAuthProvidersOverlay({ statusMessage: res.error ?? `Unable to switch to ${pid}` });
               return;
@@ -5958,6 +5958,29 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
   }
   return safeTuiError(code, action);
 }
+
+function managedProviderSwitchRefusal(pid: string, env: NodeJS.ProcessEnv | undefined): string | undefined {
+  const effectiveEnv = env ?? process.env;
+  const loaded = loadManagedSettings(effectiveEnv);
+  if (loaded.failClosed === true) {
+    return `Provider switch blocked: managed settings failed closed (${loaded.errors.join("; ") || "malformed admin file"}).`;
+  }
+  const orgId = effectiveEnv.OMEGA_ORG_ID?.trim();
+  const loginCheck = checkManagedLoginPolicy(loaded.settings, {
+    provider: pid,
+    ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
+  });
+  if (!loginCheck.allowed) return loginCheck.reason;
+  const vendor = vendorForBackend(pid);
+  if (vendor !== undefined) {
+    const modelCheck = checkManagedModelPolicy(loaded.settings, DEFAULT_MODELS[vendor], vendor);
+    if (!modelCheck.allowed) return modelCheck.reason;
+  }
+  return undefined;
+}
+
+import { checkManagedModelPolicy } from "../managed-settings.js";
+import { DEFAULT_MODELS, vendorForBackend } from "../../connect/backend.js";
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js";
 import { useFirstRunLoginMenu, usePendingLogin } from "./use-pending-login.js";
