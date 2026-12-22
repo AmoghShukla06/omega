@@ -31,7 +31,7 @@
       "packages/core/src/spend-budget.ts:782-797": [{ "text": "// Capability refusals (fail closed, deliberately): the provider lacks a declaration a hard budget", "sha": "3dc94890786a" }],
       "packages/core/src/spend-budget.ts:840-855": [{ "text": "if (this.policy.maxRunUsd !== undefined) {", "sha": "e9661bda7388" }],
       "packages/core/src/spend-budget.ts:884-921": [{ "text": "async reserve(provider: ModelProvider, request: ModelRequest): Promise<OmegaSpendReservation> {", "sha": "5e2fdd403e82" }],
-      "packages/core/src/spend-budget.ts:926-989": [{ "text": "async settle(", "sha": "a108885d7bb5" }],
+      "packages/core/src/spend-budget.ts:926-989": [{ "text": "async settle(", "sha": "08e3703d9a6c" }],
       "packages/core/src/spend-budget.ts:937-949": [{ "text": "const normalized = outcome === \"completed\"", "sha": "546f1ed9c12b" }],
       "packages/core/src/spend-usage.ts:67-70": [{ "text": "} else {", "sha": "e8f988995f57" }]
     }

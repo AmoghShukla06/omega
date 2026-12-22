@@ -700,7 +700,7 @@ export const OPENROUTER_GEMINI_CACHE_STORAGE = {
     "google/gemini-3.7-flash": "0.0000000416666666666667",
     "google/gemini-3.8-flash": "0.0000000416666666666667"
   } as Readonly<Record<string, string>>,
-  /** Priced models whose storage price the list does not print, and the kind of model whose highest printed one they take. */
+  /** Priced ids that list does not have, and the kind of model whose highest printed storage price they take as an estimate. */
   notPublished: {
     "google/gemini-2.5-flash": "flash",
     "google/gemini-2.5-pro": "pro",

@@ -222,8 +222,8 @@ export const hardBudgetCacheWriteChecks = new WeakMap<object, (request: ModelReq
 
 /**
  * Whether an OpenRouter Chat Completions body for a `google/gemini*` model can be charged for a cache write: OpenRouter
- * charges for one only when the body carries a `cache_control` marker. Read from the body that is sent, after the markers
- * are placed. True for another model on the wire, such as one set by `extraBody`.
+ * charges for one only when the body carries a `cache_control` marker. Read from the body Omega builds, with its markers
+ * placed: a caller's own `fetch` can still change it. True for another model on the wire, such as one set by `extraBody`.
  */
 export function geminiBodyWritesCache(body: JsonObject): boolean {
   if (typeof body.model !== "string" || !body.model.startsWith("google/gemini")) return true;

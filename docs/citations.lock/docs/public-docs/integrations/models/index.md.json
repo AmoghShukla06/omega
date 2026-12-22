@@ -11,7 +11,7 @@
       "packages/core/src/bedrock-converse.ts:145-157": [{ "text": "/** The cache points a request carries: the agent's off switch, then the request's own list, then the provider default. */", "sha": "4959fd159d75" }],
       "packages/core/src/model-list-prices.fixture.ts:1-21": [{ "text": "/**", "sha": "19ea4bb561b2" }],
       "packages/core/src/model-list-prices.test.ts:52-209": [{ "text": "describe(\"vendor list prices match the pinned snapshot of each vendor's price page\", () => {", "sha": "98f98ecfa7a5" }],
-      "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "40b4d06e2afb" }],
+      "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "d5f0d66ebee6" }],
       "packages/core/src/model-list-prices.ts:264-283": [{ "text": "/**", "sha": "64328d5f5f2f" }],
       "packages/core/src/model-list-prices.ts:295-298": [{ "text": "function openRouterAnthropicCacheWrite(ids: readonly string[], price: OmegaModelPrice): Pick<OmegaModelPrice, \"cacheWritePerMillionUsd\"> {", "sha": "0ec9bca61e77" }],
       "packages/core/src/model-registry/builtin-models.ts:140-189": [{ "text": "export const BUILTIN_MODELS: readonly ModelDescriptor[] = Object.freeze([", "sha": "c94b13315f1b" }],

@@ -685,7 +685,7 @@ export interface OmegaSpendReservation {
   readonly estimate: OmegaSpendEstimate;
   readonly maxOutputTokens: number;
   readonly reservedSpend: OmegaSpend;
-  /** Effective route price captured at reservation time (zero only for a declared free provider). */
+  /** Price the reservation was made at (zero only for a declared free provider), without a cache-write rate for a request that asks for no cache write; a reply that reports one settles at the route's full price. */
   readonly modelPrice: OmegaModelPrice; readonly unpriced?: boolean;
 }
 
@@ -933,7 +933,7 @@ export class OmegaSpendBudgetLedger {
       if (active === undefined) {
         throw new Error(`Spend reservation ${reservation.id} is not active.`);
       }
-      const price = reservation.modelPrice;
+      const price = settlementPrice(active.modelPrice, usage);
       const normalized = outcome === "completed"
         ? normalizeUsageForSettlement(usage, reservation.estimate, price)
         : outcome === "not_dispatched"
@@ -1729,9 +1729,25 @@ export function createScopedSpendBudgetedModelProvider(
   return linkWrappedProviderForDetection(keepInternalCallsOnGenerate(provider, carryPhysicalRouteUncertainty(provider, wrapped)), provider);
 }
 
-/** The price a hard budget reserves and settles this request at: without its cache-write rates when the provider says the request cannot write to the cache (`hardBudgetCacheWriteChecks`). */
+/** The full price behind each reduced one `priceForRequest` returns. */
+const fullPrices = new WeakMap<OmegaModelPrice, OmegaModelPrice>();
+
+/** The price a hard budget reserves this request at: without its cache-write rates when the provider says the request asks for no cache write (`hardBudgetCacheWriteChecks`). */
 function priceForRequest(price: OmegaModelPrice | undefined, provider: ModelProvider, request: ModelRequest): OmegaModelPrice | undefined {
   const writesCache = provider.hardBudget === undefined ? undefined : hardBudgetCacheWriteChecks.get(provider.hardBudget);
-  if (price === undefined || writesCache === undefined || writesCache(request)) return withCacheWriteRate(price, provider.cacheWriteTtl);
-  return Object.fromEntries(Object.entries(price).filter(([rate]) => rate !== "cacheWritePerMillionUsd" && rate !== "cacheWrite1hPerMillionUsd")) as unknown as OmegaModelPrice;
+  const full = withCacheWriteRate(price, provider.cacheWriteTtl);
+  if (full === undefined || writesCache === undefined || writesCache(request)) return full;
+  const reduced = Object.fromEntries(Object.entries(full).filter(([rate]) => rate !== "cacheWritePerMillionUsd" && rate !== "cacheWrite1hPerMillionUsd")) as unknown as OmegaModelPrice;
+  fullPrices.set(reduced, full);
+  return reduced;
+}
+
+/**
+ * The price a completed call settles at, from the price it was reserved at. A reply that reports cache writes proves
+ * the provider made them, whatever Omega's own request asked for, so it is charged at the route's full price. Any other
+ * reply keeps the reserved price: it has no written tokens to charge, and tokens it leaves out stay at the reserved rate.
+ */
+function settlementPrice(reserved: OmegaModelPrice, usage: ModelUsage | undefined): OmegaModelPrice {
+  const written = tokenCount(usage?.cacheWriteInputTokens) ?? 0;
+  return written > 0 ? fullPrices.get(reserved) ?? reserved : reserved;
 }
