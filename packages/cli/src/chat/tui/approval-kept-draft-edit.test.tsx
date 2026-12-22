@@ -79,6 +79,18 @@ describe("editing keys at an approval card that keeps a draft", () => {
     ["Backspace and Enter in one read", ["\u007f\r"]],
     ["Ctrl-W", ["\u0017", "\r"]],
     ["Ctrl-U", ["\u0015", "\r"]],
+    ["Ctrl-Z (undo)", ["\u001a", "\r"]],
+    ["Ctrl-_ (redo)", ["\u001f", "\r"]],
+    ["Ctrl-_ from a terminal that reports modifiers", ["\u001b[95;5u", "\r"]],
+    ["Ctrl-V (paste)", ["\u0016", "\r"]],
+    ["Ctrl-R (history search)", ["\u0012", "\r"]],
+    ["Ctrl-L (expand a paste)", ["\u000c", "\r"]],
+    ["Home", ["\u001b[H", "\r"]],
+    ["End", ["\u001b[F", "\r"]],
+    ["Ctrl-Left", ["\u001b[1;5D", "\r"]],
+    ["Alt-Right", ["\u001b[1;3C", "\r"]],
+    ["Alt-Enter (a new line)", ["\u001b\r"]],
+    ["Shift-Enter (a new line)", ["\u001b[13;2u"]],
   ])("%s then Enter approves nothing and says so", async (_name, keys) => {
     const { frame, decisions, stdin } = await openCardOver("also check apps/web");
     for (const key of keys) {
@@ -106,9 +118,21 @@ describe("editing keys at an approval card that keeps a draft", () => {
     await vi.waitFor(() => expect(decisions).toEqual(["once"]));
   });
 
-  it("with no draft kept, Backspace stays inert and Enter answers the card", async () => {
+  it("Esc still denies and Ctrl-C still stops over a kept draft", async () => {
+    for (const key of ["\u001b", "\u0003"]) {
+      const { decisions, stdin } = await openCardOver("also check apps/web");
+      stdin.write(key);
+      await vi.waitFor(() => expect(decisions).toEqual(["deny"]));
+    }
+  });
+
+  it.each([
+    ["Backspace", "\u007f"],
+    ["Ctrl-Z", "\u001a"],
+    ["Home", "\u001b[H"],
+  ])("with no draft kept, %s stays inert and Enter answers the card", async (_name, key) => {
     const { decisions, stdin } = await openCardOver("");
-    stdin.write("\u007f");
+    stdin.write(key);
     await pause(30);
     stdin.write("\r");
     await vi.waitFor(() => expect(decisions).toEqual(["once"]));

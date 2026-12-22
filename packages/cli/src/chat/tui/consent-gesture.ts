@@ -359,18 +359,35 @@ export function safeDefaultIndex<T>(opts: readonly T[], safe: T): number {
   return at >= 0 ? at : 0;
 }
 
-/** The Ctrl chords that edit or move in the composer: delete, kill, yank, line start/end, back/forward. */
-const DRAFT_EDIT_CHORDS = "abdefhkuwy";
+/** The Ctrl chords a prompt keeps for itself: Ctrl-C stops, Ctrl-O shows the whole request. */
+const PROMPT_CTRL_CHORDS = "co";
+/** What a legacy terminal sends for Ctrl-_ (the composer's redo): a control byte Ink reports without `ctrl`. */
+const CTRL_UNDERSCORE = "\u001f";
 
 /**
  * Is this key aimed at a message the person is still writing? A prompt that keeps their draft on screen
  * must read it as typing (rule 2): Backspace and then Enter is how that message is fixed and sent, not an
  * answer to the prompt.
+ *
+ * Every Ctrl chord counts, except the two a prompt answers itself. The composer's chords are many and some can
+ * be rebound (paste, history search), so a list of them here would miss the next one. Home, End, a Ctrl- or
+ * Alt-arrow (a word at a time) and the newline chords (Shift-Enter, Alt-Enter) count for the same reason.
+ * Escape never counts: it only ever chooses the prompt's safe outcome.
  */
 export function isDraftEditKey(
   ch: string,
-  key: { readonly backspace?: boolean; readonly delete?: boolean; readonly ctrl?: boolean }
+  key: ConsentKey & {
+    readonly backspace?: boolean;
+    readonly delete?: boolean;
+    readonly ctrl?: boolean;
+    readonly shift?: boolean;
+    readonly home?: boolean;
+    readonly end?: boolean;
+  }
 ): boolean {
-  return key.backspace === true || key.delete === true
-    || (key.ctrl === true && ch.length === 1 && DRAFT_EDIT_CHORDS.includes(ch));
+  if (key.escape === true) return false;
+  if (key.backspace === true || key.delete === true || key.home === true || key.end === true || ch === CTRL_UNDERSCORE) return true;
+  if (key.ctrl === true) return !PROMPT_CTRL_CHORDS.includes(ch) || ch.length === 0;
+  if (key.return === true) return key.shift === true || key.meta === true;
+  return key.meta === true && (key.upArrow === true || key.downArrow === true || key.leftArrow === true || key.rightArrow === true);
 }

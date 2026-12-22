@@ -734,14 +734,19 @@ describe("TrustPrompt short card (polish #4)", () => {
 });
 
 describe("editing keys over a kept draft", () => {
-  it("Backspace then Enter does not answer the card; with no draft kept, Enter still does", async () => {
+  it.each([
+    ["Backspace", "\u007f"],
+    ["Ctrl-Z", "\u001a"],
+    ["Ctrl-V", "\u0016"],
+    ["End", "\u001b[F"],
+  ])("%s then Enter does not answer the card; with no draft kept, Enter still does", async (_name, key) => {
     for (const kept of [true, false]) {
       const onDecide = vi.fn();
       const { lastFrame, stdin, unmount } = render(
         <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} draftKept={() => kept} />
       );
       await sleep(SETTLE);
-      stdin.write("\u007f");
+      stdin.write(key);
       await sleep(SETTLE);
       stdin.write("\r");
       await sleep(SETTLE);
