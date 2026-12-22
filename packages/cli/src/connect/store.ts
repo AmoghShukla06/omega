@@ -662,7 +662,7 @@ export async function scrubConnectStoreBackup(
     return;
   }
   const nextDoc = { ...doc, credentials: creds };
-  const tmp = `${bakPath}.tmp-${process.pid.toString(36)}-${Date.now().toString(36)}`;
+  const tmp = `${bakPath}.tmp-${process.pid.toString(36)}-${crypto.randomUUID()}`;
   const handle = await open(tmp, "wx", FILE_MODE);
   try {
     await handle.writeFile(`${JSON.stringify(nextDoc, null, 2)}\n`, "utf8");
