@@ -26,7 +26,7 @@ Supervise an outside coding CLI: describe it in a manifest, run a sandboxed task
 
 <details><summary>Source</summary>
 
-The package's exports (`packages/code-worker-adapter/src/index.ts:261-581`) and its bin (`packages/code-worker-adapter/package.json:12-14`). The CLI runs a worker in a sandbox built from `--pass-env` and `--inherit-env` (`packages/cli/src/delegated-work-run-command.ts:431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:335`, `packages/cli/src/subagent-env-policy.ts:23-39`). `omega code-worker chat` takes the profile's command-approval policy for its sandbox (`packages/cli/src/code-worker-chat-runtime.ts:1595-1604`).
+The package's exports (`packages/code-worker-adapter/src/index.ts:261-581`) and its bin (`packages/code-worker-adapter/package.json:12-14`). The CLI runs a worker in a sandbox built from `--pass-env` and `--inherit-env` (`packages/cli/src/delegated-work-run-command.ts:431`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`). `omega code-worker chat` takes the profile's command-approval policy for its sandbox (`packages/cli/src/code-worker-chat-runtime.ts:1595-1604`).
 
 </details>
 
