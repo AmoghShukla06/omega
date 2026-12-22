@@ -29,6 +29,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { regExpExec } from "../own-fields.js";
@@ -372,6 +373,31 @@ async function stagedCopyProblem(
   return chat === undefined ? undefined : `the new copy starts, but ${chat}`;
 }
 
+/** Answers of a file system that has no way to sync a file; there is nothing more to do on it. */
+const NO_SYNC = new Set(["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"]);
+
+/**
+ * Write every file under `dir` through to the disk. A rename can reach the disk before the contents of a new file do,
+ * and a power cut between the two would leave an omega of empty files where the old copy was.
+ */
+async function syncFiles(dir: string): Promise<void> {
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (let entry = files[next++]; entry !== undefined; entry = files[next++]) {
+      const file = await open(path.join(entry.parentPath, entry.name), "r");
+      try {
+        await file.sync();
+      } catch (error) {
+        if (!NO_SYNC.has(codeOf(error))) throw error;
+      } finally {
+        await file.close();
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+}
+
 /** Swap the staged copy in. Returns why it could not, after putting the old copy back. */
 function swapIn(input: {
   readonly live: string;
@@ -482,6 +508,7 @@ export async function installStagedNpm(input: {
       seams.publishedSize ?? defaultPublishedSize,
     );
     if (problem !== undefined) return refuse(problem);
+    await syncFiles(staged);
     const notNow = input.beforeSwap?.();
     if (notNow !== undefined) return refuse(notNow);
     const previous = path.join(staging, "previous");

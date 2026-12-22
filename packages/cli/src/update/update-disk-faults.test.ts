@@ -1,7 +1,15 @@
 // Updates on a disk that fails the way a full disk or a container image does. The files are real, in a temp folder; only
 // the one call each test names is made to fail.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { autoUpdateLockPath } from "./auto-update.js";
@@ -11,11 +19,18 @@ import {
   type PackageManagerInstall,
   type PackageManagerSeams,
 } from "./package-manager-update.js";
-import { defaultProbeVersion } from "./staged-install.js";
+import {
+  defaultProbeVersion,
+  installStagedNpm,
+  npmPackageDir,
+  type StagedInstallResult,
+  type StagedInstallSeams,
+} from "./staged-install.js";
 
 /** Each hook runs before the real call and may throw in its place. */
 const disk = vi.hoisted(() => ({
   onWrite: undefined as ((file: string) => void) | undefined,
+  onSync: undefined as ((file: string) => void) | undefined,
 }));
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
@@ -27,12 +42,26 @@ vi.mock("node:fs", async (original) => {
   };
   return { ...fs, ...faulty, default: { ...fs, ...faulty } };
 });
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  const open = async (...args: Parameters<typeof fs.open>): ReturnType<typeof fs.open> => {
+    const file = await fs.open(...args);
+    const sync = file.sync.bind(file);
+    file.sync = async () => {
+      disk.onSync?.(String(args[0]));
+      await sync();
+    };
+    return file;
+  };
+  return { ...fs, open, default: { ...fs, open } };
+});
 
 const PACKAGE = "@future-agi/omega";
 const MB = 1024 * 1024;
 const roots: string[] = [];
 afterEach(() => {
   disk.onWrite = undefined;
+  disk.onSync = undefined;
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -51,6 +80,56 @@ function installed(): { prefix: string; bin: string; env: NodeJS.ProcessEnv } {
     env: { OMEGA_HOME: path.join(root, "home"), PATH: process.env["PATH"] },
   };
 }
+
+/** Install 1.1.0 over 1.0.0, with one file in a subfolder. */
+function install(
+  at: ReturnType<typeof installed>,
+  seams: StagedInstallSeams = {},
+): Promise<StagedInstallResult> {
+  return installStagedNpm({
+    prefix: at.prefix,
+    packageName: PACKAGE,
+    env: at.env,
+    runNpm: (staging) => {
+      writeNpmInstall(staging, "1.1.0");
+      const chunks = path.join(npmPackageDir(staging, PACKAGE), "chunks");
+      mkdirSync(chunks);
+      writeFileSync(path.join(chunks, "one.mjs"), "1");
+      return undefined;
+    },
+    seams: { freeBytes: () => 100 * MB, publishedSize: async () => undefined, ...seams },
+  });
+}
+
+describe("a power cut soon after an update", () => {
+  it("has every file of the new copy on the disk before the old one makes way", async () => {
+    const at = installed();
+    const synced: string[] = [];
+    disk.onSync = (file) => {
+      expect(defaultProbeVersion(at.bin, at.env)).toBe("1.0.0");
+      synced.push(file.replace(/^.*\/\.omega-update-[^/]+\//u, ""));
+    };
+    expect(await install(at)).toEqual({ ok: true, version: "1.1.0", replaced: true });
+    const inPackage = `lib/node_modules/${PACKAGE}`;
+    expect(synced.sort()).toEqual(
+      ["chunks/one.mjs", "omega-launch.cjs", "package.json"].map((file) => `${inPackage}/${file}`),
+    );
+  });
+
+  it("keeps the old copy when a file does not reach the disk, unless the file system cannot sync at all", async () => {
+    const at = installed();
+    disk.onSync = () => fail("ENOSPC");
+    expect(await install(at)).toMatchObject({
+      ok: false,
+      reason: "the new copy could not be prepared (ENOSPC)",
+      oldCopyKept: true,
+    });
+    expect(defaultProbeVersion(at.bin, at.env)).toBe("1.0.0");
+    expect(readdirSync(path.dirname(npmPackageDir(at.prefix, PACKAGE)))).toEqual(["omega"]);
+    disk.onSync = () => fail("EINVAL");
+    expect((await install(at)).ok).toBe(true);
+  });
+});
 
 describe("a disk too full to write the update lock", () => {
   async function update(
