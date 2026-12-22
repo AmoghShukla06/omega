@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5127,
+    "filesScanned": 5138,
     "variables": 663,
     "documented": 529,
     "undocumented": 134,
@@ -76,27 +76,27 @@
       "packages/core/src/protected-authored-check.ts:146"
     ],
     "OMEGA_BRIDGE_DATA": [
-      "packages/studio-adapter-bridge/src/protocol.ts:345",
+      "packages/studio-adapter-bridge/src/protocol.ts:350",
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_BRIDGE_DEBUG_PORT": [
-      "packages/studio-adapter-bridge/src/protocol.ts:347",
+      "packages/studio-adapter-bridge/src/protocol.ts:352",
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_BRIDGE_DEBUG_WAIT": [
-      "packages/studio-adapter-bridge/src/protocol.ts:348",
+      "packages/studio-adapter-bridge/src/protocol.ts:353",
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_BRIDGE_PORT": [
-      "packages/studio-adapter-bridge/src/protocol.ts:343",
+      "packages/studio-adapter-bridge/src/protocol.ts:348",
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_BRIDGE_PROTOCOL": [
-      "packages/studio-adapter-bridge/src/protocol.ts:351",
+      "packages/studio-adapter-bridge/src/protocol.ts:356",
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_BRIDGE_SERDE_RESTRICTED": [
-      "packages/studio-adapter-bridge/src/protocol.ts:350",
+      "packages/studio-adapter-bridge/src/protocol.ts:355",
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_BRIDGE_SERDE_SINGLE_TENANT": [
@@ -109,7 +109,7 @@
       "packages/studio-adapter-bridge/src/host-reserved-env.ts:13"
     ],
     "OMEGA_BRIDGE_TOKEN": [
-      "packages/studio-adapter-bridge/src/protocol.ts:344",
+      "packages/studio-adapter-bridge/src/protocol.ts:349",
       "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_CHAT_BUDGET_EXCEEDED": [
@@ -182,7 +182,7 @@
       "packages/cli/src/hub/registry/registry-test-server.ts:245"
     ],
     "OMEGA_HUB_MOVED": [
-      "packages/cli/src/hub/registry/client.ts:164"
+      "packages/cli/src/hub/registry/client.ts:165"
     ],
     "OMEGA_HUB_NOT_FOUND": [
       "packages/cli/src/hub/registry/registry-test-server.ts:220",
@@ -194,16 +194,16 @@
       "packages/cli/src/hub/registry/blocklist.ts:173"
     ],
     "OMEGA_HUB_TOO_LARGE": [
-      "packages/cli/src/hub/registry/client.ts:95"
+      "packages/cli/src/hub/registry/client.ts:96"
     ],
     "OMEGA_HUB_UNAUTHENTICATED": [
-      "packages/cli/src/hub/registry/client.ts:157",
+      "packages/cli/src/hub/registry/client.ts:158",
       "packages/cli/src/hub/registry/registry-test-server.ts:200",
       "packages/cli/src/hub/registry/registry-test-server.ts:241",
       "packages/cli/src/hub/registry/registry-test-server.ts:257"
     ],
     "OMEGA_HUB_UNREACHABLE": [
-      "packages/cli/src/hub/registry/client.ts:129"
+      "packages/cli/src/hub/registry/client.ts:130"
     ],
     "OMEGA_INPUT_JSONL_INVALID": [
       "packages/cli/src/chat-command.ts:2384"
@@ -815,7 +815,7 @@
       ],
       "reads": [
         "packages/cli/src/memory-embedder-selection.ts:311",
-        "packages/core/src/bedrock-embedder.ts:179",
+        "packages/core/src/bedrock-embedder.ts:180",
         "packages/core/src/bedrock-provider.ts:388"
       ],
       "named": [],
@@ -1429,7 +1429,7 @@
         "packages/sandbox-hosted-provider/src/daytona.ts:98"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:814"
+        "packages/cli/src/sandbox-command.ts:820"
       ],
       "literals": []
     },
@@ -1561,7 +1561,7 @@
         "packages/sandbox-hosted-provider/src/e2b.ts:75"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:810"
+        "packages/cli/src/sandbox-command.ts:816"
       ],
       "literals": []
     },
@@ -1684,10 +1684,10 @@
         "packages/cli/src/dev/dev-embed.ts:31",
         "packages/core/src/futureagi-exporter.ts:65",
         "packages/core/src/futureagi-tracing.ts:69",
-        "packages/sandbox-hosted-provider/src/omega.ts:506"
+        "packages/sandbox-hosted-provider/src/omega.ts:507"
       ],
       "named": [
-        "packages/sandbox-hosted-provider/src/omega.ts:43"
+        "packages/sandbox-hosted-provider/src/omega.ts:44"
       ],
       "literals": [
         "packages/cli/src/experiment-command.ts:98",
@@ -1731,10 +1731,10 @@
         "packages/cli/src/dev/dev-embed.ts:31",
         "packages/core/src/futureagi-exporter.ts:66",
         "packages/core/src/futureagi-tracing.ts:70",
-        "packages/sandbox-hosted-provider/src/omega.ts:507"
+        "packages/sandbox-hosted-provider/src/omega.ts:508"
       ],
       "named": [
-        "packages/sandbox-hosted-provider/src/omega.ts:44"
+        "packages/sandbox-hosted-provider/src/omega.ts:45"
       ],
       "literals": [
         "packages/cli/src/experiment-command.ts:98",
@@ -1773,10 +1773,10 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/sandbox-hosted-provider/src/omega.ts:505"
+        "packages/sandbox-hosted-provider/src/omega.ts:506"
       ],
       "named": [
-        "packages/sandbox-hosted-provider/src/omega.ts:41"
+        "packages/sandbox-hosted-provider/src/omega.ts:42"
       ],
       "literals": []
     },
@@ -2788,7 +2788,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:953",
-        "packages/cli/src/fleet-command.ts:1373",
+        "packages/cli/src/fleet-command.ts:1374",
         "packages/sdk/src/fleet.ts:744",
         "packages/sdk/src/remote/client.ts:123",
         "packages/studio/src/keys/routes.ts:119"
@@ -2984,13 +2984,13 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/sandbox-hosted-provider/src/omega.ts:513"
+        "packages/sandbox-hosted-provider/src/omega.ts:514"
       ],
       "named": [
         "packages/cli/src/chat-command.ts:1037",
         "packages/cli/src/chat-command.ts:3437",
         "packages/cli/src/chat/managed-settings.ts:855",
-        "packages/sandbox-hosted-provider/src/omega.ts:42"
+        "packages/sandbox-hosted-provider/src/omega.ts:43"
       ],
       "literals": []
     },
@@ -3688,7 +3688,7 @@
         "@omega/sdk"
       ],
       "reads": [
-        "packages/cli/src/fleet-command.ts:1356",
+        "packages/cli/src/fleet-command.ts:1357",
         "packages/sdk/src/fleet.ts:741"
       ],
       "named": [],
@@ -4599,7 +4599,9 @@
       "named": [
         "packages/cli/src/auth/oauth.ts:50"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:41"
+      ]
     },
     "OMEGA_GATEWAY_URL": {
       "group": "Undocumented",
@@ -4731,7 +4733,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1599",
-        "packages/cli/src/chat/approval-gate.ts:1713",
+        "packages/cli/src/chat/approval-gate.ts:1708",
         "packages/cli/src/chat/sandbox-policy.ts:57",
         "packages/cli/src/chat/skill-files.ts:161",
         "packages/cli/src/connect/store.ts:197",
@@ -5340,6 +5342,7 @@
         "packages/model-response-provider/src/index.ts:229"
       ],
       "literals": [
+        "packages/cli/src/connect/project-provider-boundary.ts:41",
         "packages/cli/src/first-run-checks.ts:88"
       ]
     },
@@ -5977,11 +5980,11 @@
         "packages/cli/src/chat/claude-code-backend.ts:1277",
         "packages/cli/src/chat/managed-launch-policy.ts:157",
         "packages/cli/src/setup-command.ts:1304",
-        "packages/sandbox-hosted-provider/src/omega.ts:527"
+        "packages/sandbox-hosted-provider/src/omega.ts:528"
       ],
       "named": [
         "packages/cli/src/chat/auth-surface.ts:124",
-        "packages/cli/src/sandbox-command.ts:823"
+        "packages/cli/src/sandbox-command.ts:829"
       ],
       "literals": []
     },
@@ -6549,7 +6552,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/orchestration-script-remote-approval.ts:149",
+        "packages/cli/src/chat/orchestration-script-remote-approval.ts:150",
         "packages/cli/src/chat/orchestration-script-studio-recorder.ts:138"
       ],
       "named": [
@@ -6561,9 +6564,9 @@
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
         "packages/cli/src/runs-remote.ts:581",
-        "packages/cli/src/runs-search-remote.ts:269",
+        "packages/cli/src/runs-search-remote.ts:270",
         "packages/cli/src/runs-state.ts:150",
-        "packages/cli/src/runs-watch.ts:152",
+        "packages/cli/src/runs-watch.ts:153",
         "packages/cli/src/trace-ship.ts:296"
       ],
       "literals": []
@@ -6575,7 +6578,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/orchestration-script-remote-approval.ts:150",
+        "packages/cli/src/chat/orchestration-script-remote-approval.ts:151",
         "packages/cli/src/chat/orchestration-script-studio-recorder.ts:139"
       ],
       "named": [
@@ -6588,9 +6591,9 @@
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
         "packages/cli/src/runs-remote.ts:581",
-        "packages/cli/src/runs-search-remote.ts:269",
+        "packages/cli/src/runs-search-remote.ts:270",
         "packages/cli/src/runs-state.ts:150",
-        "packages/cli/src/runs-watch.ts:152",
+        "packages/cli/src/runs-watch.ts:153",
         "packages/cli/src/trace-ship.ts:296"
       ],
       "literals": [
@@ -6602,9 +6605,9 @@
         "packages/cli/src/runs-feedback.ts:210",
         "packages/cli/src/runs-memory.ts:163",
         "packages/cli/src/runs-remote.ts:650",
-        "packages/cli/src/runs-search-remote.ts:285",
+        "packages/cli/src/runs-search-remote.ts:286",
         "packages/cli/src/runs-state.ts:169",
-        "packages/cli/src/runs-watch.ts:166",
+        "packages/cli/src/runs-watch.ts:167",
         "packages/cli/src/trace-ship.ts:318"
       ]
     },
@@ -6808,11 +6811,11 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/sandbox-hosted-provider/src/omega.ts:513"
+        "packages/sandbox-hosted-provider/src/omega.ts:514"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:759",
-        "packages/cli/src/sandbox-command.ts:816"
+        "packages/cli/src/sandbox-command.ts:765",
+        "packages/cli/src/sandbox-command.ts:822"
       ],
       "literals": []
     },
@@ -6877,7 +6880,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/sdk-codegen.ts:1904"
+        "packages/core/src/sdk-codegen.ts:1911"
       ],
       "named": [],
       "literals": []
@@ -6889,7 +6892,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/sdk-codegen.ts:1915"
+        "packages/core/src/sdk-codegen.ts:1922"
       ],
       "named": [],
       "literals": []
@@ -6956,7 +6959,7 @@
       ],
       "reads": [
         "packages/cli/src/account-command.ts:98",
-        "packages/cli/src/fleet-command.ts:1356",
+        "packages/cli/src/fleet-command.ts:1357",
         "packages/sdk/src/fleet.ts:741"
       ],
       "named": [
@@ -7071,13 +7074,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/shell-resolution.ts:133"
+        "packages/core/src/shell-resolution.ts:140"
       ],
       "named": [],
       "literals": [
-        "packages/core/src/shell-resolution.ts:8",
-        "packages/core/src/shell-resolution.ts:135",
-        "packages/core/src/shell-resolution.ts:168"
+        "packages/core/src/shell-resolution.ts:11",
+        "packages/core/src/shell-resolution.ts:142",
+        "packages/core/src/shell-resolution.ts:176"
       ]
     },
     "OMEGA_SHELL_CONFINEMENT": {
@@ -8225,7 +8228,7 @@
         "@omega/studio-ui"
       ],
       "reads": [
-        "packages/cli/src/fleet-command.ts:1373",
+        "packages/cli/src/fleet-command.ts:1374",
         "packages/sdk/src/fleet.ts:744",
         "packages/studio-ui/src/run-options/snippet-code.ts:30"
       ],
@@ -8422,7 +8425,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/orchestration-script-remote-approval.ts:33"
+        "packages/cli/src/chat/orchestration-script-remote-approval.ts:34"
       ],
       "named": [],
       "literals": []
@@ -8962,10 +8965,10 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/sandbox-hosted-provider/src/omega.ts:526"
+        "packages/sandbox-hosted-provider/src/omega.ts:527"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:822"
+        "packages/cli/src/sandbox-command.ts:828"
       ],
       "literals": []
     },

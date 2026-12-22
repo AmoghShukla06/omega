@@ -132,9 +132,38 @@ class TwoTurnProvider implements ModelProvider {
   }
 }
 
-async function twoTurns(git: boolean) {
+/** Turn 1's file_write has these arguments too. */
+class WriteProvider extends TwoTurnProvider {
+  constructor(private readonly extra: ToolCall["arguments"]) {
+    super();
+  }
+  override async generate(request: ModelRequest): Promise<ModelResponse> {
+    const response = await super.generate(request);
+    return {
+      ...response,
+      ...(response.toolCalls !== undefined
+        ? {
+            toolCalls: response.toolCalls.map((call) =>
+              call.id === "write-a" ? { ...call, arguments: { ...call.arguments, ...this.extra } } : call,
+            ),
+          }
+        : {}),
+    };
+  }
+  override async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = await this.generate(request);
+    for (const toolCall of response.toolCalls ?? [])
+      yield { kind: "model.stream.tool_call", toolCall };
+    if (response.content.length > 0)
+      yield { kind: "model.stream.delta", content: response.content };
+    yield { kind: "model.stream.completed", response };
+  }
+}
+
+async function twoTurns(git: boolean, existing?: Buffer, provider: ModelProvider = new TwoTurnProvider(), file = "a.txt") {
   hermeticOmegaHome();
   const workspace = tempWorkspace(git);
+  if (existing !== undefined) writeFileSync(path.join(workspace, file), existing);
   recordDirectoryTrustDecision({
     workspaceRoot: workspace,
     decision: "trusted",
@@ -145,7 +174,7 @@ async function twoTurns(git: boolean) {
   const settled: unknown[] = [];
   const controller = createLiveTuiController({
     io: {
-      provider: new TwoTurnProvider(),
+      provider,
       memory: new InMemoryMemoryStore(),
       workspace,
       env: process.env,
@@ -219,6 +248,25 @@ describe("/undo after a turn that wrote files through the shell", () => {
       expect(readFileSync(b, "utf8")).toBe("two\n");
     }, 90_000);
   }
+
+  it.each([
+    ["an append it refused", "a.txt", Buffer.from("caf\u00e9\n", "latin1"), { mode: "append" }, undefined],
+    ["a write to a protected file", ".env", Buffer.from("KEPT=1\n"), {}, undefined],
+    ["an append it made", "a.txt", Buffer.from("caf\u00e9\n", "utf8"), { mode: "append" }, "caf\u00e9\none\n"],
+  ])("gives back the file of %s as it was", async (_what, name, existing, extra, appended) => {
+    const provider = new WriteProvider({ path: name, ...extra });
+    const { controller, workspace, messages } = await twoTurns(false, existing, provider, name);
+    const file = path.join(workspace, name);
+    expect(readFileSync(file).equals(appended === undefined ? existing : Buffer.from(appended, "utf8"))).toBe(true);
+    const before = messages.length;
+    controller.undoEdits!(); // steps past the shell turn
+    controller.undoEdits!();
+    const reply = messages.slice(before).join("\n");
+    if (appended !== undefined) expect(reply).toContain(`restored ${name}`);
+    else for (const word of ["restored", "removed"]) expect(reply).not.toContain(`${word} ${name}`);
+    expect(existsSync(file)).toBe(true);
+    expect(readFileSync(file).equals(existing)).toBe(true);
+  }, 90_000);
 });
 
 /**

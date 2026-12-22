@@ -42,7 +42,6 @@
       "packages/core/src/agent-mailbox.ts:415-418": [{ "text": "async snapshot(sessionId: string): Promise<AgentMailboxSnapshot> {", "sha": "6bcc55a6ee92" }],
       "packages/core/src/agent-mailbox.ts:440-443": [{ "text": "private touchSession(sessionId: string, updatedAt: string): void {", "sha": "af01067ee8e0" }],
       "packages/core/src/agent-mailbox.ts:629-703": [{ "text": "async claimNextDelivery(", "sha": "b947a88d4e05" }],
-      "packages/core/src/agent-mailbox.ts:675-679": [{ "text": "assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, {", "sha": "6d6d298af5fa" }],
       "packages/core/src/agent-mailbox.ts:765-800": [{ "text": "export function createAgentMailboxSession(input: CreateAgentMailboxSessionInput): AgentMailboxSession {", "sha": "c7ac42f14997" }],
       "packages/core/src/agent-mailbox.ts:796": [{ "text": "policy: input.policy !== undefined ? normalizeAgentMailboxSessionPolicy(input.policy) : undefined,", "sha": "1b78ea722fa7" }],
       "packages/core/src/agent-mailbox.ts:802-843": [{ "text": "export function createAgentMailboxDelivery(input: CreateAgentMailboxDeliveryInput): AgentMailboxDelivery {", "sha": "9c32428410db" }],

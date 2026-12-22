@@ -37,6 +37,8 @@ const STATUS: TuiStatus = {
   inputTokens: 0,
   outputTokens: 0,
   costUsd: 0,
+  costPriced: false,
+  bgTasks: 0,
   busy: false,
   statusLabel: "ready",
 };
@@ -72,7 +74,7 @@ async function openCard(waiting: readonly string[]) {
   await vi.waitFor(() => expect(screen()).toMatch(/trust check/i));
   let holding: ReturnType<typeof setInterval> | undefined;
   const release = (): void => clearInterval(holding);
-  registerSettleCleanup(release);
+  registerSettleCleanup(async () => release());
   return {
     screen,
     press: (key: string): void => stdin.write(key),
@@ -126,6 +128,34 @@ describe("Enter held on the trust card while waiting messages come back to the c
         "\n",
       );
       expect(app.sent()[0]).toContain(whole);
+    },
+    90_000,
+  );
+
+  it.each([
+    { waiting: ["first question", "/stop"], typed: "", box: ["first question"] },
+    {
+      waiting: ["first question", "/stop"],
+      typed: "my draft",
+      box: ["first question", "my draft"],
+    },
+    { waiting: ["/fixx the login bug"], typed: "", box: ["/fixx the login bug"] },
+    { waiting: ["/fixx the login bug"], typed: "my draft", box: ["my draft"] },
+    {
+      waiting: ["/fixx the login bug", "/mode full-access", "first question"],
+      typed: "",
+      box: ["first question", "/fixx the login bug"],
+    },
+  ])(
+    "sends nothing of $box when $waiting wait and “$typed” is typed",
+    async ({ waiting, typed, box }) => {
+      const app = await openCard(waiting);
+      await app.answerHoldingEnter(typed, "trust");
+      const shown = `› ${box.join(" ")}`;
+      await vi.waitFor(() => expect(app.screen()).toContain(shown), { timeout: 30_000 });
+      await settled();
+      expect(app.sent()).toEqual([]);
+      expect(app.screen()).toContain(shown);
     },
     90_000,
   );
