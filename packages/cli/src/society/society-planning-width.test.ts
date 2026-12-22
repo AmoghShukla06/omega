@@ -284,20 +284,18 @@ describe("a member stopped while it is paused", () => {
       control,
       maxConcurrentSubtasks: 1,
       beforeMemberTask: (input) => {
-        if (input.objective.includes("team-02 area 1") && control.pause(input.taskId, "wait"))
+        // The member that does part 2 has part 3 as well: the pause holds that one.
+        if (input.objective.includes("team-02 area 2") && control.pause(input.taskId, "wait"))
           paused = input.taskId;
       },
     });
-    await until(() => stats.done.length === 10);
+    await until(() => stats.done.length === 11);
     expect(control.stop(paused!, "not needed")).toBe(true);
     const result = await run;
     expect([...stats.done].sort()).toEqual(
-      everyPart(teams, 3).filter((part) => !/^team-02 area [23]$/u.test(part)),
+      everyPart(teams, 3).filter((part) => part !== "team-02 area 3"),
     );
-    expect(result.unfinished?.map((entry) => entry.part)).toEqual([
-      "inspect team-02 area 2",
-      "inspect team-02 area 3",
-    ]);
+    expect(result.unfinished?.map((entry) => entry.part)).toEqual(["inspect team-02 area 3"]);
     expect(stats.peak).toBe(1);
   }, 60_000);
 });
