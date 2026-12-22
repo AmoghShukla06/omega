@@ -558,7 +558,7 @@ import { sanitizeSkillToken } from "../skills-registry.js";
 import { DEFAULT_MAX_DEPTH, resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
-import { createTuiTurnQueue, formatTuiTurnQueueAddRefusal, type TuiTurnQueue } from "./turn-queue.js";
+import { createTuiTurnQueue, createTuiTurnQueuePersistence, formatTuiTurnQueueAddRefusal, runNextTuiQueueItem, type TuiTurnQueue, type TuiTurnQueueWaitingItem } from "./turn-queue.js";
 import { createGoalLoop, parseGoalLoopCommand, type GoalLoop, type GoalLoopCommand } from "../goal-loop.js";
 import {
   formatGoalLoopIteration,
@@ -4588,13 +4588,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const timer = setTimeout(resolve, ms);
     if (typeof timer.unref === "function") { timer.unref(); }
   });
-  // T8 — messages submitted before the session finished starting. Held, never dropped: the App has
-  // already echoed the user's bubble, so discarding here would leave a visible message that never ran.
-  const preReadyInputs: string[] = [];
-  // T8 parity — slash commands and `!shell` runs submitted during startup are held the same way
-  // (they were echoed too; "still starting up — try again in a moment" dropped them into the void).
-  const preReadySlashes: string[] = [];
-  const preReadyShells: string[] = [];
+  // T8 — messages, slash commands and `!shell` runs submitted before the session finished starting wait
+  // in the ONE turn queue, in the order they were sent. Held, never dropped: the App has already echoed
+  // them, so discarding here would leave a visible line that never ran.
+  const nameHeldWork = (work: readonly TuiTurnQueueWaitingItem[]): string =>
+    work
+      .map(({ input }) => `“${input.length > 60 ? `${input.slice(0, 57)}…` : input}”`)
+      .join(", ");
   // X-7 — STARTUP FAILED AND THE PROMPT KEPT PROMISING. When `resolveChatStartupRuntime` refuses (or
   // start() throws), `ready` stays false forever — but `submit()`'s only false-`ready` branch is T8's
   // "still starting up — holding your message; it runs as soon as the session is ready", and
@@ -4647,20 +4647,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // Held work is messages AND commands alike — all were echoed, none can run now. That includes
     // what the App queued itself while the HUD said "starting" (busy): those items would otherwise
     // sit in the ⏳ panel of a session that can never run them, with no word about it.
-    const appQueued = turnQueue.snapshot().items.map((item) => item.input);
-    if (appQueued.length > 0) { turnQueue.clear(); }
-    const heldAll = [...appQueued, ...preReadyInputs, ...preReadySlashes, ...preReadyShells.map((cmd) => `!${cmd}`)];
-    preReadyInputs.length = 0;
-    preReadySlashes.length = 0;
-    preReadyShells.length = 0;
-    if (heldAll.length > 0) {
-      h.onMessage({
-        id: `sys-start-drop-${createIdentifierSuffix()}`,
-        role: "system",
-        text: `${heldAll.length === 1 ? "The message or command" : `The ${heldAll.length} messages/commands`} you sent while this was starting did NOT run and will not: ${heldAll
-          .map((text) => `“${text.length > 60 ? `${text.slice(0, 57)}…` : text}”`)
-          .join(", ")}. Fix the backend above, restart, and send again — nothing was lost from your side.`
-      });
+    // Messages go back into the message box. Commands are named: joined to a message, they would be text.
+    // Prompts held from an earlier session were not sent now, so they stay in the queue and in its record.
+    const work = turnQueue.takeWaiting();
+    const returned = h.onTextReturned === undefined ? [] : work.filter((item) => item.run === undefined);
+    const named = work.filter((item) => !returned.includes(item));
+    const say = (text: string): void => { h.onMessage({ id: `sys-start-drop-${createIdentifierSuffix()}`, role: "system", text }); };
+    if (named.length > 0) {
+      say(`${named.length === 1 ? "The message or command" : `The ${named.length} messages/commands`} you sent while this was starting did NOT run and will not: ${nameHeldWork(named)}. Fix the backend above, restart, and send again — nothing was lost from your side.`);
+    }
+    if (returned.length > 0) {
+      say(returned.length === 1
+        ? "The message you sent while this was starting did NOT run. It is back in the message box: fix the backend above, then send it again."
+        : `The ${returned.length} messages you sent while this was starting did NOT run. They are back in the message box, in order: fix the backend above, then send them again.`);
+      for (const item of returned) { h.onTextReturned?.(item.input); }
     }
   };
   // ── Per-command output + cancel scope (command-scope.ts) ─────────────────────────────────
@@ -5883,26 +5883,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // W1-03 — the ONE TUI turn queue: the App adds/renders/drains it (attached to the returned
   // controller below); the slash composition's /queue command lists + mutates the same instance.
   const turnQueue = createTuiTurnQueue();
-  let queuePersistenceRecordId: string | undefined;
-  let queuePersistenceStore: DurableRunStore | undefined;
-  let queuePersistenceWrite: Promise<void> = Promise.resolve();
-  let queuePersisted = false;
-  const persistTurnQueue = (): void => {
-    if (queuePersistenceStore === undefined || queuePersistenceRecordId === undefined) return;
-    const state = turnQueue.persistedState();
-    if (!queuePersisted && state.items.length === 0) return;
-    queuePersisted = true;
-    queuePersistenceWrite = persistTuiTurnQueue(queuePersistenceStore, queuePersistenceRecordId, state);
-  };
-  const restorePersistedTurnQueue = (value: unknown): number => {
-    const live = queuePersistenceStore === undefined ? undefined : liveChatSessionRef(queuePersistenceStore);
-    if (live !== undefined) queuePersistenceRecordId = live.recordId;
-    const restored = turnQueue.restore(value);
-    if (value !== undefined) queuePersisted = true;
-    persistTurnQueue();
-    return restored;
-  };
-  turnQueue.onChanged(() => persistTurnQueue());
+  // Saved with the live session on every change. Opening or switching a session puts its saved prompts
+  // (held) before what was sent in the meantime; it never replaces that text. What still waits follows
+  // the user to the next session; `/resume` leaves the held prompts of the old session in its record.
+  //
+  // The store can still name an earlier session while this one starts, so the live record counts only
+  // once the slash surface, which binds it, exists.
+  const queuePersistence = createTuiTurnQueuePersistence<DurableRunStore>(turnQueue, {
+    liveRecordId: (store) =>
+      dispatchSlashImpl === undefined ? undefined : liveChatSessionRef(store)?.recordId,
+    save: persistTuiTurnQueue
+  });
+  // One queued item runs at a time, and only when nothing else owns the session: a submit beside a
+  // running turn stops that turn. The App runs the next item when a busy period settles; the ready step
+  // of start() runs one itself, for what arrived after the App looked. A host without the App gets the
+  // first item from there, and the rest stays queued.
+  const queueCanRun = (): boolean =>
+    !stopped &&
+    !modelTurnActive &&
+    busyPeriodHolderLabel() === undefined &&
+    !postTurnFold.inFlight();
 
   const queueUndeliveredSteers = (ownerId: number, reason: "settled" | "superseded"): void => {
     for (const steer of steerRegistry.flushOwner(ownerId)) {
@@ -7501,9 +7501,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           : resumedTranscriptMessages(restoreTranscript(session.sessionRecord));
         resumedTurnCount = session.restoredTurnCount;
         sessionStore = session.sessionStore;
-        queuePersistenceStore = session.sessionStore;
-        queuePersistenceRecordId = session.sessionRecord.id;
-        const restoredQueueItems = restorePersistedTurnQueue(session.restoredTuiTurnQueue);
+        const restoredQueueItems = queuePersistence.begin(
+          session.sessionStore, session.sessionRecord.id, session.restoredTuiTurnQueue
+        );
         if (restoredQueueItems > 0) {
           // Restored work is held (turn-queue skips it on drain); it runs only once /queue edit or move releases it.
           inputHandlers.onMessage({ id: `sys-queue-restored-${createIdentifierSuffix()}`, role: "system", text: `${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} restored and held — review with /queue; /queue move <id> 1 or /queue edit <id> <text> sends one, /queue clear drops them.` });
@@ -8036,7 +8036,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           editActiveTurnQueueItem: (id, text) => turnQueue.edit(id, text),
           moveActiveTurnQueueItem: (id, position) => turnQueue.move(id, position),
           clearActiveTurnQueue: () => turnQueue.clear(),
-          restoreActiveTurnQueue: restorePersistedTurnQueue,
+          restoreActiveTurnQueue: queuePersistence.switchTo,
           getModel: () => model, setModel: (next) => { model = next; }, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
           autoModel: {
             get: () => autoModelMode,
@@ -9097,30 +9097,30 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             h.onMessage({ id: "sys-network-none", role: "system", text: networkNoneNotice });
           }
         }
-        // T8 — run anything the user submitted while the session was still starting. Their bubble is
-        // already in the transcript; this is what makes it a real turn rather than a discarded echo.
-        // Held slash commands and `!shell` runs drain the same way (they were echoed too).
-        if (preReadyInputs.length > 0) {
-          const held = [...preReadyInputs];
-          preReadyInputs.length = 0;
-          for (const heldText of held) {
-            controller.submit(heldText);
-          }
+        // T8 — run what the user submitted while the session was still starting: what the queue holds
+        // NOW, not a copy from an earlier moment. The App may have started the first item on the ready
+        // frame above; then this does nothing, because a second submit would stop that turn. A text the
+        // App already echoed is in the transcript, so only the others are printed here.
+        if (queueCanRun()) {
+          runNextTuiQueueItem(turnQueue, {
+            isBusy: () => !queueCanRun(),
+            echo: (display) => {
+              h.onMessage({
+                id: `queued-${createIdentifierSuffix()}`,
+                role: "user",
+                text: display
+              });
+            },
+            submit: (text) => {
+              controller.submit(text);
+            },
+            slash: (line) => {
+              controller.dispatchSlash?.(line);
+            },
+            shell: (command) => { controller.runShell?.(command); }
+          });
         }
-        if (preReadySlashes.length > 0) {
-          const held = [...preReadySlashes];
-          preReadySlashes.length = 0;
-          for (const heldLine of held) {
-            controller.dispatchSlash?.(heldLine);
-          }
-        }
-        if (preReadyShells.length > 0) {
-          const held = [...preReadyShells];
-          preReadyShells.length = 0;
-          for (const heldCmd of held) {
-            controller.runShell?.(heldCmd);
-          }
-        }
+        // Later items run one by one, each when the one before it settles (the App's queue drain).
         for (const note of toolRuntime.mcpNotes) {
           h.onMessage({ id: `mcp-${note.slice(0, 8)}`, role: "system", text: note });
         }
@@ -9216,19 +9216,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             id: `sys-${history.length}`,
             role: "system",
             text: `Not sent — this session has no working backend, so there is nothing to send it to.\n${formatStartupFailureCard(failure)}`
-          });
+          }); h.onTextReturned?.(text);
           return;
         }
         // T8 — the App has ALREADY echoed the user's bubble by the time we get here, so simply
         // returning left the message visible in the transcript but gone from the composer and never
-        // run: an echoed-then-discarded turn, the one outcome that must never happen. Hold it
-        // instead and run it the moment startup finishes.
-        preReadyInputs.push(text);
+        // run. Hold it in the queue, after what was sent before it; it runs once startup finishes.
+        const held = turnQueue.add(text, text, { echoOnDrain: false });
         h.onMessage({
-          id: `sys-${history.length}`,
+          id: `sys-hold-${createIdentifierSuffix()}`,
           role: "system",
-          text: "still starting up — holding your message; it runs as soon as the session is ready."
+          text: held.accepted ? "still starting up — holding your message; it runs as soon as the session is ready." : formatTuiTurnQueueAddRefusal(held)
         });
+        if (!held.accepted) { h.onTextReturned?.(text); }
         return;
       }
       // Do not turn the user's first task into an "Echo: <task>" transcript entry when setup was
@@ -13007,8 +13007,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         // T8 parity with submit(): the command was already echoed, so "try again in a moment" +
         // dropping it leaves a visible command that never ran. Hold it; the ready drain runs it.
-        preReadySlashes.push(line);
-        h.onMessage({ id: `sys-${history.length}`, role: "system", text: "still starting up — holding your command; it runs as soon as the session is ready." });
+        const held = turnQueue.add(line, line, { echoOnDrain: false, run: "slash" });
+        h.onMessage({ id: `sys-hold-${createIdentifierSuffix()}`, role: "system", text: held.accepted ? "still starting up — holding your command; it runs as soon as the session is ready." : formatTuiTurnQueueAddRefusal(held) });
         return;
       }
       // W4-04 — intercept ONLY the standing-loop verbs (`/goal run|start|loop …`, `/goal stop`) before
@@ -13139,8 +13139,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return;
         }
         // T8 parity: the `!cmd` was echoed the moment it was submitted — hold it instead of dropping it.
-        preReadyShells.push(cmd);
-        h.onMessage({ id: `sys-${history.length}`, role: "system", text: "still starting up — holding your shell command; it runs as soon as the session is ready." });
+        const held = turnQueue.add(`!${cmd}`, `!${cmd}`, { echoOnDrain: false, run: "shell" });
+        h.onMessage({ id: `sys-hold-${createIdentifierSuffix()}`, role: "system", text: held.accepted ? "still starting up — holding your shell command; it runs as soon as the session is ready." : formatTuiTurnQueueAddRefusal(held) });
         return;
       }
       // Same command-busy separation as dispatchSlash (finding 1): a `!cmd` fired mid-turn must not
@@ -14610,7 +14610,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     shutdown() {
-      persistTurnQueue();
+      queuePersistence.saveNow();
       controller.stop();
       if (shutdownPromise !== undefined) {
         return shutdownPromise;
@@ -14623,7 +14623,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // before writing, so they finish. stop() already cancelled a fold's summary call, so only a
       // fold that had landed is still saving. Awaited LAST (below): a slow write must not starve
       // the governed-process cleanup inside entry.tsx's bounded exit.
-      const postTurnDurability = Promise.all([postTurnWork.idle(), activeFoldSettlement, queuePersistenceWrite]).then(() => undefined, () => undefined);
+      const postTurnDurability = Promise.all([postTurnWork.idle(), activeFoldSettlement, queuePersistence.written()]).then(() => undefined, () => undefined);
       const shutdown = (async (): Promise<TuiShutdownResult> => {
         let cleanupCompleted = false;
         try {

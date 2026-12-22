@@ -757,6 +757,11 @@ export interface TuiEventHandlers {
    * kept, not streamed). Carries no text: it only tells the live activity line the stream is alive, never stalled.
    */
   onStreamHeld?(chars: number): void;
+  /**
+   * Text the user sent that did not run, because the session failed to start: put it back into the
+   * message box, before what is there now. Called once per text, in the order they were sent.
+   */
+  onTextReturned?(text: string): void;
   onExit(): void;
 }
 

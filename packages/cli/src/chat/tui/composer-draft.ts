@@ -30,6 +30,8 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     listeners: Set<() => void>;
     paintedText: string;
     fullText: string;
+    /** What `giveBack` put at the start of the draft, so the next text goes after it. */
+    returned: string;
   }>(undefined);
   if (storeRef.current === undefined) {
     const seededText = options.initialText ?? "";
@@ -38,6 +40,7 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
       listeners: new Set(),
       paintedText: seededText,
       fullText: seededText,
+      returned: "",
     };
   }
   const store = storeRef.current;
@@ -103,6 +106,7 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     replace: (next: string | ((previous: string) => string)) => void;
     clear: () => void;
     capture: (chunk: string) => void;
+    giveBack: (text: string) => void;
     stageCommand: (line: string) => void;
     take: (next: string) => string;
     pastes: () => readonly CollapsedPaste[];
@@ -121,6 +125,18 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
       clear: (): void => write({ text: "", pastes: [] }),
       capture: (chunk: string): void => {
         const next = read() + chunk;
+        write({ text: next, boundary: next, pastes: store.draft.pastes });
+      },
+      /**
+       * Put text that was sent but did not run back, before what is typed now. Several texts keep the
+       * order they are given back in. A `/command` typed right after it is still a command.
+       */
+      giveBack: (text: string): void => {
+        const draft = read();
+        const earlier = store.returned.length > 0 && draft.startsWith(store.returned) ? store.returned : "";
+        const typed = draft.slice(earlier.length).replace(/^\n/, "");
+        store.returned = earlier.length > 0 ? `${earlier}\n${text}` : text;
+        const next = typed.length > 0 ? `${store.returned}\n${typed}` : store.returned;
         write({ text: next, boundary: next, pastes: store.draft.pastes });
       },
       stageCommand: (line: string): void => {

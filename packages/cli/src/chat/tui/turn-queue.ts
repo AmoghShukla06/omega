@@ -30,10 +30,17 @@ export interface TuiTurnQueueDrainedItem {
   readonly display: string;
   /** False when the user input was already echoed when it first arrived (for example, a late steer). */
   readonly echoOnDrain?: false;
+  /** Set for a command that waited for the session to start; absent for a message to the model. */
+  readonly run?: TuiTurnQueueCommand;
 }
+
+/** What a queued command is: a `/command` line, or a `!command` for the shell. */
+export type TuiTurnQueueCommand = "slash" | "shell";
 
 export interface TuiTurnQueueAddOptions {
   readonly echoOnDrain?: boolean;
+  /** Queue a command, not a message. The text keeps its leading `/` or `!`. */
+  readonly run?: TuiTurnQueueCommand;
 }
 
 export const TUI_TURN_QUEUE_MAX_ITEMS = 100;
@@ -80,8 +87,18 @@ export interface TuiTurnQueue {
    * restored from an earlier session are held until /queue edit or /queue move releases them.
    */
   readonly shiftNext: () => TuiTurnQueueDrainedItem | undefined;
-  /** Remove + return the NEWEST item's text (alt+↑ pop-to-edit). Undefined when empty. */
-  readonly popLast: () => string | undefined;
+  /**
+   * Remove + return the NEWEST item's text (alt+↑ pop-to-edit). Undefined when empty. With
+   * `messagesOnly`, queued commands are passed over: a command cannot steer a running turn.
+   */
+  readonly popLast: (options?: { readonly messagesOnly?: boolean }) => string | undefined;
+  /**
+   * Remove + return everything that waits to run, oldest first. Items held from an earlier session
+   * stay: they were not sent in this one.
+   */
+  readonly takeWaiting: () => readonly TuiTurnQueueWaitingItem[];
+  /** What kind of command an item is; undefined for a message. */
+  readonly commandOf: (id: number) => TuiTurnQueueCommand | undefined;
   readonly size: () => number;
   /** The line-mode active-turn queue snapshot shape — exactly what /queue renders. */
   readonly snapshot: () => ChatActiveTurnQueueSnapshot;
@@ -90,17 +107,29 @@ export interface TuiTurnQueue {
   /** Move an item to a one-based queue position without changing its id or payload. */
   readonly move: (id: number, position: number) => ChatActiveTurnQueueMutationReceipt;
   readonly clear: () => ChatActiveTurnQueueMutationReceipt;
-  /** Return only the durable queue state; payloads are local prompts, never model output. */
-  readonly persistedState: () => TuiTurnQueuePersistedState;
+  /**
+   * Return only the durable queue state; payloads are local prompts, never model output. Commands are
+   * left out: one can carry a key, and one from an earlier start is not wanted later. With `heldOnly`,
+   * only the items held from an earlier session.
+   */
+  readonly persistedState: (options?: { readonly heldOnly?: boolean }) => TuiTurnQueuePersistedState;
   /**
    * Replace the queue from a validated session record. Invalid or oversized state is ignored.
    * Restored items are held: they never drain on their own until /queue edit or /queue move.
+   * With `keepWaiting`, what was sent in THIS session and still waits stays, after the restored
+   * items: a session that opens late must not throw away what was sent while it opened.
    */
-  readonly restore: (value: unknown) => number;
+  readonly restore: (value: unknown, options?: { readonly keepWaiting?: boolean }) => number;
   /** Mirror the App's busy flag so snapshot.activeTurn/status stay honest for /queue. */
   readonly noteTurnActive: (active: boolean) => void;
   /** Subscribe to item changes (add/drain/pop/remove/edit/clear); returns unsubscribe. */
   readonly onChanged: (listener: (snapshot: ChatActiveTurnQueueSnapshot) => void) => () => void;
+}
+
+/** Text taken out of the queue before it ran. */
+export interface TuiTurnQueueWaitingItem {
+  readonly input: string;
+  readonly run?: TuiTurnQueueCommand;
 }
 
 export function createTuiTurnQueue(): TuiTurnQueue {
@@ -112,10 +141,19 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   // Restored prompts from an earlier session wait for the operator instead of draining on the
   // next settle; an explicit /queue edit or /queue move releases one.
   const held = new Set<number>();
+  const commands = new Map<number, TuiTurnQueueCommand>();
   const listeners = new Set<(snapshot: ChatActiveTurnQueueSnapshot) => void>();
   let queuedPayloadBytes = 0;
   let nextId = 1;
   let turnActive = false;
+
+  /** Drop everything kept beside an item that left the queue. */
+  const forget = (id: number): void => {
+    displays.delete(id);
+    suppressDrainEcho.delete(id);
+    held.delete(id);
+    commands.delete(id);
+  };
 
   const snapshot = (): ChatActiveTurnQueueSnapshot => ({
     // Reuse the line-mode base (protocol, policy, inspect, safety) so the two surfaces can never drift.
@@ -179,6 +217,9 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       if (options?.echoOnDrain === false) {
         suppressDrainEcho.add(item.id);
       }
+      if (options?.run !== undefined) {
+        commands.set(item.id, options.run);
+      }
       notify();
       return { accepted: true, item };
     },
@@ -190,22 +231,47 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       const [item] = items.splice(index, 1) as [ChatActiveTurnQueueItem];
       queuedPayloadBytes -= utf8ByteLength(item.input);
       const display = displays.get(item.id) ?? item.input;
-      displays.delete(item.id);
-      const echoOnDrain = suppressDrainEcho.delete(item.id) ? false : undefined;
+      const echoed = suppressDrainEcho.has(item.id);
+      const run = commands.get(item.id);
+      forget(item.id);
       notify();
-      return { payload: item.input, display, ...(echoOnDrain === false ? { echoOnDrain } : {}) };
+      return {
+        payload: item.input,
+        display,
+        ...(echoed ? { echoOnDrain: false as const } : {}),
+        ...(run === undefined ? {} : { run })
+      };
     },
-    popLast() {
-      const item = items.pop();
-      if (item === undefined) {
+    popLast(options) {
+      const newest = options?.messagesOnly === true ? items.filter((item) => !commands.has(item.id)).at(-1) : items.at(-1);
+      if (newest === undefined) {
         return undefined;
       }
+      const [item] = items.splice(items.indexOf(newest), 1) as [ChatActiveTurnQueueItem];
       queuedPayloadBytes -= utf8ByteLength(item.input);
-      displays.delete(item.id);
-      suppressDrainEcho.delete(item.id);
-      held.delete(item.id);
+      forget(item.id);
       notify();
       return item.input;
+    },
+    takeWaiting() {
+      const waiting = items.filter((item) => !held.has(item.id));
+      if (waiting.length === 0) {
+        return [];
+      }
+      const taken = waiting.map((item): TuiTurnQueueWaitingItem => {
+        const run = commands.get(item.id);
+        return { input: item.input, ...(run === undefined ? {} : { run }) };
+      });
+      items.splice(0, items.length, ...items.filter((item) => held.has(item.id)));
+      for (const item of waiting) {
+        queuedPayloadBytes -= utf8ByteLength(item.input);
+        forget(item.id);
+      }
+      notify();
+      return taken;
+    },
+    commandOf(id) {
+      return commands.get(id);
     },
     size() {
       return items.length;
@@ -219,9 +285,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       }
       const removed = items.splice(index, 1);
       queuedPayloadBytes -= utf8ByteLength(removed[0]?.input ?? "");
-      displays.delete(id);
-      suppressDrainEcho.delete(id);
-      held.delete(id);
+      forget(id);
       const out = receipt({ action: "remove", status: "removed", requestedId: id, removed, before });
       notify();
       return out;
@@ -248,9 +312,12 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       const edited: ChatActiveTurnQueueItem = { ...current, input: nextText, preview: previewQueueInput(nextText) };
       items[index] = edited;
       queuedPayloadBytes += nextBytes - currentBytes;
-      displays.delete(id);
-      suppressDrainEcho.delete(id);
-      held.delete(id);
+      // A command stays a command only while it still reads as one.
+      const command = nextText.startsWith(commands.get(id) === "shell" ? "!" : "/") ? commands.get(id) : undefined;
+      forget(id);
+      if (command !== undefined) {
+        commands.set(id, command);
+      }
       const out = receipt({ action: "edit", status: "edited", requestedId: id, removed: [], edited: [edited], before });
       notify();
       return out;
@@ -284,63 +351,70 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       displays.clear();
       suppressDrainEcho.clear();
       held.clear();
+      commands.clear();
       const out = receipt({ action: "clear", status: removed.length > 0 ? "cleared" : "empty", removed, before });
       if (removed.length > 0) {
         notify();
       }
       return out;
     },
-    persistedState() {
-      return {
-        protocol: TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL,
-        items: items.map((item) => {
-          const display = displays.get(item.id);
-          return {
-            id: item.id,
-            input: item.input,
-            ...(display === undefined ? {} : { display }),
-            ...(suppressDrainEcho.has(item.id) ? { echoOnDrain: false as const } : {})
-          };
-        })
-      };
-    },
-    restore(value) {
-      const parsed = parsePersistedState(value);
-      if (parsed === undefined) {
-        if (items.length > 0) {
-          items.length = 0;
-          queuedPayloadBytes = 0;
-          displays.clear();
-          suppressDrainEcho.clear();
-          held.clear();
-          notify();
+    persistedState(options) {
+      // One restore can put saved items and new ones together over the limits, and a record over the
+      // limits is refused whole: save what fits, oldest first.
+      const saved: TuiTurnQueuePersistedItem[] = [];
+      let savedBytes = 0;
+      for (const item of items) {
+        if (item.input.length === 0 || commands.has(item.id) || (options?.heldOnly === true && !held.has(item.id))) {
+          continue;
         }
+        savedBytes += utf8ByteLength(item.input);
+        if (queueLimitReason(saved.length + 1, savedBytes) !== undefined) {
+          break;
+        }
+        const display = displays.get(item.id);
+        saved.push({
+          id: item.id,
+          input: item.input,
+          ...(display === undefined ? {} : { display }),
+          ...(suppressDrainEcho.has(item.id) ? { echoOnDrain: false as const } : {})
+        });
+      }
+      return { protocol: TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL, items: saved };
+    },
+    restore(value, options) {
+      const parsed = parsePersistedState(value);
+      const waiting = options?.keepWaiting === true ? items.filter((item) => !held.has(item.id)) : [];
+      if (parsed === undefined && items.length === waiting.length) {
         return 0;
       }
-      items.length = 0;
-      queuedPayloadBytes = 0;
-      displays.clear();
-      suppressDrainEcho.clear();
-      held.clear();
-      let highestId = 0;
-      for (const persisted of parsed.items) {
-        const item = buildTuiQueueItem(persisted.id, persisted.input);
-        items.push(item);
-        queuedPayloadBytes += utf8ByteLength(item.input);
-        highestId = Math.max(highestId, item.id);
+      const usedIds = new Set(waiting.map((item) => item.id));
+      for (const item of items) {
+        if (!usedIds.has(item.id)) {
+          forget(item.id);
+        }
+      }
+      const saved = parsed?.items ?? [];
+      const highestId = Math.max(0, ...usedIds, ...saved.map((item) => item.id));
+      if (parsed !== undefined) {
+        nextId = highestId < Number.MAX_SAFE_INTEGER ? highestId + 1 : 1;
+      }
+      const restored = saved.map((persisted) => {
+        // An item on screen keeps its number, so a restored item with the same number gets a new one.
+        const id = usedIds.has(persisted.id) ? nextId++ : persisted.id;
+        const item = buildTuiQueueItem(id, persisted.input);
         if (persisted.display !== undefined && persisted.display !== item.input) {
-          displays.set(item.id, persisted.display);
+          displays.set(id, persisted.display);
         }
         if (persisted.echoOnDrain === false) {
-          suppressDrainEcho.add(item.id);
+          suppressDrainEcho.add(id);
         }
-        held.add(item.id);
-      }
-      nextId = highestId < Number.MAX_SAFE_INTEGER ? highestId + 1 : 1;
-      if (parsed.items.length > 0 || value !== undefined) {
-        notify();
-      }
-      return parsed.items.length;
+        held.add(id);
+        return item;
+      });
+      items.splice(0, items.length, ...restored, ...waiting);
+      queuedPayloadBytes = items.reduce((total, item) => total + utf8ByteLength(item.input), 0);
+      notify();
+      return restored.length;
     },
     noteTurnActive(active) {
       turnActive = active;
@@ -351,6 +425,121 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         listeners.delete(listener);
       };
     }
+  };
+}
+
+/** How the next queued item runs. */
+export interface TuiTurnQueueRunner {
+  /** True once something runs: the item after it waits for that work to settle. */
+  readonly isBusy: () => boolean;
+  readonly echo: (display: string) => void;
+  readonly submit: (text: string) => void;
+  readonly slash: (line: string) => void;
+  readonly shell: (command: string) => void;
+}
+
+/**
+ * Run the next queued item as what it is: a message, a slash command or a shell command. One
+ * message per call. A command that finished at once leaves no settle behind to run the item after
+ * it, so that item runs here too.
+ */
+export function runNextTuiQueueItem(queue: TuiTurnQueue, runner: TuiTurnQueueRunner): void {
+  for (let next = queue.shiftNext(); next !== undefined; next = queue.shiftNext()) {
+    if (next.echoOnDrain !== false) {
+      runner.echo(next.display);
+    }
+    if (next.run === undefined) {
+      runner.submit(next.payload);
+      return;
+    }
+    if (next.run === "slash") {
+      runner.slash(next.payload);
+    } else {
+      runner.shell(next.payload.replace(/^!/u, "").trim());
+    }
+    if (runner.isBusy()) {
+      return;
+    }
+  }
+}
+
+/** Where the queue is saved. `Store` is the session store; the queue only hands it back. */
+export interface TuiTurnQueuePersistenceTarget<Store> {
+  /** The record of the live session: `/new`, `/fork` and `/resume` change it. Undefined before one is live. */
+  readonly liveRecordId: (store: Store) => string | undefined;
+  readonly save: (store: Store, recordId: string, state: TuiTurnQueuePersistedState) => Promise<void>;
+}
+
+export interface TuiTurnQueuePersistence<Store> {
+  /** Open the first session: take over its saved queue, keep what was sent while it opened. */
+  readonly begin: (store: Store, recordId: string, saved: unknown) => number;
+  /** The live session changed to one with its own saved queue. Returns the held items. */
+  readonly switchTo: (saved: unknown) => number;
+  readonly saveNow: () => void;
+  /** Settles when the newest save landed. */
+  readonly written: () => Promise<void>;
+}
+
+/**
+ * Save the queue with the LIVE session. What still waits moves along with a session switch and
+ * leaves the old record, so the same text is never offered by two sessions. `switchTo` leaves the
+ * held prompts with the old session; a new session or a fork keeps the queue that is on screen.
+ */
+export function createTuiTurnQueuePersistence<Store>(
+  queue: TuiTurnQueue,
+  target: TuiTurnQueuePersistenceTarget<Store>
+): TuiTurnQueuePersistence<Store> {
+  let bound: { readonly store: Store; recordId: string; saved: boolean } | undefined;
+  let written: Promise<void> = Promise.resolve();
+  const save = (recordId: string, state: TuiTurnQueuePersistedState): void => {
+    if (bound !== undefined) {
+      written = Promise.all([written, target.save(bound.store, recordId, state)]).then(() => undefined);
+    }
+  };
+  /** Follow the live session; `staysBehind` is what the old record keeps. */
+  const follow = (staysBehind: TuiTurnQueuePersistedState["items"]): boolean => {
+    const live = bound === undefined ? undefined : target.liveRecordId(bound.store);
+    if (bound === undefined || live === undefined || live === bound.recordId) {
+      return false;
+    }
+    if (bound.saved) {
+      save(bound.recordId, { protocol: TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL, items: staysBehind });
+    }
+    bound.recordId = live;
+    return true;
+  };
+  const saveNow = (): void => {
+    if (bound === undefined) {
+      return;
+    }
+    follow([]);
+    const state = queue.persistedState();
+    if (bound.saved || state.items.length > 0) {
+      bound.saved = true;
+      save(bound.recordId, state);
+    }
+  };
+  const adopt = (saved: unknown): number => {
+    const restored = queue.restore(saved, { keepWaiting: true });
+    if (bound !== undefined && saved !== undefined) {
+      bound.saved = true;
+    }
+    saveNow();
+    return restored;
+  };
+  queue.onChanged(saveNow);
+  return {
+    begin(store, recordId, saved) {
+      bound = { store, recordId, saved: false };
+      return adopt(saved);
+    },
+    switchTo(saved) {
+      const heldItems = queue.persistedState({ heldOnly: true }).items;
+      // The same session again: the queue on screen is newer than any saved copy of it.
+      return follow(heldItems) ? adopt(saved) : heldItems.length;
+    },
+    saveNow,
+    written: () => written
   };
 }
 

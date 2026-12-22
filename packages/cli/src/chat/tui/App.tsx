@@ -230,7 +230,7 @@ import {
   notifySettingsFilePath,
   type NotifySettingsStore,
 } from "../notify-sinks.js";
-import { createTuiTurnQueue, formatQueuePreviewFooter, formatTuiTurnQueueAddRefusal, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
+import { createTuiTurnQueue, formatQueuePreviewFooter, formatTuiTurnQueueAddRefusal, runNextTuiQueueItem, tuiTurnQueueOf, type TuiTurnQueue, type TuiTurnQueueAddOptions } from "./turn-queue.js";
 import { tuiMcpToggleOf } from "./mcp-toggle.js";
 import {
   parseSteerCommand,
@@ -1796,7 +1796,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setTodoModel(annotateTodoChanges(todo, previous?.background === true ? undefined : previous));
         }
       },
-      onUnknownSlash: (line) => unknownSlashRef.current(line),
+      onUnknownSlash: (line) => unknownSlashRef.current(line), onTextReturned: (text) => queueMicrotask(() => composerDraft.giveBack(text)),
       onExit: () => { preserveDraftOnExit(); flushStream(); dispatch({ type: "exit" }); }
     })); };
     // The launch trust card blocks: the controller's start reads the directory's instruction files, `.omega/agents`
@@ -1805,10 +1805,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (initialSubmits !== undefined && initialSubmits.length > 0 && !consumedInitialSubmitsRef.current) {
         consumedInitialSubmitsRef.current = true;
         queueMicrotask(() => {
-          if (unmounted) return;
+          if (unmounted) return; const held = liveInput(); // text not sent yet: each submit empties the message box
           for (const item of initialSubmits) {
             submitRef.current(item.text, item.options);
-          }
+          } if (held.length > 0) setInput([liveInput(), held].filter((part) => part.length > 0).join("\n"));
         });
       }
     };
@@ -1983,14 +1983,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     if (state.turnsSettled === drainedSettleRef.current) { return; } // mount / no new completion
     drainedSettleRef.current = state.turnsSettled;
-    if (state.status.busy) { return; } // a newer turn already claimed this settle (e.g. slash→turn chain)
-    const next = turnQueue.shiftNext();
-    if (next !== undefined) {
-      if (next.echoOnDrain !== false) {
-        dispatch({ type: "localEcho", text: next.display });
-      }
-      controller.submit(next.payload);
-    }
+    if (state.status.busy || controllerBusyRef.current) { return; } // a newer turn already claimed this settle (e.g. slash→turn chain), painted or not
+    runNextTuiQueueItem(turnQueue, {
+      isBusy: () => controllerBusyRef.current,
+      echo: (text) => { dispatch({ type: "localEcho", text }); },
+      submit: (text) => { controller.submit(text); },
+      slash: (line) => { controller.dispatchSlash?.(line); },
+      shell: (command) => { controller.runShell?.(command); }
+    });
   }, [state.turnsSettled, state.status.busy, controller, turnQueue]);
 
   // W2-04 — todo archive: when a turn GENUINELY settles (same settledTurn frames the drain keys on;
@@ -2547,10 +2547,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const returnHeldWorkToComposer = (onlyIds?: ReadonlySet<number>): void => {
     if (steerController === undefined) { return; }
     const steers = steerController.takePendingSteers();
-    const queuedItems = turnQueue.snapshot().items;
+    const queuedItems = turnQueue.snapshot().items.filter((item) => turnQueue.commandOf(item.id) === undefined); // a command joined to a message is no command
     const heldItems = onlyIds === undefined ? queuedItems : queuedItems.filter((item) => onlyIds.has(item.id));
     const queued = heldItems.map((it) => it.input);
-    if (onlyIds === undefined) {
+    if (onlyIds === undefined && queued.length === turnQueue.size()) {
       if (queued.length > 0) { turnQueue.clear(); }
     } else {
       for (const item of heldItems) { turnQueue.remove(item.id); }
@@ -2879,7 +2879,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // held the HUD (busy, but no model turn to steer) silently dropped the user's text while the
       // footer was promising `⌃S steer now`. The disposition is the shared policy the footer reads.
       const draft = liveInput();
-      const queued = draft.trim().length === 0 ? turnQueue.popLast() : undefined;
+      const queued = draft.trim().length === 0 ? turnQueue.popLast({ messagesOnly: true }) : undefined;
       const display = draft.trim().length > 0 ? draft : queued;
       if (display === undefined || display.trim().length === 0) {
         dispatch({ type: "system", text: formatSteerEmptyNotice() });
@@ -3106,14 +3106,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // A model turn for `text` (echo) carrying `payload`. Enter while busy always queues. Immediate
     // course correction is explicit via Ctrl+S or `/steer`, so a side question can never silently
     // replace the active objective.
+    const queueMessage = (echo: string, payload: string, options?: TuiTurnQueueAddOptions): void => {
+      const queued = turnQueue.add(payload, echo, options);
+      if (!queued.accepted) dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) });
+    };
     const sendAsMessage = (echo: string, payload: string): void => {
-      if (state.status.busy) {
-        const queued = turnQueue.add(payload, echo);
-        if (!queued.accepted) {
-          dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) });
-        }
-        return;
-      }
+      // The ref knows about a busy period before it is painted: the start of the session, or a turn that
+      // began just now.
+      if (state.status.busy || controllerBusyRef.current) { queueMessage(echo, payload); return; }
       // Paint the composer as busy in the same batch as the local echo. Otherwise the deferred
       // submit briefly renders the idle prompt, and PTY drivers that wait for that prompt can send
       // the next command while this turn is only queued on the event loop.
@@ -3127,7 +3127,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // the pending ref keeps Esc in this submit-to-busy window an interrupt rather than an idle edit.
       deferControllerSubmitUntilInkFlush(() => {
         try {
-          controller.submit(payload);
+          if (controllerBusyRef.current) queueMessage(echo, payload, { echoOnDrain: false }); else controller.submit(payload); // a second submit would stop the first turn
         } catch (error) {
           dispatch({ type: "system", text: safeTuiError("TUI-TURN-001", "Starting the turn", error) });
         } finally {
