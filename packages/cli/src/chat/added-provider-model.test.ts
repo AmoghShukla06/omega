@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModelRequest } from "@omega/core";
 import { chatUnknownBackendText } from "../chat-command/unknown-backend-refusal.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
+import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import {
   resetModelRegistryCache,
   setModelRegistryProjectRoot,
@@ -29,6 +30,7 @@ const HOSTS = {
   beta: "https://beta.test/v1",
   proxy: "https://proxy.test/v1",
   empty: "https://empty.test/v1",
+  "meta-llama": "https://llama.test/v1",
 };
 
 beforeEach(() => {
@@ -52,6 +54,8 @@ beforeEach(() => {
         { id: "vendor/large:free", provider: "alpha" },
         { id: "small", provider: "beta" },
         { id: "alpha/small", provider: "proxy" },
+        { id: "own", provider: "meta-llama" },
+        { id: "meta-llama/house-build", provider: "together" },
       ],
     }),
   );
@@ -170,6 +174,29 @@ describe("--model names a provider the user added", () => {
     expect((await launch(["--model", "alpha/small"])).sent).toBe("proxy.test alpha/small");
   });
 
+  it.each([
+    ["together", "TOGETHER_API_KEY", "its default", undefined],
+    [
+      "together",
+      "TOGETHER_API_KEY",
+      "one in its catalog",
+      "meta-llama/Meta-Llama-3-8B-Instruct-Lite",
+    ],
+    ["together", "TOGETHER_API_KEY", "one models.json files under it", "meta-llama/house-build"],
+    ["deepinfra", "DEEPINFRA_API_KEY", "its default, with no catalog", undefined],
+  ] as const)("a saved %s (%s) keeps a model it lists: %s", async (vendor, key, _which, listed) => {
+    env = { ...env, [key]: "placeholder" };
+    save({ backend: vendor });
+    const profile = VENDOR_PROFILES[vendor];
+    const model = listed ?? profile.defaultModel;
+    expect(model).toMatch(/^meta-llama\//u);
+    expect((await launch(["--model", model])).sent).toBe(
+      `${new URL(profile.baseUrl!).host} ${model}`,
+    );
+    // A model that vendor does not list is still the added provider's.
+    expect((await launch(["--model", "meta-llama/own"])).sent).toBe("llama.test own");
+  });
+
   it("a saved openrouter or gateway keeps <vendor>/<model>, which is how it names models", () => {
     for (const saved of ["openrouter", "gateway", "omega"]) {
       const args = ["--model", "alpha/small"];
@@ -247,7 +274,7 @@ describe("a --model with no backend, when providers were added", () => {
   it("names every added provider when none lists it, and never a prefix on a prefix", async () => {
     const { refused, card } = await launch(["--model", "alpah/small"]);
     expect(refused).toBe("--model alpah/small names no backend, and none is selected");
-    expect(card?.at(-1)).toBe("you added: alpha, beta, proxy");
+    expect(card?.at(-1)).toBe("you added: alpha, beta, proxy, meta-llama");
     expect(JSON.stringify(card)).not.toMatch(/<vendor>|none is configured/u);
   });
 });
@@ -271,7 +298,7 @@ describe("a launch that names no backend and no model, when providers were added
       const detail = started.context.guidance?.detail ?? "";
       expect(isKeylessFallbackRefusal(detail)).toBe(true);
       expect(detail).toBe(
-        "No backend was selected, so this non-interactive run was not sent. You added providers (alpha, beta, proxy): run `omega chat --backend alpha` to use the first.",
+        "No backend was selected, so this non-interactive run was not sent. You added providers (alpha, beta, proxy, meta-llama): run `omega chat --backend alpha` to use the first.",
       );
     },
   );
@@ -304,7 +331,7 @@ describe("a launch that names no backend and no model, when providers were added
       refused: "--model auto names no backend, and none is selected",
       card: [
         "next: start again with --backend alpha --model auto",
-        "you added: alpha, beta, proxy",
+        "you added: alpha, beta, proxy, meta-llama",
       ],
     });
     expect(await launch(["--backend", "alpha", "--model", "auto"])).toMatchObject({

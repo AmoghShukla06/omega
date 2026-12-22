@@ -12,7 +12,8 @@ import {
   chatProviderCatalogEntryForBackend,
 } from "./provider-catalog-data.js";
 import { loadCustomProviders } from "./custom-providers/with-overlay.js";
-import { loadModelRegistry } from "../connect/model-registry-overlay.js";
+import { loadModelRegistry, overlayModelsForVendor } from "../connect/model-registry-overlay.js";
+import { catalogModelIdsForVendor } from "../connect/models-dev.js";
 import { valueAfter } from "./utils.js";
 
 interface AddedProvider {
@@ -52,6 +53,17 @@ function addedProviderNamed(name: string, env: NodeJS.ProcessEnv): AddedProvider
   }
 }
 
+/** True when `backend`, one of Omega's own or a provider the user added, has `model` word for word among its model ids. */
+function backendLists(backend: string, model: string, env: NodeJS.ProcessEnv): boolean {
+  const own = chatProviderCatalogEntryForBackend(backend);
+  if (own === undefined) return addedProviderNamed(backend, env)?.models.includes(model) === true;
+  return (
+    own.defaultModel === model ||
+    catalogModelIdsForVendor(own.backend).includes(model) ||
+    overlayModelsForVendor(own.backend, loadModelRegistry({ env })).some(({ id }) => id === model)
+  );
+}
+
 /**
  * The launch arguments with an added provider's id taken off the front of `--model` and given as `--backend`. The
  * arguments come back unchanged when:
@@ -59,7 +71,8 @@ function addedProviderNamed(name: string, env: NodeJS.ProcessEnv): AddedProvider
  * - `--model` does not start with an added provider's id and `/` or `:`, or names no model after it;
  * - `--backend` names another provider, or a provider is given as `--backend=<name>`, a form chat does not read: that
  *   flag alone says where the text may go;
- * - the provider in force lists the whole text as one of its model ids, as a proxy that serves `other/model` does;
+ * - the backend in force lists the whole text as one of its model ids, as a proxy that serves `other/model` does, and
+ *   as Omega's own vendors do whose ids start with an organization (`meta-llama/...` on together);
  * - only a saved backend is in force (`savedBackend`) and it takes `<vendor>/<model>` as model ids.
  *
  * Otherwise the provider named in `--model` is used over a saved backend, as `--model openai:<model>` is.
@@ -86,8 +99,7 @@ export function addedProviderModelArgs(
     VENDOR_SLASH_MODEL_BACKENDS.has(chatProviderBackendId(inForce))
   )
     return args;
-  if (inForce !== undefined && addedProviderNamed(inForce, env)?.models.includes(model!) === true)
-    return args;
+  if (inForce !== undefined && backendLists(inForce, model!, env)) return args;
   const out = [...args];
   out[args.indexOf("--model") + 1] = match[3]!;
   return flagged ? out : [...out, "--backend", provider.id];
