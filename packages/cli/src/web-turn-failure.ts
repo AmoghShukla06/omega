@@ -1,5 +1,4 @@
 import { isModelStreamInterruptedError } from "@omega/core";
-import { chatProviderCatalogEntryForBackend } from "./chat/provider-catalog.js";
 import {
   isQuotaError,
   isStreamStallError,
@@ -9,6 +8,7 @@ import { cutForDisplay } from "./display-cut.js";
 import { maskCaughtErrorText } from "./environment-variable-name.js";
 import {
   keyRefusedSentence,
+  modelKeyRefusalSentence,
   modelNetworkErrorSentence,
   vendorLabel,
   vendorReplyReason,
@@ -83,18 +83,18 @@ function classify(
     const reason = vendorReplyReason(reply.body);
     const said = reason === undefined ? String(status) : `${String(status)}: ${reason}`;
     if (status === 401 || status === 403) {
-      const key = gateway
-        ? "OMEGA_MODEL_API_KEY"
-        : chatProviderCatalogEntryForBackend(backend)?.apiKeyEnv;
-      return {
-        status: 502,
-        message: keyRefusedSentence(
-          who,
-          status,
-          reason,
-          `${key === undefined ? "Check its key" : `Set ${key} to a valid key`}, ${again}.`,
-        ),
-      };
+      const refused = gateway
+        ? keyRefusedSentence(
+            who,
+            status,
+            reason,
+            `Set OMEGA_MODEL_API_KEY to a valid key, ${again}.`,
+          )
+        : chain
+            .map((entry) => modelKeyRefusalSentence(entry, backend))
+            .find((sentence) => sentence !== undefined);
+      // A vendor whose key omega cannot name (a local server, a service account) gets its reason and no advice.
+      return { status: 502, message: refused ?? `${who} refused the request (${said}).` };
     }
     if (status === 402 || isQuotaError(reply.body)) {
       return {

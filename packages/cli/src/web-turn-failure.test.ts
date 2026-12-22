@@ -5,8 +5,11 @@ import { createWebChatServer, type WebChatServerHandle } from "./web-command.js"
 import { webTurnFailure } from "./web-turn-failure.js";
 
 const providerError = (status: number, body: unknown): Error =>
-  new Error(
-    `Model provider some-model failed: ${String(status)} ${typeof body === "string" ? body : JSON.stringify(body)}`,
+  Object.assign(
+    new Error(
+      `Model provider some-model failed: ${String(status)} ${typeof body === "string" ? body : JSON.stringify(body)}`,
+    ),
+    { status }, // as ModelProviderHttpError carries it
   );
 const openaiBody = (message: string): unknown => ({
   error: { message, type: "invalid_request_error" },
@@ -55,6 +58,17 @@ describe("webTurnFailure", () => {
     expect(gateway(providerError(502, "<html><body>Bad gateway</body></html>")).message).toMatch(
       /\(502\)/,
     );
+  });
+
+  it("names no key for a vendor that takes none", () => {
+    const refused = webTurnFailure(providerError(403, openaiBody("not allowed")), {
+      backend: "ollama",
+      env: {},
+    });
+    expect(refused).toEqual({
+      status: 502,
+      message: expect.stringMatching(/refused the request \(403: not allowed\)\.$/),
+    });
   });
 
   it("keeps the text of an error that did not come from a model call, and reads one behind a wrapper", () => {
