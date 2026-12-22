@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/orchestration/durable-runs-options.md": {
       "packages/core/src/durable-task-epoch-tenancy.ts:145-207": [{ "text": "function entryTenancies(entry: OmegaDurableTaskJournalRecord): EntryTenancy[] | string {", "sha": "70296d97d852" }],
-      "packages/core/src/durable-task-journal-store.ts:260-561": [{ "text": "export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {", "sha": "5f96f43e0192" }],
+      "packages/core/src/durable-task-journal-store.ts:260-561": [{ "text": "export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {", "sha": "b1893c8b1f7c" }],
       "packages/core/src/durable-task-journal-store.ts:43-134": [{ "text": "/** One step record to save in a journal. Saving the same idempotency key again updates that record. */", "sha": "2bb0c75f7cc3" }],
       "packages/core/src/durable-task-journal-store.ts:563-641": [{ "text": "export function createOmegaDurableTaskJournalRecord(", "sha": "fc177bf42d0a" }],
       "packages/core/src/durable-task-journal-store.ts:670-737": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "ad22b6bf9c9a" }],
