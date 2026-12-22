@@ -3,48 +3,63 @@ import type { Server, ServerResponse } from "node:http";
 /** What a request that was still running when the server stopped is answered with (HTTP 503). */
 export const WEB_STOPPING = "omega web is stopping, so this request was cancelled";
 
-/** How long a stopping server waits for its cancelled requests to be answered before it drops the connections. */
-const STOP_GRACE_MS = 2_000;
+/** How long the requests being answered may still run when `omega web` is stopped. With the time to send the last answers, it fits the 10 s `docker stop` waits. */
+export const WEB_STOP_TURN_MS = 5_000;
+/** How long the last answers may take to reach their callers before the connections are dropped. */
+const WEB_STOP_SEND_MS = 2_000;
 
 /** The agent work a web server is doing, so that a caller who leaves, or a server that stops, also stops the model call. */
 export interface WebTurns {
-  /** Whether the server has begun to stop. */
-  stopping(): boolean;
+  /** Whether the stopping server cancelled the request behind `signal`. A request that fails by itself while the server stops was not cancelled. */
+  cancelled(signal: AbortSignal): boolean;
   /** How many requests are running agent work now. */
   running(): number;
   /** A signal for one request's agent work. It fires when the caller hangs up before the reply is written, and when the server stops. */
   signalFor(res: ServerResponse): AbortSignal;
-  /** Take no new request, cancel the running ones, and resolve once every connection is closed. */
-  stop(server: Server): Promise<void>;
+  /** Take no new request, give the running ones `graceMs` to finish, cancel the rest, and resolve with how many were cancelled once every connection is closed. */
+  stop(server: Server, graceMs?: number): Promise<number>;
 }
 
-export function createWebTurns(graceMs: number = STOP_GRACE_MS): WebTurns {
-  const open = new Set<AbortController>();
+export function createWebTurns(sendMs: number = WEB_STOP_SEND_MS): WebTurns {
+  const open = new Map<AbortController, ServerResponse>();
   let stopping = false;
+  let onIdle: () => void = () => undefined;
   return {
-    stopping: () => stopping,
+    cancelled: (signal) => stopping && signal.aborted,
     running: () => open.size,
     signalFor(res) {
       const controller = new AbortController();
       if (stopping) controller.abort();
-      open.add(controller);
+      open.set(controller, res);
+      const { socket } = res;
       res.on("close", () => {
         open.delete(controller);
         if (!res.writableFinished) controller.abort();
+        if (stopping) socket?.destroySoon(); // a kept-alive connection would hold the server open
+        if (open.size === 0) onIdle();
       });
       return controller.signal;
     },
-    stop: (server) =>
-      new Promise<void>((resolve) => {
-        stopping = true;
-        // A client that never reads its answer must not keep the process alive.
-        const drop = setTimeout(() => server.closeAllConnections(), graceMs);
-        server.close(() => {
-          clearTimeout(drop);
-          resolve();
+    async stop(server, graceMs = 0) {
+      stopping = true;
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      if (graceMs > 0 && open.size > 0) {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, graceMs);
+          onIdle = () => {
+            clearTimeout(timer);
+            resolve();
+          };
         });
-        for (const controller of open) controller.abort();
-      }),
+      }
+      const cut = [...open].filter(([, res]) => !res.writableEnded);
+      for (const [controller] of cut) controller.abort();
+      // A client that never reads its answer must not keep the process alive.
+      const drop = setTimeout(() => server.closeAllConnections(), sendMs);
+      await closed;
+      clearTimeout(drop);
+      return cut.length;
+    },
   };
 }
 

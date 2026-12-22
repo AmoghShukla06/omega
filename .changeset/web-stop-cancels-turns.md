@@ -2,4 +2,4 @@
 "@omega/cli": patch
 ---
 
-Fixed: stopping `omega web` with Ctrl-C or SIGTERM now also stops the turns and evals that are still running. It used to wait for them, for as long as a model retry took, and kept calling the model in the meantime. Their callers get a 503 that says the server is stopping, and a line on stderr says how many were cancelled. A connection that does not close is dropped after 2 s.
+Fixed: `omega web` now exits on Ctrl-C or SIGTERM while a request is being answered. It used to wait for the request, however long the model took. Running turns and evals now get 5 seconds to finish. The rest are cancelled, model call included: their callers get a 503 that says the server is stopping, or that message as the last frame of a stream, without the unfinished text. The command prints how many were cut off. A second signal exits at once, and a connection that does not close is dropped after 2 more seconds.

@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { createWebChatServer, webCommand, type WebChatServerHandle } from "./web-command.js";
+import { WEB_STOP_TURN_MS } from "./web-turns.js";
 
 /** A model that answers only when its call is cancelled. */
 function waitingModel(): {
@@ -128,15 +129,17 @@ describe("omega web: stopping while a request is running", () => {
       });
       await expect.poll(() => requests, { timeout: 10_000 }).toBeGreaterThan(0);
       const stoppedAt = Date.now();
-      const sent = requests;
       for (const listener of process
         .listeners("SIGTERM")
         .filter((entry) => !before.includes(entry)))
         (listener as (signal: string) => void)("SIGTERM");
       expect(await done).toBe(0);
-      expect(Date.now() - stoppedAt).toBeLessThan(4_000);
+      expect(Date.now() - stoppedAt).toBeLessThan(WEB_STOP_TURN_MS + 4_000);
       expect((await pending).status).toBe(503);
-      expect(err).toContain("omega web: stopping; 1 running request was cancelled.");
+      expect(err).toContain(
+        "  ✗ requests left without a full answer: 1 cut off\n\nomega web — stopped.\n",
+      );
+      const sent = requests;
       await new Promise((resolve) => setTimeout(resolve, 2_500)); // two retry waits
       expect(requests).toBe(sent);
     } finally {

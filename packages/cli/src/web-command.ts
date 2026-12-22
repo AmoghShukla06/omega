@@ -44,7 +44,7 @@ import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
-import { createWebTurns, refuseWhileStopping, WEB_STOPPING, type WebTurns } from "./web-turns.js";
+import { createWebTurns, refuseWhileStopping, WEB_STOP_TURN_MS, WEB_STOPPING, type WebTurns } from "./web-turns.js";
 /**
  * Omega Chat — local Web GUI.
  *
@@ -267,8 +267,8 @@ export interface WebChatServerHandle {
   readonly cookie: string;
   /** How many requests are running agent work now. */
   runningRequests(): number;
-  /** Stop: cancel the requests that are still running (they get a 503), then close every connection. */
-  close(): Promise<void>;
+  /** Stop: give the running requests `graceMs` (default 0) to finish, cancel the rest (they get a 503), close every connection, and resolve with how many were cancelled. */
+  close(graceMs?: number): Promise<number>;
 }
 
 export interface CreateWebChatServerOptions {
@@ -641,7 +641,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     launchUrl: `${scheme}://${host}:${port}/?token=${gate.launchToken}`,
     cookie: gate.cookie(),
     runningRequests: () => turns.running(),
-    close: () => turns.stop(server)
+    close: (graceMs) => turns.stop(server, graceMs)
   };
 }
 
@@ -709,7 +709,7 @@ async function handleChat(
       })
     );
   } catch (error) {
-    if (turns.stopping()) return refuseWhileStopping(res);
+    if (turns.cancelled(signal)) return refuseWhileStopping(res);
     res.writeHead(500, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) }));
   }
@@ -807,7 +807,7 @@ async function handleChatStream(
       ...(output.memoriesRecalled !== undefined ? { recalled: output.memoriesRecalled.length } : {})
     });
   } catch (error) {
-    sse({ error: turns.stopping() ? WEB_STOPPING : cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) });
+    sse({ error: turns.cancelled(signal) ? WEB_STOPPING : cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) });
   } finally {
     res.end();
   }
@@ -1050,7 +1050,7 @@ async function handleEval(
       results.push({ input: c.input, expectContains: expect, output: "", passed: false, error: maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)) });
     }
   }
-  if (turns.stopping()) return refuseWhileStopping(res);
+  if (turns.cancelled(signal)) return refuseWhileStopping(res);
   const passed = results.filter((r) => r.passed).length;
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({ eval: { results, passed, total: results.length } }));
@@ -1899,8 +1899,12 @@ export async function webCommand(args: readonly string[]): Promise<number> {
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
       const running = handle.runningRequests();
-      if (running > 0) process.stderr.write(`omega web: stopping; ${String(running)} running request${running === 1 ? " was" : "s were"} cancelled.\n`);
-      void handle.close().then(resolve);
+      if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop at once.\n`);
+      void handle.close(WEB_STOP_TURN_MS).then((cutOff) => {
+        if (cutOff > 0) process.stderr.write(`  ✗ requests left without a full answer: ${String(cutOff)} cut off\n`);
+        if (running > 0) process.stderr.write("\nomega web — stopped.\n");
+        resolve();
+      });
     };
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
