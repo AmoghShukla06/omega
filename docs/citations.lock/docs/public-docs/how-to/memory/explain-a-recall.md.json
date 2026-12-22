@@ -5,9 +5,9 @@
     "docs/public-docs/how-to/memory/explain-a-recall.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/contexts.ts:333-338": [{ "text": "const built = buildContextPack(results, {", "sha": "84f6f25be2a0" }],
-      "packages/core/src/contexts.ts:4211-4243": [{ "text": "export async function assembleRunContextPack(", "sha": "6cf1a7b28f46" }],
-      "packages/core/src/runtime.ts:10519-10540": [{ "text": "if (onProduced !== undefined) {", "sha": "f5c8c218fbda" }],
-      "packages/core/src/runtime.ts:9825-9827": [{ "text": "openScope: 0.4,", "sha": "5fb0163301d5" }],
+      "packages/core/src/contexts.ts:4220-4252": [{ "text": "export async function assembleRunContextPack(", "sha": "6cf1a7b28f46" }],
+      "packages/core/src/runtime.ts:10247-10249": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
+      "packages/core/src/runtime.ts:11061-11082": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "59255008c2f7" }],
       "packages/memory/src/memory-explain-arithmetic.ts:65-72": [{ "text": "} else if (mode === \"exact\") {", "sha": "f9a8d4373287" }],
       "packages/memory/src/memory-explain.ts:176-187": [{ "text": "export function createExplainableMemoryStore<S extends MemoryStore>(inner: S): ExplainableMemoryStore<S> {", "sha": "c673c5836c8c" }],
       "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],
@@ -17,8 +17,8 @@
       "packages/memory/src/memory-explain.ts:266-290": [{ "text": "/** Read the operation log for the surfaced records, when the store keeps one. */", "sha": "cae51b898120" }],
       "packages/memory/src/memory-explain.ts:315-333": [{ "text": "const signals = result.signals ?? {};", "sha": "2e08f1529817" }],
       "packages/memory/src/memory-explain.ts:382-417": [{ "text": "export function formatMemoryRecallExplanation(explanation: MemoryRecallExplanation): string {", "sha": "6b16f8874a32" }],
-      "packages/memory/src/stores/memory.ts:11698-11712": [{ "text": "", "sha": "ea2d9ae0c871" }],
-      "packages/memory/src/stores/memory.ts:14943-14974": [{ "text": "const signals = policy.includeDiagnostics", "sha": "80ea4379b4b4" }],
+      "packages/memory/src/stores/memory.ts:11797-11821": [{ "text": "export function resolveMemoryRetrievalPlan(query: MemoryQuery): MemoryRetrievalPlan | undefined {", "sha": "716562a9cc00" }],
+      "packages/memory/src/stores/memory.ts:14950-14981": [{ "text": "const signals = policy.includeDiagnostics", "sha": "80ea4379b4b4" }],
       "packages/memory/src/types.ts:525-531": [{ "text": "/**", "sha": "b9d5409910a9" }]
     }
   }

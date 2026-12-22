@@ -12988,6 +12988,7 @@ export interface BaselineBashToolOptions {
     readonly permissionController?: PermissionController;
     readonly permissionEnforcement?: ToolPermissionEnforcementOptions | false;
     readonly salienceCompression?: boolean;
+    readonly shell?: ResolvedShell;
     readonly shellApproval?: ToolApprovalPolicy;
 }
 
@@ -14097,6 +14098,7 @@ export function browserContainerName(sessionId: string): string;
 
 // @public
 export interface BrowserContainerRunArgsParams {
+    readonly apparmorProfile?: string;
     readonly cdpPort: number;
     readonly containerIdFile: string;
     // (undocumented)
@@ -14110,6 +14112,7 @@ export interface BrowserContainerRunArgsParams {
     readonly ownershipNonce: string;
     readonly pidsLimit: number;
     readonly providerId: string;
+    readonly seccompProfile?: string;
     readonly sessionId: string;
     readonly shmSize: string;
     readonly takeoverNetwork?: string;
@@ -18761,6 +18764,14 @@ interface ConfluenceConnectionOptions {
 }
 
 // @public
+export interface ConfluenceDocument {
+    // (undocumented)
+    readonly metadata: Record<string, unknown>;
+    // (undocumented)
+    readonly pageContent: string;
+}
+
+// @public
 export type ConfluenceFetch = (url: string, init: {
     readonly method: string;
     readonly headers: Record<string, string>;
@@ -18786,6 +18797,42 @@ export interface ConfluenceLoaderOptions extends ConfluenceConnectionOptions {
     readonly pageIds?: readonly string[];
     readonly signal?: AbortSignal;
     readonly spaceId?: string;
+}
+
+// @public
+export interface ConfluenceSyncOptions extends ConfluenceLoaderOptions {
+    readonly now?: () => string;
+    readonly spaceId: string;
+    readonly state?: ConfluenceSyncState;
+    readonly target: ConfluenceSyncTarget;
+}
+
+// @public
+export interface ConfluenceSyncResult {
+    // (undocumented)
+    readonly changedPageIds: readonly string[];
+    // (undocumented)
+    readonly documents: readonly ConfluenceDocument[];
+    // (undocumented)
+    readonly removedPageIds: readonly string[];
+    // (undocumented)
+    readonly state: ConfluenceSyncState;
+    // (undocumented)
+    readonly status: "success";
+}
+
+// @public
+export interface ConfluenceSyncState {
+    readonly cursor: string | null;
+    readonly lastSyncedAt: string | null;
+    readonly pages: Readonly<Record<string, string | null>>;
+    readonly status: "success";
+}
+
+// @public
+export interface ConfluenceSyncTarget {
+    remove(pageId: string): void | Promise<void>;
+    upsert(document: ConfluenceDocument): void | Promise<void>;
 }
 
 // @public
@@ -19320,12 +19367,19 @@ export interface ContainerSeccompProfileDocument {
     // (undocumented)
     readonly architectures: readonly ("SCMP_ARCH_X86_64" | "SCMP_ARCH_AARCH64")[];
     // (undocumented)
-    readonly defaultAction: "SCMP_ACT_ALLOW";
+    readonly defaultAction: "SCMP_ACT_ERRNO";
+    readonly defaultErrnoRet: number;
     // (undocumented)
     readonly syscalls: readonly {
         readonly names: readonly string[];
-        readonly action: "SCMP_ACT_ERRNO";
-        readonly errnoRet: number;
+        readonly action: "SCMP_ACT_ALLOW" | "SCMP_ACT_ERRNO";
+        readonly errnoRet?: number;
+        readonly args?: readonly {
+            readonly index: number;
+            readonly value: number;
+            readonly valueTwo?: number;
+            readonly op: "SCMP_CMP_EQ" | "SCMP_CMP_NE" | "SCMP_CMP_MASKED_EQ";
+        }[];
     }[];
 }
 
@@ -21233,6 +21287,7 @@ export interface CorePersonalToolOptions {
     readonly permissionController?: PermissionController;
     // (undocumented)
     readonly permissionEnforcement?: ToolPermissionEnforcementOptions | false;
+    readonly shell?: ResolvedShell;
     // (undocumented)
     readonly terminalApproval?: ToolApprovalPolicy;
     readonly terminalExecShellLines?: "refuse" | "shell";
@@ -23082,7 +23137,7 @@ export function createManagedSurfaceDeclaration(input: ManagedSurfaceDeclaration
 export function createMcpClientBridgeExecutor(client: McpClient): McpToolBridgeExecutor;
 
 // @public
-export function createMcpRemoteClient(options: McpRemoteClientOptions): McpHttpClient | McpSseClient | McpAutoClient;
+export function createMcpRemoteClient(options: McpRemoteClientOptions): McpHttpClient | McpSseClient | McpWebSocketClient | McpAutoClient;
 
 // @public
 export function createMcpToolBridgeActivationPlan(intake: McpToolBridgeIntakeRecord, evidence?: McpToolBridgeActivationEvidence, policy?: McpToolBridgeActivationPolicy): McpToolBridgeActivationPlan;
@@ -36514,6 +36569,9 @@ export function formatTraceparent(fields: TraceParentFields): string;
 export function formatTracestate(entries: readonly TraceStateEntry[]): string;
 
 // @public
+export function formatUserMessageSanitizationNotice(result: Pick<SanitizedUserMessageText, "removedControlCharacters" | "replacedInvalidUnicode">): string | undefined;
+
+// @public
 export interface FormedSocietyPlan {
     readonly assignments: readonly EmergenceRoleAssignment[];
     readonly bids: readonly EmergenceBidRecord[];
@@ -42736,6 +42794,12 @@ export function isOneKeyFailoverForbidden(error: unknown, billing?: {
 export function isOnlineEvalWorkerRunRecord(value: unknown): value is AgentReleaseOnlineEvalWorkerRunRecord;
 
 // @public
+export function isPathInsideRoot(root: string, candidate: string, platform?: NodeJS.Platform): boolean;
+
+// @public
+export function isPathStrictlyInsideRoot(root: string, candidate: string, platform?: NodeJS.Platform): boolean;
+
+// @public
 export function isPinnedSummaryMessage(message: Message): boolean;
 
 // @public
@@ -45789,10 +45853,7 @@ export function loadAudioTranscript(input: string | OmegaSpeechAudioInput, optio
 export function loadAzureBlobDocuments(options: AzureBlobLoaderOptions): Promise<LoadedDocument[]>;
 
 // @public
-export function loadConfluencePages(options: ConfluenceLoaderOptions): Promise<{
-    pageContent: string;
-    metadata: Record<string, unknown>;
-}[]>;
+export function loadConfluencePages(options: ConfluenceLoaderOptions): Promise<ConfluenceDocument[]>;
 
 // @public
 export function loadDirectory(dir: string, options?: DirectoryLoaderOptions): Promise<DirectoryLoadResult>;
@@ -48577,6 +48638,7 @@ export interface McpHttpClientOptions {
     readonly redact?: readonly string[];
     readonly requestTimeoutMs?: number;
     readonly url: string;
+    readonly webSocket?: McpWebSocketFactory;
 }
 
 // @public
@@ -48704,7 +48766,7 @@ export type McpRemoteClientOptions = McpHttpClientOptions & {
 };
 
 // @public
-export type McpRemoteTransport = "http" | "sse" | "auto";
+export type McpRemoteTransport = "http" | "sse" | "websocket" | "auto";
 
 // @public (undocumented)
 export interface McpResource {
@@ -49470,6 +49532,69 @@ export interface McpToolServerOptions {
     readonly toolTimeoutMs?: number;
     readonly unannotatedTools?: "allow" | "ask";
     readonly version?: string;
+}
+
+// @public
+export class McpWebSocketClient implements McpClient {
+    constructor(options: McpWebSocketClientOptions);
+    // (undocumented)
+    callTool(name: string, args: JsonObject, options?: McpCallToolOptions): Promise<McpCallToolResult>;
+    // (undocumented)
+    close(): Promise<void>;
+    // (undocumented)
+    complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
+    // (undocumented)
+    getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+    // (undocumented)
+    invalidateToolsList(): void;
+    // (undocumented)
+    listPrompts(): Promise<McpPrompt[]>;
+    // (undocumented)
+    listResources(): Promise<McpResource[]>;
+    // (undocumented)
+    listResourceTemplates(): Promise<McpResourceTemplate[]>;
+    // (undocumented)
+    listTools(): Promise<McpTool[]>;
+    // (undocumented)
+    ping(options?: McpPingOptions): Promise<number>;
+    // (undocumented)
+    readResource(uri: string): Promise<McpReadResourceResult>;
+    // (undocumented)
+    setLogLevel(level: McpLogLevel): Promise<void>;
+    // (undocumented)
+    subscribeResource(uri: string): Promise<void>;
+    // (undocumented)
+    unsubscribeResource(uri: string): Promise<void>;
+}
+
+// @public
+export interface McpWebSocketClientOptions extends Omit<McpHttpClientOptions, "url" | "authQueryParam" | "fetch"> {
+    readonly url: string;
+}
+
+// @public
+export type McpWebSocketFactory = (url: string, options: {
+    readonly headers: Headers;
+}) => McpWebSocketLike;
+
+// @public
+export interface McpWebSocketLike {
+    // (undocumented)
+    addEventListener(type: "open" | "message" | "error" | "close", listener: (event: {
+        readonly data?: unknown;
+    }) => void, options?: {
+        readonly once?: boolean;
+    }): void;
+    // (undocumented)
+    close(code?: number, reason?: string): void;
+    // (undocumented)
+    readonly readyState: number;
+    // (undocumented)
+    removeEventListener(type: "open" | "message" | "error" | "close", listener: (event: {
+        readonly data?: unknown;
+    }) => void): void;
+    // (undocumented)
+    send(data: string): void;
 }
 
 // @public
@@ -54610,6 +54735,9 @@ export function normalizeOmegaDurableTaskJournalRecord(input: OmegaDurableTaskJo
 
 // @public
 export function normalizeOpenAIBaseUrl(baseUrl: string): string;
+
+// @public
+export function normalizePathForContainment(value: string, platform?: NodeJS.Platform): string;
 
 // @public (undocumented)
 export function normalizePersistedAppProofBundleRecord(value: unknown): unknown;
@@ -62541,6 +62669,7 @@ export interface OmegaMcpServerConfig {
     readonly args?: readonly string[];
     readonly authTokenEnv?: string;
     readonly command?: string;
+    readonly cwd?: string;
     readonly deferLoading?: boolean | readonly string[];
     readonly disabledTools?: readonly string[];
     readonly enabled?: boolean;
@@ -63333,6 +63462,27 @@ export interface OmegaPluginAvailabilityOptions {
     readonly omegaVersion: string;
 }
 
+// @public
+export interface OmegaPluginCommandContribution {
+    // (undocumented)
+    readonly argumentHint?: string;
+    readonly name: string;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly usage?: string;
+}
+
+// @public
+export interface OmegaPluginCommandResolution {
+    // (undocumented)
+    readonly commands: readonly ResolvedOmegaPluginCommand[];
+    // (undocumented)
+    readonly skipped: readonly OmegaPluginSkip[];
+}
+
 // @public (undocumented)
 export interface OmegaPluginConfigVar {
     // (undocumented)
@@ -63401,6 +63551,7 @@ export interface OmegaPluginManifest {
     // (undocumented)
     readonly contributes: {
         readonly mcpServers: readonly OmegaPluginMcpServerContribution[];
+        readonly commands: readonly OmegaPluginCommandContribution[];
     };
     // (undocumented)
     readonly description: string;
@@ -72124,6 +72275,14 @@ interface ParsedStatusEntry {
 // @public
 export function parseDuration(s: string): number;
 
+// @public (undocumented)
+interface ParsedWslPath {
+    // (undocumented)
+    readonly distro: string;
+    // (undocumented)
+    readonly linuxPath: string;
+}
+
 // @public
 export function parseEvalSuite(value: unknown): EvalSuite;
 
@@ -72392,6 +72551,9 @@ export function parseWorkflowEvalSuite(value: unknown): WorkflowEvalSuite;
 
 // @public
 export function parseWorkflowEvalSuiteResultPortable(value: unknown, source?: string): WorkflowEvalSuiteResult;
+
+// @public
+export function parseWslUncPath(input: string): ParsedWslPath | undefined;
 
 // @public
 export function parseYouTubeVideoId(input: string): string;
@@ -76743,7 +76905,7 @@ export class ReActParseError extends Error {
 }
 
 // @public
-export type ReActParseErrorCode = "no_action_or_final" | "both_action_and_final" | "unknown_tool" | "invalid_action_input" | "too_long" | "too_many_steps";
+export type ReActParseErrorCode = "no_action_or_final" | "both_action_and_final" | "unknown_tool" | "invalid_action_input" | "protocol_marker" | "too_long" | "too_many_steps";
 
 // @public
 export type ReActStep = {
@@ -81263,6 +81425,21 @@ interface ResolvedLimits {
 }
 
 // @public
+export interface ResolvedOmegaPluginCommand {
+    // (undocumented)
+    readonly argumentHint?: string;
+    readonly name: string;
+    // (undocumented)
+    readonly pluginId: string;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly usage?: string;
+}
+
+// @public
 export interface ResolvedOmegaPluginMcpServer {
     // (undocumented)
     readonly args?: readonly string[];
@@ -81314,6 +81491,15 @@ export interface ResolvedSearchProvider {
     // (undocumented)
     readonly providerId: string;
     readonly requested?: true;
+}
+
+// @public (undocumented)
+export interface ResolvedShell {
+    readonly executable: string;
+    // (undocumented)
+    readonly name: SupportedShellName;
+    // (undocumented)
+    readonly source: ShellResolutionSource;
 }
 
 // @public
@@ -81400,6 +81586,9 @@ export function resolveOmegaCredentialPrincipal(directory: OmegaCredentialDirect
 export function resolveOmegaPluginAvailability(plugin: InstalledOmegaPlugin, options: OmegaPluginAvailabilityOptions): OmegaPluginAvailability;
 
 // @public
+export function resolveOmegaPluginCommands(plugins: readonly InstalledOmegaPlugin[], options: OmegaPluginAvailabilityOptions): OmegaPluginCommandResolution;
+
+// @public
 export function resolveOmegaPluginMcpServers(plugins: readonly InstalledOmegaPlugin[], options: OmegaPluginResolveOptions): OmegaPluginResolution;
 
 // @public
@@ -81483,6 +81672,12 @@ export function resolveSelection(input: {
     readonly role?: ModelRole;
     readonly orgPolicy?: OrgModelPolicy;
 }): SelectionOutcome;
+
+// @public
+export function resolveShell(options?: ShellResolutionOptions): ResolvedShell;
+
+// @public
+export function resolveShellForTarget(options?: ShellResolutionOptions, target?: ShellExecutionTarget): ResolvedShell;
 
 // @public
 export function resolveSocietyFanOutConcurrency(env?: Readonly<Record<string, string | undefined>>): number;
@@ -82705,6 +82900,12 @@ export interface RouteSelectionRequest {
 export interface RouteSelector {
     select(request: RouteSelectionRequest): Promise<RouteChoice[]>;
 }
+
+// @public
+export function routeWslProcess(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, options?: {
+    readonly platform?: NodeJS.Platform;
+    readonly hostCwd?: string;
+}): WslProcessRoute | undefined;
 
 // @public
 export interface RowCountCheckSpec {
@@ -86203,6 +86404,42 @@ export interface SanitizedSubgoalResult<T extends SubgoalLike> {
     readonly subgoals: readonly T[];
 }
 
+// @public
+export interface SanitizedUserMessageContent {
+    // (undocumented)
+    readonly changed: boolean;
+    // (undocumented)
+    readonly content: string | ContentPart[];
+    // (undocumented)
+    readonly removedControlCharacters: number;
+    // (undocumented)
+    readonly replacedInvalidUnicode: number;
+}
+
+// @public
+export interface SanitizedUserMessages {
+    // (undocumented)
+    readonly changed: boolean;
+    // (undocumented)
+    readonly messages: Message[];
+    // (undocumented)
+    readonly removedControlCharacters: number;
+    // (undocumented)
+    readonly replacedInvalidUnicode: number;
+}
+
+// @public
+export interface SanitizedUserMessageText {
+    // (undocumented)
+    readonly changed: boolean;
+    // (undocumented)
+    readonly removedControlCharacters: number;
+    // (undocumented)
+    readonly replacedInvalidUnicode: number;
+    // (undocumented)
+    readonly text: string;
+}
+
 // @public (undocumented)
 export function sanitizeProtectedSubgoal(goal: unknown): {
     readonly goal: string;
@@ -86214,6 +86451,15 @@ export function sanitizeProtectedSubgoals<T extends SubgoalLike>(subgoals: reado
 
 // @public
 export function sanitizeSubmitFields(names: readonly string[]): string[];
+
+// @public
+export function sanitizeUserMessageContent(content: string | ContentPart[]): SanitizedUserMessageContent;
+
+// @public
+export function sanitizeUserMessages(messages: readonly Message[]): SanitizedUserMessages;
+
+// @public
+export function sanitizeUserMessageText(text: string): SanitizedUserMessageText;
 
 // @public
 export const SAP_AI_CORE_DEFAULT_RESOURCE_GROUP = "default";
@@ -88393,6 +88639,12 @@ export function shellCommandWritesFiles(command: string, options?: ShellWriteTar
 // @public
 export function shellCommandWriteTargets(command: string, options?: ShellWriteTargetOptions): readonly string[];
 
+// @public (undocumented)
+export function shellExecutableForSandbox(shell: ResolvedShell, target: ShellExecutionTarget): string;
+
+// @public
+export type ShellExecutionTarget = "local" | "sandbox";
+
 // @public
 export class ShellJobError extends Error {
     constructor(code: ShellJobErrorCode, message: string, mode?: string);
@@ -88437,6 +88689,7 @@ export interface ShellLineGuardPolicy {
     readonly cwd: string;
     readonly deniedProgram: (program: string) => boolean;
     readonly denylist: readonly string[];
+    readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
     readonly env: Readonly<Record<string, string | undefined>>;
     readonly onProgram?: (words: readonly (string | undefined)[], wrapped: boolean) => void;
     readonly onUnresolvableConstruct?: (detail: string) => void;
@@ -88487,6 +88740,39 @@ export interface ShellNetworkIsolationNotice extends JsonObject {
     readonly status: "network-unavailable";
 }
 
+// @public (undocumented)
+export function shellResolutionDescription(shell: ResolvedShell): string;
+
+// @public (undocumented)
+export class ShellResolutionError extends Error {
+    constructor(code: "unsupported" | "missing", source: Exclude<ShellResolutionSource, "default"> | "default", candidate: string, message: string);
+    // (undocumented)
+    readonly candidate: string;
+    // (undocumented)
+    readonly code: "unsupported" | "missing";
+    // (undocumented)
+    readonly source: Exclude<ShellResolutionSource, "default"> | "default";
+}
+
+// @public (undocumented)
+export function shellResolutionErrorDescription(error: unknown): string;
+
+// @public (undocumented)
+export interface ShellResolutionOptions {
+    // (undocumented)
+    readonly env?: NodeJS.ProcessEnv;
+    readonly hasExecutable?: (executable: string) => boolean;
+}
+
+// @public (undocumented)
+export type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
+
+// @public (undocumented)
+export function shellResolutionTarget(sandbox: {
+    readonly mode: string;
+    readonly shellExecutionTarget?: unknown;
+}): ShellExecutionTarget;
+
 // @public
 export class ShellSessionError extends Error {
     constructor(code: "invalid_option" | "invalid_input", message: string);
@@ -88511,7 +88797,7 @@ export interface ShellSessionToolkit {
 }
 
 // @public
-export interface ShellSessionToolOptions extends Pick<BaselineBashToolOptions, "cwd" | "loginShell" | "shellApproval" | "permissionController" | "permissionEnforcement" | "maxOutputChars" | "defaultTimeoutMs"> {
+export interface ShellSessionToolOptions extends Pick<BaselineBashToolOptions, "cwd" | "loginShell" | "shell" | "shellApproval" | "permissionController" | "permissionEnforcement" | "maxOutputChars" | "defaultTimeoutMs"> {
     readonly carryCwd?: boolean;
     readonly carryEnv?: boolean;
     readonly maxEnvValueChars?: number;
@@ -96204,6 +96490,9 @@ export function supersedePolicyRecord<T extends VersionedPolicyRecordLike>(recor
     readonly status?: string;
 }): T;
 
+// @public (undocumented)
+export const SUPPORTED_SHELL_NAMES: readonly ["bash", "zsh"];
+
 // @public
 export const SUPPORTED_SNAPSHOT_VERSIONS: readonly number[];
 
@@ -96212,6 +96501,9 @@ export type SupportedImageMime = "image/png" | "image/jpeg" | "image/gif" | "ima
 
 // @public
 export function supportedImageMime(bytes: Uint8Array): SupportedImageMime | undefined;
+
+// @public (undocumented)
+export type SupportedShellName = (typeof SUPPORTED_SHELL_NAMES)[number];
 
 // @public (undocumented)
 export type SupportJudge = (claim: string, pageText: string) => Promise<"supported" | "partial" | "unsupported">;
@@ -96723,6 +97015,9 @@ export function sweepUnreachableChildRows(db: WorkflowChildCheckpointDatabase, l
     readonly isNamed: (childRunId: string) => boolean;
     readonly namedAmong?: (childRunIds: readonly string[]) => ReadonlySet<string>;
 }): number;
+
+// @public
+export function syncConfluencePages(options: ConfluenceSyncOptions): Promise<ConfluenceSyncResult>;
 
 // @public
 export interface SyncEmbedder {
@@ -97936,7 +98231,7 @@ export type TerminalExecShellConstruct = "operator" | "expansion" | "glob" | "ti
 export function terminalExecShellLineRefusal(line: string, construct: TerminalExecShellConstruct): string;
 
 // @public
-export function terminalExecSpawnArgv(plan: TerminalExecCommandPlan): readonly string[];
+export function terminalExecSpawnArgv(plan: TerminalExecCommandPlan, shellExecutable?: string): readonly string[];
 
 // @public (undocumented)
 export interface TerminalFilesystemEvidence {
@@ -99570,6 +99865,9 @@ export function toToolName(capability: string): string;
 
 // @public
 export function touchesGraderPath(text: string, graderPaths: readonly string[], workspaceRoot?: string): boolean;
+
+// @public
+export function toWslPath(input: string, workspace: WslWorkspace): string;
 
 // @public
 export const TRACE_FLAG_SAMPLED = 1;
@@ -106945,6 +107243,30 @@ export function writeTranscriptCheckpointOrganActivation(workspaceRootDir: strin
 // @public
 export function writtenPathArg(toolName: string, args: JsonObject): string | undefined;
 
+// @public
+export interface WslProcessRoute {
+    // (undocumented)
+    readonly args: readonly string[];
+    // (undocumented)
+    readonly command: "wsl.exe";
+    readonly cwd: string;
+    // (undocumented)
+    readonly env: NodeJS.ProcessEnv;
+}
+
+// @public
+export interface WslWorkspace {
+    // (undocumented)
+    readonly distro: string;
+    // (undocumented)
+    readonly linuxRoot: string;
+    // (undocumented)
+    readonly windowsRoot: string;
+}
+
+// @public
+export function wslWorkspaceForPath(input: string, platform?: NodeJS.Platform): WslWorkspace | undefined;
+
 // @public (undocumented)
 export interface X3CustodyAuditCaseResult {
     // (undocumented)
@@ -107390,6 +107712,9 @@ export interface ZoomToolsOptions {
     readonly timeoutMs?: number;
     readonly token?: string;
 }
+
+// @public
+export function zshCommandLineDivergence(argv: readonly string[]): string | undefined;
 
 
 export * from "@omega/memory/backends";

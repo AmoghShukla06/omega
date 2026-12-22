@@ -1,4 +1,4 @@
-import { limitCompactionTraceEvent, routeRequestBodyLimitBytes, unstatedLimitRefusal } from "./request-size-limit.js";
+import { limitCompactionTraceEvent, routeRequestBodyLimitBytes, unstatedLimitRefusal } from "./request-size-limit.js"; import { sanitizeUserMessageContent, sanitizeUserMessages } from "./user-message-sanitizer.js";
 import { createHmac, randomBytes } from "node:crypto"; import { isStartedTransitionConflictError, OmegaRunInProgressError } from "./run-in-progress.js"; import { isJournalStepOwnedByOtherActiveRun, registerActiveJournalRun, RUNTIME_OWNER_HOST } from "./run-in-progress-internal.js";
 import { blockEditsAdmitted, memoryBlockTools, workingMemoryUpdateTool } from "./memory-block-tools.js";
 import { blockField, blockMemoryEnabled, effectiveWorkingMemory, sharedBlockEditorsEnabled } from "./working-memory-policy.js";
@@ -100,6 +100,7 @@ import {
   requiredModalitiesForRequest,
   unsupportedModalities
 } from "./models.js";
+import { CONTROL_PROTOCOL_ARGUMENTS_ERROR } from "./tool-call-arguments.js";
 import type { ModelRoutePolicyStore } from "./model-route-policies.js";
 import { configuredModels, validateModelSelection } from "./model-selection.js";
 import { resolveSubagentModel, type SubagentModelPolicy, type SubagentModelSelection } from "./subagent-model.js";
@@ -2571,7 +2572,7 @@ export class OmegaRuntime {
    * result the model sees, not an exception. An aborted `input.signal` rejects the run. A `sessionId`, `userId`, `orgId` or `workspaceId` that only `Object.prototype` holds is not the run's. The run reads `userId`, `orgId` and `workspaceId` once, when it starts, and throws a `TypeError` for one that only a Proxy's `get` trap answers (`runScopeChecked`).
    * Caller session ids starting with `workflow_child_session_` throw `ReservedSessionIdError` before memory access.
    */
-  async run(agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions = {}): Promise<RunOutput> {
+  async run(agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions = {}): Promise<RunOutput> { input = sanitizedRunInput(input); // the SDK boundary too: HTTP, scripts and embedded callers never send NUL/control bytes to a provider
     // A remoteA2aAgent spec is answered by its remote peer, not a model (remote-a2a-agent.ts), under the same
     // agent middleware and declared guardrails as a local run.
     // Checked at the public entry, before agent middleware or any memory access, for local and remote runs alike
@@ -7588,6 +7589,7 @@ export class OmegaRuntime {
                 callId: call.id,
                 ok: false,
                 preflightDenied: true,
+                ...(call.argumentsError === CONTROL_PROTOCOL_ARGUMENTS_ERROR ? { protocolMarkerDenied: true } : {}),
                 ...middlewareEditMetadata(),
                 ...(refusal !== undefined ? { error: refusal } : {})
               })
@@ -14001,3 +14003,22 @@ async function readLiveMemoryRecordsOrList(
   return await listFallback();
 }
 
+/**
+ * The caller's RunInput with user text sanitized. `input` and `history` are each read once (a caller
+ * getter must not see a second read); every other field, getters included, is left exactly as given.
+ */
+function sanitizedRunInput(input: RunInput): RunInput {
+  const descriptors = Object.getOwnPropertyDescriptors(input);
+  const isAccessor = (key: string): boolean => descriptors[key] !== undefined && !("value" in descriptors[key]!);
+  const content = sanitizeUserMessageContent(input.input);
+  const historyValue = input.history;
+  const history = historyValue === undefined ? undefined : sanitizeUserMessages(historyValue);
+  if (!content.changed && history?.changed !== true && !isAccessor("input") && !isAccessor("history")) return input;
+  const plain = (key: string, value: unknown): PropertyDescriptor =>
+    ({ value, enumerable: descriptors[key]?.enumerable ?? true, writable: true, configurable: true });
+  return Object.defineProperties(Object.create(Object.getPrototypeOf(input)) as RunInput, {
+    ...descriptors,
+    input: plain("input", content.content),
+    ...(descriptors.history !== undefined ? { history: plain("history", history?.messages ?? historyValue) } : {})
+  });
+}

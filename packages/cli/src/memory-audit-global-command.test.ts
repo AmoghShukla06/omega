@@ -26,9 +26,14 @@ async function scratch(name: string): Promise<string> {
   dirs.push(dir);
   return path.join(dir, name);
 }
-function captureIo(): { io: MemoryCommandIo; out: () => string } {
+function captureIo(): { io: MemoryCommandIo; out: () => string; err: () => string } {
   const chunks: string[] = [];
-  return { io: { stdout: { write: (chunk: string) => chunks.push(chunk) }, stdin: (async function* () {})() }, out: () => chunks.join("") };
+  const errChunks: string[] = [];
+  return {
+    io: { stdout: { write: (chunk: string) => chunks.push(chunk) }, stderr: { write: (chunk: string) => errChunks.push(chunk) }, stdin: (async function* () {})() },
+    out: () => chunks.join(""),
+    err: () => errChunks.join("")
+  };
 }
 const fingerprint = (file: string) => {
   const bytes = readFileSync(file);
@@ -41,28 +46,38 @@ const global = (orgId?: string) => ({
   tags: ["handbook"],
   importance: 0.5
 });
-async function audit(args: string[]): Promise<{ code: number; text: string }> {
-  const { io, out } = captureIo();
+async function audit(args: string[]): Promise<{ code: number; text: string; err: string }> {
+  const { io, out, err } = captureIo();
   const code = await memoryCommand(["audit-global", ...args], io);
-  return { code, text: out() };
+  return { code, text: out(), err: err() };
 }
 type Listed = { id: string; orgId?: unknown; createdAt: string; writes: Array<{ kind: string; at: string; actorUserId?: string; metadata?: Record<string, unknown> }> };
 
 describe("omega memory audit-global: arguments", () => {
-  it("refuses without --tenancy multi-tenant, with single-org, an unknown flag, --tenancy=<mode>, or two different stores, before it reads", async () => {
+  it("refuses without --tenancy multi-tenant, with single-org, an unknown flag, a flag with no value, or two different stores, before it reads", async () => {
     const file = await scratch("memory.json");
     for (const args of [
       ["--store", file],
       ["--store", file, "--tenancy", "single-org"],
-      ["--store", file, "--tenancy=multi-tenant"],
-      ["--store", file, "--tenancy", "multi-tenant", "--org-id", "acme"],
       ["--store", file, "--store", `${file}.other`, "--tenancy", "multi-tenant"],
       ["--store", file, "--tenancy", "multi-tenant", "--tenancy", "single-org"],
-      ["--tenancy"]
+      ["--store", file, "--tenancy=multi-tenant", "--tenancy", "single-org"]
     ]) {
       await expect(audit(args), args.join(" ")).rejects.toThrow(/omega memory audit-global/);
     }
+    // A flag the command does not take, or one with no value, is refused with exit code 2 and the reason on stderr.
+    for (const [args, reason] of [
+      [["--store", file, "--tenancy", "multi-tenant", "--org-id", "acme"], "omega memory audit-global: unknown flag --org-id."],
+      [["--tenancy"], "omega memory audit-global: --tenancy needs a value."]
+    ] as [string[], string][]) {
+      const refused = await audit(args);
+      expect(refused.code, args.join(" ")).toBe(2);
+      expect(refused.err, args.join(" ")).toContain(reason);
+      expect(refused.text, args.join(" ")).toBe("");
+    }
     await expect(audit(["--store", file, "--tenancy", "single-org"])).rejects.toThrow(/pass --tenancy multi-tenant, not single-org.*omega memory list --scope global/);
+    // The strict flag parser reads --tenancy=<mode> as --tenancy <mode>, so it gets as far as the store check.
+    await expect(audit(["--store", file, "--tenancy=multi-tenant"])).rejects.toThrow(/no memory store at .*memory\.json; nothing was read/);
     expect(existsSync(file)).toBe(false);
   });
 

@@ -119,8 +119,9 @@ describe("default cost options: the first request", () => {
     // Captured from the build before the defaults flipped, where an absent option meant off.
     // Re-pinned with the background shell job tools added: shell_output and shell_kill, and shell's background and wallClockMs.
     // Re-pinned with file_write's overwrite input, shell's timeoutMs description and file_read's outline note.
+    // Re-pinned when shell and terminal_exec began to describe their line as a POSIX shell line (bash or zsh).
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("eaab717521eaabafe0462317fe3e18f12f06a55a6e39dac20edf9283955312fd");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("ec042e02bb462ca5a218ac3a750302e364edb94112901343a284ace88f888918");
   });
 });
 

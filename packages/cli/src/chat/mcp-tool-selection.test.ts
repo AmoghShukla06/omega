@@ -115,6 +115,17 @@ describe("buildMcpToolChecklist", () => {
       disabledTools: ["create_page", "echo"]
     });
   });
+
+  it("selectionFromMcpChecklist keeps an allowlist an allowlist, and keeps configured names the probe missed", () => {
+    const allow = { enabledTools: ["get_page", "retired_tool"] };
+    expect(selectionFromMcpChecklist(buildMcpToolChecklist(names, allow), allow)).toEqual({
+      enabledTools: ["get_page", "retired_tool"]
+    });
+    const block = { disabledTools: ["retired_tool"] };
+    expect(selectionFromMcpChecklist(setAllMcpChecklistItems(buildMcpToolChecklist(names, block), true), block)).toEqual({
+      disabledTools: ["retired_tool"]
+    });
+  });
 });
 
 describe("server:tool toggle notation", () => {

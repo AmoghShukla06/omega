@@ -4,21 +4,21 @@
   "docs": {
     "docs/public-docs/get-started/migrate/from-genkit.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
-      "packages/cli/src/chat/background-worktrees.ts:59-75": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "8aabdd699e1c" }],
+      "packages/cli/src/chat/background-worktrees.ts:62-77": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "d8984ef56c0a" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
-      "packages/cli/src/chat/tui/live-controller.ts:1689-1692": [{ "text": "const benchSociety = env[OMEGA_BENCH_SOCIETY_ENV];", "sha": "b3550ec9e0d0" }],
+      "packages/cli/src/chat/tui/live-controller.ts:1716-1719": [{ "text": "// DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not", "sha": "82f6d2b16534" }],
       "packages/core/src/forged-tool-persistence.ts:522-528": [{ "text": "/**", "sha": "c98da3a15f05" }],
       "packages/core/src/forged-tool-versioning.ts:171-177": [{ "text": "/**", "sha": "4d957a8e3bd5" }],
       "packages/core/src/framework.ts:999-1037": [{ "text": "export interface OmegaWorkflowStep {", "sha": "dd7f8e77b56c" }],
-      "packages/core/src/models.ts:6940-6955": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
-      "packages/core/src/models.ts:7155-7162": [{ "text": "}", "sha": "dc540e8433cd" }],
+      "packages/core/src/models.ts:6941-6956": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
+      "packages/core/src/models.ts:7156-7163": [{ "text": "}", "sha": "dc540e8433cd" }],
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
-      "packages/core/src/runtime.ts:3961-3975": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "cd2adc3f5363" }],
-      "packages/core/src/runtime.ts:8921-8930": [{ "text": "});", "sha": "ed0951ab80fd" }],
+      "packages/core/src/runtime.ts:4019-4033": [{ "text": "for (const tool of (ownField(options, \"strictToolAllowlist\") === true && agent.tools?.length === 0 ? [] : this.tools.list(agent.tools)).filter((listed) => !deniedToolNames.has(listed.name))) {", "sha": "bf67c6e23f09" }],
+      "packages/core/src/runtime.ts:9322-9336": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "0ecadc5e6a39" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:1967-1976": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2797-2801": [{ "text": "* Throws unless every paid provider of a run is bound to one shared spend ledger, when any of them is.", "sha": "d242e3d1722a" }],
@@ -39,12 +39,12 @@
       "packages/core/src/verified-task-tree.ts:366": [{ "text": "const concurrency = Math.max(1, options.concurrency ?? 4);", "sha": "837582ad0559" }],
       "packages/core/src/verified-task-tree.ts:776-806": [{ "text": "if (!childOk.every(Boolean)) { node.status = \"abandoned\"; emit(\"abandon\", node, \"a child could not be verified\"); return false; }", "sha": "1b378338dc98" }],
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
+      "packages/memory/src/backends/memory-pgvector.ts:474": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11796-11841": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "a3f3ff8e5ec2" }],
-      "packages/memory/src/stores/memory.ts:12099-12102": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12901-12904": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12937-12943": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
+      "packages/memory/src/stores/memory.ts:11765-11771": [{ "text": "export function admittedMemoryRecords(", "sha": "16e1cb367299" }],
+      "packages/memory/src/stores/memory.ts:11844-11877": [{ "text": "/** Store attempts share discovery dependencies with gist; direct callers validate only supplied records. */", "sha": "add7cf2ecbe3" }],
+      "packages/memory/src/stores/memory.ts:12937-12940": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "a28f26b1208e" }],
+      "packages/memory/src/stores/memory.ts:12973-12979": [{ "text": "if (!matchesScopedIdentity(record, query)) {", "sha": "e75c26a416b8" }]
     }
   }
 }

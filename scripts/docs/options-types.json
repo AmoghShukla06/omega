@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13833
+    "fields": 13841
   },
   "types": [
     {
@@ -3261,6 +3261,7 @@
         "maxBackgroundJobs",
         "cwd",
         "loginShell",
+        "shell",
         "shellApproval",
         "editApproval",
         "multiFilePatch",
@@ -5871,6 +5872,7 @@
         "maxContentChars",
         "maxListEntries",
         "defaultTimeoutMs",
+        "shell",
         "terminalApproval",
         "fileWriteApproval",
         "fileDeleteApproval",
@@ -12314,6 +12316,11 @@
           "in": "packages/core/src/personal-tools.ts"
         },
         {
+          "name": "shell",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
           "name": "terminalApproval",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
@@ -16714,6 +16721,11 @@
           "in": "packages/core/src/mcp.ts"
         },
         {
+          "name": "webSocket",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
           "name": "elicitation",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
@@ -16806,6 +16818,7 @@
         "requestTimeoutMs",
         "maxResponseBytes",
         "fetch",
+        "webSocket",
         "elicitation",
         "onListChanged",
         "onResourceUpdated",
@@ -16905,6 +16918,11 @@
         },
         {
           "name": "maxResponseBytes",
+          "from": "McpHttpClientOptions",
+          "in": "packages/core/src/mcp.ts"
+        },
+        {
+          "name": "webSocket",
           "from": "McpHttpClientOptions",
           "in": "packages/core/src/mcp.ts"
         },
@@ -26343,6 +26361,7 @@
         "name",
         "command",
         "args",
+        "cwd",
         "env",
         "url",
         "transport",
@@ -37355,6 +37374,11 @@
         "maxEnvVars",
         "maxEnvValueChars",
         "maxSessions",
+        {
+          "name": "shell",
+          "from": "BaselineBashToolOptions",
+          "in": "packages/core/src/baseline-bash-tools.ts"
+        },
         {
           "name": "permissionController",
           "from": "BaselineBashToolOptions",

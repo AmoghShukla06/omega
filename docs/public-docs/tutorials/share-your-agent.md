@@ -296,7 +296,7 @@ Scripted replies show what your team does with an answer, not how good a model's
 
 <details><summary>Source</summary>
 
-A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:881-883`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3928-3930`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
+A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:881-883`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3929-3931`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
 
 </details>
 
@@ -388,7 +388,7 @@ npx skills add your-account/translation-team --list
 
 <details><summary>Source</summary>
 
-The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:10735`).
+The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11108`).
 
 </details>
 
@@ -465,7 +465,7 @@ The other three changes are the contract's fingerprint, its id, and a warning th
 
 <details><summary>Source</summary>
 
-Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1941-1989`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:407-475`).
+Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1951-1999`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:407-475`).
 
 </details>
 
@@ -497,7 +497,7 @@ A downloader runs the same `plugins add` and `plugins inspect` commands on their
 
 <details><summary>Source</summary>
 
-The integrity walk includes `dist/` and `build/` and a server entry file named inside a dependency tree, and a second walk adds every installed package under `node_modules` by name, version and file content (`packages/cli/src/plugin-store.ts:179-293`). Each included file is hashed under its path relative to the plugin folder (`packages/cli/src/plugin-store.ts:38-43`, `packages/cli/src/plugin-store.ts:157-170`, `packages/cli/src/plugin-store.ts:326-353`), and the fingerprint hashes the manifest with those file hashes (`packages/core/src/plugin-manifest.ts:454-474`). `inspect` prints its first 16 hexadecimal digits (`packages/cli/src/plugin-command.ts:422`).
+The integrity walk includes `dist/` and `build/` and a server entry file named inside a dependency tree, and a second walk adds every installed package under `node_modules` by name, version and file content (`packages/cli/src/plugin-store.ts:180-294`). Each included file is hashed under its path relative to the plugin folder (`packages/cli/src/plugin-store.ts:39-44`, `packages/cli/src/plugin-store.ts:158-171`, `packages/cli/src/plugin-store.ts:327-354`), and the fingerprint hashes the manifest with those file hashes (`packages/core/src/plugin-manifest.ts:524-544`). `inspect` prints its first 16 hexadecimal digits (`packages/cli/src/plugin-command.ts:584`).
 
 </details>
 

@@ -214,7 +214,7 @@ describe("shell background security", () => {
       name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations
     })))).digest("hex");
     // Re-pinned with shell's timeoutMs description.
-    const base = "b38998689eb7a0eb65e4b157f7ca4a7c547cf67e0f3500a5b76ad4e943825339";
+    const base = "63557a1b0aa4ab6c1bf50435fb9c096db87f028bd511c02d2507e97e8c342ad3";
     expect(surface(createBaselineBashTools())).toBe(base);
     expect(surface(createBaselineBashTools({ backgroundJobs: false }))).toBe(base);
     expect(createBaselineBashTools().map((tool) => tool.name)).toEqual(["shell", "grep", "find_files", "edit_file", "fetch_url"]);

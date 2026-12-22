@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/memory/elasticsearch.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10628-10631": [{ "text": "/**", "sha": "97b3cba5c54a" }],
-      "packages/core/src/runtime.ts:9716-9729": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
+      "packages/core/src/runtime.ts:10124-10141": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "fc89b8241dba" }],
+      "packages/core/src/runtime.ts:11108": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/memory/src/backends/memory-elastic.docker.test.ts:15-25": [{ "text": "*   docker run -d --name omega-integrations-elastic -p 59200:9200 --memory 1500m \\", "sha": "330e2b5b62c1" }],
       "packages/memory/src/backends/memory-elastic.ts:106-135": [{ "text": "export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {", "sha": "6f8885afec13" }],
       "packages/memory/src/backends/memory-elastic.ts:142-179": [{ "text": "export interface ElasticStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "48fca371662b" }],
@@ -21,10 +21,11 @@
       "packages/memory/src/backends/memory-elastic.ts:427-445": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
       "packages/memory/src/backends/memory-elastic.ts:479-526": [{ "text": "async indexVectors(): Promise<number> {", "sha": "cd88a9170b20" }],
       "packages/memory/src/backends/memory-elastic.ts:532-591": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "1ef5f5c2a9ac" }],
-      "packages/memory/src/stores/memory.ts:10504-10512": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:5799-5825": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/stores/memory.ts:10511-10519": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:5786-5788": [{ "text": "const CONTEXT_PACK_HEADER = \"Memory context:\";", "sha": "45289caa8e74" }],
+      "packages/memory/src/stores/memory.ts:6304-6305": [{ "text": "const memoryHeader = resolvedFacts === undefined ? CONTEXT_PACK_MEMORY_HEADER : CONTEXT_PACK_MEMORY_HEADER_RESOLVED, memories = rows.length === 0 ? \"\" : [memoryHeader, ...(times ? [ordered.conflict ? MEMORY_RECORD_TIMES_LINE : MEMORY_RECORD_TIMES_DATES_LINE] : []), ...rows].join(\"\\n\");", "sha": "ccd31508b53d" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

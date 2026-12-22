@@ -126,13 +126,13 @@
         },
         {
           "name": "shell",
-          "description": "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+          "description": "Run a full POSIX shell command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
           "inputSchema": {
             "type": "object",
             "properties": {
               "command": {
                 "type": "string",
-                "description": "The bash command line to run (evaluated by `bash -lc`)."
+                "description": "The POSIX shell command line to run (evaluated with -lc)."
               },
               "cwd": {
                 "type": "string",
@@ -356,13 +356,13 @@
         },
         {
           "name": "shell",
-          "description": "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+          "description": "Run a full POSIX shell command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
           "inputSchema": {
             "type": "object",
             "properties": {
               "command": {
                 "type": "string",
-                "description": "The bash command line to run (evaluated by `bash -lc`)."
+                "description": "The POSIX shell command line to run (evaluated with -lc)."
               },
               "cwd": {
                 "type": "string",
@@ -608,13 +608,13 @@
         },
         {
           "name": "shell",
-          "description": "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+          "description": "Run a full POSIX shell command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
           "inputSchema": {
             "type": "object",
             "properties": {
               "command": {
                 "type": "string",
-                "description": "The bash command line to run (evaluated by `bash -lc`)."
+                "description": "The POSIX shell command line to run (evaluated with -lc)."
               },
               "cwd": {
                 "type": "string",

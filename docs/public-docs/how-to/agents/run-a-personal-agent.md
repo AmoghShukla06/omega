@@ -139,7 +139,8 @@ omega personal start: exit 1
 - **`createCorePersonalTools(options)`** takes output caps, a default command timeout, and the approval policy of the terminal, file writes and file deletes. It also takes a `permissionController` with `permissionEnforcement`, `enableViewImage`, and `terminalExecShellLines`, which is `refuse` by default: a whole shell line in `command` is refused, not run through a shell. [Built-in toolkit](../../integrations/tools/built-in-toolkit.md) documents every field.
 - **`builtInPersonalToolManifest()`** lists ten tool groups with their permissions, evidence and approval rules. Files, terminal and browser are `ready`; desktop is `adapter-required`, its `computer_*` tools coming from `@omega/computer-use-provider`, which is not published in this release, and its connector, `tool.desktop-control`, is in `createPersonalAgentKit`'s default connectors; clipboard, notifications, productivity, shell sessions, media capture and devices are `planned`, with no tools behind them in this release. `listBuiltInPersonalTools({ status, surface, connectorId, tool })` filters the list.
 - **`omega personal health`** reads `--state` (default `.omega/personal-process.json`) and `--id`, and takes `--stale-ms` (30000), `--no-probe` to skip the server check, `--service`, `--require-service` and `--json`. It exits 1 when unhealthy, and also when degraded with `--fail-on-degraded`.
-- **`omega personal recover`** prints a recovery plan from the same checks; `--apply` applies it, and `--install-service` and `--activate-service` add the service steps.
+- **`omega personal recover`** prints a recovery plan from the same checks; `--apply` applies only public recovery steps. The public CLI refuses `--install-service` and `--activate-service` because it does not ship the personal supervisor.
+- **`omega personal service uninstall`** removes a service artifact left by hosted personal-service use; add `--activate` to unload or disable it before removal.
 - **`omega personal status`** prints the latest record, and **`omega personal stop`** asks it to stop, with `--reason`.
 
 ## The `/offload` handoff queue
@@ -150,7 +151,7 @@ Nothing drains the queue: the schedule daemon has a hook for it, and neither the
 
 <details><summary>Source</summary>
 
-The personal tools and their approval policies (`packages/core/src/personal-tools.ts:146-355`, `:449-1259`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5387-5413`) and the health flags and exit code (`:5290-5299`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5569-5591`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:520-579`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:9-28`); the drain hook no build supplies (`packages/cli/src/schedule-daemon.ts:188-193`).
+The personal tools and their approval policies (`packages/core/src/personal-tools.ts:149-358`, `:451-1268`); the process controller and stores (`packages/core/src/personal-process.ts:141-440`); the commands and the refusal (`packages/cli/src/cli-main.ts:5397-5423`) and the health flags and exit code (`:5290-5299`); the recovery plan and its note about the Future AGI cloud (`packages/cli/src/personal-recovery.ts:30-86`, `packages/cli/src/cli-main.ts:5582-5604`); `/offload`, its preview and confirm (`packages/cli/src/chat/session-lifecycle-surface.ts:528-587`) and the signed queue (`packages/cli/src/chat/session-handoff.ts:9-28`); the drain hook no build supplies (`packages/cli/src/schedule-daemon.ts:188-193`).
 
 </details>
 

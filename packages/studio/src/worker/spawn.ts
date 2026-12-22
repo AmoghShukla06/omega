@@ -167,6 +167,17 @@ export interface StudioSpawnedWorker {
 }
 
 const INSPECT_FLAG = /^--(inspect|inspect-brk|inspect-wait|inspect-port|debug-port)(=|$)/;
+
+/**
+ * Worker code runs as this user, so it can signal this host. SIGUSR1 would open Node's inspector on loopback and let it
+ * run code here, with what only the host holds (managed credentials, serve tokens). The host takes the signal instead,
+ * from before its first worker starts; `--inspect` at launch still opens the inspector. Windows has no SIGUSR1.
+ */
+function ignoreInspectorSignal(): void {
+  if (process.platform !== "win32" && !process.listeners("SIGUSR1").includes(inspectorSignalIgnored)) process.on("SIGUSR1", inspectorSignalIgnored);
+}
+
+function inspectorSignalIgnored(): void {}
 const REAP_MS = 5_000;
 /** Stands in for the project of an observed start revoked after ready: no load was sent. Never published (the host is stopped). */
 const REVOKED_UNLOADED_PROJECT: StudioWorkerProject = Object.freeze({
@@ -281,6 +292,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
   const permit = permitLaunch(snapshot);
   // Check and fork in one synchronous step: nothing can revoke this generation between them.
   consumeLaunchPermit(permit, snapshot, signal, host.stage);
+  ignoreInspectorSignal();
   const child = forkOwnScript(import.meta.url, installed.bootstrapRealpath, snapshot.args, {
     execArgv: [...snapshot.execArgv], env: snapshot.env as NodeJS.ProcessEnv, stdio: [...snapshot.stdio], serialization: "json"
   });

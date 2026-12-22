@@ -175,7 +175,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:243-255`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10628-10631`, `packages/memory/src/stores/memory.ts:6273-6279`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9653-9729`). This store delegates to the Elasticsearch backend, which loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-opensearch.ts:162-181`, `packages/memory/src/backends/memory-elastic.ts:427-445`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:1097-1101`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:243-255`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11108`, `packages/memory/src/stores/memory.ts:6308-6315`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:10078-10141`, `packages/core/src/runtime.ts:12305-12317`). This store delegates to the Elasticsearch backend, which loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-opensearch.ts:173-192`, `packages/memory/src/backends/memory-elastic.ts:427-445`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -227,7 +227,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-elastic.ts:380-382`, and `putExact` is `packages/memory/src/backends/memory-elastic.ts:386-394`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:11121-11129`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-elastic.ts:380-382`, and `putExact` is `packages/memory/src/backends/memory-elastic.ts:386-394`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:11128-11136`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:285-294`).
 
 </details>
 
@@ -268,7 +268,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-opensearch.ts:132-149`, `packages/memory/src/backends/memory-elastic.ts:380-382`, `packages/memory/src/backends/memory-elastic.ts:427-445`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-opensearch.ts:132-149`, `packages/memory/src/backends/memory-elastic.ts:380-382`, `packages/memory/src/backends/memory-elastic.ts:427-445`.
 
 </details>
 

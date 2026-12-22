@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/58-governed-self-improvement/README.md": {
-      "packages/cli/src/cli-main.ts:2210-2235": [{ "text": "/** The object-shape checks `assertAgentWorkflow` makes before it validates the graph, plus each node's and edge's (workflowElementShapeIssues), as issues. */", "sha": "6f80cdcb8cda" }],
-      "packages/cli/src/cli-main.ts:2240-2244": [{ "text": "issues,", "sha": "f187dbb07ef9" }],
-      "packages/cli/src/cli-main.ts:6118-6122": [{ "text": "runtime,", "sha": "8368c050aecb" }],
-      "packages/cli/src/cli-main.ts:6169-6173": [{ "text": "* the first empty poll (timeout 0), and `--watch` keeps polling until `--max-runs` is reached or the", "sha": "a48b162fcbdf" }],
-      "packages/cli/src/cli-main.ts:6220-6224": [{ "text": "", "sha": "0b0676533715" }],
+      "packages/cli/src/cli-main.ts:2220-2245": [{ "text": "/** The object-shape checks `assertAgentWorkflow` makes before it validates the graph, plus each node's and edge's (workflowElementShapeIssues), as issues. */", "sha": "6f80cdcb8cda" }],
+      "packages/cli/src/cli-main.ts:2250-2254": [{ "text": "issues,", "sha": "f187dbb07ef9" }],
+      "packages/cli/src/cli-main.ts:6143-6147": [{ "text": "runtime,", "sha": "8368c050aecb" }],
+      "packages/cli/src/cli-main.ts:6194-6198": [{ "text": "* the first empty poll (timeout 0), and `--watch` keeps polling until `--max-runs` is reached or the", "sha": "a48b162fcbdf" }],
+      "packages/cli/src/cli-main.ts:6245-6249": [{ "text": "", "sha": "0b0676533715" }],
       "packages/cli/src/eval-registry-store.ts:55-69": [{ "text": "if (!args.includes(\"--record-run\")) {", "sha": "8867d7196784" }],
       "packages/cli/src/learn-command.ts:151-193": [{ "text": "async function readResultsFile(filePath: string, io: LearnCommandIo): Promise<Record<string, OmegaHoldoutResult> | undefined> {", "sha": "c8b0322a7133" }],
       "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],
@@ -30,7 +30,7 @@
       "packages/core/src/learning.ts:6030-6041": [{ "text": "if (event.kind === \"tool.finished\") {", "sha": "3fc6f540be02" }],
       "packages/core/src/learning.ts:6748-6758": [{ "text": "function learningArtifactGates(item: LearningItem, risk: LearningArtifactRisk, evidenceRefs: readonly string[]): string[] {", "sha": "2700d64e1916" }],
       "packages/core/src/runtime-tool-result-screen.ts:56-61": [{ "text": "*/", "sha": "b0265f63cdc8" }],
-      "packages/core/src/runtime.ts:8547-8557": [{ "text": "};", "sha": "13cc0f424f2b" }]
+      "packages/core/src/runtime.ts:8566-8576": [{ "text": "};", "sha": "13cc0f424f2b" }]
     }
   }
 }

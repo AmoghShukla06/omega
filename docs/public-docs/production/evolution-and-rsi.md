@@ -712,7 +712,7 @@ branches: desk-g1-0, desk-g2-1, desk-g2-2, main
 
 <details><summary>Source</summary>
 
-Fork, verify in the child worktree, drop, commit (`packages/core/src/git-branch-store.ts:102-163`). The child's genome includes every added trait (`packages/core/src/evolutionary-branch-population.ts:160-166`).
+Fork, verify in the child worktree, drop, commit (`packages/core/src/git-branch-store.ts:102-165`). The child's genome includes every added trait (`packages/core/src/evolutionary-branch-population.ts:160-166`).
 
 </details>
 
@@ -1071,7 +1071,7 @@ The deny list, the default-deny directory rule and its editable list (`rsi/compo
 
 <details><summary>Source</summary>
 
-`packages/core/src/recursive-source-improvement.ts:121-125`, `packages/core/src/recursive-source-improvement.ts:229-233`, `packages/core/src/recursive-source-improvement.ts:271-289`, `packages/core/src/quality-gated-evaluator.ts:208-256`, `packages/core/src/distributed-rsi.ts:142-177`, `packages/core/src/remote-model-pool.ts:54-64`, `packages/core/src/recombination.ts:65-87`, `packages/core/src/lineage-dag.ts:79-91`, `packages/core/src/git-branch-store.ts:125-150`, `packages/core/src/consciousness-schema.ts:64-83`, `packages/core/src/bayesian-population-improvement.ts:264-267`.
+`packages/core/src/recursive-source-improvement.ts:121-125`, `packages/core/src/recursive-source-improvement.ts:229-233`, `packages/core/src/recursive-source-improvement.ts:271-289`, `packages/core/src/quality-gated-evaluator.ts:208-256`, `packages/core/src/distributed-rsi.ts:142-177`, `packages/core/src/remote-model-pool.ts:54-64`, `packages/core/src/recombination.ts:65-87`, `packages/core/src/lineage-dag.ts:79-91`, `packages/core/src/git-branch-store.ts:127-152`, `packages/core/src/consciousness-schema.ts:64-83`, `packages/core/src/bayesian-population-improvement.ts:264-267`.
 
 </details>
 
@@ -1095,7 +1095,7 @@ The deny list, the default-deny directory rule and its editable list (`rsi/compo
 
 <details><summary>Source</summary>
 
-`packages/core/src/distributed-rsi.ts:71-74`, `packages/core/src/distributed-rsi.ts:144-147`, `packages/core/src/distributed-rsi.ts:163`, `packages/core/src/remote-model-pool.ts:27-33`, `packages/core/src/multi-goal-rsi.ts:335-337`, `packages/core/src/model-evolution.ts:150-166`, `packages/core/src/recursive-source-improvement.ts:215-227`, `packages/core/src/quality-gated-evaluator.ts:245-250`, `packages/core/src/git-branch-store.ts:103`, `packages/core/src/git-branch-store.ts:121`, `packages/core/src/evolutionary-branch-population.ts:160-166`, `packages/core/src/evolutionary-branch-population.ts:182-189`, `packages/core/src/consciousness-schema.ts:50-57`, `packages/core/src/remote-capability-plane.ts:87-90`, `packages/core/src/remote-capability-plane.ts:313-319`, `packages/core/src/remote-capability-registry.ts:78-83`, `packages/core/src/remote-capability-registry.ts:289-295`, `packages/core/src/rsi-goal-runtime.ts:86-99`.
+`packages/core/src/distributed-rsi.ts:71-74`, `packages/core/src/distributed-rsi.ts:144-147`, `packages/core/src/distributed-rsi.ts:163`, `packages/core/src/remote-model-pool.ts:27-33`, `packages/core/src/multi-goal-rsi.ts:335-337`, `packages/core/src/model-evolution.ts:150-166`, `packages/core/src/recursive-source-improvement.ts:215-227`, `packages/core/src/quality-gated-evaluator.ts:245-250`, `packages/core/src/git-branch-store.ts:103`, `packages/core/src/git-branch-store.ts:123`, `packages/core/src/evolutionary-branch-population.ts:160-166`, `packages/core/src/evolutionary-branch-population.ts:182-189`, `packages/core/src/consciousness-schema.ts:50-57`, `packages/core/src/remote-capability-plane.ts:87-90`, `packages/core/src/remote-capability-plane.ts:313-319`, `packages/core/src/remote-capability-registry.ts:78-83`, `packages/core/src/remote-capability-registry.ts:289-295`, `packages/core/src/rsi-goal-runtime.ts:86-99`.
 
 </details>
 

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/deploy/langgraph-json.md": {
       "packages/agent-server/src/deploy/bundle.test.ts:140-152": [{ "text": "it.each([", "sha": "e4e2f32266a0" }],
-      "packages/agent-server/src/deploy/bundle.ts:159-184": [{ "text": "(parts.length > 0 && (fileExclusion(parts.at(-1)!) !== undefined || directoryExclusion(parts.at(-1)!) !== undefined));", "sha": "be64066a0f97" }],
-      "packages/agent-server/src/deploy/bundle.ts:340-341": [{ "text": "const stat = lstatSync(full);", "sha": "612e84c523a6" }],
+      "packages/agent-server/src/deploy/bundle.ts:138-163": [{ "text": "(parts.length > 0 && (fileExclusion(parts.at(-1)!) !== undefined || directoryExclusion(parts.at(-1)!) !== undefined));", "sha": "be64066a0f97" }],
+      "packages/agent-server/src/deploy/bundle.ts:358-359": [{ "text": "const stat = lstatSync(full);", "sha": "612e84c523a6" }],
       "packages/agent-server/src/deploy/project-check.ts:117-118": [{ "text": "for (const declaration of source.declarations) {", "sha": "0575d76419ad" }],
       "packages/agent-server/src/deploy/project-check.ts:146": [{ "text": "if (problems.length > 0) throw withProjectCause(new DeployProjectError(problems), refusalCause);", "sha": "b10981047d1b" }],
       "packages/agent-server/src/deploy/project-check.ts:165-179": [{ "text": "function checkLocalLangGraphEnv(root: string): void {", "sha": "43cbd28fa40e" }],
@@ -42,7 +42,7 @@
       "packages/studio-protocol/src/manifest.ts:204-229": [{ "text": "return {", "sha": "291979325464" }],
       "packages/studio-protocol/src/manifest.ts:216-229": [{ "text": "/** Checks a foreign source's relative-path syntax, without resolving the path on disk. */", "sha": "b54b54eb66e4" }],
       "packages/studio-ui/src/gen-ui/GenUiFrame.tsx:1-167": [{ "text": "// One generative UI message, drawn in a sandboxed frame. The entry's component bundle is fetched with Studio's", "sha": "342c0b40d476" }],
-      "packages/studio/src/boundary/protected-project-loader.ts:474-486": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "a97bd1f7021d" }],
+      "packages/studio/src/boundary/protected-project-loader.ts:478-490": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "a97bd1f7021d" }],
       "packages/studio/src/index.ts:53": [{ "text": "export { importedLangGraphAuth, readForeignSources, type ForeignSources, type ForeignGraphDescriptor, type LangGraphAuthSelection } from \"./project/foreign-sources.js\";", "sha": "c03d32c75c4c" }],
       "packages/studio/src/langgraph/config.ts:10-22": [{ "text": "const UNSUPPORTED_REASONS: Readonly<Record<string, string>> = {", "sha": "04f9f2c05584" }],
       "packages/studio/src/langgraph/config.ts:138-141": [{ "text": "case \"ui\":", "sha": "7ffbee021190" }],
