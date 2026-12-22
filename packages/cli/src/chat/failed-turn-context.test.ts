@@ -3,12 +3,20 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FAILED_TURN_NOTE, restoreTranscript } from "./session-controls.js";
 import { createFailedTurnRecord, failedTurnMessage } from "./turn-checkpoint.js";
-import { cleanSessionSaveFixtures, openWindow, runLineChat, savedTranscripts, ScriptedModel, sessionWorkspace } from "./session-save-fixture.test-helper.js";
+import {
+  cleanSessionSaveFixtures,
+  openWindow,
+  runLineChat,
+  savedTranscripts,
+  ScriptedModel,
+  sessionWorkspace,
+} from "./session-save-fixture.test-helper.js";
 
 afterEach(cleanSessionSaveFixtures);
 
-const BODY = "Model provider fixture failed: 503 {\"error\":{\"message\":\"upstream detail MARKER-1\"}}";
-const failsOnce = () => new ScriptedModel((_request, call) => (call === 1 ? new Error(BODY) : "second answer"));
+const BODY = 'Model provider fixture failed: 503 {"error":{"message":"upstream detail MARKER-1"}}';
+const failsOnce = () =>
+  new ScriptedModel((_request, call) => (call === 1 ? new Error(BODY) : "second answer"));
 
 describe("a failed turn in the conversation", () => {
   it("the next request says the turn failed, without the provider's error text", async () => {
@@ -38,34 +46,66 @@ describe("a failed turn in the conversation", () => {
     const card = live.seen.messages.find((message) => message.text.includes("TUI-TURN-001"))!.text;
     await live.controller.shutdown?.();
     const { sessionId } = savedTranscripts(workspace)[0]!;
-    const resumed = await openWindow(workspace, new ScriptedModel(() => "ok"), ["--session", sessionId]);
-    await vi.waitFor(() => expect(resumed.seen.messages.filter((message) => message.text === card && message.role === "system")).toHaveLength(1));
-    expect(resumed.seen.messages.map((message) => message.text).join("\n")).not.toContain("MARKER-1");
+    const resumed = await openWindow(workspace, new ScriptedModel(() => "ok"), [
+      "--session",
+      sessionId,
+    ]);
+    await vi.waitFor(() =>
+      expect(
+        resumed.seen.messages.filter(
+          (message) => message.text === card && message.role === "system",
+        ),
+      ).toHaveLength(1),
+    );
+    expect(resumed.seen.messages.map((message) => message.text).join("\n")).not.toContain(
+      "MARKER-1",
+    );
   });
 
   it("the next request says what had run and what the independent check objected to", async () => {
     const record = await createFailedTurnRecord({
       error: new Error("fetch failed"),
       toolResults: [
-        { id: "c1", name: "shell", ok: true, content: { exitCode: 1, stdout: "# pass 1\n# fail 1", stderr: "" } },
-        { id: "c2", name: "edit_file", ok: true, content: "edited" }
+        {
+          id: "c1",
+          name: "shell",
+          ok: true,
+          content: { exitCode: 1, stdout: "# pass 1\n# fail 1", stderr: "" },
+        },
+        { id: "c2", name: "edit_file", ok: true, content: "edited" },
       ],
       traceEvents: [
-        { kind: "model.adversarial_verify.refuted", data: { refutation: "the discount test still fails" } },
-        { kind: "model.completed", data: {} }
-      ] as never
+        {
+          kind: "model.adversarial_verify.refuted",
+          data: { refutation: "the discount test still fails" },
+        },
+        { kind: "model.completed", data: {} },
+      ] as never,
     });
     const { content } = failedTurnMessage(record);
     expect(content).toContain('- shell: exit code 1; output ends "# pass 1\\n# fail 1"');
     expect(content).toContain("- edit_file: ok");
-    expect(content).toContain("An independent check objected to the work, and nothing has settled that yet: the discount test still fails");
+    expect(content).toContain(
+      "An independent check objected to the work, and nothing has settled that yet: the discount test still fails",
+    );
     expect(content).not.toContain("fetch failed");
   });
 
   it("an objection a later check settled, or a check that could not run, is not carried over", async () => {
-    const refuted = { kind: "model.adversarial_verify.refuted", data: { refutation: "still fails" } };
-    const settled = await createFailedTurnRecord({ error: "x", traceEvents: [refuted, { kind: "model.adversarial_verify.accepted", data: {} }] as never });
-    const unavailable = await createFailedTurnRecord({ error: "x", traceEvents: [{ ...refuted, data: { ...refuted.data, unavailableCapability: "verifier_judgement" } }] as never });
+    const refuted = {
+      kind: "model.adversarial_verify.refuted",
+      data: { refutation: "still fails" },
+    };
+    const settled = await createFailedTurnRecord({
+      error: "x",
+      traceEvents: [refuted, { kind: "model.adversarial_verify.accepted", data: {} }] as never,
+    });
+    const unavailable = await createFailedTurnRecord({
+      error: "x",
+      traceEvents: [
+        { ...refuted, data: { ...refuted.data, unavailableCapability: "verifier_judgement" } },
+      ] as never,
+    });
     expect(settled.objection).toBeUndefined();
     expect(unavailable.objection).toBeUndefined();
   });
@@ -74,7 +114,12 @@ describe("a failed turn in the conversation", () => {
     const workspace = sessionWorkspace();
     writeFileSync(path.join(workspace, "notes.txt"), "hello notes");
     const model = new ScriptedModel((_request, call) =>
-      call === 1 ? { content: "", toolCalls: [{ id: "c1", name: "list_files", arguments: {} }] } : call === 2 ? new Error("fetch failed") : "ok");
+      call === 1
+        ? { content: "", toolCalls: [{ id: "c1", name: "list_files", arguments: {} }] }
+        : call === 2
+          ? new Error("fetch failed")
+          : "ok",
+    );
     const window = await openWindow(workspace, model);
     await window.ask("look at the files");
     await window.ask("continue");
@@ -82,9 +127,22 @@ describe("a failed turn in the conversation", () => {
   });
 
   it("a record from an older release is read the same way", () => {
-    const failedTurn = { protocol: "omega-chat-failed-turn/v1", version: 1, partialText: "half", error: BODY, toolCalls: [], toolResults: [], outputs: [] };
-    const read = (content: string) => restoreTranscript({ metadata: { transcript: [{ role: "assistant", content, failedTurn }] } } as never)[0]!.content;
+    const failedTurn = {
+      protocol: "omega-chat-failed-turn/v1",
+      version: 1,
+      partialText: "half",
+      error: BODY,
+      toolCalls: [],
+      toolResults: [],
+      outputs: [],
+    };
+    const read = (content: string) =>
+      restoreTranscript({
+        metadata: { transcript: [{ role: "assistant", content, failedTurn }] },
+      } as never)[0]!.content;
     expect(read(`Turn failed: ${BODY}`)).toBe(FAILED_TURN_NOTE);
-    expect(read(`Turn failed: ${BODY}\n\nPartial answer:\nhalf`)).toBe(`${FAILED_TURN_NOTE}\n\nPartial answer:\nhalf`);
+    expect(read(`Turn failed: ${BODY}\n\nPartial answer:\nhalf`)).toBe(
+      `${FAILED_TURN_NOTE}\n\nPartial answer:\nhalf`,
+    );
   });
 });

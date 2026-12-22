@@ -13,7 +13,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
-  type ModelStreamEvent
+  type ModelStreamEvent,
 } from "@omega/core";
 import { vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
@@ -35,13 +35,23 @@ export class ScriptedModel implements ModelProvider {
   verdict = "VERDICT: CORRECT";
   constructor(
     private readonly answer: (request: ModelRequest, call: number) => Reply | Promise<Reply>,
-    readonly id = "fixture"
+    readonly id = "fixture",
   ) {}
 
   private async respond(request: ModelRequest): Promise<ModelResponse> {
     const text = JSON.stringify(request.messages);
     if (text.toLowerCase().includes("verification-contract extractor")) {
-      return { content: JSON.stringify({ deliverables: [], statedCheck: null, properties: [], sizeLimits: [], requiredMechanisms: [], mechanismGroundings: [], examples: [] }) };
+      return {
+        content: JSON.stringify({
+          deliverables: [],
+          statedCheck: null,
+          properties: [],
+          sizeLimits: [],
+          requiredMechanisms: [],
+          mechanismGroundings: [],
+          examples: [],
+        }),
+      };
     }
     if (request.agent.id === "chat-model-skeptic-verifier" || text.includes("VERDICT:")) {
       this.skepticRequests += 1;
@@ -59,7 +69,8 @@ export class ScriptedModel implements ModelProvider {
 
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const response = await this.respond(request);
-    if (typeof response.content === "string" && response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
+    if (typeof response.content === "string" && response.content.length > 0)
+      yield { kind: "model.stream.delta", content: response.content };
     yield { kind: "model.stream.completed", response };
   }
 
@@ -94,13 +105,27 @@ export async function cleanSessionSaveFixtures(): Promise<void> {
 }
 
 /** The saved transcript rows of every record in the workspace's default store. */
-export function savedTranscripts(workspace: string): { readonly sessionId: string; readonly rows: Record<string, unknown>[]; readonly metadata: Record<string, unknown> }[] {
+export function savedTranscripts(workspace: string): {
+  readonly sessionId: string;
+  readonly rows: Record<string, unknown>[];
+  readonly metadata: Record<string, unknown>;
+}[] {
   const dir = path.join(workspace, ".omega", "chat-sessions.v2", "records");
   let files: string[];
-  try { files = readdirSync(dir).filter((name) => name.endsWith(".json")); } catch { return []; }
+  try {
+    files = readdirSync(dir).filter((name) => name.endsWith(".json"));
+  } catch {
+    return [];
+  }
   return files.map((file) => {
-    const record = JSON.parse(readFileSync(path.join(dir, file), "utf8")) as { metadata: Record<string, unknown> };
-    return { sessionId: String(record.metadata.chatSessionId), rows: record.metadata.transcript as Record<string, unknown>[], metadata: record.metadata };
+    const record = JSON.parse(readFileSync(path.join(dir, file), "utf8")) as {
+      metadata: Record<string, unknown>;
+    };
+    return {
+      sessionId: String(record.metadata.chatSessionId),
+      rows: record.metadata.transcript as Record<string, unknown>[],
+      metadata: record.metadata,
+    };
   });
 }
 
@@ -115,17 +140,29 @@ export async function runLineChat(
   model: ModelProvider,
   lines: readonly string[] | AsyncIterable<string>,
   args: readonly string[] = [],
-  memory: MemoryStore = new InMemoryMemoryStore()
+  memory: MemoryStore = new InMemoryMemoryStore(),
 ): Promise<{ readonly code: number; readonly out: string }> {
   let out = "";
-  const code = await chatCommand(["--no-learning", "--model", "fixture", "--max-retries", "0", ...args], {
-    workspace,
-    isTty: false,
-    provider: model,
-    memory,
-    stdout: { write: (text: string) => { out += text; return true; } },
-    stdin: Array.isArray(lines) ? (async function* () { for (const line of lines) yield `${line}\n`; })() : lines as AsyncIterable<string>
-  });
+  const code = await chatCommand(
+    ["--no-learning", "--model", "fixture", "--max-retries", "0", ...args],
+    {
+      workspace,
+      isTty: false,
+      provider: model,
+      memory,
+      stdout: {
+        write: (text: string) => {
+          out += text;
+          return true;
+        },
+      },
+      stdin: Array.isArray(lines)
+        ? (async function* () {
+            for (const line of lines) yield `${line}\n`;
+          })()
+        : (lines as AsyncIterable<string>),
+    },
+  );
   return { code, out };
 }
 
@@ -134,16 +171,30 @@ export async function openWindow(
   workspace: string,
   model: ModelProvider,
   args: readonly string[] = [],
-  memory: MemoryStore = new InMemoryMemoryStore()
-): Promise<{ readonly controller: ChatTuiController; readonly seen: SettleCollector; ask(text: string): Promise<void> }> {
+  memory: MemoryStore = new InMemoryMemoryStore(),
+): Promise<{
+  readonly controller: ChatTuiController;
+  readonly seen: SettleCollector;
+  ask(text: string): Promise<void>;
+}> {
   const controller = createLiveTuiController({
     io: { provider: model, memory, workspace },
-    args: ["--model", "fixture", "--no-society-auto", "--no-learning", "--max-retries", "0", ...args],
-    workspaceRoot: workspace
+    args: [
+      "--model",
+      "fixture",
+      "--no-society-auto",
+      "--no-learning",
+      "--max-retries",
+      "0",
+      ...args,
+    ],
+    workspaceRoot: workspace,
   });
   controllers.push(controller);
   const seen = collector();
-  seen.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
+  seen.handlers.onApproval = (request) => {
+    controller.resolveApproval(request.id, "once");
+  };
   await controller.start(seen.handlers);
   return {
     controller,
@@ -151,13 +202,20 @@ export async function openWindow(
     async ask(text) {
       const settled = seen.status.filter((status) => status.settledTurn === true).length;
       controller.submit(text);
-      await vi.waitFor(() => {
-        if (seen.status.filter((status) => status.settledTurn === true).length <= settled) throw new Error(`"${text}" has not settled`);
-      }, { timeout: 20_000 });
-    }
+      await vi.waitFor(
+        () => {
+          if (seen.status.filter((status) => status.settledTurn === true).length <= settled)
+            throw new Error(`"${text}" has not settled`);
+        },
+        { timeout: 20_000 },
+      );
+    },
   };
 }
 
 /** Every line the window printed itself (not the model's or the user's words). */
 export const printed = (seen: SettleCollector): string =>
-  seen.messages.filter((message) => message.role === "system").map((message) => message.text).join("\n");
+  seen.messages
+    .filter((message) => message.role === "system")
+    .map((message) => message.text)
+    .join("\n");

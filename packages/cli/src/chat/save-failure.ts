@@ -6,7 +6,10 @@
  */
 import type { DurableRunStore } from "@omega/core";
 import { ownField } from "../own-fields.js";
-import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import {
+  replaceControlCharsWithSpaces,
+  sanitizeExternalTerminalText,
+} from "./terminal-text-sanitizer.js";
 
 const CAUSE_BY_CODE: ReadonlyMap<string, string> = new Map([
   ["EACCES", "permission denied"],
@@ -14,11 +17,12 @@ const CAUSE_BY_CODE: ReadonlyMap<string, string> = new Map([
   ["EROFS", "read-only file system"],
   ["ENOSPC", "no space left on the disk"],
   ["EDQUOT", "disk quota reached"],
-  ["ENOTDIR", "a file is in the way of the folder"]
+  ["ENOTDIR", "a file is in the way of the folder"],
 ]);
 
 /** The flag that moves the session records out of a folder Omega cannot write to. */
-const SESSION_STORE_FIX = "Restart with --session-store <file> in a folder you can write to, to keep the chat.";
+const SESSION_STORE_FIX =
+  "Restart with --session-store <file> in a folder you can write to, to keep the chat.";
 
 /**
  * `permission denied (EACCES) at /work/.omega`, or `write failed` when the error names no system code. A string is the
@@ -36,9 +40,10 @@ export function saveFailureReason(error: unknown): string {
     failedPath = Object.getOwnPropertyDescriptor(error, "path")?.value;
   }
   if (typeof code !== "string" || !/^E[A-Z]{3,}$/u.test(code)) return "write failed";
-  const where = typeof failedPath === "string" && failedPath.length > 0
-    ? ` at ${replaceControlCharsWithSpaces(sanitizeExternalTerminalText(failedPath))}`
-    : "";
+  const where =
+    typeof failedPath === "string" && failedPath.length > 0
+      ? ` at ${replaceControlCharsWithSpaces(sanitizeExternalTerminalText(failedPath))}`
+      : "";
   return `${CAUSE_BY_CODE.get(code) ?? "write failed"} (${code})${where}`;
 }
 
@@ -47,7 +52,11 @@ const unavailableStores = new WeakMap<DurableRunStore, string>();
 const unsavedRecords = new Map<string, string>();
 
 /** Remember why this store could not hold the session's record, so every surface can say it before the first turn. */
-export function noteSessionStoreUnavailable(store: DurableRunStore, recordId: string, error: unknown): void {
+export function noteSessionStoreUnavailable(
+  store: DurableRunStore,
+  recordId: string,
+  error: unknown,
+): void {
   const reason = saveFailureReason(error);
   unavailableStores.set(store, reason);
   unsavedRecords.set(recordId, reason);
@@ -75,8 +84,12 @@ export function sessionNotSavedNotice(reason: string): string {
 /** The words after `not saved to ...:`; a busy store or project keeps its own wording at the caller. */
 export function memoryWriteFailureReason(events: readonly { readonly data: unknown }[]): string {
   const errors = events.map((event) =>
-    event.data !== null && typeof event.data === "object" ? String(ownField(event.data as { error?: unknown }, "error") ?? "") : "");
-  if (errors.some((error) => /lock|lease|busy/iu.test(error) && !/\bE[A-Z]{3,}: /u.test(error))) return "the project is busy";
+    event.data !== null && typeof event.data === "object"
+      ? String(ownField(event.data as { error?: unknown }, "error") ?? "")
+      : "",
+  );
+  if (errors.some((error) => /lock|lease|busy/iu.test(error) && !/\bE[A-Z]{3,}: /u.test(error)))
+    return "the project is busy";
   const reasons = errors.map((error) => saveFailureReason(error));
   return reasons.find((reason) => reason !== "write failed") ?? "write failed";
 }

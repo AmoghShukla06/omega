@@ -14,11 +14,14 @@ export interface ChatSessionRoute {
 }
 
 export function sessionRouteMetadata(route: ChatSessionRoute | undefined): JsonObject {
-  return route === undefined ? {} : { [CHAT_ROUTE_METADATA_KEY]: { provider: route.provider, model: route.model } };
+  return route === undefined
+    ? {}
+    : { [CHAT_ROUTE_METADATA_KEY]: { provider: route.provider, model: route.model } };
 }
 
 export function savedSessionRoute(record: DurableRunRecord): ChatSessionRoute | undefined {
-  const raw = record.metadata === undefined ? undefined : ownField(record.metadata, CHAT_ROUTE_METADATA_KEY);
+  const raw =
+    record.metadata === undefined ? undefined : ownField(record.metadata, CHAT_ROUTE_METADATA_KEY);
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const provider = routeId(ownField(raw as JsonObject, "provider"));
   const model = routeId(ownField(raw as JsonObject, "model"));
@@ -26,7 +29,9 @@ export function savedSessionRoute(record: DurableRunRecord): ChatSessionRoute | 
 }
 
 const routeId = (value: unknown): string | undefined =>
-  typeof value === "string" && /^[\w./:@+=~-]+$/u.test(value) && value.length <= ROUTE_ID_MAX_CHARS ? value : undefined;
+  typeof value === "string" && /^[\w./:@+=~-]+$/u.test(value) && value.length <= ROUTE_ID_MAX_CHARS
+    ? value
+    : undefined;
 
 const routeName = ({ provider, model }: ChatSessionRoute): string =>
   model === provider || model.startsWith(`${provider}/`) ? model : `${provider}/${model}`;
@@ -35,8 +40,16 @@ const routeName = ({ provider, model }: ChatSessionRoute): string =>
  * Said when a session reopens on another provider or model than its last message went to; undefined when nothing
  * changed. The offline echo sends nothing, so there the line says only what the session needs.
  */
-export function sessionRouteChangeNote(saved: ChatSessionRoute | undefined, current: ChatSessionRoute): string | undefined {
-  if (saved === undefined || saved.provider === "echo" || (saved.provider === current.provider && saved.model === current.model)) return undefined;
+export function sessionRouteChangeNote(
+  saved: ChatSessionRoute | undefined,
+  current: ChatSessionRoute,
+): string | undefined {
+  if (
+    saved === undefined ||
+    saved.provider === "echo" ||
+    (saved.provider === current.provider && saved.model === current.model)
+  )
+    return undefined;
   return current.provider === "echo"
     ? `This session last ran on ${routeName(saved)}, and this chat has no model connected. To use it again: /model ${routeName(saved)}. If you removed that provider, add it first: omega providers add.`
     : `This session last ran on ${routeName(saved)}. Your next message sends its history to ${routeName(current)}. To go back first: /model ${routeName(saved)}.`;
