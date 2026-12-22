@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { LocalSandbox } from "@omega/core";
+import { LocalSandbox, resolveSandboxShellConfinement } from "@omega/core";
 import { chatSandboxPolicy } from "../chat/sandbox-policy.js";
 import { extractRunnableBlock, createExecutionVerifier, classifyVerdict, type VerifierSandbox } from "./execution-verifier.js";
 
@@ -202,4 +202,24 @@ describe("classifyVerdict with the verified flag", () => {
   it("an ok verdict flagged verified:false is unverifiable, never passed", () => {
     expect(classifyVerdict({ ok: true, verified: false } as never)).toBe("unverifiable");
   });
+});
+
+// Linux: Landlock keeps a python answer's writes in its folder, so the opt-in runs it, also where the host cannot make the
+// mount namespace that `confineShell: "required"` needs there (Ubuntu 24.04 by default).
+const landlockConfines = process.platform === "linux" && resolveSandboxShellConfinement({ root: tmpdir(), mode: "auto" }).active;
+
+describe.runIf(landlockConfines)("createExecutionVerifier python on Linux (REAL Landlock execution)", () => {
+  const verify = createExecutionVerifier({ async run() { throw new Error("must not run here"); }, async inspectCommand() { return { unresolved: [] }; } }, OPT_IN);
+
+  it("a right python answer passes, a wrong one fails on its exit code, and neither writes outside its folder", async () => {
+    const right = await verify(node("```python\nassert 2 + 2 == 4\nprint('fine')\n```"));
+    expect(right).toEqual({ ok: true, reason: "execution passed (python, exit 0, opt-in: reads and network not confined)" });
+    const wrong = await verify(node("```python\nassert 2 + 2 == 5, 'arithmetic'\n```"));
+    expect(wrong.ok).toBe(false);
+    expect(wrong.reason).toMatch(/execution FAILED \(python, exit 1\).*arithmetic/);
+    const outside = path.join(tmpdir(), `omega-verify-escape-py-${process.pid}.txt`);
+    const escape = await verify(node("```python\nopen(" + JSON.stringify(outside) + ", 'w').write('x')\n```"));
+    expect(escape.ok).toBe(false);
+    expect(existsSync(outside)).toBe(false);
+  }, 60000);
 });

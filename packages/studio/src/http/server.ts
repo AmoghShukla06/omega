@@ -179,6 +179,8 @@ export interface StudioServerOptions {
    * it, including whether an authorization function can refuse a request.
    */
   readonly identity?: StudioDocumentIdentity;
+  /** Named principals allowed to pause, stop, steer or hold a society. Omitted: local Studio permits `local`; serve fails closed. */
+  readonly societyApprovers?: readonly string[];
   /** Registered runtime authority for attempts; distinct from the document's display identity. */
   readonly runtime?: RuntimeIdentity;
   /**
@@ -538,6 +540,9 @@ function serverState(
   controls: StudioControls, calls: StudioCallsState, replica?: StudioReplicaLease
 ): StudioServerState {
   const runEventsDisabledReason = Object.hasOwn(options, "runEventsDisabledReason") ? options.runEventsDisabledReason : undefined;
+  const identity = options.identity ?? { mode: "dev" as const };
+  const societyApprovers = (options.societyApprovers ?? (identity.mode === "dev" ? ["local"] : []))
+    .map((approver) => approver.trim()).filter((approver) => approver.length > 0);
   const reads = {
     runs: devStore.runs, index: devStore.runStore.index, events: devStore.runStore.events, registry,
     ...(options.legacyRuns === undefined ? {} : { legacy: options.legacyRuns })
@@ -551,7 +556,7 @@ function serverState(
     devStore, disabled, maxBodyBytes, ...(Object.hasOwn(options, "trustedRunBodyBytes") && options.trustedRunBodyBytes !== undefined ? { trustedRunBodyBytes: options.trustedRunBodyBytes } : {}), outputTruncationBytes, serverVersion: options.serverVersion ?? STUDIO_SERVER_VERSION,
     heartbeatMs: options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS, streams: new StudioOpenStreams(), dev: options.dev, embedders,
     ...(options.serveTokenSource === undefined ? {} : { serveTokenSource: options.serveTokenSource }),
-    identity: options.identity ?? { mode: "dev" }, defaultMultitaskStrategy: options.defaultMultitaskStrategy,
+    identity, societyApprovers, defaultMultitaskStrategy: options.defaultMultitaskStrategy,
     privateAskPrincipal: Object.hasOwn(options, "privateAskPrincipal") && options.privateAskPrincipal === true,
     ...(options.scriptApprovals === undefined ? {} : { scriptApprovals: { crossUserApprove: options.scriptApprovals.crossUserApprove === true } }),
     launchEnvironment: captureHostLaunchEnvironment()

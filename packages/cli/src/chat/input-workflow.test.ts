@@ -9,7 +9,7 @@ import {
   type ToolApprovalRequest,
   type ToolDefinition
 } from "@omega/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatTools } from "./agent-runtime.js";
 import { makeChatApproveTool, quickShellEscalation } from "./approval-gate.js";
 import { handleQuickShell } from "./input-workflow.js";
@@ -64,6 +64,9 @@ function quickShellHarness(globalJson = false, isTty?: boolean) {
  * claimed "working… Esc or Ctrl-C to interrupt". These pin the hand-off itself; the end-to-end kill
  * (a real process that must be dead after Esc) is proven in `tui/turn-cancel.test.ts`.
  */
+beforeEach(() => vi.stubEnv("OMEGA_SHELL", "bash"));
+afterEach(() => vi.unstubAllEnvs());
+
 describe("quick shell cancellation (T5)", () => {
   function cancellableHarness() {
     const out = capture();
@@ -261,6 +264,20 @@ describe.skipIf(process.platform === "win32")("F32 — quick shell runs the whol
       expect(h.spawned, line).toEqual([["bash", "-lc", line]]);
       expect(h.spawned[0], line).toEqual(viaTerminal.spawned[0]);
     }
+  });
+
+  it("asks before a line zsh would read differently from the guard, even with no line guard to report it", async () => {
+    vi.stubEnv("OMEGA_SHELL", "zsh");
+    for (const line of ["ls *(e[touch P3])", "ls *(.e:'touch P5':)", "noglob touch P10 && ls", "repeat 1 touch P11; ls", "ls *.ts && =touch P22"]) {
+      const h = spawnHarness(false);
+      await h.run(line);
+      expect(h.spawned, line).toEqual([]);
+      expect(h.prompts, line).toHaveLength(1);
+    }
+    const shared = spawnHarness(false);
+    await shared.run("ls *.ts && pwd");
+    expect(shared.spawned).toEqual([["zsh", "-lc", "ls *.ts && pwd"]]);
+    expect(shared.prompts).toHaveLength(0);
   });
 
   it("spawns a plain word list directly, with quoted arguments kept whole", async () => {

@@ -10,6 +10,12 @@ const MINIMAL = new Set([
   "TMP",
   "TEMP",
   "LANG",
+  // Set in this process, the proxy variables pass (a proxy URL with credentials does not), as do the
+  // Windows profile directories.
+  ...["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"].flatMap((name) => [name, name.toLowerCase()]),
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
   "SystemRoot",
   "WINDIR",
   "ComSpec",

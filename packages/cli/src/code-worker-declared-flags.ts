@@ -24,7 +24,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --benchmark-score-loop-repair-cycle-compare-receipt --benchmark-score-loop-repair-cycle-run-receipt
 --benchmark-score-loop-run-chain-receipt --benchmark-score-loop-run-next-receipt --benchmark-top-5-priority-plan
 --benchmark-top-5-priority-run-next-receipt --benchmark-top5-priority-plan
---benchmark-top5-priority-run-next-receipt --brief-out --browser-approve --by --by-id --by-kind --capture-learning --capture-patch
+--benchmark-top5-priority-run-next-receipt --brief-out --browser-approve --by --by-id --by-kind --caller --caller-kind --capture-learning --capture-patch
 --capture-proof-learning --case-file-id --case-file-record-id --case-file-source --case-file-tag --case-record-id
 --check --claim-lease-ms --claimed-by --claimer --claimer-id --claimer-kind --claude-bin --code-worker-learning-out
 --confine-shell --flag --confidentiality --content --content-file --content-json --context-compact-fraction --context-compaction
@@ -58,7 +58,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --numstat --oauth --oauth-authorize --oauth-client-id --oauth-redirect --oauth-resource --oauth-scope --oauth-token --objective --once
 --orchestration-receipt --orchestration-scripts --out --owner-id --pair --parent-delivery-id --participant --participant-id --paste
 --patch-base --patch-capture-id --patch-capture-record-id --patch-out --patch-record-id --patch-source
---patch-summary --pending --permission-mode --plain --plan-id --policy-metadata-json --poll-ms --preaction-deny
+--patch-summary --peer-edge --pending --permission-mode --plain --plan-id --policy-metadata-json --poll-ms --preaction-deny
 --priority --profile --prompt --prompt-file --proof-learning-out --proof-out --proof-record-id
 --proof-release-evidence-out --proof-source --proof-tag --prototype-readiness-id --prototype-readiness-out
 --provider --provider-id --question-delivery-id --quiet --readiness-out --realtime-speech-conformance
@@ -82,7 +82,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --require-terminal-cockpit --require-terminal-repl --require-top5-benchmark-ready --require-worker-pool-eval-ready
 --require-worker-recovery-execution-ready --require-worker-recovery-ready --require-worker-supervisor-pool-eval
 --require-working-prototype-ready --responses-api --resume-interactive-session --resume-session-record
---resume-worker-session --reuse --reviewer --reviewer-id --role --runbook --runtime-session-orchestration-receipt
+--resume-worker-session --retry-window --reuse --reviewer --reviewer-id --role --runbook --runtime-session-orchestration-receipt
 --sandbox-root --save-case-file --save-interactive-session --save-proof-record --save-recovery-record
 --save-repl-record --save-session-record --save-worker-session --scope --score-ladder-cycle-run-receipt
 --score-ladder-run-chain-receipt --score-loop-cycle-run-receipt --score-loop-repair-chain-receipt

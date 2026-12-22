@@ -30,7 +30,7 @@ import type { StudioInterruptRowOps, StudioInterrupts } from "./interrupts.js";
 import { ownField } from "../own-fields.js";
 import { interruptsOfRecord } from "./projection.js";
 import { nativeQuestionState, newestNativeHead, type BridgePendingInterruptsApp } from "./native-question.js";
-import { checkStepApprovers } from "../approvals/approvers.js";
+import { approvalPathOf, checkStepApprovers } from "../approvals/approvers.js";
 
 /** A dispatch decision's receipt detail: its canonical body hash and, for a deployment-scoped credential (DI-7), that scope. */
 export interface StudioDispatchDecision {
@@ -109,7 +109,7 @@ export class StudioDecisions {
       // A step that names approvers takes a decision only from one of them (approvals/approvers.ts): refused before the claim.
       const record = row.kind === "approval" ? await state.devStore.runs.get(row.runId) : undefined;
       const workflow = record?.workflow ?? await workflowOfRun(state, row.runId);
-      checkStepApprovers(state, row, workflow, actor, user);
+      checkStepApprovers(state, row, workflow, actor, user, approvalPathOf(record, row));
       checkDecision(row, request, workflow, record);
       const receiptId = createId("receipt");
       // A tool call that waits in another server's attempt is handed its answer through the row, claimed with it (a run store URL).
@@ -160,7 +160,7 @@ export class StudioDecisions {
     if (rows.some((row) => row.runId !== first.runId || row.checkpointId !== first.checkpointId)) refuse("Interrupts must share one run and waiting checkpoint");
     const record = rows.some((row) => row.kind === "approval") ? await state.devStore.runs.get(first.runId) : undefined;
     const workflow = record?.workflow ?? await workflowOfRun(state, first.runId);
-    rows.forEach((row) => naming(row.id, () => checkStepApprovers(state, row, workflow, actor, user)));
+    rows.forEach((row) => naming(row.id, () => checkStepApprovers(state, row, workflow, actor, user, approvalPathOf(record, row))));
     rows.forEach((row, i) => naming(row.id, () => checkDecision(row, request.resolutions[i]!, workflow, record)));
     const claims = rows.map((row) => ({ id: row.id, receiptId: createId("receipt"), checkpointId: row.checkpointId }));
     const release = this.interrupts.hold(first.runId);

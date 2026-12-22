@@ -27,7 +27,7 @@ function object(properties: Record<string, Schema>, optional: readonly string[] 
 
 const receiptActions = [
   "run.start", "run.cancel", "run.continue", "run.resume", "interrupt.resolve", "thread.create", "thread.update", "thread.delete",
-  "breakpoints.set", "write", "run.fork", "run.replay", "deployment.stop", "deployment.resume", "thread.copy", "thread.import", "run.pause", "run.steer"
+  "breakpoints.set", "write", "run.fork", "run.replay", "deployment.stop", "deployment.resume", "thread.copy", "thread.import", "run.pause", "run.steer", "society.control"
 ];
 const breakReasons = ["unreadable", "out_of_order", "previous_hash_mismatch", "hash_mismatch", "envelope_mismatch", "head_mismatch"];
 const receiptBreak = object({

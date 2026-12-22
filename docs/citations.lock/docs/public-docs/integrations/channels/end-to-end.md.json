@@ -32,8 +32,8 @@
       "packages/studio/src/runs/agent-run-tap.ts:26-37": [{ "text": "/** Wraps `trace.record` so the agent runs tool steps start are stored in their Studio run's log through `emit`. */", "sha": "7e440249ef73" }],
       "packages/studio/src/worker/launch-policy.ts:100-104": [{ "text": "const EXECUTABLE: ReadonlySet<string> = new Set([", "sha": "92a31605db74" }],
       "packages/studio/src/worker/launch-policy.ts:325-367": [{ "text": "/**", "sha": "66e5911e4f13" }],
-      "packages/studio/src/worker/spawn.ts:238-253": [{ "text": "const filtered = options.startupMode === \"serve\" ?", "sha": "2edc94c316fa" }],
-      "packages/studio/src/worker/spawn.ts:277-279": [{ "text": "generationId: options.generationId, sessionRevision: options.sessionRevision, execArgv, env,", "sha": "5758cfc522c7" }]
+      "packages/studio/src/worker/spawn.ts:249-264": [{ "text": "const filtered = options.startupMode === \"serve\" ?", "sha": "2edc94c316fa" }],
+      "packages/studio/src/worker/spawn.ts:288-290": [{ "text": "generationId: options.generationId, sessionRevision: options.sessionRevision, execArgv, env,", "sha": "5758cfc522c7" }]
     }
   }
 }
