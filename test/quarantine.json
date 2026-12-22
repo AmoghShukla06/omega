@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 93,
+  "maxEntries": 92,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -856,20 +856,6 @@
         "github-actions"
       ],
       "reason": "Fails only on GitHub Actions ubuntu-24.04 runners (1 of 5 tests fails because newer hosted git emits `fatal: gitfile does not point to a...` instead of `not a git repository`); passes on stock Ubuntu 24.04 git 2.43.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/society/share-tools-confinement.conformance.test.ts",
-      "platforms": [
-        "linux"
-      ],
-      "tests": [
-        "shared tool code reaches no network where the host turns it off cannot connect to a 127.0.0.1 listener, or the report says network is on"
-      ],
-      "reason": "Fails on Linux (1 of 37 tests fail): Landlock reports network off yet allows loopback TCP connections from sandboxed node code.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
