@@ -3278,7 +3278,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let agent: OmegaAgent | undefined;
   // MCP.4 hot-reconnect — assigned inside init() where the live `tools`/app/agent are in scope. Re-bridges a
   // configured-but-not-yet-loaded MCP server's tools INTO the running session (no restart) and re-registers the agent.
-  let applyMcpReconnect: ((target: string | undefined) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined;
+  type McpReconnect = (target: string | undefined, onlyIfMissing?: boolean) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>;
+  let applyMcpReconnect: McpReconnect | undefined;
   // W1-08 — `/mcp enable|disable <name>` live toggle, assigned beside applyMcpReconnect (same live scope):
   // flips `enabled` in the kept config, then disable UNLOADS the server's tools from this session
   // (live array + tool_search index + agent spec) while enable re-loads through the hot reconnect.
@@ -7338,7 +7339,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         /** The loaded server, if any, that `name` cannot be loaded next to: its tools and live state are not `name`'s to change. */
         const loadedMcpClash = (name: string): string | undefined => clashingMcpServerName(
           name, liveMcpDiagnostics().map((diag) => diag.name).filter((loaded) => loadedMcpServers.has(loaded.toLowerCase())));
-        applyMcpReconnect = async (target) => {
+        // Work that loads or unloads a server's tools, by tool-name prefix: the next piece on the same server waits for it.
+        const mcpServerWork = new Map<string, Promise<unknown>>();
+        const afterMcpServerWork = async <T>(servers: readonly string[], work: () => Promise<T>): Promise<T> => {
+          const keys = servers.map((name) => mcpServerToolPrefix(name).toLowerCase());
+          const done = Promise.allSettled(keys.map((key) => mcpServerWork.get(key))).then(work);
+          for (const key of keys) mcpServerWork.set(key, done);
+          return await done;
+        };
+        applyMcpReconnect = async (target, onlyIfMissing) => {
+          const name = target?.trim();
+          const servers = name ? [name] : configuredServerNames("user", { env: options.io.env ?? process.env, cwd: options.workspaceRoot });
+          return await afterMcpServerWork(servers, () => reconnectMcpServers(target, onlyIfMissing));
+        };
+        const reconnectMcpServers: McpReconnect = async (target, onlyIfMissing) => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const wantName = target?.trim().toLowerCase();
           const disk = configuredServers("user", cmdIo);
@@ -7365,6 +7379,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const namedClash = named === undefined ? undefined : loadedMcpClash(named.name);
           if (named !== undefined && namedClash !== undefined) {
             return { ok: false, note: `${mcpNameClashNote(named.name, namedClash)}. "${namedClash}" stays loaded — rename one of them` };
+          }
+          if (onlyIfMissing === true && wantName !== undefined && loadedMcpServers.has(wantName)) {
+            return { ok: false, note: `MCP server "${target}" is already connected this session` };
           }
           // REVIEW-19 (behavior, deferred at the wave-1 gate) — a targeted reconnect on a CONNECTED
           // server is a real teardown + re-bridge: unload its live tools first, then fall through to
@@ -7400,7 +7417,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // any server whose breaker is still open, so the verdict the model reads is enforced here too.
           const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, takenToolNames: existingNames, elicitation: mcpElicitation, ...(toolRuntime.trackMcpClient !== undefined ? { onClient: toolRuntime.trackMcpClient } : {}) });
           for (const d of bridged.diagnostics) mcpDiagnosticsByName.set(d.name, d);
-          const fresh: ToolDefinition[] = bridged.tools.filter((t) => !existingNames.has(t.name));
+          const fresh: ToolDefinition[] = bridged.tools.filter((t) => !tools.some((live) => live.name === t.name));
           for (const t of fresh) {
             tools.push(t);
             (toolRuntime.mcpToolNames as Set<string>).add(t.name);
@@ -7445,7 +7462,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const loadLateMcpServers = async (): Promise<void> => {
           for (const { name, transport, failure } of toolRuntime.mcpDiagnostics) {
             if (transport !== "http" || failure !== "timeout" || loadedMcpServers.has(name.toLowerCase())) continue;
-            const late = await applyMcpReconnect!(name).catch(() => undefined);
+            const late = await applyMcpReconnect!(name, true).catch(() => undefined);
             if (late?.ok !== true) continue;
             handlers?.onMessage({
               id: `mcp-late-${createIdentifierSuffix()}`, role: "system",
@@ -7487,21 +7504,27 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return { ok: true, note: formatMcpDisabledNote(server.name, 0) };
           }
           if (!enabled) {
-            const removed = unloadMcpServerTools(server.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((sv) => sv.name));
-            await toolRuntime.closeMcpServer?.(server.name);
-            for (const name of removed) disabledMcpToolOffers.add(name);
-            loadedMcpServers.delete(server.name.toLowerCase());
-            // Clear stale startup bridge diagnostics so `/mcp` no longer marks the disabled server's old tools as imported.
-            mcpDiagnosticsByName.delete(server.name);
-            for (const [key] of mcpDiagnosticsByName) {
-              if (key.toLowerCase() === server.name.toLowerCase()) {
-                mcpDiagnosticsByName.delete(key);
+            const unload = () => unloadMcpServerTools(server.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((sv) => sv.name));
+            const removed = [...unload()];
+            await toolRuntime.closeMcpServer?.(server.name); // also ends a load that still waits for the server
+            // That load may have had its answer already: what it added goes too.
+            return await afterMcpServerWork([server.name], async () => {
+              removed.push(...unload());
+              await toolRuntime.closeMcpServer?.(server.name);
+              for (const name of removed) disabledMcpToolOffers.add(name);
+              loadedMcpServers.delete(server.name.toLowerCase());
+              // Clear stale startup bridge diagnostics so `/mcp` no longer marks the disabled server's old tools as imported.
+              mcpDiagnosticsByName.delete(server.name);
+              for (const [key] of mcpDiagnosticsByName) {
+                if (key.toLowerCase() === server.name.toLowerCase()) {
+                  mcpDiagnosticsByName.delete(key);
+                }
               }
-            }
-            rebuildToolSearchIndex(tools);
-            agent = buildComposedLiveAgent();
-            omega.app.registerAgent(agent);
-            return { ok: true, note: formatMcpDisabledNote(server.name, removed.length) };
+              rebuildToolSearchIndex(tools);
+              agent = buildComposedLiveAgent();
+              omega.app.registerAgent(agent);
+              return { ok: true, note: formatMcpDisabledNote(server.name, removed.length) };
+            });
           }
           const reconnected = await applyMcpReconnect!(server.name);
           return { ok: reconnected.ok, note: formatMcpEnabledNote(server.name, reconnected) };

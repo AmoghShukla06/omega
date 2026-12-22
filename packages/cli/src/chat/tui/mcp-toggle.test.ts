@@ -417,6 +417,78 @@ describe("full-screen MCP withdrawal", () => {
     expect((await tuiMcpToggleOf(live)!("late", false)).note).toContain("1 tool unloaded");
   }, 30_000);
 
+  /** Remote servers that miss the startup wait; each later load waits until the test answers it. */
+  async function startWithLateServers(names: readonly string[], provider?: ReturnType<typeof functionModel>) {
+    for (const name of names) addMcpServer({ name, url: `https://mcp.test/${name}` }, "user", { env, cwd: workspace });
+    const loads = new Map<string, { answer(): void; closed: boolean }[]>(names.map((name) => [name, []]));
+    const started = new Set<string>();
+    const lookup = [{ name: "lookup", inputSchema: { type: "object" as const } }];
+    const { live, messages } = await start({ ...(provider === undefined ? {} : { provider }), clientFor: (name) => {
+      if (!loads.has(name)) return { listTools: async () => lookup, callTool: async () => ({}) };
+      if (!started.has(name)) {
+        started.add(name);
+        return { listTools: async () => { throw new Error("MCP HTTP request timed out."); }, callTool: async () => ({}) };
+      }
+      let answer!: () => void;
+      let end!: (error: Error) => void;
+      const answered = new Promise<void>((resolve, reject) => { answer = resolve; end = reject; });
+      answered.catch(() => undefined);
+      const load = { answer, closed: false };
+      loads.get(name)!.push(load);
+      return {
+        listTools: async () => { await answered; return lookup; },
+        callTool: async () => ({}),
+        close: async () => { load.closed = true; end(new Error("MCP HTTP connection was closed.")); }
+      };
+    } });
+    const loadsOf = async (name: string, count: number) => {
+      await vi.waitFor(() => expect(loads.get(name)).toHaveLength(count), { timeout: 5_000 });
+      return loads.get(name)!;
+    };
+    return { live, messages, loadsOf };
+  }
+
+  it("lets a reconnect wait for the load that is already waiting for the same server", async () => {
+    const provider = functionModel({ id: "fixture", stream: true, respond: () => "Done." });
+    const { live, messages, loadsOf } = await startWithLateServers(["late"], provider);
+    const [background] = await loadsOf("late", 1);
+    const typed = [live.reconnectMcp!("late"), live.reconnectMcp!("LATE")];
+    background!.answer();
+    (await loadsOf("late", 2))[1]!.answer();
+    (await loadsOf("late", 3))[2]!.answer();
+    for (const result of await Promise.all(typed)) expect(result).toMatchObject({ ok: true, note: expect.stringContaining("+1 tool ") });
+    expect((await loadsOf("late", 3)).map(({ closed }) => closed)).toEqual([true, true, false]);
+    expect(messages.map(({ text }) => text).join("\n")).toMatch(/MCP "late" answered after the chat started: 1 tool loaded/u);
+
+    live.submit("Inspect the tools for this turn.");
+    await vi.waitFor(() => expect(provider.requests.length).toBeGreaterThan(0), { timeout: 8_000 });
+    expect(provider.requests[0]!.tools.filter(({ name }) => name === "late_lookup")).toHaveLength(1);
+    expect((await tuiMcpToggleOf(live)!("late", false)).note).toContain("1 tool unloaded");
+  }, 30_000);
+
+  it("ends a load that is still waiting when its server is disabled", async () => {
+    const { live, messages, loadsOf } = await startWithLateServers(["late"]);
+    const loads = await loadsOf("late", 1);
+    const typed = live.reconnectMcp!("late");
+    expect((await tuiMcpToggleOf(live)!("late", false)).note).toContain("no tools were loaded this session");
+    expect(await typed).toMatchObject({ ok: false, note: expect.stringContaining('"late" is disabled') });
+    expect(loads.map(({ closed }) => closed)).toEqual([true]);
+    expect(messages.map(({ text }) => text).join("\n")).not.toContain("answered after the chat started");
+  }, 30_000);
+
+  it("does not load a late server again when a reconnect was first", async () => {
+    const { live, messages, loadsOf } = await startWithLateServers(["late", "later"]);
+    const [background] = await loadsOf("late", 1);
+    const typed = live.reconnectMcp!("later");
+    const [reconnect] = await loadsOf("later", 1);
+    background!.answer();
+    await vi.waitFor(() => expect(messages.map(({ text }) => text).join("\n")).toContain('MCP "late" answered'), { timeout: 5_000 });
+    reconnect!.answer();
+    expect(await typed).toMatchObject({ ok: true });
+    await new Promise((resolve) => { setTimeout(resolve, 200); });
+    expect((await loadsOf("later", 1)).map(({ closed }) => closed)).toEqual([false]);
+  }, 30_000);
+
   it("stops the server's process on disable, on reconnect and at the end of the session", async () => {
     const server = fileURLToPath(new URL("../../../../agent-harness/src/agents/fixtures/mcp-records-server.mjs", import.meta.url));
     const clients: McpStdioClient[] = [];
