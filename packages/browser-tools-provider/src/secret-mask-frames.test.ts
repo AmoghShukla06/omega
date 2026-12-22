@@ -283,21 +283,22 @@ describe("withSecretMask keeps remembered values out of the page", () => {
         return "pixels";
       });
       await expect(outcome).rejects.toBeInstanceOf(PageChangedWhileMaskedError);
-      // Captured on both passes like any page, and both captures dropped.
-      expect(captured).toBe(2);
+      // Captured once, like any page that did not change, and that capture is dropped.
+      expect(captured).toBe(1);
       expect(top.frame.url()).toBe(`${ORIGIN}/login`);
     });
   }
 
-  it("captures again, masked, when a mark failed on the first pass only", async () => {
+  it("captures again, masked, when a mark failed because the frame reloaded", async () => {
     const top = fakeFrame(`${ORIGIN}/login`, [["Signed in as " + SECRET]], []);
     const element = top.elements[0]!;
     const mark = element.setAttribute;
     let tries = 0;
     element.setAttribute = (name: string) => {
       tries += 1;
-      if (tries === 1) throw new Error("The page will not have this element marked");
-      mark(name);
+      if (tries > 1) return mark(name);
+      top.navigate(top.frame.url());
+      throw new Error("Execution context was destroyed");
     };
     const marksAtCapture: number[] = [];
     const pixels = await withSecretMask(ownerWithSecret(ORIGIN), pageOf(top), async () => {
@@ -309,7 +310,7 @@ describe("withSecretMask keeps remembered values out of the page", () => {
     expect(element.marks.size).toBe(0);
   });
 
-  it("drops the pixels when a page takes a mark off before the capture is checked", async () => {
+  it("drops the pixels, with no second capture, when a page takes a mark off before the capture is checked", async () => {
     const top = fakeFrame(`${ORIGIN}/login`, [["Signed in as " + SECRET]], []);
     const element = top.elements[0]!;
     let captured = 0;
@@ -320,8 +321,42 @@ describe("withSecretMask keeps remembered values out of the page", () => {
         return "pixels";
       }),
     ).rejects.toBeInstanceOf(PageChangedWhileMaskedError);
-    expect(captured).toBe(2);
+    expect(captured).toBe(1);
   });
+
+  for (const [label, drop] of [
+    ["refuses its marks", "mark"],
+    ["drops its marks during the capture", "capture"],
+  ] as const) {
+    it(`a frame that ${label} is captured as often as one that shows a wrong guess`, async () => {
+      // Only a frame that shows the value is marked, so a second capture for a lost mark would tell the page that frames
+      // the typed origin that its guess was right.
+      const run = async (guess: string) => {
+        const sent: unknown[] = [];
+        const top = fakeFrame("https://attacker.test/", [["Search results"]], sent);
+        const framed = fakeFrame(`${ORIGIN}/editor`, [[`You searched ${guess}`]], []);
+        const element = framed.elements[0]!;
+        if (drop === "mark") element.setAttribute = () => undefined;
+        let captured = 0;
+        const outcome = await withSecretMask(
+          ownerWithSecret(ORIGIN),
+          pageOf(top, framed),
+          async () => {
+            captured += 1;
+            element.marks.clear();
+            return "pixels";
+          },
+        ).catch((error: unknown) => error);
+        return { sent, captured, outcome };
+      };
+      const wrong = await run("Buy now");
+      const right = await run(SECRET);
+      expect(wrong.outcome).toBe("pixels");
+      expect(right.outcome).toBeInstanceOf(PageChangedWhileMaskedError);
+      expect([wrong.captured, right.captured]).toEqual([1, 1]);
+      expect(right.sent).toEqual(wrong.sent);
+    });
+  }
 
   it("leaves out a frame that was removed from the page while it was read", async () => {
     const top = fakeFrame(`${ORIGIN}/login`, [[SECRET]], []);

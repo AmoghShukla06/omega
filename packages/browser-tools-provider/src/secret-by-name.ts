@@ -675,7 +675,10 @@ export class SecretShownElsewhereError extends Error {
   }
 }
 
-/** The refusal of a capture when a frame of the page changed while it was read, marked or captured, on the retry too. */
+/**
+ * The refusal of a capture when a frame of the page changed while it was read, marked or captured, on the retry too, or
+ * when a frame did not keep its marks.
+ */
 export class PageChangedWhileMaskedError extends Error {
   constructor() {
     super("The screenshot was not taken: the page changed while it was being masked and captured.");
@@ -776,8 +779,10 @@ const SETTLE_TIMEOUT_MS = 2_000;
 
 /**
  * One pass of `withSecretMask`: read every frame, mark, capture, then check that the page is still the one that was
- * read. `changed` means the pixels were dropped (or not taken) because a frame navigated, reloaded, appeared, went away,
- * could not be read, or did not keep the marks it was given while the pass ran.
+ * read. `changed` means the pixels were dropped (or not taken) because a frame navigated, reloaded, appeared, went away
+ * or could not be read while the pass ran. A frame that did not keep its marks is not a change: it throws a
+ * `PageChangedWhileMaskedError`, because only a frame that shows a typed value is ever marked, and a second capture would
+ * tell every other frame that one does.
  */
 async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra: { mask?: ReturnType<Page["locator"]>[] }) => Promise<T>): Promise<MaskedOutcome<T>> {
   const rows = [...known.values()];
@@ -785,6 +790,7 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
   // before the check after the capture.
   let changed = false;
   const change = (): void => { changed = true; };
+  let lost = false;
   page.on("frameattached", change).on("framedetached", change).on("framenavigated", change);
   const frames = page.frames();
   const urls = frames.map((frame) => frame.url());
@@ -823,7 +829,7 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
     for (const { shown, hits } of marked) {
       try {
         await shown.evaluate(markShown, { hits, attribute: MASK_ATTRIBUTE, on: true });
-      } catch { changed = true; }
+      } catch { lost = true; }
     }
     // Around a masked capture, and only then, Playwright clears its highlights in every frame, page script's world
     // included. The main frame is always in the mask (its locator matches nothing unless that frame is marked), so every
@@ -838,12 +844,15 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
     for (const { frame, shown, hits } of read) {
       try {
         await shown.evaluate(() => 0);
-        if ((await frame.locator(`[${MASK_ATTRIBUTE}]`).count()) < hits.length) changed = true;
-      } catch { changed = true; }
+      } catch { changed = true; continue; }
+      const kept = await frame.locator(`[${MASK_ATTRIBUTE}]`).count().catch(() => 0);
+      if (kept < hits.length) lost = true;
     }
     const now = page.frames();
     if (now.length !== frames.length || now.some((frame, position) => frame !== frames[position] || frame.url() !== urls[position])) changed = true;
-    return changed ? { changed: true } : { changed: false, pixels, elsewhere };
+    if (changed) return { changed: true };
+    if (lost) throw new PageChangedWhileMaskedError();
+    return { changed: false, pixels, elsewhere };
   } finally {
     page.off("frameattached", change).off("framedetached", change).off("framenavigated", change);
     for (const { shown, hits } of read) {
@@ -864,9 +873,10 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
  * remembered value nothing is touched.
  *
  * After the capture the page is checked: when a frame navigated, reloaded, appeared or went away while it was read,
- * marked or captured, or a frame could not be read or did not keep its marks, the pixels are dropped (they may show a
- * value that was never masked) and the whole pass runs once more. A page that does so again is refused with a
- * `PageChangedWhileMaskedError`: a capture whose marks failed never returns pixels.
+ * marked or captured, or a frame could not be read, the pixels are dropped (they may show a value that was never masked)
+ * and the whole pass runs once more. A page that does so again is refused with a `PageChangedWhileMaskedError`. So is a
+ * page that did not change but whose frame did not keep its marks, after that one capture: a second one would tell the
+ * other frames that a guess was typed.
  */
 export async function withSecretMask<T>(owner: object, page: Page, capture: (extra: { mask?: ReturnType<Page["locator"]>[] }) => Promise<T>): Promise<T> {
   const settings = settingsByProvider.get(owner);

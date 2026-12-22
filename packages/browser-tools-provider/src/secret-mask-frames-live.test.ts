@@ -51,8 +51,16 @@ function pageHtml(url: URL): string {
   const guess = url.searchParams.get("q") ?? "";
   if (path === "/reflect")
     return `<!doctype html><title>search</title><p>You searched ${guess.replace(/&/gu, "&amp;").replace(/</gu, "&lt;")}</p>`;
+  if (path === "/editor")
+    // An editor that owns its elements: it draws its paragraph again when anything else sets an attribute on it.
+    return `<!doctype html><title>editor</title><div id="doc"><p>${guess.replace(/&/gu, "&amp;").replace(/</gu, "&lt;")}</p></div>
+      <script>new MutationObserver(() => {
+        const next = document.createElement("p");
+        next.textContent = document.querySelector("#doc p").textContent;
+        document.querySelector("#doc p").replaceWith(next);
+      }).observe(document.getElementById("doc"), { attributes: true, subtree: true });</script>`;
   if (path === "/framer")
-    return `<!doctype html><title>framer</title>${SPY}<iframe id="r" src="${originA}/reflect?q=${encodeURIComponent(guess)}"></iframe>`;
+    return `<!doctype html><title>framer</title>${SPY}<iframe id="r" src="${originA}/${url.searchParams.get("page") ?? "reflect"}?q=${encodeURIComponent(guess)}"></iframe>`;
   if (path === "/shown")
     return `<!doctype html><title>account</title><p id="who">Signed in as ${SECRET.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;")}</p>`;
   if (path === "/inline") {
@@ -256,6 +264,45 @@ maybe("browser secrets: masking a screenshot hands no value to a page", () => {
     }
   }, 60_000);
 
+  it("a page of another origin that frames the typed origin cannot tell when that frame drops the mark of the typed value", async () => {
+    const { provider } = await filled();
+    try {
+      // The framed editor shows the guess and draws it again, unmarked, when it is marked: for the right guess only. The
+      // page around it counts how often its own document is scanned and how often its built-ins are called.
+      const capturedWith = async (guess: string) => {
+        await provider.open({
+          url: `${originB}/framer?page=editor&q=${encodeURIComponent(guess)}`,
+        });
+        const page = await pageOf(provider);
+        await (await (await page.waitForSelector("#r")).contentFrame())?.waitForLoadState();
+        const counts = () =>
+          page.mainFrame().evaluate(() => {
+            const spy = window as unknown as { scans: number; calls: number };
+            return [spy.scans, spy.calls] as const;
+          });
+        const before = await counts();
+        let captures = 0;
+        const outcome = await withSecretMask(provider, page, async (extra) => {
+          captures += 1;
+          return page.screenshot(extra);
+        }).then(
+          () => "captured",
+          (error: unknown) => error,
+        );
+        const after = await counts();
+        return { outcome, captures, seen: after.map((count, index) => count - before[index]!) };
+      };
+      const wrong = await capturedWith("Buy now");
+      const right = await capturedWith(SECRET);
+      expect(wrong.outcome).toBe("captured");
+      expect(right.outcome).toBeInstanceOf(PageChangedWhileMaskedError);
+      expect(right.seen).toEqual(wrong.seen);
+      expect([wrong.captures, right.captures]).toEqual([1, 1]);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
   it("a page of another origin that shows the value gets its result without a screenshot, which says why", async () => {
     const { provider } = await filled();
     try {
@@ -439,7 +486,7 @@ maybe("browser secrets: masking a screenshot hands no value to a page", () => {
           (error: unknown) => error,
         );
         expect(outcome).toBeInstanceOf(PageChangedWhileMaskedError);
-        expect(captures).toBe(2);
+        expect(captures).toBe(1);
         expect(page.url()).toBe(url);
         // The tool result carries no image either, and says why.
         const result = await typeSecret(provider, {
@@ -458,21 +505,24 @@ maybe("browser secrets: masking a screenshot hands no value to a page", () => {
   it("an element that replaces a masked one before the capture never reaches the pixels unmasked", async () => {
     const { provider, page } = await filled();
     try {
-      // On the first capture only, the page draws its echo again as a new element, which was never marked.
+      // The page draws its echo again as a new element, which was never marked: those pixels are dropped.
       const marksAtCapture: number[] = [];
-      await withSecretMask(provider, page, async (extra) => {
-        if (marksAtCapture.length === 0)
-          await page.evaluate(() => {
-            const echo = document.getElementById("echo")!;
-            const next = document.createElement("div");
-            next.id = "echo";
-            next.textContent = echo.textContent;
-            echo.replaceWith(next);
-          });
+      const outcome = await withSecretMask(provider, page, async (extra) => {
+        await page.evaluate(() => {
+          const echo = document.getElementById("echo")!;
+          const next = document.createElement("div");
+          next.id = "echo";
+          next.textContent = echo.textContent;
+          echo.replaceWith(next);
+        });
         marksAtCapture.push(await page.locator(`#echo[${MASK}]`).count());
         return page.screenshot(extra);
-      });
-      expect(marksAtCapture).toEqual([0, 1]);
+      }).then(
+        () => "captured",
+        (error: unknown) => error,
+      );
+      expect(outcome).toBeInstanceOf(PageChangedWhileMaskedError);
+      expect(marksAtCapture).toEqual([0]);
     } finally {
       await provider.close();
     }
