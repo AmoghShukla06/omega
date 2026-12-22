@@ -14611,7 +14611,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     currentSessionId: () => currentSessionId(), // the live view (`omega sessions --live`) names the session
 
     resumeHint(session) {
-      return resumeHint({ launchArgs: options.args, launchModel, model, ...session });
+      return resumeHint({ launchArgs: activeBootArgs, launchModel, model, ...session });
     },
 
     async loadSessionTranscript(id: string) {

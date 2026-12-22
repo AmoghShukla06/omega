@@ -179,6 +179,10 @@ describe("live TUI onboarding completion", () => {
       await vi.waitFor(() => expect(session.messages.some((m) => m.role === "assistant" && m.text.includes("stub reply"))).toBe(true), { timeout: 20_000 });
       expect(new Set(session.models)).toEqual(new Set(["chosen-model"]));
       expect(session.messages.some((m) => m.text.includes("Not sent"))).toBe(false);
+      // The way back names the provider the session runs on, not the launch that was refused.
+      expect(session.controller.resumeHint?.({ sessionId: "s1", recordId: "chat-s1" })).toBe(
+        "resume: omega chat --continue --backend stub --model chosen-model (or --session s1 --backend stub --model chosen-model)",
+      );
     } finally {
       await session.close();
       rmSync(workspaceRoot, { recursive: true, force: true });
