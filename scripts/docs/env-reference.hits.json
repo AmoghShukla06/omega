@@ -5749,7 +5749,7 @@
         "packages/cli/src/update/auto-update.ts:52"
       ],
       "named": [
-        "packages/cli/src/chat/remote-agent-files.ts:56"
+        "packages/cli/src/chat/remote-agent-files.ts:68"
       ],
       "literals": []
     },
