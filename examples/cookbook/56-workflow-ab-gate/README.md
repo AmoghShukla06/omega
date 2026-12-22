@@ -227,7 +227,7 @@ The baseline, the selection and `accepted` (`packages/core/src/workflow-optimiza
 
 <details><summary>Source</summary>
 
-The CLI passes no tolerance to the comparison (`packages/cli/src/cli-main.ts:2305-2310`); the status rule (`packages/core/src/eval-registry.ts:1404-1413`); the sequence-mode check (`packages/core/src/workflow-evals.ts:5775-5792`, `packages/core/src/workflow-evals.ts:8206-8213`).
+The CLI passes no tolerance to the comparison (`packages/cli/src/cli-main.ts:2305-2310`); the status rule (`packages/core/src/eval-registry.ts:1404-1413`); the sequence-mode check (`packages/core/src/workflow-evals.ts:5789-5791`, `packages/core/src/workflow-evals.ts:8283-8290`).
 
 </details>
 

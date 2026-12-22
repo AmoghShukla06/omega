@@ -7,7 +7,7 @@
       "packages/cli/src/init-command.ts:130-132": [{ "text": "const plannedSandbox = sandboxMode === \"auto\"", "sha": "66f9871c3045" }],
       "packages/cli/src/init-command.ts:145-149": [{ "text": "recommendedHandoffs: briefPlan.recommendedHandoffs,", "sha": "f8acccc2f10c" }],
       "packages/cli/src/init-command.ts:221-232": [{ "text": "override: process.env.OMEGA_INIT_CORE_DEPENDENCY,", "sha": "937d09632025" }],
-      "packages/cli/src/init-command.ts:403-438": [{ "text": "...(node.config ?? {}),", "sha": "ba04ab1973f7" }],
+      "packages/cli/src/init-command.ts:438-473": [{ "text": "function sandboxForInit(mode: SandboxPolicy[\"mode\"], generated: SandboxPolicy | undefined, provider?: string): SandboxPolicy {", "sha": "dad32d09bc23" }],
       "packages/cli/src/init-sandbox-host.ts:43-83": [{ "text": "/** The `fix` wording of a refused line: how to get a docker sandbox, and the explicit opt-in to full network. */", "sha": "6aa033107009" }],
       "packages/cli/src/run-spec-file.ts:102-119": [{ "text": "/**", "sha": "d163ced183f2" }],
       "packages/cli/src/scaffold-sandbox.ts:20-36": [{ "text": "const MODEL_KEY_ENV =", "sha": "997333c0ec92" }],

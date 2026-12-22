@@ -36,13 +36,13 @@ Two limits apply to `omega run --events`. A stdio MCP server that ignores SIGTER
 
 `omega chat --json` without `--events` aborts the active turn's model or tool request on the first signal, and that turn's JSON record has `"interrupted": true`. A turn that finishes inside the shutdown window writes its normal record, and the process still exits 130/143. The exit waits for that record's write, within the deadline (`packages/cli/src/chat-command.ts:1074-1076`). The record can be absent if the deadline or a second signal ends the process first.
 
-In the same mode, an error that escapes after a model turn starts and before its record writes the turn's failure record, with `turn`, `input`, `error` and `recovery`, before chat reports the error (`packages/cli/src/chat-command.ts:2452`, `packages/cli/src/chat-command.ts:3136-3154`).
+In the same mode, an error that escapes after a model turn starts and before its record writes the turn's failure record, with `turn`, `input`, `error` and `recovery`, before chat reports the error (`packages/cli/src/chat-command.ts:2456`, `packages/cli/src/chat-command.ts:3386-3394`).
 
 A signal during startup, before `omega run --events` or chat takes over SIGINT and SIGTERM (for example while MCP servers connect), ends the process by that signal with no record. When the signal reaches the `omega` process alone, as from `kill`, a stdio MCP server started by then sees its input end, and one that ignores that keeps running. Ctrl-C in a terminal also signals the server, which runs in the same process group (`packages/cli/src/cli-main.ts:1529`, `packages/cli/src/chat-command.ts:949-951`, `packages/core/src/mcp.ts:1655-1661`).
 
 With `omega chat --json --events "prompt"`, the turn's stream exists from the takeover, so a signal from then to the turn's terminal record writes `run.started` and an interrupted `run.finished` (`packages/cli/src/chat-command.ts:1114-1120`).
 
-Line-mode chat starts no queued turn or slash command once shutdown begins. In an interactive line-mode session, the first Ctrl-C during a turn stops the turn, not the session. This exception does not apply to a prompt argument (`packages/cli/src/chat-command.ts:2433-2435`).
+Line-mode chat starts no queued turn or slash command once shutdown begins. In an interactive line-mode session, the first Ctrl-C during a turn stops the turn, not the session. This exception does not apply to a prompt argument (`packages/cli/src/chat-command.ts:2437-2439`).
 
 On asynchronous stdout (macOS pipes, sockets, some terminals), a second signal or the 2 s deadline can drop or truncate the final record.
 

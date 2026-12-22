@@ -205,7 +205,7 @@ Recall picks stored turns that share words with the new message. A question such
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's `sessionId`, `userId` and `topK` (`packages/core/src/contexts.ts:181-255`). The recalled block joins the instructions in the system prompt (`packages/core/src/runtime.ts:10757`). Automatic user and assistant writes, when enabled, use the run's `automaticWriteScope`, which resolves to `session` unless the memory policy names a `writeScope` or lists `scopes` that select `user` or `agent` (and the run carries the matching id), with `ownerId` set from `userId` (`packages/core/src/runtime.ts:9756-9770`). A `session` record requires the same `sessionId` and owner; an omitted owner matches only owner-less records (`packages/memory/src/stores/memory.ts:13208-13218`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's `sessionId`, `userId` and `topK` (`packages/core/src/contexts.ts:181-255`). The recalled block joins the instructions in the system prompt (`packages/core/src/runtime.ts:11091`). Automatic user and assistant writes, when enabled, use the run's `automaticWriteScope`, which resolves to `session` unless the memory policy names a `writeScope` or lists `scopes` that select `user` or `agent` (and the run carries the matching id), with `ownerId` set from `userId` (`packages/core/src/runtime.ts:10110-10123`, `packages/core/src/runtime.ts:12288-12300`). A `session` record requires the same `sessionId` and owner; an omitted owner matches only owner-less records (`packages/memory/src/stores/memory.ts:13208-13218`).
 
 </details>
 
