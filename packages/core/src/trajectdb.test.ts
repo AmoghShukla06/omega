@@ -8,6 +8,7 @@ import {
   runTrajectEvalCase,
   TRAJECTDB_EVAL_CASE_VERSION,
   TRAJECTDB_SCHEMA_VERSION,
+  scrubTrajectPiiDeep,
   type TraceEvent
 } from "./trajectdb.js";
 
@@ -235,5 +236,44 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("scrubTrajectPiiDeep: the shared credential names", () => {
+  it("withholds every string below a credential name and the value of a pair that names one", () => {
+    const value = "fake-unprefixed-value";
+    const { scrubbed } = scrubTrajectPiiDeep({
+      apiKeys: [value, value],
+      passphrase: "correct horse battery staple",
+      auth: { token: { value } },
+      env: [{ name: "DB_PASSWORD", value }, { key: "region", value: "us" }],
+    });
+    expect(JSON.stringify(scrubbed)).not.toContain(value);
+    expect(JSON.stringify(scrubbed)).not.toContain("correct horse");
+    expect((scrubbed as { env: unknown }).env).toEqual([{ name: "DB_PASSWORD", value: "[REDACTED_SECRET]" }, { key: "region", value: "us" }]);
+  });
+
+  it("withholds header lists, tuples, flag arguments, numbers and JSON or YAML held in a string", () => {
+    const value = "fake-unprefixed-value";
+    const phrase = "correct horse battery";
+    const { scrubbed, redactionCount } = scrubTrajectPiiDeep({
+      rawHeaders: ["Authorization", value],
+      headers: [["X-Api-Key", value, "x"]],
+      args: ["mysql", "-p", value],
+      token: 778899,
+      error: `upstream 400 for ${JSON.stringify({ apiKeys: [value], passphrase: phrase })} (request 12)`,
+      config: `apiKeys:\n  - ${value}\nregion: us`,
+      usage: { inputTokens: 12 },
+      key: null,
+    });
+    const text = JSON.stringify(scrubbed);
+    for (const secret of [value, phrase, "778899"]) expect(text).not.toContain(secret);
+    expect(scrubbed).toMatchObject({ usage: { inputTokens: 12 }, key: null });
+    expect(redactionCount).toBe(7);
+  });
+
+  it("keeps what a text on its own counts: an ordinary name in a payload is not a redaction", () => {
+    const payload = JSON.stringify({ key: "region", auth: "none" });
+    expect(scrubTrajectPiiDeep(payload)).toEqual({ scrubbed: payload, redactionCount: 0 });
   });
 });

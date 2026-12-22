@@ -309,3 +309,100 @@ describe("run share snapshot: text that needs no masking is kept as written", ()
     });
   });
 });
+
+describe("run share snapshot: the shared pair, argument and name rules", () => {
+  it("masks numbers under a token name, in a pair and in a tuple, and keeps token counts", () => {
+    expect(
+      shared({
+        token: 123456,
+        vars: [
+          { name: "api_token", value: 123456 },
+          { name: "maxTokens", value: 64 },
+        ],
+        tuples: [["otp_token", 4321]],
+        usage: { inputTokens: 10 },
+      }),
+    ).toEqual({
+      token: R,
+      vars: [
+        { name: "api_token", value: R },
+        { name: "maxTokens", value: 64 },
+      ],
+      tuples: [["otp_token", R]],
+      usage: { inputTokens: 10 },
+    });
+  });
+
+  it("masks every pair shape, tuples of three and a program's password flag, and keeps each pair's name", () => {
+    expect(
+      shared({
+        pairs: [
+          { header: "Authorization", value: KEY },
+          { field: "password", value: KEY },
+          { k: "api_key", v: KEY },
+          { name: "DB_PASSWORD", val: KEY },
+          { name: "api_key", values: [KEY, KEY] },
+          { key: "region", value: "us" },
+        ],
+        tuples: [["X-Api-Key", KEY, "x"]],
+        args: ["mysql", "-u", "root", "-p", KEY],
+      }),
+    ).toEqual({
+      pairs: [
+        { header: "Authorization", value: R },
+        { field: "password", value: R },
+        { k: "api_key", v: R },
+        { name: "DB_PASSWORD", val: R },
+        { name: "api_key", values: [R, R] },
+        { key: "region", value: "us" },
+      ],
+      tuples: [["X-Api-Key", R, R]],
+      args: ["mysql", "-u", "root", "-p", R],
+    });
+  });
+
+  it("masks credential names that stand alone", () => {
+    const names = ["pwd", "pass", "jwt", "key", "auth", "bearer"];
+    expect(shared(Object.fromEntries(names.map((name) => [name, KEY])))).toEqual(
+      Object.fromEntries(names.map((name) => [name, R])),
+    );
+  });
+
+  it("masks JSON text by key before a header rule can take its closing quote", () => {
+    const phrase = "correct horse battery staple";
+    const bearer = ["fakefake", "fakefake0123"].join("");
+    const answer = JSON.stringify({ note: `Authorization: Bearer ${bearer}`, password: phrase });
+    const out = JSON.stringify(shared({ answer }));
+    expect(out).not.toContain(phrase);
+    expect(out).not.toContain(bearer);
+  });
+
+  it("keeps the shell's working directory readable", () => {
+    const env = { variables: { PWD: "/srv/app", OLDPWD: "/srv", DB_PWD: KEY } };
+    expect(shared(env)).toEqual({ variables: { PWD: "/srv/app", OLDPWD: "/srv", DB_PWD: R } });
+  });
+
+  it("masks JSON that follows other words or spans lines, the same on every read", () => {
+    const body = { password: "correct horse battery", apiKeys: [KEY] };
+    const tree = {
+      a: `400 ${JSON.stringify(body)} (request 12)`,
+      b: `failed ${JSON.stringify(body, null, 2)}`,
+      c: `apiKeys:\n  - ${KEY}\n`,
+    };
+    const stored = redactedSnapshot(tree, undefined);
+    expect(stored).not.toContain("horse");
+    expect(stored).not.toContain(KEY);
+    expect(servedSnapshot(stored, undefined)).toEqual(JSON.parse(stored));
+  });
+
+  it("serves a megabyte of crafted text in linear time", () => {
+    for (const seed of ["secretkey", "password ", "eyJ-", " ", "a-"]) {
+      const stored = JSON.stringify({
+        answer: `${seed.repeat(Math.ceil(1_000_000 / seed.length))}id`,
+      });
+      const started = performance.now();
+      servedSnapshot(stored, undefined);
+      expect(performance.now() - started, JSON.stringify(seed)).toBeLessThan(5_000);
+    }
+  }, 300_000);
+});

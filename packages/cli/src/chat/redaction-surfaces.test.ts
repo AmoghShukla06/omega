@@ -96,3 +96,52 @@ describe("TrajectDB records", () => {
 function armor(label: string, body: string): string {
   return [`-----BEGIN ${label}-----`, body, `-----END ${label}-----`].join("\n");
 }
+
+describe("JSON held in text on the text-only surfaces", () => {
+  const value = "fake-unprefixed-value";
+  const phrase = "correct horse battery staple";
+  const json = JSON.stringify({ apiKeys: [value, value], passphrase: phrase });
+
+  it("masks a list under a credential name and a passphrase of several words in TrajectDB records", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-tdb-json-"));
+    dirs.push(home);
+    const env: NodeJS.ProcessEnv = {
+      PATH: process.env.PATH ?? "",
+      HOME: home,
+      OMEGA_HOME: path.join(home, ".omega"),
+    };
+    const bridge = createTrajectDbBridge({ workspaceRoot: home, env, autoDetect: false });
+    await bridge.recordTurn({
+      workspace: home,
+      goal: `use ${json}`,
+      model: "fixture",
+      toolsUsed: [],
+      filesChanged: [],
+      verifyVerdict: "pass",
+      status: "completed",
+      lessons: [`config: ${json}`],
+      tokens: { input: 1, output: 1 },
+      costUsd: 0,
+      durationMs: 1,
+    });
+    const stored = readFileSync(bridge.storePath, "utf8");
+    expect(stored).not.toContain(value);
+    expect(stored).not.toContain(phrase);
+  });
+
+  it("masks them in crash telemetry", () => {
+    const report = buildScrubbedCrashReport(new Error(`request failed: ${json}`), {
+      homeDir: "/home/fixture",
+    });
+    expect(JSON.stringify(report)).not.toContain(value);
+    expect(JSON.stringify(report)).not.toContain(phrase);
+  });
+
+  it("scrubs a crash of any size in bounded time", () => {
+    const crafted = `${"secretkey".repeat(25_000)}id ${"_pass ".repeat(35_000)}`;
+    const started = performance.now();
+    scrubCrashText(crafted, { homeDir: "/home/fixture" });
+    buildScrubbedCrashReport(new Error(crafted), { homeDir: "/home/fixture" });
+    expect(performance.now() - started).toBeLessThan(3_000);
+  }, 120_000);
+});

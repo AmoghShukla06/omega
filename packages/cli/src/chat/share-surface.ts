@@ -16,7 +16,7 @@ import { randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
-import { knownSecretValuesNow, redactSecretsInJsonText, redactSecretsInText, type Message } from "@omega/core";
+import { knownSecretValuesNow, redactSecretsInTextAndJson, type Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { ownField, regExpTest } from "../own-fields.js";
@@ -81,7 +81,7 @@ function isEntry(value: unknown): value is ChatShareEntry {
  * the text masked by key, and home-folder user names removed.
  */
 export function redactForShare(text: string, values: readonly string[] = shareSecretValues()): string {
-  return redactSensitiveText(redactSecretsInJsonText(redactSecretsInText(text, { values })));
+  return redactSensitiveText(redactSecretsInTextAndJson(text, { values }));
 }
 
 /** The credential values this process knows; an incomplete set still masks what it has. */

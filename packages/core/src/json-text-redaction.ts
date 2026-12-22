@@ -10,16 +10,18 @@
  * caller gave it, JSON escapes included, and re-serializing keeps their markers.
  *
  * The JSON is the whole text, or, line by line, a line that is a JSON document (NDJSON) or ends in one after a short
- * prefix (`Result: {...}`, `Error: upstream 400 for {...}`). JSON that parses but cannot be walked (nesting deep
- * enough to exhaust the stack) is withheld whole, never returned as it was. Everything else — text that is not JSON,
- * JSON with no secret-named key, or a document over the size cap — is returned byte-identical. No pattern grammar.
+ * prefix (`Result: {...}`, `Error: upstream 400 for {...}`), and a string in it that holds JSON is read the same way.
+ * JSON that parses but cannot be walked (nesting deep enough to exhaust the stack) is withheld whole, never returned as
+ * it was. JSON that does not parse where it stands (cut short, printed over several lines after a prefix, followed by
+ * words, or over the size cap) is read member by member ({@link maskSecretMembers}). Text with no secret-named member is
+ * returned byte-identical.
  */
 
-import { splitLiteral } from "./own-fields.js";
-import { redactSecretsInJsonValue } from "./secret-redaction.js";
+import { regExpExec, splitLiteral } from "./own-fields.js";
+import { isReadableUnderSecret, isSensitiveSecretFieldName, isTokenCountFieldName, redactSecretsInJsonValue, redactSecretsInText, REDACTED_PLACEHOLDER, type SecretTextRedactionOptions } from "./secret-redaction.js";
 import type { JsonValue } from "./types.js";
 
-/** The largest text parsed as JSON: a larger document is left to the free-text rules (parsing stays cheap). */
+/** The largest text parsed as JSON: a larger document is read member by member (parsing stays cheap). */
 export const JSON_TEXT_REDACTION_MAX_CHARS = 262_144;
 
 /** What a JSON document that parses but cannot be walked is replaced with. */
@@ -56,7 +58,7 @@ function parseJson(json: string): JsonValue | undefined {
 /** The redacted serialization of `parsed`, undefined when nothing was masked, the marker when it cannot be walked. */
 function redactParsed(parsed: JsonValue, indent: boolean): string | undefined {
   try {
-    const redacted = redactSecretsInJsonValue(parsed, { scanValues: false });
+    const redacted = redactJsonInStrings(redactSecretsInJsonValue(parsed, { scanValues: false }));
     if (JSON.stringify(redacted) === JSON.stringify(parsed)) return undefined;
     return JSON.stringify(redacted, null, indent && !nestsDeeperThan(redacted, MAX_INDENTED_DEPTH) ? 2 : undefined);
   } catch {
@@ -64,31 +66,126 @@ function redactParsed(parsed: JsonValue, indent: boolean): string | undefined {
   }
 }
 
+/** `value` with the JSON held in each of its strings redacted too (a request body inside an error document). */
+function redactJsonInStrings(value: JsonValue): JsonValue {
+  if (typeof value === "string") return redactSecretsInJsonText(value);
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(redactJsonInStrings);
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactJsonInStrings(item as JsonValue)]));
+}
+
+/** A quoted member name and its colon (`"name":`); the quotes are escaped when the JSON is held in a JSON string (`\"name\":`). */
+const MEMBER_NAME = /(?<!\\)(\\{0,7})"([^"\\]{1,128})\1"\s{0,64}:\s{0,64}/g;
+/** A number where a member's value starts. */
+const MEMBER_NUMBER = /-?\d[\d.eE+-]*/y;
+
+/**
+ * Where a JSON string whose content starts at `from` ends: before its closing quote, a line end or the end of the text.
+ * A quote closes it when no more than `escapes` of the backslashes before it are left once escaped backslashes are paired.
+ */
+function stringEnd(text: string, from: number, escapes: number): number {
+  let backslashes = 0;
+  for (let at = from; at < text.length; at += 1) {
+    const left = backslashes % (2 * (escapes + 1));
+    if (text[at] === "\n") return at;
+    if (text[at] === "\"" && left <= escapes) return at - left;
+    backslashes = text[at] === "\\" ? backslashes + 1 : 0;
+  }
+  return text.length;
+}
+
+/**
+ * `text` with the value of every secret-named member masked, for JSON that does not parse where it stands. The value is a
+ * string, a number, or a list or object, below which every string but a member name or a descriptive value is masked.
+ * It needs no whole document and reads each character a bounded number of times.
+ */
+function maskSecretMembers(text: string): string {
+  let out = "";
+  let kept = 0;
+  const mask = (from: number, to: number, marker: string): void => {
+    if (to === from || text.slice(from, to) === REDACTED_PLACEHOLDER) return;
+    out += text.slice(kept, from) + marker;
+    kept = to;
+  };
+  MEMBER_NAME.lastIndex = 0;
+  for (let member = regExpExec(MEMBER_NAME, text); member !== null; member = regExpExec(MEMBER_NAME, text)) {
+    const [whole, escapes, secretName] = member as unknown as readonly [string, string, string];
+    if (!isSensitiveSecretFieldName(secretName)) continue;
+    const quote = `${escapes}"`;
+    let at = member.index + whole.length;
+    let depth = 0;
+    let name: string | undefined; // the member being read below the secret name
+    do {
+      const char = text[at];
+      if (text.startsWith(quote, at)) {
+        const start = at + quote.length;
+        const end = stringEnd(text, start, escapes.length);
+        at = text.startsWith(quote, end) ? end + quote.length : end;
+        let next = at;
+        while (depth > 0 && (text[next] === " " || text[next] === "\t")) next += 1;
+        if (depth > 0 && text[next] === ":") name = text.slice(start, end);
+        else if (!isReadableUnderSecret(name)) mask(start, end, REDACTED_PLACEHOLDER);
+      } else if (char === "\"") {
+        break; // the string that holds this JSON ends here
+      } else if (depth === 0 && char !== "[" && char !== "{") {
+        MEMBER_NUMBER.lastIndex = at;
+        const number = isTokenCountFieldName(secretName) ? null : regExpExec(MEMBER_NUMBER, text);
+        if (number !== null) mask(at, at += number[0].length, `${quote}${REDACTED_PLACEHOLDER}${quote}`);
+      } else {
+        if (char === "[" || char === "{") depth += 1;
+        else if (char === "]" || char === "}") depth -= 1;
+        if (char === "[" || char === "{" || char === "]" || char === "}" || char === ",") name = undefined;
+        at += 1;
+      }
+    } while (depth > 0 && at < text.length);
+    MEMBER_NAME.lastIndex = at;
+  }
+  return kept === 0 ? text : out + text.slice(kept);
+}
+
 /**
  * `text` with every string under a secret-named key masked in the JSON it holds (see the module comment); otherwise
  * `text` unchanged. Call it on the free-text redactor's OUTPUT.
  */
 export function redactSecretsInJsonText(text: string): string {
-  if (text.length === 0 || text.length > JSON_TEXT_REDACTION_MAX_CHARS) return text;
+  if (!text.includes("\"") && !text.includes("[") && !text.includes("{")) return text;
+  if (text.length > JSON_TEXT_REDACTION_MAX_CHARS) return maskSecretMembers(text);
   const trimmed = text.trim();
   if (trimmed[0] === "{" || trimmed[0] === "[") {
     const parsed = parseJson(trimmed);
     if (parsed === UNWALKABLE_JSON_MARKER) return parsed;
     if (parsed !== undefined) return redactParsed(parsed, text.includes("\n")) ?? text;
   }
-  if (!text.includes("{") && !text.includes("[")) return text;
-  let changed = false;
-  const lines = splitLiteral(text, "\n").map((line) => {
-    for (const start of [line.indexOf("{"), line.indexOf("[")].filter((at) => at !== -1 && at <= MAX_LINE_PREFIX_CHARS).sort((a, b) => a - b)) {
-      const json = line.slice(start).trimEnd();
-      const parsed = parseJson(json);
-      if (parsed === undefined) continue;
-      const redacted = parsed === UNWALKABLE_JSON_MARKER ? parsed : redactParsed(parsed, false);
-      if (redacted === undefined) return line;
-      changed = true;
-      return `${line.slice(0, start)}${redacted}${line.slice(start + json.length)}`;
-    }
-    return line;
-  });
-  return changed ? lines.join("\n") : text;
+  const out: string[] = [];
+  let rest: string[] = []; // the lines since the last one that holds a whole JSON document
+  const readRest = (): void => { if (rest.length > 0) out.push(maskSecretMembers(rest.join("\n"))); rest = []; };
+  for (const line of splitLiteral(text, "\n")) {
+    const redacted = redactJsonLine(line);
+    if (redacted === undefined) { rest.push(line); continue; }
+    readRest();
+    out.push(redacted);
+  }
+  readRest();
+  return out.join("\n");
+}
+
+/** `line` with the JSON document it is, or ends in after a short prefix, redacted; undefined when it holds none. */
+function redactJsonLine(line: string): string | undefined {
+  for (const start of [line.indexOf("{"), line.indexOf("[")].filter((at) => at !== -1 && at <= MAX_LINE_PREFIX_CHARS).sort((a, b) => a - b)) {
+    const json = line.slice(start).trimEnd();
+    const parsed = parseJson(json);
+    if (parsed === undefined) continue;
+    const redacted = parsed === UNWALKABLE_JSON_MARKER ? parsed : redactParsed(parsed, false);
+    return redacted === undefined ? line : `${line.slice(0, start)}${redacted}${line.slice(start + json.length)}`;
+  }
+  return undefined;
+}
+
+/**
+ * Free text as every text egress masks it: every free-text rule ({@link redactSecretsInText}), on the text exactly as
+ * given, then the JSON the result holds, by key ({@link redactSecretsInJsonText}). No free-text rule takes a quote or the
+ * backslash of an escape, so JSON in the text still parses for the key pass.
+ */
+export function redactSecretsInTextAndJson(text: string, options: SecretTextRedactionOptions = {}): string {
+  return redactSecretsInJsonText(redactSecretsInText(text, options));
 }

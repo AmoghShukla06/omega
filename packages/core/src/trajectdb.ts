@@ -22,6 +22,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { appendJsonl } from "./harness-os/runtime/jsonl-append-async.js";
 import { ownField } from "./own-fields.js";
+import { redactSecretsInJsonText } from "./json-text-redaction.js";
+import { redactSecretListsInText, redactSecretsInJsonValue } from "./secret-redaction.js";
+import type { JsonValue } from "./types.js";
 import type { PcaeProofCertificate } from "./pcae-kernel.js";
 import {
   TrajectClient,
@@ -581,20 +584,29 @@ function scrubPiiText(
   return out;
 }
 
-/** Recursively scrub PII and credential literals from BOTH keys and values of any JSON-compatible value. */
+/**
+ * Recursively scrub PII and credential literals from BOTH keys and values of any JSON-compatible value. What the shared
+ * credential rules mask in a record (redactSecretsInJsonValue: names, pairs, header lists, flag arguments and everything
+ * below them) is withheld and counted too, as is a string in it that holds JSON or a YAML list with a credential name. A string given on
+ * its own is scrubbed as text: the gates that count its redactions judge payloads whose ordinary names (`key`) are not secrets.
+ */
 export function scrubTrajectPiiDeep<T>(
   value: T,
   extraRedactions: readonly string[] = []
 ): { readonly scrubbed: T; readonly redactionCount: number } {
   const counter = { count: 0 };
   const seen = new WeakSet<object>();
-  const walk = (v: unknown): unknown => {
-    if (typeof v === "string") return scrubPiiText(v, extraRedactions, counter);
+  const walk = (v: unknown, inRecord: boolean): unknown => {
+    if (typeof v === "string") {
+      const text = inRecord ? redactSecretsInJsonText(redactSecretListsInText(v)) : v;
+      if (text !== v) counter.count += 1;
+      return scrubPiiText(text, extraRedactions, counter);
+    }
     if (v === null || typeof v !== "object") return v;
     if (seen.has(v)) return "[Circular]";
     seen.add(v);
     try {
-      if (Array.isArray(v)) return v.map((item) => walk(item));
+      if (Array.isArray(v)) return v.map((item) => walk(item, true));
       const rec = v as Record<string, unknown>;
       const next: Record<string, unknown> = {};
       for (const k of Object.keys(rec).sort()) {
@@ -609,7 +621,7 @@ export function scrubTrajectPiiDeep<T>(
           counter.count += 1;
           next[scrubbedKey] = "[REDACTED_SECRET]";
         } else {
-          next[scrubbedKey] = walk(rawVal);
+          next[scrubbedKey] = walk(rawVal, true);
         }
       }
       return next;
@@ -617,7 +629,31 @@ export function scrubTrajectPiiDeep<T>(
       seen.delete(v);
     }
   };
-  return { scrubbed: walk(value) as T, redactionCount: counter.count };
+  const scrubbed = walk(value, false);
+  return {
+    scrubbed: (scrubbed !== null && typeof scrubbed === "object"
+      ? withholdMasked(scrubbed, redactSecretsInJsonValue(scrubbed as JsonValue, { scanValues: false }), counter)
+      : scrubbed) as T,
+    redactionCount: counter.count
+  };
+}
+
+/** One text a record keeps, scrubbed as a string inside a record is. */
+function scrubRecordText(text: string, extraRedactions: readonly string[] = []): { readonly scrubbed: string; readonly redactionCount: number } {
+  const { scrubbed, redactionCount } = scrubTrajectPiiDeep([text], extraRedactions);
+  return { scrubbed: scrubbed[0]!, redactionCount };
+}
+
+/** `value` with each leaf that `masked`, its copy by the shared credential rules, masks replaced by this module's marker and counted. */
+function withholdMasked(value: unknown, masked: unknown, counter: { count: number }): unknown {
+  if (Array.isArray(value) && Array.isArray(masked)) return value.map((item, index) => withholdMasked(item, masked[index], counter));
+  if (value !== null && typeof value === "object" && masked !== null && typeof masked === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withholdMasked(item, ownField(masked, key), counter)]));
+  }
+  if (value === null || value === undefined || value === masked) return value;
+  if (typeof value === "string" && (value.trim().length === 0 || SECRET_VALUE_PLACEHOLDER_RE.test(value.trim()))) return value;
+  counter.count += 1;
+  return "[REDACTED_SECRET]";
 }
 
 /** Zero-network deterministic VCR replay tape for recorded external tool calls. */
@@ -1334,7 +1370,7 @@ export class TrajectDB {
       const scrubbedDomHash = domOrScreenHash !== undefined ? scrubTrajectPiiDeep(domOrScreenHash).scrubbed : undefined;
       const scrubbedReceiptId = pcaeReceiptId !== undefined ? scrubTrajectPiiDeep(pcaeReceiptId).scrubbed : undefined;
       const scrubbedError =
-        checkpoint.outcome.error !== undefined ? scrubTrajectPiiDeep(checkpoint.outcome.error).scrubbed : undefined;
+        checkpoint.outcome.error !== undefined ? scrubRecordText(checkpoint.outcome.error).scrubbed : undefined;
       const scrubbedModelId =
         checkpoint.action.modelId !== undefined ? scrubTrajectPiiDeep(checkpoint.action.modelId).scrubbed : undefined;
       this.enqueueRemoteSpan({
@@ -1699,7 +1735,7 @@ export class TrajectDB {
     if (this.remote !== undefined) {
       const parentTraceId = deriveTrajectTraceId(base.trajectoryId);
       const forkedTraceId = deriveTrajectTraceId(forkedId);
-      const scrubbedLabel = scrubTrajectPiiDeep(intervention.label).scrubbed;
+      const scrubbedLabel = scrubRecordText(intervention.label).scrubbed;
       this.scheduleRemoteSync(async (client) => {
         await client.putScores([
           {
@@ -1789,13 +1825,13 @@ export class TrajectDB {
       options.expectedFixSummary ??
       `Complete step ${pivotIdx} (${pivotStep.action.name}) cleanly without error and positive reward.`;
 
-    const scrubbedRoot = scrubTrajectPiiDeep(rootCauseRaw, extra);
-    const scrubbedFix = scrubTrajectPiiDeep(expectedFixRaw, extra);
+    const scrubbedRoot = scrubRecordText(rootCauseRaw, extra);
+    const scrubbedFix = scrubRecordText(expectedFixRaw, extra);
     const scrubbedVcr = scrubTrajectPiiDeep(suffixVcr, extra);
     const scrubbedOptionForbidden = scrubTrajectPiiDeep(options.forbiddenErrorSubstrings ?? [], extra);
     const scrubbedStepError =
       pivotStep.outcome.error !== undefined
-        ? scrubTrajectPiiDeep(pivotStep.outcome.error, extra)
+        ? scrubRecordText(pivotStep.outcome.error, extra)
         : undefined;
     const scrubbedRequiredKeys = scrubTrajectPiiDeep(options.requiredStateKeys ?? [], extra);
     const scrubbedExpectedAction =

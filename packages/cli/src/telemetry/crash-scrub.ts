@@ -59,7 +59,7 @@ const AUTH_HDR_RE = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}\b/giu;
 const SECRET_TOK_RE =
   /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16})\b/gu;
 const KV_SECRET_RE =
-  /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|secret|token|password|passwd|pwd|credential|authorization|cookie))\\?['"]?\s*[:=]\s*\\?['"]?[^\s'",;]{4,}['"]?/giu;
+  /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|secret|token|password|passwd|pwd|credential|authorization|cookie))\\?['"]?\s*[:=]\s*\\?['"]?[^\s'",;]{4,}['"]?/giu;
 const LINE_COL_RE = /:\d+:\d+/gu;
 const SAFE_ERR_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/u;
 
@@ -74,7 +74,8 @@ function replaceLiteralAll(input: string, needle: string, replacement: string): 
 export function scrubCrashText(text: string, options: CrashScrubOptions = {}): string {
   // The shared secret redaction every other egress uses (prefixed and JSON-quoted names, private keys, JWTs, token
   // shapes, URL credentials of any scheme) and the process's own credential values, before the path and URL scrubbing.
-  // From the light telemetry entry point, so loading the crash path does not load all of @omega/core.
+  // From the light telemetry entry point, so loading the crash path does not load all of @omega/core. It reads a bounded
+  // window of the text, so every pattern below reads at most that much.
   let out = redactTelemetrySecrets(text);
 
   const homeDir = options.homeDir ?? os.homedir();

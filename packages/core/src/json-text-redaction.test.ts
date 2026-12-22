@@ -43,11 +43,11 @@ describe("JSON sent as text is redacted by key before it leaves the machine", ()
     expect(content.text('{\n  "password": "correct horse",\n  "user": "ada"\n}')).toBe('{\n  "password": "[redacted]",\n  "user": "ada"\n}');
   });
 
-  it("leaves a document over the size cap as it was, withholds one too deep to walk, and stays fast", () => {
+  it("masks a document over the size cap member by member, withholds one too deep to walk, and stays fast", () => {
     const huge = '{"password":"' + "x".repeat(JSON_TEXT_REDACTION_MAX_CHARS) + '"}';
     const deep = "[".repeat(100_000) + "]".repeat(100_000);
     const wide = JSON.stringify(Array.from({ length: 8_000 }, (_, index) => ({ id: index, name: `n${String(index)}` })));
-    for (const [text, expected] of [[huge, huge], [deep, UNWALKABLE_JSON_MARKER], [wide, wide]]) {
+    for (const [text, expected] of [[huge, '{"password":"[redacted]"}'], [deep, UNWALKABLE_JSON_MARKER], [wide, wide]]) {
       const started = performance.now();
       expect(redactSecretsInJsonText(text!)).toBe(expected);
       expect(performance.now() - started, `${String(text!.length)} chars`).toBeLessThan(2_000);

@@ -19,7 +19,7 @@ import path from "node:path";
 import {
   deriveTrajectTraceId,
   knownSecretValuesNow,
-  redactSecretsInText,
+  redactSecretsInTextAndJson,
   TrajectClient,
   type TrajectHybridSearchHit
 } from "@omega/core";
@@ -218,11 +218,11 @@ function normalizeHttpUrl(raw: string | undefined): string | undefined {
   }
 }
 
-/** Text as a record keeps it: the shared secret rules and the process's own credential values, then home paths, then cut. */
+/** Text as a record keeps it: JSON in it by key, the shared secret rules and the process's own credential values, then home paths, then cut. */
 function sanitizeText(text: string, maxLen: number): string {
   let values: readonly string[] = [];
   try { values = knownSecretValuesNow(); } catch { /* the rules still apply */ }
-  const redacted = redactSensitiveText(redactSecretsInText(text, { values })).split("\r\n").join("\n").trim();
+  const redacted = redactSensitiveText(redactSecretsInTextAndJson(text, { values })).split("\r\n").join("\n").trim();
   return redacted.length > maxLen ? `${redacted.slice(0, maxLen - 1)}…` : redacted;
 }
 

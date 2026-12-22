@@ -1,7 +1,7 @@
 // What a public share link may show: one concern. The snapshot is the trace-tree answer, redacted once at creation and
 // again on every read (so a secret Studio learned since is masked too). Redaction that throws is a refusal, never a pass.
 
-import { isSensitiveSecretFieldName, redactSecretsInJsonText, redactSecretsInText, REDACTED_PLACEHOLDER, secretPairName, UNWALKABLE_JSON_MARKER, type JsonValue } from "@omega/core";
+import { isPairNameField, isSensitiveSecretFieldName, redactSecretsInJsonText, redactSecretsInText, REDACTED_PLACEHOLDER, secretArgumentNames, secretPairName, UNWALKABLE_JSON_MARKER, type JsonValue } from "@omega/core";
 import type { StudioSecretSet } from "../http/redaction.js";
 import { redactStudioValue } from "../http/redaction.js";
 import { regExpReplace, regExpTest } from "../own-fields.js";
@@ -13,6 +13,8 @@ const NEVER_NUMBER = /secret|password|passphrase|apikey/i;
 const WITHHELD_CONTAINER = /(?:headers?|cookies?|env|envvars?|environment|environmentvariables?)$/;
 /** A name that is a secret itself, not a setting about one (`passwordPolicy`) or a count (`tokens`): its numbers are the secret too. */
 const SECRET_NOUN = /(?:secrets?|passwords?|passphrases?|passwd|apikeys?|credentialvalues?|keys?(?:pem|der|hex|b64|base64|bytes|jwk|value|data|material)?)$/;
+/** A count of model tokens (`maxTokens`, `input_tokens`): a number under it is usage. */
+const TOKEN_COUNT = /tokens|token(?:count|budget|limit|usage|used|total)/;
 /** The largest JSON text read as JSON; larger JSON text is withheld. */
 const JSON_TEXT_MAX_CHARS = 262_144;
 
@@ -25,7 +27,7 @@ const STRINGS = 1, NUMBERS = 2;
  * space is the plain name.
  */
 function fold(name: string): string {
-  return regExpReplace(name.normalize("NFKD"), /[^\p{L}\p{N}]/gu, "").toLowerCase();
+  return regExpReplace(name.normalize("NFKD"), /[^\p{L}\p{N}]+/gu, "").toLowerCase();
 }
 
 /**
@@ -36,8 +38,23 @@ function either(rule: (form: string) => boolean, name: string): boolean {
   return rule(name) || rule(fold(name));
 }
 
-const withheld = (form: string): boolean => regExpTest(WITHHELD, form) || regExpTest(WITHHELD_CONTAINER, fold(form));
+const withheldName = (form: string): boolean => regExpTest(WITHHELD, form);
 const neverNumber = (form: string): boolean => regExpTest(NEVER_NUMBER, form);
+
+/**
+ * Whether the field `name` holding `value` is dropped. A header, cookie or env container under another name is dropped too,
+ * unless it is a list of name/value pairs, which is read pair by pair as any such list is.
+ */
+function withheld(name: string, value: unknown): boolean {
+  return either(withheldName, name) || (regExpTest(WITHHELD_CONTAINER, fold(name)) && !isPairList(value));
+}
+
+/** A list of name/value pairs: `[name, value]` tuples or `{ name, value }` records. */
+function isPairList(value: unknown): boolean {
+  return Array.isArray(value) && value.length > 0 && value.every((item) => Array.isArray(item)
+    ? typeof item[0] === "string"
+    : typeof item === "object" && item !== null && Object.keys(item).some((field) => isPairNameField(item, field)));
+}
 
 /** `walk()`, or the core's marker when the JSON it walks nests too deep for the stack; any other throw is a refusal. */
 function walkable<T>(walk: () => T): T | typeof UNWALKABLE_JSON_MARKER {
@@ -46,24 +63,13 @@ function walkable<T>(walk: () => T): T | typeof UNWALKABLE_JSON_MARKER {
 
 /** The mask a field name puts on everything below it. */
 function maskOf(name: string | undefined): number {
-  if (name === undefined || !either(isSensitiveSecretFieldName, name)) return 0;
+  if (name === undefined || !isSensitiveSecretFieldName(name)) return 0;
   return regExpTest(SECRET_NOUN, fold(name)) ? STRINGS | NUMBERS : STRINGS;
 }
 
-/**
- * The mask a pair puts on its value: that of every name it gives (`{ name, value }` or `{ key, value }` in any case), and that
- * of the pair the core reads (`{ header, value }`, `{ name, val }`), with the field that holds the value.
- */
-function pairOf(record: Record<string, unknown>): { readonly mask: number; readonly slots: ReadonlySet<string> } {
-  const slots = new Set(Object.keys(record).filter((field) => field.toLowerCase() === "value"));
-  let mask = slots.size === 0 ? 0 : Object.entries(record).reduce((found, [field, item]) =>
-    regExpTest(/^(?:name|key)$/i, field) && typeof item === "string" ? found | maskOf(item) : found, 0);
-  const core = secretPairName(record);
-  if (core !== undefined && typeof core.slot === "string") {
-    slots.add(core.slot);
-    mask |= maskOf(core.name);
-  }
-  return { mask, slots };
+/** Whether a number found right under `name` is masked: under a secret name that is not a count of tokens. */
+function hidesNumber(name: string | undefined): boolean {
+  return name !== undefined && (either(neverNumber, name) || (maskOf(name) !== 0 && !regExpTest(TOKEN_COUNT, fold(name))));
 }
 
 /**
@@ -90,30 +96,30 @@ function scrubText(text: string): JsonValue | undefined {
 /**
  * The share's copy of `value`, found under `name`. `above` is the mask of the names above it: below a secret name every string
  * is masked at any depth (and every number, under a name that is a secret itself), while arrays and objects keep their shape.
- * A secret named by a value rather than a key is masked the same way: the value of a `{ name, value }` pair, the second item
- * of a `[name, value]` tuple, and the item after a `--flag` in an argument list.
+ * A secret named by a value rather than a key is masked the same way, by the core's rules: the value of a `{ name, value }`
+ * pair, the items after the name of a `[name, value]` tuple, and the argument after a `--flag` in an argument list.
  */
 function scrub(value: unknown, name?: string, above = 0): JsonValue | undefined {
-  if (name !== undefined && either(withheld, name)) return undefined;
   const mask = above | maskOf(name);
   if (typeof value === "string") return mask & STRINGS ? REDACTED_PLACEHOLDER : scrubText(value);
   if (typeof value === "number" || typeof value === "boolean" || value === null) {
     // A count named after tokens (inputTokens) is public data; a number that is a secret by name is not.
-    return typeof value === "number" && (mask & NUMBERS || (name !== undefined && either(neverNumber, name))) ? REDACTED_PLACEHOLDER : value;
+    return typeof value === "number" && (mask & NUMBERS || hidesNumber(name)) ? REDACTED_PLACEHOLDER : value;
   }
   if (Array.isArray(value)) {
-    return value.map((item, index) => {
-      const before: unknown = value[index - 1];
-      const named = typeof before === "string" && ((value.length === 2 && index === 1) || before.startsWith("-"));
-      return scrub(item, undefined, mask | (named ? maskOf(before) : 0)) ?? null;
-    });
+    const names = secretArgumentNames(value, name);
+    const tuple = (value.length === 2 || value.length === 3) && typeof value[0] === "string" ? value[0] : undefined;
+    return value.map((item, index) => scrub(item, names[index] ?? (index > 0 ? tuple : undefined), mask) ?? null);
   }
   if (typeof value === "object" && value !== null) {
     const out: Record<string, JsonValue> = {};
     const record = value as Record<string, unknown>;
-    const pair = pairOf(record);
+    const pair = secretPairName(record);
     for (const [field, item] of Object.entries(record)) {
-      const kept = scrub(item, field, pair.slots.has(field) ? mask | pair.mask : mask);
+      // A pair's value is judged by the pair's name and its name field as a name; any other field by its own name.
+      const slot = pair?.slots.includes(field) === true, label = isPairNameField(record, field);
+      if (!slot && !label && withheld(field, item)) continue;
+      const kept = scrub(item, slot ? pair!.name : label ? undefined : field, mask);
       if (kept !== undefined) out[redactSecretsInText(field)] = kept; // a key is text too (a token-shaped map key)
     }
     return out;

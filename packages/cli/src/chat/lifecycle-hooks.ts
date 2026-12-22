@@ -2,8 +2,10 @@ import { spawn } from "node:child_process";
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import {
+  isPairNameField,
   isSensitiveSecretFieldName,
-  redactSecretsInText,
+  redactSecretsInTextAndJson,
+  secretArgumentNames,
   secretPairName,
   type JsonObject,
   type Message,
@@ -949,7 +951,7 @@ function scrubHookValue(
 ): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === "string") {
-    let scrubbed = redactSecretsInText(value, { values: secretValues });
+    let scrubbed = redactSecretsInTextAndJson(value, { values: secretValues });
     for (const secret of secretValues) {
       if (secret.length >= 6 && scrubbed.includes(secret)) {
         scrubbed = splitLiteral(scrubbed, secret).join("[REDACTED]");
@@ -963,10 +965,15 @@ function scrubHookValue(
   seen.add(value);
   try {
     if (Array.isArray(value)) {
-      // A `[name, value]` item whose name is a credential name (a header tuple) keeps its name and masks its value.
-      return value.map((item) => secretPairName(item)?.slot === 1
-        ? [scrubHookValue((item as unknown[])[0], secretValues, depth + 2, seen), "[REDACTED]"]
-        : scrubHookValue(item, secretValues, depth + 1, seen));
+      // A `[name, value]` item whose name is a credential name (a header tuple) keeps its name and masks the rest; the
+      // argument after a credential flag and every value of a flat header list are masked too.
+      const names = secretArgumentNames(value);
+      return value.map((item, index) => {
+        if (names[index] !== undefined && item !== null && item !== undefined && item !== "") return "[REDACTED]";
+        return secretPairName(item) !== undefined && Array.isArray(item)
+          ? item.map((inner, at) => at === 0 ? scrubHookValue(inner, secretValues, depth + 2, seen) : "[REDACTED]")
+          : scrubHookValue(item, secretValues, depth + 1, seen);
+      });
     }
     const source = value as Record<string, unknown>;
     const out: Record<string, unknown> = {};
@@ -976,7 +983,7 @@ function scrubHookValue(
       const item = source[key];
       // Any value under a credential name, or as the value of a `{ name, value }` pair that names one, is masked whole
       // (strings, numbers and containers alike); a count under a token-count name (`max_tokens`) is usage and stays.
-      const named = key === pair?.slot || isSensitiveSecretFieldName(key, [], { passphrase: true });
+      const named = pair?.slots.includes(key) === true || (!isPairNameField(source, key) && isSensitiveSecretFieldName(key, [], { passphrase: true }));
       if (named && item !== null && item !== undefined && item !== "" && !(typeof item === "number" && regExpTest(TOKEN_COUNT_NAME, key))) {
         out[key] = "[REDACTED]";
       } else {

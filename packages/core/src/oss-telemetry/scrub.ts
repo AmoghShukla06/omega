@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import os from "node:os";
-import { regExpExec, regExpReplace } from "../own-fields.js";
+import { regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
 import { collectKnownSecretValues } from "../provider-secret-mask.js";
-import { redactSecretsInText } from "../secret-redaction.js";
+import { redactSecretsInTextAndJson } from "../json-text-redaction.js";
 
 /** Path prefixes stripped when redacting strings and crash stack traces. */
 export interface OssTelemetryScrubOptions {
@@ -27,13 +27,14 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bAIza[0-9A-Za-z_-]{20,}\b/g, "<redacted-token>"],
   [/\b(?:npm|pypi|studio|omega)[-_][A-Za-z0-9_-]{12,}\b/gi, "<redacted-token>"],
   [
-    /(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|session[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|authorization|x-api-key|cookie|set-cookie|token|secret)\\?["']?\s*[:=]\s*\\?["']?[^\s"',;})]{4,}["']?/gi,
+    /(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,128}(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|session[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|password|passwd|pwd|authorization|x-api-key|cookie|set-cookie|token|secret)\\?["']?\s*[:=]\s*\\?["']?[^\s"',;})]{4,}["']?/gi,
     "<redacted-secret>"
   ],
   [/([?&](?:key|token|api_key|apikey|secret|password|auth|access_token|sig|signature)=)[^&#\s]+/gi, "$1<redacted>"]
 ];
 
 const BACKSLASH_RE = /\\/g;
+const WHITESPACE_RE = /\s/;
 const QUERY_HASH_RE = /[?#].*$/;
 const REGEXP_SPECIAL_RE = /[.*+?^${}()|[\]\\]/g;
 const FILE_SCHEME_RE = /^file:\/\//i;
@@ -135,16 +136,29 @@ export function scrubTelemetryString(input: string, options: OssTelemetryScrubOp
   return out;
 }
 
+/** The most of a text telemetry reads: every telemetry field keeps far less, and the scrubbing after this reads only this. */
+const TELEMETRY_TEXT_WINDOW_CHARS = 8_192;
+
 /**
- * The shared secret redaction every other egress uses (name rules in any spelling, JSON-quoted keys, private keys, token
- * shapes, URL credentials) plus the process's own credential values, before the telemetry-specific scrubbing. Every Node
- * telemetry scrubber calls it, so their secret rules cannot drift apart.
+ * The shared secret redaction every other egress uses (name rules in any spelling, JSON held in the text by key, private
+ * keys, token shapes, URL credentials) plus the process's own credential values, before the telemetry-specific
+ * scrubbing. Every Node telemetry scrubber calls it first, so their secret rules cannot drift apart. It reads only the
+ * first {@link TELEMETRY_TEXT_WINDOW_CHARS} characters (a word cut there is dropped), so the time every later step takes
+ * is bounded whatever the size of the error.
  */
 export function redactTelemetrySecrets(text: string): string {
   if (text.length === 0) return text;
   let values: readonly string[] = [];
   try { values = collectKnownSecretValues(process.env).values; } catch { /* the rules still apply */ }
-  return redactSecretsInText(text, { values });
+  return redactSecretsInTextAndJson(telemetryWindow(text), { values });
+}
+
+/** `text` cut to the telemetry window, without the word the cut would split (a token half kept matches no shape). */
+function telemetryWindow(text: string): string {
+  if (text.length <= TELEMETRY_TEXT_WINDOW_CHARS) return text;
+  let end = TELEMETRY_TEXT_WINDOW_CHARS;
+  while (end > TELEMETRY_TEXT_WINDOW_CHARS - 512 && !regExpTest(WHITESPACE_RE, text[end - 1]!)) end -= 1;
+  return text.slice(0, end > TELEMETRY_TEXT_WINDOW_CHARS - 512 ? end : TELEMETRY_TEXT_WINDOW_CHARS);
 }
 
 /** Scrub a stack trace line-by-line, bounded to safe line count and total length. */

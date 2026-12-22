@@ -1,6 +1,6 @@
 import { isAuthUserFieldName } from "./sensitive-field-names.js";
 import { createHash } from "node:crypto";
-import { redactFindings, scanSecretsAndPii, type GuardFinding } from "@omega/memory/guards";
+import { redactFindings, scanSecretsAndPii, SECRET_AND_PII_DETECTORS, type GuardDetector, type GuardFinding } from "@omega/memory/guards";
 import type { JsonObject, JsonValue } from "./types.js";
 
 /**
@@ -51,9 +51,9 @@ interface SecretValueShape { readonly shape: SecretShapeClass; readonly pattern:
  */
 const SECRET_VALUE_SHAPES: readonly SecretValueShape[] = Object.freeze([
   // PEM private-key block, whole.
-  { shape: "private-key", pattern: /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----/ },
+  { shape: "private-key", pattern: /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----(?:(?!-----BEGIN )[\s\S])*?-----END (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----/ },
   // OpenAI / Anthropic style keys: sk-..., sk-proj-..., sk-ant-... (`secretValueShape` names an `sk-ant-` match anthropic-key).
-  { shape: "openai-key", pattern: /\bsk-(?:[A-Za-z0-9]+-)*[A-Za-z0-9_]{20,}\b/ },
+  { shape: "openai-key", pattern: /\bsk-(?:[A-Za-z0-9]+-){0,32}[A-Za-z0-9_]{20,}\b/ },
   // GitHub tokens: ghp_, gho_, ghu_, ghs_, ghr_, and fine-grained github_pat_.
   { shape: "github-token", pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b/ },
   // Stripe live and restricted keys and webhook secrets.
@@ -98,7 +98,7 @@ export const SECRET_VALUE_PATTERNS: readonly RegExp[] = Object.freeze(SECRET_VAL
  */
 export function secretValueShape(text: string): SecretShapeClass | undefined {
   for (const { shape, pattern } of SECRET_VALUE_SHAPES) {
-    const match = regExpExec(pattern, text);
+    const match = shape === "json-web-token" ? firstJsonWebToken(text) : regExpExec(pattern, text);
     if (match === null) continue;
     return shape === "openai-key" && match[0].startsWith("sk-ant-") ? "anthropic-key" : shape;
   }
@@ -120,7 +120,7 @@ const GLOBAL_SECRET_VALUE_PATTERNS: readonly RegExp[] = SECRET_VALUE_PATTERNS.ma
 export function redactSecretValuesInText(text: string, mode: SecretRedactionMode = "placeholder"): string {
   let out = text;
   for (const pattern of GLOBAL_SECRET_VALUE_PATTERNS) {
-    out = regExpReplace(out, pattern, (match) => redactedSecretMarker(match, mode));
+    out = pattern === GLOBAL_SECRET_VALUE_PATTERNS[JSON_WEB_TOKEN_SHAPE] ? redactJsonWebTokens(out, mode) : regExpReplace(out, pattern, (match) => redactedSecretMarker(match, mode));
   }
   return out;
 }
@@ -171,11 +171,11 @@ export function isSensitiveSecretFieldName(
  * trail while protecting nothing.
  */
 export function isSecretReferenceFieldName(key: string): boolean {
+  // Read as written: punctuation that folding drops (`secret(ref)`, `secret-ref.`, `password:ref`) makes no reference.
+  if (!isPlainNameSpelling(key)) return false;
   const normalized = normalizeFieldName(key);
-  return normalized.endsWith("ref")
-    || normalized.endsWith("refs")
-    || normalized === "secretresolution"
-    || normalized === "secretresolutionevidence";
+  return isReferenceEnding(key)
+    || normalized === "secretresolution" || normalized === "secretresolutionevidence";
 }
 
 /** Truncated SHA-256 of a value, stable across processes. */
@@ -207,7 +207,7 @@ export function redactSecretsInJsonValue(
   options: SecretRedactionOptions = {},
   key?: string
 ): JsonValue {
-  return redactJsonTree(value, options, key, false);
+  return redactJsonTree(value, options, key, 0);
 }
 
 /** A secret is a scalar. Containers are walked, never blanked. */
@@ -248,11 +248,11 @@ export function redactSecretsForRendering<T>(value: T, options: SecretRedactionO
 }
 
 function normalizeFieldName(key: string): string {
-  return (fieldNameLetters ??= regExpReplacer(/[^A-Za-z0-9]/g, ""))(key).toLowerCase();
+  return (fieldNameLetters ??= regExpReplacer(/[^\p{L}\p{N}]+/gu, ""))(key.normalize("NFKD")).toLowerCase();
 }
 
 /** Credentials inside a URL (`scheme://user:pass@host`); {@link redactSecretsInText} applies it with {@link redactUrlUserinfo}. */
-const URL_USERINFO_RULE = /([a-z][a-z0-9+.-]*:\/\/)([^/@\s]+)@/gi;
+const URL_USERINFO_RULE = /([a-z][a-z0-9+.-]*:\/\/)((?:[^/@\s"]|"(?![\s,:\]}]|$))+)@/gi;
 
 // Created on first use, not while this module evaluates: the own-fields import is at the end of this file
 // (scripts/check-late-imports.mjs). Each tester is still made once, from the methods own-fields captured at load.
@@ -268,7 +268,7 @@ const isWhitespace = (value: string): boolean => (whitespaceTest ??= regExpTeste
  * retries a long run of scheme characters from every position (about 1 s for 40,000 characters);
  * this finds each `://` and reads the scheme backwards from it and the userinfo forwards: the scheme starts at the
  * first letter of the run of scheme characters before `://` (not before the end of the previous match), and the
- * userinfo is the longest run of characters other than `/`, `@` and whitespace after it, which must be followed by `@`.
+ * userinfo is the longest run of characters other than `/`, `@`, whitespace and a quote that closes a JSON string after it, which must be followed by `@`.
  */
 function redactUrlUserinfo(text: string): string {
   let out = "";
@@ -279,7 +279,7 @@ function redactUrlUserinfo(text: string): string {
     while (start < colon && !isUrlSchemeStart(text[start]!)) start += 1;
     if (start === colon) continue;
     let end = colon + 3;
-    while (end < text.length && text[end] !== "/" && text[end] !== "@" && !isWhitespace(text[end]!)) end += 1;
+    while (end < text.length && text[end] !== "/" && text[end] !== "@" && !isWhitespace(text[end]!) && !isClosingQuote(text, end)) end += 1;
     if (end === colon + 3 || text[end] !== "@") continue;
     out += `${text.slice(kept, colon + 3)}${REDACTED_PLACEHOLDER}@`;
     kept = end + 1;
@@ -295,18 +295,18 @@ function redactUrlUserinfo(text: string): string {
  */
 export const SECRET_TEXT_REDACTION_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [URL_USERINFO_RULE, `$1${REDACTED_PLACEHOLDER}@`],
-  [/(Authorization:\s*)(Bearer|Basic)\s+\S+/gi, `$1$2 ${REDACTED_PLACEHOLDER}`],
+  [/(Authorization:\s*)(Bearer|Basic)\s+(?:[^\s"'\\]|\\[^\s"'])+/gi, `$1$2 ${REDACTED_PLACEHOLDER}`],
   [/(\bBearer\s+)[A-Za-z0-9._~+/-]{16,}=*/g, `$1${REDACTED_PLACEHOLDER}`],
-  [/((?:api[_-]?key|secret|token|password|passwd|access[_-]?key|(?<![a-z])pass|_pwd?|(?:signing|encryption|master|hmac|app|license|store)[_-]?key)=)[^&\s"']+/gi, `$1${REDACTED_PLACEHOLDER}`],
+  [/((?:api[_-]?key|secret|token|password|passwd|access[_-]?key|(?<![a-z])pass|_pwd?|(?:signing|encryption|master|hmac|app|license|store)[_-]?key)=)(?:[^&\s"'\\]|\\[^\s"'])+/gi, `$1${REDACTED_PLACEHOLDER}`],
   // A bare `key=` only as a URL query parameter (Google's `?key=AIza…`), so `key=value` in prose survives.
-  [/([?&]key=)[^&\s"'#]+/gi, `$1${REDACTED_PLACEHOLDER}`],
+  [/([?&]key=)(?:[^&\s"'#\\]|\\[^\s"'])+/gi, `$1${REDACTED_PLACEHOLDER}`],
   [/\bAIza[0-9A-Za-z_-]{35}\b/g, REDACTED_PLACEHOLDER],
   [/\bhf_[A-Za-z0-9]{16,}\b/g, REDACTED_PLACEHOLDER],
   [/\bsk-[A-Za-z0-9][A-Za-z0-9_-]{16,}\b/g, REDACTED_PLACEHOLDER],
   [/\bAKIA[0-9A-Z]{16}\b/g, REDACTED_PLACEHOLDER],
   [/\b(?:[sr]k_live_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{24,})\b/g, REDACTED_PLACEHOLDER],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, REDACTED_PLACEHOLDER],
-  [/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----/g, "[redacted private key]"],
+  [/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----(?:(?!-----BEGIN )[\s\S])*?-----END (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----/g, "[redacted private key]"],
   ...moreSecretTextRedactionRules()
 ];
 
@@ -376,7 +376,7 @@ function sweepPrivateKeyBodies(out: string, windows: ReadonlySet<string>): strin
 }
 
 /** `passphrase=` and its value, to the next space, quote, `&`, `;` or `,` (applied last by {@link redactSecretsInText}). */
-const PASSPHRASE_ASSIGNMENT = /(passphrase=)[^&\s"';,]+/gi;
+const PASSPHRASE_ASSIGNMENT = /(passphrase=)(?:[^&\s"';,\\]|\\[^\s"'])+/gi;
 
 /** Options for {@link redactSecretsInText}. */
 export interface SecretTextRedactionOptions {
@@ -405,11 +405,11 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
   }
   // The shared token shapes (JWT, Slack, ASIA session keys, fine-grained GitHub tokens) the rules above lack.
   out = redactSecretValuesInText(out);
-  out = redactBase64PrivateKeys(out);
+  out = redactSecretListsInText(redactBase64PrivateKeys(out));
   // Unprefixed credentials next to a secret-like name (`"client_secret": "..."`, `aws_secret_access_key = ...`),
   // and on a command line, after the name or flag and a space (`aws_secret_access_key <value>`, `--password <value>`).
   const named = [
-    ...scanSecretsAndPii(out).filter((finding) => finding.detector === "secret.assigned-value"),
+    ...assignedValueFindings(out),
     ...commandLineSecretFindings(out)
   ];
   if (named.length > 0) {
@@ -430,8 +430,8 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
  * A secret-like name or flag, then spaces or tabs on the same line, then (looked ahead, not consumed, so
  * a value that is itself a name is scanned again) a value: the command-line form of an assignment.
  */
-const COMMAND_LINE_SECRET = new RegExp(
-  String.raw`(?<![A-Za-z0-9_.-])(-{0,2}[A-Za-z0-9_.-]*(?:secret|passw(?:or)?d|passwd|pwd|(?<![a-z])pass(?![a-z])|_pw(?![a-z])|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|(?:signing|encryption|master|hmac|app|session|license|store)[_-]?key|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]*)([ \t]+)` +
+const COMMAND_LINE_SECRET = new RegExp( // a whole run of name characters, read once (its name is judged below, in linear time)
+  String.raw`(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)([ \t]+)` +
     String.raw`(?=(["']?)([A-Za-z0-9+/_.~!@#$%^&*-]{8,}={0,2})\3(?![A-Za-z0-9+/_.~!@#$%^&*=-]))`,
   "gi"
 );
@@ -442,16 +442,16 @@ const COMMAND_LINE_SECRET = new RegExp(
  * secret looks like (a high-entropy value with a digit; not a path, a limit or a placeholder).
  */
 function commandLineSecretFindings(text: string): GuardFinding[] {
-  const findings: GuardFinding[] = [];
-  for (const match of regExpMatchAll(text, COMMAND_LINE_SECRET)) {
-    const [whole, name, , quote, value] = match;
-    if (match.index === undefined || name === undefined || value === undefined) continue;
-    const asAssignment = `${regExpReplace(name, /^-+/, "")}=${value}`;
-    if (!scanSecretsAndPii(asAssignment).some((finding) => finding.detector === "secret.assigned-value")) continue;
-    const start = match.index + whole.length + (quote ?? "").length;
-    findings.push({ detector: "secret.assigned-value", class: "secret", span: { start, end: start + value.length }, redactedPreview: `…(${value.length} chars)` });
-  }
-  return findings;
+  const candidates = regExpMatchAll(text, COMMAND_LINE_SECRET).flatMap(({ 0: whole, 1: name, 3: quote, 4: value, index }) =>
+    name === undefined || value === undefined || !isCommandLineSecretName(name) ? [] : [{ start: index + whole.length + (quote ?? "").length, name: withoutLeadingDashes(name), value }]);
+  if (candidates.length === 0) return [];
+  const judged = new Set(assignedValueFindings(candidates.map(({ name, value }) => `${name}=${value}`).join("\n")).map((finding) => finding.span?.start)); // one line each, one pass
+  let line = 0;
+  return candidates.flatMap(({ start, name, value }) => {
+    const at = line + name.length + 1;
+    line += name.length + value.length + 2;
+    return judged.has(at) ? [{ detector: "secret.assigned-value", class: "secret" as const, span: { start, end: start + value.length }, redactedPreview: `…(${value.length} chars)` }] : [];
+  });
 }
 
 // Through the RegExp.prototype methods captured at load (no-proto-reads regexp-decision). Imported last so the
@@ -460,7 +460,7 @@ import { regExpExec, regExpMatchAll, regExpReplace, regExpReplacer, regExpTester
 
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { ownField } from "./own-fields.js";
+import { ownField, splitLiteral } from "./own-fields.js";
 
 const literalApply = Reflect.apply;
 const literalIndexOf = String.prototype.indexOf;
@@ -498,16 +498,16 @@ function isKeyMaterialName(normalized: string): boolean {
 function moreSecretTextRedactionRules(): ReadonlyArray<readonly [RegExp, string]> {
   const masked = `$1${REDACTED_PLACEHOLDER}`;
   return [
-    [/((?:^|['"])[ \t]*[<>]?[ \t]*(?:proxy-)?authorization:[ \t]*)([A-Za-z]{2,20}[ \t]+)?[^\s'"]+/gim, `$1$2${REDACTED_PLACEHOLDER}`],
-    [/((?:^|['"])[ \t]*[<>]?[ \t]*(?:set-)?cookie:[ \t]*)[^\r\n'"]+/gim, masked],
-    [/([?&](?:sig|signature|x-amz-signature|x-goog-signature)=)[^&\s"'#]+/gi, masked],
-    [/(hooks\.slack\.com\/services\/[^/\s]+\/[^/\s]+\/)[^\s"'?#/]+/gi, masked],
+    [/((?:^|['"])[ \t]*(?:[<>][ \t]*)?(?:proxy-)?authorization:[ \t]*)([A-Za-z]{2,20}[ \t]+)?(?:[^\s'"\\]|\\[^\s'"])+/gim, `$1$2${REDACTED_PLACEHOLDER}`],
+    [/((?:^|['"])[ \t]*(?:[<>][ \t]*)?(?:set-)?cookie:[ \t]*)(?:[^\r\n'"\\]|\\[^\r\n'"])+/gim, masked],
+    [/([?&](?:sig|signature|x-amz-signature|x-goog-signature)=)(?:[^&\s"'#\\]|\\[^\s"'])+/gi, masked],
+    [/(hooks\.slack\.com\/services\/[^/\s]+\/[^/\s]+\/)(?:[^\s"'?#/\\]|\\[^\s"'])+/gi, masked],
     [/(discord(?:app)?\.com\/api\/webhooks\/\d+\/)[\w-]+/gi, masked],
     [/(api\.telegram\.org\/(?:file\/)?bot)\d+:[\w-]+/gi, masked],
-    [/((?<!\S)(?:-u|--user)(?:[ \t]+|=)['"]?[^\s:'"]+:)[^\s'"]+/g, masked],
-    [/(\b(?:mysql|mysqldump|mariadb|mysqladmin)\b[^\n]{0,256}?[ \t]-p)[^\s'"]+/g, masked],
-    [/(\bsshpass[ \t]+-p[ \t]*)[^\s'"]+/g, masked],
-    [/(\bredis-cli\b[^\n]{0,256}?[ \t]-a[ \t]+)[^\s'"]+/g, masked]
+    [/((?<!\S)(?:-u|--user)(?:[ \t]+|=)['"]?[^\s:'"]+:)(?:[^\s'"\\]|\\[^\s'"])+/g, masked],
+    [/(\b(?:mysql|mysqldump|mariadb|mysqladmin)\b[^\n]{0,256}?[ \t]-p)(?:[^\s'"\\]|\\[^\s'"])+/g, masked],
+    [/(\bsshpass[ \t]+-p[ \t]*)(?:[^\s'"\\]|\\[^\s'"])+/g, masked],
+    [/(\bredis-cli\b[^\n]{0,256}?[ \t]-a[ \t]+)(?:[^\s'"\\]|\\[^\s'"])+/g, masked]
   ];
 }
 
@@ -524,8 +524,11 @@ function redactBase64PrivateKeys(text: string): string {
 /** Field names that describe a credential, its state or its owner rather than hold it: below a secret name they stay readable. */
 const DESCRIPTIVE_FIELD_NAMES = new Set(["type", "in", "name", "location", "scheme", "bearerformat", "description", "title", "format", "user", "username", "kind", "label", "provider", "status", "state", "reason", "createdat", "updatedat", "expiresat"]);
 
-/** The walk behind {@link redactSecretsInJsonValue}; `above` is true below a secret name. */
-function redactJsonTree(value: JsonValue, options: SecretRedactionOptions, key: string | undefined, above: boolean): JsonValue {
+/** What a secret name hides below it: its strings, and, under a name that is a secret itself (`privateKey`), its numbers too. */
+const HIDES_STRINGS = 1, HIDES_NUMBERS = 2;
+
+/** The walk behind {@link redactSecretsInJsonValue}; `above` is what the names above hide ({@link HIDES_STRINGS}, {@link HIDES_NUMBERS}). */
+function redactJsonTree(value: JsonValue, options: SecretRedactionOptions, key: string | undefined, above: number): JsonValue {
   const mode = options.mode ?? "placeholder";
   const additional = options.additionalSensitiveKeys ?? [];
   const normalized = toJsonRepresentation(value);
@@ -537,63 +540,135 @@ function redactJsonTree(value: JsonValue, options: SecretRedactionOptions, key: 
     if (named && typeof normalized !== "boolean" && !(typeof normalized === "number" && Number.isFinite(normalized) && isTokenCountFieldName(key!))) {
       return redactedSecretMarker(normalized, mode);
     }
-    if (above && typeof normalized === "string" && !isReadableUnderSecret(key)) return redactedSecretMarker(normalized, mode);
+    const hidden = typeof normalized === "string" ? above & HIDES_STRINGS : typeof normalized === "number" ? above & HIDES_NUMBERS : 0;
+    if (hidden !== 0 && !isReadableUnderSecret(key)) return redactedSecretMarker(normalized, mode);
     return typeof normalized === "string" && options.scanValues !== false ? redactSecretValuesInText(normalized, mode) : normalized;
   }
   // A descriptive name keeps only its own value readable; below it the secret name still holds, except under a reference.
-  const secret = named || (above && !(key !== undefined && isSecretReferenceFieldName(key)));
+  const hides = (named ? hiddenBelow(key!) : 0) | (key !== undefined && isSecretReferenceFieldName(key) ? 0 : above);
   if (Array.isArray(normalized)) {
-    return normalized.map((item) => {
+    const names = secretArgumentNames(normalized, key, additional);
+    return normalized.map((item, index) => {
       const pair = secretPairName(item, additional);
-      if (pair === undefined || pair.slot !== 1) return redactJsonTree(item, options, undefined, secret);
-      const [name, inner] = toJsonRepresentation(item) as JsonValue[];
-      return [redactJsonTree(name!, options, undefined, secret), redactJsonTree(inner!, options, pair.name, secret)];
+      if (pair === undefined || !Array.isArray(item)) return redactJsonTree(item, options, names[index], hides);
+      return (toJsonRepresentation(item) as JsonValue[]).map((inner, at) =>
+        redactJsonTree(inner, options, pair.slots.includes(at) ? pair.name : undefined, hides));
     });
   }
-  const pair = secretPairName(normalized, additional);
-  return Object.fromEntries(Object.entries(normalized as JsonObject).map(([itemKey, itemValue]) => [
-    itemKey,
-    redactJsonTree(itemValue as JsonValue, options, pair !== undefined && pair.slot === itemKey ? pair.name : itemKey, secret)
+  const record = normalized as JsonObject;
+  const pair = secretPairName(record, additional);
+  return Object.fromEntries(Object.entries(record).map(([itemKey, itemValue]) => [
+    options.scanValues === false ? itemKey : redactSecretValuesInText(itemKey, mode), // a key is text too (a token-shaped map key)
+    redactJsonTree(itemValue as JsonValue, options, pair?.slots.includes(itemKey) === true ? pair.name : isPairNameField(record, itemKey) ? "name" : itemKey, hides)
   ])) as JsonObject;
 }
 
-function isReadableUnderSecret(key: string | undefined): boolean {
-  return key !== undefined && (DESCRIPTIVE_FIELD_NAMES.has(normalizeFieldName(key)) || isSecretReferenceFieldName(key));
+/** Whether `key`, found below a secret name, only describes the credential, its state or its owner. */
+export function isReadableUnderSecret(key: string | undefined): boolean {
+  // Read as written apart from case, `-`, `_` and spaces, so a name folding would turn into `name` or `type` is not one.
+  return key !== undefined && (DESCRIPTIVE_FIELD_NAMES.has(regExpReplace(key, NAME_SEPARATORS, "").toLowerCase()) || isSecretReferenceFieldName(key));
+}
+
+let secretNounTest: ((value: string) => boolean) | undefined;
+/** What a secret name hides below it: strings always, numbers too when the name is a secret itself, not a setting about one. */
+function hiddenBelow(key: string): number {
+  secretNounTest ??= regExpTester(/(?:secrets?|passwords?|passphrases?|passwd|apikeys?|credentialvalues?|keys?(?:pem|der|hex|b64|base64|bytes|jwk|value|data|material)?)$/);
+  return HIDES_STRINGS | (secretNounTest(normalizeFieldName(key)) ? HIDES_NUMBERS : 0);
 }
 
 let tokenCountTest: ((value: string) => boolean) | undefined;
 /** A count of model tokens (`maxTokens`, `input_tokens`, `tokenBudget`): a finite number under it is usage. */
-function isTokenCountFieldName(key: string): boolean {
+export function isTokenCountFieldName(key: string): boolean {
   tokenCountTest ??= regExpTester(/tokens|token(?:count|budget|limit|usage|used|total)/);
   return tokenCountTest(normalizeFieldName(key));
 }
 
-/** A key/value pair held as data, whose name is a secret name: its name and where its value is. */
+/** A key/value pair held as data, whose name is a secret name: its name and where its value is (fields, or tuple indexes). */
 export interface SecretPair {
   readonly name: string;
-  readonly slot: "value" | "val" | 1;
+  readonly slots: readonly (string | number)[];
 }
+
+/** Members that name a pair held as data, and members that hold its value, in any case. */
+const PAIR_NAME_FIELDS = new Set(["name", "key", "header", "headername", "field", "k"]);
+const PAIR_VALUE_FIELDS = new Set(["value", "val", "v", "values", "headervalue"]);
 
 /**
  * The pair `value` holds as data when its name is a secret name ({@link isSensitiveSecretFieldName}), else undefined.
- * A pair is an object with a string `name`, `key` or `header` member and a `value` or `val` member (an env list
- * `[{ name: "DB_PASSWORD", value }]`, a HAR header), or a two-item array whose first item is a string (a header tuple
- * `["X-Api-Key", value]`). Walkers consult the array form only for an ITEM of a list, so `required: ["password",
- * "email"]` is not read as a pair.
+ * A pair is an object with a string `name`, `key`, `header`, `field` or `k` member (any case; any one of them naming a
+ * secret counts) and a `value`, `val`, `v` or `values` member (an env list `[{ name: "DB_PASSWORD", value }]`, a HAR
+ * header, `{ Key, Value }`), or a two- or three-item array whose first item is a string (a header tuple `["X-Api-Key",
+ * value]`). Walkers consult the array form only for an ITEM of a list, so `required: ["password", "email"]` is not read
+ * as a pair.
  */
 export function secretPairName(value: unknown, additional: readonly string[] = []): SecretPair | undefined {
   if (value === null || typeof value !== "object") return undefined;
   if (Array.isArray(value)) {
-    const name: unknown = value.length === 2 ? value[0] : undefined;
-    return typeof name === "string" && isSensitiveSecretFieldName(name, additional) ? { name, slot: 1 } : undefined;
+    const name: unknown = value.length === 2 || value.length === 3 ? value[0] : undefined;
+    return typeof name === "string" && isSensitiveSecretFieldName(name, additional) ? { name, slots: value.length === 2 ? [1] : [1, 2] } : undefined;
   }
-  const slot = Object.hasOwn(value, "value") ? "value" : Object.hasOwn(value, "val") ? "val" : undefined;
-  if (slot === undefined) return undefined;
-  for (const field of ["name", "key", "header"]) {
-    const name = ownField(value, field);
-    if (typeof name === "string") return isSensitiveSecretFieldName(name, additional) ? { name, slot } : undefined;
+  const fields = Object.keys(value);
+  const slots = fields.filter((field) => PAIR_VALUE_FIELDS.has(field.toLowerCase()));
+  if (slots.length === 0) return undefined;
+  for (const field of fields) {
+    const name = PAIR_NAME_FIELDS.has(field.toLowerCase()) ? ownField(value, field) : undefined;
+    if (typeof name === "string" && isSensitiveSecretFieldName(name, additional)) return { name, slots };
   }
   return undefined;
+}
+
+/**
+ * Whether `field` names the pair `record` holds as data (a string `name`, `key`, `header`, `field` or `k` beside a
+ * `value`, `val`, `v` or `values`): its value is the pair's name, judged as a name and never as a secret by the field's own
+ * name, so `{ key: "region", value }` keeps `region` readable.
+ */
+export function isPairNameField(record: object, field: string): boolean {
+  return PAIR_NAME_FIELDS.has(field.toLowerCase()) && typeof ownField(record, field) === "string"
+    && Object.keys(record).some((other) => PAIR_VALUE_FIELDS.has(other.toLowerCase()));
+}
+
+/** The flag of a program's password argument: `mysql -p <password>`, `sshpass -p <password>`, `docker login -p <password>`, `redis-cli -a <password>`. */
+const PASSWORD_FLAGS = new Map([["mysql", "-p"], ["mysqldump", "-p"], ["mariadb", "-p"], ["mysqladmin", "-p"], ["sshpass", "-p"], ["login", "-p"], ["redis-cli", "-a"]]);
+/** Flags that name a user on a command line: a `-p` after one takes that user's password. */
+const USER_FLAGS = new Set(["-u", "--user", "--username"]);
+let portTest: ((value: string) => boolean) | undefined;
+/** A port or a port mapping (`8080:80/tcp`), which `-p` takes beside a user in `docker run`. */
+function isPort(item: unknown): boolean {
+  return typeof item === "string" && (portTest ??= regExpTester(/^[\d.:-]+(?:\/[a-z]+)?$/))(item);
+}
+
+/**
+ * The secret name each item of a list is found under, by the item before it: the value after a `--password`-style flag
+ * whose name is a secret name, after or attached to the password flag of a program the list names (`["mysql", "-p",
+ * value]`), after a `-p` that follows a user flag, and every second item of a flat header list
+ * (`rawHeaders: ["Authorization", value, ...]`) under a name ending in `header(s)` or `trailer(s)`.
+ */
+export function secretArgumentNames(list: readonly unknown[], key?: string, additional: readonly string[] = []): ReadonlyArray<string | undefined> {
+  const folded = key === undefined ? "" : normalizeFieldName(key);
+  const headers = ["header", "headers", "trailer", "trailers"].some((end) => folded.endsWith(end)) && list.every((item) => typeof item === "string");
+  const flags = new Set(list.flatMap((item) => {
+    const flag = typeof item === "string" ? PASSWORD_FLAGS.get(item.slice(Math.max(item.lastIndexOf("/"), item.lastIndexOf("\\")) + 1)) : undefined;
+    return flag === undefined ? [] : [flag];
+  }));
+  const userFlag = list.findIndex((item) => typeof item === "string" && USER_FLAGS.has(item));
+  return list.map((item, index) => {
+    const before = index === 0 ? undefined : list[index - 1];
+    if (headers) return index % 2 === 1 ? before as string : undefined;
+    if (flags.has("-p") && typeof item === "string" && item.length > 2 && item.startsWith("-p")) return "password";
+    if (typeof before !== "string") return undefined;
+    if (flags.has(before) || (before === "-p" && index > userFlag + 1 && userFlag !== -1 && !isPort(item))) return "password";
+    return before.startsWith("-") && isSensitiveSecretFieldName(before, additional) ? before : undefined;
+  });
+}
+
+// Patterns made once, so each call reuses its guarded copy instead of building one per call.
+const NAME_SEPARATORS = /[-_\s]+/g, TRAILING_HEADER = /headers?$/, CAMEL_BOUNDARY = /([a-z0-9])([A-Z])/g, NAME_WORD = /[a-z0-9]+/g, QUOTES = /["']/g;
+
+/** `name` without the dashes of a flag (`--password` is `password`). */
+function withoutLeadingDashes(name: string): string {
+  let start = 0;
+  while (name[start] === "-") start += 1;
+  return name.slice(start);
 }
 
 let fieldNameLetters: ((value: string) => string) | undefined;
@@ -602,27 +677,213 @@ let wordRuleTest: ((value: string) => boolean) | undefined;
 let envStyleTest: ((value: string) => boolean) | undefined;
 /** Words that make a `*_KEY` name a credential: `X-Auth-Key`, `ocp-apim-subscription-key`, `OMEGA_STORE_KEY`. */
 const KEY_OWNER_WORDS = new Set(["auth", "access", "secret", "subscription", "functions", "master", "app", "store", "signing", "encryption", "decryption", "private", "session", "hmac", "license", "webhook"]);
-const CREDENTIAL_EXACT_NAMES = new Set(["auth", "bearer", "credential"]);
+const CREDENTIAL_EXACT_NAMES = new Set(["auth", "bearer", "credential", "key", "jwt", "pass", "pwd", "pw"]);
 
 /**
  * Credential names the substring rule misses: `passwd`, `auth`, `bearer`, `credential`, names that end in
  * `authorization`, `cookie(s)`, `credential` or `keydata`, with or without a trailing `header(s)`
- * (`http.request.header.authorization`, `authorizationHeader`, `sessionCookie`, `client-key-data`), and by the name's last word `pass`, `pwd`, `pw` or `auth` (`DB_PASS`, `mysqlPwd`, `X-Auth`) or a `key` that a
+ * (`http.request.header.authorization`, `authorizationHeader`, `sessionCookie`, `client-key-data`), a bare `key` or `jwt`, and by the name's last word `pass`, `pwd`, `pw`, `auth` or `jwt` (`DB_PASS`, `mysqlPwd`, `X-Auth`, `idJwt`) or a `key` that a
  * credential word owns (`X-Auth-Key`, `OMEGA_STORE_KEY`), or any upper-case env name ending `_KEY` that is not public.
  * The shell's own `PWD` and `OLDPWD` hold the working directory and stay readable.
  */
 function isCredentialNameByWords(key: string, normalized: string): boolean {
-  wordRuleTest ??= regExpTester(/pass|pw|key|auth|bearer|credential|cookie/);
+  wordRuleTest ??= regExpTester(/pass|pw|key|auth|bearer|credential|cookie|jwt/);
   if (!wordRuleTest(normalized) || key === "PWD" || key === "OLDPWD") return false;
   if (normalized.includes("passwd") || normalized.includes("authkey") || CREDENTIAL_EXACT_NAMES.has(normalized)) return true;
-  const unheaded = regExpReplace(normalized, /headers?$/, "");
+  const unheaded = regExpReplace(normalized, TRAILING_HEADER, "");
   if (["authorization", "cookie", "cookies", "credential", "keydata"].some((end) => unheaded.endsWith(end))) return true;
   nameWordTest ??= regExpTester(/[A-Za-z]/);
   if (!nameWordTest(key)) return false;
-  const words = regExpMatchAll(regExpReplace(key, /([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase(), /[a-z0-9]+/g).map((match) => match[0]);
+  const words = regExpMatchAll(regExpReplace(key, CAMEL_BOUNDARY, "$1 $2").toLowerCase(), NAME_WORD).map((match) => match[0]);
   const last = words[words.length - 1];
-  if (last === "pass" || last === "pwd" || last === "pw" || last === "auth") return true;
+  if (last === "pass" || last === "pwd" || last === "pw" || last === "auth" || last === "jwt") return true;
   if ((last !== "key" && last !== "keys") || words.length < 2 || words.includes("public")) return false;
   envStyleTest ??= regExpTester(/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/);
   return words.slice(0, -1).some((word) => KEY_OWNER_WORDS.has(word)) || envStyleTest(key);
+}
+
+let plainNameTest: ((value: string) => boolean) | undefined;
+let referenceEndTest: ((value: string) => boolean) | undefined;
+/** A name written with letters, digits, `.`, `_`, `-` and spaces only: the spellings a reference name (`secretRef`, `secret.ref`) takes. */
+function isPlainNameSpelling(key: string): boolean {
+  return (plainNameTest ??= regExpTester(/^[A-Za-z0-9._\s-]+$/))(key);
+}
+/** A name that ends, as written, in `ref` or `refs`. */
+function isReferenceEnding(key: string): boolean {
+  return (referenceEndTest ??= regExpTester(/refs?$/i))(key);
+}
+
+let commandLineNameTest: ((value: string) => boolean) | undefined;
+/** A run of name characters that names a credential on a command line: `--password`, `aws_secret_access_key`, `DB_PASS`. */
+function isCommandLineSecretName(name: string): boolean {
+  commandLineNameTest ??= regExpTester(/secret|passw(?:or)?d|passwd|pwd|(?<![a-z])pass(?![a-z])|_pw(?![a-z])|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|(?:signing|encryption|master|hmac|app|session|license|store)[_-]?key|credential|tokens?(?![a-z])|_tokens?/i);
+  return commandLineNameTest(name);
+}
+
+let assignedValueDetector: GuardDetector | undefined;
+/** The guard's `name = value` findings, from that detector alone: the other detectors' findings were dropped anyway. */
+function assignedValueFindings(text: string): readonly GuardFinding[] {
+  assignedValueDetector ??= SECRET_AND_PII_DETECTORS.find((detector) => detector.id === "secret.assigned-value");
+  return assignedValueDetector === undefined
+    ? scanSecretsAndPii(text).filter((finding) => finding.detector === "secret.assigned-value")
+    : assignedValueDetector.scan(text);
+}
+
+let yamlNameTest: ((value: string) => boolean) | undefined;
+let yamlReadableTest: ((value: string) => boolean) | undefined;
+let quotedTest: ((value: string) => boolean) | undefined;
+let phraseNameTest: ((value: string) => boolean) | undefined;
+/** The longest list key read: a longer `name:` is prose, not YAML. */
+const LIST_KEY_MAX_CHARS = 128;
+
+/** A secret name in YAML whose value is on the lines below it: its column, what replaces a value, and whether several plain words are one. */
+interface YamlSecret { readonly indent: number; readonly marker: string; readonly phrases: boolean }
+
+/** What may stand before a member's name: the indent, the error name a stack trace starts with, a list dash. */
+const YAML_LEAD = /^\s*([A-Za-z]{0,64}Error: )?(?:- \s*)?/;
+
+/** `line` as a YAML member (`name:` or `- name:`): the name without its quotes, its column and where its value starts. */
+function yamlMember(line: string): { readonly name: string; readonly quoted: boolean; readonly column: number; readonly value: number } | undefined {
+  const [lead, errorName] = regExpExec(YAML_LEAD, line)!;
+  const keyed = line.slice(lead.length);
+  const colon = keyed.indexOf(":");
+  if (colon <= 0 || colon > LIST_KEY_MAX_CHARS || (colon + 1 < keyed.length && !isWhitespace(keyed[colon + 1]!))) return undefined;
+  const written = keyed.slice(0, colon);
+  if (!(yamlNameTest ??= regExpTester(/^(["']?)[A-Za-z0-9_.-]+\1$/))(written)) return undefined;
+  const quoted = written[0] === "\"" || written[0] === "'";
+  const column = errorName === undefined ? lead.length : line.length - line.trimStart().length;
+  return { name: quoted ? written.slice(1, -1) : written, quoted, column, value: lead.length + colon + 1 };
+}
+
+/** Where the value at or after `from` starts and ends in `line`, without a comment after it. */
+function yamlValueSpan(line: string, from: number): readonly [start: number, end: number] {
+  const start = line.length - line.slice(from).trimStart().length;
+  const closing = line[start] === "[" ? "]" : line[start] === "\"" || line[start] === "'" ? line[start]! : undefined;
+  const closed = closing === undefined ? -1 : line.lastIndexOf(closing);
+  if (closed > start) return [start, closed + 1];
+  const comment = line[start] === "#" ? start : line.indexOf(" #", start);
+  return [start, start + line.slice(start, comment === -1 ? line.length : comment).trimEnd().length];
+}
+
+/** Whether a value is a marker already, so redacting a text twice changes nothing. */
+function yamlMasked(value: string): boolean {
+  return value === REDACTED_PLACEHOLDER || value.startsWith("[REDACTED");
+}
+
+/** Where the `]` that ends a list stands in `value`, -1 when the list goes on (the `]` of a marker ends none). */
+function yamlListEnd(value: string): number {
+  const written = value.endsWith(",") ? value.slice(0, -1) : value;
+  return written.endsWith("]") && (!written.endsWith(REDACTED_PLACEHOLDER) || written.endsWith("]]")) ? written.length - 1 : -1;
+}
+
+/** One YAML value below a secret name, masked: a scalar, or with `list` the items of a `[a, b]` list (`opens`) or of a line inside one. */
+function maskYamlValue(value: string, secret: YamlSecret, list: boolean, opens: boolean): string {
+  yamlReadableTest ??= regExpTester(/^(?:-?[\d.]+|true|false|null|~|[|>][+-]?|[&*]\S+|\{.*|\[(?:redacted|REDACTED)[^\]]*\])?$/);
+  if (list) {
+    const open = opens ? 1 : 0;
+    const end = yamlListEnd(value);
+    const close = end === -1 ? value.length : end;
+    const items = splitLiteral(value.slice(open, close), ",").map((item) =>
+      yamlReadableTest!(item.trim()) ? item : item.slice(0, item.length - item.trimStart().length) + secret.marker);
+    return value.slice(0, open) + items.join(",") + value.slice(close);
+  }
+  if (yamlReadableTest(value)) return value;
+  return !isWhitespace(value) || secret.phrases || isQuoted(value) ? secret.marker : value;
+}
+
+function isQuoted(value: string): boolean {
+  return (quotedTest ??= regExpTester(/^(["']).*\1$/))(value);
+}
+
+/**
+ * `text` with what a secret name holds in YAML masked: the items of its list (`apiKeys:` then `- item` lines, or
+ * `apiKeys: [a, b]` on one line or several) and the values nested below it. A value is one word or a quoted string, or
+ * several words under a password or passphrase name that is not a heading (quoted, on its own line too), so a prose list
+ * under a heading keeps its words; numbers, booleans and descriptive members (`type: apiKey`) stay readable. One pass over the lines.
+ */
+export function redactSecretListsInText(text: string): string {
+  if (!text.includes(":")) return text;
+  const lines = splitLiteral(text, "\n");
+  let secret: YamlSecret | undefined;
+  let openList = false; // inside a `[` that an earlier line left open
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    const body = line.trim();
+    if (body.length === 0) continue;
+    const item = body.startsWith("- ");
+    const indent = line.length - line.trimStart().length;
+    const member = openList ? undefined : yamlMember(line);
+    if (body[0] === "{") openList = false;
+    const below = secret !== undefined && (openList || indent > secret.indent || (item && indent === secret.indent));
+    if (!below) {
+      secret = member === undefined || !isSensitiveSecretFieldName(member.name) ? undefined : {
+        indent: member.column, marker: member.quoted ? `"${REDACTED_PLACEHOLDER}"` : REDACTED_PLACEHOLDER,
+        phrases: (phraseNameTest ??= regExpTester(/^(?![A-Z][a-z]*$).*(?:[Pp]ass(?:word|[Pp]hrase|wd)|PASS(?:WORD|PHRASE|WD))/))(member.name)
+      };
+    }
+    if (secret === undefined || (member === undefined && !item && !openList) || (below && member !== undefined && isReadableUnderSecret(member.name))) continue;
+    const [start, end] = yamlValueSpan(line, member?.value ?? (item ? indent + 2 : 0));
+    const value = line.slice(start, end);
+    const list: boolean = openList || (!yamlMasked(value) && value.startsWith("[") && (value === "[" || value.endsWith("]") || value.endsWith(",")));
+    if (list || below || (secret.phrases && isQuoted(value))) lines[index] = line.slice(0, start) + maskYamlValue(value, secret, list, !openList) + line.slice(end);
+    openList = list && yamlListEnd(value) === -1;
+    if (!below && !openList && value.length > 0) secret = undefined; // the name's own line holds its whole value
+  }
+  return lines.join("\n");
+}
+
+let closingQuoteTest: ((value: string) => boolean) | undefined;
+/** A `"` that closes a JSON string (a delimiter or the end after it): no free-text rule takes one, so JSON in the text still parses. */
+function isClosingQuote(text: string, at: number): boolean {
+  return text[at] === "\"" && (at + 1 === text.length || (closingQuoteTest ??= regExpTester(/^[\s,:\]}]$/))(text[at + 1]!));
+}
+
+/** Where the JSON Web Token shape sits in the shape table: it is read by {@link jsonWebTokenSpans}, in linear time. */
+const JSON_WEB_TOKEN_SHAPE = SECRET_VALUE_SHAPES.findIndex(({ shape }) => shape === "json-web-token");
+let segmentCharTest: ((value: string) => boolean) | undefined;
+let wordCharTest: ((value: string) => boolean) | undefined;
+
+/**
+ * Every match of the JSON Web Token shape (`eyJ…` at a word boundary, 8 or more segment characters, `.eyJ…` and 8 or more,
+ * `.` and 8 or more), as the global pattern finds them, found from each `.eyJ` instead of from each `eyJ`: a long run of
+ * segment characters with no dot is read a bounded number of times, where the pattern retried it from every `eyJ` in it.
+ */
+function jsonWebTokenSpans(text: string, limit = Infinity): Array<readonly [number, number]> {
+  const isSegment = (segmentCharTest ??= regExpTester(/^[A-Za-z0-9_-]$/));
+  const isWord = (wordCharTest ??= regExpTester(/^\w$/));
+  const runEnd = (from: number): number => { let at = from; while (at < text.length && isSegment(text[at]!)) at += 1; return at; };
+  const spans: Array<readonly [number, number]> = [];
+  let from = 0;
+  for (let dot = text.indexOf(".eyJ"); dot !== -1 && spans.length < limit; dot = text.indexOf(".eyJ", dot + 1)) {
+    if (dot < from) continue;
+    let run = dot;
+    while (run > from && isSegment(text[run - 1]!)) run -= 1;
+    let start = run;
+    while (start + 11 <= dot && !(text.startsWith("eyJ", start) && (start === 0 || !isWord(text[start - 1]!)))) start += 1;
+    const second = runEnd(dot + 4);
+    if (start + 11 > dot || second - (dot + 1) < 11 || text[second] !== ".") continue;
+    const third = runEnd(second + 1);
+    if (third - (second + 1) < 8) continue;
+    spans.push([start, third]);
+    from = third;
+  }
+  return spans;
+}
+
+/** The first JSON Web Token in `text`, as an exec result's first item, or null. */
+function firstJsonWebToken(text: string): readonly [string] | null {
+  const [span] = jsonWebTokenSpans(text, 1);
+  return span === undefined ? null : [text.slice(span[0], span[1])];
+}
+
+/** `text` with every JSON Web Token masked. */
+function redactJsonWebTokens(text: string, mode: SecretRedactionMode): string {
+  if (!text.includes(".eyJ")) return text;
+  let out = "";
+  let kept = 0;
+  for (const [start, end] of jsonWebTokenSpans(text)) {
+    out += text.slice(kept, start) + redactedSecretMarker(text.slice(start, end), mode);
+    kept = end;
+  }
+  return kept === 0 ? text : out + text.slice(kept);
 }

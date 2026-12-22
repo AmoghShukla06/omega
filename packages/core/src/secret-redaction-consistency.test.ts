@@ -5,8 +5,16 @@ import {
   managedToolCommand,
 } from "./harness-os/managed/agent-loop/activity.js";
 import { captureToolOutput } from "./harness-os/managed/agent-loop/tool-output.js";
-import { redactSecretsInJsonText, UNWALKABLE_JSON_MARKER } from "./json-text-redaction.js";
-import { buildScrubbedExceptionProperties, scrubTelemetryString } from "./oss-telemetry/scrub.js";
+import {
+  redactSecretsInJsonText,
+  redactSecretsInTextAndJson,
+  UNWALKABLE_JSON_MARKER,
+} from "./json-text-redaction.js";
+import {
+  buildScrubbedExceptionProperties,
+  scrubStackTrace,
+  scrubTelemetryString,
+} from "./oss-telemetry/scrub.js";
 import { screenToolResultSecrets } from "./runtime-tool-result-screen.js";
 import {
   isSensitiveSecretFieldName,
@@ -121,7 +129,7 @@ describe("structured values: a secret name masks everything below it", () => {
       properties: { password: { type: "string", description: "the login" } },
     };
     expect(redactSecretsInJsonValue(schema)).toEqual(schema);
-    expect(secretPairName(["password", "email"])).toEqual({ name: "password", slot: 1 });
+    expect(secretPairName(["password", "email"])).toEqual({ name: "password", slots: [1] });
     expect(secretPairName({ name: "PATH", value: "/bin" })).toBeUndefined();
   });
 });
@@ -432,4 +440,488 @@ describe("readability controls", () => {
     expect(redactSecretsInText(line)).toBe(line);
     expect(performance.now() - started).toBeLessThan(2_000);
   });
+});
+
+describe("field names: a name masked as written stays masked", () => {
+  // The rule before names were folded: only `-`, `_` and white space dropped, and a name ending in ref(s) a reference.
+  const writtenRule = (key: string): boolean => {
+    const name = key.replace(/[-_\s]/g, "").toLowerCase();
+    if (
+      name.endsWith("ref") ||
+      name.endsWith("refs") ||
+      name === "secretresolution" ||
+      name === "secretresolutionevidence"
+    )
+      return false;
+    return (
+      ["secret", "password", "passphrase", "token", "apikey", "credentialvalue"].some((word) =>
+        name.includes(word),
+      ) ||
+      ["credentials", "authorization", "proxyauthorization", "cookie", "setcookie"].includes(name)
+    );
+  };
+
+  it("keeps every name the written rule masks masked, whatever punctuation surrounds a ref", () => {
+    const stems = [
+      "secret",
+      "password",
+      "api_key",
+      "apiKey",
+      "token",
+      "passphrase",
+      "client-secret",
+      "Authorization",
+    ];
+    const shapes = [
+      "(ref)",
+      "-ref.",
+      "[ref]",
+      " ref!",
+      ":ref",
+      "(refs)",
+      "ref\u200B",
+      "-ref)",
+      "{ref}",
+      "#ref",
+      "/ref",
+      "ref?",
+      "<ref>",
+    ];
+    for (const stem of stems) {
+      for (const shape of ["", ...shapes]) {
+        const name = `${stem}${shape}`;
+        if (writtenRule(name)) expect(isSensitiveSecretFieldName(name), name).toBe(true);
+      }
+    }
+    for (const name of [
+      "secret(ref)",
+      "secret-ref.",
+      "api_key[ref]",
+      "password ref!",
+      "password:ref",
+    ]) {
+      expect(isSensitiveSecretFieldName(name), name).toBe(true);
+      expect(redactSecretsInJsonValue({ [name]: PLAIN, list: [{ name, value: PLAIN }] })).toEqual({
+        [name]: R,
+        list: [{ name, value: R }],
+      });
+    }
+  });
+
+  it("still reads a reference written as one, and folds names that hide a secret word", () => {
+    for (const name of [
+      "secretRef",
+      "secret_ref",
+      "SECRET_REF",
+      "secret.ref",
+      "apiKeyRef",
+      "credentialRefs",
+      "secret_resolution",
+    ]) {
+      expect(isSensitiveSecretFieldName(name), name).toBe(false);
+    }
+    for (const name of [
+      "private.key",
+      "pass\u200Bword",
+      "\uFF50\uFF41\uFF53\uFF53\uFF57\uFF4F\uFF52\uFF44",
+      "password\u0307",
+    ]) {
+      expect(isSensitiveSecretFieldName(name), name).toBe(true);
+    }
+  });
+});
+
+describe("structured values: the remaining credential spellings", () => {
+  it("masks credential names that stand alone and numbers under a token name", () => {
+    const names = ["pwd", "pass", "passwd", "jwt", "key", "auth", "bearer", "idJwt"];
+    expect(
+      redactSecretsInJsonValue(Object.fromEntries(names.map((name) => [name, PLAIN]))),
+    ).toEqual(Object.fromEntries(names.map((name) => [name, R])));
+    expect(
+      redactSecretsInJsonValue({
+        token: 123456,
+        otp_token: 987654,
+        maxTokens: 64,
+        usage: { input_tokens: 9 },
+      }),
+    ).toEqual({ token: R, otp_token: R, maxTokens: 64, usage: { input_tokens: 9 } });
+  });
+
+  it("keeps names that only point at a key readable", () => {
+    const readable = {
+      publicKey: "fake-public",
+      accessKeyId: "id-1",
+      privateKeyId: "id-2",
+      signingKeyPath: "/keys/a",
+      keyId: "k1",
+    };
+    expect(redactSecretsInJsonValue(readable)).toEqual(readable);
+    expect(isSensitiveSecretFieldName("PWD")).toBe(false);
+    expect(isSensitiveSecretFieldName("OLDPWD")).toBe(false);
+  });
+
+  it("masks the value of every pair shape and keeps the pair's name", () => {
+    expect(
+      redactSecretsInJsonValue({
+        pairs: [
+          { field: "password", value: PLAIN },
+          { k: "api_key", v: PLAIN },
+          { name: "DB_PASSWORD", val: PLAIN },
+          { name: "api_key", values: [PLAIN, SPACED] },
+          { header: "Authorization", value: PLAIN },
+          { Key: "api_key", Value: PLAIN },
+          { name: "primary", key: "api_key", value: PLAIN },
+          { key: "region", value: "us" },
+        ],
+      }),
+    ).toEqual({
+      pairs: [
+        { field: "password", value: R },
+        { k: "api_key", v: R },
+        { name: "DB_PASSWORD", val: R },
+        { name: "api_key", values: [R, R] },
+        { header: "Authorization", value: R },
+        { Key: "api_key", Value: R },
+        { name: "primary", key: "api_key", value: R },
+        { key: "region", value: "us" },
+      ],
+    });
+  });
+
+  it("masks tuples of three, flag arguments, a program's password flag and flat header lists", () => {
+    expect(
+      redactSecretsInJsonValue({
+        tuples: [
+          ["X-Api-Key", PLAIN, "header"],
+          ["accept", "json", "header"],
+        ],
+        args: ["login", "--password", PLAIN, "--user", "ada"],
+        mysql: ["mysql", "-u", "root", "-p", PLAIN, "app"],
+        ssh: ["ssh", "-p", "2222", "host"],
+        rawHeaders: ["Authorization", PLAIN, "Accept", "text/plain"],
+        required: ["password", "email"],
+      }),
+    ).toEqual({
+      tuples: [
+        ["X-Api-Key", R, R],
+        ["accept", "json", "header"],
+      ],
+      args: ["login", "--password", R, "--user", "ada"],
+      mysql: ["mysql", "-u", "root", "-p", R, "app"],
+      ssh: ["ssh", "-p", "2222", "host"],
+      rawHeaders: ["Authorization", R, "Accept", "text/plain"],
+      required: ["password", "email"],
+    });
+  });
+
+  it("masks key bytes below a key name and a secret-shaped object key", () => {
+    const shaped = fake("sk-proj-", "a1B2c3D4e5F6g7H8i9J0k1L2");
+    expect(
+      redactSecretsInJsonValue({
+        privateKey: { type: "Buffer", data: [11, 22] },
+        passwordPolicy: { minLength: 12 },
+      }),
+    ).toEqual({ privateKey: { type: "Buffer", data: [R, R] }, passwordPolicy: { minLength: 12 } });
+    expect(JSON.stringify(redactSecretsInJsonValue({ map: { [shaped]: 1 } }))).not.toContain(
+      shaped,
+    );
+  });
+});
+
+describe("free text: JSON held in text, lists under a secret name, and the time it takes", () => {
+  it("masks JSON held in text whose header value a free-text rule masks", () => {
+    const text = JSON.stringify({ header: `Authorization: Bearer ${GENERATED}`, password: SPACED });
+    const masked = redactSecretsInTextAndJson(text);
+    expect(masked).not.toContain(SPACED);
+    expect(masked).not.toContain(GENERATED);
+    expect(JSON.parse(masked)).toEqual({ header: `Authorization: Bearer ${R}`, password: R });
+  });
+
+  it("never lets a free-text rule take a quote, so the key pass still reads the JSON", () => {
+    const text = JSON.stringify({
+      url: "https://db.example.test",
+      owner: "ada@example.test",
+      note: `Authorization: Bearer ${GENERATED}`,
+      password: SPACED,
+    });
+    const masked = redactSecretsInTextAndJson(text);
+    expect(masked).not.toContain(SPACED);
+    expect(JSON.parse(masked)).toMatchObject({
+      url: "https://db.example.test",
+      owner: "ada@example.test",
+      password: R,
+    });
+  });
+
+  it("masks the items of a YAML list under a secret name and keeps a prose list", () => {
+    expect(redactSecretsInText(`apiKeys:\n  - ${PLAIN}\n  - "${SPACED}"\nregion: us`)).toBe(
+      `apiKeys:\n  - ${R}\n  - ${R}\nregion: us`,
+    );
+    expect(redactSecretsInText(`tokens: [${PLAIN}, ${PLAIN}]`)).toBe(`tokens: [${R}, ${R}]`);
+    const prose = "Secrets:\n- never commit them\n- rotate them often";
+    expect(redactSecretsInText(prose)).toBe(prose);
+  });
+
+  it("redacts a megabyte of crafted text in linear time", () => {
+    const seeds = [
+      "secretkey",
+      "password ",
+      "--password ",
+      "_pass",
+      "eyJ-",
+      "a-",
+      "a.",
+      "sk-",
+      "xai-",
+      "\t",
+      " ",
+      '" ',
+      fake("-----BEGIN ", "PRIVATE KEY-----\n"),
+      "Authorization: ",
+      "api_key ",
+      "passw0rd9 ",
+    ];
+    for (const seed of seeds) {
+      const text = `${seed.repeat(Math.ceil(1_000_000 / seed.length))}id`;
+      const started = performance.now();
+      redactSecretsInTextAndJson(text);
+      expect(performance.now() - started, JSON.stringify(seed)).toBeLessThan(5_000);
+    }
+  }, 300_000);
+});
+
+describe("telemetry: the shared deep redactor on a bounded window", () => {
+  it("masks a list under a credential name and a passphrase of several words held as JSON in an error", () => {
+    const message = `request failed: ${JSON.stringify({ apiKeys: [PLAIN, PLAIN], passphrase: SPACED })}`;
+    const scrubbed = JSON.stringify(
+      buildScrubbedExceptionProperties(new Error(message), { surface: "cli" }),
+    );
+    expect(scrubbed).not.toContain(PLAIN);
+    expect(scrubbed).not.toContain(SPACED);
+  });
+
+  it("scrubs a crafted error of any size in bounded time", () => {
+    const crafted = `${"secretkey".repeat(25_000)}id ${"_pass ".repeat(35_000)}`;
+    const started = performance.now();
+    scrubTelemetryString(crafted);
+    scrubStackTrace(crafted);
+    buildScrubbedExceptionProperties(new Error(crafted), { surface: "cli" });
+    expect(performance.now() - started).toBeLessThan(3_000);
+  }, 120_000);
+});
+
+describe("free text: rule rewrites keep what they masked before", () => {
+  const jwt = fake(
+    "eyJ",
+    "hbGciOiJIUzI1NiJ9fake",
+    ".",
+    "eyJ",
+    "zdWIiOiIxMjM0fake",
+    ".",
+    "c2lnbmF0dXJlfakefake",
+  );
+
+  it("keeps JSON in the text parseable when a masked value holds an escaped quote", () => {
+    const text = JSON.stringify({ note: 'password=ab"cd', password: SPACED });
+    const masked = redactSecretsInTextAndJson(text);
+    expect(masked).not.toContain(SPACED);
+    expect(JSON.parse(masked)).toMatchObject({ password: R });
+  });
+
+  it("still masks URL credentials that hold a backslash or a quote that closes nothing", () => {
+    expect(redactSecretsInText("http://CORP\\ada:fakepw1@proxy.example.test")).toBe(
+      `http://${R}@proxy.example.test`,
+    );
+    expect(redactSecretsInText('mysql://ada:fa"kepw1@db.example.test')).toBe(
+      `mysql://${R}@db.example.test`,
+    );
+  });
+
+  it("masks a token after a dash, a key of many segments and a private key that holds a second BEGIN line", () => {
+    expect(redactSecretsInText(`x-${jwt}`)).toBe(`x-${R}`);
+    const segmented = `sk-${"ab-".repeat(20)}${"A1".repeat(12)}`;
+    expect(redactSecretsInText(`key ${segmented} end`)).toBe(`key ${R} end`);
+    const first = fake("MIIEfake", "BODY0123456789abcdef");
+    const second = fake("MIIEfake", "OTHER9876543210fedcba");
+    const nested = [
+      fake("-----BEGIN ", "PRIVATE KEY-----"),
+      first,
+      fake("-----BEGIN RSA ", "PRIVATE KEY-----"),
+      second,
+      fake("-----END RSA ", "PRIVATE KEY-----"),
+    ].join("\n");
+    const masked = redactSecretsInText(nested);
+    expect(masked).not.toContain(first);
+    expect(masked).not.toContain(second);
+  });
+});
+
+describe("JSON that does not parse where it stands is masked member by member", () => {
+  const PHRASE = "correct horse battery";
+  const body = {
+    user: "ada",
+    password: PHRASE,
+    apiKeys: [PLAIN, PHRASE],
+    token: { value: PLAIN, type: "bearer" },
+  };
+
+  it("masks it after a prefix, before other words, over several lines, cut short, and inside a JSON string", () => {
+    const pretty = JSON.stringify(body, null, 2);
+    const texts = [
+      `request failed ${pretty}`,
+      `${pretty}\n    at send (client.js:1:2)`,
+      `400 ${JSON.stringify(body)} (request 12)`,
+      `${"word ".repeat(20)}${JSON.stringify(body)}`,
+      JSON.stringify({ ...body, rows: "x ".repeat(200) }).slice(0, 300),
+      `{"apiKeys":["${PLAIN}","${PHRASE}`,
+      JSON.stringify({ body: JSON.stringify(body) }),
+      `400 ${JSON.stringify({ outer: JSON.stringify({ body: JSON.stringify(body) }) })} (request 12)`,
+      JSON.stringify({ ...body, rows: "x ".repeat(200_000) }),
+    ];
+    for (const text of texts) {
+      const masked = redactSecretsInTextAndJson(text);
+      expect(masked, text.slice(0, 80)).not.toContain(PLAIN);
+      expect(masked, text.slice(0, 80)).not.toContain("horse");
+      expect(redactSecretsInTextAndJson(masked), "a second pass changes nothing").toBe(masked);
+    }
+    expect(redactSecretsInTextAndJson(`400 ${JSON.stringify(body)} (request 12)`)).toBe(
+      `400 ${JSON.stringify({ user: "ada", password: R, apiKeys: [R, R], token: { value: R, type: "bearer" } })} (request 12)`,
+    );
+  });
+
+  it("masks a number, keeps a token count, and leaves other text byte for byte", () => {
+    expect(redactSecretsInJsonText('x {"token": 778899, "maxTokens": 64} y')).toBe(
+      `x {"token": "${R}", "maxTokens": 64} y`,
+    );
+    for (const text of [
+      'he said "token" and left',
+      'x {"a": "b \\" c", "secretRef": "vault://a"} y',
+      "[a] [b] {c}",
+    ]) {
+      expect(redactSecretsInJsonText(text)).toBe(text);
+    }
+  });
+
+  it("telemetry masks a document the window cuts", () => {
+    const text = JSON.stringify({ password: PHRASE, rows: "y ".repeat(5_000) });
+    expect(scrubTelemetryString(text)).not.toContain("horse");
+    expect(scrubStackTrace(`Error: ${text}\n    at x (a.js:1:1)`)).not.toContain("horse");
+  });
+});
+
+describe("YAML below a secret name", () => {
+  it("masks nested values, lists over several lines, comments and passphrases, once", () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      [
+        `token:\n  value: ${PLAIN}\n  type: bearer\nregion: us`,
+        `token:\n  value: ${R}\n  type: bearer\nregion: us`,
+      ],
+      [
+        `apiKeys: [\n  ${PLAIN},\n  ${PLAIN}\n]\nregion: us`,
+        `apiKeys: [\n  ${R},\n  ${R}\n]\nregion: us`,
+      ],
+      [
+        `Error: apiKeys:\n  - ${PLAIN}\n    at x (a.js:1:1)`,
+        `Error: apiKeys:\n  - ${R}\n    at x (a.js:1:1)`,
+      ],
+      [`apiKeys: # ours\n  - ${PLAIN} # prod\n`, `apiKeys: # ours\n  - ${R} # prod\n`],
+      [`apiKeys: [${PLAIN}] # prod`, `apiKeys: [${R}] # prod`],
+      [`passwords:\n  - correct horse battery\n`, `passwords:\n  - ${R}\n`],
+      [`db:\n  password: "correct horse battery"\n`, `db:\n  password: ${R}\n`],
+      [`- apiKeys:\n    - ${PLAIN}\n  region: us`, `- apiKeys:\n    - ${R}\n  region: us`],
+      [`apiKeys:\r\n  - ${PLAIN}\r\nregion: us\r\n`, `apiKeys:\r\n  - ${R}\r\nregion: us\r\n`],
+    ];
+    for (const [text, masked] of cases) {
+      expect(redactSecretsInText(text)).toBe(masked);
+      expect(redactSecretsInText(masked)).toBe(masked);
+    }
+  });
+
+  it("keeps pretty-printed JSON parseable", () => {
+    const text = JSON.stringify(
+      { password: SPACED, apiKeys: [PLAIN], tokens: [PLAIN, PLAIN] },
+      null,
+      2,
+    );
+    expect(JSON.parse(redactSecretsInTextAndJson(text))).toEqual({
+      password: R,
+      apiKeys: [R],
+      tokens: [R, R],
+    });
+    expect(JSON.parse(redactSecretsInText('{\n"apiKeys": ["a"]\n}'))).toEqual({ apiKeys: [R] });
+  });
+});
+
+describe("argument lists: the password flag", () => {
+  it("masks it attached, after login, and after a user flag; ports, folders and project names stay", () => {
+    expect(
+      redactSecretsInJsonValue({
+        attached: ["mysql", `-p${PLAIN}`, "app"],
+        login: ["docker", "login", "-u", "ada", "-p", PLAIN],
+        user: ["-u", "root", "-p", PLAIN],
+        published: ["run", "-u", "1000", "-p", "8080:80/tcp", "web"],
+        project: ["compose", "-p", "myproj123", "exec", "-u", "root", "web"],
+        release: ["mkdir", "-p", "release2024"],
+        port: ["ssh", "-p", "2222", "host"],
+        publish: ["docker", "run", "-p", "8080:80", "web"],
+        folder: ["mkdir", "-p", "build/out"],
+        rawTrailers: ["authorization", PLAIN],
+      }),
+    ).toEqual({
+      attached: ["mysql", R, "app"],
+      login: ["docker", "login", "-u", "ada", "-p", R],
+      user: ["-u", "root", "-p", R],
+      published: ["run", "-u", "1000", "-p", "8080:80/tcp", "web"],
+      project: ["compose", "-p", "myproj123", "exec", "-u", "root", "web"],
+      release: ["mkdir", "-p", "release2024"],
+      port: ["ssh", "-p", "2222", "host"],
+      publish: ["docker", "run", "-p", "8080:80", "web"],
+      folder: ["mkdir", "-p", "build/out"],
+      rawTrailers: ["authorization", R],
+    });
+  });
+});
+
+describe("time: a megabyte of any repeated text", () => {
+  it("stays linear for the seeds each rule starts on", () => {
+    const seeds = [
+      "\\",
+      '\\"',
+      '"',
+      '"a":',
+      '"key":"',
+      '"token":[',
+      '"token":{"',
+      '\\"token\\":\\"',
+      ".eyJ",
+      "eyJabcdefgh.eyJ",
+      "://",
+      "a://",
+      "a://b",
+      "password=\\",
+      "Authorization: Bearer \\",
+      "-u a:",
+      "mysql -p",
+      "token:\n",
+      "token:\n- a\n",
+      "tokens: [\na,\n",
+      "[",
+      "{",
+      "[\n",
+      "- ",
+      ":",
+      " #",
+      "\n",
+      "secret-",
+      "sk-a-",
+      "hooks.slack.com/services/a/",
+      fake("LS0tLS1CRUd", "JTi"),
+    ];
+    for (const seed of seeds) {
+      const text = seed.repeat(Math.ceil(1_000_000 / seed.length));
+      const started = performance.now();
+      redactSecretsInTextAndJson(text);
+      expect(performance.now() - started, JSON.stringify(seed)).toBeLessThan(5_000);
+    }
+  }, 300_000);
 });

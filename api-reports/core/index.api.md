@@ -42736,6 +42736,9 @@ export function isOneKeyFailoverForbidden(error: unknown, billing?: {
 export function isOnlineEvalWorkerRunRecord(value: unknown): value is AgentReleaseOnlineEvalWorkerRunRecord;
 
 // @public
+export function isPairNameField(record: object, field: string): boolean;
+
+// @public
 export function isPinnedSummaryMessage(message: Message): boolean;
 
 // @public
@@ -42764,6 +42767,9 @@ export function isProviderMaskRefusal(error: unknown): boolean;
 
 // @public
 export function isQuarantinedToolHealthRecord(r: ToolHealthRecord | undefined): boolean;
+
+// @public
+export function isReadableUnderSecret(key: string | undefined): boolean;
 
 // @public
 export function isRealtimeRoomError(value: unknown): value is RealtimeRoomError;
@@ -42938,6 +42944,9 @@ export function isTerminalAgentMailboxSessionStatus(status: AgentMailboxSessionS
 
 // @public
 export function isTerminalAssignmentStatus(status: AssignmentStatus): boolean;
+
+// @public
+export function isTokenCountFieldName(key: string): boolean;
 
 // @public
 export function isToolImprovementProposal(value: unknown): value is ToolImprovementProposal;
@@ -79604,6 +79613,9 @@ export interface RedactingOutputObserverHandle {
 }
 
 // @public
+export function redactSecretListsInText(text: string): string;
+
+// @public
 export function redactSecretsForRendering<T>(value: T, options?: SecretRedactionOptions): T;
 
 // @public (undocumented)
@@ -79617,6 +79629,9 @@ export function redactSecretsInJsonValue(value: JsonValue, options?: SecretRedac
 
 // @public
 export function redactSecretsInText(text: string, options?: SecretTextRedactionOptions): string;
+
+// @public
+export function redactSecretsInTextAndJson(text: string, options?: SecretTextRedactionOptions): string;
 
 // @public
 export function redactSecretValuesInText(text: string, mode?: SecretRedactionMode): string;
@@ -86686,6 +86701,9 @@ export const SECRET_TEXT_REDACTION_RULES: ReadonlyArray<readonly [RegExp, string
 export const SECRET_VALUE_PATTERNS: readonly RegExp[];
 
 // @public
+export function secretArgumentNames(list: readonly unknown[], key?: string, additional?: readonly string[]): ReadonlyArray<string | undefined>;
+
+// @public
 export interface SecretAuditEntry {
     // (undocumented)
     readonly at: string;
@@ -86793,7 +86811,7 @@ export interface SecretPair {
     // (undocumented)
     readonly name: string;
     // (undocumented)
-    readonly slot: "value" | "val" | 1;
+    readonly slots: readonly (string | number)[];
 }
 
 // @public

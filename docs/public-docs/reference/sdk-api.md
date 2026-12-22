@@ -71,7 +71,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6716 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6725 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -152,7 +152,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/framework` | No module comment. Values include `FileThreadStore`, `InMemoryThreadStore`, `OmegaApp`, `OmegaSession`, `PostgresThreadStore` and 44 more. | `packages/core/src/framework.ts` | 49 |
 | `@omega/core/prototype-readiness` | No module comment. Values include `OMEGA_NO_UI_ARTIFACT_PRODUCER_PLAN_PROTOCOL`, `OMEGA_NO_UI_PROTOTYPE_READINESS_PROTOCOL`, `createOmegaNoUiPrototypeReadiness`, `createOmegaNoUiPrototypeReadinessFromArtifacts`, `isOmegaNoUiPrototypeReadiness` and 4 more. | `packages/core/src/prototype-readiness.ts` | 9 |
 | `@omega/core/testing` | Test doubles for agents built on Omega, with no API key and no network: scripted and function-driven models, a live-or-scripted switch with a call cap, a live model matrix across vendors, vendor wire replay, wire-format reply builders, a network guard and a fake Chat Completions server. | `packages/core/src/testing.ts` | 48 |
-| `@omega/core/oss-telemetry` | Privacy-first Open-Source PostHog product analytics and scrubbed crash reporting shared by Omega Studio, Agent Server, SDKs, and editor integrations. | `packages/core/src/oss-telemetry.ts` | 21 |
+| `@omega/core/oss-telemetry` | Privacy-first Open-Source PostHog product analytics and scrubbed crash reporting shared by Omega Studio, Agent Server, SDKs, and editor integrations. | `packages/core/src/oss-telemetry.ts` | 22 |
 | `@omega/core/leaf-utilities` | Helpers that `@omega/sdk`, `@omega/studio-protocol` and the deploy client import without the `@omega/core` root barrel, as one entry point that loads all of them (about 270 modules) when any one is imported: secret masking and redaction, trace events, the proxy-aware fetch, canonical JSON, ids, the run-control model, the workflow-run claim key, breakpoint pauses and approval requests. | `packages/core/src/leaf-utilities.ts` | 39 |
 
 Each subpath's value export names are listed in `scripts/docs/sdk-reference.exports.json`.
