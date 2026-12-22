@@ -881,7 +881,7 @@ The [computer tools](../integrations/tools/computer-use.md#long-tasks-the-screen
 
 <details><summary>Source</summary>
 
-The annotation (`packages/core/src/types.ts:2013-2022`). Only a call's final, retained media is marked replaceable (`packages/core/src/tools.ts:870-878`); the budget evicts the oldest replaceable media, just enough (`packages/core/src/tools.ts:343-453`); the runtime takes each evicted part out of the transcript before the turn's checkpoint and the next request (`packages/core/src/runtime.ts:3874-3877`, `packages/core/src/runtime.ts:4929`, `packages/core/src/runtime.ts:8885-8889`, `packages/core/src/tool-media-window.ts:152-171`). Media an `afterTool` middleware returns in place of a call's takes that call's place in the budget (`packages/core/src/runtime.ts:8494`, `packages/core/src/tool-media-window.ts:92-151`).
+The annotation (`packages/core/src/types.ts:2013-2022`). Only a call's final, retained media is marked replaceable (`packages/core/src/tools.ts:870-878`). The budget evicts the oldest replaceable media, by default just enough, one at a time unless `evictToParts` is set (`packages/core/src/tools.ts:343-453`); the runtime takes each evicted part out of the transcript before the turn's checkpoint and the next request (`packages/core/src/runtime.ts:3874-3877`, `packages/core/src/runtime.ts:4929`, `packages/core/src/runtime.ts:8885-8889`, `packages/core/src/tool-media-window.ts:152-171`). Media an `afterTool` middleware returns in place of a call's takes that call's place in the budget (`packages/core/src/runtime.ts:8494`, `packages/core/src/tool-media-window.ts:92-151`).
 
 </details>
 

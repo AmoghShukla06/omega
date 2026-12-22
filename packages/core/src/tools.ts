@@ -1077,8 +1077,8 @@ export interface ToolMediaAdmissionLimits {
    *   there is room, and the new emission always stays.
    * - The mark counts every held part, including media that cannot be evicted. When those alone reach
    *   it, each overflow releases every older replaceable reservation.
-   * - 0 leaves only the new emission in view. Parallel calls in one step can then evict each other's
-   *   media before the model has seen it, so keep the mark at least as large as one step emits.
+   * - With 0, each eviction keeps only the new emission; the view then refills to `maxParts`. Calls
+   *   of one step can evict each other's media unseen, so keep the mark at least what one step emits.
    * - The model sees fewer media between batches (9 to 16 screenshots instead of 16 in the example).
    *
    * A whole number from 0 to `maxParts`: {@link createToolMediaAdmissionBudget} clamps a finite value
