@@ -31,10 +31,7 @@ const MEDIA_VAULT_DIR = ".omega/media-vault";
 
 /** What an erase did with one original file. */
 export interface ErasedMediaFile {
-  /**
-   * The path of a file that stays; only the folder of an erased one, because its name is the SHA-256 of its content: a receipt
-   * that held it could confirm later what the file was.
-   */
+  /** Its path. For the screen and only while the file is there: the name is the SHA-256 of its content, so no receipt holds it. */
   readonly file: string;
   /** The erased memories that were made from it. */
   readonly recordIds: readonly string[];
@@ -83,11 +80,10 @@ export async function eraseMediaFiles(
   return files.map((media) => {
     const reason =
       usedBy(media) ?? unsafeReason(media) ?? (options.dryRun ? undefined : remove(media.file));
-    const erased = !options.dryRun && reason === undefined;
     return {
-      file: erased ? `${path.dirname(media.file)}/` : media.file,
+      file: media.file,
       recordIds: media.recordIds,
-      erased,
+      erased: !options.dryRun && reason === undefined,
       ...(reason !== undefined ? { reason } : {}),
     };
   });

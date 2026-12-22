@@ -801,16 +801,32 @@ function eraseSelectedMedia(targets: readonly EraseTarget[], explicit: string | 
   });
 }
 
-/** The `mediaFiles` field of the `--json` answer and of a receipt, or nothing when no original file belongs to the records. */
+/**
+ * The `mediaFiles` field of the `--json` answer and of a receipt, or nothing when no original file belongs to the records: per
+ * folder and outcome, how many files. It never holds a file name: that is the hash of the content, so a stored receipt could
+ * confirm later what the file was.
+ */
 function mediaBody(files: readonly ErasedMediaFile[]): { readonly mediaFiles?: JsonObject[] } {
-  return files.length > 0 ? { mediaFiles: files.map((media) => ({ ...media, recordIds: [...media.recordIds] })) } : {};
+  const groups = new Map<string, readonly ErasedMediaFile[]>();
+  for (const media of files) {
+    const key = JSON.stringify([path.dirname(media.file), media.erased, media.reason]);
+    groups.set(key, [...(groups.get(key) ?? []), media]);
+  }
+  const mediaFiles = [...groups.values()].map((group) => ({
+    folder: path.dirname(group[0]!.file),
+    files: group.length,
+    recordIds: [...new Set(group.flatMap(({ recordIds }) => recordIds))],
+    erased: group[0]!.erased,
+    ...(group[0]!.reason !== undefined ? { reason: group[0]!.reason } : {})
+  }));
+  return mediaFiles.length > 0 ? { mediaFiles } : {};
 }
 
 /** The original files on the screen, each `erased`, `NOT erased: <why>` or, in a dry run, `would be erased`: every kept one, and the first three others. */
 function mediaLines(files: readonly ErasedMediaFile[], verbose: boolean): string[] {
   const rows = files.filter((media, index) => verbose || index < SHOWN || media.reason !== undefined);
   return [
-    ...rows.map(({ file, erased, reason }) => `  original file ${erased ? "in " : ""}${shown(file)} ${erased ? "erased" : reason !== undefined ? `NOT erased: ${reason}` : "would be erased"}`),
+    ...rows.map(({ file, erased, reason }) => `  original file ${erased ? `in ${shown(path.dirname(file))}/` : shown(file)} ${erased ? "erased" : reason !== undefined ? `NOT erased: ${reason}` : "would be erased"}`),
     ...(files.length > rows.length ? [`  … ${files.length - rows.length} more original files (all with --verbose)`] : [])
   ];
 }

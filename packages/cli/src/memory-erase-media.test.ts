@@ -109,7 +109,7 @@ describe("omega memory erase and the original file of an ingest", () => {
       path.basename(file, ".blob"),
     );
     expect(await receipts()).toMatchObject([
-      { verified: true, mediaFiles: [{ file: `${path.dirname(file)}/`, erased: true }] },
+      { verified: true, mediaFiles: [{ folder: path.dirname(file), files: 1, erased: true }] },
     ]);
     expect((await run("erase", "--verify-receipts")).code).toBe(0);
   });
@@ -144,7 +144,11 @@ describe("omega memory erase and the original file of an ingest", () => {
     expect(first.stdout).toContain("not erased here: the original files named above");
     expect(await readFile(file, "utf8")).toBe(PDF);
     expect(await receipts()).toMatchObject([
-      { deleted: true, verified: false, mediaFiles: [{ file, erased: false, reason }] },
+      {
+        deleted: true,
+        verified: false,
+        mediaFiles: [{ folder: path.dirname(file), files: 1, erased: false, reason }],
+      },
     ]);
     expect((await run("erase", "--verify-receipts")).code).toBe(3);
 
@@ -153,9 +157,52 @@ describe("omega memory erase and the original file of an ingest", () => {
     expect(JSON.parse(second.stdout)).toMatchObject({
       erased: 1,
       verified: 1,
-      mediaFiles: [{ file: `${path.dirname(file)}/`, erased: true }],
+      mediaFiles: [{ folder: path.dirname(file), files: 1, erased: true }],
     });
     expect(existsSync(file)).toBe(false);
+  });
+
+  it("counts the kept files by folder in a receipt and in --json, and names none of them", async () => {
+    await writeFile("second.pdf", PDF.replace("4417", "5528"));
+    for (const store of [MEMORY, CHAT]) {
+      await ingest("--store", store);
+      await run("ingest", "second.pdf", "--workspace", "w-1", "--store", store);
+    }
+    const names = await readdir(".omega/media-vault", { recursive: true });
+    const blobs = names.filter((name) => name.endsWith(".blob"));
+    expect(blobs).toHaveLength(2);
+    const folder = path.join(".omega/media-vault", path.dirname(blobs[0]!));
+    const answers = [
+      await erase("--store", MEMORY, "--dry-run", "--json"),
+      await erase("--store", MEMORY, "--json"),
+    ];
+    expect(answers.map(({ code }) => code)).toEqual([0, 3]);
+    const stored = await receipts();
+    expect(stored).toHaveLength(2);
+    for (const receipt of stored)
+      expect(receipt).toMatchObject({
+        verified: false,
+        mediaFiles: [{ folder, files: 1, erased: false }],
+      });
+    for (const blob of blobs) {
+      const hash = path.basename(blob, ".blob");
+      expect(JSON.stringify(stored) + answers.map(({ stdout }) => stdout).join("")).not.toContain(
+        hash,
+      );
+    }
+    // Two files of one memory that are kept for one reason are one entry.
+    for (const name of names.filter((entry) => entry.endsWith(".meta.json"))) {
+      const meta = path.join(".omega/media-vault", name);
+      const ids = (await live(CHAT)).map(({ id }) => id);
+      await writeFile(meta, JSON.stringify({ recordIds: [...ids, "mem_elsewhere"] }));
+    }
+    expect((await erase()).code).toBe(3);
+    const both = (await receipts()).filter((receipt) =>
+      JSON.stringify(receipt).includes("no store read here"),
+    );
+    expect(both).toHaveLength(2);
+    for (const receipt of both)
+      expect(receipt).toMatchObject({ mediaFiles: [{ folder, files: 2, erased: false }] });
   });
 
   it("keeps a file that lists a memory no store here holds", async () => {
