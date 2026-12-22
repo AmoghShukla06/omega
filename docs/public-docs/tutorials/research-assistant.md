@@ -604,7 +604,7 @@ The run also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re
 
 <details><summary>Source</summary>
 
-The search provider is chosen in `packages/core/src/web-search-providers.ts:728-742`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:769-779`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:60-65`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:730-735`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:3090-3094`).
+The search provider is chosen in `packages/core/src/web-search-providers.ts:740-754`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:781-791`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:61-66`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:730-735`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:3090-3094`).
 
 </details>
 

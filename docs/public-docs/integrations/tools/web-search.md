@@ -61,7 +61,7 @@ Give an agent a `web_search` tool backed by eleven search providers. `createDefa
 
 <details><summary>Source</summary>
 
-The provider table and the variables each one reads are `SEARCH_PROVIDERS` (`packages/core/src/web-search-providers.ts:518-655`), and the order of the providers a key alone selects is `SEARCH_PROVIDER_AUTO_ORDER` (`packages/core/src/web-search-providers.ts:664`). The `count` bounds are in each port: `packages/core/src/web-research.ts:254`, `packages/core/src/web-research.ts:305`, `packages/core/src/web-search-providers.ts:215` and, for Google, `packages/core/src/web-search-providers.ts:288-289`. Brave sends `freshness` as it is (`packages/core/src/web-research.ts:256`); Serper and SerpApi send it as `tbs` (`packages/core/src/serp-search-providers.ts`). The tool's annotations are `packages/core/src/web-research.ts:1171-1182`.
+The provider table and the variables each one reads are `SEARCH_PROVIDERS` (`packages/core/src/web-search-providers.ts:519-667`), and the order of the providers a key alone selects is `SEARCH_PROVIDER_AUTO_ORDER` (`packages/core/src/web-search-providers.ts:664`). The `count` bounds are in each port: `packages/core/src/web-research.ts:254`, `packages/core/src/web-research.ts:305`, `packages/core/src/web-search-providers.ts:216` and, for Google, `packages/core/src/web-search-providers.ts:289-290`. Brave sends `freshness` as it is (`packages/core/src/web-research.ts:256`); Serper and SerpApi send it as `tbs` (`packages/core/src/serp-search-providers.ts`). The tool's annotations are `packages/core/src/web-research.ts:1171-1182`.
 
 </details>
 
@@ -580,7 +580,7 @@ Set `PARALLEL_API_KEY` or `OMEGA_PARALLEL_API_KEY`. A Parallel key comes first i
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:520-530`; `packages/core/src/web-research.ts:288-335`.
+`packages/core/src/web-search-providers.ts:521-531`; `packages/core/src/web-research.ts:288-335`.
 
 </details>
 
@@ -590,7 +590,7 @@ Set `OMEGA_BRAVE_API_KEY` or `BRAVE_API_KEY`. The key alone selects Brave when n
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:531-541`; `packages/core/src/web-research.ts:236-277`.
+`packages/core/src/web-search-providers.ts:532-542`; `packages/core/src/web-research.ts:236-277`.
 
 </details>
 
@@ -600,7 +600,7 @@ Set `FIRECRAWL_API_KEY` or `OMEGA_FIRECRAWL_API_KEY`. The key alone selects Fire
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:542-552`; `packages/core/src/web-research.ts:342-374`.
+`packages/core/src/web-search-providers.ts:543-553`; `packages/core/src/web-research.ts:342-374`.
 
 </details>
 
@@ -610,7 +610,7 @@ Set `EXA_API_KEY` or `OMEGA_EXA_API_KEY`. The key alone selects Exa when no Para
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:553-563`; `packages/core/src/web-research.ts:381-417`.
+`packages/core/src/web-search-providers.ts:554-564`; `packages/core/src/web-research.ts:381-417`.
 
 </details>
 
@@ -620,7 +620,7 @@ Set `YOUCOM_API_KEY`, `YOU_API_KEY` or `OMEGA_YOU_API_KEY`. The key alone select
 
 <details><summary>Source</summary>
 
-`packages/core/src/web-search-providers.ts:564-574`; `packages/core/src/web-research.ts:424-458`.
+`packages/core/src/web-search-providers.ts:565-575`; `packages/core/src/web-research.ts:424-458`.
 
 </details>
 
@@ -798,7 +798,7 @@ No request was sent twice: a port does not retry, so the Brave port gave up at i
 
 <details><summary>Source</summary>
 
-The Parallel, Brave, Firecrawl, Exa and You.com ports (`packages/core/src/web-research.ts:236-458`); the DuckDuckGo, Google, Tavily, SearXNG and Perplexity ports (`packages/core/src/web-search-providers.ts:189-493`). DuckDuckGo can recover from one endpoint's failure using the other; with no results, it requires a recognized HTML results or no-results page. The other ports throw on a response that is not 2xx. The tool turns a thrown error into a failed result (`packages/core/src/web-research.ts:1189-1211`).
+The Parallel, Brave, Firecrawl, Exa and You.com ports (`packages/core/src/web-research.ts:236-458`); the DuckDuckGo, Google, Tavily, SearXNG and Perplexity ports (`packages/core/src/web-search-providers.ts:190-494`). DuckDuckGo can recover from one endpoint's failure using the other; with no results, it requires a recognized HTML results or no-results page. The other ports throw on a response that is not 2xx. The tool turns a thrown error into a failed result (`packages/core/src/web-research.ts:1189-1211`).
 
 </details>
 
