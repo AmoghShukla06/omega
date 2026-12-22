@@ -142,3 +142,19 @@ describe("secret scan & memory write gate: obfuscated and split secrets", () => 
     expect(result.content.text).not.toContain(tailPart.slice(12));
   });
 });
+
+describe("secret scan: several names in one text, and escaped quotes", () => {
+  const values = (text: string): string[] =>
+    scanSecretsAndPii(text)
+      .filter((finding) => finding.detector === "secret.assigned-value")
+      .map((finding) => text.slice(finding.span!.start, finding.span!.end));
+
+  it("reports the value of each name on a line", () => {
+    expect(values("token: abcd1234&client_secret: Zq8fakeKEY4v9w2mN7xR")).toContain("Zq8fakeKEY4v9w2mN7xR");
+  });
+
+  it("reads a name and a value whose quotes are escaped more than once", () => {
+    const held = JSON.stringify(JSON.stringify(JSON.stringify({ client_secret: "Zq8fakeKEY4v9w2mN7xR" })));
+    expect(values(held)).toEqual(["Zq8fakeKEY4v9w2mN7xR"]);
+  });
+});

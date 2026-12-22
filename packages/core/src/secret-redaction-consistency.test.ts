@@ -1193,6 +1193,11 @@ describe("time: a megabyte of any repeated text", () => {
       'a{"',
       '"\\n',
       "1+",
+      "\\n",
+      "redis-cli -a a;",
+      'token=a\\"b',
+      'token="a',
+      fake("secret: ", 'Ab1cdefghijk"'),
       "\\u0022,",
       fake("LS0tLS1CRUd", "JTi"),
     ];
@@ -1209,4 +1214,192 @@ describe("time: a megabyte of any repeated text", () => {
     redactSecretsInTextAndJson(closing);
     expect(performance.now() - started, "a run of closing brackets").toBeLessThan(5_000);
   }, 300_000);
+});
+
+describe("free text held in JSON: each line is read as it would be on its own", () => {
+  const NAMED = [
+    `client_secret: ${GENERATED}`,
+    `X-Api-Key: ${GENERATED}`,
+    `secret_key = ${GENERATED}`,
+    `aws_secret_access_key ${GENERATED}`,
+  ];
+  // Each holds a value that a rule reads to the next white space, or to a quote or `&`.
+  const READ_ON = [
+    `Authorization: Token ${GENERATED}`,
+    `Authorization: Basic ${GENERATED}`,
+    `webhook: https://hooks.slack.com/services/T0/B0/${GENERATED}`,
+    `blob: https://x.blob.test/c?sv=1&sig=${GENERATED}`,
+    `https://api.example.test/v1?key=${GENERATED}`,
+    `curl https://api.example.test -u ada:${GENERATED}`,
+    `mysql -uroot -p${GENERATED}`,
+    `sshpass -p ${GENERATED}`,
+    `redis-cli -a ${GENERATED}`,
+    `token=${GENERATED}`,
+    `api_key=${GENERATED}`,
+    `passphrase=${GENERATED}`,
+    `postgres://ada:${GENERATED}@db.test/app`,
+  ];
+  const encoder = (): ContentEncoder => new ContentEncoder({ captureContent: true });
+  const ways: ReadonlyArray<(content: string) => string> = [
+    (content) => encoder().json({ path: "notes.txt", content }),
+    (content) => encoder().text(JSON.stringify({ content }, null, 2)),
+    (content) => redactSecretsInTextAndJson(JSON.stringify({ body: JSON.stringify({ content }) })),
+    (content) => redactSecretsInTextAndJson(`Error: ${JSON.stringify([{ content }])}`),
+    (content) => redactSecretsInTextAndJson(JSON.stringify(content)),
+    (content) => redactSecretsInText(`content='${JSON.stringify(content).slice(1, -1)}' level=1`),
+    (content) => redactSecretsInTextAndJson(JSON.stringify({ content, last: 1 }).slice(0, -14)),
+  ];
+
+  it("masks both values of two lines, for every pair of forms", () => {
+    for (const first of [...READ_ON, ...NAMED]) {
+      for (const second of [...NAMED, ...READ_ON]) {
+        for (const line of ["\n", "\r\n", "\n  ", "\t"]) {
+          const content = `${first}${line}${second}\n`;
+          for (const mask of ways) expect(mask(content), content).not.toContain(GENERATED);
+        }
+      }
+    }
+  }, 60_000);
+
+  it("masks every value of a line that holds several", () => {
+    for (const first of READ_ON.slice(0, 9)) {
+      for (const second of NAMED.slice(0, 2)) {
+        expect(redactSecretsInText(`${first};${second}`), first).not.toContain(GENERATED);
+      }
+    }
+    expect(redactSecretsInText(`mysql -pone;mysql -p${GENERATED}`)).not.toContain(GENERATED);
+    expect(redactSecretsInText(`--password ${GENERATED}&token=${PLAIN} on`)).toBe(
+      `--password ${R} on`,
+    );
+  });
+
+  it("masks a known token shape at the start of a line", () => {
+    for (const token of [fake("ghp_", "A1b2".repeat(9)), fake("sk-", "A1b2".repeat(9))]) {
+      for (const mask of ways) expect(mask(`first\n${token}\nlast`)).not.toContain(token);
+    }
+  });
+
+  it("masks a value through the quotes inside it, and stops at the quote around it", () => {
+    const HALF = fake("other", "half7");
+    for (const name of ["token=", "password=", "https://h.test/?key=", "passphrase=", "&sig="]) {
+      for (const inner of ['"', "'", '""', '",', '"}', '"]!']) {
+        const content = `note ?${name}${PLAIN}${inner}${HALF} end`;
+        for (const document of [{ content }, [1, { content, next: ["b c", null] }]]) {
+          const json = JSON.stringify(document);
+          for (const text of [json, JSON.stringify({ body: json })]) {
+            const masked = redactSecretsInTextAndJson(text);
+            expect(masked, text).not.toContain(HALF);
+            expect(masked, text).not.toContain(PLAIN);
+            expect(() => JSON.parse(masked), text).not.toThrow();
+          }
+        }
+      }
+    }
+    for (const name of ["token=", "password=", "https://h.test/?key=", "&sig=", "api_key="]) {
+      for (const start of ['""', '"]', '":', '",', "''"]) {
+        const json = JSON.stringify({ content: `?${name}${start}${GENERATED} end`, next: ["b"] });
+        for (const text of [json, JSON.stringify({ body: json })]) {
+          const masked = redactSecretsInTextAndJson(text);
+          expect(masked, text).not.toContain(GENERATED);
+          expect(() => JSON.parse(masked), text).not.toThrow();
+        }
+      }
+    }
+    expect(redactSecretsInText('open(token="", mode="rw", secret="",base_url="x")')).toBe(
+      'open(token="", mode="rw", secret="",base_url="x")',
+    );
+    for (const [text, masked] of [
+      [`password=${PLAIN}"${HALF} end`, `password=${R} end`],
+      [`<a href="/?token=${PLAIN}">text</a>`, `<a href="/?token=${R}">text</a>`],
+      [`{"c":"get(\\"/?token=${PLAIN}\\", 1)"}`, `{"c":"get(\\"/?token=${R}\\", 1)"}`],
+      [`{"c":"get(\\"/?token=${PLAIN}\\",a)"}`, `{"c":"get(\\"/?token=${R}\\",a)"}`],
+      [`{"c":"\\"/?token=${PLAIN}\\""}`, `{"c":"\\"/?token=${R}\\""}`],
+      [`/?token=${PLAIN}&page=2`, `/?token=${R}&page=2`],
+    ] as const) {
+      expect(redactSecretsInText(text)).toBe(masked);
+    }
+  });
+
+  it("reads a document whose start was cut off", () => {
+    const PHRASE = "correct horse battery staple";
+    for (const command of READ_ON.slice(0, 9)) {
+      for (const document of [
+        { cmd: `row one\n${command}`, password: PHRASE },
+        [[`row one\n${command}`], { password: PHRASE }],
+      ]) {
+        const masked = redactSecretsInTextAndJson(JSON.stringify(document).slice(9));
+        for (const word of PHRASE.split(" ")) expect(masked, command).not.toContain(word);
+        expect(masked, command).not.toContain(GENERATED);
+      }
+    }
+  });
+
+  it("keeps generated documents of many lines parseable, with every value masked", () => {
+    const PHRASE = "correct horse battery staple";
+    const HALF = fake("other", "half7");
+    let seed = 5;
+    const next = (count: number): number => {
+      seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+      return (seed >>> 8) % count;
+    };
+    const pick = <T>(items: readonly T[]): T => items[next(items.length)]!;
+    const lines = [
+      ...NAMED,
+      ...READ_ON,
+      `token=${PLAIN}"${HALF}`,
+      `password=${PLAIN}""${HALF}`,
+      `curl -H "Authorization: Token ${GENERATED}" https://h.test`,
+      "row one",
+      'say "hi"',
+      "it's",
+      "C:\\new\\table",
+      "{",
+      '["a',
+      "a@b.test",
+      "https://h.test/x",
+    ];
+    const text = (): string =>
+      Array.from({ length: 1 + next(4) }, () => pick(lines)).join(
+        pick(["\n", "\n", "\r\n", "\n  ", "\n- ", "\t"]),
+      );
+    const names = ["cmd", "note", 'say "hi"', "path\\", "a:b", "", "[", "two\nlines"];
+    const write = (item: JsonValue): string =>
+      JSON.stringify(item, null, pick([undefined, undefined, 2, "\t"]));
+    const value = (depth: number): JsonValue => {
+      const kind = next(depth > 3 ? 5 : 10);
+      if (kind < 4) return text();
+      if (kind === 4) return pick<JsonValue>([0, -1.5e-7, null, true, [], {}, ""]);
+      if (kind < 7) return Array.from({ length: next(4) }, () => value(depth + 1));
+      return kind < 9 ? write(value(depth + 1)) : record(depth);
+    };
+    const record = (depth: number): JsonValue => {
+      const entries = Array.from({ length: 1 + next(3) }, () => [pick(names), value(depth + 1)]);
+      entries.splice(next(entries.length + 1), 0, [pick(["password", "client_secret"]), PHRASE]);
+      return Object.fromEntries(entries) as JsonValue;
+    };
+    // How many documents a value holds, those written in its strings included.
+    const documents = (item: JsonValue): number => {
+      if (typeof item === "string") {
+        if (!/^\s*[[{]/.test(item)) return 0;
+        try {
+          return 1 + documents(JSON.parse(item) as JsonValue);
+        } catch {
+          return 0;
+        }
+      }
+      if (item === null || typeof item !== "object") return 0;
+      return Object.values(item).reduce<number>((sum, inner) => sum + documents(inner), 0);
+    };
+    for (let round = 0; round < 1_000; round += 1) {
+      const json = write(record(1));
+      const before = documents(json);
+      const byRules = redactSecretsInText(json);
+      for (const masked of [byRules, redactSecretsInTextAndJson(json), encoder().text(json)]) {
+        for (const secret of [GENERATED, PLAIN, HALF]) expect(masked, json).not.toContain(secret);
+        if (!masked.includes("[truncated")) expect(documents(masked), json).toBe(before);
+        if (masked === byRules) continue;
+        for (const word of PHRASE.split(" ")) expect(masked, json).not.toContain(word);
+      }
+    }
+  }, 60_000);
 });

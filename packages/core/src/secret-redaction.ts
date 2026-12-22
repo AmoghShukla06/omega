@@ -1,6 +1,6 @@
 import { isAuthUserFieldName } from "./sensitive-field-names.js";
 import { createHash } from "node:crypto";
-import { redactFindings, scanSecretsAndPii, SECRET_AND_PII_DETECTORS, type GuardDetector, type GuardFinding } from "@omega/memory/guards";
+import { scanSecretsAndPii, SECRET_AND_PII_DETECTORS, type GuardDetector, type GuardFinding } from "@omega/memory/guards";
 import type { JsonObject, JsonValue } from "./types.js";
 
 /**
@@ -251,7 +251,7 @@ function normalizeFieldName(key: string): string {
   return (fieldNameLetters ??= regExpReplacer(/[^\p{L}\p{N}]+/gu, ""))(key.normalize("NFKD")).toLowerCase();
 }
 
-/** Credentials inside a URL (`scheme://user:pass@host`); {@link redactSecretsInText} applies it with {@link redactUrlUserinfo}. */
+/** Credentials inside a URL (`scheme://user:pass@host`); {@link redactSecretsInText} applies it with {@link userinfoSpans}. */
 const URL_USERINFO_RULE = /([a-z][a-z0-9+.-]*:\/\/)([^/@\s]+)@/gi;
 
 // Created on first use, not while this module evaluates: the own-fields import is at the end of this file
@@ -264,14 +264,14 @@ const isUrlSchemeStart = (value: string): boolean => (urlSchemeStartTest ??= reg
 const isWhitespace = (value: string): boolean => (whitespaceTest ??= regExpTester(/\s/))(value);
 
 /**
- * The same replacement as `text.replace(URL_USERINFO_RULE, "$1[redacted]@")`, in linear time. The regular expression
- * retries a long run of scheme characters from every position (about 1 s for 40,000 characters);
+ * Where the credentials that `text.replace(URL_USERINFO_RULE, "$1[redacted]@")` masks stand, in linear time. The regular
+ * expression retries a long run of scheme characters from every position (about 1 s for 40,000 characters);
  * this finds each `://` and reads the scheme backwards from it and the userinfo forwards: the scheme starts at the
  * first letter of the run of scheme characters before `://` (not before the end of the previous match), and the
  * userinfo is the longest run of characters other than `/`, `@` and whitespace after it, which must be followed by `@`.
  */
-function redactUrlUserinfo(text: string): string {
-  let out = "";
+function userinfoSpans(text: string): Array<readonly [start: number, end: number]> {
+  const spans: Array<readonly [number, number]> = [];
   let kept = 0;
   for (let colon = text.indexOf("://"); colon !== -1; colon = text.indexOf("://", colon + 1)) {
     let start = colon;
@@ -281,11 +281,11 @@ function redactUrlUserinfo(text: string): string {
     let end = colon + 3;
     while (end < text.length && text[end] !== "/" && text[end] !== "@" && !isWhitespace(text[end]!)) end += 1;
     if (end === colon + 3 || text[end] !== "@") continue;
-    out += `${text.slice(kept, colon + 3)}${REDACTED_PLACEHOLDER}@`;
+    spans.push([colon + 3, end]);
     kept = end + 1;
     colon = end;
   }
-  return kept === 0 ? text : out + text.slice(kept);
+  return spans;
 }
 
 /**
@@ -295,7 +295,7 @@ function redactUrlUserinfo(text: string): string {
  */
 export const SECRET_TEXT_REDACTION_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [URL_USERINFO_RULE, `$1${REDACTED_PLACEHOLDER}@`],
-  [new RegExp(String.raw`(Authorization:\s*)(Bearer|Basic)\s+${secretWord()}`, "gi"), `$1$2 ${REDACTED_PLACEHOLDER}`],
+  [new RegExp(String.raw`(Authorization:\s*(?:Bearer|Basic)\s+)${secretWord()}`, "gi"), `$1${REDACTED_PLACEHOLDER}`],
   [/(\bBearer\s+)[A-Za-z0-9._~+/-]{16,}=*/g, `$1${REDACTED_PLACEHOLDER}`],
   [/((?:api[_-]?key|secret|token|password|passwd|access[_-]?key|(?<![a-z])pass|_pwd?|(?:signing|encryption|master|hmac|app|license|store)[_-]?key)=)(?:[^&\s"'\\]|\\[^\s"'])+/gi, `$1${REDACTED_PLACEHOLDER}`],
   // A bare `key=` only as a URL query parameter (Google's `?key=AIza…`), so `key=value` in prose survives.
@@ -375,7 +375,7 @@ function sweepPrivateKeyBodies(out: string, windows: ReadonlySet<string>): strin
   return result + out.slice(kept, runStart) + PRIVATE_KEY_MARKER + out.slice(runEnd);
 }
 
-/** `passphrase=` and its value, to the next space, quote, `&`, `;` or `,` (applied last by {@link redactSecretsInText}). */
+/** `passphrase=` and its value, to the next space, quote, `&`, `;` or `,`. */
 const PASSPHRASE_ASSIGNMENT = /(passphrase=)(?:[^&\s"';,\\]|\\[^\s"'])+/gi;
 
 /** Options for {@link redactSecretsInText}. */
@@ -389,7 +389,7 @@ export interface SecretTextRedactionOptions {
 
 /**
  * Redacts secrets inside free text: every exact value in `options.values`, then every shape in
- * {@link SECRET_TEXT_REDACTION_RULES}; last, any run of a private-key body found in the input that is still in the
+ * {@link SECRET_TEXT_REDACTION_RULES} and every value next to a secret-like name; last, any run of a private-key body found in the input that is still in the
  * result. Returns a new string; the input is unchanged.
  */
 export function redactSecretsInText(text: string, options: SecretTextRedactionOptions = {}): string {
@@ -400,26 +400,9 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
   for (const value of values) {
     out = replaceLiteralSecret(out, value); // no String-separator Symbol.split/replace dispatch
   }
-  for (const [pattern, replacement] of SECRET_TEXT_REDACTION_RULES) {
-    out = betweenJsonStrings(out, pattern, pattern === URL_USERINFO_RULE ? redactUrlUserinfo : (part) => regExpReplace(part, pattern, replacement));
-  }
-  // The shared token shapes (JWT, Slack, ASIA session keys, fine-grained GitHub tokens) the rules above lack.
-  out = redactSecretValuesInText(out);
-  out = redactSecretListsInText(redactBase64PrivateKeys(out));
-  // Unprefixed credentials next to a secret-like name (`"client_secret": "..."`, `aws_secret_access_key = ...`),
-  // and on a command line, after the name or flag and a space (`aws_secret_access_key <value>`, `--password <value>`).
-  const named = [
-    ...assignedValueFindings(out),
-    ...commandLineSecretFindings(out)
-  ];
-  if (named.length > 0) {
-    const byStart = new Map(named.flatMap((finding) => (finding.span === undefined ? [] : [[finding.span.start, finding] as const])));
-    out = redactFindings(out, [...byStart.values()]);
-  }
-  // passphrase= runs LAST: everything the rules above mask (a PEM block, a generated value
-  // after a name, a --password argument) is masked before it, so a passphrase value read too far can only mask more,
-  // never hide a credential from those rules.
-  out = regExpReplace(out, PASSPHRASE_ASSIGNMENT, `$1${REDACTED_PLACEHOLDER}`);
+  // Every rule reads the same text, and whatever any of them finds is masked. A rule that reads its value too far, over
+  // the name of the next one, can then only mask more: it never hides that name, and the value after it, from another rule.
+  out = redactSecretListsInText(maskSpans(out, secretSpans(out)));
   // A private key the steps above leave visible (a name rule took its BEGIN line, a known
   // value overlapped it, or it has no END line) is masked by its body, found in the INPUT. This step only replaces
   // text, so it never unmasks what the steps above masked.
@@ -498,7 +481,7 @@ function isKeyMaterialName(normalized: string): boolean {
 function moreSecretTextRedactionRules(): ReadonlyArray<readonly [RegExp, string]> {
   const masked = `$1${REDACTED_PLACEHOLDER}`, word = secretWord();
   return [
-    [new RegExp(String.raw`((?:^|['"])[ \t]*(?:[<>][ \t]*)?(?:proxy-)?authorization:[ \t]*)([A-Za-z]{2,20}[ \t]+)?${word}`, "gim"), `$1$2${REDACTED_PLACEHOLDER}`],
+    [new RegExp(String.raw`((?:^|['"])[ \t]*(?:[<>][ \t]*)?(?:proxy-)?authorization:[ \t]*(?:[A-Za-z]{2,20}[ \t]+)?)${word}`, "gim"), masked],
     [/(^[ \t]*(?:[<>][ \t]*)?(?:set-)?cookie:[ \t]*)[^\r\n]+/gim, masked],
     [/((\\{0,7}['"])[ \t]*(?:[<>][ \t]*)?(?:set-)?cookie:[ \t]*)(?:(?!(?<!\\)\2)[^\r\n])+/gi, masked],
     [/([?&](?:sig|signature|x-amz-signature|x-goog-signature)=)(?:[^&\s"'#\\]|\\[^\s"'])+/gi, masked],
@@ -515,11 +498,12 @@ function moreSecretTextRedactionRules(): ReadonlyArray<readonly [RegExp, string]
 /** A base64 run that starts with the encoding of `-----BEGIN` (a kubeconfig `client-key-data`, a wrapped PEM). */
 const BASE64_PEM = /\bLS0tLS1CRUdJTi[A-Za-z0-9+/]{16,}={0,2}/g;
 
-/** `text` with every base64-wrapped private key masked whole; a wrapped certificate (public) stays. */
-function redactBase64PrivateKeys(text: string): string {
-  if (!text.includes("LS0tLS1CRUdJTi")) return text;
-  return regExpReplace(text, BASE64_PEM, (run: string) =>
-    Buffer.from(run, "base64").toString("latin1").includes("PRIVATE KEY") ? REDACTED_PLACEHOLDER : run);
+/** Where the base64-wrapped private keys of `text` stand; a wrapped certificate (public) stays readable. */
+function base64PrivateKeySpans(text: string): SecretSpan[] {
+  if (!text.includes("LS0tLS1CRUdJTi")) return [];
+  return regExpMatchAll(text, BASE64_PEM)
+    .filter(([run]) => Buffer.from(run, "base64").toString("latin1").includes("PRIVATE KEY"))
+    .map(({ 0: run, index }) => ({ start: index, end: index + run.length, marker: REDACTED_PLACEHOLDER }));
 }
 
 /** Field names that describe a credential, its state or its owner rather than hold it: below a secret name they stay readable. */
@@ -865,21 +849,172 @@ function secretWord(): string {
   return String.raw`(?:(?<quote>\\{0,7}["'])(?:(?!\k<quote>)[^\r\n])+\k<quote>(?=\s|$)|\S+?(?=(?:\\{0,7}"|')?(?:\s|$)))`;
 }
 
+/** One stretch of a text that a rule masks, and what replaces it. */
+interface SecretSpan { readonly start: number; readonly end: number; readonly marker: string }
+
+/** The marker of a value found by the name next to it alone. */
+const ASSIGNED_VALUE_MARKER = "[REDACTED:secret.assigned-value]";
+/** How a rule that stops at quotes ends ({@link endThroughQuotes} reads on from there). */
+const ASSIGNED_VALUE_TAIL = String.raw`|\\[^\s"'])+`;
+/** Quotes before a value of 8 or more characters with a letter and a digit, which may start with a few marks (`="]<value>`). */
+const QUOTED_VALUE = String.raw`(?:\\{0,7}["'])+)(?=[^\sA-Za-z0-9"'&\\]{0,8}(?=[0-9_-]{0,64}[A-Za-z])(?=[A-Za-z_-]{0,64}\d)[A-Za-z0-9+/_.~-]{8})(?:[^`;
+const ASSIGNMENT_RULES: ReadonlyArray<readonly [RegExp, string]> = [...SECRET_TEXT_REDACTION_RULES, [PASSPHRASE_ASSIGNMENT, `$1${REDACTED_PLACEHOLDER}`]];
+/** The rules of {@link redactSecretsInText}: the shared table, `passphrase=`, and each rule that stops at quotes for a value that starts with one. */
+const FREE_TEXT_RULES: ReadonlyArray<readonly [RegExp, string]> = ASSIGNMENT_RULES.flatMap((rule) => !rule[0].source.endsWith(ASSIGNED_VALUE_TAIL) ? [rule]
+  : [rule, [new RegExp(splitLiteral(rule[0].source, ")(?:[^").join(QUOTED_VALUE), "gi"), rule[1]] as const]);
+/** The token shapes but the private-key block, which the table of rules has with its own marker. */
+const TOKEN_PATTERNS = GLOBAL_SECRET_VALUE_PATTERNS.filter(({ source }) => !source.includes("PRIVATE KEY"));
+
 /**
- * `text` masked by one free-text rule, which reads a value through its quotes, but never through a quote that closes a
- * JSON string: the parts between those are masked one by one, so JSON in the text still parses. A private key is the
+ * Everything the free-text rules find in `text`, each reading the text as it is. A text that writes its line breaks and tabs
+ * `\n` (a string in JSON) is read twice: as it is, where a value goes on through them, and with real ones, where each line
+ * is read as it would be on its own.
+ */
+function secretSpans(text: string): SecretSpan[] {
+  const lines = withRealLineBreaks(text);
+  const reads = lines === text ? [text] : [text, lines];
+  const found = reads.map((read) => FREE_TEXT_RULES.flatMap((rule) => ruleSpans(read, rule)));
+  const spans = found.flat();
+  // A value that a rule above reads ends where that rule ends it: at the `&` before the next query parameter.
+  const read = new Set(spans.map(({ start }) => start));
+  // The names are read in the text as it is, where no rule has taken one, and without the values the rules found, which end
+  // the value before them (`--password <value>&token=<value>`).
+  const blanked = maskSpans(text, found[found.length - 1]!, ({ start, end }) => "[".repeat(end - start));
+  for (const findings of [text, ...(blanked === text ? [] : [blanked])].flatMap((names) => [assignedValueFindings(names), commandLineSecretFindings(names)])) {
+    let covered = 0;
+    for (const { span } of findings) {
+      if (span === undefined || read.has(span.start) || span.end <= covered) continue;
+      const quoted = span.start > 0 && "\"'".includes(text[span.start - 1]!);
+      covered = quoted ? span.end : endThroughQuotes(text, span.end);
+      spans.push({ start: span.start, end: covered, marker: ASSIGNED_VALUE_MARKER });
+    }
+  }
+  return spans.concat(reads.flatMap(tokenSpans), reads.flatMap(base64PrivateKeySpans));
+}
+
+const WRITTEN_BREAK = /(?<!\\)\\+[nrt]/g;
+/** `text` with each `\n`, `\r` and `\t` it writes made a real one, repeated so that every index stays. */
+function withRealLineBreaks(text: string): string {
+  if (!text.includes("\\")) return text;
+  return regExpReplace(text, WRITTEN_BREAK, (written: string) => (written.endsWith("t") ? "\t" : "\n").repeat(written.length));
+}
+
+/** The token shapes (JWT, Slack, ASIA session keys, fine-grained GitHub tokens, ...) in `text`. */
+function tokenSpans(text: string): SecretSpan[] {
+  const found = TOKEN_PATTERNS.flatMap((pattern) => pattern === GLOBAL_SECRET_VALUE_PATTERNS[JSON_WEB_TOKEN_SHAPE]
+    ? jsonWebTokenSpans(text)
+    : regExpMatchAll(text, pattern).map(({ 0: token, index }) => [index, index + token.length] as const));
+  return found.map(([start, end]) => ({ start, end, marker: REDACTED_PLACEHOLDER }));
+}
+
+/** `text` with every span masked. Spans that meet are one, under the marker that says most. */
+function maskSpans(text: string, spans: readonly SecretSpan[], mask: (span: SecretSpan) => string = ({ marker }) => marker): string {
+  const merged: { start: number; end: number; marker: string }[] = [];
+  for (const { start, end, marker } of [...spans].sort((a, b) => a.start - b.start || b.end - a.end)) {
+    const last = merged[merged.length - 1];
+    if (end <= start) continue;
+    if (last === undefined || start > last.end) {
+      merged.push({ start, end, marker });
+      continue;
+    }
+    last.end = Math.max(last.end, end);
+    if (last.marker === ASSIGNED_VALUE_MARKER || marker === PRIVATE_KEY_MARKER) last.marker = marker;
+  }
+  let out = "";
+  let kept = 0;
+  for (const span of merged) {
+    out += text.slice(kept, span.start) + mask(span);
+    kept = span.end;
+  }
+  return kept === 0 ? text : out + text.slice(kept);
+}
+
+/**
+ * What one free-text rule masks in `text`. A rule reads a value through its quotes, but never through a quote that closes a
+ * JSON string: the parts between those are read one by one, so JSON in the text still parses. A private key is the
  * exception: its lines may be separate JSON strings.
  */
-function betweenJsonStrings(text: string, rule: RegExp, mask: (part: string) => string): string {
-  const whole = mask(text);
-  if (whole === text || rule.source.includes("PRIVATE KEY")) return whole;
-  let out = "";
-  let from = 0;
-  for (const end of jsonStringEnds(text, rule === URL_USERINFO_RULE ? userinfoReader(text) : valueReader(text, rule))) {
-    out += mask(text.slice(from, end));
-    from = end;
+function ruleSpans(text: string, [rule, replacement]: readonly [RegExp, string]): SecretSpan[] {
+  const isUserinfo = rule === URL_USERINFO_RULE;
+  const marker = replacement === PRIVATE_KEY_MARKER ? PRIVATE_KEY_MARKER : REDACTED_PLACEHOLDER;
+  const quotesEnd = rule.source.endsWith(ASSIGNED_VALUE_TAIL);
+  const find = (part: string): ReadonlyArray<readonly [number, number]> => isUserinfo ? userinfoSpans(part) : ruleMatches(part, rule, replacement, quotesEnd);
+  const found = find(text);
+  if (found.length === 0 || marker === PRIVATE_KEY_MARKER) return found.map(([start, end]) => ({ start, end, marker }));
+  const spans: SecretSpan[] = [];
+  const ends = jsonStringEnds(text, isUserinfo ? userinfoReader(text) : valueReader(found));
+  for (let from = 0, next = 0; from < text.length; next += 1) {
+    const to = ends[next] ?? text.length;
+    const part = text.slice(from, to);
+    const opened = quotesEnd ? quoteOpenings(part) : undefined;
+    let covered = 0;
+    for (const [start, end] of find(part)) {
+      if (end <= covered) continue;
+      // In a string of a document, a value may also hold an escaped quote that nothing before the value opened.
+      covered = opened === undefined ? end
+        : endThroughQuotes(part, end, (escapes) => next < ends.length && escapes > 0 && opened(escapes) >= start);
+      spans.push({ start: from + start, end: from + covered, marker });
+    }
+    from = to;
   }
-  return out + mask(text.slice(from));
+  return spans;
+}
+
+/**
+ * Where the values that `rule` finds in `text` stand. A value read to the next white space may hold the start of the next
+ * match (`-p<value>;mysql -p<value>`), so the search goes on from where the value starts. The rules with a name right
+ * before the value (`token=`) go on after it: it holds no other name whose value it does not hold too.
+ */
+function ruleMatches(text: string, rule: RegExp, replacement: string, goesOnAfter: boolean): Array<readonly [start: number, end: number]> {
+  const matches: Array<readonly [number, number]> = [];
+  rule.lastIndex = 0;
+  for (let match = regExpExec(rule, text); match !== null; match = regExpExec(rule, text)) {
+    const end = match.index + match[0].length;
+    const start = replacement.startsWith("$1") ? match.index + match[1]!.length : match.index;
+    matches.push([start, end]);
+    rule.lastIndex = goesOnAfter || start === match.index ? end : start;
+  }
+  rule.lastIndex = 0;
+  return matches;
+}
+
+/** What follows a quote that does not end the value it is in: more of the value, not what stands after a string. */
+const VALUE_GOES_ON = /(?:\\{0,7}["']){0,3}[^\s,:;)}\]<>|/&?"'\\]/y;
+/** What follows a quote that ends a string in JSON or code, whatever opened it. */
+const STRING_ENDED = /[,:;)}\]]*(?:\s|$|\\{0,7}["']|[{[])/y;
+const VALUE_RUN = /(?:[^&\s"'\\]|\\[^\s"'])*/y;
+
+/**
+ * Where a value that a rule read up to `end` ends when the quotes inside it are read too (`password=ab"cd`). A quote is
+ * inside when more of the value follows it, or when `unopened` says so for the backslashes before it and no string ends
+ * there. The backslashes before the quote that ends the value stay with it, so it means what it did.
+ */
+function endThroughQuotes(text: string, end: number, unopened?: (escapes: number) => boolean): number {
+  for (let at = end; ; ) {
+    let quote = at;
+    while (text[quote] === "\\") quote += 1;
+    if (text[quote] !== "\"" && text[quote] !== "'") return at;
+    const escapes = slashesBefore(text, quote, 0);
+    const follows = (pattern: RegExp): boolean => { pattern.lastIndex = quote + 1; return regExpExec(pattern, text) !== null; };
+    if (!follows(VALUE_GOES_ON) && (unopened?.(escapes) !== true || follows(STRING_ENDED))) return quote - escapes;
+    VALUE_RUN.lastIndex = quote + 1;
+    at = quote + 1 + regExpExec(VALUE_RUN, text)![0].length;
+  }
+}
+
+/** Where the first double quote with a number of backslashes before it stands in `text`, `Infinity` when there is none. */
+function quoteOpenings(text: string): (escapes: number) => number {
+  let first: Map<number, number> | undefined;
+  return (escapes) => {
+    if (first === undefined) {
+      first = new Map();
+      for (let quote = text.indexOf("\""), from = 0; quote !== -1; from = quote + 1, quote = text.indexOf("\"", from)) {
+        const slashes = slashesBefore(text, quote, from);
+        if (!first.has(slashes)) first.set(slashes, quote);
+      }
+    }
+    return first.get(escapes) ?? Infinity;
+  };
 }
 
 const JSON_LITERAL = String.raw`(?:-?\d[\d.eE+-]*|true|false|null|NaN|-?Infinity)`;
@@ -897,13 +1032,12 @@ type InMaskedValue = (from: number, at: number) => boolean;
 const userinfoReader = (text: string): InMaskedValue => (from, at) =>
   regExpTest(OPEN_USERINFO, text.slice(Math.max(from, at - OPEN_USERINFO_MAX_CHARS), at));
 
-/** {@link InMaskedValue} for a rule that keeps its first group and masks the rest. */
-function valueReader(text: string, rule: RegExp): InMaskedValue {
-  const values = regExpMatchAll(text, rule).map(({ 0: whole, 1: kept = "", index }) => ({ start: index + kept.length, end: index + whole.length }));
+/** {@link InMaskedValue} for the values a rule finds, in their order. */
+function valueReader(values: ReadonlyArray<readonly [start: number, end: number]>): InMaskedValue {
   let next = 0;
   return (from, at) => {
-    while (next < values.length && values[next]!.end <= at) next += 1;
-    return next < values.length && from <= values[next]!.start && values[next]!.start <= at;
+    while (next < values.length && values[next]![1] <= at) next += 1;
+    return next < values.length && from <= values[next]![0] && values[next]![0] <= at;
   };
 }
 
@@ -934,6 +1068,7 @@ const jsonLevel = (): JsonLevel => ({ brackets: [], escapes: -1, after: JSON_GRA
 /**
  * Where the JSON strings in `written` end: the index of each closing quote, or of the backslashes that escape it. JSON held
  * in a JSON string is read too, by how far its quotes are escaped. A quote that is not where JSON has one closes nothing.
+ * A text that is one JSON string itself ends at its last quote.
  */
 function jsonStringEnds(written: string, inValue: InMaskedValue): number[] {
   const { text, padding } = withPlainQuotes(written);
@@ -946,6 +1081,10 @@ function jsonStringEnds(written: string, inValue: InMaskedValue): number[] {
     const level = levels[depth]!;
     if (level.escapes === -1) {
       if (openJsonString(level, text, from, quote - slashes, (at) => inValue(ends[ends.length - 1] ?? 0, at))) levels.push(jsonLevel());
+      else if (level.brackets.length === 0 && endsCutString(text, quote, slashes)) {
+        ends.push(quote - slashes - (padding.get(quote) ?? 0));
+        level.brackets = ["{"];
+      }
     } else if (closesJsonString(level, text, quote)) {
       ends.push(quote - slashes % (2 * (level.escapes + 1)) - (padding.get(quote) ?? 0));
       level.escapes = -1;
@@ -953,6 +1092,9 @@ function jsonStringEnds(written: string, inValue: InMaskedValue): number[] {
     }
     from = quote + 1;
   }
+  const opening = text.length - text.trimStart().length;
+  const closing = text.trimEnd().length - 1;
+  if (text[opening] === "\"" && closing > opening && closingQuote(text, opening + 1, 0) === closing) ends.push(closing);
   return ends;
 }
 
@@ -998,6 +1140,20 @@ function closesJsonString(level: JsonLevel, text: string, quote: number): boolea
   const { name } = grammarOf(level.escapes);
   name.lastIndex = nameEnd + 1;
   return nameEnd === -1 || regExpExec(name, text) !== null;
+}
+
+/** What stands between the end of a string and the next member's name, in a document whose start was cut off. */
+const NEXT_MEMBER = /(?:[\s}\]]|\\+[nrt])*,(?:[\s{[]|\\+[nrt])*(\\*")/y;
+
+/** Whether the quote at `quote` closes a string of a document whose start was cut off: the next member's whole name follows it. */
+function endsCutString(text: string, quote: number, escapes: number): boolean {
+  NEXT_MEMBER.lastIndex = quote + 1;
+  const next = regExpExec(NEXT_MEMBER, text);
+  if (next?.[1]?.length !== escapes + 1) return false;
+  const nameEnd = closingQuote(text, quote + 1 + next[0].length, escapes);
+  const { name } = grammarOf(escapes);
+  name.lastIndex = nameEnd + 1;
+  return nameEnd !== -1 && regExpExec(name, text) !== null;
 }
 
 function grammarOf(escapes: number): JsonGrammar {
