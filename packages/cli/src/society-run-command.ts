@@ -289,6 +289,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   if (tokenBudget !== undefined && societyRunModelReportsNoUsage(model.provider)) {
     return usage(err, `--token-budget needs a model that reports its token usage, and ${JSON.stringify(modelId)} reports none, so the budget could never be measured; drop --token-budget, or use --cost-budget-usd.`);
   }
+  const dockerRefusal = route === "tree" && sandboxArg === "docker" ? await dockerUnavailable(io.env) : undefined; if (dockerRefusal !== undefined) return usage(err, dockerRefusal);
   // One budget over every call of the run, on every route: the model is wrapped before any route sees it.
   const budget = tokenBudget !== undefined || costBudgetUsd !== undefined
     ? createSocietyRunBudget({ ...(tokenBudget !== undefined ? { tokens: tokenBudget } : {}),
@@ -446,7 +447,7 @@ function createTreeVerifierSandbox(
   return new LocalSandbox(policy);
 }
 
-function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict): SocietyRunVerificationReport {
+function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict, inDocker: boolean): SocietyRunVerificationReport {
   if (verdict.verified === false) {
     const hint = lang === "python"
       ? "Pass --sandbox docker (when Docker is running) to execute python code blocks; OMEGA_SOCIETY_VERIFY_UNCONFINED=1 runs python locally on macOS and Linux 5.13+ only."
@@ -457,7 +458,7 @@ function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict
       executed: false,
       language: lang,
       reason: verdict.reason ?? `not run (${lang})`,
-      hint
+      ...(inDocker ? {} : { hint }) // the hint names --sandbox docker, which this run already used
     };
   }
   if (!verdict.ok) {
@@ -546,11 +547,11 @@ async function runRoute(
     if (finalBlock !== undefined) {
       const matching = [...recordedVerdicts].reverse().find((entry) => entry.artifact === result.text);
       const finalVerdict = matching?.verdict ?? await rawVerifyNode({ goal, artifact: result.text, nodeId: "final", depthRemaining: 0 });
-      verification = summarizeTreeVerification(finalBlock.lang, finalVerdict);
+      verification = summarizeTreeVerification(finalBlock.lang, finalVerdict, verifierSandbox.mode === "docker");
     } else if (recordedVerdicts.length > 0) {
       const last = recordedVerdicts.at(-1)!;
       if (last.verdict.verified === false || !last.verdict.ok) {
-        verification = summarizeTreeVerification(last.lang, last.verdict);
+        verification = summarizeTreeVerification(last.lang, last.verdict, verifierSandbox.mode === "docker");
       }
     }
     const verificationFailed = verification?.status === "failed";
@@ -802,3 +803,5 @@ export interface SocietyRunReport {
 }
 
 import { societyModelFailureText, watchSocietyModel } from "./society/run-failure.js";
+
+import { dockerUnavailable } from "./society/docker-preflight.js";
