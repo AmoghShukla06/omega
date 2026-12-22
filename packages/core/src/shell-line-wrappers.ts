@@ -12,6 +12,8 @@
  * does not know makes the scan `uncertain`, and the guard then checks every remaining word.
  */
 
+import { regExpTest } from "./own-fields.js";
+
 export interface WrapperSpec {
   /** Single-letter options without an argument. */
   readonly flags?: string;
@@ -281,6 +283,8 @@ export function vimStartsInExMode(program: string, args: readonly string[]): boo
 const VIM_SAFE_FLAGS_RE = /^-[RMmnbNCyZ]+$/;
 /** A word the shell passes through as it is: no `$`, backquote, quote, backslash, brace, glob, `~` or redirect. */
 const VIM_LITERAL_WORD_RE = /^[A-Za-z0-9._/:@%+,=-]+$/;
+/** A line number to open at (`+42`, or `+` for the last line). */
+const VIM_LINE_NUMBER_RE = /^\+\d*$/;
 
 /**
  * Whether a vi-family argv is plain, so vim can neither be handed commands (`-c`, `--cmd`, `+cmd`, `-S`, `-s`, `-u`,
@@ -289,9 +293,9 @@ const VIM_LITERAL_WORD_RE = /^[A-Za-z0-9._/:@%+,=-]+$/;
  */
 export function vimArgvIsPlain(args: readonly string[]): boolean {
   return args.every((word) =>
-    VIM_LITERAL_WORD_RE.test(word) &&
-    (word === "-" || !word.startsWith("-") || VIM_SAFE_FLAGS_RE.test(word)) &&
-    (!word.startsWith("+") || /^\+\d*$/.test(word))
+    regExpTest(VIM_LITERAL_WORD_RE, word) &&
+    (word === "-" || !word.startsWith("-") || regExpTest(VIM_SAFE_FLAGS_RE, word)) &&
+    (!word.startsWith("+") || regExpTest(VIM_LINE_NUMBER_RE, word))
   );
 }
 
