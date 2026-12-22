@@ -89,7 +89,7 @@ export function isQuotaError(message: string): boolean {
  * a proxy says that while its whole credential pool cools down, and waiting does fix that.
  */
 export function isModelUnavailableError(message: string): boolean {
-  return /\bmodel_not_found\b|\bmodel (?:is )?not supported\b|\bnot entitled\b|\bentitlement (?:required|missing|denied)\b/iu.test(message);
+  return /\bmodel_not_found\b|\bmodel (?:is )?not supported\b|\bnot entitled\b|\bmissing entitlement\b|\bentitlement (?:required|missing|denied)\b/iu.test(message);
 }
 
 /** True when the provider is rate-limiting or overloaded (transient — waiting helps). */

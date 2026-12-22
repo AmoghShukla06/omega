@@ -57,6 +57,13 @@ describe("error classification", () => {
     expect(isRateLimitError(unavailable)).toBe(false);
     expect(isModelUnavailableError("503 Service Unavailable")).toBe(false);
     expect(isModelUnavailableError("400 'temperature' is not supported with this model")).toBe(false);
+    expect(isModelUnavailableError("403 the account is not entitled to use this model")).toBe(true);
+  });
+  it("calls a proxy's cooling credential pool a rate limit, not a model the account cannot use", () => {
+    const cooling = 'Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: no auth available","type":"server_error"}}';
+    expect(isModelUnavailableError(cooling)).toBe(false);
+    expect(isRateLimitError(cooling)).toBe(true);
+    expect(isModelUnavailableError("503 Service Unavailable: refreshing entitlements")).toBe(false);
   });
   it("classifies network failures", () => {
     expect(isNetworkError("fetch failed")).toBe(true);
