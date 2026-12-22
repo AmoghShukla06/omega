@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdir, readdir, realpath, rm, stat } from "node:fs/promises";
+import { existsSync, realpathSync } from "node:fs";
+import { copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
-import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { chatDiffExclusions } from "./diff-exclusions.js";
+import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { ownField } from "../own-fields.js"; import { chatDiffExclusions } from "./diff-exclusions.js"; import { recordedDiffParts } from "./background-worktree-base.js"; import type { ChatBackgroundMergeReceipt } from "./background-tasks.js";
 
 /**
  * P1 — every git call here runs OFF the event loop with a deadline (`execGit`). These functions are
@@ -17,6 +17,8 @@ const GIT_WORKTREE_ADD_TIMEOUT_MS = 120_000;
 const GIT_WORKTREE_REMOVE_TIMEOUT_MS = 60_000;
 const GIT_DIFF_TIMEOUT_MS = 30_000;
 const GIT_DIFF_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+/** A longer list of changed files (a lane that left a dependency folder unignored) is recorded by folder instead. */
+const MAX_STATUS_CHARS = 16_000;
 
 export interface ChatBackgroundWorktree {
   readonly path: string;
@@ -91,6 +93,17 @@ export async function prepareBackgroundWorktree(input: {
       ...(input.base !== undefined ? { baseFrom: input.base.from } : {})
     }
   };
+}
+
+/** The directory that holds every lane checkout of this repository, or undefined outside a git repository. */
+export async function backgroundWorktreeBucket(workspaceRoot: string): Promise<string | undefined> {
+  const topLevel = await gitOutput(workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  return topLevel === undefined ? undefined : path.join(worktreeBucket(), hashPath(topLevel));
+}
+
+/** The directory name a session's checkouts sit under, inside the repository's bucket. */
+export function backgroundWorktreeSessionDirName(sessionId: string): string {
+  return sanitizeRefPart(sessionId);
 }
 
 /**
@@ -192,30 +205,205 @@ export async function sweepStaleBackgroundWorktrees(input: {
   return removedCount;
 }
 
+/** `recordedDiffParts` reads the file names back, whatever prefixes git is set to print. */
+const DIFF_FOR_RECORD = ["diff", "--color=never", "--src-prefix=a/", "--dst-prefix=b/"] as const;
+
+/**
+ * What the lane changed: its status, stat and diff, new files included, tracked changes first. The diff goes into a
+ * model prompt, so it leaves out the content of chat's protected paths; the status and the stat still name those files.
+ */
 export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
   if (!isBackgroundWorktreePath(worktree.path)) {
     return worktree;
   }
-  const [status, diffStat, diff] = await Promise.all([
-    gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"]),
+  const [everyFile, trackedStat, trackedDiff] = await Promise.all([
+    gitOutput(worktree.path, ["status", "--short", "--untracked-files=all"]),
     gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
-    gitOutput(worktree.path, ["diff", "--color=never", "HEAD", "--", ".", ...chatDiffExclusions(worktree.path)], GIT_DIFF_TIMEOUT_MS)
+    gitOutput(worktree.path, [...DIFF_FOR_RECORD, "HEAD", "--", ".", ...chatDiffExclusions(worktree.path)], GIT_DIFF_TIMEOUT_MS)
   ]);
+  const listed = everyFile !== undefined && everyFile.length <= MAX_STATUS_CHARS;
+  const added = listed && /^\?\? /mu.test(everyFile) ? await newFilesDiff(worktree.path) : undefined;
   return {
     ...worktree,
-    status: status ?? "",
-    diffStat: diffStat ?? "",
-    diffSummary: truncate(diff ?? "", 6000)
+    status: (listed ? everyFile : await gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"])) ?? "",
+    diffStat: added?.stat ?? trackedStat ?? "",
+    diffSummary: truncate([trackedDiff, added?.diff].filter((part) => part !== undefined && part.length > 0).join("\n"), 6000)
   };
+}
+
+/**
+ * `git diff` leaves untracked files out. A copy of the checkout's index with those files marked as intended to be
+ * added shows them, and leaves the lane's own index as it is. Undefined when git cannot do it.
+ */
+async function newFilesDiff(checkout: string): Promise<{ readonly stat: string | undefined; readonly diff: string | undefined } | undefined> {
+  const index = await gitOutput(checkout, ["rev-parse", "--git-path", "index"]);
+  if (index === undefined) return undefined;
+  const scratchIndex = path.join(tmpdir(), `omega-lane-diff-${createIdentifierSuffix()}.index`);
+  const env = { GIT_INDEX_FILE: scratchIndex };
+  try {
+    await copyFile(path.resolve(checkout, index), scratchIndex);
+    if (await gitOutput(checkout, ["add", "--intent-to-add", "--", "."], GIT_DIFF_TIMEOUT_MS, env) === undefined) return undefined;
+    const [stat, diff] = await Promise.all([
+      gitOutput(checkout, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS, env),
+      // Against the index, only the files just marked count as added.
+      gitOutput(checkout, [...DIFF_FOR_RECORD, "--diff-filter=A", "--", ".", ...chatDiffExclusions(checkout)], GIT_DIFF_TIMEOUT_MS, env)
+    ]);
+    return { stat, diff };
+  } catch {
+    return undefined;
+  } finally {
+    await rm(scratchIndex, { force: true }).catch(() => undefined);
+  }
+}
+
+/**
+ * Which files the lane changed since it started, committed or not, and which of them the workspace's repository does
+ * not hold yet. A file counts as merged when both sides are the same, when merging the lane's version in would change
+ * nothing, or when the two conflict and this or an earlier merge turn settled it by writing the file. `edited` says
+ * whether this turn wrote any of the lane's files. Undefined when git cannot tell. Paths are from the repository root.
+ */
+export async function compareLaneWithWorkspace(input: {
+  readonly workspaceRoot: string;
+  readonly worktree: Pick<ChatBackgroundWorktree, "path" | "baseRef">;
+  /** The files the merge turn wrote, as this workspace's file tools name them. */
+  readonly written: readonly string[];
+  /** The receipts of the lane's earlier merge turns. */
+  readonly earlier: readonly ChatBackgroundMergeReceipt[];
+}): Promise<{ readonly changed: readonly string[]; readonly pending: readonly string[]; readonly edited: boolean } | undefined> {
+  const { path: checkout, baseRef } = input.worktree;
+  if (!isBackgroundWorktreePath(checkout)) return undefined;
+  const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  if (topLevel === undefined) return undefined;
+  const lines = async (args: readonly string[]): Promise<readonly string[]> =>
+    (await execGit(["-C", checkout, ...args], { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES })).split("\0").filter((file) => file.length > 0);
+  try {
+    const [tracked, added] = await Promise.all([
+      lines(["diff", "--name-only", "--no-renames", "-z", baseRef]),
+      lines(["ls-files", "--others", "--exclude-standard", "-z"])
+    ]);
+    const changed = [...new Set([...tracked, ...added])].sort();
+    const written = repositoryPaths(input.workspaceRoot, topLevel, input.written);
+    const settled = await settledFiles(input.workspaceRoot, topLevel, input.earlier);
+    const pending: string[] = [];
+    for (const file of changed) {
+      const state = await laneFileInWorkspace(checkout, baseRef, topLevel, file);
+      if (state === "missing" || (state === "conflict" && !written.has(file) && !settled.has(file))) pending.push(file);
+    }
+    return { changed, pending, edited: changed.some((file) => written.has(file)) };
+  } catch {
+    return undefined;
+  }
+}
+
+function repositoryPaths(workspaceRoot: string, topLevel: string, files: readonly string[]): ReadonlySet<string> {
+  const workspace = realpathSync(workspaceRoot);
+  const top = realpathSync(topLevel);
+  return new Set(files.map((file) => path.relative(top, path.resolve(workspace, file)).split(path.sep).join("/")));
+}
+
+/** The hash a merge receipt keeps of what a file held before the merge turn wrote it. */
+export function mergeTextHash(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+/**
+ * The files that earlier merge turns settled, from the repository root: a turn wrote the file, and its receipt did not
+ * name it as left out. A file that is back to what it held before that turn, as after `/undo` or `/rewind`, is not
+ * settled any more.
+ */
+async function settledFiles(workspaceRoot: string, topLevel: string, earlier: readonly ChatBackgroundMergeReceipt[]): Promise<ReadonlySet<string>> {
+  const before = new Map<string, string | undefined>();
+  for (const receipt of earlier) {
+    for (const edit of receipt.edits) {
+      const [file] = repositoryPaths(workspaceRoot, topLevel, [edit.path]);
+      if (!before.has(file!)) before.set(file!, edit.action === "created" ? "absent" : ownField(edit, "beforeSha256"));
+    }
+    for (const file of receipt.pending ?? []) before.delete(file);
+  }
+  const settled = await Promise.all([...before].map(async ([file, hash]) => {
+    const now = await readFile(path.join(topLevel, file), "utf8").then(mergeTextHash, () => "absent");
+    return hash === undefined || hash === now ? [] : [file];
+  }));
+  return new Set(settled.flat());
+}
+
+/**
+ * The same for a lane whose checkout is gone. Only its recorded status and diff are left, so a file counts as merged
+ * when a merge turn wrote it and the diff held all of its change, or when the lane deleted it and it is gone here too.
+ */
+export async function compareRecordWithWorkspace(input: {
+  readonly workspaceRoot: string;
+  readonly worktree: Pick<ChatBackgroundWorktree, "diffSummary">;
+  /** The recorded status's paths, from the repository root. */
+  readonly changed: readonly string[];
+  /** The files this merge turn wrote, and the receipts of the earlier ones. */
+  readonly written: readonly string[];
+  readonly earlier: readonly ChatBackgroundMergeReceipt[];
+}): Promise<{ readonly changed: readonly string[]; readonly pending: readonly string[]; readonly edited: boolean } | undefined> {
+  const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  if (topLevel === undefined) return undefined;
+  const now = repositoryPaths(input.workspaceRoot, topLevel, input.written);
+  const settled = await settledFiles(input.workspaceRoot, topLevel, input.earlier);
+  const parts = recordedDiffParts(input.worktree.diffSummary);
+  const pending = input.changed.filter((file) => {
+    const part = parts.get(file);
+    if (part === undefined || part.endsWith("\n... truncated ...") || /^Binary files .* differ$/mu.test(part)) return true;
+    if (/^deleted file mode /mu.test(part)) return existsSync(path.join(topLevel, file));
+    return !now.has(file) && !settled.has(file);
+  });
+  return { changed: input.changed, pending, edited: input.changed.some((file) => now.has(file)) };
+}
+
+async function laneFileInWorkspace(checkout: string, baseRef: string, topLevel: string, file: string): Promise<"merged" | "conflict" | "missing"> {
+  const [lane, own] = await Promise.all([fileState(path.join(checkout, file)), fileState(path.join(topLevel, file))]);
+  if (lane === undefined || own === undefined) return lane === own ? "merged" : "missing";
+  if (lane.mode !== own.mode || lane.content === undefined || own.content === undefined) return "missing";
+  if (lane.content.equals(own.content)) return "merged";
+  if (lane.mode === "link" || lane.content.includes(0) || own.content.includes(0)) return "conflict";
+  const scratch = path.join(tmpdir(), `omega-lane-merge-${createIdentifierSuffix()}`);
+  try {
+    await writeFile(scratch, await execGit(["-C", checkout, "show", `${baseRef}:${file}`], { cwd: checkout, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES }));
+    // It fails on a conflict, and `show` fails on a file that is new in the lane, so the two versions have no base.
+    const merged = await execGit(["merge-file", "-p", path.join(topLevel, file), scratch, path.join(checkout, file)], { cwd: topLevel, timeoutMs: GIT_DIFF_TIMEOUT_MS, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES });
+    return merged === own.content.toString("utf8") ? "merged" : "missing";
+  } catch {
+    return "conflict";
+  } finally {
+    await rm(scratch, { force: true }).catch(() => undefined);
+  }
+}
+
+/** Undefined when there is no such file; `content` is undefined for what is neither a file nor a link. */
+async function fileState(file: string): Promise<{ readonly mode: "file" | "executable" | "link" | "other"; readonly content: Buffer | undefined } | undefined> {
+  const stats = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+    throw error;
+  });
+  if (stats === undefined) return undefined;
+  if (stats.isSymbolicLink()) return { mode: "link", content: Buffer.from(await readlink(file)) };
+  if (!stats.isFile()) return { mode: "other", content: undefined };
+  return { mode: (stats.mode & 0o100) !== 0 ? "executable" : "file", content: await readFile(file) };
+}
+
+/** The real path of a lane's checkout, when it exists and is one of `bucketDir`'s: a stored record can name any path. */
+export function laneCheckoutPath(checkout: string, bucketDir: string | undefined): string | undefined {
+  if (bucketDir === undefined) return undefined;
+  try {
+    const real = realpathSync(checkout);
+    return real.startsWith(realpathSync(bucketDir) + path.sep) ? real : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function gitOutput(
   cwd: string,
   args: readonly string[],
-  timeoutMs: number = GIT_METADATA_TIMEOUT_MS
+  timeoutMs: number = GIT_METADATA_TIMEOUT_MS,
+  env?: Readonly<Record<string, string>>
 ): Promise<string | undefined> {
   try {
-    return (await execGit(["-C", cwd, ...args], { cwd, timeoutMs, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES })).trim();
+    return (await execGit(["-C", cwd, ...args], { cwd, timeoutMs, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES, ...(env !== undefined ? { env } : {}) })).trim();
   } catch {
     return undefined;
   }

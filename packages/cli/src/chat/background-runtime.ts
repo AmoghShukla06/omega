@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { existsSync } from "node:fs";
 import { hasControlPromptTransport, withConfirmSignal } from "./terminal-io.js";
 import {
   LocalSandbox,
@@ -30,6 +31,7 @@ import { createBackgroundLaneAbortRegistry } from "./background-abort.js"; impor
 import {
   scriptLaneRetryHint,
   appendBackgroundMergeReceipt,
+  mergeWithoutCheckoutNote,
   BACKGROUND_LANE_PROTOCOL,
   buildBackgroundArtifactProvenance,
   backgroundTaskFromArtifact,
@@ -59,11 +61,17 @@ import {
   type ChatBackgroundTaskSettlementStatus,
 } from "./background-task-events.js";
 import {
+  backgroundWorktreeBucket,
+  backgroundWorktreeSessionDirName,
+  compareLaneWithWorkspace,
+  compareRecordWithWorkspace,
+  laneCheckoutPath,
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
   summarizeBackgroundWorktree
 } from "./background-worktrees.js";
-import { commitTaskTreeLaneBase, taskTreeLaneAgentId, taskTreeLaneBaseFor } from "./background-worktree-base.js";
+import { lastingMergeEdits } from "./background-merge-receipt.js";
+import { commitTaskTreeLaneBase, statusPaths, taskTreeLaneAgentId, taskTreeLaneBaseFor } from "./background-worktree-base.js";
 import {
   createWorktreeSweepFsIo,
   resolveWorktreeSweepMaxAgeMs,
@@ -82,6 +90,7 @@ import {
 } from "./task-tree-node-artifacts.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import {
+  CHAT_SESSION_METADATA_KEY,
   persistBackgroundArtifacts,
   persistBackgroundTaskRecords,
   restoreBackgroundArtifacts,
@@ -177,6 +186,10 @@ export interface ChatBackgroundMergeRoute {
   readonly taskId: string;
   readonly artifactId: string;
   readonly prompt: string;
+  /** The lane's checkout, which the merge turn may read. */
+  readonly readRoot?: string;
+  /** What the operator should know before the turn starts. */
+  readonly note?: string;
 }
 
 export interface ChatBackgroundMergeUnavailable {
@@ -395,6 +408,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   let launchGeneration = 0;
   // Launches whose `git worktree add` is still running, so shutdown can give them a bounded window.
   const pendingWorktreeLaunches = new Set<Promise<unknown>>();
+  // Lanes that ran in this process. A restored one can still be running in another window on the same session.
+  const ownCheckouts = new Set<string>();
   let shutdownPromise: Promise<void> | undefined;
   // Exit detach (society hang-on-exit, 2026-08-05 live audit case 2f): once set, lane settle
   // handlers leave the task record untouched — the durable "running" status is the resume contract.
@@ -461,7 +476,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // 83GB / 307 checkouts. Conservative: a checkout referenced by ANY durable lane record that is
   // still running or resumable (stale) — including other live sessions sharing this store — is never
   // touched, and neither is anything younger than the age threshold (default 24h,
-  // `OMEGA_WORKTREE_SWEEP_MAX_AGE_H`). Runs at startup and after each lane settles; always non-fatal.
+  // `OMEGA_WORKTREE_SWEEP_MAX_AGE_H`), nor any checkout this store holds no session for: another
+  // repository's, or a chat's with another store. Runs at startup and after each lane settles; always non-fatal.
   // Under --json, stdout carries only turn records: a script reads one JSON record per turn. The sweep's
   // housekeeping record goes to stderr there, so it is never read as the first turn's answer.
   const writeSweepNote = (text: string): void => {
@@ -471,10 +487,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       writeOut(input.io, text);
     }
   };
+  let worktreeBucketDir: string | undefined;
   const sweepOrphanedWorktrees = async (): Promise<void> => {
     try {
       const laneRecords: WorktreeSweepLaneRecord[] = [];
+      const sessions = new Set([backgroundWorktreeSessionDirName(input.sessionId)]);
       for (const record of await input.sessionStore.list()) {
+        for (const sessionId of [record.metadata?.[CHAT_SESSION_METADATA_KEY], ownField(backgroundObjectField(record, "input") ?? {}, "sessionId")]) {
+          if (typeof sessionId === "string") sessions.add(backgroundWorktreeSessionDirName(sessionId));
+        }
         for (const lane of restoreBackgroundTaskRecords(record)) {
           laneRecords.push({
             status: lane.status,
@@ -489,10 +510,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           ...(task.worktree !== undefined ? { worktreePath: task.worktree.path } : {})
         });
       }
+      const bucketDir = worktreeBucketDir = await backgroundWorktreeBucket(input.workspaceRoot);
+      const sweepFs = input.worktreeSweepFs ?? (bucketDir === undefined
+        ? undefined
+        : createWorktreeSweepFsIo({ bucketDir, sessions, workspaceRoot: input.workspaceRoot }));
+      if (sweepFs === undefined) return;
       const outcome = runWorktreeSweep({
         records: laneRecords,
         maxAgeMs: resolveWorktreeSweepMaxAgeMs(input.io.env ?? process.env),
-        fs: input.worktreeSweepFs ?? createWorktreeSweepFsIo({ workspaceRoot: input.workspaceRoot })
+        fs: sweepFs
       });
       const receipt = formatWorktreeSweepReceipt(outcome, input.json);
       if (receipt.length > 0) {
@@ -539,7 +565,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   const releaseRegisteredWorktree = async (task: ChatBackgroundTask): Promise<void> => {
-    if (task.worktree === undefined) {
+    if (task.worktree === undefined || !ownCheckouts.has(task.id)) {
       return;
     }
     try {
@@ -593,8 +619,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         ]);
       }
       for (const task of backgroundTasks) {
-        // A completed/stale/failed task can still hold a registered checkout. Shutdown is terminal
-        // for this runtime, so no task retains a branch or worktree after the controller exits.
+        // A completed/failed task can still hold a registered checkout. Shutdown is terminal for this
+        // runtime, so no task it ran retains a branch or worktree. A restored task keeps its checkout:
+        // another window may be running it, and the age sweep reclaims a settled one.
         await releaseRegisteredWorktree(task);
       }
       await checkpointShutdownState();
@@ -735,6 +762,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     delete record.artifact;
     if (worktree !== undefined) {
       record.worktree = worktree;
+      ownCheckouts.add(record.id);
       delete record.artifactOnly;
       delete record.worktreeUnavailableReason;
     } else {
@@ -1362,10 +1390,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task === undefined || task.status !== "done" || artifact === undefined) {
       return { id, ...(task !== undefined ? { task } : {}) };
     }
+    const readRoot = task.worktree === undefined ? undefined : laneCheckoutPath(task.worktree.path, worktreeBucketDir);
+    const gone = artifact.worktree !== undefined && (task.worktree === undefined || !existsSync(task.worktree.path));
+    const note = gone ? mergeWithoutCheckoutNote(artifact) : undefined;
     return {
       taskId: task.id,
       artifactId: artifact.id,
-      prompt: buildMergeBackgroundArtifactPrompt(artifact)
+      prompt: buildMergeBackgroundArtifactPrompt(artifact, gone ? "gone" : readRoot !== undefined ? "readable" : undefined),
+      ...(readRoot !== undefined ? { readRoot } : {}),
+      ...(note !== undefined ? { note } : {})
     };
   };
 
@@ -1377,12 +1410,32 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task === undefined || artifact === undefined || artifact.id !== receiptInput.artifactId) {
       return undefined;
     }
-    const receiptArtifact = appendBackgroundMergeReceipt(artifact, receiptInput.turn, receiptInput.deltas);
+    // What the turn edited does not say what it merged: compare the lane's files with the workspace, or, when its
+    // checkout is gone, what was recorded of them.
+    const checkoutExists = task.worktree !== undefined && existsSync(task.worktree.path);
+    const deltas = await lastingMergeEdits(input.workspaceRoot, receiptInput.deltas);
+    const written = deltas.map((delta) => delta.path);
+    const lane = task.worktree !== undefined && checkoutExists
+      ? await compareLaneWithWorkspace({ workspaceRoot: input.workspaceRoot, worktree: task.worktree, written, earlier: artifact.mergeReceipts ?? [] })
+      : artifact.worktree === undefined ? undefined : await compareRecordWithWorkspace({
+        workspaceRoot: input.workspaceRoot,
+        worktree: artifact.worktree,
+        changed: statusPaths(ownField(artifact.worktree, "status") ?? ""),
+        written,
+        earlier: artifact.mergeReceipts ?? []
+      });
+    const keepCheckout = checkoutExists && lane?.pending.length !== 0;
+    const receiptArtifact = appendBackgroundMergeReceipt(task.artifact ?? artifact, receiptInput.turn, deltas, lane === undefined || lane.changed.length === 0 ? undefined : {
+      applied: lane.pending.length === 0 || (deltas.length > 0 && (
+        lane.pending.length < lane.changed.length || lane.edited
+      )),
+      pending: lane.pending
+    });
     task.artifact = receiptArtifact;
     task.result = receiptArtifact.result;
     // A no-change review leaves the source payload unmerged; keep it available for another review.
-    // Only an applied receipt releases the checkout under the existing merge cleanup policy.
-    if (task.worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
+    // Only an applied receipt that left nothing out releases the checkout.
+    if (task.worktree !== undefined && !keepCheckout && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied") {
       const released = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
       if (released) {
         delete task.worktree;

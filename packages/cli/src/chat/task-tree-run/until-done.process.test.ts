@@ -177,7 +177,7 @@ const GONE_RULES: readonly ScriptedRule[] = [
 /**
  * M-A, the SOC-T1-CLI-b verify's probe zz-verify-socb-newfile: a coder creates NOTES.md (a new,
  * untracked file); a reviewer that depends on it reads NOTES.md back. The test removes the coder's checkout, and the
- * merge turn, which sees only the artifact, finds no diff for the new file (`no_changes`). `/code <objective>` is the
+ * merge turn, which sees only the artifact, does not apply it (`no_changes`). `/code <objective>` is the
  * main agent redoing the node's work in the workspace.
  */
 const NEW_TOKEN = "new-file-token-7a1c";
@@ -194,9 +194,9 @@ const CODE_PROMPT = "Work in code mode.";
 const NEW_RULES: readonly ScriptedRule[] = [
   plannerRule(NEW_PLAN),
   {
-    name: "merge bg-1 from its recorded diff",
+    name: "merge bg-1 declines",
     when: (r) => mergeOf(r, "bg-1") && r.toolResultsSinceUser === 0,
-    reply: (r) => r.lastUser.includes(`+${NEW_TOKEN}`) ? call("file_write", { path: "NOTES.md", content: `${NEW_TOKEN}\n` }) : { text: "NO DIFF in the artifact." },
+    reply: () => ({ text: "NOT APPLIED." }),
   },
   { name: "merge report", when: (r) => r.lastUser.includes(MERGE_PROMPT), reply: () => ({ text: "MERGED the lane into NOTES.md." }) },
   { name: "code write", when: (r) => r.lastUser.includes(CODE_PROMPT) && r.lastUser.includes(NEW_OBJECTIVE) && r.toolResultsSinceUser === 0, reply: () => call("file_write", { path: "NOTES.md", content: `${NEW_TOKEN}\n` }) },
@@ -620,7 +620,7 @@ describe("SOC-T1-CLI F-TREE-08: a dependent lane starts from its dependency's wo
       const gone = await chat.send("/task-tree drive --until-done", /^\s+(done|not done) · /mu, 60_000);
       expect(gone).toMatch(/^\s+why\s+check: dependency_worktree_missing:bg-1$/mu);
       expect(continueCommands(gone)).toEqual(["/merge-task bg-1", "/task-tree drive --until-done"]);
-      // The merge turn sees only the artifact, whose diff holds no untracked file: it changes nothing.
+      // The merge turn has only the recorded diff, and changes nothing.
       const merged = await chat.send("/merge-task bg-1", /merge receipt: merge-bg-1-\d+ · \w+/u, 60_000);
       expect(merged).toMatch(/merge receipt: merge-bg-1-\d+ · no_changes · 0 file edits/u);
       expect(merged).not.toMatch(/^ {4}(outside|continue) /mu);

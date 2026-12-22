@@ -168,7 +168,7 @@ import {
 import { slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { parseMcpAddArgs } from "../mcp-add.js";
 import { formatMcpBridgeOfferToolList, mcpBridgeOfferAnswer } from "../mcp-probe.js";
-import { parseScheduleCommand, nextFireOf, scheduledLineRefusal, type ScheduledTask } from "../scheduler.js";
+import { parseScheduleCommand, nextFireOf, isActiveScheduledTask, scheduledLineRefusal, type ScheduledTask } from "../scheduler.js"; import { droppedSchedulesNotice } from "../scheduler-store.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../../schedule-daemon.js";
 import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
@@ -1859,6 +1859,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Read the epilogue before unmount; entry prints it after restoring the main screen.
   const exitEpilogue = (): readonly string[] => {
     const parts: string[] = [];
+      const droppedSchedules = workspaceRoot === undefined ? undefined : droppedSchedulesNotice(workspaceRoot, env);
+      if (droppedSchedules !== undefined) { parts.push(`${droppedSchedules}\n`); }
       // W1-12 — exit epilogue: a paste-ready resume hint for the saved LIVE session (post-/resume·
       // /fork switch truth). Printed only when a real backend session was bound this process
       // (never for --demo/mock runs) AND a durable record with at least one saved turn exists —
@@ -4476,7 +4478,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (cmd.kind === "list") {
-          const tasks = controller.listScheduledTasks().filter((t) => t.status === "pending" || t.status === "recurring" || t.status === "monitoring" || t.status === "waiting");
+          const tasks = controller.listScheduledTasks().filter(isActiveScheduledTask);
           dispatch({ type: "system", text: tasks.length === 0 ? "no scheduled tasks." : tasks.map((t) => `${t.id} · ${describeScheduledTask(t)}`).join("\n") });
           return;
         }

@@ -51,15 +51,15 @@ export interface TaskTreeLaneBaseSource {
 
 /**
  * New files a merged dependency recorded that no merge brought back (lead ruling 217, M-A): the lane's checkout is
- * gone and every `/merge-task` of it was `no_changes`. Its artifact's diff (`git diff HEAD`) never holds an untracked
- * file, so the merge turn could not see their content.
+ * gone and every `/merge-task` of it was `no_changes`. Its artifact's diff is cut, so the merge turn may not have seen
+ * their content.
  */
 export interface TaskTreeLaneNewFiles {
   readonly taskId: string;
   readonly nodeId: string;
   /**
    * The `??` paths of the lane's recorded `git status --short`, relative to the repository root, git's quoting
-   * undone. A new folder is one path ending in `/`, as git lists it.
+   * undone. A path ending in `/` is a whole new folder: git lists it so when the lane made too many files to name.
    */
   readonly paths: readonly string[];
 }
@@ -379,7 +379,7 @@ export function formatBackgroundMergeOutsideLines(taskId: string, note: Backgrou
 }
 
 /** Every path a lane's recorded `git status --short` lists (a rename's new path), git's quoting undone. */
-function statusPaths(status: string): string[] {
+export function statusPaths(status: string): string[] {
   return status.split("\n").flatMap((line) => {
     // summarizeBackgroundWorktree trims the status, so its first line can lose the leading space of ` M`.
     const entry = /^[ MADRCUT?!]{1,2} (.+)$/u.exec(line)?.[1];
@@ -407,4 +407,17 @@ async function gitText(
 
 function errorSummary(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 160);
+}
+
+/** Each file's part of a lane's recorded diff, by its path from the repository root. A file the diff left out has none. */
+export function recordedDiffParts(diffSummary: string | undefined): ReadonlyMap<string, string> {
+  return new Map((diffSummary ?? "").split(/^(?=diff --git )/mu).flatMap((part) => {
+    // `diff --git a/<path> b/<path>`, each side quoted on its own; only a rename has two paths, and names the new one.
+    const names = /^diff --git (.+)/u.exec(part)?.[1] ?? "";
+    const half = (names.length + 1) / 2;
+    const [from, to] = [names.slice(0, half - 1), names.slice(half)].map(unquoteGitPath) as [string, string];
+    const renamed = /^(?:rename|copy) to (.+)$/mu.exec(part)?.[1];
+    if (renamed !== undefined) return [[unquoteGitPath(renamed), part] as const];
+    return to.startsWith("b/") && from === `a/${to.slice(2)}` ? [[to.slice(2), part] as const] : [];
+  }));
 }

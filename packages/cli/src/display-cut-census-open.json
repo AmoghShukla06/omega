@@ -26,7 +26,6 @@
     ["cli","channels-command.ts","return platform === \"gmail\" ? gmailManifestCommand(args.slice(2), { stdout }) : whatsappManifestCommand(args.slice(2), { stdout });",1],
     ["cli","chat-command.ts","command: line.slice(1),",1],
     ["cli","chat-command.ts","const turnEvents = sharedTraceSink.events.slice(preTurnTraceLen);",1],
-    ["cli","chat-command.ts","deltas: editUndoStack.slice(completedBackgroundMerge.editStackStart)",1],
     ["cli","chat-command/commands.ts","return trimmed.slice(token.length).trim().length === 0;",1],
     ["cli","chat-command/launch-args.ts","return [...args.slice(0, index), \"--backend\", match[1]!, \"--model\", match[2]!, ...args.slice(index + 2)];",1],
     ["cli","chat-command/provider-flag-refusal.ts","if (token.startsWith(\"--provider=\")) return token.slice(\"--provider=\".length) || undefined;",1],

@@ -343,7 +343,14 @@ interface ExtendedRewindReceiptInput {
   readonly workflowCleared?: boolean;
 }
 
-function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean): string[] {
+/** What the restore takes with it that this chat did not write; undefined when nothing. */
+function outsideChangesLine(files: RewindRestoreResult): string | undefined {
+  if (files.outsideChanges === undefined) return undefined;
+  const removed = files.applied ? "removed" : "removes";
+  return `This also ${removed} changes that this chat did not make (another window or an editor): ${files.outsideChanges.join(", ")}${files.applied ? ". /redo brings them back." : ""}`;
+}
+
+function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean, outside?: string): string[] {
   const lines: string[] = [];
   const treeSuffix = diff.treeOid !== undefined ? ` (git tree ${diff.treeOid.slice(0, 12)})` : ` (${diff.backend})`;
   lines.push(`  Checkpoint: ${diff.checkpointId}${treeSuffix}`);
@@ -363,6 +370,9 @@ function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean): stri
     for (const file of diff.deleted) {
       lines.push(`    D ${file}`);
     }
+  }
+  if (outside !== undefined) {
+    lines.push(`  ${outside}`);
   }
   if (diff.preservedUntracked.length > 0) {
     lines.push(`  Preserved pre-existing untracked files (${diff.preservedUntracked.length}): ${diff.preservedUntracked.join(", ")}`);
@@ -408,7 +418,7 @@ function formatExtendedRewindReceipt(input: ExtendedRewindReceiptInput): string 
     }
     if (input.files !== undefined) {
       if (input.files.diff !== undefined) {
-        lines.push(...formatDiffLines(input.files.diff, true));
+        lines.push(...formatDiffLines(input.files.diff, true, outsideChangesLine(input.files)));
       } else if (input.files.reason === "no-file-changes") {
         lines.push("  Files: no mutating file checkpoints recorded in that turn range.");
       } else if (input.files.reason === "confinement-error" || input.files.reason === "error") {
@@ -429,7 +439,7 @@ function formatExtendedRewindReceipt(input: ExtendedRewindReceiptInput): string 
     } else if (input.mode === "files") {
       if (input.files?.applied === true && input.files.diff !== undefined) {
         lines.push("  Restored workspace files from checkpoint. Conversation history unchanged (--files).");
-        lines.push(...formatDiffLines(input.files.diff, false));
+        lines.push(...formatDiffLines(input.files.diff, false, outsideChangesLine(input.files)));
       } else if (input.files?.reason === "no-file-changes") {
         lines.push("  No file changes to restore in that turn range. Conversation history unchanged (--files).");
       } else {
@@ -444,7 +454,7 @@ function formatExtendedRewindReceipt(input: ExtendedRewindReceiptInput): string 
       );
       if (input.files?.applied === true && input.files.diff !== undefined) {
         lines.push("  Restored workspace files from checkpoint (--both).");
-        lines.push(...formatDiffLines(input.files.diff, false));
+        lines.push(...formatDiffLines(input.files.diff, false, outsideChangesLine(input.files)));
       } else if (input.files?.reason === "no-file-changes") {
         lines.push("  Files: no file changes recorded in that turn range.");
       } else {
@@ -522,17 +532,18 @@ async function approveFileRestore(
   const preview = await store.previewRewind(parsed.count);
   if (preview.diff === undefined || preview.diff.totalFilesChanged === 0) return true;
   const command = `/rewind ${parsed.count} --${mode}`;
+  const outside = outsideChangesLine(preview);
   const untouched = mode === "both"
     ? "conversation and workspace files were not changed"
     : "workspace files were not changed";
   const confirm = input.confirmRestore ?? input.io.confirm;
   if (confirm === undefined) {
     writeOut(input.io, parsed.json
-      ? `${JSON.stringify({ rewind: { protocol: "omega-chat-rewind/v0", mode, status: "needs-confirmation", filesUntouched: true, diff: preview.diff, next: { apply: `${command} --yes` } } })}\n`
+      ? `${JSON.stringify({ rewind: { protocol: "omega-chat-rewind/v0", mode, status: "needs-confirmation", filesUntouched: true, diff: preview.diff, ...(preview.outsideChanges !== undefined ? { outsideChanges: preview.outsideChanges } : {}), next: { apply: `${command} --yes` } } })}\n`
       : [
           "",
           `  Rewind not applied: it would change ${preview.diff.totalFilesChanged} file(s) and no confirmation prompt is available; ${untouched}.`,
-          ...formatDiffLines(preview.diff, true),
+          ...formatDiffLines(preview.diff, true, outside),
           `  To apply anyway: ${command} --yes`,
           ""
         ].join("\n"));
@@ -542,7 +553,7 @@ async function approveFileRestore(
     command,
     risk: "high",
     factor: "rewind_file_restore",
-    detail: preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+    detail: [...(outside !== undefined ? [outside] : []), preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`].join("\n")
   }).catch(() => false);
   if (!approved) {
     writeOut(input.io, parsed.json

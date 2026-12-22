@@ -1312,9 +1312,9 @@ export const OPEN_ALL: readonly OpenSite[] = [...OPEN_SITES, ...OPEN_BULK];
  * its cut), each new line a ROW, and five sidecar lines found twice in their file (mcp.ts's four SSE parser lines,
  * thread-memory.ts's torn-tail truncate) move to ROWS with count 2.
  */
-const OPEN_SITES_COUNT = 2652;
+const OPEN_SITES_COUNT = 2651;
 /** sha256 of openSitesCanonical(OPEN_ALL). */
-const OPEN_SITES_SHA256 = "aa614c888d9a28980c4dda562cbc59517ab3c53f367489c8329e1c56bb2d7fb8";
+const OPEN_SITES_SHA256 = "5300c099b65c3dfaea7be25105e4cbee8a4b6a54b51b1ec6adcfc611f0cef60d";
 
 describe("the display-cut census rule (cli + core)", () => {
   const roots = { cli: SRC_DIR, core: CORE_SRC } as const;

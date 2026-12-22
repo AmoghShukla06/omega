@@ -16,7 +16,7 @@ import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { o
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
 import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
-import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
+import { droppedSchedulesNotice, workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
 import {
   estimateContextTokens,
@@ -90,7 +90,7 @@ import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
 import { chatOrchestrationScriptsRequested, createChatOrchestrationScriptStudioRecorder, ORCHESTRATION_SCRIPT_TOOL_NAME } from "./chat/orchestration-script-tool.js";
-import type { ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
+import { formatChatBackgroundMergeReceiptNotice, type ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
 import {
   runOutputWithAdditionalToolResults
 } from "./chat/elastic-member-tool-events.js";
@@ -911,7 +911,7 @@ async function runChatCommand(
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [];
   const editRedoStack: ChatEditDelta[] = [];
-  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
+  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined; let runningMerges: readonly ChatPendingBackgroundMerge[] = []; // the merges the running turn is on: it may read their checkouts
   let sharedSocietyBrain: SocietyBrain | undefined;
   let activeElasticSessionId: string | undefined;
   let elasticVerifyNode: ReturnType<typeof createExecutionVerifier> | undefined;
@@ -921,8 +921,8 @@ async function runChatCommand(
     provider: reasoningProvider, workspaceRoot,
     getProvider: () => activeProvider,
     mergeCoordinator: {
-      getEditStackSize: () => editUndoStack.length,
-      setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next; },
+      setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next;
+        if (next !== undefined) runningMerges = [...runningMerges, next]; },
     },
     createElasticMemberRunner: memberToolBridge.createElasticMemberRunner,
     onElasticMemberToolResult: memberToolBridge.onElasticMemberToolResult,
@@ -966,7 +966,7 @@ async function runChatCommand(
         // REVIEW-33 — this runtime only serves classic/line-mode chat (the TUI returned above),
         // where `/mcp key` / `/mcp reconnect` don't exist: failure hints get the shell/restart fixes.
         mcpHintSurface: "line",
-        getExtraReadDirs: () => operatorState.extraReadDirs,
+        getExtraReadDirs: () => [...operatorState.extraReadDirs, ...runningMerges.flatMap((merge) => merge.readRoot ?? [])],
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
         fullAccess: operatorState.permissionMode === "full-access",
@@ -1495,7 +1495,7 @@ async function runChatCommand(
     // operator configured a collector or a trace file — into the egress beside it. The activity
     // adapter observes only the foreground run's existing lifecycle, never its draft content.
     trace: teeWithDefaultTraceEgress(turnActivityTrace), onSkepticUsage: (usage) => sessionSpend.add(usage),
-    isTty,
+    isTty, runningMerges: () => runningMerges,
     json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
     onLifecycleHookAudit: createLifecycleHookConfigWarner((line) => { if (json) process.stderr.write(`omega chat: ${line}\n`); else writeOut(io, `omega chat: ${line}\n`); }), io // skipped .omega/hooks.json entries, once per error set
   });
@@ -2402,7 +2402,7 @@ async function runChatCommand(
     // next attempt at those paths prompts again; inside a turn a decline still binds every tool.
     if (operatorInput) liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths);
     const turnBackgroundMerge = pendingBackgroundMerge;
-    pendingBackgroundMerge = undefined;
+    pendingBackgroundMerge = undefined; runningMerges = turnBackgroundMerge === undefined ? [] : [turnBackgroundMerge];
 
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
     // augmented input; the USER sees the original line + an "included" notice per file.
@@ -3323,23 +3323,16 @@ async function runChatCommand(
     }
 
     const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
-    pendingBackgroundMerge = undefined;
+    pendingBackgroundMerge = undefined; runningMerges = [];
     if (completedBackgroundMerge !== undefined) {
       const receiptArtifact = await backgroundRuntime.recordMergeReceipt({
         taskId: completedBackgroundMerge.taskId,
         artifactId: completedBackgroundMerge.artifactId,
         turn,
-        deltas: editUndoStack.slice(completedBackgroundMerge.editStackStart)
+        deltas: completedBackgroundMerge.edits
       });
       if (receiptArtifact !== undefined) {
-        if (!json) {
-          const latestReceipt = receiptArtifact.mergeReceipts?.at(-1);
-          const editCount = latestReceipt?.edits.length ?? 0;
-          writeOut(
-            io,
-            `  merge receipt: ${latestReceipt?.id ?? "recorded"} · ${latestReceipt?.status ?? "recorded"} · ${editCount} file edit${editCount === 1 ? "" : "s"}\n`
-          );
-        }
+        if (!json) writeOut(io, `  ${formatChatBackgroundMergeReceiptNotice(receiptArtifact) ?? "merge receipt: recorded"}\n`);
       }
     }
     // Settle-time capture under the SAME per-result identity the tool-boundary capture used, so
@@ -3480,6 +3473,10 @@ async function runChatCommand(
         ? `session saved — continue it: ${oneShotResume}\n`
         : `session saved — resume: omega chat --continue (or --session ${finalSessionId})\n`);
     }
+  }
+  const droppedSchedules = droppedSchedulesNotice(workspaceRoot, io.env ?? process.env);
+  if (droppedSchedules !== undefined) {
+    if (json) process.stderr.write(`${droppedSchedules}\n`); else writeOut(io, `${droppedSchedules}\n`);
   }
   } catch (error) {
     // A post-run checkpoint can still fail after the runtime has stopped tracing.

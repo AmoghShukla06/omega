@@ -8,11 +8,11 @@ const CLI = resolve(import.meta.dirname, "../../dist/index.js");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Real `omega chat --classic` process on a pipe; lines are written at the given delays (ms after the previous). */
-async function chat(dir: string, steps: readonly (readonly [number, string])[]): Promise<string> {
+async function chat(dir: string, steps: readonly (readonly [number, string])[], args: readonly string[] = ["--trust-directory", "trusted"]): Promise<string> {
   // The workspace's `.omega/scheduled-tasks.json` is read and drained only in a trusted folder.
-  const p = spawn(process.execPath, [CLI, "chat", "--backend", "echo", "--classic", "--workspace", dir, "--trust-directory", "trusted"], {
+  const p = spawn(process.execPath, [CLI, "chat", "--backend", "echo", "--classic", "--workspace", dir, ...args], {
     cwd: dir,
-    env: { ...process.env, HOME: dir, OMEGA_NO_UPDATE_CHECK: "1" },
+    env: { ...process.env, HOME: dir, OMEGA_HOME: join(dir, ".omega-home"), OMEGA_NO_UPDATE_CHECK: "1" },
     stdio: ["pipe", "pipe", "pipe"]
   });
   let out = "";
@@ -58,5 +58,24 @@ describe("line-mode chat can create scheduled tasks (12c), real process", () => 
     expect(out).toMatch(/\[recurring\].*water the plants/);
     const tasks = JSON.parse(readFileSync(join(dir, ".omega", "scheduled-tasks.json"), "utf8")) as { prompt: string }[];
     expect(tasks.map((t) => t.prompt)).toEqual(["water the plants"]);
+  }, 60_000);
+
+  it("says at the end that the schedules of a folder that is not trusted will not run", async () => {
+    const run = (lines: readonly string[], args: readonly string[] = []) =>
+      chat(mkdtempSync(join(tmpdir(), "el-l03-chat-")), lines.map((line) => [0, line] as const), args);
+    const [left, inputEnded, asJson, none, trusted] = await Promise.all([
+      run(["/schedule in 10m again", "/exit"]),
+      run(["/schedule in 10m again", "/schedule every 1h water the plants"], ["--trust-directory", "reduced"]),
+      run(["/schedule in 10m again", "/exit"], ["--json"]),
+      run(["/schedule list", "/exit"]),
+      run(["/schedule in 10m again", "/exit"], ["--trust-directory", "trusted"])
+    ]);
+    expect(left).toMatch(/ended \(0 turns\)\.\n1 scheduled task will not run: in a folder you have not trusted/);
+    expect(inputEnded).toContain("2 scheduled tasks will not run: ");
+    expect(asJson).toContain("1 scheduled task will not run: ");
+    for (const out of [none, trusted]) {
+      expect(out).toContain("ended (0 turns)");
+      expect(out).not.toContain("will not run");
+    }
   }, 60_000);
 });

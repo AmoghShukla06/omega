@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createOmega,
   InMemoryDurableRunStore,
@@ -9,6 +13,7 @@ import {
   type ModelResponse
 } from "@omega/core";
 import { createChatBackgroundRuntime, type ChatBackgroundRuntimeInput } from "./background-runtime.js";
+import { prepareBackgroundWorktree, sweepStaleBackgroundWorktrees } from "./background-worktrees.js";
 import type { WorktreeSweepCandidate, WorktreeSweepFsIo } from "./worktree-sweep.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 
@@ -45,7 +50,9 @@ interface Fixture {
 }
 
 async function buildFixture(options: {
-  readonly candidates: () => readonly WorktreeSweepCandidate[];
+  /** The checkouts an injected file system lists; left out, the sweep runs on the real one. */
+  readonly candidates?: () => readonly WorktreeSweepCandidate[];
+  readonly workspaceRoot?: string;
   readonly heldWorktreePath?: string;
   readonly listCandidatesThrows?: boolean;
   readonly json?: boolean;
@@ -100,7 +107,7 @@ async function buildFixture(options: {
       if (options.listCandidatesThrows === true) {
         throw new Error("sweep boom");
       }
-      return options.candidates();
+      return options.candidates?.() ?? [];
     },
     directorySizeBytes: () => 700_000_000,
     removeDirectory: (dirPath) => {
@@ -120,7 +127,7 @@ async function buildFixture(options: {
     sessionRecord,
     sessionId: "sweep-session",
     projectId: "sweep-project",
-    workspaceRoot: process.cwd(),
+    workspaceRoot: options.workspaceRoot ?? process.cwd(),
     getAgentSpec: () => agent,
     getHistory: () => [],
     approvedCommandPrefixes: () => [],
@@ -131,7 +138,7 @@ async function buildFixture(options: {
       scope: "read-only",
       instructions: "Inspect only."
     }],
-    worktreeSweepFs
+    ...(options.candidates !== undefined ? { worktreeSweepFs } : {})
   };
   const runtime = await createChatBackgroundRuntime(input);
   return { runtime, out, removed, listCalls: () => listCalls };
@@ -198,5 +205,63 @@ describe("background runtime — orphaned worktree sweep wiring (W2-00)", () => 
     const fixture = await buildFixture({ candidates: () => [], listCandidatesThrows: true });
     expect(fixture.runtime.tasks).toEqual([]);
     expect(fixture.out.text()).toContain("worktree sweep skipped: sweep boom");
+  });
+});
+
+describe("background runtime — the sweep stays inside this chat's own checkouts", () => {
+  const repos: string[] = [];
+
+  afterEach(async () => {
+    for (const repo of repos.splice(0)) {
+      await sweepStaleBackgroundWorktrees({ workspaceRoot: repo, maxAgeMs: -1 });
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  function repository(): string {
+    const repo = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-sweep-scope-")));
+    repos.push(repo);
+    const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { stdio: "ignore" });
+    git("init", "-q");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init");
+    return repo;
+  }
+
+  async function agedCheckout(workspaceRoot: string, sessionId: string): Promise<string> {
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot, sessionId, taskId: "bg-1" });
+    if (!prepared.ok) throw new Error(prepared.reason);
+    const old = new Date(Date.now() - 60 * HOUR);
+    utimesSync(prepared.worktree.path, old, old);
+    return prepared.worktree.path;
+  }
+
+  it("leaves another repository's checkouts and those of a chat with another session store alone", async () => {
+    const mine = repository();
+    const other = repository();
+    const subfolder = path.join(mine, "packages", "app");
+    mkdirSync(subfolder, { recursive: true });
+    const ownOrphan = await agedCheckout(mine, "sweep-session");
+    const otherRepository = await agedCheckout(other, "sweep-session");
+    const otherStore = await agedCheckout(subfolder, "chat-in-the-subfolder");
+
+    const fixture = await buildFixture({ workspaceRoot: mine });
+
+    expect(existsSync(otherRepository)).toBe(true);
+    expect(existsSync(otherStore)).toBe(true);
+    expect(existsSync(ownOrphan)).toBe(false);
+    expect(fixture.out.text()).toContain("swept 1 orphaned worktree");
+  });
+
+  it("sweeps nothing from a folder that is not a git repository", async () => {
+    const other = repository();
+    const plain = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-sweep-plain-")));
+    try {
+      const checkout = await agedCheckout(other, "sweep-session");
+      const fixture = await buildFixture({ workspaceRoot: plain });
+      expect(existsSync(checkout)).toBe(true);
+      expect(fixture.out.text()).not.toContain("swept");
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
   });
 });

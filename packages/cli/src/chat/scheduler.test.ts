@@ -271,6 +271,20 @@ describe("dueTasks / nextFireOf / afterFire", () => {
   });
 });
 
+describe("schedule times stay valid dates", () => {
+  const LAST_DATE = 8.64e15;
+  it("refuses `in` and `every` durations that end past the last date", () => {
+    for (const sub of ["in", "every"]) {
+      expect(parseScheduleCommand([sub, "100000000d", "x"], T0)).toMatchObject({ kind: "error", message: expect.stringContaining("bad duration") });
+    }
+    expect(parseScheduleCommand(["in", "3650d", "x"], T0)).toMatchObject({ kind: "create" });
+  });
+  it("a repeating task that re-arms near the last date still has a valid next time", () => {
+    const far = task({ trigger: { kind: "every", intervalMs: 1_000, nextAt: LAST_DATE - 500 }, status: "recurring" });
+    expect(afterFire(far, LAST_DATE - 500).trigger).toMatchObject({ nextAt: LAST_DATE });
+  });
+});
+
 describe("SchedulerService (fake clock + fake runner)", () => {
   it("fires due tasks exactly once on tick and persists the advance", () => {
     let now = T0;
@@ -320,8 +334,11 @@ describe("SchedulerService (fake clock + fake runner)", () => {
   it("rehydrates from a store on construction (survives restart)", () => {
     const persisted: ScheduledTask = task({ id: "sch_old", prompt: "carried over", trigger: { kind: "once", at: T0 + 1_000 } });
     const store = new InMemoryScheduledTaskStore([persisted]);
-    const svc = new SchedulerService({ now: () => T0 + 2_000, run: () => {}, store });
+    let now = T0 + 2_000;
+    const svc = new SchedulerService({ now: () => now, run: () => {}, store });
     expect(svc.list().map((t) => t.id)).toContain("sch_old");
+    expect(svc.tick()).toEqual([]); // it may belong to a window that is still open
+    now += 5_000;
     expect(svc.tick()).toHaveLength(1); // the carried-over task is due and fires
   });
 });

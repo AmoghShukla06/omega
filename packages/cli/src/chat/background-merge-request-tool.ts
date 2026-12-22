@@ -10,7 +10,6 @@ export interface BackgroundMergeRequestToolInput extends JsonObject {
 }
 
 export interface BackgroundMergeRequestCoordinator {
-  readonly getEditStackSize: () => number;
   readonly setPendingBackgroundMerge: (merge: ChatPendingBackgroundMerge | undefined) => void;
 }
 
@@ -98,7 +97,8 @@ export function createBackgroundMergeRequestTool(
       coordinator.setPendingBackgroundMerge({
         taskId: routed.taskId,
         artifactId: routed.artifactId,
-        editStackStart: coordinator.getEditStackSize(),
+        edits: [],
+        ...(routed.readRoot !== undefined ? { readRoot: routed.readRoot } : {}),
       });
       return {
         ok: true,
@@ -109,6 +109,7 @@ export function createBackgroundMergeRequestTool(
         mergeCommand: `/merge-task ${routed.taskId}`,
         receipt: "A merge receipt will be recorded after this turn settles, using edits made after this request.",
         mergePrompt: routed.prompt,
+        ...(routed.note !== undefined ? { note: routed.note } : {}),
         nextActions: [
           "Follow mergePrompt now in this same turn.",
           "Inspect the current workspace before editing; use normal governed tools for any file changes.",

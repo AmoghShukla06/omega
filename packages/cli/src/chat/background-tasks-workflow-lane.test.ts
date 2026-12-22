@@ -114,8 +114,8 @@ describe("background lane inspection", () => {
     expect(released).toContain("worktree: released");
     expect(released).not.toContain(worktree.path);
     expect(released).toContain("fixture edit");
-    const live = formatBackgroundArtifact({ ...task, worktree: { ...worktree, path: "/fixture/live/checkout" } }, false);
-    expect(live).toContain("/fixture/live/checkout");
+    const live = formatBackgroundArtifact({ ...task, worktree: { ...worktree, path: import.meta.dirname } }, false);
+    expect(live).toContain(import.meta.dirname);
     expect(live).not.toContain(worktree.path);
     expect(live).not.toContain("worktree: released");
   });

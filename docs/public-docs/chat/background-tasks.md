@@ -215,13 +215,15 @@ The receipt is formatted in `packages/cli/src/chat/background-lane-surface.ts:29
 
 In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>-<uuid>` branches, starting from `HEAD` without uncommitted changes. Task-tree lanes can instead start from [dependencies' work](#dependent-lanes), including uncommitted files. The lanes do not change your working tree unless you merge; finished coder nodes require merge review to settle.
 
-`/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact, inspects the workspace, and applies the change with the normal tools, so the approval gate and the sandbox decide what lands. The turn ends by answering your original request, not with the merge status alone.
+`/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact (each changed file's name and 6,000 characters of diff, without protected paths) and, until that turn ends, the files in the lane's checkout. It inspects the workspace and applies the change with the normal tools, so the approval gate and sandbox decide what lands. The turn ends by answering your original request, not with a merge status.
+
+While your workspace lacks some lane changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and the open chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once a file tool changed it, until that is undone. Without a checkout, the merge uses the recorded diff and says when incomplete.
 
 Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
 
 | Command | What you see and what to do |
 | --- | --- |
-| `/task <id>` | `worktree: released` confirms the checkout is gone. If removal failed, the task shows its path. The sweep also removes unprotected worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H` changes the age). |
+| `/task <id>` | `worktree: released` confirms the checkout is gone; `merged` means nothing is left to merge. If removal failed, the task shows its path. The sweep also removes unprotected worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H` changes the age). |
 | `/continue-task <id> <message>` | If chat reports `worktree_released`, start a fresh lane with `/background coder <task>`. From a follow-up sent by the chat agent, the tool result reads `not delivered: bg-1 worktree was released (worktree_released). Next: /background coder <task>` (with your lane ID). |
 
 <details><summary>Source</summary>
@@ -306,7 +308,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat
 | changed files in its checkout | a commit of that checkout as it is, uncommitted and untracked files included (ignored files are not), made through a scratch index so the checkout, its index and its branch do not change; several such lanes are combined |
 | went through `/merge-task` | your workspace's current files, your uncommitted and untracked ones included (ignored ones are not) |
 | changed nothing, such as a researcher, society or direct node | `HEAD` |
-| changed files whose checkout is gone, unmerged | nothing: the lane does not start, `dependency_worktree_missing:<id>`. No command runs a done lane again, and planning the same task again can reuse that lane. Run `/merge-task <id>`: its merge turn applies what the lane's artifact recorded (the diff of tracked files, cut at 6,000 characters; an unstaged new file's content went with the checkout), then `/task-tree drive --until-done` starts the lane from the workspace (for a lane that made new files and whose every merge changed nothing, see the next row) |
+| changed files whose checkout is gone, unmerged | nothing: the lane does not start, `dependency_worktree_missing:<id>`. No command runs a done lane again, and planning the same task again can reuse that lane. Run `/merge-task <id>`: its merge turn applies what the lane's artifact recorded (the diff, new text files included, cut at 6,000 characters; the rest went with the checkout), then `/task-tree drive --until-done` starts the lane from the workspace (for a lane that made new files and whose every merge changed nothing, see the next row) |
 | made new files it did not stage, lost its checkout, and every `/merge-task` of it changed nothing (`no_changes`) | nothing while your workspace lacks those files: the lane does not start and the tree is not done. With `--until-done`, the `why` line names the lane, its node, how many of its new files are missing and the first three, such as `check: dependency_new_files_missing:bg-1 (draft): 1 new file not in the workspace (NOTES.md)`. `continue` is `/code <that node's objective>`, which has the main agent redo the work in your workspace, then `/task-tree drive --until-done`, which starts the lane from the workspace. A merge that applied any change is not checked. When `omega chat` runs in a subfolder of its repository, a new file inside the subfolder is named from the subfolder and looked for there, where `/code` writes it. A lane with a file outside the subfolder has its files named from the repository root, which the `why` line prints (`1 new file not in the workspace, 1 outside it; paths from the repository root "/work/project" (NOTES.md)`), and `continue` is `cd /work/project && omega chat, then in that chat /code <objective>, then in this chat /task-tree drive --until-done`: start `omega chat` at the root as you started this one, run the `/code` there, then drive here. A `/code` in the subfolder cannot bring such a file back: that holds for its file tools, and for its shell commands under the default `OMEGA_SHELL_CONFINEMENT=auto` (macOS Seatbelt and Linux Landlock), unless the repository is inside a temporary folder (`$TMPDIR`, `/tmp`, `/var/tmp`), which the confined shell may also write. Where shell confinement is off or unavailable, an approved shell command could write outside the subfolder. `/merge-task` from the subfolder names a lane's changes outside it, with the same `continue` line |
 | changed the same lines as another dependency | nothing: the lane does not start, `dependency_base_conflict:<lanes>`. Merging only one leaves the other in conflict with your workspace, so `/merge-task` every lane it names (each merge turn applies its change to the workspace as it is), then `/task-tree drive --until-done` starts the lane from the workspace |
 | changed files, in every case above | the lane's diff is its own change on top of that work: merge the dependency first |
@@ -437,17 +439,19 @@ The society launch defaults are `packages/cli/src/chat/tui/live-controller.ts:16
 
 ## Schedule a prompt
 
-In the full-screen terminal, `/schedule` runs a prompt later, on a repeat, or when something happens:
+In full-screen chat, `/schedule` runs a prompt later, repeatedly, or on an event:
 
 - `in <duration>` and `every <duration>`, with durations such as `30s`, `5m`, `2h` or `1d`, and `at <time>` with an ISO time.
 - `when-file <path>` fires once the file exists, and `when-url <url>` once the URL answers with a 2xx status.
-- `when <command> then <prompt>` fires once the command first exits 0. The sandbox checks the command when you create the schedule: a refused command is not scheduled, and a risky one asks you first. Each run checks it again, and a refusal stops the schedule.
+- `when <command> then <prompt>` fires once the command first exits 0. The sandbox checks the command when you create the schedule: a refused command is not scheduled, and a risky one asks you first. Each run checks again; a refusal stops the schedule.
 - `on-event <name>` fires on `/schedule fire-event <name>`.
-- `list` shows the schedules, and `cancel <id>` removes one.
+- `list` shows schedules; `cancel <id>` removes one.
+
+Chats on one project share schedules. Among full-screen chats a due prompt runs once: in its own or, after 5 seconds, another. In an untrusted folder, schedules end with the chat.
 
 A plain prompt that fires runs as a turn and sends a `schedule-fired` notification in full-screen chat. The foreground model can schedule through the approval-gated `schedule_task` tool (high risk). Line mode queues fired prompts for turns, not control answers.
 
-Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json`. It checks for due tasks at startup and at input boundaries. The text-mode firing banner means the prompt was queued; a buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`.
+Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json`. It checks for due tasks at startup and input boundaries. The text-mode firing banner means the prompt was queued; a buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`.
 
 ### Scheduled tasks run prompt text only
 

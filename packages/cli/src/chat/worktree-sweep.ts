@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, rmdirSync, rmSync, statSync, type Dirent } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 /**
@@ -17,7 +16,9 @@ import path from "node:path";
  *       (done / failed / cancelled) — records still `running` or resumable (`stale`) always protect;
  *   (b) its mtime is older than the age threshold (default 24h, env `OMEGA_WORKTREE_SWEEP_MAX_AGE_H`).
  * Conservative by construction: other live sessions sharing the durable store surface as
- * running/stale records, and nothing younger than the threshold is ever touched.
+ * running/stale records, and nothing younger than the threshold is ever touched. Only checkouts the
+ * durable store can speak for are listed at all: this repository's, from sessions in that store. A
+ * chat in another repository, or in another folder of this one, keeps its records elsewhere.
  */
 
 export const WORKTREE_SWEEP_MAX_AGE_ENV = "OMEGA_WORKTREE_SWEEP_MAX_AGE_H";
@@ -149,33 +150,30 @@ export function runWorktreeSweep(input: {
   return { removedCount, removedBytes, failedCount };
 }
 
-/** The shared worktree root every `prepareBackgroundWorktree` checkout lives under. */
-export function defaultWorktreeSweepRoot(): string {
-  return path.join(tmpdir(), "omega-chat-worktrees");
-}
-
 /**
  * Real fs effects for the sweep. Layout under the root is `<repo-hash>/<session>/<taskId>`; the
- * task directories (depth 3) are the checkouts, so those are the candidates. After deleting a
+ * candidates are the task directories of the given repository bucket and sessions. After deleting a
  * checkout, now-empty session/bucket parents are pruned; `finalize` runs `git worktree prune` on
  * the current workspace so this repo's stale registrations go too.
  */
 export function createWorktreeSweepFsIo(options: {
-  readonly rootDir?: string;
+  /** This repository's directory under the worktree root (`backgroundWorktreeBucket`). */
+  readonly bucketDir: string;
+  /** Session directory names whose lane records the caller holds; other sessions are left alone. */
+  readonly sessions: ReadonlySet<string>;
   readonly workspaceRoot?: string;
-} = {}): WorktreeSweepFsIo {
-  const rootDir = path.resolve(options.rootDir ?? defaultWorktreeSweepRoot());
+}): WorktreeSweepFsIo {
+  const bucketDir = path.resolve(options.bucketDir);
   return {
     listCandidates: () => {
       const candidates: WorktreeSweepCandidate[] = [];
-      for (const bucket of listSubdirectories(rootDir)) {
-        for (const session of listSubdirectories(bucket)) {
-          for (const checkout of listSubdirectories(session)) {
-            try {
-              candidates.push({ path: checkout, mtimeMs: statSync(checkout).mtimeMs });
-            } catch {
-              // Raced away between readdir and stat — skip.
-            }
+      for (const session of listSubdirectories(bucketDir)) {
+        if (!options.sessions.has(path.basename(session))) continue;
+        for (const checkout of listSubdirectories(session)) {
+          try {
+            candidates.push({ path: checkout, mtimeMs: statSync(checkout).mtimeMs });
+          } catch {
+            // Raced away between readdir and stat — skip.
           }
         }
       }
@@ -184,11 +182,11 @@ export function createWorktreeSweepFsIo(options: {
     directorySizeBytes: (dirPath) => directorySizeBytes(dirPath),
     removeDirectory: (dirPath) => {
       const resolved = path.resolve(dirPath);
-      if (!resolved.startsWith(rootDir + path.sep)) {
-        throw new Error(`refusing to delete outside worktree root: ${resolved}`);
+      if (!resolved.startsWith(bucketDir + path.sep)) {
+        throw new Error(`refusing to delete outside this repository's worktrees: ${resolved}`);
       }
       rmSync(resolved, { recursive: true, force: true });
-      removeEmptyParents(resolved, rootDir);
+      removeEmptyParents(resolved, path.dirname(bucketDir));
     },
     finalize: () => {
       if (options.workspaceRoot === undefined) {

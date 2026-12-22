@@ -21,7 +21,7 @@ const origin = (id: string, dependsOn: readonly string[]) => originForTaskPlanNo
 const cases = [
   { file: "sub/NOTES.md", recorded: "sub/NOTES.md", missing: "NOTES.md", outside: false },
   { file: "NOTES.md", recorded: "NOTES.md", missing: "NOTES.md", outside: true },
-  { file: "sub/new/NOTES.md", recorded: "sub/new/", missing: "new/", outside: false },
+  { file: "sub/new/NOTES.md", recorded: "sub/new/NOTES.md", missing: "new/NOTES.md", outside: false },
   { file: "sub/MiXeD.md", recorded: "sub/MiXeD.md", missing: "MiXeD.md", outside: false },
 ] as const;
 
