@@ -178,7 +178,7 @@ file_read            path*, offset, charOffset, limit, maxChars, lineNumbers
 extract_pdf          path*, page, pageOffset, maxPages, maxChars
 extract_spreadsheet  path*, sheet, sheetIndex, row, rowOffset, maxRows, maxChars
 view_image           path*, detail
-file_write           path*, content*, encoding
+file_write           path*, content*, encoding, overwrite
 file_delete          path*, recursive
 file_move            from*, to*, copy, overwrite
 terminal_exec        command*, args, cwd, timeoutMs, stdin
@@ -194,10 +194,10 @@ tool_search          query*, limit
 ```
 
 - `file_read` returns `limit` lines (2,000 by default) from `offset` (1-based); a cut result gives `nextOffset`, and `lineNumbers: true` numbers each line. With no `offset`, `limit` or `charOffset`, a source file too large for one read returns its outline (`outline: true`).
-- `file_write` writes [binary files](#binary-writes-maxbinarywritebytes).
-- `terminal_exec` takes the program in `command` and its arguments in `args`. `shell` takes a bash command line in `command`. Both accept a `cwd`, a `timeoutMs` for this call and text to send on `stdin`.
-- `grep` returns matching lines by default; `mode: "files"` returns only the paths and `mode: "count"` the matches per file. `context` adds up to 20 lines around each match, and `literal: true` searches for the pattern as plain text.
-- `edit_file` replaces `oldString` with `newString`, which must match exactly once unless `replaceAll` is set. To change several places in one call, pass `edits`: all of them apply, or none does.
+- `file_write` replaces the whole file, [binary files](#binary-writes-maxbinarywritebytes) too; `overwrite: true` allows a much smaller one.
+- `terminal_exec` takes a program in `command` and arguments in `args`. `shell` takes a bash command line in `command`. Both accept `cwd`, `timeoutMs` for this call and text for `stdin`.
+- `grep` returns matching lines by default; `mode: "files"` returns only the paths and `mode: "count"` the matches per file. `context` adds up to 20 lines around each match, and `literal: true` searches plain text.
+- `edit_file` replaces `oldString` with `newString`, which must match exactly once unless `replaceAll` is set. To change several places at once, pass `edits`: all apply, or none does.
 - `fetch_url` takes a `url` and a `timeoutSec`, 30 by default.
 - `tool_search` returns the 10 best matches unless the call sets `limit`.
 
