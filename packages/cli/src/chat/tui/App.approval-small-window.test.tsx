@@ -224,51 +224,73 @@ describe.each([
   ["full screen", true],
   ["scrollback", false],
 ])("an approval card in a small window during a turn (%s)", (_mode, fullscreen) => {
-  it.each(SIZES)("keeps its key line, its reasons and the full view's keys on screen at %ix%i", async (columns, rows) => {
-    const { screen, press, decisions } = await openCard(newFile, columns, rows, fullscreen);
-    expect(screen()).toContain("risk: edit");
-    expect(screen()).toContain("notes/plan.md");
-    expect(screen()).toMatch(KEY_LINE);
-    // An arrow at a card that still hides lines says why the highlight stays.
-    expect(await press(DOWN)).toMatch(REASON);
-    // The full view names its own keys, also on its last page.
-    expect(await press("v")).toMatch(/lines 1–/u);
-    expect(screen()).toMatch(/q back|q or esc back/u);
-    for (let page = 0; page < 40 && !/lines \d+–(\d+) of \1\b/u.test(screen()); page += 1) await press(" ", 40);
-    expect(screen()).toMatch(/lines \d+–(\d+) of \1\b/u);
-    expect(screen()).toMatch(/q back|q or esc back/u);
-    expect(await press("q")).toMatch(/⏎ deny/u);
-    expect(decisions).toEqual([]);
-  }, 20_000);
+  it.each(SIZES)(
+    "keeps its key line, its reasons and the full view's keys on screen at %ix%i",
+    async (columns, rows) => {
+      const { screen, press, decisions } = await openCard(newFile, columns, rows, fullscreen);
+      expect(screen()).toContain("risk: edit");
+      expect(screen()).toContain("notes/plan.md");
+      expect(screen()).toMatch(KEY_LINE);
+      // An arrow at a card that still hides lines says why the highlight stays.
+      expect(await press(DOWN)).toMatch(REASON);
+      // The full view names its own keys, also on its last page.
+      expect(await press("v")).toMatch(/lines 1–/u);
+      expect(screen()).toMatch(/q back|q or esc back/u);
+      for (let page = 0; page < 40 && !/lines \d+–(\d+) of \1\b/u.test(screen()); page += 1)
+        await press(" ", 40);
+      expect(screen()).toMatch(/lines \d+–(\d+) of \1\b/u);
+      expect(screen()).toMatch(/q back|q or esc back/u);
+      expect(await press("q")).toMatch(/⏎ deny/u);
+      expect(decisions).toEqual([]);
+    },
+    20_000,
+  );
 
-  it.each(SIZES)("takes the second Enter of a saved rule only from a screen that asks for it at %ix%i", async (columns, rows) => {
-    const { screen, press, decisions } = await openCard(toolCall, columns, rows, fullscreen);
-    // `v` is a key only while the card hides lines; on a card that shows the whole call there is nothing to page.
-    if (/shows all|to view|review/u.test(screen())) {
-      await press("v");
-      for (let page = 0; page < 60 && !/lines \d+–(\d+) of \1\b/u.test(screen()); page += 1) await press(" ", 40);
-      await press("q");
-    }
-    for (let step = 0; step < 3; step += 1) await press(DOWN);
-    expect(screen()).toMatch(/⏎ always/u);
-    const asked = await press("\r");
-    expect(decisions).toEqual([]);
-    expect(asked).toMatch(ASKS_AGAIN);
-    await press("\r");
-    expect(decisions).toEqual(["always"]);
-  }, 20_000);
+  it.each(SIZES)(
+    "takes the second Enter of a saved rule only from a screen that asks for it at %ix%i",
+    async (columns, rows) => {
+      const { screen, press, decisions } = await openCard(toolCall, columns, rows, fullscreen);
+      // `v` is a key only while the card hides lines; on a card that shows the whole call there is nothing to page.
+      if (/shows all|to view|review/u.test(screen())) {
+        await press("v");
+        for (let page = 0; page < 60 && !/lines \d+–(\d+) of \1\b/u.test(screen()); page += 1)
+          await press(" ", 40);
+        await press("q");
+      }
+      for (let step = 0; step < 3; step += 1) await press(DOWN);
+      expect(screen()).toMatch(/⏎ always/u);
+      const asked = await press("\r");
+      expect(decisions).toEqual([]);
+      expect(asked).toMatch(ASKS_AGAIN);
+      await press("\r");
+      expect(decisions).toEqual(["always"]);
+    },
+    20_000,
+  );
 });
 
 describe("an approval card under a busy turn's rows", () => {
   it.each([
     [40, 10],
     [80, 14],
-  ])("keeps its key line at %ix%i however much the turn shows above it", async (columns, rows) => {
-    const { screen, press } = await openCard(newFile, columns, rows, true, (handlers) => {
-      for (let i = 1; i <= 4; i += 1) handlers.onTool({ id: `t${i}`, name: "file_read", state: "running", detail: `src/file-${i}.ts` });
-      handlers.onStreamDelta(Array.from({ length: 12 }, (_, i) => `answer line ${i + 1}`).join("\n\n"));
-    });
-    expect(screen()).toMatch(KEY_LINE);
-    expect(await press(DOWN)).toMatch(REASON);
-  }, 20_000);
+  ])(
+    "keeps its key line at %ix%i however much the turn shows above it",
+    async (columns, rows) => {
+      const { screen, press } = await openCard(newFile, columns, rows, true, (handlers) => {
+        for (let i = 1; i <= 4; i += 1)
+          handlers.onTool({
+            id: `t${i}`,
+            name: "file_read",
+            state: "running",
+            detail: `src/file-${i}.ts`,
+          });
+        handlers.onStreamDelta(
+          Array.from({ length: 12 }, (_, i) => `answer line ${i + 1}`).join("\n\n"),
+        );
+      });
+      expect(screen()).toMatch(KEY_LINE);
+      expect(await press(DOWN)).toMatch(REASON);
+    },
+    20_000,
+  );
 });
