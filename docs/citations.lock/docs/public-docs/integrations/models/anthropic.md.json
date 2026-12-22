@@ -19,7 +19,7 @@
       "packages/cli/src/connect/store.ts:571-574": [{ "text": "/** OAuth credentials for Anthropic are valid subscription credentials imported from Claude Code or OAuth login. */", "sha": "76f4059bc2c6" }],
       "packages/core/src/anthropic-media-token-bound.ts:1-89": [{ "text": "/**", "sha": "7d5720f14001" }],
       "packages/core/src/models.ts:10189-10235": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
-      "packages/core/src/models.ts:3341-3612": [{ "text": "...(parallelToolCalls !== undefined && responsesToolList.length > 0", "sha": "f14d12a6a5c8" }],
+      "packages/core/src/models.ts:3421-3692": [{ "text": "export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOptions {", "sha": "2d883310f5b2" }],
       "packages/core/src/models.ts:3385-3390": [{ "text": "if (chain === undefined) return undefined;", "sha": "b43fbb9145b0" }],
       "packages/core/src/models.ts:3391-3397": [{ "text": "throw new TypeError(\"responsesChain needs a previousResponseId string and a newMessagesFrom index within the messages.\");", "sha": "ee6c4c4f77c5" }],
       "packages/core/src/models.ts:5122-5123": [{ "text": "", "sha": "65843e03582a" }],

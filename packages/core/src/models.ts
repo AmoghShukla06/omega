@@ -1729,9 +1729,9 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
-  /** The first streamed answer byte limit, in milliseconds. */
+  /** The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. */
   readonly firstByteTimeoutMs?: number;
-  /** The silence limit between streamed answer bytes, in milliseconds. */
+  /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
   readonly streamIdleTimeoutMs?: number;
   /** The model name sent as the request's `model` field. */
   readonly model: string;
@@ -3444,9 +3444,9 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
-  /** The first streamed answer byte limit, in milliseconds. */
+  /** The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. */
   readonly firstByteTimeoutMs?: number;
-  /** The silence limit between streamed answer bytes, in milliseconds. */
+  /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
   readonly streamIdleTimeoutMs?: number;
   /** The Claude model name sent as the request's `model` field. */
   readonly model: string;
