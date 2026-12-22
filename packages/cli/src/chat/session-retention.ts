@@ -102,7 +102,11 @@ export function planChatSessionRetention(
 
   const totalBytes = [...sizes.values()].reduce((sum, value) => sum + value, 0);
   if (policy.maxBytes !== undefined && totalBytes > policy.maxBytes) {
-    let remainingBytes = totalBytes;
+    // Sessions the count and age rules already chose no longer take up space.
+    let remainingBytes = [...sizes].reduce(
+      (sum, [id, bytes]) => (selected.has(id) ? sum : sum + bytes),
+      0,
+    );
     for (const record of [...scoped].sort((left, right) =>
       activity(left).localeCompare(activity(right)),
     )) {

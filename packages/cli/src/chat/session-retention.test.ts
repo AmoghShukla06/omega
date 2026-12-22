@@ -79,6 +79,37 @@ describe("chat session retention", () => {
     expect(plan.candidateIds).toEqual(["new"]);
   });
 
+  it("keeps recent sessions that fit once the count and age rules have freed space", () => {
+    const old = record("old", "old", "2026-01-01T00:00:00.000Z", { padding: "x".repeat(10_000) });
+    const recent = [
+      record("recent-1", "recent-1", "2026-12-17T00:00:00.000Z"),
+      record("recent-2", "recent-2", "2026-12-18T00:00:00.000Z"),
+      record("recent-3", "recent-3", "2026-12-19T00:00:00.000Z"),
+    ];
+    const plan = (policy: { maxAgeDays?: number; maxCount?: number; maxBytes?: number }) =>
+      planChatSessionRetention(
+        [old, ...recent],
+        "project-a",
+        undefined,
+        undefined,
+        { ...DEFAULT_CHAT_SESSION_RETENTION_POLICY, ...policy },
+        new Date("2026-12-20T00:00:00.000Z"),
+      );
+    const total = plan({}).totalBytes;
+
+    // Removing "old" alone brings the total under the limit, whichever rule removed it.
+    expect(plan({ maxAgeDays: 30, maxBytes: total - 5_000 }).candidateIds).toEqual(["old"]);
+    expect(plan({ maxAgeDays: 3_650, maxCount: 3, maxBytes: total - 5_000 }).candidateIds).toEqual([
+      "old",
+    ]);
+    // A limit the recent sessions still exceed removes the oldest of them and stops.
+    const recentBytes = total - plan({ maxAgeDays: 30 }).candidateBytes;
+    expect(plan({ maxAgeDays: 30, maxBytes: recentBytes - 1 }).candidateIds).toEqual([
+      "old",
+      "recent-1",
+    ]);
+  });
+
   it("scopes cleanup to the project and user and applies only through the store capability", async () => {
     const store = new InMemoryDurableRunStore();
     const old = await store.create({
