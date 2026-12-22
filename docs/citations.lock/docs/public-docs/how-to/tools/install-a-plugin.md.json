@@ -3,6 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/install-a-plugin.md": {
+      "packages/cli/src/chat/mcp-bridge.ts:648-657": [{ "text": "auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static", "sha": "24cce7752e11" }],
       "packages/cli/src/chat/mcp-bridge.ts:834-843": [{ "text": "auth = mcpHttpBearerAuth(server, env, authToken); // an OAuth bearer refreshes; any other stays static", "sha": "34f7c5f74b0a" }],
       "packages/cli/src/chat/mcp-tool-selection.ts:88-101": [{ "text": "/**", "sha": "a3de8e9bc4ee" }],
       "packages/cli/src/chat/plugin-mcp-servers.ts:67-80": [{ "text": "const registry = (options.readRegistry ?? readPluginRegistry)(env, reportRegistryFailure);", "sha": "e9c675109a06" }],
