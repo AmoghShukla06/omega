@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { chmod, lstat, mkdir, open, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { withFileLock } from "@omega/core";
+// No static import of `@omega/core` here: the chat help page and the first screen load this file (see withLock).
 import { RedactedSecret } from "./redacted-secret.js";
 
 /**
@@ -386,7 +386,7 @@ export class OmegaConnectStore {
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    return withFileLock(this.lockFile, operation, {
+    return (await import("./core-file-lock.js")).withFileLock(this.lockFile, operation, {
       timeoutMs: LOCK_TIMEOUT_MS,
       staleMs: STALE_LOCK_MS
     });
