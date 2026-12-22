@@ -17,6 +17,11 @@ function loadConfluencePages(options: Record<string, unknown>): Promise<{ pageCo
   if (typeof loader !== "function") throw new Error("loadConfluencePages is not exported from ./confluence.js");
   return (loader as (options: Record<string, unknown>) => Promise<{ pageContent: string; metadata: Record<string, unknown> }[]>)(options);
 }
+function syncConfluencePages(options: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const sync = connector.syncConfluencePages;
+  if (typeof sync !== "function") throw new Error("syncConfluencePages is not exported from ./confluence.js");
+  return (sync as (options: Record<string, unknown>) => Promise<Record<string, unknown>>)(options);
+}
 
 const TOKEN = "test-confluence-token";
 const EMAIL = "reader@example.test";
@@ -329,6 +334,34 @@ describe("loadConfluencePages", () => {
     const documents = await loadConfluencePages({ ...auth, fetch, cql: "type = page", maxPages: 3 });
     expect(calls[1]!.url).toBe(`${SITE}/wiki/rest/api/search?cql=type%3Dpage&cursor=a`);
     expect(documents.map((doc) => doc.metadata.pageId)).toEqual(["123", "124", "125"]);
+  });
+
+  it("syncConfluencePages incrementally upserts changed pages and removes deleted pages", async () => {
+    const target = { upsert: vi.fn(), remove: vi.fn() };
+    const { fetch, calls } = fakeFetch((request) => {
+      if (request.url.includes("/spaces/456/pages")) return { json: { results: [page("123"), page("125", "New"), page("126", "Unchanged")], _links: {} } };
+      return { json: page(request.url.includes("/125") ? "125" : "123", request.url.includes("/125") ? "New" : "Launch plan") };
+    });
+    const result = await syncConfluencePages({ ...auth, fetch, spaceId: "456", state: {
+      cursor: "old", lastSyncedAt: "old", status: "success", pages: { "123": "version:2", "124": "version:3", "126": "version:3" }
+    }, target, now: () => "2026-12-20T12:00:00.000Z" });
+    expect(result).toMatchObject({ status: "success", changedPageIds: ["123", "125"], removedPageIds: ["124"], state: {
+      cursor: "2026-12-20T12:00:00.000Z", lastSyncedAt: "2026-12-20T12:00:00.000Z", pages: { "123": "version:3", "125": "version:3", "126": "version:3" }
+    } });
+    expect(target.upsert).toHaveBeenCalledTimes(2);
+    expect(target.remove).toHaveBeenCalledWith("124");
+    expect(calls.filter((call) => call.url.includes("/pages/123?") || call.url.includes("/pages/125?"))).toHaveLength(2);
+  });
+
+  it("does not delete when a capped source listing is incomplete", async () => {
+    const target = { upsert: vi.fn(), remove: vi.fn() };
+    const { fetch } = fakeFetch((request) => request.url.includes("/spaces/456/pages")
+      ? { json: { results: [page("123")], _links: { next: "/wiki/api/v2/spaces/456/pages?cursor=next" } } }
+      : { json: page() });
+    await expect(syncConfluencePages({ ...auth, fetch, spaceId: "456", maxPages: 1, state: {
+      cursor: "old", lastSyncedAt: "old", status: "success", pages: { "124": "version:3" }
+    }, target })).rejects.toMatchObject({ code: "invalid_response" });
+    expect(target.remove).not.toHaveBeenCalled();
   });
 
   it("loadConfluencePages refuses an includeChildren that is not true or false, without echoing it", async () => {

@@ -4,12 +4,12 @@
 // stops executing, or 202 at its first new event with `Prefer: respond-async`.
 
 import type { IncomingMessage } from "node:http";
-import { normalizeWorkflowApprovalReason, workflowRunApprovalRequests, type AgentWorkflow, type JsonObject } from "@omega/core";
+import { normalizeWorkflowApprovalReason, workflowRunApprovalPath, workflowRunApprovalRequests, type AgentWorkflow, type JsonObject } from "@omega/core";
 import { isStudioRunControlBody, parseStudioContinueRequest, parseStudioResumeRequest, StudioProtocolError, type RunControlRecord, type RunControlResult, type StudioResumeRequest } from "@omega/studio-protocol";
 import { controlAnswer, controlRefusal, keepRunControl, liftPendingPause, parsedControlBody, pauseStudioRun, readRunControlBody, runScopeRecord, studioRunControlActorOf } from "../runs/run-control.js";
 import { busyRunsOf } from "../runs/multitask.js";
 import { parseJsonBody, readBody } from "../http/body.js";
-import { keepReplicaIncarnation, startStudioExecution, type StudioExecution, type StudioExecutionContext, type StudioExecutionRequest } from "../run-execution.js";
+import { keepReplicaIncarnation, resumeApprovalChecks, startStudioExecution, type StudioExecution, type StudioExecutionContext, type StudioExecutionRequest } from "../run-execution.js";
 import { assertNativeHeadForContinue, assertNativeHeadForResume, continueAnswerAsResume, sameStudioContinuationWorkflow } from "../runs/continue.js";
 import { clientGone, joinStudioRun } from "../threads/run-join.js";
 import { prefersAsync, waitingRequest } from "../threads/run-start.js";
@@ -25,6 +25,8 @@ import { studioServerAuthUser, withStudioServerAuthUser } from "../receipts/auth
 import { authorizeStudioAskContinuation, recordedStudioAskPrincipal, restoreStudioAskHandleBinding } from "../runs/ask-handle-scope.js";
 import { callDecisionVerdict, checkApprovalKey, uniqueApprovalForKey } from "../interrupts/decision.js";
 import type { StudioSelectedApproval } from "../resume-input.js";
+import { checkStepApprovers } from "../approvals/approvers.js";
+import { studioReceiptActor } from "../receipts/receipt-actor.js";
 
 const resumeApprovalDetails = new WeakMap<IncomingMessage, JsonObject>();
 export function studioResumeApprovalDetail(req: IncomingMessage): JsonObject | undefined { return resumeApprovalDetails.get(req); }
@@ -151,7 +153,7 @@ function action(kind: "resume" | "continue") {
     const continued = kind === "continue" ? parseStudioContinueRequest(body) : undefined;
     // An explicit answer is validated against the head and the pending ids, then runs as the one resume that answers it.
     const what: StudioExecutionRequest = kind === "resume"
-      ? { kind: "resume", runId, request: await approveOrRejectOnly(state, runId, parseStudioResumeRequest(body)),
+      ? { kind: "resume", runId, request: withApproversCheck(context, await approveOrRejectOnly(state, runId, parseStudioResumeRequest(body))),
           onApproval: (selected) => resumeApprovalDetails.set(req, selectedApprovalDetail(selected, body !== null && typeof body === "object" && Object.hasOwn(body, "approval"))) }
       : continued!.answer !== undefined
         ? { kind: "resume", runId, request: parseStudioResumeRequest(await continueAnswerAsResume({ index: state.devStore.runStore.index }, runId, continued!)) }
@@ -159,6 +161,13 @@ function action(kind: "resume" | "continue") {
     if (kind === "continue") await refuseWithoutCheckpoints(state, runId);
     await execute(context, runId, kind, what, continued);
   };
+}
+
+/** The step's approvers hold on this route as on the interrupts and approvals routes, for the gate the resume selects (resumeRun). */
+function withApproversCheck(context: StudioRouteContext, request: StudioResumeRequest): StudioResumeRequest {
+  resumeApprovalChecks.set(request, (record, { gate }) => checkStepApprovers(context.state, { id: gate.id, kind: "approval", nodeId: gate.nodeId },
+    record.workflow, studioReceiptActor(context), studioServerAuthUser(context), workflowRunApprovalPath(record, gate.id)));
+  return request;
 }
 
 /** Runs an admitted resume or Continue and answers its view (`control` adds a run control answer's record). */

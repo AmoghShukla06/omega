@@ -160,7 +160,7 @@ With `tools: []`, the runner runs the step under the runtime's strict tool allow
 
 <details><summary>Source</summary>
 
-The runner switches on the strict allowlist for an empty `tools` list at `packages/core/src/workflow.ts:2650-2658`, when the runtime has no tool forge engine, as here. The runtime refuses a call outside the allowlist at `packages/core/src/runtime.ts:7139-7166`.
+The runner switches on the strict allowlist for an empty `tools` list at `packages/core/src/workflow.ts:2650-2658`, when the runtime has no tool forge engine, as here. The runtime refuses a call outside the allowlist at `packages/core/src/runtime.ts:7140-7167`.
 
 </details>
 
@@ -292,7 +292,7 @@ A `failed` checkpoint lists no next steps. Resuming from one re-runs the steps t
 
 <details><summary>Source</summary>
 
-The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4967`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:2121-2138`.
+The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4967`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:2131-2148`.
 
 </details>
 

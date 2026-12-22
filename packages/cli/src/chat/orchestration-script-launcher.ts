@@ -16,13 +16,14 @@
  *
  * RLIMIT_NPROC alone does not stop a fork: node needs most of its task budget for its own threads, and the slot a
  * transient thread (the vm timeout watchdog) uses is free between runs. So bwrap also installs a seccomp filter
- * (`--seccomp 3`) built by orchestrationBwrapSeccompProgram: it denies fork, vfork, clone without CLONE_THREAD or
- * with a namespace flag, clone3 (ENOSYS, so glibc falls back to clone), sockets, namespace and mount calls, ptrace,
- * bpf, keyrings, userfaultfd, perf events, io_uring, execveat, memfd, SysV shared memory, SysV and POSIX message
- * queues, and calls that change credentials, scheduling or the filesystem. A call through another ABI kills the
- * process. bwrap gives the child no memory cgroup, so the filter also denies calls whose memory is outside RLIMIT_AS.
- * The filter covers Docker's named denials with a stdio-only exception for socket metadata. Denied native calls
- * return EPERM (or ENOSYS for clone3), so Node can tolerate a denied scheduler operation.
+ * (`--seccomp 3`) built by orchestrationBwrapSeccompProgram. It denies by default and allows the calls the Docker
+ * launcher's profile allows (ORCHESTRATION_BWRAP_SECCOMP_ALLOW), clone only with CLONE_THREAD and no namespace flag,
+ * and socket metadata only for stdio; clone3 fails with ENOSYS, so glibc falls back to clone. So fork, vfork, sockets,
+ * namespace and mount calls, ptrace, bpf, keyrings, userfaultfd, perf events, io_uring, execveat, memfd, SysV shared
+ * memory, SysV and POSIX message queues, calls that change credentials, scheduling or the filesystem, and every call
+ * neither backend lists fail. A call through another ABI kills the process. bwrap gives the child no memory cgroup,
+ * so the filter also denies calls whose memory is outside RLIMIT_AS. Denied native calls return EPERM (or ENOSYS for
+ * clone3), so Node can tolerate a denied scheduler operation.
  *
  * The program travels to bwrap on fd 3 (OrchestrationLaunchCommand.extraInput). bwrap 0.9 reads a `--seccomp` fd to
  * EOF (load_file_data), closes it and checks the length is a multiple of 8 (seccomp_program_new); it does this in the
@@ -143,8 +144,9 @@ export const ORCHESTRATION_BWRAP_SECCOMP_FD = 3;
 export const ORCHESTRATION_SECCOMP_AUDIT_ARCH: Readonly<Record<"x64" | "arm64", number>> = Object.freeze({ x64: 0xc000_003e, arm64: 0xc000_00b7 });
 
 /**
- * The calls the bwrap seccomp program fails with EPERM, with their numbers on x86_64 and aarch64 (`undefined` where
- * the architecture has no such call). clone and clone3 have their own rules and are not listed here.
+ * Calls the bwrap seccomp program fails with EPERM, named with their numbers on x86_64 and aarch64 (`undefined` where
+ * the architecture has no such call). The program denies by default, so these fail as every call outside
+ * ORCHESTRATION_BWRAP_SECCOMP_ALLOW does; the list names the ones the tests check. clone and clone3 have their own rules.
  */
 export const ORCHESTRATION_BWRAP_SECCOMP_EPERM: readonly (readonly [name: string, x64: number | undefined, arm64: number | undefined])[] = Object.freeze([
   // Process creation (clone is handled by its own rule).
@@ -287,6 +289,48 @@ export const ORCHESTRATION_BWRAP_SECCOMP_EPERM: readonly (readonly [name: string
   ["open_by_handle_at", 304, 265]
 ] as const);
 
+/**
+ * The calls the bwrap seccomp program allows, with their numbers on x86_64 and aarch64 (`undefined` where the architecture
+ * has no such call), taken from the kernel headers (asm/unistd_64.h and asm-generic/unistd.h). The names are the Docker
+ * launcher's ORCHESTRATION_SECCOMP_ALLOWED, so both backends allow the same calls; every other call fails with EPERM
+ * (clone, clone3 and the stdio socket queries have their own rules).
+ */
+export const ORCHESTRATION_BWRAP_SECCOMP_ALLOW: readonly (readonly [name: string, x64: number | undefined, arm64: number | undefined])[] = Object.freeze([
+  ["read", 0, 63], ["write", 1, 64], ["readv", 19, 65], ["writev", 20, 66], ["pread64", 17, 67], ["pwrite64", 18, 68],
+  ["preadv", 295, 69], ["preadv2", 327, 286], ["pwritev", 296, 70], ["pwritev2", 328, 287], ["open", 2, undefined],
+  ["openat", 257, 56], ["openat2", 437, 437], ["close", 3, 57], ["close_range", 436, 436], ["stat", 4, undefined],
+  ["fstat", 5, 80], ["lstat", 6, undefined], ["newfstatat", 262, 79], ["statx", 332, 291], ["statfs", 137, 43],
+  ["fstatfs", 138, 44], ["lseek", 8, 62], ["access", 21, undefined], ["faccessat", 269, 48], ["faccessat2", 439, 439],
+  ["readlink", 89, undefined], ["readlinkat", 267, 78], ["getcwd", 79, 17], ["chdir", 80, 49], ["fchdir", 81, 50],
+  ["getdents", 78, undefined], ["getdents64", 217, 61], ["fcntl", 72, 25], ["dup", 32, 23], ["dup2", 33, undefined],
+  ["dup3", 292, 24], ["pipe", 22, undefined], ["pipe2", 293, 59], ["ioctl", 16, 29], ["flock", 73, 32],
+  ["fsync", 74, 82], ["fdatasync", 75, 83], ["fadvise64", 221, 223], ["brk", 12, 214], ["mmap", 9, 222],
+  ["munmap", 11, 215], ["mprotect", 10, 226], ["mremap", 25, 216], ["madvise", 28, 233], ["mincore", 27, 232],
+  ["msync", 26, 227], ["membarrier", 324, 283], ["pkey_alloc", 330, 289], ["pkey_free", 331, 290],
+  ["pkey_mprotect", 329, 288], ["execve", 59, 221], ["futex", 202, 98], ["futex_waitv", 449, 449],
+  ["futex_wait", 455, 455], ["futex_wake", 454, 454], ["futex_requeue", 456, 456], ["set_robust_list", 273, 99],
+  ["get_robust_list", 274, 100], ["set_tid_address", 218, 96], ["rseq", 334, 293], ["gettid", 186, 178],
+  ["tgkill", 234, 131], ["tkill", 200, 130], ["sched_yield", 24, 124], ["sched_getaffinity", 204, 123],
+  ["sched_getparam", 143, 121], ["sched_getscheduler", 145, 120], ["sched_get_priority_max", 146, 125],
+  ["sched_get_priority_min", 147, 126], ["sched_getattr", 315, 275], ["getpriority", 140, 141],
+  ["rt_sigaction", 13, 134], ["rt_sigprocmask", 14, 135], ["rt_sigreturn", 15, 139], ["rt_sigsuspend", 130, 133],
+  ["rt_sigtimedwait", 128, 137], ["rt_sigpending", 127, 136], ["sigaltstack", 131, 132], ["kill", 62, 129],
+  ["restart_syscall", 219, 128], ["pause", 34, undefined], ["alarm", 37, undefined], ["signalfd", 282, undefined],
+  ["signalfd4", 289, 74], ["epoll_create", 213, undefined], ["epoll_create1", 291, 20], ["epoll_ctl", 233, 21],
+  ["epoll_wait", 232, undefined], ["epoll_pwait", 281, 22], ["epoll_pwait2", 441, 441], ["eventfd", 284, undefined],
+  ["eventfd2", 290, 19], ["poll", 7, undefined], ["ppoll", 271, 73], ["select", 23, undefined], ["pselect6", 270, 72],
+  ["timerfd_create", 283, 85], ["timerfd_settime", 286, 86], ["timerfd_gettime", 287, 87], ["clock_gettime", 228, 113],
+  ["clock_getres", 229, 114], ["clock_nanosleep", 230, 115], ["nanosleep", 35, 101], ["gettimeofday", 96, 169],
+  ["time", 201, undefined], ["times", 100, 153], ["getitimer", 36, 102], ["setitimer", 38, 103],
+  ["timer_create", 222, 107], ["timer_settime", 223, 110], ["timer_gettime", 224, 108], ["timer_delete", 226, 111],
+  ["timer_getoverrun", 225, 109], ["getpid", 39, 172], ["getppid", 110, 173], ["getuid", 102, 174],
+  ["geteuid", 107, 175], ["getgid", 104, 176], ["getegid", 108, 177], ["getgroups", 115, 158], ["getresuid", 118, 148],
+  ["getresgid", 120, 150], ["getpgrp", 111, undefined], ["getpgid", 121, 155], ["getsid", 124, 156],
+  ["uname", 63, 160], ["sysinfo", 99, 179], ["getrlimit", 97, 163], ["setrlimit", 160, 164], ["prlimit64", 302, 261],
+  ["getrusage", 98, 165], ["getcpu", 309, 168], ["getrandom", 318, 278], ["prctl", 157, 167],
+  ["arch_prctl", 158, undefined], ["umask", 95, 166], ["exit", 60, 93], ["exit_group", 231, 94]
+] as const);
+
 const SECCOMP_CLONE_NR: Readonly<Record<"x64" | "arm64", number>> = Object.freeze({ x64: 56, arm64: 220 });
 const SECCOMP_CLONE3_NR = 435;
 const SECCOMP_GETSOCKNAME_NR = { x64: 51, arm64: 204 } as const;
@@ -329,8 +373,8 @@ interface BpfStep {
  * instruction, little-endian), for `arch` in `process.arch` naming. In order: a call from another ABI kills the
  * process (an AUDIT_ARCH other than the native one, and on x86_64 an x32 number); clone with CLONE_THREAD set and no
  * namespace flag is allowed and any other clone fails with EPERM; clone3 fails with ENOSYS; each call of
- * ORCHESTRATION_BWRAP_SECCOMP_EPERM fails with EPERM. Getsockname and getsockopt(SOL_SOCKET, SO_TYPE) are allowed
- * only for stdio, which libuv passes as Unix socket pairs. Other socket queries fail with EPERM.
+ * ORCHESTRATION_BWRAP_SECCOMP_ALLOW is allowed and every other call fails with EPERM. Getsockname and
+ * getsockopt(SOL_SOCKET, SO_TYPE) are allowed only for stdio, which libuv passes as Unix socket pairs.
  * @throws RangeError for an architecture other than x64 and arm64.
  */
 export function orchestrationBwrapSeccompProgram(arch: string = process.arch): Buffer {
@@ -348,10 +392,13 @@ export function orchestrationBwrapSeccompProgram(arch: string = process.arch): B
   steps.push({ code: BPF_JMP_JEQ_K, k: SECCOMP_CLONE3_NR, jt: "enosys" });
   steps.push({ code: BPF_JMP_JEQ_K, k: SECCOMP_GETSOCKNAME_NR[arch], jt: "stdio" });
   steps.push({ code: BPF_JMP_JEQ_K, k: SECCOMP_GETSOCKOPT_NR[arch], jt: "socket_type" });
-  for (const [, x64, arm64] of ORCHESTRATION_BWRAP_SECCOMP_EPERM) {
+  for (const [, x64, arm64] of ORCHESTRATION_BWRAP_SECCOMP_ALLOW) {
     const nr = arch === "x64" ? x64 : arm64;
-    if (nr !== undefined) steps.push({ code: BPF_JMP_JEQ_K, k: nr, jt: "eperm" });
+    if (nr !== undefined) steps.push({ code: BPF_JMP_JEQ_K, k: nr, jt: "allow" });
   }
+  // Default deny: a call the list does not name fails with EPERM, as in the Docker launcher's profile.
+  steps.push({ code: BPF_RET_K, k: SECCOMP_RET_ERRNO | EPERM });
+  label("allow");
   steps.push({ code: BPF_RET_K, k: SECCOMP_RET_ALLOW });
   label("clone");
   steps.push({ code: BPF_LD_W_ABS, k: SECCOMP_DATA_ARG0_LOW });

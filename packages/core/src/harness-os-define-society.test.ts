@@ -125,7 +125,7 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
   it("prunes completed work from the durable snapshot on disk while preserving work-id continuity across reboots", async () => {
     const rootDir = scratchDir();
     const { societyFiles } = await import("./harness-os/runtime/society-file-paths.js");
-    const boot1 = await defineHarness({ name: "define-society-compact", rootDir }).start();
+    const boot1 = await defineHarness({ name: "define-society-compact", rootDir, sandbox: "local" }).start();
     const crew1 = boot1.defineSociety(CREW);
     const first = crew1.assign({ description: "task-1" });
     const second = crew1.assign({ description: "task-2" });
@@ -143,7 +143,7 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
     expect(parsed.assignments).toEqual([]);
     expect(parsed.commitments).toEqual([]);
 
-    const boot2 = await defineHarness({ name: "define-society-compact", rootDir }).start();
+    const boot2 = await defineHarness({ name: "define-society-compact", rootDir, sandbox: "local" }).start();
     const crew2 = boot2.defineSociety(CREW);
     expect(crew2.assign({ description: "task-3" }).workItemId).toBe("crew-work-3");
     const scheduler = boot2.os.society("crew");

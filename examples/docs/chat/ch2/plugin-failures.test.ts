@@ -44,7 +44,7 @@ test("a disabled plugin contributes nothing", async () => {
   }
 });
 
-test("a plugin that needs another Omega version contributes nothing", async () => {
+test("a plugin that needs another Omega version is refused at install and contributes nothing", async () => {
   const ws = makeWorkspace();
   try {
     const dir = copyPlugin(ws);
@@ -52,11 +52,11 @@ test("a plugin that needs another Omega version contributes nothing", async () =
     const manifest = JSON.parse(readFileSync(manifestFile, "utf8")) as Record<string, unknown>;
     writeFileSync(manifestFile, JSON.stringify({ ...manifest, engines: { omega: ">=999.0.0" } }, null, 2));
     const add = omega(ws, ["plugins", "add", dir, "--yes"]);
-    assert.equal(add.status, 0);
-    assert.match(add.stdout, /Status: engine-mismatch/);
+    assert.equal(add.status, 1);
+    assert.match(add.stdout, /Nothing was installed — incompatible Omega version: plugin requires omega >=999\.0\.0/);
     const mcp = await mcpAtStart(ws);
     assert.deepEqual(mcp.bridged, []);
-    assert.match(mcp.notes, /plugin docs\.tracker: engine-mismatch \(needs omega >=999\.0\.0/);
+    assert.doesNotMatch(mcp.notes, /docs\.tracker/);
   } finally {
     ws.cleanup();
   }

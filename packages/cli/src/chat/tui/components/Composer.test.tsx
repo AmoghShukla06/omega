@@ -756,8 +756,8 @@ describe("Composer history recall (rendered - proves the App-to-Composer history
   });
 });
 
-/** Controlled wrapper carrying a `listPathEntries` prop — mirrors how App wires Composer for `@`-paths (I4). */
-function MentionHarness(props: { listPathEntries: ChatCompletionListPathEntries }) {
+/** Controlled wrapper carrying the mention props — mirrors how App wires Composer for `@` paths and skills. */
+function MentionHarness(props: { listPathEntries?: ChatCompletionListPathEntries; skillMentionNames?: readonly string[] }) {
   const [value, setValue] = useState("");
   return (
     <Composer
@@ -765,7 +765,8 @@ function MentionHarness(props: { listPathEntries: ChatCompletionListPathEntries 
       value={value}
       onChange={setValue}
       onSubmit={() => {}}
-      listPathEntries={props.listPathEntries}
+      {...(props.listPathEntries !== undefined ? { listPathEntries: props.listPathEntries } : {})}
+      {...(props.skillMentionNames !== undefined ? { skillMentionNames: props.skillMentionNames } : {})}
       placeholder="type here"
     />
   );
@@ -783,6 +784,15 @@ describe("Composer @-mention completion (rendered — I4)", () => {
           { name: "src", kind: "directory" }
         ]
       : [];
+
+  it("typing @<prefix> offers a loaded skill alongside workspace paths", async () => {
+    const { stdin, lastFrame } = render(<MentionHarness listPathEntries={list} skillMentionNames={["repo-scanner"]} />);
+    stdin.write("@rep");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain("@repo-scanner");
+    });
+  });
 
   it("typing @<prefix> opens a dropdown of matching workspace paths", async () => {
     const { stdin, lastFrame } = render(<MentionHarness listPathEntries={list} />);
@@ -1232,7 +1242,10 @@ function EditHarness(props: { initial?: string; onSubmit?: (v: string) => void; 
       onChange={setValue}
       onSubmit={props.onSubmit ?? (() => {})}
       placeholder="type here"
-      {...(props.withPasteLedger ? { onPasteCollapsed: (p: import("../paste-collapse.js").CollapsedPaste) => { ledger.current.push(p); } } : {})}
+      {...(props.withPasteLedger ? {
+        onPasteCollapsed: (p: import("../paste-collapse.js").CollapsedPaste) => { ledger.current.push(p); },
+        pasteLedger: () => ledger.current
+      } : {})}
     />
   );
 }
@@ -1321,6 +1334,15 @@ describe("Composer — W4-06 paste-collapse token stays atomic under undo/redo/y
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("pasted 8 lines"));
     stdin.write(CTRL_Y); // yank it back — still one atomic token
     await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("pasted 8 lines"));
+  });
+
+  it("Ctrl-L expands a paste token in place for inspection", async () => {
+    const { stdin, lastFrame } = render(<EditHarness withPasteLedger />);
+    stdin.write(bigPaste);
+    await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("pasted 8 lines"));
+    stdin.write("\x0c"); // Ctrl-L
+    await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("l1"));
+    expect(promptLine(lastFrame() ?? "")).not.toContain("pasted 8 lines");
   });
 });
 

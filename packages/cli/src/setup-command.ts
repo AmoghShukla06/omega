@@ -21,7 +21,7 @@ import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVend
 import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./chat/claude-code-backend.js";
-import { checkManagedLoginPolicy, loadManagedSettings } from "./chat/managed-settings.js";
+import { checkCurrentModelPolicy, checkManagedLoginPolicy, loadManagedSettings } from "./chat/managed-settings.js";
 import { defaultOpenBrowser } from "./open-browser.js";
 import {
   loadChatConfig,
@@ -414,6 +414,11 @@ async function saveLocalServerChoice(
   if (!choice.ok) {
     writeOut(io, `${maskEchoedSpan(choice.reason)} Nothing saved.\n`);
     writeOut(io, `Nothing stored. ${maskEchoedSpan(localServerNextStep(vendor))}\n`); // B6 composition: guidance without dropping the failed probe's exit status
+    return 1;
+  }
+  const policy = checkCurrentModelPolicy(env, choice.model, vendor);
+  if (!policy.allowed) {
+    writeOut(io, `${maskEchoedSpan(policy.reason)} Nothing saved.\n`);
     return 1;
   }
   const count = probe.models.length; // an unlisted answer is not a check: say the model was saved unchecked

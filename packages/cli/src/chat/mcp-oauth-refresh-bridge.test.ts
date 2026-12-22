@@ -119,7 +119,7 @@ describe("MCP OAuth refresh through the bridge", () => {
     const result = await loadChatMcpTools([server], { env });
 
     expect(result.diagnostics[0]?.status).toBe("imported");
-    expect(result.tools).toHaveLength(1);
+    expect(result.tools.filter((tool) => !/mcp_(resources|prompts)$/u.test(tool.name))).toHaveLength(1);
     expect(network.token).toHaveLength(1);
     expect(network.token[0]?.get("grant_type")).toBe("refresh_token");
     expect(network.token[0]?.get("refresh_token")).toBe(needle("refresh", "login"));

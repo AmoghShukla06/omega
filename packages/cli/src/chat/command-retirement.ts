@@ -25,7 +25,6 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
   "/experimental": "there are no feature flags to switch in chat; /config shows the settings",
   "/enable": "there are no feature flags to switch in chat; /config shows the settings",
   "/disable": "there are no feature flags to switch in chat; /config shows the settings",
-  "/voice": "there is no voice input; use your system's dictation",
   "/image": "attach an image in your message with @<path> (for example @screenshot.png) or paste from the clipboard with Ctrl+V",
   "/heapdump": "heap dumps are not taken from chat; /doctor checks the chat's health",
   "/setup-bedrock": "use omega chat --backend bedrock --model <id> with static AWS credentials or AWS_BEARER_TOKEN_BEDROCK and a region",
@@ -49,7 +48,7 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
   "/desktop": "there is no desktop app; /export saves this chat as markdown",
   "/teleport": "there are no hosted sessions to pull in; /resume opens a saved session",
   "/remote-control": "there is no remote control; /handoff packages this session for later",
-  "/mobile": "there is no mobile app; /copy-context copies this chat's context to paste elsewhere",
+  "/mobile": "phone chat uses a Telegram, Slack or WhatsApp gateway bot; start it with `omega gateway` after setup",
   "/remote": "a remote workspace attaches at launch: omega chat --workspace-server <url>"
 };
 
