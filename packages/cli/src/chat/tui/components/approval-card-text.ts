@@ -1,4 +1,5 @@
 import type { K1PaintFragment } from "../../decision-surface-envelope.js";
+import { cellsAtMost } from "ink";
 import stringWidth from "string-width";
 import { styledCharsFromTokens, styledCharsToString, tokenize } from "@alcalzone/ansi-tokenize";
 import wrapAnsi from "wrap-ansi";
@@ -19,7 +20,8 @@ const lineWidths = new Map<string, number>();
 function paintUnitWidth(value: string): number {
   const cached = unitWidths.get(value);
   if (cached !== undefined) return cached;
-  const width = Math.max(1, stringWidth(value));
+  // The most a terminal may take for it, as Ink lays text out: no card text is drawn past the right edge.
+  const width = Math.max(1, cellsAtMost(value));
   if (unitWidths.size >= 256) unitWidths.clear();
   if (value.length <= 16_384) unitWidths.set(value, width);
   return width;
@@ -66,7 +68,7 @@ const paintRowsCache = new Map<string, readonly string[]>();
 
 /**
  * Ink first wraps Text, then Output walks styledCharsFromTokens(tokenize(line))
- * and advances each paint unit by Math.max(1, stringWidth(character.value)).
+ * and advances each paint unit by at most Math.max(1, cellsAtMost(character.value)).
  * Whole-string width can differ from that sum (for example repeated Hangul Jamo).
  * Split only at those renderer-owned units and PAINT these same rows, so neither
  * the plan nor the review ledger mistakes a physical continuation for one row.
@@ -104,6 +106,11 @@ export function wrapApprovalPaint(text: string, width: number): string[] {
     paintRowsCache.set(key, rows);
   }
   return [...rows];
+}
+
+/** A tab as the card draws it: two spaces, as in the edit previews. Measured and painted text must be the same. */
+export function showTabs(text: string): string {
+  return text.replaceAll("\t", "  ");
 }
 
 /** Greedy body word wrap: consume break spaces, but measure and split Ink paint units. */
@@ -154,15 +161,19 @@ export function wrapWords(line: string, width: number): string[] {
  * The UTF-8 bytes of `command` that the first `rows` of its layout ({@link wrapWords} of each of its lines) show: the
  * command up to the end of the last shown row, the spaces and line breaks a wrap consumed between shown rows included
  * (PPOLL-SANDBOX-b, lead ruling 226: what the card leaves out is the rest, counted in bytes).
+ * The rows show each tab as two spaces ({@link showTabs}); a tab still counts as the one byte it is.
  */
 export function shownCommandBytes(command: string, rows: readonly string[]): number {
+  const text = showTabs(command);
   let at = 0;
   for (const row of rows) {
-    const found = command.indexOf(row, at);
+    const found = text.indexOf(row, at);
     if (found < 0) break;
     at = found + row.length;
   }
-  return Buffer.byteLength(command.slice(0, at), "utf8");
+  let end = 0;
+  for (let drawn = 0; drawn < at && end < command.length; end += 1) drawn += command[end] === "\t" ? 2 : 1;
+  return Buffer.byteLength(command.slice(0, end), "utf8");
 }
 
 /** How one line of a diff body is painted. */

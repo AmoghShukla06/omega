@@ -1,4 +1,4 @@
-import { Box, Text, renderToString, useInput, useStdout, type DOMElement } from "ink";
+import { Box, Text, cellsAtMost, renderToString, useInput, useStdout, type DOMElement } from "ink";
 import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
@@ -118,6 +118,7 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
  */
 function codePointCellWidth(cp: number): number {
   if (cp === 0) return 0;
+  if (cp === 0x09) return 2; // Ink draws a tab as two spaces
   if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) return 0;
   if (
     (cp >= 0x300 && cp <= 0x36f)
@@ -190,6 +191,11 @@ function indexAtDisplayCol(line: string, col: number): number {
   return line.length;
 }
 
+/** What wrapping counts: the most cells a terminal may take, so Ink never wraps a chunk again. */
+function wrapCellWidth(text: string): number {
+  return Math.max(displayWidth(text), cellsAtMost(text));
+}
+
 function wrapByDisplayWidth(line: string, width: number): string[] {
   if (!Number.isFinite(width)) return [line];
   if (line.length === 0) return [""];
@@ -197,7 +203,7 @@ function wrapByDisplayWidth(line: string, width: number): string[] {
   let current = "";
   let currentWidth = 0;
   for (const seg of GRAPHEMES.segment(line)) {
-    const gw = graphemeCellWidth(seg.segment);
+    const gw = wrapCellWidth(seg.segment);
     if (current.length > 0 && currentWidth + gw > width) {
       chunks.push(current);
       current = seg.segment;
@@ -247,7 +253,7 @@ export function composerVisualLines(value: string, cursor: number, width: number
           acc = next;
         }
         // Caret past a chunk that exactly fills the box → a fresh visual line, ASCII and CJK alike.
-        if (col === line.length && chunks.length > 0 && displayWidth(chunks[chunks.length - 1] ?? "") === w) {
+        if (col === line.length && chunks.length > 0 && wrapCellWidth(chunks[chunks.length - 1] ?? "") === w) {
           chunks.push("");
           cursorChunk = chunks.length - 1;
           cursorColInChunk = 0;

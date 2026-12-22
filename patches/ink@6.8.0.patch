@@ -1,5 +1,71 @@
+diff --git a/build/cells-at-most.d.ts b/build/cells-at-most.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6281d5345c98cd8cb47e771d4d23799fc538c0a7
+--- /dev/null
++++ b/build/cells-at-most.d.ts
+@@ -0,0 +1,5 @@
++/**
++The most terminal cells one line of text can take. Terminals disagree about joined emoji and vowel signs; this is never less than what Ink draws.
++*/
++declare const cellsAtMost: (line: string) => number;
++export default cellsAtMost;
+diff --git a/build/cells-at-most.js b/build/cells-at-most.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..bc9cc5ee3f9b8f3b73b2359a38f824369243363d
+--- /dev/null
++++ b/build/cells-at-most.js
+@@ -0,0 +1,25 @@
++import stringWidth from 'string-width';
++import { tokenize } from '@alcalzone/ansi-tokenize';
++// Omega patch: terminals disagree about the cells a cluster of several code points takes (joined emoji, vowel
++// signs of Indic scripts and Thai, a soft hyphen). Text is laid out with the most it can take, so a terminal
++// that draws it wider than string-width says never pushes the end of a line off the screen.
++export const mayVary = /[\u00AD\p{M}\p{Cf}\p{Emoji_Modifier}\u0E33\u0EB3]/u;
++const spacingMark = /^[\u00AD\p{Mc}]$/u;
++const clusterCells = (cluster) => {
++    let apart = 0;
++    for (const character of cluster) {
++        apart += spacingMark.test(character) ? 1 : stringWidth(character);
++    }
++    return Math.max(1, apart, stringWidth(cluster));
++};
++const cellsAtMost = (line) => {
++    if (!mayVary.test(line)) {
++        return stringWidth(line);
++    }
++    let cells = 0;
++    for (const token of tokenize(line)) {
++        cells += token.type === 'char' ? clusterCells(token.value) : 0;
++    }
++    return cells;
++};
++export default cellsAtMost;
+diff --git a/build/index.d.ts b/build/index.d.ts
+index 91f3bc4f2c03bbf74878f7012e031d602014aee5..06fdd3329a4bfa75a46c22d64b460090e2e40680 100644
+--- a/build/index.d.ts
++++ b/build/index.d.ts
+@@ -29,6 +29,7 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
+ export { default as useCursor } from './hooks/use-cursor.js';
+ export type { CursorPosition } from './log-update.js';
+ export { default as measureElement } from './measure-element.js';
++export { default as cellsAtMost } from './cells-at-most.js';
+ export type { DOMElement } from './dom.js';
+ export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
+ export type { KittyKeyboardOptions, KittyFlagName } from './kitty-keyboard.js';
+diff --git a/build/index.js b/build/index.js
+index 2324f29aa6b00acb66fb7f3a1364aac394d94898..952310c4f0de4699fadcbb69c5a652d410f9ceb7 100644
+--- a/build/index.js
++++ b/build/index.js
+@@ -16,5 +16,6 @@ export { default as useFocusManager } from './hooks/use-focus-manager.js';
+ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reader-enabled.js';
+ export { default as useCursor } from './hooks/use-cursor.js';
+ export { default as measureElement } from './measure-element.js';
++export { default as cellsAtMost } from './cells-at-most.js';
+ export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc2d1b302b 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..c761f8001d148207ac739528178832d7715079c9 100644
 --- a/build/ink.js
 +++ b/build/ink.js
 @@ -15,12 +15,17 @@ import reconciler from './reconciler.js';
@@ -30,7 +96,15 @@ index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc
      hasPendingThrottledRender = false;
      kittyProtocolEnabled = false;
      cancelKittyDetection;
-@@ -127,17 +135,14 @@ export default class Ink {
+@@ -116,6 +124,7 @@ export default class Ink {
+         this.options = options;
+         this.rootNode = dom.createNode('ink-root');
+         this.rootNode.onComputeLayout = this.calculateLayout;
++        this.rootNode.rowCache = { pinColumns: options.stdout.isTTY && !options.debug };
+         this.isScreenReaderEnabled =
+             options.isScreenReaderEnabled ??
+                 process.env['INK_SCREEN_READER'] === 'true';
+@@ -127,17 +136,14 @@ export default class Ink {
              this.throttledOnRender = undefined;
          }
          else {
@@ -50,7 +124,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc
          this.log = logUpdate.create(options.stdout, {
              incremental: options.incrementalRendering,
          });
-@@ -319,12 +324,26 @@ export default class Ink {
+@@ -319,12 +325,26 @@ export default class Ink {
          // Only apply when writing to a real TTY — piped output always gets trailing newlines.
          const isFullscreen = this.options.stdout.isTTY && outputHeight >= this.options.stdout.rows;
          const outputToRender = isFullscreen ? output : output + '\n';
@@ -78,10 +152,17 @@ index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -355,6 +374,46 @@ export default class Ink {
+@@ -355,6 +375,51 @@ export default class Ink {
          this.lastOutputToRender = outputToRender;
          this.lastOutputHeight = outputHeight;
      };
++    // A shell may have written to the terminal while the process was stopped.
++    repaintAfterStop = () => {
++        if (!this.isUnmounted) {
++            this.screen = {};
++            this.paintScreen();
++        }
++    };
 +    // Paints a frame that fills the terminal. Rows the terminal already shows are left alone; a resize, output
 +    // from outside Ink, or ten seconds since the last whole frame (something else may have written to the
 +    // terminal) repaints all of it. Never clears the scrollback, which holds only the person's own output.
@@ -97,22 +178,20 @@ index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc
 +        if (shown !== undefined && !this.log.willRender(this.lastOutputToRender)) {
 +            return;
 +        }
-+        let frame = before;
-+        if (shown === undefined) {
-+            frame += eraseWholeScreen + output;
++        // Every row goes to its own place and none may wrap: a row the terminal draws wider than measured would
++        // otherwise move the rows around it, and later updates would land on the wrong ones.
++        let frame = '';
++        for (const [y, line] of lines.entries()) {
++            if (line !== shown?.lines[y]) {
++                frame += ansiEscapes.cursorTo(0, y) + (shown === undefined ? '' : ansiEscapes.eraseLine) + line;
++            }
 +        }
-+        else {
-+            for (const [y, line] of lines.entries()) {
-+                if (line !== shown.lines[y]) {
-+                    frame += ansiEscapes.cursorTo(0, y) + ansiEscapes.eraseLine + line;
-+                }
-+            }
-+            if (frame !== '') {
-+                // A glyph the terminal draws wider than measured must not wrap onto a row that is left alone.
-+                frame = noAutoWrap + frame + autoWrap;
-+            }
++        frame = (shown === undefined ? before + eraseWholeScreen : '')
++            + (frame === '' ? '' : noAutoWrap + frame + autoWrap)
 +            // Where a whole frame ends: the cursor is placed relative to the last row.
-+            frame += ansiEscapes.cursorTo(0, rows - 1);
++            + ansiEscapes.cursorTo(0, rows - 1);
++        if (this.screen === undefined) {
++            process.on('SIGCONT', this.repaintAfterStop);
 +        }
 +        this.screen = { lines, columns, rows, paintedAt: shown?.paintedAt ?? now };
 +        const sync = shouldSynchronize(stdout);
@@ -125,7 +204,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc
      render(node) {
          const tree = (React.createElement(AccessibilityContext.Provider, { value: { isScreenReaderEnabled: this.isScreenReaderEnabled } },
              React.createElement(App, { stdin: this.options.stdin, stdout: this.options.stdout, stderr: this.options.stderr, exitOnCtrlC: this.options.exitOnCtrlC, writeToStdout: this.writeToStdout, writeToStderr: this.writeToStderr, setCursorPosition: this.setCursorPosition, onExit: this.handleAppExit }, node)));
-@@ -372,6 +431,12 @@ export default class Ink {
+@@ -372,6 +437,12 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
@@ -138,7 +217,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -404,6 +469,13 @@ export default class Ink {
+@@ -404,6 +475,13 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
@@ -152,7 +231,15 @@ index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc
          const sync = shouldSynchronize(this.options.stdout);
          if (sync) {
              this.options.stdout.write(bsu);
-@@ -544,6 +616,9 @@ export default class Ink {
+@@ -456,6 +534,7 @@ export default class Ink {
+         // that could re-enter exit() via synchronous write callbacks.
+         this.isUnmounted = true;
+         this.unsubscribeExit();
++        process.off('SIGCONT', this.repaintAfterStop);
+         if (typeof this.restoreConsole === 'function') {
+             this.restoreConsole();
+         }
+@@ -544,6 +623,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {
@@ -163,11 +250,12 @@ index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc
              // Sync lastOutput so that unmount's final onRender
              // sees it as unchanged and log-update skips it
 diff --git a/build/measure-text.js b/build/measure-text.js
-index 6934dc529bf94feed37afdf95633e4f36c6aad32..1ecc208de14b331703db9a705aaff17a3bca25e1 100644
+index 6934dc529bf94feed37afdf95633e4f36c6aad32..2bf313f4df18c081804d7d4c8e01a854eb2223e3 100644
 --- a/build/measure-text.js
 +++ b/build/measure-text.js
 @@ -1,4 +1,8 @@
- import widestLine from 'widest-line';
+-import widestLine from 'widest-line';
++import cellsAtMost from './cells-at-most.js';
 +// Bounded: every distinct string Ink measures (each streamed partial, each status line, each wrap
 +// width) is a new key, so an unbounded cache grows for as long as the app runs. The oldest entry
 +// goes first; the strings on screen now are measured again at once and stay cached.
@@ -175,8 +263,18 @@ index 6934dc529bf94feed37afdf95633e4f36c6aad32..1ecc208de14b331703db9a705aaff17a
  const cache = new Map();
  const measureText = (text) => {
      if (text.length === 0) {
-@@ -15,6 +19,9 @@ const measureText = (text) => {
-     const height = text.split('\n').length;
+@@ -11,10 +15,17 @@ const measureText = (text) => {
+     if (cachedDimensions) {
+         return cachedDimensions;
+     }
+-    const width = widestLine(text);
+-    const height = text.split('\n').length;
++    const lines = text.split('\n');
++    let width = 0;
++    for (const line of lines) {
++        width = Math.max(width, cellsAtMost(line));
++    }
++    const height = lines.length;
      const dimensions = { width, height };
      cache.set(text, dimensions);
 +    if (cache.size > maxCachedTexts) {
@@ -186,26 +284,37 @@ index 6934dc529bf94feed37afdf95633e4f36c6aad32..1ecc208de14b331703db9a705aaff17a
  };
  export default measureText;
 diff --git a/build/output.js b/build/output.js
-index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..d42bd5ef76aaeb9cc606325389b7e5b79def05f2 100644
+index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..c3982b2278f4c6b672aadb9749d0244678059517 100644
 --- a/build/output.js
 +++ b/build/output.js
-@@ -1,6 +1,27 @@
+@@ -1,6 +1,38 @@
  import sliceAnsi from 'slice-ansi';
  import stringWidth from 'string-width';
 -import { styledCharsFromTokens, styledCharsToString, tokenize, } from '@alcalzone/ansi-tokenize';
++import ansiEscapes from 'ansi-escapes';
++import { mayVary } from './cells-at-most.js';
 +import { ansiCodesToString, diffAnsiCodes, styledCharsFromTokens, tokenize, } from '@alcalzone/ansi-tokenize';
 +// Omega patch: a row is a pure function of the text written on it, so a row whose text did not change
 +// since the last frame reuses its string, and only the other rows are laid out cell by cell.
 +const blankCell = { type: 'char', value: ' ', fullWidth: false, styles: [] };
 +const sameStyles = (a, b) => a === b || (a.length === b.length && a.every((code, index) => code.code === b[index].code));
 +// The same string as styledCharsToString(), without a style diff between cells that look alike.
-+const cellsToString = (cells) => {
++// After text a terminal may draw wider or narrower than measured, the next piece is placed by its column.
++const cellsToString = (cells, starts) => {
 +    let result = '';
++    let drifted = false;
 +    let styles = blankCell.styles;
-+    for (const cell of cells) {
++    for (const [x, cell] of cells.entries()) {
 +        // See https://github.com/vadimdemedes/ink/pull/564#issuecomment-1637022742
 +        if (cell === undefined) {
 +            continue;
++        }
++        if (starts !== undefined) {
++            if (drifted && starts.has(x)) {
++                result += ansiEscapes.cursorTo(x);
++                drifted = false;
++            }
++            drifted ||= mayVary.test(cell.value);
 +        }
 +        if (!sameStyles(styles, cell.styles)) {
 +            result += ansiCodesToString(diffAnsiCodes(styles, cell.styles));
@@ -218,7 +327,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..d42bd5ef76aaeb9cc606325389b7e5b7
  class OutputCaches {
      widths = new Map();
      blockWidths = new Map();
-@@ -37,12 +58,15 @@ class OutputCaches {
+@@ -37,12 +69,15 @@ class OutputCaches {
  export default class Output {
      width;
      height;
@@ -235,7 +344,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..d42bd5ef76aaeb9cc606325389b7e5b7
      }
      write(x, y, text, options) {
          const { transformers } = options;
-@@ -69,19 +93,10 @@ export default class Output {
+@@ -69,19 +104,10 @@ export default class Output {
          });
      }
      get() {
@@ -257,7 +366,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..d42bd5ef76aaeb9cc606325389b7e5b7
          }
          const clips = [];
          for (const operation of this.operations) {
-@@ -118,7 +133,7 @@ export default class Output {
+@@ -118,7 +144,7 @@ export default class Output {
                              const from = x < clip.x1 ? clip.x1 - x : 0;
                              const width = this.caches.getStringWidth(line);
                              const to = x + width > clip.x2 ? clip.x2 - x : width;
@@ -266,7 +375,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..d42bd5ef76aaeb9cc606325389b7e5b7
                          });
                          if (x < clip.x1) {
                              x = clip.x1;
-@@ -144,40 +159,59 @@ export default class Output {
+@@ -144,40 +170,66 @@ export default class Output {
                      for (const transformer of transformers) {
                          line = transformer(line, index);
                      }
@@ -325,6 +434,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..d42bd5ef76aaeb9cc606325389b7e5b7
 +    }
 +    layOutRow(writes) {
 +        const cells = Array.from({ length: this.width }, () => blankCell);
++        const starts = this.rowCache.pinColumns && writes.some(({ line }) => mayVary.test(line)) ? new Set() : undefined;
 +        for (const { x, line } of writes) {
 +            let offsetX = x;
 +            for (const character of this.caches.getStyledChars(line)) {
@@ -344,8 +454,14 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..d42bd5ef76aaeb9cc606325389b7e5b7
 +                }
 +                offsetX += characterWidth;
 +            }
++            for (const start of starts ?? []) {
++                if (start >= x && start < offsetX) {
++                    starts.delete(start);
++                }
++            }
++            starts?.add(x);
 +        }
-+        return cellsToString(cells).trimEnd();
++        return cellsToString(cells, starts).trimEnd();
 +    }
  }
  //# sourceMappingURL=output.js.map
@@ -401,6 +517,27 @@ index 0000000000000000000000000000000000000000..f89d0233c173f0c46c013374d8e4c759
 +    return request;
 +};
 +export default paceFrames;
+diff --git a/build/render-node-to-output.js b/build/render-node-to-output.js
+index f00a27842045de18edfc7fbd6c65467a1d6f641c..231c3ad77a0113635b85eff55b0e26684be874c1 100644
+--- a/build/render-node-to-output.js
++++ b/build/render-node-to-output.js
+@@ -1,6 +1,6 @@
+-import widestLine from 'widest-line';
+ import indentString from 'indent-string';
+ import Yoga from 'yoga-layout';
++import measureText from './measure-text.js';
+ import wrapText from './wrap-text.js';
+ import getMaxWidth from './get-max-width.js';
+ import squashTextNodes from './squash-text-nodes.js';
+@@ -90,7 +90,7 @@ const renderNodeToOutput = (node, output, options) => {
+         if (node.nodeName === 'ink-text') {
+             let text = squashTextNodes(node);
+             if (text.length > 0) {
+-                const currentWidth = widestLine(text);
++                const currentWidth = measureText(text).width;
+                 const maxWidth = getMaxWidth(yogaNode);
+                 if (currentWidth > maxWidth) {
+                     const textWrap = node.style.textWrap ?? 'wrap';
 diff --git a/build/renderer.js b/build/renderer.js
 index bf232469cfbd949f7d0717b4084623e1dbc21f1d..de3fb07a0606edfeb6dc98f2a5e03f7662ec2ebc 100644
 --- a/build/renderer.js
@@ -413,3 +550,85 @@ index bf232469cfbd949f7d0717b4084623e1dbc21f1d..de3fb07a0606edfeb6dc98f2a5e03f76
          });
          renderNodeToOutput(node, output, {
              skipStaticElements: true,
+diff --git a/build/sanitize-ansi.js b/build/sanitize-ansi.js
+index 776ed3e090519cb51d24336bfe1b983bf88d4dcd..69c075d8567915d971b72de00e4f570ca197efd5 100644
+--- a/build/sanitize-ansi.js
++++ b/build/sanitize-ansi.js
+@@ -1,4 +1,10 @@
+ import { hasAnsiControlCharacters, tokenizeAnsi } from './ansi-tokenizer.js';
++// Omega patch: Ink measures a tab as nothing and a terminal moves by up to eight cells, and any other control
++// character can move the cursor. Text takes two spaces for a tab, as the edit previews do, and drops the rest.
++const plainControls = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;
++const withoutControls = (text) => plainControls.test(text)
++    ? text.replaceAll('\t', '  ').replaceAll(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, '')
++    : text;
+ const sgrParametersRegex = /^[\d:;]*$/;
+ // Strip ANSI escape sequences that would conflict with Ink's layout.
+ // Preserved: SGR sequences (colors, bold, etc. - end with 'm') and
+@@ -6,12 +12,12 @@ const sgrParametersRegex = /^[\d:;]*$/;
+ // Stripped: cursor movement, screen clearing, and other control sequences.
+ const sanitizeAnsi = (text) => {
+     if (!hasAnsiControlCharacters(text)) {
+-        return text;
++        return withoutControls(text);
+     }
+     let output = '';
+     for (const token of tokenizeAnsi(text)) {
+         if (token.type === 'text' || token.type === 'osc') {
+-            output += token.value;
++            output += token.type === 'text' ? withoutControls(token.value) : token.value;
+             continue;
+         }
+         if (token.type === 'csi' &&
+diff --git a/build/wrap-text.js b/build/wrap-text.js
+index 7cee4b8a500df85b2df3294904834c0091289e8c..8865ac6e01df8c356adba84a1957245fe405fe4a 100644
+--- a/build/wrap-text.js
++++ b/build/wrap-text.js
+@@ -1,5 +1,25 @@
+ import wrapAnsi from 'wrap-ansi';
+ import cliTruncate from 'cli-truncate';
++import cellsAtMost, { mayVary } from './cells-at-most.js';
++// Omega patch: wrap-ansi and cli-truncate go by string-width. A line whose width depends on the terminal, and that
++// can take more cells than there are, is laid out again in fewer.
++const fit = (text, maxWidth, layOut, again) => {
++    const fitLines = (part, width) => {
++        const laidOut = layOut(part, width);
++        const most = Math.max(...laidOut.split('\n').map(line => cellsAtMost(line)));
++        if (most <= maxWidth || width <= 1) {
++            return laidOut;
++        }
++        const less = Math.max(1, Math.min(width - 1, Math.floor((width * maxWidth) / most)));
++        return again === 'line'
++            ? laidOut
++                .split('\n')
++                .map(line => (cellsAtMost(line) > maxWidth ? fitLines(line, less) : line))
++                .join('\n')
++            : fitLines(part, less);
++    };
++    return mayVary.test(text) ? fitLines(text, maxWidth) : layOut(text, maxWidth);
++};
+ const cache = {};
+ const wrapText = (text, maxWidth, wrapType) => {
+     const cacheKey = text + String(maxWidth) + String(wrapType);
+@@ -9,10 +29,10 @@ const wrapText = (text, maxWidth, wrapType) => {
+     }
+     let wrappedText = text;
+     if (wrapType === 'wrap') {
+-        wrappedText = wrapAnsi(text, maxWidth, {
++        wrappedText = fit(text, maxWidth, (part, width) => wrapAnsi(part, width, {
+             trim: false,
+             hard: true,
+-        });
++        }), 'line');
+     }
+     if (wrapType.startsWith('truncate')) {
+         let position = 'end';
+@@ -22,7 +42,7 @@ const wrapText = (text, maxWidth, wrapType) => {
+         if (wrapType === 'truncate-start') {
+             position = 'start';
+         }
+-        wrappedText = cliTruncate(text, maxWidth, { position });
++        wrappedText = fit(text, maxWidth, (part, width) => cliTruncate(part, width, { position }), 'text');
+     }
+     cache[cacheKey] = wrappedText;
+     return wrappedText;

@@ -25,6 +25,7 @@ import {
   layoutDetailRows,
   shownCommandBytes,
   wrapWords,
+  showTabs,
   wrapApprovalPaint as wrapApprovalText,
   type ApprovalDetailRow,
   type ApprovalDetailTone
@@ -383,8 +384,8 @@ export function ApprovalOverlay({
   );
   const displayRequest = {
     ...request,
-    command: commandRedacted.text,
-    ...(detailRedacted !== undefined ? { detail: detailRedacted.text } : {})
+    command: showTabs(commandRedacted.text),
+    ...(detailRedacted !== undefined ? { detail: showTabs(detailRedacted.text) } : {})
   };
   const destination = browserLoginTakeover ? browserLoginDestination(request.takeover?.loginUrl) : undefined;
   const takeoverBody = [
@@ -397,10 +398,10 @@ export function ApprovalOverlay({
   const kindBit = browserLoginTakeover || cardKind !== "command" ? undefined : request.kind;
   // Provenance is persistent chrome, not command bytes or a collapsible detail preview.
   // The same sanitized line is measured and painted in every card tier and pager page.
-  const originLine = originRedacted === undefined ? undefined : `from · ${originRedacted.text}`;
+  const originLine = originRedacted === undefined ? undefined : `from · ${showTabs(originRedacted.text)}`;
   const executionTargetLine = request.executionTarget === undefined
     ? undefined
-    : `on remote workspace ${sanitizeExternalTerminalText(request.executionTarget)}`;
+    : `on remote workspace ${showTabs(sanitizeExternalTerminalText(request.executionTarget))}`;
   const queueBits = [originLine, executionTargetLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
@@ -454,7 +455,7 @@ export function ApprovalOverlay({
   // warning rows must never be present in one plan but absent from the other.
   const layoutInput = {
     request: displayRequest, columns: panelWidth, rows, takeover: browserLoginTakeover, takeoverBody,
-    headline: displayHeadline, metaLines: queueBits.length, meta: queueBits.map(sanitizeExternalTerminalText),
+    headline: displayHeadline, metaLines: queueBits.length, meta: queueBits.map((bit) => showTabs(sanitizeExternalTerminalText(bit))),
     ...(() => {
       const warningLines = [
         ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),

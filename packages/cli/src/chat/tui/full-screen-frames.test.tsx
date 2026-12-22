@@ -18,7 +18,12 @@ import { Box, Text, render as inkRender, renderToString, useStdout } from "ink";
 import { Terminal } from "@xterm/headless";
 import type { ReactElement } from "react";
 import { ChatApp } from "./App.js";
-import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
+import type {
+  ChatTuiController,
+  TuiApprovalRequest,
+  TuiEventHandlers,
+  TuiStatus,
+} from "./types.js";
 
 /**
  * What a full-screen frame costs, counted in frames and bytes, never in wall time. A frame used to clear the
@@ -129,11 +134,14 @@ async function drawnWhole(tree: ReactElement, columns: number, rows: number): Pr
 function mount(
   tree: ReactElement,
   stdout: ScreenStdout,
-  options: { readonly maxFps?: number } = {},
+  {
+    stdin = new QuietStdin(),
+    ...options
+  }: { readonly maxFps?: number; readonly stdin?: QuietStdin } = {},
 ) {
   const instance = inkRender(tree, {
     stdout: stdout as unknown as NodeJS.WriteStream,
-    stdin: new QuietStdin() as unknown as NodeJS.ReadStream,
+    stdin: stdin as unknown as NodeJS.ReadStream,
     stderr: stdout as unknown as NodeJS.WriteStream,
     exitOnCtrlC: false,
     patchConsole: false,
@@ -238,6 +246,73 @@ describe("full-screen frames", () => {
     }
   }, 60_000);
 
+  it.each([
+    ["tabs", `\t\tif err := save(key, value)\t${"word ".repeat(9)}LAST`],
+    ["joined emoji", `${"👨‍👩‍👧 ❤️ 👍🏽 👩🏽‍💻 ".repeat(5)}LAST`],
+    ["vowel signs", `${"नमस्ते दुनिया यह लंबी पंक्ति है ".repeat(2)}LAST`],
+    ["zero-width characters", `${"a\u200bb\u00adc\u2060d ".repeat(14)}LAST`],
+    ["wide characters", `${"短い行と長い行".repeat(5)}LAST`],
+    ["control characters", `one\rtwo\bthree\u000bfour\u000cfive\u0007 ${"word ".repeat(9)}LAST`],
+  ])("keeps every row in place and shows a whole line with %s", async (_, line) => {
+    let now = 1_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const [columns, rows] = [60, 14];
+    const stdout = new ScreenStdout(columns, rows);
+    const tree = (step: number) => (
+      <Box flexDirection="column" height={rows}>
+        <Text>first {step}</Text>
+        <Box borderStyle="round" flexDirection="column">
+          <Text>{line}</Text>
+        </Box>
+        <Box flexGrow={1} />
+        <Text>last {step}</Text>
+      </Box>
+    );
+    const instance = mount(tree(0), stdout, { maxFps: 0 });
+    for (let step = 1; step < 6; step += 1) {
+      now += step % 2 === 0 ? 11_000 : 10; // whole repaints and row updates in turn
+      stdout.take();
+      instance.rerender(tree(step));
+      expect(stdout.written.includes(CLEAR)).toBe(step === 1 || step % 2 === 0);
+      await stdout.screen();
+      const shown = textOf(stdout).split("\n");
+      expect(shown[0]).toBe(`first ${step}`);
+      expect(shown[1]).toBe(`╭${"─".repeat(columns - 2)}╮`);
+      expect(shown[rows - 1]).toBe(`last ${step}`);
+      const bottom = shown.findIndex((row) => row.startsWith("╰"));
+      const box = shown.slice(2, bottom);
+      expect(box.every((row) => row.startsWith("│") && row.endsWith("│") && row.length > 2)).toBe(
+        true,
+      );
+      expect(box.join("")).toContain("LAST");
+    }
+  });
+  it("cuts a row the terminal draws wider than measured, and moves no other row", async () => {
+    let now = 1_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const [columns, rows] = [40, 8];
+    const stdout = new ScreenStdout(columns, rows);
+    // Some terminals draw "ambiguous" characters, such as the ellipsis, in two cells.
+    const wcwidth = (point: number): 0 | 1 | 2 => (point === 0x2026 ? 2 : 1);
+    stdout.terminal.unicode.register({
+      version: "ambiguous-wide",
+      wcwidth,
+      charProperties: (point) => wcwidth(point) << 1,
+    });
+    stdout.terminal.unicode.activeVersion = "ambiguous-wide";
+    const lines = filled(columns, rows);
+    lines[3] = "wide ".padEnd(columns, "…");
+    const instance = mount(<Screen lines={lines} rows={rows} />, stdout, { maxFps: 0 });
+    for (let step = 1; step < 6; step += 1) {
+      now += step % 2 === 0 ? 11_000 : 10;
+      lines[5] = `changed ${step}`;
+      instance.rerender(<Screen lines={[...lines]} rows={rows} />);
+      await stdout.screen();
+      const shown = textOf(stdout).split("\n");
+      for (const y of [0, 1, 2, 4, 5, 6, 7]) expect(shown[y], `row ${y}`).toBe(lines[y]);
+      expect(shown[3]?.startsWith("wide …")).toBe(true);
+    }
+  });
   it("leaves the event loop free when a frame is slow to draw", () => {
     // A clock this test owns: the terminal takes 300 ms per frame, and something commits every 100 ms.
     const [frameMs, commitEveryMs, runMs] = [300, 100, 30_000];
@@ -307,7 +382,78 @@ const textOf = (stdout: ScreenStdout): string => {
   ).join("\n");
 };
 
+const APPROVAL: TuiApprovalRequest = {
+  id: "a1",
+  command: [
+    "rm -rf internal/store && cat > store.go <<'EOF'",
+    ...Array.from(
+      { length: 4 },
+      (_, i) =>
+        `\tif err := store.Write(ctx, key${i}, value, options.WithTimeout(5)); err != nil { return END${i} }`,
+    ),
+    "EOF",
+  ].join("\n"),
+  risk: "high",
+  factor: "filesystem write",
+};
+/** The chat at one size, ready for input, with its handlers. */
+async function openChat(stdout: ScreenStdout, stdin: QuietStdin): Promise<TuiEventHandlers> {
+  let handlers: TuiEventHandlers | undefined;
+  const controller: ChatTuiController = {
+    start(h) {
+      handlers = h;
+      h.onStatus({ statusLabel: "ready", busy: false });
+    },
+    stop() {},
+    submit() {},
+    interrupt() {},
+    resolveApproval() {},
+  };
+  mount(
+    <ChatApp
+      controller={controller}
+      initialStatus={STATUS}
+      fullscreen
+      env={{ OMEGA_TUI_FULLSCREEN_MOUSE: "0" }}
+      keymapStore={{ load: () => ({}), save: () => {} }}
+      detectReusableLogins={() => []}
+    />,
+    stdout,
+    { stdin },
+  );
+  await vi.waitFor(() => expect(textOf(stdout)).toContain("type a task"), patient);
+  return handlers!;
+}
 describe("full-screen chat", () => {
+  it("shows every row of a command with tabs, in place, through whole repaints and a resize", async () => {
+    let now = 1_000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const stdout = new ScreenStdout(100, 34);
+    const handlers = await openChat(stdout, new QuietStdin());
+    handlers.onStatus({ busy: true, statusLabel: "waiting" });
+    handlers.onApproval(APPROVAL);
+    const squeezed = (): string => textOf(stdout).replace(/[\s║]+/g, "");
+    const expectWholeCard = (when: string): void => {
+      const shown = squeezed();
+      for (const line of APPROVAL.command.split("\n"))
+        expect(shown, when).toContain(line.replace(/\s+/g, ""));
+    };
+    await vi.waitFor(() => expectWholeCard("first frame"), patient);
+    for (const columns of [100, 95, 90, 80]) {
+      if (columns !== 100) stdout.resizeTo(columns, 34);
+      await vi.waitFor(() => expectWholeCard(`${columns} columns`), patient);
+      now += 11_000; // the next change repaints the whole screen
+      stdout.take();
+      await vi.waitFor(() => expect(stdout.written.includes(CLEAR)).toBe(true), patient);
+      const whole = await stdout.screen();
+      expectWholeCard(`${columns} columns, whole repaint`);
+      stdout.take();
+      await vi.waitFor(() => expect(stdout.written.includes(FRAME_START)).toBe(true), patient);
+      const updated = await stdout.screen();
+      expect(updated.filter((row, y) => row !== whole[y]).length).toBeLessThanOrEqual(2); // only the wait timers
+      expectWholeCard(`${columns} columns, row update`);
+    }
+  }, 120_000);
   it("animates a running tool without repainting the screen, and /clear redraws it whole", async () => {
     holdClock();
     const [columns, rows] = [250, 60];
