@@ -379,6 +379,10 @@ async function rotateAccount(input: {
     input.warn(`"${maskEchoedSpan(accountId)}" comes from the legacy connect.json store and is read-only here. Use: omega logout ${maskEchoedSpan(account.providerId)}`);
     return 1;
   }
+  if (account.authMethod !== "api-key" && account.authMethod !== "none") {
+    input.warn(`"${maskEchoedSpan(accountId)}" is a sign-in account (${account.authMethod}), so it has no API key to replace. Add a key with: omega provider add ${maskEchoedSpan(account.providerId)}`);
+    return 1;
+  }
   let raw: string | undefined;
   if (input.args.includes("--key-stdin")) {
     raw = (await (input.io.readStdin ?? readAllStdin)()).trim();
@@ -407,7 +411,8 @@ async function rotateAccount(input: {
     `Rotated ${describeAccount(updated)}. The old key was replaced` +
       (verification.status === "verified"
         ? " after verification."
-        : `, and the new key was not checked (${maskEchoedSpan(verification.reason)}).`)
+        : `, and the new key was not checked (${maskEchoedSpan(verification.reason)}).`) +
+      " A chat that is already open uses the old key until you restart it."
   );
   return 0;
 }

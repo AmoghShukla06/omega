@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { providersCommand } from "./providers-command.js";
 import { OmegaProviderStore } from "./provider-store.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
 
 /**
  * The command surface is where a leak would actually reach a human — a terminal, a log scrape, a
@@ -276,6 +277,26 @@ describe("omega providers edit / rotate", () => {
     expect(rejected).toBe(1);
     expect(await storedKey(account.id)).toBe("old-key");
     expect(all()).not.toContain("new-key");
+  });
+
+  it("refuses to replace a sign-in account with a key, and asks nobody", async () => {
+    const signedIn = await store.addAccount({
+      providerId: "openai",
+      label: "Plan",
+      authMethod: "oauth",
+      material: {
+        kind: "oauth",
+        access: new RedactedSecret("access-value", "test"),
+        refresh: new RedactedSecret("refresh-value", "test")
+      }
+    });
+    const code = await providersCommand(["rotate", signedIn.id, "--key-stdin"], io({
+      readStdin: async () => { throw new Error("no key is read"); },
+      fetch: (async () => { throw new Error("nothing is sent"); }) as typeof fetch
+    }));
+    expect(code).toBe(1);
+    expect(err.join("")).toContain("has no API key to replace");
+    expect(await store.account(signedIn.id)).toMatchObject({ authMethod: "oauth" });
   });
 
   it("rotates through stdin after a successful check", async () => {

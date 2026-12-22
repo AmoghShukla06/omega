@@ -7,7 +7,7 @@
       "packages/cli/src/chat/vertex-backend.ts:92-104": [{ "text": "const raw = resolveVertexCredentialsPath(env);", "sha": "33d84760dae6" }],
       "packages/cli/src/connect/store.ts:198-204": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "07f87c183675" }],
       "packages/cli/src/providers/provider-store.ts:34-37": [{ "text": "const STORE_FILE = \"providers.json\";", "sha": "2964d6a4149a" }],
-      "packages/cli/src/providers/providers-command.ts:80-656": [{ "text": "export async function providersCommand(", "sha": "5f2b916f57b9" }],
+      "packages/cli/src/providers/providers-command.ts:80-661": [{ "text": "export async function providersCommand(", "sha": "c6b19babd4ff" }],
       "packages/cli/src/providers/resolve-selection.ts:1-16": [{ "text": "/**", "sha": "be4a21f9b176" }],
       "packages/cli/src/providers/secret-serde.ts:21-25": [{ "text": "export function materialToDisk(material: ProviderSecretMaterial): OnDiskSecret {", "sha": "fec1949b4895" }],
       "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }, { "text": "} catch {", "sha": "a35f77153c50" }],

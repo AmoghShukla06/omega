@@ -35,7 +35,7 @@
       "packages/cli/src/mcp-command.ts:525-528": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "772490802fb2" }],
       "packages/cli/src/permissions-command.ts:250-260": [{ "text": "", "sha": "d3860d821450" }],
       "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
-      "packages/cli/src/providers/providers-command.ts:565-656": [{ "text": "async function check(input: {", "sha": "dda1c7fdb4ea" }],
+      "packages/cli/src/providers/providers-command.ts:570-661": [{ "text": "async function check(input: {", "sha": "dda1c7fdb4ea" }],
       "packages/cli/src/providers/resolve-selection.ts:66": [{ "text": "readonly credentialSource: \"account\" | \"env\" | \"key-file\" | \"keyless\";", "sha": "491505204366" }],
       "packages/cli/src/run-spec-file.ts:154-175": [{ "text": "* error ends with the command that works here. Empty otherwise, and for the default spec itself, which is then missing.", "sha": "c3d8ff732180" }],
       "packages/cli/src/startup-fast-path.ts:560-607": [{ "text": "export function formatFastAuthStatus(report: FastAuthStatusReport): string {", "sha": "4f5a4cff34a7" }],
