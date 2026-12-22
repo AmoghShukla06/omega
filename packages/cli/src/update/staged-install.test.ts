@@ -1,0 +1,269 @@
+// Installing into a global npm prefix through a staging directory, on real directories in a temp folder. npm is a
+// function that writes the files npm would; the omega it installs is a shell script, so every start check really runs.
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { writeNpmInstall } from "./npm-install.test-helper.js";
+import {
+  chatStartProblem,
+  installStagedNpm,
+  npmPackageDir,
+  type StagedInstallSeams,
+} from "./staged-install.js";
+
+const PACKAGE = "@future-agi/omega";
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function scratch(): string {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-staged-install-")));
+  roots.push(root);
+  return root;
+}
+
+function installed(): { root: string; prefix: string; scope: string; bin: string } {
+  const root = scratch();
+  const prefix = path.join(root, "prefix");
+  writeNpmInstall(prefix, "1.0.0");
+  return {
+    root,
+    prefix,
+    scope: path.dirname(npmPackageDir(prefix, PACKAGE)),
+    bin: path.join(prefix, "bin", "omega"),
+  };
+}
+
+const roomy: StagedInstallSeams = {
+  publishedSize: async () => undefined,
+};
+
+function install(
+  prefix: string,
+  npm: (stagingPrefix: string, env: NodeJS.ProcessEnv) => string | undefined | void,
+  seams: StagedInstallSeams = {},
+  env: NodeJS.ProcessEnv = process.env,
+): ReturnType<typeof installStagedNpm> {
+  return installStagedNpm({
+    prefix,
+    packageName: PACKAGE,
+    env,
+    runNpm: (staging, npmEnv) => npm(staging, npmEnv) ?? undefined,
+    seams: { ...roomy, ...seams },
+  });
+}
+
+const run = (bin: string, ...args: string[]): string =>
+  spawnSync(bin, args, { encoding: "utf8" }).stdout.trim();
+
+/** The old command runs and the scope directory holds nothing but the package. */
+function expectOldCopy(at: ReturnType<typeof installed>): void {
+  expect(run(at.bin, "--version")).toBe("1.0.0");
+  expect(readdirSync(at.scope)).toEqual(["omega"]);
+}
+
+describe("installing a new version beside the installed one", () => {
+  it("swaps the new copy in once it starts and its chat loads, and leaves nothing behind", async () => {
+    const at = installed();
+    let stagedWhileOldRan = "";
+    const result = await install(at.prefix, (staging) => {
+      writeNpmInstall(staging, "1.1.0");
+      stagedWhileOldRan = run(at.bin, "--version");
+    });
+    expect(result).toEqual({ ok: true, version: "1.1.0", replaced: true });
+    expect(stagedWhileOldRan).toBe("1.0.0"); // npm never worked on the installed copy
+    expect(run(at.bin, "--version")).toBe("1.1.0");
+    expect(readdirSync(at.scope)).toEqual(["omega"]);
+    expect(readdirSync(path.join(at.prefix, "bin"))).toEqual(["omega"]);
+  });
+
+  it("follows the package when it renames the file its omega command runs", async () => {
+    const at = installed();
+    const result = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.1.0", { bin: "start.cjs" }),
+    );
+    expect(result.ok).toBe(true);
+    expect(readlinkSync(at.bin)).toBe(`../lib/node_modules/${PACKAGE}/start.cjs`);
+    expect(run(at.bin, "--version")).toBe("1.1.0");
+  });
+
+  it("changes nothing when npm fails, or installs the version that is already there", async () => {
+    const failed = installed();
+    expect(
+      await install(failed.prefix, (staging) => {
+        mkdirSync(path.join(staging, "lib", "half"), { recursive: true });
+        return "npm failed (exit 228)";
+      }),
+    ).toEqual({ ok: false, reason: "npm failed (exit 228)", oldCopyKept: true, npmFailed: true });
+    expectOldCopy(failed);
+    const same = installed();
+    expect(await install(same.prefix, (staging) => writeNpmInstall(staging, "1.0.0"))).toEqual({
+      ok: true,
+      version: "1.0.0",
+      replaced: false,
+    });
+    expectOldCopy(same);
+  });
+
+  it("keeps the installed copy when the new one reports its version but its chat does not load", async () => {
+    const at = installed();
+    const result = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.1.0", {
+        chat: "echo 'TypeError: resolveFlag is not a function' >&2; exit 1",
+      }),
+    );
+    expect(result).toEqual({
+      ok: false,
+      oldCopyKept: true,
+      npmFailed: false,
+      reason:
+        "the new copy starts, but its chat does not start (TypeError: resolveFlag is not a function)",
+    });
+    expectOldCopy(at);
+  });
+
+  it("keeps the installed copy when the new one's chat exits 0 without a word, as a file cut short does", async () => {
+    const at = installed();
+    const result = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.1.0", { chat: "exit 0" }),
+    );
+    expect(result.ok ? "" : result.reason).toBe("the new copy starts, but its chat prints nothing");
+    expectOldCopy(at);
+  });
+
+  it("keeps the installed copy when the new one does not start or is another version", async () => {
+    for (const [versionLine, reason] of [
+      ["exit 1", "the new copy does not start"],
+      ["echo 11.1.0", "the new copy reported 11.1.0, not 1.1.0"],
+    ] as const) {
+      const at = installed();
+      const result = await install(at.prefix, (staging) =>
+        writeNpmInstall(staging, "1.1.0", { versionLine }),
+      );
+      expect(result).toEqual({ ok: false, reason, oldCopyKept: true, npmFailed: false });
+      expectOldCopy(at);
+    }
+  });
+
+  it("keeps the installed copy when npm exits 0 with fewer bytes than the registry published", async () => {
+    const at = installed();
+    const result = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"), {
+      publishedSize: async (name, version) => {
+        expect([name, version]).toEqual([PACKAGE, "1.1.0"]);
+        return { files: 3, bytes: 5000 };
+      },
+    });
+    expect(result.ok ? "" : result.reason).toMatch(
+      /^npm wrote an incomplete copy \(2 of 3 files, \d+ of 5000 bytes\)/u,
+    );
+    expectOldCopy(at);
+  });
+
+  it("puts the old copy back when the new one starts in staging but not from its place", async () => {
+    const at = installed();
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    const result = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.1.0", {
+        bin: "start.cjs",
+        versionLine: `case "$0" in ${at.prefix}/bin/*) exit 1;; esac; echo 1.1.0`,
+      }),
+    );
+    expect(result.ok ? "" : result.reason).toContain("did not start from its place");
+    expect(readlinkSync(at.bin)).toBe(`../lib/node_modules/${PACKAGE}/omega-launch.cjs`);
+    expect(readFileSync(path.join(live, "package.json"), "utf8")).toContain("1.0.0");
+    expectOldCopy(at);
+  });
+
+  it("keeps the old copy and says where it is when it cannot be put back", async () => {
+    const at = installed();
+    // Started from its place, the new copy fails and makes the scope directory read-only.
+    const result = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.1.0", {
+        versionLine: `case "$0" in ${at.prefix}/bin/*) chmod 555 ${at.scope}; exit 1;; esac; echo 1.1.0`,
+      }),
+    );
+    chmodSync(at.scope, 0o755);
+    expect(result).toMatchObject({ ok: false, oldCopyKept: false });
+    const kept = /It is in (\S+); move it to (\S+)$/u.exec(result.ok ? "" : result.reason);
+    expect(kept?.[2]).toBe(npmPackageDir(at.prefix, PACKAGE));
+    rmSync(kept![2]!, { recursive: true, force: true });
+    renameSync(kept![1]!, kept![2]!);
+    expect(run(at.bin, "--version")).toBe("1.0.0");
+  });
+
+  it("does not replace an omega command that npm did not make", async () => {
+    const at = installed();
+    rmSync(at.bin);
+    writeFileSync(at.bin, "#!/bin/sh\necho mine\n", { mode: 0o755 });
+    const result = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"));
+    expect(result.ok ? "" : result.reason).toContain("is not the link npm made");
+    expect(run(at.bin)).toBe("mine");
+    expect(readdirSync(at.scope)).toEqual(["omega"]);
+  });
+
+  it("keeps npm on the prefix's own etc/npmrc, unless the user names another", async () => {
+    const at = installed();
+    const seen: (string | undefined)[] = [];
+    const npm = (staging: string, env: NodeJS.ProcessEnv): void => {
+      seen.push(env["npm_config_globalconfig"]);
+      writeNpmInstall(staging, "1.0.0");
+    };
+    // `npx vitest` exports npm's own settings; a shell does not.
+    const { npm_config_globalconfig: _, ...env } = process.env;
+    await install(at.prefix, npm, {}, env);
+    mkdirSync(path.join(at.prefix, "etc"));
+    writeFileSync(path.join(at.prefix, "etc", "npmrc"), "registry=http://127.0.0.1:9/\n");
+    await install(at.prefix, npm, {}, env);
+    await install(at.prefix, npm, {}, { ...env, npm_config_globalconfig: "/theirs" });
+    expect(seen).toEqual([undefined, path.join(at.prefix, "etc", "npmrc"), "/theirs"]);
+  });
+});
+
+describe("the chat start check", () => {
+  it("runs a real chat away from the user's omega home, settings and working directory", () => {
+    const root = scratch();
+    const bin = path.join(root, "omega");
+    writeFileSync(bin, `#!/bin/sh\n{ echo "$@"; pwd; env; } > ${root}/seen; echo ready\n`, {
+      mode: 0o755,
+    });
+    const env = {
+      ...process.env,
+      OMEGA_HOME: "/theirs",
+      OMEGA_MODEL: "theirs",
+      OMEGA_SESSION_STORE: "/theirs/sessions",
+    };
+    expect(chatStartProblem(bin, env)).toBeUndefined();
+    const seen = readFileSync(path.join(root, "seen"), "utf8").split("\n");
+    expect(seen[0]).toBe("chat --backend echo");
+    expect(seen.join("\n")).not.toContain("theirs");
+    expect(
+      seen
+        .filter((line) => /^OMEGA_|^DO_NOT/u.test(line))
+        .map((line) => line.split("=")[0])
+        .sort(),
+    ).toEqual([
+      "DO_NOT_TRACK",
+      "OMEGA_HOME",
+      "OMEGA_NO_AUTO_UPDATE",
+      "OMEGA_NO_UPDATE_CHECK",
+      "OMEGA_TELEMETRY",
+    ]);
+    expect(existsSync(seen[1]!)).toBe(false); // its scratch directory is gone
+  });
+});

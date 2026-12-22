@@ -1,0 +1,340 @@
+/**
+ * Puts one version of omega into a global npm install without touching the installed copy until the new one works.
+ *
+ * npm replaces a global package in place: it moves the old copy aside, extracts into the live directory and deletes
+ * the old copy. On a disk that fills up it can still exit 0 with half-written files, or fail and leave no `omega` at
+ * all. So npm installs into a staging directory beside the package, on the same disk. The staged copy must have the
+ * files the registry published, start, report its version and load the chat code. Only then is the installed copy
+ * renamed aside and the new one renamed into its place; if the installed command does not start after that, the old
+ * copy is put back. Every failure before the swap leaves the installed copy as it was.
+ *
+ * Used by `omega update`, its background run (package-manager-update.ts) and `omega update rollback`
+ * (registry-rollback.ts) for npm installs; the start check also covers Homebrew.
+ */
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+/** What the registry says a published version holds, without its dependencies. */
+export interface PublishedSize {
+  readonly files: number;
+  readonly bytes: number;
+}
+
+/** Test seams; production asks the registry. */
+export interface StagedInstallSeams {
+  /** The files and bytes of a published version (default: registry.npmjs.org); undefined when unknown. */
+  readonly publishedSize?: (
+    packageName: string,
+    version: string,
+  ) => Promise<PublishedSize | undefined>;
+}
+
+export type StagedInstallResult =
+  /** `version` is installed. `replaced` is false when npm offered the version that was already there. */
+  | { readonly ok: true; readonly version: string; readonly replaced: boolean }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      /** False only when the old copy could not be put back; `reason` then says where it is. */
+      readonly oldCopyKept: boolean;
+      /** npm itself failed, so running its command by hand shows the reason. */
+      readonly npmFailed: boolean;
+    };
+
+
+/** The package directory of a global npm install. */
+export function npmPackageDir(prefix: string, packageName: string): string {
+  return path.join(prefix, "lib", "node_modules", packageName);
+}
+
+function codeOf(error: unknown): string {
+  return error instanceof Error
+    ? ((error as NodeJS.ErrnoException).code ?? error.message)
+    : "unknown error";
+}
+
+function manifestOf(dir: string): { readonly name?: unknown; readonly version?: unknown } {
+  try {
+    const value = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as unknown;
+    return value !== null && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Regular files under `dir` and their bytes. `skip` names top-level entries to leave out. */
+function treeSize(dir: string, skip: readonly string[] = []): PublishedSize {
+  let files = 0;
+  let bytes = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (skip.includes(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const inner = treeSize(full);
+      files += inner.files;
+      bytes += inner.bytes;
+    } else if (entry.isFile()) {
+      files += 1;
+      bytes += lstatSync(full).size;
+    }
+  }
+  return { files, bytes };
+}
+
+/** The version `<bin> --version` reports, or undefined when it does not start. The exit status is the verdict. */
+export function defaultProbeVersion(omegaBin: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (!existsSync(omegaBin)) return undefined;
+  const probe = spawnSync(omegaBin, ["--version"], {
+    env: { ...env },
+    encoding: "utf8",
+    shell: false,
+    timeout: 30_000,
+  });
+  if (probe.status !== 0) return undefined;
+  return /\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/u.exec(probe.stdout ?? "")?.[1];
+}
+
+/**
+ * Why `<bin> chat` does not start, or undefined when it does. `--version` loads almost nothing, so this runs a real
+ * chat with the offline echo backend and no input: every published version prints its start screen and exits 0. An
+ * entry file cut short can also exit 0, but prints nothing. The chat gets its own
+ * omega home and working directory and none of the user's OMEGA_ settings: the new version must not migrate or write
+ * the user's data before it has been accepted.
+ */
+export function chatStartProblem(omegaBin: string, env: NodeJS.ProcessEnv): string | undefined {
+  let scratch: string | undefined;
+  try {
+    scratch = mkdtempSync(path.join(tmpdir(), "omega-update-check-"));
+    const home = path.join(scratch, "home");
+    const cwd = path.join(scratch, "work");
+    mkdirSync(home);
+    mkdirSync(cwd);
+    const own = Object.entries(env).filter(([key]) => !key.startsWith("OMEGA_"));
+    const chat = spawnSync(omegaBin, ["chat", "--backend", "echo"], {
+      cwd,
+      env: {
+        ...Object.fromEntries(own),
+        OMEGA_HOME: home,
+        OMEGA_TELEMETRY: "0",
+        DO_NOT_TRACK: "1",
+        OMEGA_NO_UPDATE_CHECK: "1",
+        OMEGA_NO_AUTO_UPDATE: "1",
+      },
+      encoding: "utf8",
+      shell: false,
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 60_000,
+    });
+    if (chat.status === 0)
+      return (chat.stdout ?? "").trim().length > 0 ? undefined : "its chat prints nothing";
+    const lines = (chat.stderr ?? "").split("\n").map((line) => line.trim());
+    const why =
+      lines.find((line) => /error|did not start|failed/iu.test(line)) ??
+      lines.find((line) => line.length > 0) ??
+      (chat.error === undefined ? `exit ${chat.status ?? "signal"}` : codeOf(chat.error));
+    return `its chat does not start (${why.slice(0, 300)})`;
+  } catch (error) {
+    return `its chat could not be checked (${codeOf(error)})`;
+  } finally {
+    if (scratch !== undefined) rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+async function defaultPublishedSize(
+  packageName: string,
+  version: string,
+): Promise<PublishedSize | undefined> {
+  try {
+    const url = `https://registry.npmjs.org/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}`;
+    const res = await fetch(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) return undefined;
+    const { dist } = (await res.json()) as {
+      dist?: { fileCount?: unknown; unpackedSize?: unknown };
+    };
+    return typeof dist?.fileCount === "number" && typeof dist.unpackedSize === "number"
+      ? { files: dist.fileCount, bytes: dist.unpackedSize }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function linkText(file: string): string | undefined {
+  try {
+    return readlinkSync(file);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Point the symlink `file` at `target` in one step, so the command is never missing. */
+function replaceLink(file: string, target: string): void {
+  const next = `${file}.omega-update-${process.pid}`;
+  mkdirSync(path.dirname(file), { recursive: true });
+  rmSync(next, { force: true });
+  symlinkSync(target, next);
+  renameSync(next, file);
+}
+
+/** Why the staged copy may not replace the installed one, or undefined when it may. */
+async function stagedCopyProblem(
+  stagedDir: string,
+  stagedBin: string,
+  packageName: string,
+  version: string,
+  env: NodeJS.ProcessEnv,
+  publishedSize: NonNullable<StagedInstallSeams["publishedSize"]>,
+): Promise<string | undefined> {
+  const published = await publishedSize(packageName, version);
+  if (published !== undefined) {
+    const found = treeSize(stagedDir, ["node_modules"]);
+    if (found.files !== published.files || found.bytes !== published.bytes)
+      return `npm wrote an incomplete copy (${found.files} of ${published.files} files, ${found.bytes} of ${published.bytes} bytes); the disk may have filled up`;
+  }
+  const reported = defaultProbeVersion(stagedBin, env);
+  if (reported !== version)
+    return reported === undefined
+      ? "the new copy does not start"
+      : `the new copy reported ${reported}, not ${version}`;
+  const chat = chatStartProblem(stagedBin, env);
+  return chat === undefined ? undefined : `the new copy starts, but ${chat}`;
+}
+
+/** Swap the staged copy in. Returns why it could not, after putting the old copy back. */
+function swapIn(input: {
+  readonly live: string;
+  readonly bin: string;
+  readonly staged: string;
+  readonly binTarget: string;
+  readonly previous: string;
+  readonly version: string;
+  readonly env: NodeJS.ProcessEnv;
+}): { readonly reason: string; readonly keepStaging: boolean } | undefined {
+  const { live, bin, staged, binTarget, previous, version, env } = input;
+  const oldTarget = linkText(bin);
+  /** True once `previous` holds the whole old copy; until then `live` still does. */
+  let aside = false;
+  let problem: string;
+  try {
+    try {
+      renameSync(live, previous);
+      aside = true;
+    } catch (error) {
+      // An overlay filesystem refuses to rename a directory of a container image's layer. Copy it, then remove it.
+      if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+      cpSync(live, previous, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
+      aside = true;
+      rmSync(live, { recursive: true });
+    }
+    renameSync(staged, live);
+    if (oldTarget !== binTarget) replaceLink(bin, binTarget);
+    const reported = defaultProbeVersion(bin, env);
+    if (reported === version) return undefined;
+    problem = `the new copy did not start from its place (it reported ${reported ?? "no version"})`;
+  } catch (error) {
+    problem = `the new copy could not be put in place (${codeOf(error)})`;
+  }
+  try {
+    if (aside) {
+      rmSync(live, { recursive: true, force: true });
+      renameSync(previous, live);
+    }
+    if (oldTarget !== undefined && linkText(bin) !== oldTarget) replaceLink(bin, oldTarget);
+    return { reason: problem, keepStaging: false };
+  } catch (error) {
+    return {
+      reason: `${problem}, and the old copy could not be put back (${codeOf(error)}). It is in ${previous}; move it to ${live}`,
+      keepStaging: true,
+    };
+  }
+}
+
+/**
+ * Install `packageName` into the global npm prefix `prefix` with `runNpm`, which must run npm for the prefix it is
+ * given and return why it failed, or undefined.
+ */
+export async function installStagedNpm(input: {
+  readonly prefix: string;
+  readonly packageName: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly runNpm: (stagingPrefix: string, env: NodeJS.ProcessEnv) => string | undefined;
+  readonly seams?: StagedInstallSeams;
+}): Promise<StagedInstallResult> {
+  const { prefix, packageName, env, runNpm } = input;
+  const seams = input.seams ?? {};
+  const live = npmPackageDir(prefix, packageName);
+  const bin = path.join(prefix, "bin", "omega");
+  const refuse = (reason: string, npmFailed = false): StagedInstallResult => ({
+    ok: false,
+    reason,
+    oldCopyKept: !keepStaging,
+    npmFailed,
+  });
+  let staging: string | undefined;
+  let keepStaging = false;
+  try {
+    staging = mkdtempSync(path.join(path.dirname(live), `.omega-update-${process.pid}-`));
+    // npm reads `<prefix>/etc/npmrc` (a registry, a proxy) by its --prefix; keep it on the real one's.
+    const npmrc = path.join(prefix, "etc", "npmrc");
+    const failed = runNpm(staging, {
+      ...(existsSync(npmrc) ? { npm_config_globalconfig: npmrc } : {}),
+      ...env,
+    });
+    if (failed !== undefined) return refuse(failed, true);
+    const staged = npmPackageDir(staging, packageName);
+    const stagedBin = path.join(staging, "bin", "omega");
+    const { name, version } = manifestOf(staged);
+    const binTarget = linkText(stagedBin);
+    if (name !== packageName || typeof version !== "string" || binTarget === undefined)
+      return refuse(`npm finished, but did not install ${packageName} with an omega command`);
+    if (version === manifestOf(live).version) return { ok: true, version, replaced: false };
+    const oldTarget = linkText(bin);
+    if (
+      oldTarget === undefined
+        ? existsSync(bin)
+        : !path.resolve(path.dirname(bin), oldTarget).startsWith(live + path.sep)
+    )
+      return refuse(`${bin} is not the link npm made for this install`);
+    const problem = await stagedCopyProblem(
+      staged,
+      stagedBin,
+      packageName,
+      version,
+      env,
+      seams.publishedSize ?? defaultPublishedSize,
+    );
+    if (problem !== undefined) return refuse(problem);
+    const previous = path.join(staging, "previous");
+    const failure = swapIn({ live, bin, staged, binTarget, previous, version, env });
+    if (failure === undefined) return { ok: true, version, replaced: true };
+    keepStaging = failure.keepStaging;
+    return refuse(failure.reason);
+  } catch (error) {
+    return refuse(`the new copy could not be prepared (${codeOf(error)})`);
+  } finally {
+    if (staging !== undefined && !keepStaging) {
+      try {
+        rmSync(staging, { recursive: true, force: true });
+      } catch {
+        // a full copy may stay behind; the installed one is not touched
+      }
+    }
+  }
+}

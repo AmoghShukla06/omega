@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { runUpdateCommand, type InstallMethod } from "./update-command.js";
 import { npmRollbackLine } from "./registry-rollback.js";
+import type { StagedInstallSeams } from "./staged-install.js";
 
 const PACKAGE = "futureagi-omega";
 const roots: string[] = [];
@@ -48,9 +49,13 @@ function fixture(prefixName = "prefix"): Fixture {
       'while [ "$#" -gt 0 ]; do if [ "$1" = "--prefix" ]; then PREFIX="$2"; fi; LAST="$1"; shift; done',
       // The restored bin reports FAKE_OMEGA_VERSION when set, otherwise the version npm was asked for.
       'VERSION="${FAKE_OMEGA_VERSION:-${LAST##*@}}"',
-      'mkdir -p "$PREFIX/bin"',
-      'printf "#!/bin/sh\\necho %s\\n" "$VERSION" > "$PREFIX/bin/omega"',
-      'chmod +x "$PREFIX/bin/omega"',
+      'ASKED="${LAST##*@}"; [ "$ASKED" = latest ] && ASKED="$VERSION"',
+      'NAME="${LAST%@*}"; PACKAGE="$PREFIX/lib/node_modules/$NAME"',
+      'mkdir -p "$PREFIX/bin" "$PACKAGE"',
+      'printf \'{"name":"%s","version":"%s"}\' "$NAME" "$ASKED" > "$PACKAGE/package.json"',
+      'printf "#!/bin/sh\\necho %s\\n" "$VERSION" > "$PACKAGE/omega.sh"',
+      'chmod +x "$PACKAGE/omega.sh"',
+      'ln -sf "../lib/node_modules/$NAME/omega.sh" "$PREFIX/bin/omega"',
       ""
     ].join("\n")
   );
@@ -67,17 +72,20 @@ function writeHistory(f: Fixture, entries: readonly { packageName: string; versi
 const method = (version: string, prefix?: string): InstallMethod => ({ kind: "npm-registry", packageName: PACKAGE, version, ...(prefix !== undefined ? { prefix } : {}) });
 
 /** `omega update` (and rollback) for the fixture's global install; the registry says 2.0.0 is the latest. */
-async function run(args: readonly string[], f: Fixture, version: string, extraEnv: NodeJS.ProcessEnv = {}): Promise<{ code: number; text: string }> {
+async function run(args: readonly string[], f: Fixture, version: string, extraEnv: NodeJS.ProcessEnv = {}, seams: StagedInstallSeams = {}): Promise<{ code: number; text: string }> {
   let text = "";
   const code = await runUpdateCommand(
     args,
     { env: { ...f.env, ...(args[0] === "rollback" ? {} : { FAKE_OMEGA_VERSION: "2.0.0" }), ...extraEnv }, stdout: { write: (value: string) => { text += value; return true; } } },
     method(version, f.prefix),
-    { registryPackageRoot: f.packageRoot, fetchLatestVersion: async () => "2.0.0" }
+    { registryPackageRoot: f.packageRoot, fetchLatestVersion: async () => "2.0.0", packageManager: { publishedSize: async () => undefined, ...seams } }
   );
   return { code, text };
 }
 
+/** npm's logged argv, with the staging directory it was given as `<staging>`; it must sit beside the package. */
+const npmArgv = (f: Fixture): string[] =>
+  readFileSync(f.log, "utf8").trimEnd().split("\n").map((arg) => arg.replace(/^(.*)\/\.omega-update-\d+-\w{6}$/u, (_, dir: string) => (dir === path.dirname(f.packageRoot) ? "<staging>" : arg)));
 const historyFiles = (f: Fixture): string[] => {
   const dir = f.home;
   return ["registry-install-history.json"].map((name) => path.join(dir, name)).filter((file) => existsSync(file));
@@ -89,8 +97,8 @@ describe("registry install: omega update records what it will replace", () => {
     const f = fixture();
     const { code, text } = await run([], f, "1.0.0");
     expect(code, text).toBe(0);
-    expect(text).toContain(`$ npm i -g --prefix ${f.prefix} ${PACKAGE}@latest`);
-    expect(readFileSync(f.log, "utf8").trimEnd().split("\n")).toEqual(["i", "-g", "--prefix", f.prefix, `${PACKAGE}@latest`]);
+    expect(npmArgv(f)).toEqual(["i", "-g", "--prefix", "<staging>", `${PACKAGE}@latest`]);
+    expect(text).toContain(`$ npm ${readFileSync(f.log, "utf8").trimEnd().split("\n").join(" ")}\n`);
     expect(text).toContain("updated omega 1.0.0 → 2.0.0");
     expect(text).toContain("`omega update rollback --yes` puts 1.0.0 back");
     expect(history(f).entries).toEqual([expect.objectContaining({ packageName: PACKAGE, version: "1.0.0", prefix: f.prefix })]);
@@ -124,7 +132,7 @@ describe("registry install: omega update rollback", () => {
     const f = await updated();
     const { code, text } = await run(["rollback", "--yes"], f, "2.0.0");
     expect(code).toBe(0);
-    expect(readFileSync(f.log, "utf8").trimEnd().split("\n")).toEqual(["i", "-g", "--prefix", f.prefix, `${PACKAGE}@1.0.0`]);
+    expect(npmArgv(f)).toEqual(["i", "-g", "--prefix", "<staging>", `${PACKAGE}@1.0.0`]);
     expect(text).toContain("1.0.0");
     // The background npm update must not put back the version the user just left.
     expect(JSON.parse(readFileSync(path.join(f.home, "update-check.json"), "utf8"))).toMatchObject({ skippedVersion: "2.0.0", installedBy: "npm" });
@@ -189,7 +197,7 @@ describe("registry install: omega update rollback", () => {
     expect(existsSync(f.log)).toBe(false);
     const done = await run(["rollback", "--yes"], f, "2.0.0");
     expect(done.code).toBe(0);
-    expect(readFileSync(f.log, "utf8").trimEnd().split("\n")).toEqual(["i", "-g", "--prefix", f.prefix, `${PACKAGE}@1.0.0`]);
+    expect(npmArgv(f)).toEqual(["i", "-g", "--prefix", "<staging>", `${PACKAGE}@1.0.0`]);
   });
 
   it("prints npm's error line with control characters escaped, never raw", async () => {

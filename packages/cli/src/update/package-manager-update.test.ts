@@ -31,7 +31,9 @@ import {
   type PackageManagerSeams,
   type PackageManagerStep,
 } from "./package-manager-update.js";
+import { writeNpmInstall } from "./npm-install.test-helper.js";
 import { cachedUpdateNotice, readUpdateCheckState } from "./start-notice.js";
+import { defaultProbeVersion } from "./staged-install.js";
 import { detectInstallMethod, maybeShowUpdateNotice } from "./update-command.js";
 
 const roots: string[] = [];
@@ -108,7 +110,7 @@ function fakeBrew(prefix: string): string {
       `printf '%s|%s|%s\\n' "$*" "\${HOMEBREW_NO_AUTO_UPDATE:-}" "\${HOMEBREW_NO_INSTALL_CLEANUP:-}" >> '${log}'`,
       'if [ "$1" = "$FAIL_ON" ]; then echo "Error: simulated" >&2; exit 7; fi',
       'if [ "$1" = "$SLOW_ON" ]; then sleep 1; fi',
-      `if [ "$1" = upgrade ]; then printf '#!/bin/sh\\necho %s\\n' "$NEW_VERSION" > '${prefix}/bin/omega'; chmod +x '${prefix}/bin/omega'; fi`,
+      `if [ "$1" = upgrade ]; then printf '#!/bin/sh\\nif [ "$1" = chat ]; then %s fi\\necho %s\\n' "\${CHAT:-:;}" "$NEW_VERSION" > '${prefix}/bin/omega'; chmod +x '${prefix}/bin/omega'; fi`,
       "",
     ].join("\n"),
   );
@@ -232,6 +234,19 @@ describe("omega update on a Homebrew install", () => {
     );
   });
 
+  it("does not call an upgrade done when the new version's chat does not load", async () => {
+    const { method, env } = brewInstall();
+    const out = capture(env);
+    const bad = { ...env, CHAT: "echo 'resolveFlag is not a function' >&2; exit 1;" };
+    expect(
+      await runPackageManagerUpdate({ args: [], io: out.io, env: bad, method, seams: latest }),
+    ).toBe(1);
+    expect(out.text()).toContain(
+      "✗ Homebrew installed omega 1.4.0, but its chat does not start (resolveFlag is not a function).",
+    );
+    expect(out.text()).toContain("brew reinstall future-agi/tap/omega");
+    expect(out.text()).not.toContain("✓");
+  });
   it("waits for a running background update instead of running brew beside it", async () => {
     const { log, method, env } = brewInstall();
     mkdirSync(autoUpdateLockPath(env), { recursive: true });
@@ -375,12 +390,7 @@ describe("the launch refresh on a global npm install", () => {
   } {
     const root = scratch();
     const prefix = path.join(root, "prefix");
-    const pkg = path.join(prefix, "lib", "node_modules", "@future-agi", "omega");
-    mkdirSync(pkg, { recursive: true });
-    writeFileSync(
-      path.join(pkg, "package.json"),
-      JSON.stringify({ name: "@future-agi/omega", version: "1.0.1" }),
-    );
+    writeNpmInstall(prefix, "1.0.1");
     return {
       root,
       prefix,
@@ -394,12 +404,13 @@ describe("the launch refresh on a global npm install", () => {
   ): PackageManagerSeams {
     return {
       fetchLatestVersion: async () => "1.4.0",
+      publishedSize: async () => undefined,
       runStep: (step, output) => {
         steps.push(step);
+        if (step.tool === "npm") writeNpmInstall(step.prefix, "1.4.0");
         if (typeof output === "object") writeFileSync(output.fd, "added 1 package\n");
         return { status: 0 };
       },
-      probeVersion: () => "1.4.0",
       waitForLauncherExit: async () => true,
       otherInstallProcesses: () => [],
       platform: "linux",
@@ -422,6 +433,7 @@ describe("the launch refresh on a global npm install", () => {
         order.push("npm");
         expect(existsSync(autoUpdateLockPath(env))).toBe(true);
         steps.push(step);
+        if (step.tool === "npm") writeNpmInstall(step.prefix, "1.4.0");
         if (typeof output === "object") writeFileSync(output.fd, "added 1 package\n");
         return { status: 0 };
       },
@@ -437,7 +449,15 @@ describe("the launch refresh on a global npm install", () => {
     ).toBe(0);
     expect(waited).toBe(true);
     expect(order).toEqual(["wait", "npm"]);
-    expect(steps).toEqual([{ tool: "npm", prefix, packageName: "@future-agi/omega" }]);
+    const scope = path.join(prefix, "lib", "node_modules", "@future-agi");
+    expect(steps).toEqual([
+      {
+        tool: "npm",
+        prefix: expect.stringMatching(/\/\.omega-update-\d+-\w{6}$/u),
+        packageName: "@future-agi/omega",
+      },
+    ]);
+    expect(steps.map((step) => step.tool === "npm" && path.dirname(step.prefix))).toEqual([scope]);
     expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toBe(
       "added 1 package\n",
     );
@@ -722,6 +742,55 @@ describe("the launch refresh on a global npm install", () => {
   });
 });
 
+describe("an update that cannot be completed on a global npm install", () => {
+  function install(): { prefix: string; method: PackageManagerInstall; env: NodeJS.ProcessEnv } {
+    const root = scratch();
+    const prefix = path.join(root, "prefix");
+    writeNpmInstall(prefix, "1.0.1");
+    writeFileSync(path.join(prefix, "lib/node_modules/@future-agi/omega/chunk"), "x".repeat(2 ** 20));
+    return {
+      prefix,
+      method: { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.1", prefix },
+      env: { OMEGA_HOME: path.join(root, "home"), PATH: process.env["PATH"] },
+    };
+  }
+  const cases: readonly { name: string; chat?: string; seams: PackageManagerSeams; reason: RegExp }[] = [
+    {
+      name: "a new version whose chat does not load",
+      chat: "echo 'resolveFlag is not a function' >&2; exit 1",
+      seams: {},
+      reason: /the new copy starts, but its chat does not start \(resolveFlag is not a function\)/u,
+    },
+    {
+      name: "a failing npm",
+      seams: { runStep: () => ({ status: 228 }) },
+      reason: /npm failed \(exit 228\)/u,
+    },
+  ];
+  it.each(cases)("$name: omega update says why, exits 1, and the old command works", async (c) => {
+    const { prefix, method, env } = install();
+    const out = capture(env);
+    const code = await runPackageManagerUpdate({ args: ["--yes"], io: out.io, env, method, seams: seamsOf(c) });
+    expect(code).toBe(1);
+    expect(out.text()).toMatch(new RegExp(`✗ not updated: ${c.reason.source}\\.\\n`, "u"));
+    expect(out.text()).toContain("omega 1.0.1 is still installed; nothing about it changed.");
+    expect(out.text()).not.toContain("✓");
+    expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), env)).toBe("1.0.1");
+  });
+  function seamsOf(c: (typeof cases)[number]): PackageManagerSeams {
+    return {
+      fetchLatestVersion: async () => "1.4.0",
+      publishedSize: async () => undefined,
+      platform: "linux",
+      runStep: (step) => {
+        if (step.tool === "npm")
+          writeNpmInstall(step.prefix, "1.4.0", c.chat === undefined ? {} : { chat: c.chat });
+        return { status: 0 };
+      },
+      ...c.seams,
+    };
+  }
+});
 describe("the chat-launch refresh for package-manager installs", () => {
   const brew: PackageManagerInstall = {
     kind: "homebrew",
