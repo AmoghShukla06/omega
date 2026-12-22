@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "ink-testing-library";
 import { buildTrustCeremony } from "../directory-trust.js";
@@ -47,6 +50,27 @@ describe("settled turn feedback", () => {
     const links = answerLinks("https://example.org/news. `src/index.ts` ../core/package.json missing.json", fileURLToPath(new URL("../../../", import.meta.url)));
     expect(links.map(link => link.label)).toEqual(["https://example.org/news", "src/index.ts"]);
     expect(links[1]?.href).toMatch(/^file:/u);
+  });
+  it("resolves quoted paths with spaces and home-relative paths without leaving the workspace", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-links-home-"));
+    const workspace = path.join(home, "project");
+    mkdirSync(path.join(workspace, "docs"), { recursive: true });
+    writeFileSync(path.join(workspace, "docs", "My Report.pdf"), "report");
+    writeFileSync(path.join(workspace, "notes.md"), "notes");
+    try {
+      const links = answerLinks(
+        'See `docs/My Report.pdf`, "~/project/notes.md", and `~/outside.txt`.',
+        workspace,
+        home
+      );
+      expect(links.map(link => link.label)).toEqual(["docs/My Report.pdf", "~/project/notes.md"]);
+      expect(links.map(link => decodeURIComponent(new URL(link.href).pathname))).toEqual([
+        path.join(workspace, "docs", "My Report.pdf"),
+        path.join(workspace, "notes.md")
+      ]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
   it("recognizes wrapped stream stalls without printing payloads", () => {
     const cause = Object.assign(new Error("private detail"), { code: "MODEL_STREAM_STALLED" });

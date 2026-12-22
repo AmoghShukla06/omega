@@ -16,6 +16,8 @@ import { parseMouseEvent } from "../mouse.js";
 export type ProcessPanelKeyAction =
   | { readonly kind: "move"; readonly delta: -1 | 1 }
   | { readonly kind: "close" }
+  /** Follow the selected background lane without affecting the foreground turn. */
+  | { readonly kind: "followSelected" }
   /** W2-05 — act on the SELECTED row only (scheduled → cancel, task → cancel, shell → kill its tree). */
   | { readonly kind: "cancelSelected" }
   | { readonly kind: "noop" };
@@ -24,6 +26,7 @@ interface ProcessPanelKey {
   readonly upArrow?: boolean;
   readonly downArrow?: boolean;
   readonly escape?: boolean;
+  readonly return?: boolean;
   readonly ctrl?: boolean;
   readonly meta?: boolean;
 }
@@ -44,6 +47,7 @@ export function processPanelKeyAction(input: string, key: ProcessPanelKey): Proc
   if (key.escape === true || (key.ctrl === true && input === "c")) { return { kind: "close" }; }
   if (key.upArrow === true) { return { kind: "move", delta: -1 }; }
   if (key.downArrow === true) { return { kind: "move", delta: 1 }; }
+  if (key.return === true) { return { kind: "followSelected" }; }
   if (key.ctrl !== true && key.meta !== true && (input === "k" || input === "c")) {
     return { kind: "cancelSelected" };
   }
@@ -90,15 +94,20 @@ function ProcessRow({
   // long label/detail then CLIPS at the row width instead of wrapping the fixed-width prefix columns onto a
   // second line and breaking the column alignment.
   return (
-    <Text wrap="truncate-end">
-      <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
-      <Text color={statusColor(theme, proc.status)}>{`${statusGlyph(proc.status)} `}</Text>
-      <Text color={theme.muted}>{`[${kindTag(proc.kind)}] `}</Text>
-      <Text color={selected ? theme.accentBright : theme.text} bold={selected} inverse={selected}>
-        {proc.label.replace(/\s+/gu, " ").trim()}
+    <Box flexDirection="column">
+      <Text wrap="truncate-end">
+        <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
+        <Text color={statusColor(theme, proc.status)}>{`${statusGlyph(proc.status)} `}</Text>
+        <Text color={theme.muted}>{`[${kindTag(proc.kind)}] `}</Text>
+        <Text color={selected ? theme.accentBright : theme.text} bold={selected} inverse={selected}>
+          {proc.label.replace(/\s+/gu, " ").trim()}
+        </Text>
+        {proc.detail !== undefined ? <Text color={theme.dim}>{`  · ${proc.detail.replace(/\s+/gu, " ").trim()}`}</Text> : null}
       </Text>
-      {proc.detail !== undefined ? <Text color={theme.dim}>{`  · ${proc.detail.replace(/\s+/gu, " ").trim()}`}</Text> : null}
-    </Text>
+      {selected && proc.output !== undefined && proc.output.trim().length > 0 ? (
+        <Text color={theme.dim} wrap="truncate-end">{`    ↳ ${proc.output.replace(/\s+/gu, " ").trim()}`}</Text>
+      ) : null}
+    </Box>
   );
 }
 
@@ -147,7 +156,7 @@ export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: 
       </Box>
       {processes.length > 0 && onCancel !== undefined ? (
         <Box marginTop={1}>
-          <Text color={theme.dim}>{"↑/↓ select · k cancel · esc close"}</Text>
+          <Text color={theme.dim}>{"↑/↓ select · enter follow · k cancel · esc close"}</Text>
         </Box>
       ) : onKey !== undefined ? (
         <Box marginTop={1}>

@@ -19,10 +19,10 @@
       "packages/core/src/harness-os/process-queue/postgres-store.ts:21-98": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "62f741c991b5" }],
       "packages/core/src/harness-os/process-queue/queue.ts:1-27": [{ "text": "/**", "sha": "7820883f5152" }],
       "packages/core/src/harness-os/process-queue/queue.ts:151-181": [{ "text": "}", "sha": "1ad36ab7c30a" }, { "text": "}", "sha": "1ad36ab7c30a" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:255-297": [{ "text": "applyEvent(record);", "sha": "10765f138451" }],
       "packages/core/src/harness-os/process-queue/queue.ts:299-424": [{ "text": "};", "sha": "5982abcfb0c0" }],
       "packages/core/src/harness-os/process-queue/queue.ts:378-426": [{ "text": "/** Resolve the operation instant: explicit `now` (validated) or the injected clock. */", "sha": "dc64a9675627" }],
       "packages/core/src/harness-os/process-queue/queue.ts:446-479": [{ "text": "return { item: existing, deduped: true }; // a read: no event, no second effect", "sha": "dcf6863b767a" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:471-536": [{ "text": "lease(workerId: string, leaseOptions?: WorkQueueLeaseOptions): LeasedWork | undefined {", "sha": "f559dbda7b29" }],
       "packages/core/src/harness-os/process-queue/queue.ts:55-97": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "e1f74d55870a" }],
       "packages/core/src/harness-os/process-queue/queue.ts:621-653": [{ "text": "getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined {", "sha": "fab2e1c5347a" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:1-24": [{ "text": "/**", "sha": "aff3602c8ccd" }],
@@ -33,10 +33,10 @@
       "packages/core/src/harness-os/process-queue/types.ts:272-349": [{ "text": "export interface WorkQueueEventStore {", "sha": "80c17366c410" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:665-684": [{ "text": "const workQueueEventStore: WorkQueueEventStore | undefined =", "sha": "9adfad76b82e" }],
       "packages/core/src/harness-os/runtime/persistence.ts:228-246": [{ "text": "export function readJsonlSync<T>(filePath: string): JsonlLoadResult<T> {", "sha": "0f97ca1a65b9" }],
-      "packages/core/src/runs.ts:1299-1321": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "ffa67aba5e4b" }],
-      "packages/core/src/runs.ts:1724-1769": [{ "text": "}", "sha": "7ce7d79e693b" }, { "text": "}", "sha": "7ce7d79e693b" }],
-      "packages/core/src/runs.ts:2180-2199": [{ "text": "durableTaskEpochId: action.epochId,", "sha": "80bc6a6750ef" }],
-      "packages/core/src/runs.ts:487-501": [{ "text": "/** Options for `new DurableRunDueTaskScheduler(...)`. */", "sha": "1339f62a138f" }]
+      "packages/core/src/runs.ts:1301-1323": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "ffa67aba5e4b" }],
+      "packages/core/src/runs.ts:1736-1781": [{ "text": "}", "sha": "7ce7d79e693b" }, { "text": "}", "sha": "7ce7d79e693b" }],
+      "packages/core/src/runs.ts:2192-2211": [{ "text": "durableTaskEpochId: action.epochId,", "sha": "80bc6a6750ef" }],
+      "packages/core/src/runs.ts:489-503": [{ "text": "/** Options for `new DurableRunDueTaskScheduler(...)`. */", "sha": "1339f62a138f" }]
     }
   }
 }

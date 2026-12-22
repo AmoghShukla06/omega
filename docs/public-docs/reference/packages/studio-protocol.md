@@ -16,8 +16,8 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 787 |
-| `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 485 |
+| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 788 |
+| `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 486 |
 | `@omega/studio-protocol/zone` | No module comment. | `packages/studio-protocol/src/run-analytics-zone.ts` | `packages/studio-protocol/dist/run-analytics-zone.js` | 6 |
 | `@omega/studio-protocol/testing` | `@omega/studio-protocol/testing`: helpers for tests of Studio's views, never imported by the page or the server. | `packages/studio-protocol/src/testing/index.ts` | `packages/studio-protocol/dist/testing/index.js` | 4 |
 
@@ -321,6 +321,7 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `STUDIO_SHARED_RUN_PATH` | const | The route template of the one unauthenticated Studio route. | `packages/studio-protocol/src/run-share.ts` |
 | `STUDIO_SOCIETY_CONTROL_ACTIONS` | const | The actions a society control route takes: member actions, then the swarm's hold and release. | `packages/studio-protocol/src/society-control.ts` |
 | `STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS` | const | The longest steer note, in characters. | `packages/studio-protocol/src/society-control.ts` |
+| `STUDIO_SOCIETY_CONTROL_SOCIETY_MAX_CHARS` | const | The longest society name a member action takes, in characters. | `packages/studio-protocol/src/society-control.ts` |
 | `STUDIO_SOCIETY_ENTRY_KIND` | const | — | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_EVENT_NAME` | const | The name society frames carry in the `custom` stream mode. | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_FRAME_TYPES` | const | — | `packages/studio-protocol/src/society.ts` |
@@ -1013,6 +1014,7 @@ npm install @future-agi/omega-studio-protocol@1.8.2
 | `STUDIO_SHARED_RUN_PATH` | const | The route template of the one unauthenticated Studio route. | `packages/studio-protocol/src/run-share.ts` |
 | `STUDIO_SOCIETY_CONTROL_ACTIONS` | const | The actions a society control route takes: member actions, then the swarm's hold and release. | `packages/studio-protocol/src/society-control.ts` |
 | `STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS` | const | The longest steer note, in characters. | `packages/studio-protocol/src/society-control.ts` |
+| `STUDIO_SOCIETY_CONTROL_SOCIETY_MAX_CHARS` | const | The longest society name a member action takes, in characters. | `packages/studio-protocol/src/society-control.ts` |
 | `STUDIO_SOCIETY_ENTRY_KIND` | const | — | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_EVENT_NAME` | const | The name society frames carry in the `custom` stream mode. | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_FRAME_TYPES` | const | — | `packages/studio-protocol/src/society.ts` |

@@ -459,7 +459,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`decodeEchoBody` sets `platform` to `echo` (`packages/gateway/src/adapters/echo.ts:16`, `packages/gateway/src/adapters/echo.ts:42-44`). The session key starts with the platform (`packages/gateway/src/session-key.ts:26-27`), and so does the dedupe key (`packages/gateway/src/runner.ts:148-149`). A pairing gate allows every platform in `allowPlatforms`, none by default, without pairing (`packages/gateway/src/gate.ts:77-88`).
+`decodeEchoBody` sets `platform` to `echo` (`packages/gateway/src/adapters/echo.ts:16`, `packages/gateway/src/adapters/echo.ts:42-44`). The session key starts with the platform (`packages/gateway/src/session-key.ts:26-27`), and so does the dedupe key (`packages/gateway/src/runner.ts:183-184`). A pairing gate allows every platform in `allowPlatforms`, none by default, without pairing (`packages/gateway/src/gate.ts:77-88`).
 
 </details>
 

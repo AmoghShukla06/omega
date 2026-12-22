@@ -93,7 +93,7 @@ describe("rank 15 native absence contract, composed after rank 30", () => {
     await withWorkspace(async (f) => {
       await absent(join(f.root, "new.txt"));
       expect(await f.run([create("new.txt", "created\n")])).toEqual({
-        ok: true, committed: ["new.txt"], atomic: false
+        ok: true, committed: ["new.txt"], atomic: true
       });
       expect(await f.read("new.txt")).toBe("created\n");
       expect(f.writes).toHaveBeenCalledTimes(1);
@@ -106,7 +106,7 @@ describe("rank 15 native absence contract, composed after rank 30", () => {
     await withWorkspace(async (f) => {
       await absent(join(f.root, "new.txt"));
       expect(await f.run([update("a.txt", "a", "A"), create("new.txt", "new\n")])).toEqual({
-        ok: true, committed: ["a.txt", "new.txt"], atomic: false
+        ok: true, committed: ["a.txt", "new.txt"], atomic: true
       });
       expect(await f.read("a.txt")).toBe("A\n");
       expect(await f.read("new.txt")).toBe("new\n");
@@ -119,7 +119,7 @@ describe("rank 15 native absence contract, composed after rank 30", () => {
   it("N04 create then update uses the native absence check once and persists the overlay", async () => {
     await withWorkspace(async (f) => {
       expect(await f.run([create("new.txt", "v1\n"), update("new.txt", "v1", "v2")])).toEqual({
-        ok: true, committed: ["new.txt"], atomic: false
+        ok: true, committed: ["new.txt"], atomic: true
       });
       expect(await f.read("new.txt")).toBe("v2\n");
       expect(f.byteReads).toHaveBeenCalledTimes(1);
@@ -247,16 +247,33 @@ describe("rank 15 native absence contract, composed after rank 30", () => {
     });
   });
 
-  it("N15 a native write-policy failure reports the acknowledged prefix without rollback", async () => {
+  it("N15 a native write-policy failure rolls back the committed prefix", async () => {
     await withWorkspace(async (f) => {
       expect(await f.run([update("a.txt", "a", "A"), update("b.txt", "b", "B")])).toMatchObject({
-        ok: false, phase: "apply", committed: ["a.txt"], failedPath: "b.txt",
-        failedWriteMayHaveChanged: true, error: expect.stringContaining("forbids write of read-only path")
+        ok: false, phase: "apply", committed: [], attempted: ["a.txt"], failedPath: "b.txt",
+        rolledBack: true, rollback: "rolled back", failedWriteMayHaveChanged: false,
+        error: expect.stringContaining("rolled back")
       });
-      expect(f.writes.mock.calls).toEqual([["a.txt", "A\n"], ["b.txt", "B\n"]]);
-      expect(await f.read("a.txt")).toBe("A\n");
+      expect(f.writes.mock.calls).toEqual([["a.txt", "A\n"], ["b.txt", "B\n"], ["a.txt", "a\n"]]);
+      expect(await f.read("a.txt")).toBe("a\n");
       expect(await f.read("b.txt")).toBe("b\n");
     }, { antiLeak: { readOnlyPaths: ["b.txt"] } });
+  });
+
+  it("N16 a write failure on the second file restores the first file", async () => {
+    await withWorkspace(async (f) => {
+      f.writes
+        .mockImplementationOnce(async (path, content) => { await writeFile(join(f.root, path), content, "utf8"); })
+        .mockImplementationOnce(async () => { throw new Error("simulated disk failure"); });
+      expect(await f.run([update("a.txt", "a", "A"), update("b.txt", "b", "B")])).toMatchObject({
+        ok: false, phase: "apply", committed: [], attempted: ["a.txt"], failedPath: "b.txt",
+        rolledBack: true, rollback: "rolled back", failedWriteMayHaveChanged: false,
+        error: expect.stringContaining("simulated disk failure")
+      });
+      expect(f.writes.mock.calls).toEqual([["a.txt", "A\n"], ["b.txt", "B\n"], ["a.txt", "a\n"]]);
+      expect(await f.read("a.txt")).toBe("a\n");
+      expect(await f.read("b.txt")).toBe("b\n");
+    });
   });
 
   it("N16 an outside-root missing target through a directory symlink fails preflight without writes", async () => {

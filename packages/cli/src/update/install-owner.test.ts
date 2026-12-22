@@ -235,3 +235,51 @@ describe("apply-bundle-swap.sh: the sha256 proves the bytes, so the swap also pr
     onlyTheInstall(pkg);
   });
 });
+
+describe("apply-bundle-swap.sh: Node's own warnings are not a verdict on the artifact", () => {
+  /** An environment in which every Node process warns on stderr, in Node's words and in others. */
+  const noisy = (root: string): NodeJS.ProcessEnv => {
+    const file = path.join(root, "noise.cjs");
+    writeFileSync(file, 'process.emitWarning("this feature is experimental"); process.stderr.write("another line on stderr\\n");\n');
+    return { ...process.env, NODE_OPTIONS: `--require ${file}` };
+  };
+  const swap = (root: string, tarball: string, pkg: string) =>
+    spawnSync("sh", [SWAP_SCRIPT, tarball, pkg, "0.0.2"], { encoding: "utf8", env: noisy(root) });
+  const runs = (pkg: string) => execFileSync(process.execPath, [path.join(pkg, "omega-launch.cjs"), "--version"], { encoding: "utf8" }).trim();
+
+  it("installs a good artifact", () => {
+    const root = scratch();
+    const pkg = installShLayout(root, "0.0.1");
+    const result = swap(root, bundleTarball(root, "0.0.2"), pkg);
+    expect(result.status, result.stderr).toBe(0);
+    expect(runs(pkg)).toBe("0.0.2");
+  });
+
+  const damaged: readonly (readonly [string, (root: string) => string, string])[] = [
+    ["a missing file", (root) => bundleTarball(root, "0.0.2", { without: "held-name-guard.cjs" }), "refusing to install omega-cli-0.0.2.tgz: it has no held-name-guard.cjs"],
+    ["two problems", (root) => bundleTarball(root, "0.0.2", { without: "held-name-guard.cjs", binNotExecutable: true }), "omega-launch.cjs is not executable (mode 644); it has no held-name-guard.cjs"],
+    ["code of another version", (root) => bundleTarball(root, "0.0.2", { reports: "0.0.1" }), "it reports version 0.0.1, not 0.0.2"],
+    ["an unreadable manifest", (root) => repacked(root, (dir) => writeFileSync(path.join(dir, "package.json"), "{")), "could not read the extracted artifact's package.json"],
+    ["code that does not start", (root) => repacked(root, (dir) => writeFileSync(path.join(dir, "omega-launch.cjs"), "throw new Error('broken');\n")), "staged build failed its --version smoke check"],
+    ["a cut-off download", (root) => { const tarball = bundleTarball(root, "0.0.2"); writeFileSync(tarball, readFileSync(tarball).subarray(0, 200)); return tarball; }, "could not extract"]
+  ];
+  it.each(damaged)("refuses %s, says why, and leaves the old version working", (_what, make, reason) => {
+    const root = scratch();
+    const pkg = installShLayout(root, "0.0.1");
+    const result = swap(root, make(root), pkg);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(reason);
+    expect(runs(pkg)).toBe("0.0.1");
+    expect(readdirSync(path.dirname(pkg))).toEqual(["cli"]);
+  });
+});
+
+/** A 0.0.2 tarball with one more change to its files. */
+function repacked(root: string, change: (dir: string) => void): string {
+  const stage = mkdtempSync(path.join(root, "damaged-"));
+  writeBundle(path.join(stage, "package"), "0.0.2");
+  change(path.join(stage, "package"));
+  const tarball = path.join(stage, "omega-cli-0.0.2.tgz");
+  execFileSync("tar", ["-czf", tarball, "-C", stage, "package"]);
+  return tarball;
+}
