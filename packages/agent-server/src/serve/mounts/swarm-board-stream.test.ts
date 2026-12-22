@@ -147,12 +147,12 @@ describe("swarm board stream", () => {
     expect(plain(viewer.snapshot())).toEqual(plain(fold(events).snapshot()));
   });
 
-  it("resumes after Last-Event-ID over SSE with no gap, also after a summary viewer coalesced a delta", async () => {
+  it("resumes a member view after Last-Event-ID over SSE with no gap", async () => {
     const { hub, mount, close } = createSwarmMount({ ownerId: "server-a" });
     hub.createSwarm("alpha", "swarm-token");
-    const subscription = hub.subscribeEvents("alpha", { kind: "summary" });
+    const subscription = hub.subscribeEvents("alpha", { kind: "member", id: "member-1" });
     await subscription.next();
-    const sent: SocietyTreeStreamEvent[] = [];
+    const mine: SocietyTreeStreamEvent[] = [];
     const progress = (member: string, text: string) => {
       const event = hub.createEvent({
         swarmId: "alpha",
@@ -162,36 +162,125 @@ describe("swarm board stream", () => {
         metadata: { memberId: member, text },
       });
       hub.appendEvent("alpha", event);
-      sent.push(event);
+      if (member === "member-1") mine.push(event);
     };
-    progress("member-1", "one");
-    progress("member-2", "two");
-    progress("member-3", "three");
-    progress("member-1", "four");
-    // member-1's first delta was replaced by its newer one at the tail, so ids still rise.
+    for (let step = 0; step < 6; step += 1) {
+      progress("member-1", `mine ${step}`);
+      progress("member-2", `other ${step}`);
+    }
     const first = await subscription.next();
-    expect(first?.id).toBe("run-1:1");
+    expect(first?.id).toBe(`run-1:${mine[0]!.sequence}`);
     subscription.close();
 
     const response = sseResponse();
-    const request = getContext(
-      "/swarm/v1/swarms/alpha/events",
-      "view=summary",
-      { authorization: "Bearer swarm-token", "last-event-id": first!.id! },
-      response,
+    const serving = mount.handle(
+      getContext(
+        "/swarm/v1/swarms/alpha/events",
+        "view=member:member-1",
+        { authorization: "Bearer swarm-token", "last-event-id": first!.id! },
+        response,
+      ),
     );
-    const serving = mount.handle(request);
-    await until(() => response.frames().length >= 2);
-    progress("member-4", "five");
-    await until(() => response.frames().length >= 3);
+    await until(() => response.frames().length >= 5);
+    progress("member-1", "after reconnect");
+    await until(() => response.frames().length >= 6);
     response.emit("close");
     await serving;
     expect(response.status).toBe(200);
-    expect(response.frames().map((frame) => frame.id)).toEqual(["run-1:2", "run-1:3", "run-1:4"]);
-    expect(
-      response.frames().map((frame) => (frame.data as SocietyTreeStreamEvent).sequence),
-    ).toEqual(sent.slice(2).map((event) => event.sequence));
+    expect(response.frames().map((frame) => frame.id)).toEqual(
+      mine.slice(1).map((event) => `run-1:${event.sequence}`),
+    );
+    expect(response.frames().map((frame) => frame.data)).toEqual(plain(mine.slice(1)));
     close();
+  });
+
+  it("resumes a summary viewer that coalesced deltas from a snapshot, so no spend goes missing", async () => {
+    const { hub, mount, close } = createSwarmMount({ ownerId: "server-a" });
+    hub.createSwarm("alpha", "swarm-token");
+    const events: SocietyTreeStreamEvent[] = [];
+    const progress = (member: string, tokensDelta: number) => {
+      const event = hub.createEvent({
+        swarmId: "alpha",
+        runId: "run-1",
+        kind: "agent.task.progress",
+        nodeId: "squad-1",
+        metadata: { memberId: member, text: `${member} +${tokensDelta}`, tokensDelta },
+      });
+      hub.appendEvent("alpha", event);
+      events.push(event);
+    };
+    const viewer = freshModel();
+    const subscription = hub.subscribeEvents("alpha", { kind: "summary" });
+    foldSwarmBoardFrame(viewer, plain(await subscription.next()) as SwarmBoardFrame);
+    progress("member-1", 7);
+    progress("member-2", 1);
+    progress("member-3", 1);
+    progress("member-1", 5);
+    // member-1's first delta now rides in its newer frame at the tail, so the first frame is member-2's.
+    const first = await subscription.next();
+    expect(first?.id).toBe("run-1:1");
+    foldSwarmBoardFrame(viewer, plain(first) as SwarmBoardFrame);
+    subscription.close();
+
+    const response = sseResponse();
+    const serving = mount.handle(
+      getContext(
+        "/swarm/v1/swarms/alpha/events",
+        "view=summary",
+        { authorization: "Bearer swarm-token", "last-event-id": first!.id! },
+        response,
+      ),
+    );
+    await until(() => response.frames().length >= 2);
+    response.emit("close");
+    await serving;
+    expect(response.frames().map((frame) => frame.event)).toEqual(["resync", "snapshot"]);
+    for (const frame of response.frames()) foldSwarmBoardFrame(viewer, frame);
+    expect(plain(viewer.snapshot())).toEqual(plain(fold(events).snapshot()));
+    expect(viewer.view().totals.tokens).toBe(14);
+    close();
+  });
+
+  it("keeps every field and all spend when a live summary viewer coalesces deltas", async () => {
+    vi.useFakeTimers({ now: 2_000_000 });
+    const store = createSwarmBoardStore({ now: clock });
+    const events: SocietyTreeStreamEvent[] = [];
+    const subscription = store.subscribe("alpha", { kind: "summary" });
+    const viewer = freshModel();
+    foldSwarmBoardFrame(viewer, plain(await subscription.next()) as SwarmBoardFrame);
+    const members = Array.from({ length: 60 }, (_, index) => `member-${index}`);
+    for (const member of members) emit(store, events, "agent.task.delegated", member);
+    for (let round = 0; round < 5; round += 1)
+      for (const member of members)
+        emit(store, events, "agent.task.progress", member, {
+          text: `round ${round}`,
+          tokensDelta: 2,
+          usdDelta: 0.5,
+          ...(round === 0 ? { placement: "docker", attempt: 1 } : {}),
+        });
+    const frames: string[] = [];
+    const reading = (async () => {
+      for (let count = 0; count < 120; count += 1) {
+        const frame = (await subscription.next())!;
+        frames.push(frame.event);
+        foldSwarmBoardFrame(viewer, plain(frame) as SwarmBoardFrame);
+      }
+    })();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await reading;
+    subscription.close();
+    store.close();
+    expect(frames).not.toContain("resync");
+    expect(frames.filter((frame) => frame === "agent.task.progress")).toHaveLength(60);
+    const rows = (model: SocietyBoardModel) =>
+      model.view().rows.map(({ lines: _lines, ...row }) => row);
+    expect(rows(viewer)).toEqual(rows(fold(events)));
+    expect(viewer.view().rows[0]).toMatchObject({
+      placement: "docker",
+      attempt: 1,
+      spend: { tokens: 10, usd: 2.5 },
+    });
+    expect(viewer.view().totals).toEqual(fold(events).view().totals);
   });
 
   it("starts from a fresh snapshot when Last-Event-ID has left the ring", async () => {
@@ -234,11 +323,20 @@ describe("swarm board stream", () => {
       };
     };
     const first = await query("squad=squad-a&status=running&limit=2");
-    expect(first.members?.map((member) => member.id)).toEqual(["member-0", "member-1"]);
+    expect(first.members?.map((member) => member.id)).toEqual([
+      "squad-a/member-0",
+      "squad-a/member-1",
+    ]);
     expect(first).toMatchObject({ total: 3, nextCursor: "2" });
     const second = await query("squad=squad-a&status=running&limit=2&cursor=2");
-    expect(second).toMatchObject({ members: [{ id: "member-2" }], total: 3, nextCursor: null });
-    expect((await query("q=member-4")).members?.map((member) => member.id)).toEqual(["member-4"]);
+    expect(second).toMatchObject({
+      members: [{ id: "squad-a/member-2" }],
+      total: 3,
+      nextCursor: null,
+    });
+    expect((await query("q=member-4")).members?.map((member) => member.id)).toEqual([
+      "squad-b/member-4",
+    ]);
     expect((await query("limit=500")).error?.code).toBe("invalid_request");
     expect((await query("status=bogus")).error?.code).toBe("invalid_request");
     const denied = getContext("/swarm/v1/swarms/alpha/members", "", {
@@ -265,7 +363,9 @@ describe("swarm board stream", () => {
         payload: { id },
       });
     const status = (id: string) =>
-      hub.queryMembers("alpha", { q: id }).members.find((member) => member.id === id);
+      hub
+        .queryMembers("alpha", { q: id })
+        .members.find((member) => member.id === `squad-a/${id}`);
     const a = (await hub.lease({ swarmId: "alpha", workerId: "worker-1", waitMs: 0 }))!;
     expect(status("task-a")).toMatchObject({ status: "running", placement: "remote" });
     expect(

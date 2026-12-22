@@ -331,6 +331,11 @@ function decodeItem(item: WorkQueueItem): {
   };
 }
 
+/** A board member is one node's subtask: subtask ids repeat across nodes, so the node is part of the id. */
+function memberOf(meta: SwarmMeta): string {
+  return `${meta.nodeId}/${meta.subtaskId}`;
+}
+
 function publicItem(item: WorkQueueItem): SwarmWorkItem {
   const { meta, payload } = decodeItem(item);
   return {
@@ -636,7 +641,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       assertOwned(id, shard, fence);
       if (!result.deduped)
         boardEvent(id, "agent.task.delegated", nodeId, {
-          memberId: subtaskId,
+          memberId: `${nodeId}/${subtaskId}`,
           taskId: result.item.idempotencyKey,
           objective: kind,
           ...(labels.role === undefined ? {} : { role: labels.role }),
@@ -672,7 +677,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           if (lease !== undefined) {
             const { meta } = decodeItem(lease.item);
             boardEvent(id, "agent.task.progress", meta.nodeId, {
-              memberId: meta.subtaskId,
+              memberId: memberOf(meta),
               taskId: lease.item.idempotencyKey,
               attempt: lease.item.attempts,
               placement: request.labels?.placement ?? "remote",
@@ -729,7 +734,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       progressByLease.delete(input.leaseId);
       // The result stays in the queue; the board row only records the outcome.
       boardEvent(id, "agent.task.completed", meta.nodeId, {
-        memberId: meta.subtaskId,
+        memberId: memberOf(meta),
         taskId: leased.idempotencyKey,
         ok: true,
       });
@@ -763,14 +768,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       // A retried attempt is still running work; only a settled failure fails the member.
       if (failed.state === "queued")
         boardEvent(id, "agent.task.progress", meta.nodeId, {
-          memberId: meta.subtaskId,
+          memberId: memberOf(meta),
           taskId: leased.idempotencyKey,
           attempt: failed.attempts,
           text: `retrying: ${line}`,
         });
       else
         boardEvent(id, "agent.task.completed", meta.nodeId, {
-          memberId: meta.subtaskId,
+          memberId: memberOf(meta),
           taskId: leased.idempotencyKey,
           ok: false,
           summary: line,
@@ -838,7 +843,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
             ? `using ${input.toolName.slice(0, 64)}`
             : undefined;
       boardEvent(id, "agent.task.progress", meta.nodeId, {
-        memberId: meta.subtaskId,
+        memberId: memberOf(meta),
         taskId: leased.idempotencyKey,
         ...(line === undefined ? {} : { text: line }),
         ...(delta > 0 ? { tokensDelta: delta } : {}),

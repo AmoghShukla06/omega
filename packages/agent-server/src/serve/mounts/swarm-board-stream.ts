@@ -159,13 +159,13 @@ function firstNumber(metadata: JsonObject, keys: readonly string[]): number | un
   return undefined;
 }
 
-/** Folds a superseded progress delta into the newer one, so coalescing never loses spend. */
+/** Folds a superseded progress delta into the newer one, so coalescing never loses a field or spend. */
 function mergeProgress(
   older: SocietyTreeStreamEvent,
   newer: SocietyTreeStreamEvent,
 ): SocietyTreeStreamEvent {
   const before = older.metadata ?? {};
-  const metadata: Record<string, unknown> = { ...newer.metadata };
+  const metadata: Record<string, unknown> = { ...before, ...newer.metadata };
   for (const [keys, total] of [
     [TOKEN_KEYS, "tokensDelta"],
     [USD_KEYS, "usdDelta"],
@@ -495,7 +495,9 @@ export function createSwarmBoardStore(options: SwarmBoardStoreOptions = {}): Swa
       } else {
         const backlog = state.ring.after(after);
         // An id that has left the ring (or was never issued) cannot resume without a gap: start from a snapshot.
-        if (backlog === undefined) subscriber.resyncNow();
+        // A summary viewer's ids skip the deltas it coalesced, so it replays only when it already holds the newest.
+        if (backlog === undefined || (view.kind === "summary" && backlog.length > 0))
+          subscriber.resyncNow();
         else subscriber.open(backlog);
       }
       state.subscribers.add(subscriber);
