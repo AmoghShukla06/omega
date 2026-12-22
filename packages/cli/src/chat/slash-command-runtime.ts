@@ -27,6 +27,7 @@ import { CHAT_COMMAND_PALETTE, isHostedBackendUnavailableToken } from "./command
 import { resolveTuiSlash } from "./tui/slash.js";
 import { loadSavedWorkflows, type SavedWorkflowDescriptor } from "./saved-workflows.js";
 import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
+import { resolvePluginSettings } from "../plugin-settings.js";
 import {
   createSavedWorkflowControlSlashCommands,
   createSavedWorkflowDecisionRegistry,
@@ -207,6 +208,7 @@ function discoverInstalledPluginCommands(input: ChatSlashExtensionRegistrationIn
     const env = input.io.env ?? process.env;
     const resolution = resolveOmegaPluginCommands(readPluginRegistry(env).plugins, {
       env: env as Record<string, string | undefined>,
+      configOf: (plugin) => resolvePluginSettings(plugin, env).values,
       omegaVersion: omegaCliVersion(),
       integrityOf: pluginIntegrityCheck
     });
