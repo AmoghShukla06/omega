@@ -12,6 +12,25 @@ export type ChatBackgroundTaskSettlementHandler = (
   event: ChatBackgroundTaskSettlementEvent,
 ) => void;
 
+export interface ChatBackgroundMergedEvent {
+  readonly task: ChatBackgroundTask;
+  readonly branch: string;
+  readonly commit: string;
+  readonly paths: readonly string[];
+  readonly affectedTaskIds: readonly string[];
+  readonly eventNames: readonly string[];
+}
+
+export type ChatBackgroundMergedHandler = (event: ChatBackgroundMergedEvent) => void;
+
+export function backgroundMergeEventNames(task: ChatBackgroundTask): readonly string[] {
+  return [`background:merged`, `background:${task.id}:merged`];
+}
+
+export function backgroundMergePathsOverlap(left: string, right: string): boolean {
+  return left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
+}
+
 export function backgroundTaskSettlementEventNames(
   task: ChatBackgroundTask,
   status: ChatBackgroundTaskSettlementStatus,

@@ -9638,7 +9638,7 @@ class ResponsesStreamState {
   }
 }
 
-/** Context attached to {@link readServerSentEventData} so mid-stream transport cuts wrap cleanly into {@link ModelStreamInterruptedError}. */
+/** Context attached to {@link readServerSentEventData} so mid-stream transport cuts wrap cleanly into {@link ModelStreamInterruptedError}. An error whose transport already ruled on its replay (`replaySafe`) keeps its own type. */
 export interface SseStreamContext {
   readonly providerId: string;
   readonly api: string;
@@ -9692,7 +9692,7 @@ export async function* readServerSentEventData(
       yield data;
     }
   } catch (caught) {
-    if (context !== undefined && eventsReceived > 0 && signal?.aborted !== true && isStreamTransportCutError(caught)) {
+    if (context !== undefined && eventsReceived > 0 && signal?.aborted !== true && ownField(caught, "replaySafe") === undefined && isStreamTransportCutError(caught)) {
       throw new ModelStreamInterruptedError(
         context.providerId,
         context.api,

@@ -18,7 +18,7 @@
     "typescript:omega-cli": 18,
     "typescript:omega-code-worker-adapter": 38,
     "typescript:omega-computer-use-provider": 2,
-    "typescript:omega-core": 4063,
+    "typescript:omega-core": 4062,
     "typescript:omega-gateway": 5,
     "typescript:omega-hub": 90,
     "typescript:omega-langchain-adapter": 0,

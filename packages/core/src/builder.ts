@@ -1871,6 +1871,7 @@ function sandboxFromNode(node: AgentBlueprintNode): SandboxPolicy {
     ...(typeof config.inheritEnv === "boolean" ? { inheritEnv: config.inheritEnv } : {}),
     ...(stringArray(config.secretEnv).length > 0 ? { secretEnv: stringArray(config.secretEnv) } : {}),
     ...(stringArray(config.commandAllowlist).length > 0 ? { commandAllowlist: stringArray(config.commandAllowlist) } : {}),
+    ...(stringArray(config.trustedCommandLines).length > 0 ? { trustedCommandLines: stringArray(config.trustedCommandLines) } : {}),
     ...(stringArray(config.commandDenylist).length > 0 ? { commandDenylist: stringArray(config.commandDenylist) } : {})
   };
 }
@@ -2041,6 +2042,7 @@ function sandboxToConfig(policy?: SandboxPolicy): JsonObject {
     inheritEnv: policy?.inheritEnv,
     secretEnv: policy?.secretEnv,
     commandAllowlist: policy?.commandAllowlist,
+    trustedCommandLines: policy?.trustedCommandLines,
     commandDenylist: policy?.commandDenylist
   });
 }

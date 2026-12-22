@@ -804,9 +804,35 @@ describe("session lifecycle slash commands", () => {
     });
   });
 
+  it("forks from a requested turn without copying later turns", async () => {
+    const h = await createHarness(true);
+    h.history.push(
+      { role: "user", content: "second request" },
+      { role: "assistant", content: "second answer" },
+      { role: "user", content: "third request" },
+      { role: "assistant", content: "third answer" }
+    );
+
+    await h.run("/fork branch-at-two 2 --json");
+
+    const forked = (await h.store.list()).find((record) => record.metadata?.chatSessionId === "branch-at-two");
+    expect(forked?.metadata?.transcript).toEqual([
+      { role: "user", content: "first persistent turn" },
+      { role: "assistant", content: "first reply" },
+      { role: "user", content: "second request" },
+      { role: "assistant", content: "second answer" }
+    ]);
+    expect(h.history.map((message) => message.content)).toEqual([
+      "first persistent turn", "first reply", "second request", "second answer"
+    ]);
+    expect(jsonLines(h.output())[0]).toMatchObject({
+      fork: { ok: true, sessionId: "branch-at-two", turns: 2, switched: true }
+    });
+  });
+
   it("emits typed JSON command errors for malformed lifecycle arguments before mutating", async () => {
     for (const line of [
-      "/fork a b --json",
+      "/fork a b c --json",
       "/delete confirm extra --json",
       "/delete extra",
       "/resume a b"
@@ -1597,5 +1623,36 @@ describe("/offload — session handoff to the personal service", () => {
     const settled = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await settled.run("/offload review");
     expect(settled.output()).toContain("completed (run run-9), with no artifact to review");
+  });
+
+  it("/offload list and review show a waiting retry, and warn when a failed run may have started", async () => {
+    const store = await offloadStore();
+    const h = await createHarness({ handoffStore: store, runnerArmed: () => true });
+    await h.run("/offload fix the parser");
+    await drainPendingSessionHandoffs({
+      store,
+      now: T0,
+      fire: async () => ({ status: "failed", attemptState: "not-started", detail: "worker unreachable" })
+    });
+    const retryAt = new Date(T0 + 1_000).toISOString();
+    await h.run("/offload list");
+    expect(h.output()).toContain(`did not start, retrying after ${retryAt}: worker unreachable`);
+    await h.run("/offload review");
+    expect(h.output()).toContain("pending: attempt 1 did not start: worker unreachable");
+    expect(h.output()).toContain(`the runner tries it again after ${retryAt}.`);
+    const unarmed = await createHarness({ handoffStore: store, runnerArmed: () => false });
+    await unarmed.run("/offload review");
+    expect(unarmed.output()).toContain("no runner is armed, so nothing will retry it. Run directly with: omega worker --watch");
+    await unarmed.run("/offload review --json");
+    expect(jsonLines(unarmed.output()).at(-1)).toMatchObject({
+      offloadReview: { status: "pending", attempt: { count: 1, state: "not-started", retryAt, detail: "worker unreachable" } }
+    });
+
+    await drainPendingSessionHandoffs({ store, now: T0 + 1_000, fire: async () => { throw new Error("connection dropped"); } });
+    const unknown = await createHarness({ handoffStore: store, runnerArmed: () => true });
+    await unknown.run("/offload list");
+    expect(unknown.output()).toContain("failed (may have started): connection dropped");
+    await unknown.run("/offload review");
+    expect(unknown.output()).toContain("it may have started, so it was not retried — check for work it left behind before you re-run: /offload fix the parser");
   });
 });

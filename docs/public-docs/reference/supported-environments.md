@@ -24,6 +24,7 @@ The version-policy workflow's `node-lines` job runs the version-policy tests and
 | Windows x64 | Partial | `subagents-windows`, on `windows-latest`: a required setup-and-one-shell smoke plus the core and CLI subagent suites; the native platform smoke reports without gating until it has passed there |
 | macOS arm64 | Partial | `platform-macos`, on `macos-latest`: the native platform smoke, which does not gate merges until it has passed there |
 | Linux arm64 | Not tested | None |
+| Android/Termux arm64 | Not tested | None; see [Termux install steps](../get-started/termux.md) |
 
 ## TUI terminal compatibility
 
@@ -62,6 +63,7 @@ tested     Linux x64  (.github/workflows/ci.yml#verify, .github/workflows/ci.yml
 partial    Windows x64  (.github/workflows/ci.yml#subagents-windows)
 partial    macOS arm64  (.github/workflows/ci.yml#platform-macos)
 not tested Linux arm64
+not tested Android/Termux arm64
 tested     Docker image  (.github/workflows/ci.yml#docker-image)
 ```
 
