@@ -42,27 +42,8 @@ describe("the shape conformance suite on omega serve", () => {
       expect([...seen].sort(), op.operationId).toEqual(Object.keys(op.responses).sort());
     }
     expect(report.checks.filter((check) => !check.ok).map((check) => `${check.method} ${check.url} ${check.status} ${JSON.stringify(check.violations)}`)).toEqual([]);
-    // Operations/statuses declared in STUDIO_OPERATIONS that runStudioShapeSuite does not probe yet.
-    const unexercisedBySuite = [
-      "resumeRun 422",
-      "copyThread 422",
-      "seedThread 200",
-      "seedThread 400",
-      "seedThread 404",
-      "seedThread 413",
-      "seedThread 422",
-      "seedThread 502",
-      "getRunMemory 400",
-      "addDatasetRows 500",
-      "listLocalDeployments 200",
-      "listLocalDeployments 400",
-      "getLocalDeployment 200",
-      "getLocalDeployment 404",
-      "listLocalDeploymentEvents 200",
-      "listLocalDeploymentEvents 400",
-      "listLocalDeploymentEvents 404",
-    ];
-    expect(report.uncovered).toEqual(unexercisedBySuite);
+    expect(report.uncovered).toEqual([]);
+    expect(report.ok).toBe(true);
     expect(report.checks.length).toBeGreaterThan(100);
   }, 240_000);
 });

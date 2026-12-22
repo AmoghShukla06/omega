@@ -35,6 +35,7 @@ import { exerciseSource, STUDIO_SOURCE_SHAPE_SKIPPED_STATUSES } from "./shape-so
 import { exerciseSamples } from "./shape-samples.js";
 import { exerciseFork } from "./shape-fork.js";
 import { exerciseThreadImport } from "./shape-thread-import.js";
+import { exerciseLocalDeployments } from "./shape-local-deployments.js";
 import { exerciseMemoryWrite, type StudioMemoryWriteSample } from "./shape-memory-write.js";
 import { exerciseProjectMemory, STUDIO_MEMORY_PROJECT_SHAPE_SKIPPED_STATUSES } from "./shape-memory-project.js";
 import { exerciseChatSessionTranscript, exerciseRunModel, type StudioShapeCall } from "./shape-runs.js";
@@ -253,6 +254,8 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   notApplicable.push("getThreadState 502", "getThreadHistory 502"); notApplicable.push(...await exerciseChatSessionTranscript(call)); // The chat session transcript route (shape-runs.ts).
   if (runnable !== undefined) notApplicable.push(...await exerciseFork(call, runnable, typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0 && limit <= 16 * 1024 * 1024 ? limit : undefined));
   await exerciseThreadImport(call, runnable);
+  // The local deployments reads are omega serve only (the dev document does not declare them).
+  if (identity.mode === "serve") notApplicable.push(...await exerciseLocalDeployments(call));
   // The dev loop: the worker event stream (replayed, then open), and a run's drift (and a missing run's 404).
   await get("/studio/v1/dev/stream");
   // The project change stream: the whole project, then open.
