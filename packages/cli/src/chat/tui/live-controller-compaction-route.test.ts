@@ -10,6 +10,7 @@ import path from "node:path";
 import { InMemoryMemoryStore } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import { resetModelRegistryCache } from "../../connect/model-registry-overlay.js";
+import { ChatHardBudgetExceededError } from "../hard-budget.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 import { createLiveTuiController } from "./live-controller.js";
@@ -270,6 +271,15 @@ describe("/compact on a configured fast tier", () => {
       120_000,
     );
 
+    it("asks no second model when the spend cap refuses the fast model's call", async () => {
+      const session = await createController();
+      session.route.fast = async () => {
+        throw new ChatHardBudgetExceededError(1, 1);
+      };
+      await fold(session);
+      expect(session.summaries).toEqual(["route-local-fast"]);
+    }, 120_000);
+
     it("asks no second model after the user stops the fold", async () => {
       const session = await createController();
       session.route.fast = (signal) =>
@@ -286,6 +296,19 @@ describe("/compact on a configured fast tier", () => {
       expect(session.summaries).toEqual(["route-local-fast"]);
     }, 120_000);
   });
+
+  it("first-run setup binds no model the managed policy denies", async () => {
+    const { controller, root } = await createController();
+    const policy = path.join(root, "managed-settings.json");
+    await writeFile(policy, JSON.stringify({ models: { denylist: ["route-local-model"] } }));
+    setManagedSettingsSystemPathForTests(policy);
+    expect(await controller.completeOnboarding!("route-local")).toEqual({
+      ok: false,
+      reason: 'Model "route-local-model" is blocked by managed policy (models.denylist).',
+    });
+    setManagedSettingsSystemPathForTests(undefined);
+    expect(await controller.completeOnboarding!("route-local")).toMatchObject({ ok: true });
+  }, 120_000);
 
   // Last: the held-secret refusal is a process-lifetime latch.
   it("never reaches the fast model once held-secret admission is refused", async () => {
