@@ -14,7 +14,7 @@
  * logic is tested with no network and no real install to clobber. Nothing here writes to the credential
  * store or prints secrets; the release server is unauthenticated (public builds), sha256 is the integrity gate.
  */
-import { createHash, verify as verifySignature } from "node:crypto";
+import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -132,6 +132,12 @@ export async function checkBundleUpdate(input: {
   const githubMode = isGitHubReleasesSource(baseUrl, channel);
   const probeUrl = githubMode ? githubChecksumsUrl(baseUrl) : manifestUrl;
 
+  const pinned = pinnedReleaseKey(env);
+  if (pinned.kind === "unusable") {
+    // A key that cannot be read must stop the update, not skip the check it asks for. Nothing is requested.
+    return { kind: "error", reason: pinned.reason, manifestUrl: probeUrl, baseUrl };
+  }
+
   let raw: string;
   try {
     const response = await fetchImpl(probeUrl, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS) });
@@ -147,16 +153,15 @@ export async function checkBundleUpdate(input: {
   }
 
   // Note on checksum origin: latest.json / SHA256SUMS.txt is fetched over HTTPS from the release origin.
-  // When OMEGA_RELEASE_PUBLIC_KEY (Ed25519 PEM) is configured, require a valid detached .sig before trusting sha256.
-  const pinnedPublicKeyPem = env["OMEGA_RELEASE_PUBLIC_KEY"]?.trim();
-  if (pinnedPublicKeyPem) {
+  // When OMEGA_RELEASE_PUBLIC_KEY is set (release-signature.ts), require a valid detached .sig before trusting sha256.
+  if (pinned.kind === "key") {
     try {
       const sigRes = await fetchImpl(`${probeUrl}.sig`, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS) });
       if (!isAllowedResponseUrl(sigRes.url) || !sigRes.ok) {
         return { kind: "error", reason: `manifest signature check failed: HTTP ${sigRes.status} for ${probeUrl}.sig`, manifestUrl: probeUrl, baseUrl };
       }
       const sigBytes = new Uint8Array(await sigRes.arrayBuffer());
-      const ok = verifySignature(null, Buffer.from(raw, "utf8"), pinnedPublicKeyPem, Buffer.from(sigBytes));
+      const ok = verifyReleaseSignature(Buffer.from(raw, "utf8"), sigBytes, pinned.key);
       if (!ok) {
         return { kind: "error", reason: "manifest Ed25519 signature verification failed", manifestUrl: probeUrl, baseUrl };
       }
@@ -348,5 +353,6 @@ function defaultApplySwap(args: { readonly tarballPath: string; readonly install
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { pinnedReleaseKey, verifyReleaseSignature } from "./release-signature.js";
 import { maskCaughtErrorText, maskEchoedSpan } from "../environment-variable-name.js";
 import { githubChecksumsUrl, githubDownloadBaseUrl, isGitHubReleasesSource, parseGitHubChecksumsManifest } from "./github-release-source.js";
