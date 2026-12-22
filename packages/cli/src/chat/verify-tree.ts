@@ -28,7 +28,9 @@ import {
 import { execGit } from "./git-exec.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
+import { isTestFilePath, workspaceMutation } from "./tui/red-green-mutation.js";
 import type { RewindCheckpointStore } from "./rewind-checkpoints.js";
+import { testFileFindings } from "./turn-test-files.js";
 import { checkWasDeclined, readVerificationSignal } from "./verification-signal.js";
 
 export type VerifyTreeMode = ChatVerifyMode;
@@ -110,7 +112,7 @@ export type VerifyTreeFindingCode =
   | "verification-command-failed"
   | "acceptance-check-failed"
   | "repair-regression-rolled-back"
-  | "oracle-mutation-rolled-back";
+  | "test-files-changed";
 
 export interface VerifyTreeFinding {
   readonly code: VerifyTreeFindingCode;
@@ -755,6 +757,14 @@ function summarizeDiffStats(stats: readonly VerifyTreeFileDiffStat[]): VerifyTre
   };
 }
 
+/** `sed -i … cart.test.js`, `vitest -u`: a command that rewrites test files, which no file tool reports. */
+function rewritesTestFiles(toolResults: readonly ToolResult[] | undefined, workspaceRoot: string): boolean {
+  return (toolResults ?? []).some((result) => {
+    const mutation = workspaceMutation(result, workspaceRoot);
+    return mutation !== undefined && (mutation.rewritesTests === true || mutation.paths.some(isTestFilePath));
+  });
+}
+
 /** An edit that changed a file. A declined or failed one changed nothing, so the last check still speaks for the files. */
 function isAppliedEdit(result: ToolResult): boolean {
   return MUTATING_TOOL_NAMES.has(result.name) && result.ok !== false && ownField(result.content, "ok") !== false;
@@ -820,7 +830,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
 
   const stats = input.diffStats !== undefined
     ? input.diffStats
-    : inferredFiles.length > 0
+    : inferredFiles.length > 0 || rewritesTestFiles(input.toolResults, input.workspaceRoot)
       ? await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.baselines)
       : [];
 
@@ -1003,6 +1013,27 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
       }
     }
   }
+
+  // Check 5: a passing test says little when this turn rewrote it.
+  const testFiles = await testFileFindings({
+    workspaceRoot: input.workspaceRoot,
+    goal: input.goal,
+    filesChanged: inferredFiles,
+    toolResults: input.toolResults ?? [],
+    stats,
+    ...(input.baselines !== undefined ? { baselines: input.baselines } : {})
+  });
+  const rewroteTests = testFiles.find((finding) => finding.severity === "warn");
+  if (rewroteTests !== undefined) {
+    checks.push({
+      id: "fast:test-files",
+      description: "existing test files were left alone, or the request asked to change them",
+      passed: false,
+      detail: `changed: ${(rewroteTests.files ?? []).join(", ")}`,
+      durationMs: 0
+    });
+  }
+  findings.push(...testFiles);
 
   const hasFail = findings.some((f) => f.severity === "fail");
   const hasWarn = findings.some((f) => f.severity === "warn");

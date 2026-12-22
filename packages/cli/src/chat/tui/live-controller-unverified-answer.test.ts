@@ -172,4 +172,13 @@ describe("an answer about changed code that no check backs", () => {
     });
     expect(notes).toContain("Couldn't verify this answer: a command was declined, and no test, lint or typecheck ran after the last change (/verify status shows the checks).");
   }, 60_000);
+
+  it("warns when the agent rewrote the test although told not to, and says it did not", async () => {
+    const { notes } = await visibleNotes({
+      prompt: "fix the failing tests without changing the tests",
+      calls: [write("cart.test.js", 'import test from "node:test";\ntest("total", () => {});\n'), shell("npm test")],
+      answer: "Done, 0 failing. I did not change any test files."
+    });
+    expect(notes).toContain("Couldn't verify this answer: you asked for no test changes, and this turn changed cart.test.js.");
+  }, 60_000);
 });
