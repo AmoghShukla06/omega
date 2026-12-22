@@ -85,6 +85,13 @@ export function parseJsonlChatLine(
       error: `Invalid JSONL input on line ${lineNumber}: role must be a string when present.`,
     };
   }
+  // Every line is sent as what the user says next, so another speaker's words must not pass as the user's.
+  if (role !== undefined && role !== "user") {
+    return {
+      ok: false,
+      error: `Invalid JSONL input on line ${lineNumber}: role must be "user" (received ${JSON.stringify(role)}). Earlier turns come from --session or --continue, not from input lines.`,
+    };
+  }
   for (const key of ["content", "input", "prompt", "message", "text"] as const) {
     const value = own(parsed, key);
     if (typeof value === "string") {
