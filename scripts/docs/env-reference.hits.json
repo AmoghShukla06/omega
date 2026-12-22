@@ -3841,7 +3841,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/verify-tree.ts:321"
+        "packages/cli/src/chat/verify-tree.ts:325"
       ],
       "named": [],
       "literals": []
@@ -8603,7 +8603,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/verify-tree.ts:317"
+        "packages/cli/src/chat/verify-tree.ts:321"
       ],
       "named": [],
       "literals": []
@@ -8615,7 +8615,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/verify-tree.ts:317"
+        "packages/cli/src/chat/verify-tree.ts:321"
       ],
       "named": [
         "packages/cli/src/chat/verify-tree.ts:35"

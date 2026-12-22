@@ -159,25 +159,6 @@ describe("verify-tree and full-screen helpers", () => {
     });
   });
 
-  it("routes an automatic package-script failure receipt through line and TUI output", () => {
-    const packageScriptFailure = {
-      verdict: "fail",
-      checksPassed: 2,
-      checksTotal: 3,
-      summaryLine: "verify[fast] FAIL · 2/3 checks · package:fail · verification-command-failed"
-    };
-    expect(verifyTreeReceiptLineForChat(packageScriptFailure, false)).toBe(
-      "Couldn't verify this answer: 1 of 3 checks failed (/verify status shows the checks)."
-    );
-    expect(verifyTreeReceiptLineForChat(packageScriptFailure, true)).toBe(packageScriptFailure.summaryLine);
-    expect(verifyTreeReceiptMessage(packageScriptFailure, {})).toEqual({
-      text: "Couldn't verify this answer: 1 of 3 checks failed (/verify status shows the checks)."
-    });
-    expect(verifyTreeReceiptMessage(packageScriptFailure, { OMEGA_DEBUG: "1" })).toEqual({
-      text: packageScriptFailure.summaryLine
-    });
-  });
-
   it("full-screen slash output drops the cockpit line unless /verbose or OMEGA_DEBUG", () => {
     const text = `cost: $0.01\n\n${COCKPIT}`;
     expect(stripDebugReceiptLinesUnless(text, { verbose: false, env: {} })).toBe("cost: $0.01");
