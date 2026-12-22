@@ -25,7 +25,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { APPROVAL_ARRIVAL_BARRIER_MS } from "./components/ApprovalOverlay.js";
 import { TRUST_TYPING_PAUSED } from "./components/TrustPrompt.js";
-import { TRUST_ENTER_HOLD_MS } from "./trust-enter-hold.js";
+import { TRUST_ENTER_HOLD_MS, TRUST_ENTER_REPEAT_MS } from "./trust-enter-hold.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
@@ -217,7 +217,7 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     await sleep(50);
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
-    await sleep(TRUST_ENTER_HOLD_MS);
+    await sleep(TRUST_ENTER_HOLD_MS + TRUST_ENTER_REPEAT_MS);
     expect(flat(lastFrame())).toContain("› list the 2 largest files");
     expect(submit).not.toHaveBeenCalled();
     stdin.write("\r");
@@ -226,10 +226,11 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
   });
 
   it.each([
-    ["doubled", "list the files", 1, 150],
-    ["held for two seconds", "!touch RAN", 60, 33],
-    ["held on a slash command", "/clear", 60, 33],
-  ] as const)("an Enter %s on the card neither sends nor loses the kept text", async (_name, kept, repeats, gap) => {
+    ["doubled", "list the files", 1, 150, 0],
+    ["held for two seconds", "!touch RAN", 60, 33, 0],
+    ["held on a slash command", "/clear", 60, 33, 0],
+    ["held while the session start keeps the process busy", "!touch RAN", 2, 33, 1_200],
+  ] as const)("an Enter %s neither sends nor loses the text kept at the card", async (_name, kept, repeats, gap, busyMs) => {
     const { ws, env } = setup();
     const { controller: base } = controllerWithTrustSpy();
     const submit = vi.fn(base.submit.bind(base));
@@ -247,13 +248,15 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     stdin.write("\r");
     for (let repeat = 0; repeat < repeats; repeat += 1) {
       await sleep(gap);
-      stdin.write("\r");
+      const until = Date.now() + busyMs;
+      while (Date.now() < until) { /* nothing reads the terminal meanwhile */ }
+      stdin.write(busyMs > 0 ? "\r\r\r" : "\r");
     }
     await sleep(50);
     expect(lastFrame() ?? "").not.toMatch(/trust check/i);
     expect(flat(lastFrame())).toContain(`› ${kept}`);
     expect([submit, runShell, dispatchSlash].map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0]);
-  });
+  }, 20_000);
 });
 
 describe("the launch card after a typed letter: the card, the footer and Enter agree", () => {

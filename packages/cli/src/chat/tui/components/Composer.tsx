@@ -1383,7 +1383,6 @@ export const Composer = memo(function Composer({
   const handleChunk = (input: string, key: InputKey, forcePaste = false): void => {
     if (footerNotice !== undefined) { setFooterNotice(undefined); }
     const value = draftRef.current.value;
-    if (key.return && !key.shift && !key.meta && !forcePaste && holdsEnter?.(value) === true) { return; }
     const curCursor = Math.min(draftRef.current.cursor, value.length);
     const historyIndex = draftRef.current.historyIndex;
     const vim = liveVim();
@@ -1955,6 +1954,10 @@ export const Composer = memo(function Composer({
 
   useInput((input, key) => {
     if (key.eventType === "release") {
+      return;
+    }
+    // A held Enter can also arrive as one chunk of several returns, which would otherwise read as a paste.
+    if ((key.return || /^\r+$/u.test(input)) && !key.shift && !key.meta && !decoder.current.isPasting() && holdsEnter?.(draftRef.current.value) === true) {
       return;
     }
     if (flushTimer.current !== undefined) {
