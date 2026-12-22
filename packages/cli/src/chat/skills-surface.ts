@@ -142,7 +142,7 @@ function emit(
   changesLive: boolean,
   result: SubResult
 ): SkillsSurfaceResult {
-  const text = result.text.split("\n").map(printableName).join("\n"), out = json ? `${JSON.stringify(result.json)}\n` : `${text}\n`;
+  const text = result.text.split("\n").map(printableLine).join("\n"), out = json ? `${JSON.stringify(result.json)}\n` : `${text}\n`;
   input.io.write(out);
   return { handled: true, action, changed: changesLive, text, json: result.json };
 }
@@ -403,4 +403,4 @@ function messageOf(error: unknown): string {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { consentText } from "../consent-text.js";
-import { printableName } from "./terminal-text-sanitizer.js";
+import { printableLine } from "./terminal-text-sanitizer.js";

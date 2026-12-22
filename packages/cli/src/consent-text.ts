@@ -5,8 +5,9 @@
  * preview uses. This file adds only what such a screen also needs: a length, so a long description cannot scroll the
  * command away, and a command line whose argument boundaries can be read.
  */
-import { printableName } from "./chat/terminal-text-sanitizer.js";
+import { printableLine, printableName } from "./chat/terminal-text-sanitizer.js";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
+import { regExpMatch } from "./own-fields.js";
 
 /** The most characters one outside description takes on a consent screen. */
 export const CONSENT_TEXT_MAX = 300;
@@ -36,6 +37,8 @@ export function consentCommandLine(command: string, args: readonly string[]): st
 
 /** What a question is about: a heading, then each command on its own line with a short note under it. */
 export interface ConsentCommandList {
+  /** The prompt commands a plugin adds, one line each, shown above the heading. */
+  readonly prompts?: readonly string[];
   readonly heading: string;
   readonly commands: readonly { readonly line: string; readonly note: string }[];
 }
@@ -55,18 +58,71 @@ export const CONSENT_SCROLL_UP =
 
 const known = (size: number | undefined): size is number => Number.isInteger(size) && size! > 0;
 
+/** Starts every row that continues the row above it. A row of outside text without it would read as a line of Omega's. */
+const CONTINUES = "\u21b3 ";
+
+/** The width to use for a terminal that does not give its own. */
+const USUAL_COLUMNS = 80;
+
+/** The columns of a terminal, or `undefined` for a file, a pipe or a stream that is not a terminal. */
+export function terminalColumns(output: object = process.stdout): number | undefined {
+  const { isTTY, columns } = output as { readonly isTTY?: boolean; readonly columns?: number };
+  if (isTTY !== true) return undefined;
+  return known(columns) ? columns : USUAL_COLUMNS;
+}
+
+/** Omega's own colour codes take no cells; anything else is one character. */
+const DRAWN = new RegExp("\\u001b\\[[0-9;]*m|[^]", "gu");
+
 /**
- * The most rows a terminal this wide can take to draw `text`. A character past the last column starts a new row. Terminals
- * disagree on how wide a character outside ASCII is, so each one counts as two cells, the widest any of them draws; the
- * answer can be too high for such text, never too low.
+ * The most cells a terminal draws `character` in. Terminals disagree on how wide a character outside ASCII is, so each one
+ * counts as two, the widest any of them draws: a row can be shorter than it had to be, never longer than the window.
  */
+function cells(character: string): number {
+  if (character.length > 2) return 0;
+  return character >= " " && character <= "~" ? 1 : 2;
+}
+
+/**
+ * Text already made printable, cut into rows of at most `columns` cells, each continued row marked. A terminal that wraps a
+ * long line itself leaves no sign of it, and the words that land at the start of a row then read as a line of their own.
+ */
+export function wrapOutside(text: string, columns: number | undefined): string {
+  if (columns === undefined || columns < 5) return text;
+  return text
+    .split("\n")
+    .map((line) => {
+      const indent = line.slice(0, line.length - line.trimStart().length);
+      const lead = `${indent.length + 5 <= columns ? indent : ""}${CONTINUES}`;
+      let rows = "";
+      let column = 0;
+      for (const character of regExpMatch(line, DRAWN) ?? []) {
+        const width = cells(character);
+        if (column + width > columns) {
+          rows += `\n${lead}`;
+          column = lead.length + 1;
+        }
+        rows += character;
+        column += width;
+      }
+      return rows;
+    })
+    .join("\n");
+}
+
+/** Lines Omega laid out around outside text, printable and wrapped for the terminal they are printed on. */
+export function outsideLines(lines: readonly string[]): string {
+  return wrapOutside(lines.map(printableLine).join("\n"), terminalColumns());
+}
+
+/** The most rows a terminal this wide can take to draw `text`. A character past the last column starts a new row. */
 function drawnRows(text: string, columns: number): number {
   let rows = 0;
   for (const line of text.split("\n")) {
     let column = 0;
     rows += 1;
     for (const character of line) {
-      const width = character >= " " && character <= "~" ? 1 : 2;
+      const width = cells(character);
       if (column + width > columns) {
         rows += 1;
         column = 0;
@@ -79,28 +135,36 @@ function drawnRows(text: string, columns: number): number {
 
 /** The list as it is printed. */
 export function consentCommandRows(list: ConsentCommandList): string {
-  return `  ${list.heading}\n${list.commands.map(({ line, note }) => `    ${line}\n      ${note}\n`).join("")}`;
+  const prompts = list.prompts ?? [];
+  const added =
+    prompts.length === 0
+      ? ""
+      : `  Prompt commands queue a normal model turn (plugin code is never loaded):\n${prompts.map((line) => `    ${line}\n`).join("")}\n`;
+  return `${added}  ${list.heading}\n${list.commands.map(({ line, note }) => `    ${line}\n      ${note}\n`).join("")}`;
 }
 
 /**
- * The list and the question under it, for a screen of this size. Every row from the heading to the typed answer is counted.
+ * The list and the question under it, for a screen of this size. Every row from the first prompt command to the typed answer is counted.
  * When they do not all fit, or the size is not known, the question says to scroll up and the start of each command is
- * repeated above it. What was printed before the heading does not matter: it scrolls away first.
+ * repeated above it. What was printed before the list does not matter: it scrolls away first.
  */
 export function consentQuestion(
   list: ConsentCommandList,
   question: string,
   screen: ConsentScreen,
 ): { readonly above: string; readonly question: string } {
-  const body = consentCommandRows(list);
   const { columns, rows } = screen;
+  const width = known(columns) ? columns : USUAL_COLUMNS;
+  const body = wrapOutside(consentCommandRows(list), width);
   if (known(columns) && known(rows)) {
     // "yes" and the cursor after it.
     if (drawnRows(`${body}\n${question}${CONSENT_ANSWERS}yes_`, columns) <= rows) {
       return { above: `\n${body}\n`, question };
     }
   }
-  const starts = list.commands.slice(0, 3).map(({ line }) => `    ${consentText(line, 200)}\n`);
+  const starts = list.commands
+    .slice(0, 3)
+    .map(({ line }) => wrapOutside(`    ${consentText(line, 200)}\n`, width));
   const more = list.commands.length - starts.length;
   const repeated =
     starts.length === 0

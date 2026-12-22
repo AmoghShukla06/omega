@@ -46,7 +46,7 @@ export const LINE_MODE_TRUST_LATER_NOTE =
 /** Ask, apply and report. Resolves with the decision made, or `undefined` when the card was left unanswered. */
 export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promise<DirectoryTrustDecision | undefined> {
   const ceremony = buildTrustCeremony({ workspaceRoot: input.workspaceRoot, ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}) });
-  input.write([
+  input.write(wrapOutside([
     `Trust this folder? ${printableName(ceremony.directory)}`,
     `  ${printableName(ceremony.escalation.scopeNote)}`,
     ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${printableName(ceremony.escalation.reason)}`] : []),
@@ -54,12 +54,12 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
     ...ceremony.threatModel.map((line) => `  - ${line}`),
     "  Enter: run reduced — this session only, nothing saved; asks next launch.",
     ""
-  ].join("\n"));
+  ].join("\n"), terminalColumns()));
   let reaskedShortTrust = false;
   for (;;) {
     const answer = (await input.readAnswer(LINE_MODE_TRUST_QUESTION))?.trim().toLowerCase();
     if (answer === "p" || answer === "preview") {
-      input.write(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot).map((line) => `  ${line}`), ""].join("\n"));
+      input.write(wrapOutside(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot).map((line) => `  ${line}`), ""].join("\n"), terminalColumns()));
       continue;
     }
     if (answer === "t" && !reaskedShortTrust) {
@@ -131,3 +131,4 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
     rl.question(question, (answer) => settle(answer));
   });
 }
+import { terminalColumns, wrapOutside } from "../consent-text.js";

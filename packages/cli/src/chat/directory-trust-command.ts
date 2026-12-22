@@ -121,7 +121,7 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
       "in a terminal outside Omega. This stops a model-initiated or accidental change; it is not a security boundary " +
       "(`omega permissions trust-directory --help`).";
     if (json) io.stdout.write(`${JSON.stringify({ directory, decision, outcome: "refused", reason: "tool_call" })}\n`);
-    io.stderr.write(`${refusal}\n`);
+    io.stderr.write(`${wrapOutside(refusal, terminalColumns())}\n`);
     return 1;
   }
   const before = resolveDirectoryTrust({ workspaceRoot: directory, env: io.env });
@@ -132,7 +132,7 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
     if (json) {
       io.stdout.write(`${JSON.stringify({ directory, decision, previous: previous ?? null, outcome, ...(movedTo !== undefined ? { movedTo } : {}) })}\n`);
     }
-    (outcome === "refused" || outcome === "declined" ? io.stderr : json ? undefined : io.stdout)?.write(`${message}\n`);
+    (outcome === "refused" || outcome === "declined" ? io.stderr : json ? undefined : io.stdout)?.write(`${wrapOutside(message, terminalColumns())}\n`);
   };
   if (previous === decision) {
     report("unchanged", `${shown} is already recorded ${decision}.`);
@@ -154,7 +154,7 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
         "reduced and asks at its next launch.\n");
     }
     if (decision === "trusted") {
-      io.stdout.write(`Trust ${shown}?\n${DIRECTORY_TRUST_THREAT_MODEL.map((line) => `  - ${line}`).join("\n")}\n`);
+      io.stdout.write(`${wrapOutside(`Trust ${shown}?`, terminalColumns())}\n${DIRECTORY_TRUST_THREAT_MODEL.map((line) => `  - ${line}`).join("\n")}\n`);
       io.stdout.write("Trusted, it gets back saved approvals, its instruction files, and commands and network tools that run without asking.\n");
     }
     const answer = (await io.ask(resetsLog ? `Move the log aside and record this directory ${decision}? [y/N] ` : "Trust this directory? [y/N] ")).trim().toLowerCase();
@@ -235,3 +235,4 @@ import { withDirectoryTrustInventory } from "./directory-trust-status.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { printableName } from "./terminal-text-sanitizer.js";
+import { terminalColumns, wrapOutside } from "../consent-text.js";

@@ -98,7 +98,7 @@ export async function fetchIntoCache(ref: HubRef, io: RegistryFetchIo, options: 
   }
   const blocklist = refreshed.list;
   if (!options.gate.pass(blocklist, { refs: [refKey(ref)] }, formatRef({ publisher: ref.publisher, name: ref.name }))) return 1;
-  const resolved = await resolveVersion(io.client, ref, io.out, { env: io.env, action: options.action });
+  const resolved = await resolveVersion(io.client, ref, (text) => io.out(wrapOutside(text, terminalColumns())), { env: io.env, action: options.action });
   if (isRefused(resolved)) {
     io.out(`${resolved.message}\n`);
     return resolved.code;
@@ -194,4 +194,4 @@ export async function registryRun(ref: HubRef, options: HubRunOptions, io: Regis
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedValue } from "../../environment-variable-name.js";
-import { CONSENT_NAME_MAX, consentText } from "../../consent-text.js";
+import { CONSENT_NAME_MAX, consentText, terminalColumns, wrapOutside } from "../../consent-text.js";

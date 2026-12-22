@@ -253,7 +253,7 @@ function usage(): string {
 }
 
 export async function pluginCommand(args: readonly string[], io: PluginCommandIo = {}): Promise<number> {
-  const out = io.stdout ?? ((text: string) => process.stdout.write(text));
+  const write = io.stdout ?? ((text: string) => process.stdout.write(text)), out = args.includes("--json") ? write : (text: string) => write(wrapOutside(text, io.screen?.columns ?? terminalColumns()));
   const sub = args[0];
   const rest = args.slice(1);
 
@@ -422,17 +422,11 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     out(`  root: ${printableName(root)}\n`);
     out(`  integrity: sha256:${integrity.fingerprint.slice(0, 16)} over ${integrity.files.length} file(s)${dependencyWords(integrity)}\n`);
     out(`  requires omega ${manifest.engines.omega} (running ${omegaCliVersion()})\n`);
-    if (manifest.contributes.commands.length > 0) {
-      out("\n  Prompt commands queue a normal model turn (plugin code is never loaded):\n");
-      for (const command of manifest.contributes.commands) {
-        out(`    ${consentText(`/plugin:${manifest.id}:${command.name}`, CONSENT_NAME_MAX)}:  ${consentText(command.summary)}\n`);
-      }
-    }
     if (manifest.config.length > 0) {
       out("\n  Reads configuration from the environment (values are never stored here):\n");
       for (const entry of manifest.config) {
-        out(`    ${consentText(entry.name, CONSENT_NAME_MAX)}${entry.required ? " (required)" : " (optional)"}${entry.secret ? " [secret]" : ""}`);
-        out(entry.description.length > 0 ? ` — ${consentText(entry.description)}\n` : "\n");
+        out(`    ${consentText(entry.name, CONSENT_NAME_MAX)}${entry.required ? " (required)" : " (optional)"}${entry.secret ? " [secret]" : ""}` +
+          (entry.description.length > 0 ? ` — ${consentText(entry.description)}\n` : "\n"));
       }
     }
     if (manifest.unsupportedContributions.length > 0) {
@@ -440,6 +434,9 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     }
   }
   const list: ConsentCommandList = {
+    prompts: manifest.contributes.commands.map(
+      (command) => `${consentText(`/plugin:${manifest.id}:${command.name}`, CONSENT_NAME_MAX)}:  ${consentText(command.summary)}`
+    ),
     heading: manifest.contributes.mcpServers.length > 0 ? "Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:" : "Runs no program of its own.",
     commands: manifest.contributes.mcpServers.map((server) => {
       const name = consentText(`${manifest.id}.${server.name}`, CONSENT_NAME_MAX);
@@ -766,11 +763,11 @@ import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskEchoedValue }
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, HEX_SHAPE } from "./display-cut.js";
-import { CONSENT_NAME_MAX, consentCommandLine, type ConsentCommandList, consentCommandRows, consentQuestion, type ConsentScreen, consentText } from "./consent-text.js";
+import { CONSENT_NAME_MAX, consentCommandLine, type ConsentCommandList, consentCommandRows, consentQuestion, type ConsentScreen, consentText, terminalColumns, wrapOutside } from "./consent-text.js";
 import { printableName } from "./chat/terminal-text-sanitizer.js";
 import { askAboutCommands } from "./consent-question.js";
 
 /** What starting a plugin's server runs: the whole command, or the address it connects to. */
-function pluginServerLine(server: { readonly command?: string; readonly args?: readonly string[]; readonly url?: string }): string {
+export function pluginServerLine(server: { readonly command?: string; readonly args?: readonly string[]; readonly url?: string }): string {
   return server.command !== undefined ? consentCommandLine(server.command, server.args ?? []) : printableName(`HTTP ${Object.hasOwn(server, "url") ? server.url ?? "" : ""}`);
 }

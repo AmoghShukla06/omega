@@ -162,7 +162,7 @@ export async function runEntry(located: { dir: string; label: string }, checkout
         out(`${question}\nPass --yes to run it without a terminal prompt.\n`);
         return 2;
       }
-      if (!(await io.confirm(`${question} [y/N] `))) {
+      if (!(await io.confirm(wrapOutside(`${question} [y/N] `, terminalColumns())))) {
         out("Not run.\n");
         return 1;
       }
@@ -233,4 +233,4 @@ const normalizeExit = (code: number) => (code === 0 ? 0 : 1);
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedValue } from "../environment-variable-name.js";
-import { CONSENT_NAME_MAX, consentText } from "../consent-text.js";
+import { CONSENT_NAME_MAX, consentText, terminalColumns, wrapOutside } from "../consent-text.js";

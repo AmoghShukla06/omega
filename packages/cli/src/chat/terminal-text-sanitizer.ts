@@ -169,12 +169,20 @@ export function workflowApprovalTerminalText(value: string): string {
 }
 
 /**
+ * An outside name, path or argument as printable text: {@link printableLine}, with a run of spaces written as its length,
+ * `[12 spaces]`, so that the gap can be read and cannot push the words after it to the start of a row.
+ */
+export function printableName(name: string): string {
+  return printableLine(regExpReplace(name, /\p{Zs}{2,}/gu, (run) => `[${run.length} spaces]`));
+}
+
+/**
  * Outside text as one printable line with nothing dropped: a control character (escape sequences and line breaks included),
  * a bidi control, a lone surrogate and any character a terminal draws as nothing is written as `\uXXXX`. It cannot move the
  * cursor, clear a line, reorder or hide text. Unlike {@link sanitizeExternalTerminalText} it removes nothing, so a command
- * shown through it is the whole command.
+ * shown through it is the whole command. For a line Omega laid out itself: its spacing is kept.
  */
-export function printableName(name: string): string {
+export function printableLine(name: string): string {
   return regExpReplace(name, /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, (character) => {
     const code = character.codePointAt(0)!.toString(16);
     return code.length <= 4 ? `\\u${code.padStart(4, "0")}` : `\\u{${code}}`;

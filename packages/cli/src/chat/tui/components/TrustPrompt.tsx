@@ -352,7 +352,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const width = columns !== undefined ? Math.min(columns, 88) : undefined;
   const short = rows !== undefined && rows <= 17;
   const compact = columns !== undefined && columns <= 60;
-  const { escalation } = ceremony, shownDirectory = printableName(ceremony.directory);
+  const { escalation } = ceremony, inner = width !== undefined ? width - 4 : undefined, shownDirectory = printableName(ceremony.directory);
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
 
@@ -396,12 +396,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     : "~/.omega/directory-trust (out-of-repo) · /trust changes it · /trust reset";
 
   if (short) {
-    const pathBudget = (width ?? 40) * 2;
+    const pathBudget = (width ?? 40) * 2 - 3;
     const directory = shownDirectory.length > pathBudget ? `…${shownDirectory.slice(1 - pathBudget)}` : shownDirectory;
     return (
       <Box flexDirection="column" {...(width !== undefined ? { width } : {})}>
         <Text bold color={theme.warn}>Directory trust check</Text>
-        <Box height={2} overflow="hidden"><Text color={theme.text}>{directory}</Text></Box>
+        <Box height={2} overflow="hidden"><Text color={theme.text}>{wrapOutside(directory, width)}</Text></Box>
         <Text color={theme.warn} wrap="truncate-end">{printableName(escalation.reason ?? escalation.scopeNote)}</Text>
         <Text color={theme.warn}>Risk: prompt injection</Text>
         <Text color={theme.success}>Risky shell still requires approval</Text>
@@ -427,11 +427,11 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.warn} bold>{"⚠ "}</Text>
         <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "New directory — trust check"}</Text>
       </Box>
-      <Text color={theme.muted}>{`directory  ${shownDirectory}`}</Text>
+      <Text color={theme.muted}>{wrapOutside(`directory  ${shownDirectory}`, inner)}</Text>
       {current !== undefined ? <Text color={theme.text}>{`now  ${current}`}</Text> : null}
-      <Text color={theme.muted}>{printableName(escalation.scopeNote)}</Text>
+      <Text color={theme.muted}>{wrapOutside(printableName(escalation.scopeNote), inner)}</Text>
       {escalation.escalated && escalation.reason !== undefined ? (
-        <Text color={theme.warn}>{`▲ ${printableName(escalation.reason)}`}</Text>
+        <Text color={theme.warn}>{wrapOutside(`▲ ${printableName(escalation.reason)}`, inner)}</Text>
       ) : null}
       {inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows).map((line, index) => (
         <Text key={`inventory-${index}`} color={index === 0 ? theme.text : theme.muted}>{line}</Text>
@@ -522,3 +522,4 @@ export function trustCardFooterKeysForWidth(
   return `Enter confirm · ↑/↓/tab · space remember · ${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";
+import { wrapOutside } from "../../../consent-text.js";

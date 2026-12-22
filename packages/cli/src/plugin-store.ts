@@ -599,6 +599,6 @@ import { maskCaughtErrorText } from "./environment-variable-name.js";
  * started: its manifest on disk is refused, so its integrity check answers unreadable.
  */
 function withPrintableText(value: unknown): unknown {
-  return JSON.parse(JSON.stringify(value ?? null), (_key, item: unknown) => (typeof item === "string" ? printableName(item) : item));
+  return JSON.parse(JSON.stringify(value ?? null), (_key, item: unknown) => (typeof item === "string" ? printableLine(item) : item));
 }
-import { printableName } from "./chat/terminal-text-sanitizer.js";
+import { printableLine } from "./chat/terminal-text-sanitizer.js";

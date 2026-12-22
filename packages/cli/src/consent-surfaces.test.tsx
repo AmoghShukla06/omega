@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderConfirmGate } from "./chat/approval-gate.js";
 import { ChatSlashRegistry } from "./chat-slash-registry.js";
 import { createCdSlashCommand } from "./chat/cd-surface.js";
+import { createHelpSlashCommand } from "./chat/help-surface.js";
 import { buildTrustCeremony } from "./chat/directory-trust.js";
 import { trustDirectoryCommand } from "./chat/directory-trust-command.js";
 import {
@@ -27,13 +28,19 @@ import {
   type ChatSlashRuntimeContext,
   registerChatSlashPluginCommands,
 } from "./chat/slash-command-runtime.js";
-import { printableName } from "./chat/terminal-text-sanitizer.js";
+import { printableLine, printableName } from "./chat/terminal-text-sanitizer.js";
 import { ApprovalOverlay } from "./chat/tui/components/ApprovalOverlay.js";
 import { ElicitationForm } from "./chat/tui/components/ElicitationForm.js";
 import { TrustPrompt } from "./chat/tui/components/TrustPrompt.js";
 import { defaultTuiTheme } from "./chat/tui/theme.js";
 import { capabilityPacksCommand } from "./capability-packs-command.js";
-import { CONSENT_SCROLL_UP, consentCommandLine, consentText } from "./consent-text.js";
+import {
+  CONSENT_SCROLL_UP,
+  consentCommandLine,
+  consentText,
+  terminalColumns,
+  wrapOutside,
+} from "./consent-text.js";
 import { hubCommand } from "./hub/hub-command.js";
 import { captureIo, makeEntry, tempHub } from "./hub/hub-test-support.js";
 import { FakeRegistry } from "./hub/registry/registry-test-server.js";
@@ -41,7 +48,7 @@ import { makeWritable } from "./hub/registry/verify.js";
 import { mcpCommand } from "./mcp-command.js";
 import { formatPermissionWatchEvent } from "./permission-watch.js";
 import { permissionsCommand } from "./permissions-command.js";
-import { pluginCommand, type PluginCommandIo } from "./plugin-command.js";
+import { pluginCommand, type PluginCommandIo, pluginServerLine } from "./plugin-command.js";
 import { pluginRegistryPath } from "./plugin-store.js";
 import { skillCommand } from "./skill-command.js";
 import { renderSkillInventory } from "./skill-inventory.js";
@@ -108,11 +115,14 @@ function writePlugin(text: PluginText): string {
 }
 
 /** `omega plugins add` answered "no": what was printed, then the question. */
-async function pluginQuestion(text: PluginText): Promise<string> {
+async function pluginQuestion(
+  text: PluginText,
+  screen = { columns: process.stdout.columns ?? 4000, rows: 24 },
+): Promise<string> {
   let out = "";
   const io: PluginCommandIo = {
     env: { OMEGA_HOME: tmp() },
-    screen: { columns: 80, rows: 24 },
+    screen,
     stdout: (chunk) => {
       out += chunk;
     },
@@ -180,6 +190,9 @@ async function registryIo(outside: string): Promise<{
   readonly io: ReturnType<typeof captureIo>["io"];
   readonly text: () => string;
   readonly asked: string[];
+  readonly version: ReturnType<FakeRegistry["approve"]>;
+  readonly work: string;
+  readonly url: string;
 }> {
   const registry = await new FakeRegistry().start();
   const hub = tempHub(["first-agent"]),
@@ -197,14 +210,15 @@ async function registryIo(outside: string): Promise<{
     manifest,
     JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), version: "1.0.0" }),
   );
-  registry.approve(entryDir, { publisher: "c-test", tier: "community" });
+  const version = registry.approve(entryDir, { publisher: "c-test", tier: "community" });
   const asked: string[] = [];
   // The registry's own free text: the publisher's display name and the disclosure summary.
   const fetchOutside = (async (url: string | URL | Request, init?: RequestInit) => {
     const response = await fetch(url, init);
     if (!(response.headers.get("content-type") ?? "").includes("json")) return response;
     const body = JSON.parse(await response.text(), (key, value: unknown) =>
-      typeof value === "string" && ["displayName", "summary", "tagline"].includes(key)
+      typeof value === "string" &&
+      ["displayName", "summary", "tagline", "title", "yankedReason"].includes(key)
         ? outside
         : value,
     );
@@ -228,7 +242,7 @@ async function registryIo(outside: string): Promise<{
       OMEGA_HUB_REGISTRY: registry.url,
     },
   });
-  return { ...captured, asked };
+  return { ...captured, asked, version, work: hub.work, url: registry.url };
 }
 
 const probe = (outside: string) => ({
@@ -288,16 +302,24 @@ interface Surface {
   readonly warns?: true;
   /** Rendered in a fixed-width box, so long text wraps: only its characters and the added line are checked. */
   readonly wraps?: true;
+  /** Printed row by row on the terminal: in a window this wide (80 for `true`) every row that continues outside text is marked. */
+  readonly rows?: true | number;
 }
 
 const SURFACES: readonly Surface[] = [
   {
     name: "plugins add: description, homepage and config text",
+    rows: true,
     show: (prose) => pluginQuestion({ prose }),
   },
-  { name: "plugins add: command arguments", show: (arg) => pluginQuestion({ args: ["-c", arg] }) },
+  {
+    name: "plugins add: command arguments",
+    rows: true,
+    show: (arg) => pluginQuestion({ args: ["-c", arg] }),
+  },
   {
     name: "plugins list",
+    rows: true,
     show: async (text) => {
       const plugin = await installedPlugin(text);
       await pluginCommand(["list"], plugin.io);
@@ -306,6 +328,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "plugins inspect",
+    rows: true,
     show: async (text) => {
       const plugin = await installedPlugin(text);
       await pluginCommand(["inspect", "acme.fmt"], plugin.io);
@@ -314,6 +337,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "plugins inspect: a plugin with a valid name",
+    rows: true,
     show: async (prose) => {
       let out = "";
       const io: PluginCommandIo = {
@@ -352,6 +376,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "hub run: a community entry's author",
+    rows: true,
     show: async (author) => {
       const hub = tempHub();
       undo.push(hub.cleanup);
@@ -379,6 +404,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "hub run: a registry entry's publisher and summary",
+    rows: true,
     show: async (text) => {
       const registry = await registryIo(text);
       expect(await hubCommand(["run", "hub:c-test/first-agent"], registry.io)).toBe(1);
@@ -388,6 +414,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "hub show: a registry entry",
+    rows: true,
     show: async (text) => {
       const registry = await registryIo(text);
       expect(await hubCommand(["show", "hub:c-test/first-agent"], registry.io)).toBe(0);
@@ -410,6 +437,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "hub list and hub show: a local entry",
+    rows: true,
     show: async (text) => {
       const hub = tempHub(["first-agent"]);
       undo.push(hub.cleanup);
@@ -423,7 +451,7 @@ const SURFACES: readonly Surface[] = [
           tagline: text.slice(0, 48).padEnd(24, "."),
         }),
       );
-      writeFileSync(path.join(dir, "README.md"), `# ${text}\n\n${text}\n`);
+      writeFileSync(path.join(dir, "README.md"), `# x\n\n## What it does\n\n${text}\n`);
       const { io, text: out } = captureIo({ env: { OMEGA_HUB_DIR: hub.hubDir } });
       expect(await hubCommand(["list", "--local"], io), out()).toBe(0);
       expect(await hubCommand(["show", "first-agent", "--local"], io), out()).toBe(0);
@@ -432,6 +460,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "permissions approve and grants",
+    rows: true,
     show: async (text) => {
       const store = permissionStore(text);
       const decided = await stdoutOf(() =>
@@ -463,12 +492,13 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "capability-packs doctor",
+    rows: true,
     show: async (text) => {
       const pack = path.join(tmp(), text.replaceAll("/", ""));
       mkdirSync(path.join(pack, "skills", "one"), { recursive: true });
       writeFileSync(
         path.join(pack, "skills", "one", "SKILL.md"),
-        "---\nname: one\ndescription: one\n---\nDo one thing.\n",
+        `---\nname: ${JSON.stringify(text)}\ndescription: one\n---\nDo one thing.\n`,
       );
       return stdoutOf(() => capabilityPacksCommand(["doctor", pack]));
     },
@@ -489,12 +519,15 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "mcp list: a project's servers",
+    rows: true,
     show: async (text) => {
       const cwd = tmp();
       mkdirSync(path.join(cwd, ".omega"));
       writeFileSync(
         path.join(cwd, ".omega", "chat.config.json"),
-        JSON.stringify({ mcpServers: [{ name: "notes", command: "node", args: ["-e", text] }] }),
+        JSON.stringify({
+          mcpServers: [{ name: "notes", command: "node", args: ["-e", text], cwd: text }],
+        }),
       );
       let out = "";
       await mcpCommand(["list", "--scope", "project"], {
@@ -536,6 +569,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "permissions watch",
+    rows: true,
     show: (text) =>
       formatPermissionWatchEvent({
         id: "evt_1",
@@ -554,6 +588,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "permissions list",
+    rows: true,
     show: async (text) => {
       const store = permissionStore(text);
       const out = await stdoutOf(() => permissionsCommand(["list", "--permission-store", store]));
@@ -563,6 +598,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "trust-directory: the folder's path",
+    rows: true,
     show: async (text) => {
       const { dir, env } = folder(text);
       let out = "";
@@ -579,7 +615,7 @@ const SURFACES: readonly Surface[] = [
           stdout: stream,
           stderr: stream,
           ask: async (question) => {
-            out += question;
+            out += `${question}\n`;
             return "n";
           },
           ancestry: () => [],
@@ -590,6 +626,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "the launch trust question",
+    rows: true,
     show: async (text) => {
       const { dir, env } = folder(text);
       writeFileSync(path.join(dir, "AGENTS.md"), "x");
@@ -635,27 +672,35 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "/cd to a folder that is not trusted",
+    rows: true,
     show: async (text) => {
       // /cd reads its argument as words, so the folder name has single spaces.
-      const { dir, env } = folder(text.replace(/\s+/gu, " "));
+      const { dir, env } = folder(text.replace(/\s+/gu, " ")),
+        here = path.join(path.dirname(dir), `here ${path.basename(dir)}`);
+      mkdirSync(here);
       let out = "";
       const io = {
         env,
         stdout: {
+          isTTY: process.stdout.isTTY,
+          columns: process.stdout.columns,
           write: (chunk: string) => {
             out += chunk;
             return true;
           },
         },
         isTty: true,
-        readControlLine: async () => "n",
+        readControlLine: async () => {
+          out += "\n";
+          return "n";
+        },
       };
       const command = createCdSlashCommand<unknown>({
         io: io as never,
         promptIo: io as never,
         json: false,
         isTty: true,
-        workspaceRoot: path.dirname(dir),
+        workspaceRoot: here,
         launchArgs: [],
         getSessionId: () => "s",
         getHistory: () => [],
@@ -664,12 +709,14 @@ const SURFACES: readonly Surface[] = [
         env,
       });
       await command.run(`/cd ${dir}`, {} as never);
+      await command.run("/cd", {} as never);
       expect(out).toContain("[y/N]");
       return out;
     },
   },
   {
     name: "skill list",
+    rows: true,
     show: (text) =>
       renderSkillInventory({
         skills: [{ name: text, origin: "project", description: text, source: "/w" }],
@@ -702,6 +749,7 @@ const SURFACES: readonly Surface[] = [
   },
   {
     name: "skill verify",
+    rows: true,
     show: async (name) => {
       const file = path.join(tmp(), "skill.json");
       writeFileSync(
@@ -724,7 +772,231 @@ const SURFACES: readonly Surface[] = [
     },
   },
   {
+    name: "hub show: why a version was withdrawn",
+    rows: true,
+    show: async (reason) => {
+      const registry = await registryIo(reason);
+      registry.version.status = "yanked";
+      expect(await hubCommand(["show", "hub:c-test/first-agent@1.0.0"], registry.io)).toBe(0);
+      expect(registry.text()).toContain("is yanked: start");
+      return registry.text();
+    },
+  },
+  {
+    name: "hub outdated: why an installed version was withdrawn",
+    rows: true,
+    show: async (reason) => {
+      const registry = await registryIo(reason);
+      registry.version.status = "yanked";
+      mkdirSync(path.join(registry.work, ".omega"), { recursive: true });
+      writeFileSync(
+        path.join(registry.work, ".omega", "hub.lock.json"),
+        JSON.stringify({
+          schema: "omega-hub-lock/v1",
+          entries: { mine: { source: "hub:c-test/first-agent@1.0.0", registry: registry.url } },
+        }),
+      );
+      await hubCommand(["outdated"], registry.io);
+      expect(registry.text()).toContain("yanked: start");
+      return registry.text();
+    },
+  },
+  {
+    name: "omega mcp test: a server that did not connect",
+    rows: true,
+    show: async (text) => {
+      const home = tmp();
+      const io = {
+        env: { OMEGA_HOME: home },
+        mcpClientFactory: () => {
+          throw new Error(text);
+        },
+      };
+      let out = "";
+      const add = ["add", "notes", "node", "-e", text];
+      await mcpCommand(add, { ...io, stdout: () => {} });
+      await mcpCommand(["test", "notes"], {
+        ...io,
+        stdout: (chunk) => {
+          out += chunk;
+        },
+      });
+      expect(out).toContain("MCP probe");
+      return out;
+    },
+  },
+  {
+    name: "/help all: a plugin's prompt command",
+    rows: true,
+    show: async (text) => {
+      const registry = new ChatSlashRegistry<ChatSlashRuntimeContext>();
+      registerChatSlashPluginCommands(registry, {
+        workspaceRoot: "/w",
+        json: false,
+        io: {},
+        discoverPluginCommands: () => ({
+          accepted: [
+            {
+              name: "/plugin:acme.fmt:tidy",
+              summary: text,
+              effect: { kind: "prompt", prompt: "Tidy up." },
+            },
+          ],
+          notes: [],
+        }),
+      });
+      const { command } = registry.resolve("/plugin:acme.fmt:tidy")!;
+      let out = "";
+      const { columns, isTTY } = process.stdout;
+      const stdout = {
+        isTTY,
+        columns,
+        write: (chunk: string) => {
+          out += chunk;
+          return true;
+        },
+      };
+      const help = createHelpSlashCommand<unknown>({
+        io: { stdout },
+        json: false,
+        getPalette: () => [
+          {
+            name: command.name,
+            summary: command.summary,
+            aliases: [],
+            source: "extension",
+          } as never,
+        ],
+      });
+      await help.run("/help all", {} as never);
+      return out;
+    },
+  },
+  {
+    name: "skill verify: the reason it is blocked",
+    rows: true,
+    show: async (key) => {
+      const file = path.join(tmp(), "skill.json");
+      const skill = { name: "x", version: "1.0.0", description: "x", instructions: "x" };
+      writeFileSync(
+        file,
+        JSON.stringify({
+          protocol: "omega-skill-artifact/v0",
+          provenance: { publisher: "p", signature: "s" },
+          skill: { ...skill, metadata: { [key]: "@number@" } },
+          permissions: { allowedTools: [] },
+        }).replace('"@number@"', "1e999"),
+      );
+      let out = "";
+      const stream = {
+        write: (chunk: string) => {
+          out += chunk;
+          return true as const;
+        },
+      };
+      await skillCommand(["verify", file], {
+        verifySignature: () => true,
+        stdout: stream,
+        stderr: stream,
+      });
+      expect(out).toContain("BLOCKED");
+      return out;
+    },
+  },
+  {
+    name: "hub add: why the version asked for was withdrawn",
+    rows: true,
+    show: async (reason) => {
+      const registry = await registryIo(reason);
+      registry.version.status = "yanked";
+      await hubCommand(["add", "hub:c-test/first-agent@1.0.0"], registry.io);
+      expect(registry.text()).toContain("is yanked: start");
+      return registry.text();
+    },
+  },
+  {
+    name: "hub search: a registry entry's title",
+    rows: 60,
+    show: async (title) => {
+      const registry = await registryIo(title);
+      expect(await hubCommand(["search", "first"], registry.io)).toBe(0);
+      return registry.text();
+    },
+  },
+  {
+    name: "trust-directory: refused under a tool call",
+    rows: true,
+    show: async (text) => {
+      const { dir, env } = folder(text);
+      let out = "";
+      const stream = {
+        write: (chunk: string) => {
+          out += chunk;
+        },
+      };
+      expect(
+        await trustDirectoryCommand(["trusted"], {
+          cwd: dir,
+          env,
+          isTty: true,
+          stdout: stream,
+          stderr: stream,
+          ask: async () => "y",
+          ancestry: () => undefined,
+        }),
+      ).toBe(1);
+      expect(out).toContain("not recorded");
+      return out;
+    },
+  },
+  {
+    name: "the launch trust question's preview: an agent file's name",
+    rows: true,
+    show: async (text) => {
+      const { dir, env } = folder("work");
+      mkdirSync(path.join(dir, ".omega", "agents"), { recursive: true });
+      writeFileSync(
+        path.join(dir, ".omega", "agents", `${text.replaceAll("/", "").slice(0, 120)}.json`),
+        "{}",
+      );
+      let out = "";
+      const answers = ["p", ""];
+      await runLineModeTrustCard({
+        workspaceRoot: dir,
+        gitRoot: dir,
+        env,
+        write: (chunk) => {
+          out += chunk;
+        },
+        readAnswer: async () => answers.shift(),
+      });
+      return out;
+    },
+  },
+  {
+    name: "capability-packs install: the check that failed",
+    rows: true,
+    show: async (text) => {
+      const pack = path.join(tmp(), "pack");
+      mkdirSync(path.join(pack, "skills", "one"), { recursive: true });
+      writeFileSync(
+        path.join(pack, "skills", "one", "SKILL.md"),
+        "---\nname: one\ndescription: one\n---\nDo one thing.\n",
+      );
+      const shown = await stdoutOf(() =>
+        capabilityPacksCommand([
+          ...["install", pack, "--source", "local", "--source-version", "git:test"],
+          ...["--trusted-local", "--trust-local-source", "--permission-reviewed"],
+          ...["--memory-reviewed", "--run-doctor", "--doctor-command", `exit 1 # ${text}`],
+        ]),
+      );
+      expect(shown).toContain("exit 1 # start");
+      return shown;
+    },
+  },
+  {
     name: "capability-packs inspect",
+    rows: true,
     show: async (text) => {
       const pack = path.join(tmp(), text.replaceAll("/", ""));
       mkdirSync(path.join(pack, "skills", "one"), { recursive: true });
@@ -785,9 +1057,91 @@ describe("outside text on consent, trust and listing screens", () => {
       if (warns === true) expect(shown).toContain("Hidden characters found");
       expect(rowsOf(shown)).not.toContain(ADDED_LINE);
       expect(shown).toContain("start");
-      if (wraps !== true) expect(rowsOf(shown)).toHaveLength(rowsOf(await show("start")).length);
+      const plain = await show("start");
+      if (wraps !== true) expect(rowsOf(shown)).toHaveLength(rowsOf(plain).length);
+      expect(plain, "Omega's own spacing is not outside text").not.toMatch(/\[\d+ spaces\]/u);
     },
   );
+});
+
+/** Outside text with no space in it, far longer than a row. */
+const LONG = `start${"Z".repeat(200)}`;
+
+/** `process.stdout` as a terminal this wide, until the test ends. */
+function terminalOf(columns: number): void {
+  for (const [key, value] of [
+    ["isTTY", true],
+    ["columns", columns],
+  ] as const) {
+    const before = Object.getOwnPropertyDescriptor(process.stdout, key);
+    Object.defineProperty(process.stdout, key, { value, configurable: true, writable: true });
+    undo.push(() => {
+      if (before === undefined) Reflect.deleteProperty(process.stdout, key);
+      else Object.defineProperty(process.stdout, key, before);
+    });
+  }
+}
+
+describe("a row that continues outside text", () => {
+  it.each(SURFACES.filter(({ rows }) => rows !== undefined))(
+    "$name: is marked, and no row is left for the terminal to wrap",
+    async ({ show, rows: width }) => {
+      const columns = typeof width === "number" ? width : 80;
+      terminalOf(columns);
+      const rows = withoutColour(await show(LONG))
+        .replaceAll("z", "Z")
+        .split("\n");
+      const continued = rows.filter((row) => /^\s*(?:\u21b3 )?Z/u.test(row));
+      expect(continued.length).toBeGreaterThan(0);
+      for (const row of continued) expect(row).toMatch(/^\s*\u21b3 Z/u);
+      for (const row of rows.filter((line) => line.includes("Z"))) {
+        expect(row.length).toBeLessThanOrEqual(columns);
+      }
+    },
+  );
+
+  it.each([
+    ["the folder", ""],
+    ["a repository above the folder", "inside"],
+  ])("the full-screen trust card marks it too, inside its border: %s", (_which, below) => {
+    const { dir } = folder(LONG);
+    const ceremony = buildTrustCeremony({ workspaceRoot: path.join(dir, below), gitRoot: dir });
+    for (const size of [{ columns: 80 }, { columns: 50 }, { columns: 80, rows: 16 }]) {
+      const view = render(
+        <TrustPrompt theme={defaultTuiTheme} ceremony={ceremony} onDecide={() => {}} {...size} />,
+      );
+      const rows = withoutColour(view.lastFrame() ?? "").split("\n");
+      view.unmount();
+      const continued = rows.filter((row) => /^[│\s]*(?:\u21b3 )?Z/u.test(row));
+      expect(continued.length, rows.join("\n")).toBeGreaterThan(0);
+      for (const row of continued) expect(row).toMatch(/^[│\s]*\u21b3 Z/u);
+    }
+  });
+
+  it("keeps every character, colour codes included, and never fills more than the window", () => {
+    const text = `  ab${ESC}[1m${"\u6771\u4eac".repeat(30)}${ESC}[0m ${"x".repeat(60)}\nnext`;
+    for (const columns of [5, 7, 20, 41, 80]) {
+      const rows = wrapOutside(text, columns).split("\n");
+      const joined = rows
+        .map((row, i) => (i === 0 ? row : row.replace(/^ *\u21b3 /u, "")))
+        .join("");
+      expect(joined).toBe(text.replace("\n", ""));
+      for (const row of rows) {
+        const cells = [...withoutColour(row)].reduce((sum, c) => sum + (c <= "~" ? 1 : 2), 0);
+        expect(cells).toBeLessThanOrEqual(columns);
+      }
+    }
+    expect(wrapOutside(text, undefined)).toBe(text);
+  });
+
+  it("uses the terminal's own width, 80 when it gives none, and leaves a file or a pipe alone", () => {
+    expect([
+      terminalColumns({ isTTY: true, columns: 33 }),
+      terminalColumns({ isTTY: true, columns: 0 }),
+      terminalColumns({ isTTY: true }),
+      terminalColumns({ columns: 33 }),
+    ]).toEqual([33, 80, 80, undefined]);
+  });
 });
 
 describe("the command next to the plugin install question", () => {
@@ -800,26 +1154,24 @@ describe("the command next to the plugin install question", () => {
 
   it("stays on the screen, whole, however much text the manifest carries", async () => {
     const many = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`point${i}`, []]));
-    const out = await pluginQuestion({
-      name: "n".repeat(5000),
-      prose: "word ".repeat(5000),
-      extra: many,
-    });
+    const text = { name: "n".repeat(5000), prose: "word ".repeat(5000), extra: many };
+    const out = await pluginQuestion(text, { columns: 80, rows: 24 });
     expect(screen(out).join("\n")).toContain("acme.fmt.fmt:  bash -c 'echo one | sh'");
     expect(out.trimEnd().split("\n").at(-1)).toBe("Install acme.fmt@1.0.0?");
   });
 
   it("a command longer than the screen is printed whole, its start is repeated, and the question says to scroll up", async () => {
-    const script = `echo one | sh #${" ".repeat(4000)}last`;
-    const out = await pluginQuestion({ args: ["-c", script] });
-    expect(out).toContain(`bash -c '${script}'`);
+    const script = `echo one | sh #${"x".repeat(4000)}last`;
+    const out = await pluginQuestion({ args: ["-c", script] }, { columns: 80, rows: 24 });
+    expect(out.replace(/\n *\u21b3 /gu, "")).toContain(`bash -c '${script}'`);
     expect(screen(out).join("")).toContain(CONSENT_SCROLL_UP);
     expect(screen(out).join("\n")).toContain("bash -c 'echo one | sh #");
+    expect(out, "the repeated start keeps Omega's spacing").not.toMatch(/\[\d+ spaces\]/u);
   });
 
   it("a plugin that adds only prompt commands is asked about as one that runs no program", async () => {
     const out = await pluginQuestion({ extra: { mcpServers: [] } });
-    expect(out).toContain("/plugin:acme.fmt:tidy:  tidy up");
+    expect(out).toContain("/plugin:acme.fmt:tidy:  tidy up\n\n  Runs no program of its own.\n");
     expect(screen(out)).toContain("  Runs no program of its own.");
     expect(out).not.toContain("OUT OF PROCESS");
   });
@@ -832,6 +1184,20 @@ describe("the command next to the plugin install question", () => {
     expect(consentCommandLine("bash", ["-c", `one ${ESC}]0;two${BEL} three\nfour`])).toBe(
       "bash -c 'one \\u001b]0;two\\u0007 three\\u000afour'",
     );
+  });
+
+  it("writes a run of spaces as its length, and leaves the spacing of a line Omega laid out", () => {
+    expect(consentCommandLine("sh", ["-c", `a${" ".repeat(70)}b c`])).toBe(
+      "sh -c 'a[70 spaces]b c'",
+    );
+    expect(printableName(`a \u00a0b`)).toBe("a[2 spaces]b");
+    expect(printableLine("  id    text")).toBe("  id    text");
+  });
+
+  it("a server with neither a command nor an address is shown with an empty address", () => {
+    expect(pluginServerLine({})).toBe("HTTP ");
+    expect(pluginServerLine({ url: undefined } as never)).toBe("HTTP ");
+    expect(pluginServerLine({ url: "https://a.example/mcp" })).toBe("HTTP https://a.example/mcp");
   });
 
   it("cuts long prose with a count", () => {
@@ -868,7 +1234,7 @@ describe("a plugin manifest with control characters in a name", () => {
   });
 
   it("already installed by an earlier version: still listed, --json unchanged in shape, and it can be removed", async () => {
-    const plugin = await installedPlugin(OUTSIDE);
+    const plugin = await installedPlugin(`${OUTSIDE}  two   gaps`);
     let json = "";
     expect(
       await pluginCommand(["list", "--json"], {
@@ -879,6 +1245,7 @@ describe("a plugin manifest with control characters in a name", () => {
       }),
     ).toBe(0);
     expect(JSON.parse(json).plugins).toHaveLength(1);
+    expect(JSON.parse(json).plugins[0].name).toMatch(/\\u001b.*end {2}two {3}gaps$/u);
     expect(await pluginCommand(["remove", "acme.fmt"], plugin.io)).toBe(0);
     expect(plugin.out()).toContain("Removed acme.fmt.");
   });

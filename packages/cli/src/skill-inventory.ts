@@ -217,11 +217,10 @@ export function renderSkillInventory(inventory: SkillInventory): string {
       lines.push(`      ${source.note}`);
     }
   }
-  return lines.map(printableName).join("\n");
+  return outsideLines(lines);
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
 import { discoverSkillFiles } from "./chat/skill-files.js";
-import { consentText } from "./consent-text.js";
-import { printableName } from "./chat/terminal-text-sanitizer.js";
+import { consentText, outsideLines } from "./consent-text.js";

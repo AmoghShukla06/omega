@@ -74,12 +74,12 @@ export function formatPermissionWatchEvent(event: PersonalProcessPermissionEvent
   const risk = typeof event.metadata?.risk === "string" ? event.metadata.risk : event.severity;
   const argumentKeys = Array.isArray(event.metadata?.argumentKeys) ? event.metadata.argumentKeys.map(String).join(", ") : "";
   const permissions = Array.isArray(event.metadata?.permissions) ? event.metadata.permissions.map(String).join(", ") : "";
-  return [
+  return outsideLines([
     `[${event.kind}] ${consentText(event.message)}`,
     `  permission=${permissionId} tool=${toolName} risk=${risk} session=${ownField(event, "sessionId") ?? "unknown"}`,
     argumentKeys ? `  arguments=${consentText(argumentKeys)}` : undefined,
     permissions ? `  permissions=${permissions}` : undefined
-  ].filter((line): line is string => line !== undefined).map(printableName).join("\n");
+  ].filter((line): line is string => line !== undefined));
 }
 
 export function permissionEventDesktopNotification(event: PersonalProcessPermissionEvent): DesktopNotification {
@@ -137,5 +137,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { consentText } from "./consent-text.js";
-import { printableName } from "./chat/terminal-text-sanitizer.js";
+import { consentText, outsideLines } from "./consent-text.js";

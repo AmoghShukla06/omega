@@ -240,7 +240,7 @@ function registerPromptCommands<Ctx extends ChatSlashRuntimeContext>(
     if (registry.has(ext.name)) continue;
     registry.register({
       name: ext.name,
-      summary: printableName(ext.summary),
+      summary: consentText(ext.summary),
       acceptsArgs: true,
       source: "extension",
       run: (line, ctx) => {
@@ -455,4 +455,4 @@ function formatSlashExtensionReceipt(ext: ExtensionCommandSpec, line: string, ar
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { printableName } from "./terminal-text-sanitizer.js";
+import { consentText } from "../consent-text.js";

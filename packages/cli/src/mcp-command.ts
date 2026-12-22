@@ -149,7 +149,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
         ...(s.enabledTools !== undefined ? [`${s.enabledTools.length} allowed`] : []),
         ...(s.disabledTools !== undefined ? [`${s.disabledTools.length} blocked`] : [])
       ].join(", ");
-      out(`${printableName(`  • ${s.name}  →  ${target}${s.cwd ? ` (cwd: ${s.cwd})` : ""}   [${flags}]`)}\n`);
+      out(`${outsideLines([`  • ${s.name}  →  ${target}${s.cwd ? ` (cwd: ${s.cwd})` : ""}   [${flags}]`])}\n`);
     }
     out(scope === "project"
       ? `\nnote: project-scope servers never auto-load (safety floor) — copy to user scope to run them. ` +
@@ -557,7 +557,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     if (json) {
       out(`${JSON.stringify(mcpTestJsonReceipt(scope, entry, result, probeEnv))}\n`); writeShortMcpCredentialWarnings("omega mcp test", entry, probeEnv, true);
     } else {
-      out(formatMcpTestReport(entry, result, scope, probeEnv)); writeShortMcpCredentialWarnings("omega mcp test", entry, probeEnv, false);
+      out(wrapOutside(formatMcpTestReport(entry, result, scope, probeEnv), terminalColumns())); writeShortMcpCredentialWarnings("omega mcp test", entry, probeEnv, false);
     }
     return result.connected ? 0 : 1;
   }
@@ -1311,5 +1311,4 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { consentCommandLine } from "./consent-text.js";
-import { printableName } from "./chat/terminal-text-sanitizer.js";
+import { consentCommandLine, outsideLines, terminalColumns, wrapOutside } from "./consent-text.js";

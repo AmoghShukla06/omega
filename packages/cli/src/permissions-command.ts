@@ -288,7 +288,7 @@ function printPermissionRequestQueue(input: {
         (permission.callers ?? []).map((caller) => `\n  also for ${printableName(describeCaller(caller))}`).join("")
     )
   ];
-  process.stdout.write(`${lines.join("\n")}\n`);
+  process.stdout.write(`${wrapOutside(lines.join("\n"), terminalColumns())}\n`);
 }
 
 function printPermissionGrantList(input: {
@@ -312,7 +312,7 @@ function printPermissionGrantList(input: {
         printableName(`- ${grant.id} status=${grant.status} tool=${grant.toolName} duration=${grant.duration} session=${grant.sessionId} request=${grant.requestId}`)
     )
   ];
-  process.stdout.write(`${lines.join("\n")}\n`);
+  process.stdout.write(`${wrapOutside(lines.join("\n"), terminalColumns())}\n`);
 }
 
 function printPermissionDecision(input: {
@@ -340,7 +340,7 @@ function printPermissionDecision(input: {
     `Grants: ${input.result.grants.length}`,
     `Store: ${input.path}`
   ];
-  process.stdout.write(`${lines.map(printableName).join("\n")}\n`);
+  process.stdout.write(`${outsideLines(lines)}\n`);
 }
 
 /**
@@ -610,5 +610,5 @@ export async function permissionsCliCommand(args: string[]): Promise<number> {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { CONSENT_NAME_MAX, consentText } from "./consent-text.js";
+import { CONSENT_NAME_MAX, consentText, outsideLines, terminalColumns, wrapOutside } from "./consent-text.js";
 import { printableName } from "./chat/terminal-text-sanitizer.js";
