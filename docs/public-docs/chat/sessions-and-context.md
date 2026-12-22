@@ -113,7 +113,7 @@ Sessions belong to the workspace: two directories keep two separate histories, a
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
-The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript (`/clear` and `/new` do not), or delete the session's file under `.omega/chat-sessions.v2/records/`.
+The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Project memory keeps a message over 2,000 characters (a pasted log, say) as a note with its length, its start and its end; the session record keeps all of it. Records have no size or age limit and stay unless you delete them: `/delete confirm` empties the current session's stored transcript (`/clear` and `/new` do not), or delete the session's file under `.omega/chat-sessions.v2/records/`.
 
 If the workspace was upgraded from an earlier Omega, an older copy of its transcripts also stays in `.omega/chat-sessions.json`; delete that file too.
 
